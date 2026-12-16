@@ -3,6 +3,7 @@ _build/
 target/
 dist/
 .wrangler/
+.cloudflare/
 benchmarks/dist/
 benchmarks/rust-worker/build/
 benchmarks/rust-worker/target/

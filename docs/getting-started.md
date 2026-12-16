@@ -23,6 +23,73 @@ export PATH="$HOME/.moon/bin:/opt/homebrew/bin:$PATH"
 
 ---
 
+## Recommended: Library + Vite Plugin with `cf` CLI (Zero Custom CLI)
+
+MoonFlare works directly with Cloudflare's **`cf` CLI** and **`@cloudflare/vite-plugin` v2** via the `moonflare/vite` plugin — no Wrangler and no custom build CLI required.
+
+1. Write `worker.mbt`:
+
+```moonbit
+///|
+pub async fn fetch(
+  req : @http.Request,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  match req.url.pathname {
+    "/" => @http.Response::text("Hello from MoonFlare + cf + Vite!")
+    _ => @http.Response::not_found()
+  }
+}
+```
+
+2. Point `cloudflare.config.ts` directly at `./worker.mbt`:
+
+```ts
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      GREETING: bindings.text("hello-from-cf-config"),
+    },
+  },
+});
+```
+
+3. Add `moonflare/vite` to `vite.config.ts`:
+
+```ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflare } from "moonflare/vite";
+
+export default defineConfig({
+  plugins: [
+    moonflare({ target: (process.env.MOONFLARE_TARGET as "js" | "wasm-gc" | "wasm") || "js" }),
+    cloudflare(),
+  ],
+});
+```
+
+4. Develop, build, and deploy with standard `cf`:
+
+```bash
+cf dev                              # local workerd + Local Explorer + .mbt hot reload
+cf build                            # builds .cloudflare/output/v1/ (native JS)
+MOONFLARE_TARGET=wasm-gc cf build   # compiles exact same .mbt to WasmGC + wasm-opt -Oz
+cf deploy                           # builds and deploys directly to Cloudflare Workers
+```
+
+See [examples/cf-vite-starter](../examples/cf-vite-starter) for a complete runnable project.
+
+---
+
+## Alternative: Standalone `moonflare` CLI
+
 ## 1. Scaffold a project
 
 ```bash

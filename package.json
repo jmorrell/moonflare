@@ -6,7 +6,8 @@
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
     "./wasm": "./runtime-js/wasm-host.mjs",
-    "./shim": "./runtime-js/shim.mjs"
+    "./shim": "./runtime-js/shim.mjs",
+    "./vite": "./vite-plugin/index.mjs"
   },
   "bin": {
     "moonflare": "./cli/bin/moonflare.mjs"
@@ -18,10 +19,12 @@
     "bench:local": "node benchmarks/run-bench.mjs"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.1.1",
     "cf": "^1.1.0",
     "esbuild": "^0.28.0",
     "miniflare": "^4.20250401.0",
     "typescript": "^5.8.0",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "wrangler": "^4.10.0"
   }

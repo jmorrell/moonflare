@@ -1,0 +1,12 @@
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "moonflare-cf-starter",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      GREETING: bindings.text("hello-from-cf-config"),
+    },
+  },
+});

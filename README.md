@@ -2,45 +2,66 @@
 
 **Write Cloudflare Workers in idiomatic MoonBit and compile the exact same Worker to JS, WasmGC, or Wasm** — with full async support (`fetch`, KV, D1, R2, Durable Objects, Queues, Cron) via MoonBit's native CPS `async` transform. No JSPI, no Asyncify, and no `wasm:js-string` blocker on `workerd`.
 
-MoonFlare is a thin, SharpFlare-inspired framework: your Worker is pure MoonBit, the async runtime is target-agnostic, and one small host shim connects the compiled module to Cloudflare's bindings on every backend.
+MoonFlare is a thin, SharpFlare-inspired library & Vite plugin: your Worker is pure MoonBit (`pub async fn fetch(...)`), `--target js` compiles straight to V8's native `Request`/`Response`/`Promise`/Cloudflare bindings with zero host shim, and `--target wasm-gc` / `--target wasm` share the exact same MoonBit API over a 1-call bulk linear-memory ABI.
 
 ---
 
-## Quickstart
+## Quickstart (`cf` CLI + Vite — Zero Custom CLI)
+
+Write a single MoonBit file (`worker.mbt`):
 
 ```moonbit
 ///|
-async fn handle(
+pub async fn fetch(
   req : @http.Request,
   _env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response {
+) -> @http.Response raise Error {
   let name = match req.query("name") {
     Some(n) => n
     None => "World"
   }
   @http.Response::text("Hello, \{name}!")
 }
-
-///|
-#export_name("mf_init")
-pub fn mf_init() -> Unit {
-  @host_ffi.install()
-  @http.on_fetch(handle)
-}
 ```
 
-The generated entry shim exports `mf_dispatch` and `mf_resolve`, forwarding them to `@runtime.dispatch` and `@runtime.resolve`.
+Point `cloudflare.config.ts` directly at `./worker.mbt` and register `moonflare/vite` alongside `@cloudflare/vite-plugin` v2:
+
+```ts
+// cloudflare.config.ts
+import { defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+  },
+});
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflare } from "moonflare/vite";
+
+export default defineConfig({
+  plugins: [moonflare({ target: "js" }), cloudflare()],
+});
+```
+
+Then use Cloudflare's standard `cf` CLI directly:
 
 ```bash
-moonflare new hello --template minimal
-cd hello
-moonflare dev                         # local workerd via Miniflare
-moonflare build --target js
-moonflare build --target wasm-gc
-moonflare build --target wasm
-moonflare deploy                      # build + wrangler deploy
+cf dev                                # local workerd + Local Explorer + .mbt hot reload
+cf build                              # native JS -> .cloudflare/output/v1/ (4.4 KB gz minimal)
+MOONFLARE_TARGET=wasm-gc cf build     # exact same .mbt compiled to WasmGC + wasm-opt -Oz
+MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memory Wasm
+cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
+
+See [examples/cf-vite-starter](examples/cf-vite-starter) for a complete runnable starter (an optional standalone `moonflare` CLI is also included for scaffolding and local `wrangler.toml` builds).
 
 In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on all three backends.
 
@@ -69,25 +90,20 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
                  Your Worker (pure MoonBit)
         @http / @router / @bindings / @runtime
                           │
-                          │ same source compiled for js, wasm-gc, wasm
-                          ▼
-              src/runtime  (target-agnostic CPS async bridge)
-        host_call / dispatch / resolve · %async.suspend + %async.run
-                          │
-                          ▼
-                    src/host_ffi
-       host_js.mbt (zero-copy __mf_* globals)  │  host_wasm.mbt ("mf" u32 LE chunks)
-                          │
-                          ▼
-                    runtime-js
-   shim.mjs · cf-dispatch.mjs · js-host.mjs · wasm-host.mjs
-                          │
+           ┌──────────────┴──────────────┐
+           ▼ (--target js)               ▼ (--target wasm-gc / --target wasm)
+   Native JS Backend             Bulk Linear-Memory Wasm ABI
+   Direct V8 Request/Response    src/runtime CPS bridge (%async.suspend)
+   Direct %async.suspend ↔       src/host_ffi (1-call Uint8Array.set())
+   JS Promise & env[binding]     runtime-js/wasm-engine + tree-shaken ops/*
+   moonflare/js (~1 KB adapter)  runtime-js/shim.mjs
+           └──────────────┬──────────────┘
                           ▼
                    Cloudflare workerd
       fetch · scheduled · queue · Durable Objects · KV/D1/R2/Queues
 ```
 
-All three targets export the same three entrypoints: `mf_init`, `mf_dispatch(task_id, kind)`, and `mf_resolve(call_id, ok)`. The host shim translates every Cloudflare event (HTTP, cron, queue, Durable Object fetch/alarm) into a uniform meta+body payload and dispatches the matching MoonBit handler.
+On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs with zero JSON envelope or host dispatcher overhead (`4.38 KB` gz minimal worker). On `--target wasm-gc` and `--target wasm`, the exact same MoonBit source compiles over a 1-call bulk linear-memory ABI with Binaryen `wasm-opt -Oz`.
 
 ---
 
@@ -99,16 +115,15 @@ Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `4.20260730.
 
 Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Wrangler `4.175.0`, 2 interleaved rounds, verified SHA-256 output parity across all 5 runtimes):
 
-| Metric | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) | Rust (`workers-rs`) |
+| Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC) | MoonBit (Wasm) | Rust (`workers-rs`) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **17.43 KB** | **51.67 KB** *(3.62 KB JS + 48.05 KB Wasm)* | **47.41 KB** *(3.62 KB JS + 43.79 KB Wasm)* | 185.80 KB *(5.67 KB JS + 180.12 KB Wasm)* |
-| **Cold 1st request (p50)** | 104.0 ms | 113.5 ms | 106.6 ms | **100.3 ms** | 105.4 ms |
-| **Plaintext** (RPS) | 2,289 | 2,307 *(1.01×)* | 2,254 *(0.98×)* | 2,282 *(1.00×)* | **2,362** *(1.03×)* |
-| **JSON POST** (RPS) | **2,416** | 1,877 *(0.78×)* | 2,158 *(0.89×)* | 2,050 *(0.85×)* | 2,255 *(0.93×)* |
-| **CPU Sieve 100k** (RPS / p50) | 997 · 8.25 ms | 1,296 *(1.30×)* · 5.91 ms | **1,504** *(1.51×)* · **5.10 ms** | 1,313 *(1.32×)* · 5.94 ms | 1,467 *(1.47×)* · 5.21 ms |
-| **KV Read** (RPS) | **1,880** | 1,740 *(0.93×)* | 1,730 *(0.92×)* | 1,558 *(0.83×)* | 1,733 *(0.92×)* |
-| **Markdown 2 KB** (RPS) | 1,588 | 1,544 *(0.97×)* | 1,522 *(0.96×)* | 1,543 *(0.97×)* | **1,604** *(1.01×)* |
-| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,599 / 2,459 / 1,281 | 2,432 / 2,401 / 1,555 | 2,508 / 2,341 / **1,716** *(1.34×)* | 2,447 / 2,331 / 1,588 | 2,528 / 2,282 / 1,426 |
+| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **13.47 KB** *(4.38 KB minimal)* | **51.92 KB** *(3.62 KB JS + 48.30 KB Wasm)* | **47.84 KB** *(3.62 KB JS + 44.22 KB Wasm)* | 185.80 KB *(5.67 KB JS + 180.12 KB Wasm)* |
+| **Plaintext** (RPS) | 2,186 | **2,319** *(1.06×)* | 2,313 *(1.06×)* | 2,274 *(1.04×)* | 2,317 *(1.06×)* |
+| **JSON POST** (RPS) | **2,296** | **2,226** *(0.97×)* | 2,027 *(0.88×)* | 1,950 *(0.85×)* | 2,156 *(0.94×)* |
+| **CPU Sieve 100k** (RPS) | 529 | 998 *(1.89×)* | **1,534** *(2.90×)* | 1,456 *(2.75×)* | 1,507 *(2.85×)* |
+| **KV Read** (RPS) | 1,865 | **1,866** *(1.00×)* | 1,773 *(0.95×)* | 1,633 *(0.88×)* | 1,709 *(0.92×)* |
+| **Markdown 2 KB** (RPS) | **1,645** | 1,555 *(0.95×)* | 1,621 *(0.99×)* | 1,498 *(0.91×)* | 1,588 *(0.97×)* |
+| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,338 / 2,418 / 1,878 | 2,380 / **2,517** / 1,781 | 2,441 / 2,405 / 1,909 | 2,381 / 2,400 / 1,778 | **2,549** / 2,312 / **1,915** |
 
 ### Live Cloudflare Workers (`*.workers.dev`, **1 ms** MoonBit Startup vs **3 ms** Rust)
 

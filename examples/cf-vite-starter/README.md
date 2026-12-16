@@ -1,0 +1,29 @@
+# MoonFlare + `cf` + Vite Starter (Zero-CLI)
+
+This starter demonstrates using **MoonFlare strictly as a library + Vite plugin** with Cloudflare's `cf` CLI and `@cloudflare/vite-plugin` v2 — no Wrangler and no custom MoonFlare CLI required.
+
+## Files
+
+- `worker.mbt` — Pure MoonBit Worker exporting `pub async fn fetch(...)`
+- `cloudflare.config.ts` — Standard `cf` config pointing `entrypoint` directly at `./worker.mbt`
+- `vite.config.ts` — Enables `moonflare({ target })` + `cloudflare()`
+
+## Commands
+
+```bash
+# Local development with workerd + Local Explorer (/cdn-cgi/local/explorer)
+cf dev
+
+# Production build to .cloudflare/output/v1/ (defaults to native JS)
+cf build
+
+# Compile the exact same worker to WasmGC or Wasm
+MOONFLARE_TARGET=wasm-gc cf build
+MOONFLARE_TARGET=wasm cf build
+
+# Validate or deploy directly with cf
+cf deploy --dry-run
+cf deploy
+```
+
+> In an external project (outside this monorepo), import `moonflare` from `"moonflare/vite"` in `vite.config.ts` and depend on `"jmorrell/moonflare@0.1.0"` in `moon.mod`.
