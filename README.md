@@ -111,19 +111,20 @@ On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs wi
 
 Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `4.20260730.0`, 2 interleaved rounds, output-checksum verified) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
 
-### Same-Machine Local `workerd` (`TypeScript` vs `MoonBit JS / WasmGC / Wasm` vs `Rust`)
+### Same-Machine Local `workerd` (7 Runtimes: `TypeScript` vs `MoonBit` vs `Rust` vs `SharpFlare`)
 
-Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Wrangler `4.175.0`, 2 interleaved rounds, verified SHA-256 output parity across all 5 runtimes):
+Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Miniflare `5.20261210.1`, 2 interleaved rounds, verified SHA-256 output parity across all 7 runtimes × 8 workloads):
 
-| Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC · `js-string`) | MoonBit (Wasm) | Rust (`workers-rs`) |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **13.47 KB** *(4.38 KB minimal)* | **51.04 KB** *(3.71 KB JS + 47.33 KB Wasm)* | **47.94 KB** *(3.71 KB JS + 44.22 KB Wasm)* | 185.80 KB *(5.67 KB JS + 180.12 KB Wasm)* |
-| **Plaintext** (RPS) | 2,524 | **2,693** *(1.07×)* | 2,141 *(0.85×)* | 2,536 *(1.01×)* | 2,504 *(0.99×)* |
-| **JSON POST** (RPS) | 2,425 | **2,460** *(1.01×)* | 2,383 *(0.98×)* | 2,391 *(0.99×)* | 2,421 *(1.00×)* |
-| **CPU Sieve 100k** (RPS) | 1,282 | 1,187 *(0.93×)* | **1,656** *(1.29×)* | 1,543 *(1.20×)* | 1,634 *(1.27×)* |
-| **KV Read** (RPS) | 2,002 | **2,014** *(1.01×)* | 1,843 *(0.92×)* | 1,769 *(0.88×)* | 1,816 *(0.91×)* |
-| **Markdown 2 KB** (RPS) | **1,874** | 1,747 *(0.93×)* | 1,624 *(0.87×)* | 1,432 *(0.76×)* | 1,821 *(0.97×)* |
-| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,498 / 2,760 / **2,302** | **2,836** / **2,808** / 2,255 | 2,668 / 2,571 / 2,090 | 2,588 / 2,515 / 2,002 | 2,722 / 2,599 / 2,111 |
+| Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC · `js-string`) | MoonBit (Wasm) | Rust (`workers-rs`) | SharpFlare (`net10.0-netwasm`) | SharpFlare (`net12.0-wasi`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Total bundle (gzip)** *(3 MB Free)* | 1.60 KB | **13.47 KB** *(4.38 KB min)* | **51.08 KB** *(3.72 + 47.36)* | **48.00 KB** *(3.72 + 44.28)* | 185.80 KB *(5.67 + 180.12)* | 303.54 KB *(43.70 + 259.84)* | 728.00 KB *(8.10 + 719.90)* |
+| **Cold start p50** (ms) | 105.3 | 112.6 | **102.7** | 105.2 | 105.6 | 133.3 | 114.8 |
+| **Plaintext** (RPS) | 2,487 | 2,534 *(1.02×)* | 2,386 *(0.96×)* | 2,330 *(0.94×)* | 2,459 *(0.99×)* | 2,472 *(0.99×)* | **2,568** *(1.03×)* |
+| **JSON POST** (RPS) | **2,554** | 2,423 *(0.95×)* | 2,321 *(0.91×)* | 2,193 *(0.86×)* | 2,316 *(0.91×)* | 2,083 *(0.82×)* | 2,251 *(0.88×)* |
+| **CPU Sieve 100k** (RPS) | 534 | 1,190 *(2.23×)* | 1,561 *(2.92×)* | 1,534 *(2.87×)* | 1,625 *(3.04×)* | 1,662 *(3.11×)* | **1,674** *(3.14×)* |
+| **KV Read** (RPS) | **1,927** | 1,851 *(0.96×)* | 1,855 *(0.96×)* | 1,782 *(0.92×)* | 1,876 *(0.97×)* | 1,722 *(0.89×)* | 1,810 *(0.94×)* |
+| **Markdown 2 KB** (RPS) | **1,884** | 1,727 *(0.92×)* | 1,675 *(0.89×)* | 1,678 *(0.89×)* | 1,860 *(0.99×)* | 1,709 *(0.91×)* | 1,808 *(0.96×)* |
+| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,698 / **2,894** / 1,766 | 2,514 / 2,639 / 1,894 | 2,416 / 2,459 / **2,063** | 2,623 / 2,446 / 1,820 | 2,657 / 2,341 / 2,016 | 2,488 / 2,012 / 1,970 | **2,822** / 2,631 / 1,339 |
 
 ### Live Cloudflare Workers (`*.workers.dev`, **1 ms** MoonBit Startup vs **3 ms** Rust)
 
@@ -136,13 +137,6 @@ Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Wrangler `4.
 | **KV Read** | 600.9 · 19.4 ms | 550.5 · 23.4 ms | **607.3 · 21.1 ms** | 473.7 · 24.4 ms | 560.7 · 23.6 ms |
 | **Markdown 2 KB** | 373.0 · 18.9 ms | 393.1 · 19.6 ms | **457.4 · 15.1 ms** | 326.7 · 20.3 ms | 435.7 · 15.8 ms |
 | **Echo 64 KB** | 342.4 · 29.9 ms | 432.8 · 28.4 ms | **493.2 · 23.6 ms** | 309.8 · 34.5 ms | 432.5 · 29.8 ms |
-
-### External Reference (`sebastienros/SharpFlare`, darwin-arm64)
-
-> External reference snapshot from `benchmarks/sharpflare-reference.json` (different machine/Wrangler version — shown strictly for size and relative context, not direct same-run RPS comparison):
-> - **Rust (`workers-rs`)**: `151.2 KB` gzipped · `19.8 ms` cold p50
-> - **SharpFlare (`net10.0-netwasm`)**: `305.4 KB` gzipped · `25.3 ms` cold p50
-> - **SharpFlare (`net12.0-wasi`)**: `730.9 KB` gzipped · `30.0 ms` cold p50
 
 Reproduce locally or against live Workers:
 

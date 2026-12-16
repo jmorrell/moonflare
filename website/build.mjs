@@ -31,6 +31,8 @@ const RUNTIME_KEYS = [
   "moonbit-wasm-gc",
   "moonbit-wasm",
   ...(results.runtimes && results.runtimes.rust ? ["rust"] : []),
+  ...(results.runtimes && results.runtimes["sharpflare-netwasm"] ? ["sharpflare-netwasm"] : []),
+  ...(results.runtimes && results.runtimes["sharpflare-wasi"] ? ["sharpflare-wasi"] : []),
 ];
 
 const PAGES = [
@@ -523,8 +525,10 @@ function runtimeColorClass(key) {
     "moonbit-wasm": "bar-wasm",
     rust: "bar-rust",
     "workers-rs": "bar-rust",
+    "sharpflare-netwasm": "bar-nf",
     csharp: "bar-nf",
     "net10.0-netwasm": "bar-nf",
+    "sharpflare-wasi": "bar-wasi",
     csharpWasi: "bar-wasi",
     "net12.0-wasi": "bar-wasi",
   };
@@ -599,8 +603,10 @@ function runtimeLabel(key, rt) {
     "moonbit-wasm": "MoonBit (Wasm)",
     rust: "Rust (Wasm)",
     "workers-rs": "Rust (Wasm)",
+    "sharpflare-netwasm": "SharpFlare (net10.0-netwasm)",
     csharp: "SharpFlare (NetWasm)",
     "net10.0-netwasm": "SharpFlare (NetWasm)",
+    "sharpflare-wasi": "SharpFlare (net12.0-wasi)",
     csharpWasi: "SharpFlare (.NET 12 WASI)",
     "net12.0-wasi": "SharpFlare (.NET 12 WASI)",
   };
@@ -809,9 +815,12 @@ const bestMoonbitCompute = moonbitList
 const computeSpeedup = computeTsRps > 0 ? bestMoonbitCompute.rps / computeTsRps : 0;
 
 const externalRefMap = sharpflareRef.runtimes || {};
-const rustRef = externalRefMap.rust;
-const netWasmRef = externalRefMap.csharp;
-const wasiRef = externalRefMap.csharpWasi;
+const rustRef = localRuntimes.rust || externalRefMap.rust;
+const netWasmRef = localRuntimes["sharpflare-netwasm"] || externalRefMap.csharp;
+const wasiRef = localRuntimes["sharpflare-wasi"] || externalRefMap.csharpWasi;
+const allMeasuredSameRun = Boolean(
+  localRuntimes.rust && localRuntimes["sharpflare-netwasm"] && localRuntimes["sharpflare-wasi"],
+);
 
 const rustGzipKb = bundleTotalKb(rustRef);
 const netWasmGzipKb = bundleTotalKb(netWasmRef);
@@ -1115,7 +1124,7 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bundle-size">
       <div class="stat-top"><span class="stat-kicker">Bundle Size vs Rust &amp; SharpFlare</span><span class="stat-pill">gzip</span></div>
       <div class="stat-value">${num(wasmGzipKb, 2)} <small>KB</small></div>
-      <p class="stat-desc">MoonBit Wasm total upload payload. Rust is ${num(rustGzipKb, 2)} KB and SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB (external reference snapshot; SharpFlare WASI ${num(wasiGzipKb, 2)} KB).</p>
+      <p class="stat-desc">MoonBit Wasm total upload payload. Rust is ${num(rustGzipKb, 2)} KB, SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB, and SharpFlare .NET 12 WASI is ${num(wasiGzipKb, 2)} KB (${allMeasuredSameRun ? "all built &amp; measured in the same run" : "external reference snapshot"}).</p>
       <div class="stat-mini-bars" aria-hidden="true">
         <div class="mini-bar-row"><span>MoonBit Wasm</span><span class="mini-track"><span class="mini-fill bar-wasm" style="width:${Math.max(3, (wasmGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(wasmGzipKb, 2)}</span></div>
         <div class="mini-bar-row"><span>Rust Wasm</span><span class="mini-track"><span class="mini-fill bar-rust" style="width:${Math.max(3, (rustGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(rustGzipKb, 2)}</span></div>
@@ -1307,9 +1316,10 @@ function renderBenchmarksPage() {
 
   const externalSpecs = [
     { sameRunKeys: ["rust", "workers-rs"], refKeys: ["rust"], key: "rust", fallbackLabel: "Rust (Wasm)" },
-    { sameRunKeys: ["csharp", "net10.0-netwasm"], refKeys: ["csharp"], key: "csharp", fallbackLabel: "SharpFlare (NetWasm)" },
-    { sameRunKeys: ["csharpWasi", "net12.0-wasi"], refKeys: ["csharpWasi"], key: "csharpWasi", fallbackLabel: "SharpFlare (.NET 12 WASI)" },
+    { sameRunKeys: ["sharpflare-netwasm", "csharp", "net10.0-netwasm"], refKeys: ["csharp"], key: "sharpflare-netwasm", fallbackLabel: "SharpFlare (net10.0-netwasm)" },
+    { sameRunKeys: ["sharpflare-wasi", "csharpWasi", "net12.0-wasi"], refKeys: ["csharpWasi"], key: "sharpflare-wasi", fallbackLabel: "SharpFlare (net12.0-wasi)" },
   ];
+  let anyExternal = false;
   let rustMarkedExternal = true;
   for (const spec of externalSpecs) {
     const same = getSameRunRuntime(spec.sameRunKeys);
@@ -1329,6 +1339,7 @@ function renderBenchmarksPage() {
       const ext = getExternalReference(spec.sameRunKeys, spec.refKeys, spec.key);
       if (!ext) continue;
       const kb = bundleTotalKb(ext.runtime);
+      anyExternal = true;
       if (spec.key === "rust") rustMarkedExternal = true;
       bundleItems.push({
         key: spec.key,
@@ -1349,9 +1360,11 @@ function renderBenchmarksPage() {
   const bundleLegend = chartLegend(
     bundleItems.map((item) => ({ key: item.key, label: item.label, external: item.external })),
   );
-  const externalNote = rustMarkedExternal
-    ? `Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code> (${escapeHtml(sharpflareRef.environment?.platform || "darwin-arm64")}, Node ${escapeHtml(sharpflareRef.environment?.node || "")}, Wrangler ${escapeHtml(sharpflareRef.environment?.wrangler || "")}), not measured in the same run as MoonFlare. Hover any bar for details.`
-    : `Rust was measured in the same run as the MoonBit and TypeScript Workers. Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code>.`;
+  const externalNote = !anyExternal
+    ? `All ${bundleItems.length} runtimes (TypeScript, MoonBit JS / WasmGC / Wasm, Rust, SharpFlare NetWasm, and SharpFlare .NET 12 WASI) were built and measured in the <strong>same interleaved <code>workerd</code> run</strong> with SHA-256 output parity. Hover any bar for details.`
+    : rustMarkedExternal
+      ? `Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code> (${escapeHtml(sharpflareRef.environment?.platform || "darwin-arm64")}, Node ${escapeHtml(sharpflareRef.environment?.node || "")}, Wrangler ${escapeHtml(sharpflareRef.environment?.wrangler || "")}), not measured in the same run as MoonFlare. Hover any bar for details.`
+      : `Rust was measured in the same run as the MoonBit and TypeScript Workers. Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code>.`;
 
   const computeItems = sameRunItemsForWorkload(localRuntimes, "compute100k").map((item) => ({
     ...item,
@@ -1520,7 +1533,7 @@ function renderBenchmarksPage() {
   const content = `<header class="page-header">
   <div class="eyebrow"><span class="pulse-dot"></span> Rebuilt from benchmarks/*.json at build time</div>
   <h1 class="page-title">Benchmarks</h1>
-  <p class="page-lede">The same Worker logic compiled to TypeScript, MoonBit JS, MoonBit WasmGC, and MoonBit Wasm — measured interleaved on local <code>workerd</code>, checksum-verified, and deployed live on Cloudflare Workers. External SharpFlare and Rust reference snapshots are kept clearly separated.</p>
+  <p class="page-lede">The exact same 8-workload Worker implemented in TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) — all built and measured interleaved on the same local <code>workerd</code> with SHA-256 output parity, plus live Cloudflare Workers deployments.</p>
   <div class="page-meta">
     <span class="meta-chip">Local run: ${escapeHtml(localTimestamp)}</span>
     <span class="meta-chip">Live run: ${escapeHtml(liveTimestamp)}</span>
@@ -1547,9 +1560,9 @@ function renderBenchmarksPage() {
       <p class="stat-desc">Best live CPU Sieve 100k (${escapeHtml(bestLiveCompute ? runtimeLabel(bestLiveCompute.key, bestLiveCompute.runtime) : "—")}). 2 ms Worker startup time across live deployments.</p>
     </article>
     <article class="stat-card" data-metric="reference">
-      <div class="stat-top"><span class="stat-kicker">External reference context</span><span class="stat-pill">separate run</span></div>
+      <div class="stat-top"><span class="stat-kicker">${allMeasuredSameRun ? "Rust &amp; SharpFlare (C#)" : "External reference context"}</span><span class="stat-pill">${allMeasuredSameRun ? "same run" : "separate run"}</span></div>
       <div class="stat-value">${num(rustGzipKb, 2)} <small>KB Rust</small></div>
-      <p class="stat-desc">Rust ${num(rustGzipKb, 2)} KB · SharpFlare NetWasm ${num(netWasmGzipKb, 2)} KB · SharpFlare WASI ${num(wasiGzipKb, 2)} KB. Shown for size context, not direct same-run RPS comparison.</p>
+      <p class="stat-desc">Rust ${num(rustGzipKb, 2)} KB · SharpFlare NetWasm ${num(netWasmGzipKb, 2)} KB · SharpFlare WASI ${num(wasiGzipKb, 2)} KB. ${allMeasuredSameRun ? "All built and measured in the same interleaved workerd run." : "Shown for size context, not direct same-run RPS comparison."}</p>
     </article>
   </div>
 </section>
@@ -1659,8 +1672,8 @@ function renderBenchmarksPage() {
       <p>Total upload payload is the minified JS glue (host shim + adapters + generated JS) plus the <code>.wasm</code> module when present, gzipped at level 9. The JS shim is never omitted for Wasm targets.</p>
     </article>
     <article class="method-card">
-      <h3>External reference separation</h3>
-      <p>SharpFlare and Rust reference numbers come from <code>benchmarks/sharpflare-reference.json</code> on a different machine / Wrangler snapshot. They are clearly marked <span class="ext-tag">EXT</span> and never mixed into same-run RPS rankings.</p>
+      <h3>${allMeasuredSameRun ? "7-runtime same-machine parity" : "External reference separation"}</h3>
+      <p>${allMeasuredSameRun ? "TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved in the same <code>workerd</code> process." : `SharpFlare and Rust reference numbers come from <code>benchmarks/sharpflare-reference.json</code> on a different machine / Wrangler snapshot. They are clearly marked <span class="ext-tag">EXT</span> and never mixed into same-run RPS rankings.`}</p>
     </article>
   </div>
 

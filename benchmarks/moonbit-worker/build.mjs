@@ -162,7 +162,12 @@ async function bundleSource(source, resolveDir, { external = [] } = {}) {
 /**
  * Build all four locally runnable benchmark workers.
  */
-export async function buildWorkers({ emitDist = false, includeRust = false } = {}) {
+export async function buildWorkers({
+  emitDist = false,
+  includeRust = false,
+  includeSharpFlare = false,
+  sharpFlareDir = process.env.SHARPFLARE_DIR || "",
+} = {}) {
   fs.mkdirSync(BUILD_ROOT, { recursive: true });
   const workers = [];
 
@@ -324,6 +329,61 @@ export async function buildWorkers({ emitDist = false, includeRust = false } = {
         script,
         scriptPath,
         wasmPath: path.join(dir, "index_bg.wasm"),
+        wasmBytes,
+        buildDir: dir,
+        runtimeTag: null,
+        bundle: bundleStats(script, wasmBytes),
+      });
+    }
+  }
+
+  // 6-7. SharpFlare (net10.0-netwasm and net12.0-wasi) when built SharpFlare artifacts are available.
+  if (includeSharpFlare && sharpFlareDir && fs.existsSync(sharpFlareDir)) {
+    const sfSpecs = [
+      {
+        name: "sharpflare-netwasm",
+        label: "SharpFlare (net10.0-netwasm)",
+        workerOutDir: path.join(sharpFlareDir, "benchmarks/csharp-worker/build/worker"),
+        wasmFilename: "BenchCSharpWorker.wasm",
+      },
+      {
+        name: "sharpflare-wasi",
+        label: "SharpFlare (net12.0-wasi)",
+        workerOutDir: path.join(sharpFlareDir, "benchmarks/csharp-wasi-worker/build/worker"),
+        wasmFilename: "BenchCSharpWasiWorker.wasm",
+      },
+    ];
+    for (const sf of sfSpecs) {
+      const shimPath = path.join(sf.workerOutDir, "shim.mjs");
+      const wasmSrcPath = path.join(sf.workerOutDir, sf.wasmFilename);
+      if (!fs.existsSync(shimPath) || !fs.existsSync(wasmSrcPath)) continue;
+      const bundled = await build({
+        entryPoints: [shimPath],
+        bundle: true,
+        format: "esm",
+        target: "es2022",
+        platform: "neutral",
+        minify: true,
+        write: false,
+        external: [`./${sf.wasmFilename}`, "cloudflare:*"],
+      });
+      const script = bundled.outputFiles[0].text;
+      const wasmBytes = fs.readFileSync(wasmSrcPath);
+      const dir = path.join(BUILD_ROOT, sf.name);
+      fs.mkdirSync(dir, { recursive: true });
+      const scriptPath = path.join(dir, "worker.mjs");
+      fs.writeFileSync(scriptPath, script);
+      fs.writeFileSync(path.join(dir, sf.wasmFilename), wasmBytes);
+      workers.push({
+        name: sf.name,
+        label: sf.label,
+        target: "wasm",
+        usesWasm: true,
+        useWranglerWorkerd: true,
+        wasmFilename: sf.wasmFilename,
+        script,
+        scriptPath,
+        wasmPath: path.join(dir, sf.wasmFilename),
         wasmBytes,
         buildDir: dir,
         runtimeTag: null,

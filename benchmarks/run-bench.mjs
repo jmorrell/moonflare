@@ -679,9 +679,12 @@ async function runLocalBenchmark(args) {
   const workers = await buildWorkers({
     emitDist: Boolean(args.emitDist),
     includeRust: !quick,
+    includeSharpFlare: !quick && Boolean(process.env.SHARPFLARE_DIR),
   });
-  const hasRust = workers.some((w) => w.name === "rust");
-  if (hasRust) {
+  const useWranglerAll = workers.some(
+    (w) => w.useWranglerWorkerd || w.name === "rust" || w.name.startsWith("sharpflare-"),
+  );
+  if (useWranglerAll) {
     // Run ALL workers on the exact same Wrangler workerd 1.20261210.1 engine for strict apples-to-apples parity.
     for (const w of workers) w.useWranglerWorkerd = true;
   }
@@ -1322,7 +1325,12 @@ function writeReport({ local, live, reference }) {
   lines.push("");
   lines.push(...renderLocalSection(local));
   lines.push(...renderLiveSection(live));
-  lines.push(...renderReferenceSection(reference));
+  const hasSameRunSharpFlare = Boolean(
+    local?.runtimes?.["sharpflare-netwasm"] && local?.runtimes?.["sharpflare-wasi"],
+  );
+  if (!hasSameRunSharpFlare) {
+    lines.push(...renderReferenceSection(reference));
+  }
   fs.writeFileSync(REPORT_PATH, `${lines.join("\n").trimEnd()}\n`);
   console.log(`[bench] wrote ${path.relative(ROOT, REPORT_PATH)}`);
 }

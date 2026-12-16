@@ -125,13 +125,22 @@ describe("MoonFlare documentation website", () => {
     const indexHtml = htmlByPage["index.html"];
     const benchHtml = htmlByPage["benchmarks.html"];
 
-    for (const key of ["typescript", "moonbit-js", "moonbit-wasm-gc", "moonbit-wasm"]) {
+    for (const key of [
+      "typescript",
+      "moonbit-js",
+      "moonbit-wasm-gc",
+      "moonbit-wasm",
+      ...(results.runtimes.rust ? ["rust"] : []),
+      ...(results.runtimes["sharpflare-netwasm"] ? ["sharpflare-netwasm"] : []),
+      ...(results.runtimes["sharpflare-wasi"] ? ["sharpflare-wasi"] : []),
+    ]) {
       const totalGzip = num(results.runtimes[key].bundle.totalGzipKb, 2);
       expect(benchHtml, `benchmarks.html missing ${key} gzip ${totalGzip}`).toContain(totalGzip);
+      expect(indexHtml, `index.html missing ${key} gzip ${totalGzip}`).toContain(totalGzip);
     }
-    expect(indexHtml).toContain(num(results.runtimes["moonbit-wasm"].bundle.totalGzipKb, 2));
-    expect(indexHtml).toContain(num(results.runtimes["moonbit-js"].bundle.totalGzipKb, 2));
-    expect(indexHtml).toContain(num(results.runtimes["moonbit-wasm-gc"].bundle.totalGzipKb, 2));
+    if (results.runtimes["sharpflare-netwasm"] && results.runtimes["sharpflare-wasi"]) {
+      expect(benchHtml).not.toContain(">EXT<");
+    }
 
     const tsCompute = Number(results.runtimes.typescript.workloads.compute100k.rps);
     const gcCompute = Number(results.runtimes["moonbit-wasm-gc"].workloads.compute100k.rps);
@@ -140,12 +149,6 @@ describe("MoonFlare documentation website", () => {
     expect(indexHtml).toContain(num(gcCompute, 1));
     expect(indexHtml).toContain(num(tsCompute, 1));
     expect(indexHtml).toContain(`${(gcCompute / tsCompute).toFixed(2)}×`);
-
-    for (const refKey of ["rust", "csharp", "csharpWasi"]) {
-      const kb = num(reference.runtimes[refKey].bundle.totalGzipKb, 2);
-      expect(benchHtml, `benchmarks.html missing external reference ${kb}`).toContain(kb);
-      expect(indexHtml, `index.html missing external reference ${kb}`).toContain(kb);
-    }
 
     const liveGcPlaintext = live.runtimes["moonbit-wasm-gc"].workloads.plaintext.rps;
     const liveGcJson = live.runtimes["moonbit-wasm-gc"].workloads.json.rps;
