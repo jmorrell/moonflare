@@ -137,6 +137,181 @@ export function renderWranglerToml({ workerName, durableObjects = [] } = {}) {
   return lines.join("\n");
 }
 
+function listMoonbitSourceFiles(pkgDir) {
+  let entries;
+  try {
+    entries = fs.readdirSync(pkgDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".mbt") &&
+        !entry.name.endsWith("_test.mbt") &&
+        !entry.name.endsWith("_wbtest.mbt"),
+    )
+    .map((entry) => path.join(pkgDir, entry.name));
+}
+
+function hasExplicitForeignEntry(pkgDir) {
+  for (const file of listMoonbitSourceFiles(pkgDir)) {
+    const source = fs.readFileSync(file, "utf8");
+    if (/#export_name\s*\(\s*"mf_init"\s*\)/.test(source)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function detectSingleFileHandlers(pkgDir) {
+  const handlers = {
+    fetch: false,
+    scheduled: false,
+    queue: false,
+    register: false,
+  };
+  for (const file of listMoonbitSourceFiles(pkgDir)) {
+    const source = fs.readFileSync(file, "utf8");
+    if (/\bpub\s+async\s+fn\s+fetch\b/.test(source)) handlers.fetch = true;
+    if (/\bpub\s+async\s+fn\s+scheduled\b/.test(source)) {
+      handlers.scheduled = true;
+    }
+    if (/\bpub\s+async\s+fn\s+queue\b/.test(source)) handlers.queue = true;
+    if (/\bpub\s+fn\s+register\s*\(/.test(source)) handlers.register = true;
+  }
+  return handlers;
+}
+
+function userPackageImportPath({ moduleRoot, pkgDir, moduleName }) {
+  const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
+  if (rel === "" || rel === ".") return moduleName;
+  return `${moduleName}/${rel}`;
+}
+
+function renderWrapperMoonPkg({ handlers, userImportPath }) {
+  const imports = [
+    '  "jmorrell/moonflare/src/runtime",',
+    '  "jmorrell/moonflare/src/host_ffi",',
+    '  "jmorrell/moonflare/src/http",',
+  ];
+  if (handlers.scheduled || handlers.queue) {
+    imports.push('  "jmorrell/moonflare/src/bindings",');
+  }
+  imports.push(`  ${JSON.stringify(userImportPath)},`);
+  return `import {
+${imports.join("\n")}
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: {
+    "js": { "format": "esm" },
+    "wasm-gc": { "export-memory-name": "memory" },
+    "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },
+  },
+)
+`;
+}
+
+function renderWrapperEntry({ handlers, userAlias }) {
+  const initLines = ["  @host_ffi.install()"];
+  if (handlers.register) {
+    initLines.push(`  @${userAlias}.register()`);
+  }
+  if (handlers.fetch) {
+    initLines.push(`  @http.on_fetch(@${userAlias}.fetch)`);
+  }
+  if (handlers.scheduled) {
+    initLines.push(`  @bindings.on_scheduled(@${userAlias}.scheduled)`);
+  }
+  if (handlers.queue) {
+    initLines.push(`  @bindings.on_queue(@${userAlias}.queue)`);
+  }
+  return `///|
+#export_name("mf_init")
+pub fn mf_init() -> Unit {
+${initLines.join("\n")}
+}
+
+///|
+#export_name("mf_dispatch")
+pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
+  @runtime.dispatch(task_id, kind)
+}
+
+///|
+#export_name("mf_resolve")
+pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
+  @runtime.resolve(call_id, ok)
+}
+`;
+}
+
+function createSingleFileWrapper({ moduleRoot, pkgDir, target }) {
+  const handlers = detectSingleFileHandlers(pkgDir);
+  if (!handlers.fetch && !handlers.scheduled && !handlers.queue && !handlers.register) {
+    throw new Error(
+      `[moonflare] No worker entrypoint found in "${pkgDir}". ` +
+        "Add `pub async fn fetch(...)` (or scheduled/queue/register), " +
+        "or use explicit #export_name(\"mf_init\") foreign-library exports.",
+    );
+  }
+
+  const moduleName = readModuleName(moduleRoot);
+  const userImportPath = userPackageImportPath({
+    moduleRoot,
+    pkgDir,
+    moduleName,
+  });
+  const userAlias = userImportPath.split("/").filter(Boolean).pop();
+
+  const hiddenDir = path.join(moduleRoot, `.moonflare_entry_${target}`);
+  // MoonBit skips hidden directories during package discovery, so mirror the
+  // hidden wrapper into a short-lived visible package via symlinks.
+  const bridgeDir = path.join(moduleRoot, `moonflare_entry_${target}`);
+
+  const cleanup = () => {
+    fs.rmSync(hiddenDir, { recursive: true, force: true });
+    fs.rmSync(bridgeDir, { recursive: true, force: true });
+  };
+
+  cleanup();
+  fs.mkdirSync(hiddenDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(hiddenDir, "moon.pkg"),
+    renderWrapperMoonPkg({ handlers, userImportPath }),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(hiddenDir, "entry.mbt"),
+    renderWrapperEntry({ handlers, userAlias }),
+    "utf8",
+  );
+
+  fs.mkdirSync(bridgeDir, { recursive: true });
+  for (const file of ["moon.pkg", "entry.mbt"]) {
+    const source = path.join(hiddenDir, file);
+    const dest = path.join(bridgeDir, file);
+    const relTarget = path
+      .relative(bridgeDir, source)
+      .split(path.sep)
+      .join("/");
+    try {
+      fs.symlinkSync(relTarget, dest);
+    } catch {
+      fs.copyFileSync(source, dest);
+    }
+  }
+
+  return {
+    buildPkgDir: bridgeDir,
+    cleanup,
+  };
+}
+
 function runMoonBuild({ pkgDir, target, buildRoot }) {
   const rel = path.relative(buildRoot, pkgDir).split(path.sep).join("/");
   const pkgArg = rel === "" ? "." : rel;
@@ -363,115 +538,132 @@ async function buildSingleTarget(options) {
     ? path.resolve(runtimeJsDir)
     : DEFAULT_RUNTIME_JS_DIR;
 
-  const { stdout } = runMoonBuild({
-    pkgDir: absPkgDir,
-    target,
-    buildRoot,
-  });
-  const compiledArtifact = locateArtifact({
-    pkgDir: absPkgDir,
-    buildRoot,
-    target,
-    stdout,
-  });
+  let wrapper = null;
+  try {
+    let buildPkgDir = absPkgDir;
+    if (!hasExplicitForeignEntry(absPkgDir)) {
+      wrapper = createSingleFileWrapper({
+        moduleRoot: findModuleRoot(absPkgDir),
+        pkgDir: absPkgDir,
+        target,
+      });
+      buildPkgDir = wrapper.buildPkgDir;
+    }
 
-  fs.rmSync(targetOutDir, { recursive: true, force: true });
-  fs.mkdirSync(targetOutDir, { recursive: true });
+    const { stdout } = runMoonBuild({
+      pkgDir: buildPkgDir,
+      target,
+      buildRoot,
+    });
+    const compiledArtifact = locateArtifact({
+      pkgDir: buildPkgDir,
+      buildRoot,
+      target,
+      stdout,
+    });
 
-  const workerEntry = path.join(targetOutDir, "worker.mjs");
-  let wasmFile = null;
+    fs.rmSync(targetOutDir, { recursive: true, force: true });
+    fs.mkdirSync(targetOutDir, { recursive: true });
 
-  if (target !== "js") {
-    wasmFile = path.join(targetOutDir, "worker.wasm");
-    fs.copyFileSync(compiledArtifact, wasmFile);
-    optimizeWasm(wasmFile, { enabled: options.wasmOpt !== false });
-  }
+    const workerEntry = path.join(targetOutDir, "worker.mjs");
+    let wasmFile = null;
 
-  const bindingGroups =
-    Array.isArray(options.bindings) && options.bindings.length > 0
-      ? options.bindings
-      : detectUsedBindings(compiledArtifact, { durableObjects: classes });
+    if (target !== "js") {
+      wasmFile = path.join(targetOutDir, "worker.wasm");
+      fs.copyFileSync(compiledArtifact, wasmFile);
+      optimizeWasm(wasmFile, { enabled: options.wasmOpt !== false });
+    }
 
-  const entrySource = makeEntrySource({
-    target,
-    compiledArtifact,
-    runtimeJsDir: resolvedRuntimeJs,
-    durableObjects: classes,
-    addServerTiming,
-    bindingGroups,
-  });
+    const bindingGroups =
+      Array.isArray(options.bindings) && options.bindings.length > 0
+        ? options.bindings
+        : detectUsedBindings(compiledArtifact, { durableObjects: classes });
 
-  await esbuild({
-    stdin: {
-      contents: entrySource,
-      resolveDir: targetOutDir,
-      sourcefile: "moonflare-worker-entry.mjs",
-      loader: "js",
-    },
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    target: "es2022",
-    minify: options.minify !== false,
-    treeShaking: true,
-    outfile: workerEntry,
-    external: target === "js" ? [] : ["./worker.wasm"],
-    logLevel: "silent",
-  });
+    const entrySource = makeEntrySource({
+      target,
+      compiledArtifact,
+      runtimeJsDir: resolvedRuntimeJs,
+      durableObjects: classes,
+      addServerTiming,
+      bindingGroups,
+    });
 
-  const resolvedWorkerName =
-    workerName ||
-    (() => {
-      const moduleRoot = findModuleRoot(absPkgDir);
-      const pkgRel = path.relative(moduleRoot, absPkgDir);
-      return pkgRel === "" || pkgRel === "."
-        ? readModuleName(moduleRoot).split("/").pop()
-        : path.basename(absPkgDir);
-    })();
+    await esbuild({
+      stdin: {
+        contents: entrySource,
+        resolveDir: targetOutDir,
+        sourcefile: "moonflare-worker-entry.mjs",
+        loader: "js",
+      },
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "es2022",
+      minify: options.minify !== false,
+      treeShaking: true,
+      outfile: workerEntry,
+      external: target === "js" ? [] : ["./worker.wasm"],
+      logLevel: "silent",
+    });
 
-  let wranglerToml = null;
-  if (writeWrangler) {
-    wranglerToml = path.join(targetOutDir, "wrangler.toml");
-    fs.writeFileSync(
+    const resolvedWorkerName =
+      workerName ||
+      (() => {
+        const moduleRoot = findModuleRoot(absPkgDir);
+        const pkgRel = path.relative(moduleRoot, absPkgDir);
+        return pkgRel === "" || pkgRel === "."
+          ? readModuleName(moduleRoot).split("/").pop()
+          : path.basename(absPkgDir);
+      })();
+
+    let wranglerToml = null;
+    if (writeWrangler) {
+      wranglerToml = path.join(targetOutDir, "wrangler.toml");
+      fs.writeFileSync(
+        wranglerToml,
+        renderWranglerToml({
+          workerName: resolvedWorkerName,
+          durableObjects: classes,
+        }),
+        "utf8",
+      );
+    }
+
+    const jsBuffer = fs.readFileSync(workerEntry);
+    const wasmBuffer = wasmFile ? fs.readFileSync(wasmFile) : null;
+    const jsRawBytes = jsBuffer.byteLength;
+    const jsGzipBytes = zlib.gzipSync(jsBuffer).byteLength;
+    const wasmRawBytes = wasmBuffer ? wasmBuffer.byteLength : 0;
+    const wasmGzipBytes = wasmBuffer
+      ? zlib.gzipSync(wasmBuffer).byteLength
+      : 0;
+    const sizes = {
+      jsRawBytes,
+      jsGzipBytes,
+      wasmRawBytes,
+      wasmGzipBytes,
+      totalRawBytes: jsRawBytes + wasmRawBytes,
+      totalGzipBytes: jsGzipBytes + wasmGzipBytes,
+    };
+
+    const meta = {
+      target,
+      outDir: targetOutDir,
+      rootOutDir: baseOutDir,
+      workerEntry,
+      wasmFile,
       wranglerToml,
-      renderWranglerToml({
-        workerName: resolvedWorkerName,
-        durableObjects: classes,
-      }),
-      "utf8",
-    );
+      compiledArtifact,
+      workerName: resolvedWorkerName,
+      durableObjects: classes,
+      sizes,
+    };
+
+    if (!quiet) printSizeTable(meta);
+    return meta;
+  } finally {
+    if (wrapper) wrapper.cleanup();
   }
-
-  const jsBuffer = fs.readFileSync(workerEntry);
-  const wasmBuffer = wasmFile ? fs.readFileSync(wasmFile) : null;
-  const jsRawBytes = jsBuffer.byteLength;
-  const jsGzipBytes = zlib.gzipSync(jsBuffer).byteLength;
-  const wasmRawBytes = wasmBuffer ? wasmBuffer.byteLength : 0;
-  const wasmGzipBytes = wasmBuffer ? zlib.gzipSync(wasmBuffer).byteLength : 0;
-  const sizes = {
-    jsRawBytes,
-    jsGzipBytes,
-    wasmRawBytes,
-    wasmGzipBytes,
-    totalRawBytes: jsRawBytes + wasmRawBytes,
-    totalGzipBytes: jsGzipBytes + wasmGzipBytes,
-  };
-
-  const meta = {
-    target,
-    outDir: targetOutDir,
-    rootOutDir: baseOutDir,
-    workerEntry,
-    wasmFile,
-    wranglerToml,
-    compiledArtifact,
-    workerName: resolvedWorkerName,
-    durableObjects: classes,
-    sizes,
-  };
-
-  if (!quiet) printSizeTable(meta);
-  return meta;
 }
 
 export async function buildWorker({

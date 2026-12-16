@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Install Binaryen (wasm-opt)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binaryen
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure esbuild and workerd native binaries
+        run: npm rebuild esbuild workerd --foreground-scripts
+
+      - name: MoonBit check (js, wasm-gc, wasm)
+        run: |
+          moon check --target js
+          moon check --target wasm-gc
+          moon check --target wasm
+
+      - name: MoonBit test (js, wasm-gc, wasm)
+        run: |
+          moon test --target js
+          moon test --target wasm-gc
+          moon test --target wasm
+
+      - name: CLI and Miniflare tests
+        run: npx vitest run

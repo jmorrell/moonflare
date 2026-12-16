@@ -9,34 +9,21 @@ export const TEMPLATES = ["minimal", "api", "full"];
 
 function minimalWorker() {
   return `///|
-/// Minimal MoonFlare worker: one fetch handler compiled to JS, WasmGC, and Wasm.
-#export_name("mf_init")
-pub fn mf_init() -> Unit {
-  @host_ffi.install()
-  @http.on_fetch(fn(req, _env, _ctx) {
-    match req.url.pathname {
-      "/" => @http.Response::text("Hello from MoonFlare!")
-      "/json" => {
-        let body : Map[String, Json] = Map([])
-        body.set("framework", Json::string("moonflare"))
-        body.set("ok", Json::boolean(true))
-        @http.Response::json(Json::object(body))
-      }
-      _ => @http.Response::not_found()
+pub async fn fetch(
+  req : @http.Request,
+  _env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  match req.url.pathname {
+    "/" => @http.Response::text("Hello from MoonFlare!")
+    "/json" => {
+      let body : Map[String, Json] = Map([])
+      body.set("framework", Json::string("moonflare"))
+      body.set("ok", Json::boolean(true))
+      @http.Response::json(Json::object(body))
     }
-  })
-}
-
-///|
-#export_name("mf_dispatch")
-pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
-  @runtime.dispatch(task_id, kind)
-}
-
-///|
-#export_name("mf_resolve")
-pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
-  @runtime.resolve(call_id, ok)
+    _ => @http.Response::not_found()
+  }
 }
 `;
 }
@@ -266,7 +253,6 @@ pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
 const MOON_PKG_IMPORTS = {
   minimal: `import {
   "jmorrell/moonflare/src/runtime",
-  "jmorrell/moonflare/src/host_ffi",
   "jmorrell/moonflare/src/http",
 }`,
   api: `import {
@@ -287,12 +273,20 @@ const MOON_PKG_IMPORTS = {
 };
 
 function moonPkg(template) {
+  if (template === "minimal") {
+    return `${MOON_PKG_IMPORTS[template]}
+`;
+  }
   return `${MOON_PKG_IMPORTS[template]}
 
 pkgtype(kind: "foreign_library")
 
 options(
-  link: { "js": { "format": "esm" } },
+  link: {
+    "js": { "format": "esm" },
+    "wasm-gc": { "export-memory-name": "memory" },
+    "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },
+  },
 )
 `;
 }
