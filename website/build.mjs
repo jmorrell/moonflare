@@ -1380,7 +1380,7 @@ function renderBenchmarksPage() {
   });
 
   // Live results
-  const liveRuntimeKeys = RUNTIME_KEYS.filter((key) => liveRuntimes[key]);
+  const liveRuntimeKeys = Object.keys(liveRuntimes);
   const liveEndpoints = liveRuntimeKeys
     .map((key) => {
       const runtime = liveRuntimes[key];

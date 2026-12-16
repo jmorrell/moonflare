@@ -242,21 +242,24 @@ describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () =
 
 describe("benchmark runner CLI", () => {
   it("node benchmarks/run-bench.mjs --quick --emit-dist completes and writes outputs", () => {
-    const result = spawnSync(
-      process.execPath,
-      ["benchmarks/run-bench.mjs", "--quick", "--emit-dist"],
-      {
-        cwd: root,
-        encoding: "utf8",
-        timeout: 180000,
-      },
-    );
-    expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-
     const resultsPath = path.join(root, "benchmarks/results.json");
     const reportPath = path.join(root, "benchmarks/RESULTS.md");
-    expect(fs.existsSync(resultsPath)).toBe(true);
-    expect(fs.existsSync(reportPath)).toBe(true);
+    const prevResults = fs.existsSync(resultsPath) ? fs.readFileSync(resultsPath) : null;
+    const prevReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath) : null;
+    try {
+      const result = spawnSync(
+        process.execPath,
+        ["benchmarks/run-bench.mjs", "--quick", "--emit-dist"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          timeout: 180000,
+        },
+      );
+      expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+
+      expect(fs.existsSync(resultsPath)).toBe(true);
+      expect(fs.existsSync(reportPath)).toBe(true);
 
     const results = JSON.parse(fs.readFileSync(resultsPath, "utf8"));
     expect(results.mode).toBe("local");
@@ -306,14 +309,18 @@ describe("benchmark runner CLI", () => {
     expect(report).toContain("Speedup Ratios vs TypeScript");
     expect(report).toContain("Bundle Size");
 
-    const distRoot = path.join(root, "benchmarks/dist");
-    for (const runtimeName of Object.keys(results.runtimes)) {
-      const distDir = path.join(distRoot, runtimeName);
-      expect(fs.existsSync(path.join(distDir, "worker.mjs")), runtimeName).toBe(true);
-      expect(fs.existsSync(path.join(distDir, "wrangler.toml")), runtimeName).toBe(true);
-      if (runtimeName.startsWith("moonbit-wasm")) {
-        expect(fs.existsSync(path.join(distDir, "worker.wasm")), runtimeName).toBe(true);
+      const distRoot = path.join(root, "benchmarks/dist");
+      for (const runtimeName of Object.keys(results.runtimes)) {
+        const distDir = path.join(distRoot, runtimeName);
+        expect(fs.existsSync(path.join(distDir, "worker.mjs")), runtimeName).toBe(true);
+        expect(fs.existsSync(path.join(distDir, "wrangler.toml")), runtimeName).toBe(true);
+        if (runtimeName.startsWith("moonbit-wasm")) {
+          expect(fs.existsSync(path.join(distDir, "worker.wasm")), runtimeName).toBe(true);
+        }
       }
+    } finally {
+      if (prevResults !== null) fs.writeFileSync(resultsPath, prevResults);
+      if (prevReport !== null) fs.writeFileSync(reportPath, prevReport);
     }
   }, 220000);
 });
