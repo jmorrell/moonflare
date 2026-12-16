@@ -95,29 +95,32 @@ All three targets export the same three entrypoints: `mf_init`, `mf_dispatch(tas
 
 Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `4.20260730.0`, 2 interleaved rounds, output-checksum verified) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
 
-### Same-Machine Local `workerd` (`TypeScript` vs `MoonBit JS / WasmGC / Wasm`)
+### Same-Machine Local `workerd` (`TypeScript` vs `MoonBit JS / WasmGC / Wasm` vs `Rust`)
 
-| Metric | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) |
-| :--- | ---: | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **17.43 KB** *(13.9 KB MoonBit + 3.5 KB shim)* | **51.09 KB** *(3.53 KB JS + 47.56 KB Wasm)* | **46.93 KB** *(3.53 KB JS + 43.40 KB Wasm)* |
-| **Cold 1st request (p50)** | 21.7 ms | 33.3 ms | **25.4 ms** | **24.0 ms** |
-| **Plaintext** (RPS) | 9,368 | 8,621 *(0.92×)* | 8,397 *(0.90×)* | 8,470 *(0.90×)* |
-| **JSON POST** (RPS) | 8,083 | **8,282** *(1.02×)* | 7,934 *(0.98×)* | 7,546 *(0.93×)* |
-| **CPU Sieve 100k** (RPS / p50) | 2,378 · 4.33 ms | 2,873 *(1.21×)* · 2.96 ms | **3,928** *(1.65×)* · **1.79 ms** | **3,535** *(1.49×)* · 2.14 ms |
-| **KV Read** (RPS) | 6,883 | **7,447** *(1.08×)* | 7,007 *(1.02×)* | 7,227 *(1.05×)* |
-| **Markdown 2 KB** (RPS) | 3,997 | 4,024 *(1.01×)* | **4,183** *(1.05×)* | 3,927 *(0.98×)* |
-| **Echo 0 B / 1 KB / 64 KB** (RPS) | 8,162 / 8,842 / 7,922 | **8,593** / 8,001 / **7,658** | 8,273 / 7,582 / 3,070 | 7,212 / 7,298 / 2,362 |
+Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Wrangler `4.175.0`, 2 interleaved rounds, verified SHA-256 output parity across all 5 runtimes):
 
-### Live Cloudflare Workers (`*.workers.dev`, 2 ms Worker Startup Time)
+| Metric | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) | Rust (`workers-rs`) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **17.43 KB** | **51.67 KB** *(3.62 KB JS + 48.05 KB Wasm)* | **47.41 KB** *(3.62 KB JS + 43.79 KB Wasm)* | 185.80 KB *(5.67 KB JS + 180.12 KB Wasm)* |
+| **Cold 1st request (p50)** | 104.0 ms | 113.5 ms | 106.6 ms | **100.3 ms** | 105.4 ms |
+| **Plaintext** (RPS) | 2,289 | 2,307 *(1.01×)* | 2,254 *(0.98×)* | 2,282 *(1.00×)* | **2,362** *(1.03×)* |
+| **JSON POST** (RPS) | **2,416** | 1,877 *(0.78×)* | 2,158 *(0.89×)* | 2,050 *(0.85×)* | 2,255 *(0.93×)* |
+| **CPU Sieve 100k** (RPS / p50) | 997 · 8.25 ms | 1,296 *(1.30×)* · 5.91 ms | **1,504** *(1.51×)* · **5.10 ms** | 1,313 *(1.32×)* · 5.94 ms | 1,467 *(1.47×)* · 5.21 ms |
+| **KV Read** (RPS) | **1,880** | 1,740 *(0.93×)* | 1,730 *(0.92×)* | 1,558 *(0.83×)* | 1,733 *(0.92×)* |
+| **Markdown 2 KB** (RPS) | 1,588 | 1,544 *(0.97×)* | 1,522 *(0.96×)* | 1,543 *(0.97×)* | **1,604** *(1.01×)* |
+| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,599 / 2,459 / 1,281 | 2,432 / 2,401 / 1,555 | 2,508 / 2,341 / **1,716** *(1.34×)* | 2,447 / 2,331 / 1,588 | 2,528 / 2,282 / 1,426 |
 
-| Workload (Live RPS / p50) | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) |
-| :--- | ---: | ---: | ---: | ---: |
-| **Upload size (gzip)** | 2.02 KiB | 61.35 KiB | 65.72 KiB | 73.95 KiB |
-| **Plaintext** | 461.9 · 19.2 ms | 439.3 · 18.4 ms | **501.4 · 16.4 ms** | **505.7 · 17.8 ms** |
-| **JSON POST** | 599.6 · 19.3 ms | 708.0 · 19.0 ms | **751.6 · 18.0 ms** | 622.9 · 19.5 ms |
-| **CPU Sieve 100k** | 423.6 · 15.5 ms | 409.9 · 17.3 ms | **479.4 · 14.3 ms** | 335.8 · 19.2 ms |
-| **KV Read** | 577.8 · 24.0 ms | **593.6 · 20.9 ms** | 547.3 · 23.5 ms | 538.3 · 23.9 ms |
-| **Markdown 2 KB** | 412.9 · 16.9 ms | 411.0 · 17.5 ms | **433.9 · 16.0 ms** | 344.7 · 19.9 ms |
+### Live Cloudflare Workers (`*.workers.dev`, **1 ms** MoonBit Startup vs **3 ms** Rust)
+
+| Workload (Live RPS / p50) | TypeScript (`2.02 KiB` gz) | MoonBit JS (`23.51 KiB` gz) | MoonBit WasmGC (`52.72 KiB` gz) | MoonBit Wasm (`48.19 KiB` gz) | Rust (`188.08 KiB` gz) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **Worker Startup Time** | — | **1 ms** | **1 ms** | **1 ms** | 3 ms |
+| **Plaintext** | 412.7 · 18.7 ms | 491.3 · 19.5 ms | **540.0 · 16.2 ms** | 494.4 · 20.2 ms | 497.1 · 17.6 ms |
+| **JSON POST** | 683.6 · 17.9 ms | 622.5 · 20.0 ms | **760.5 · 16.5 ms** | 538.6 · 20.3 ms | 702.0 · 18.2 ms |
+| **CPU Sieve 100k** | 375.9 · 17.7 ms | 394.7 · 18.5 ms | **478.6 · 14.4 ms** | 400.6 · 18.7 ms | 450.7 · 14.3 ms |
+| **KV Read** | 600.9 · 19.4 ms | 550.5 · 23.4 ms | **607.3 · 21.1 ms** | 473.7 · 24.4 ms | 560.7 · 23.6 ms |
+| **Markdown 2 KB** | 373.0 · 18.9 ms | 393.1 · 19.6 ms | **457.4 · 15.1 ms** | 326.7 · 20.3 ms | 435.7 · 15.8 ms |
+| **Echo 64 KB** | 342.4 · 29.9 ms | 432.8 · 28.4 ms | **493.2 · 23.6 ms** | 309.8 · 34.5 ms | 432.5 · 29.8 ms |
 
 ### External Reference (`sebastienros/SharpFlare`, darwin-arm64)
 

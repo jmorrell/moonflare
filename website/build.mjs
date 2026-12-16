@@ -25,7 +25,13 @@ const results = readJson(path.join(BENCH_DIR, "results.json"));
 const resultsLive = readJson(path.join(BENCH_DIR, "results-live.json"));
 const sharpflareRef = readJson(path.join(BENCH_DIR, "sharpflare-reference.json"));
 
-const RUNTIME_KEYS = ["typescript", "moonbit-js", "moonbit-wasm-gc", "moonbit-wasm"];
+const RUNTIME_KEYS = [
+  "typescript",
+  "moonbit-js",
+  "moonbit-wasm-gc",
+  "moonbit-wasm",
+  ...(results.runtimes && results.runtimes.rust ? ["rust"] : []),
+];
 
 const PAGES = [
   {
