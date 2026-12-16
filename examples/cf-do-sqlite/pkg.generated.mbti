@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/cf-do-sqlite"
+
+import {
+  "jmorrell/moonflare/examples/cf-do-sqlite/notes",
+  "jmorrell/moonflare/src/http",
+  "jmorrell/moonflare/src/runtime",
+}
+
+// Values
+pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @notes {type Notes}
+
+// Traits

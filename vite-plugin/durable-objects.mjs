@@ -130,8 +130,9 @@ function extractMethodsForStruct(sourcesText, structName) {
     if (arrowMatch) {
       returnType = arrowMatch[1].trim();
     }
+    const raises = /\braise\b/.test(sigTail);
     const params = splitTopLevelCommas(paramsRaw).map(parseParam);
-    methods.push({ name: methodName, isAsync, params, returnType });
+    methods.push({ name: methodName, isAsync, raises, params, returnType });
   }
   return methods;
 }
@@ -162,6 +163,8 @@ function buildDoSpec(structName, sourcesText) {
   return {
     name: structName,
     ctorTakesEnv,
+    ctorIsAsync: Boolean(ctor.isAsync),
+    ctorRaises: Boolean(ctor.raises),
     hasFetch: Boolean(fetchMethod),
     hasAlarm: Boolean(alarmMethod),
     rpcMethods,
@@ -319,14 +322,17 @@ export function renderDurableObjectMoonbitCode({ durableObjects, userAlias }) {
       ? `@${userAlias}.${cls}::new(ctx, env)`
       : `@${userAlias}.${cls}::new(ctx)`;
 
+    const getterAsync = spec.ctorIsAsync ? "async " : "";
+    const getterRaise = spec.ctorRaises ? " raise Error" : "";
+
     helperBlocks.push(`///|
 let ${mapName} : Map[String, @${userAlias}.${cls}] = Map([])
 
 ///|
-fn ${getterName}(
+${getterAsync}fn ${getterName}(
   ctx : @bindings.DurableObjectContext,
   env : @runtime.Env,
-) -> @${userAlias}.${cls} {
+) -> @${userAlias}.${cls}${getterRaise} {
   let _ = env
   match ${mapName}.get(ctx.do_id) {
     Some(inst) => inst

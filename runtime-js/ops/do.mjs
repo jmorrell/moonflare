@@ -133,6 +133,32 @@ export async function dispatchDoOp(op, meta, body, context) {
       await state.storage.deleteAlarm();
       return ok({ ok: true });
     }
+    case "do.storage.sql.exec": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.sql || typeof state.storage.sql.exec !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
+        );
+      }
+      const query = String(meta.query || "");
+      const params = Array.isArray(meta.params) ? meta.params : [];
+      const cur = state.storage.sql.exec(query, ...params);
+      return ok({
+        rows: cur.toArray(),
+        columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+        rowsRead: Number(cur.rowsRead || 0) | 0,
+        rowsWritten: Number(cur.rowsWritten || 0) | 0,
+      });
+    }
+    case "do.storage.sql.database_size": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.sql) {
+        throw new Error(
+          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
+        );
+      }
+      return ok({ databaseSize: Number(state.storage.sql.databaseSize || 0) });
+    }
     default:
       return undefined;
   }

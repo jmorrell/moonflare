@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/cf-do-sqlite/notes"
+
+import {
+  "jmorrell/moonflare/src/bindings",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Notes {
+  ctx : @bindings.DurableObjectContext
+}
+pub async fn Notes::create_note(Self, String, String) -> @json.Json
+pub async fn Notes::delete_note(Self, Int32) -> Bool
+pub async fn Notes::list_notes(Self) -> Array[@json.Json]
+pub async fn Notes::new(@bindings.DurableObjectContext) -> Self
+pub async fn Notes::stats(Self) -> @json.Json
+pub async fn Notes::toggle_note(Self, Int32) -> @json.Json?
+
+// Type aliases
+
+// Traits

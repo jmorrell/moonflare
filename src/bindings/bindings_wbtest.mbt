@@ -513,7 +513,10 @@ test "durable object client and storage operations" {
     let _ = stub2.fetch("https://do/x") catch {
       _ => { status: 0, headers: [], body: b"", }
     }
-    let storage : DurableObjectStorage = { do_id: "do-1", }
+    let storage : DurableObjectStorage = {
+      do_id: "do-1",
+      sql: { do_id: "do-1" },
+    }
     stored.val = storage.get("key") catch { _ => None }
     let sm = storage.get("missing") catch { _ => Some(Json::string("err")) }
     stored_missing.val = match sm {

@@ -97,6 +97,28 @@ extern "js" fn js_do_storage_delete_alarm(
   #| (s) => s.deleteAlarm()
 
 ///|
+extern "js" fn js_do_sql_exec(
+  storage : @runtime.JsAny,
+  query : String,
+  params : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, query, params) => Promise.resolve().then(() => {
+  #|   const cur = s.sql.exec(query, ...params);
+  #|   return {
+  #|     rows: cur.toArray(),
+  #|     columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+  #|     rowsRead: Number(cur.rowsRead || 0) | 0,
+  #|     rowsWritten: Number(cur.rowsWritten || 0) | 0,
+  #|   };
+  #| })
+
+///|
+extern "js" fn js_do_sql_database_size(
+  storage : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s) => Promise.resolve().then(() => Number(s.sql.databaseSize || 0))
+
+///|
 extern "js" fn js_do_state_id(state : @runtime.JsAny) -> String =
   #| (state) => state && state.id ? String(state.id.toString()) : ""
 
@@ -236,8 +258,54 @@ pub async fn DurableObjectStub::rpc(
 }
 
 ///|
+pub struct SqlStorage {
+  do_id : String
+  priv raw_storage : @runtime.JsAny
+}
+
+///|
+pub async fn SqlStorage::exec(
+  self : SqlStorage,
+  query : String,
+  params~ : Array[Json] = [],
+) -> SqlStorageResult raise @runtime.HostError {
+  let js_params = js_array_new()
+  for p in params {
+    js_array_push(js_params, @runtime.json_to_js_val(p))
+  }
+  let res = @runtime.await_js(js_do_sql_exec(self.raw_storage, query, js_params))
+  let raw_rows = js_obj_prop(res, "rows")
+  let rows : Array[Json] = []
+  let row_len = js_array_len(raw_rows)
+  for i = 0; i < row_len; i = i + 1 {
+    rows.push(@runtime.js_val_to_json(js_array_get(raw_rows, i)))
+  }
+  let raw_cols = js_obj_prop(res, "columnNames")
+  let column_names : Array[String] = []
+  let col_len = js_array_len(raw_cols)
+  for i = 0; i < col_len; i = i + 1 {
+    column_names.push(@runtime.js_as_string(js_array_get(raw_cols, i)))
+  }
+  {
+    rows,
+    column_names,
+    rows_read: js_prop_int_or(res, "rowsRead", 0),
+    rows_written: js_prop_int_or(res, "rowsWritten", 0),
+  }
+}
+
+///|
+pub async fn SqlStorage::database_size(
+  self : SqlStorage,
+) -> Int64 raise @runtime.HostError {
+  let v = @runtime.await_js(js_do_sql_database_size(self.raw_storage))
+  @runtime.js_as_double(v).to_int64()
+}
+
+///|
 pub struct DurableObjectStorage {
   do_id : String
+  sql : SqlStorage
   priv raw_storage : @runtime.JsAny
 }
 
@@ -353,10 +421,9 @@ fn do_context_from_js(
   } else {
     Some(@runtime.js_as_string(name_v))
   }
-  let storage : DurableObjectStorage = {
-    do_id,
-    raw_storage: js_do_state_storage(state),
-  }
+  let raw_storage = js_do_state_storage(state)
+  let sql : SqlStorage = { do_id, raw_storage }
+  let storage : DurableObjectStorage = { do_id, sql, raw_storage }
   { class_name, do_id, do_name, storage, }
 }
 

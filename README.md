@@ -61,7 +61,7 @@ MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memor
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
-See [examples/cf-vite-starter](examples/cf-vite-starter) for a minimal starter, [examples/cf-do-rpc](examples/cf-do-rpc) for multi-package struct-based Durable Objects with Workers RPC (`pub using @counter { type Counter }`), and the [Vite + `cf` guide](docs/vite.md) for all plugin options.
+See [examples/cf-vite-starter](examples/cf-vite-starter) for a minimal starter, [examples/cf-do-rpc](examples/cf-do-rpc) for multi-package struct-based Durable Objects with Workers RPC (`pub using @counter { type Counter }`), [examples/cf-do-sqlite](examples/cf-do-sqlite) for an embedded SQLite Durable Object (`ctx.storage.sql.exec`), and the [Vite + `cf` guide](docs/vite.md) for all plugin options.
 
 In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on all three backends.
 
@@ -75,7 +75,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Workers KV** | `@bindings.kv` → `KvNamespace`: `get`, `get_bytes`, `get_json`, `put`, `put_bytes`, `delete`, `list` |
 | **D1 SQLite** | `@bindings.d1` → `D1Database` / `D1PreparedStatement`: `prepare`, `bind`, `bind_one`, `all`, `first`, `run`, `exec`, `batch` |
 | **R2 Object Storage** | `@bindings.r2` → `R2Bucket`: `get`, `get_text`, `put`, `put_text`, `head`, `delete`, `delete_many`, `list` |
-| **Durable Objects + RPC + Alarms** | Struct-based DOs (`pub using @counter { type Counter }`) auto-exported as Cloudflare `extends DurableObject` classes with real Workers RPC methods (`stub.rpc(...)` + direct JS/TS RPC), per-instance in-memory state, persistent `DurableObjectStorage`, and `alarm()` across all 3 targets |
+| **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), real Workers RPC methods, per-instance state, KV storage, and `alarm()` across all 3 targets |
 | **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch`** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) |

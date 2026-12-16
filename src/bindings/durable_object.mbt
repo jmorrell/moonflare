@@ -85,8 +85,63 @@ pub async fn DurableObjectStub::rpc(
 }
 
 ///|
+pub(all) struct SqlStorage {
+  do_id : String
+}
+
+///|
+pub async fn SqlStorage::exec(
+  self : SqlStorage,
+  query : String,
+  params~ : Array[Json] = [],
+) -> SqlStorageResult raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("query", Json::string(query))
+  m.set("params", Json::array(params))
+  let resp = @runtime.host_call("do.storage.sql.exec", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  let rows = match obj.get("rows") {
+    Some(Array(arr)) => arr
+    _ => []
+  }
+  let column_names : Array[String] = []
+  match obj.get("columnNames") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => column_names.push(s)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  {
+    rows,
+    column_names,
+    rows_read: obj_get_int_or(obj, "rowsRead", 0),
+    rows_written: obj_get_int_or(obj, "rowsWritten", 0),
+  }
+}
+
+///|
+pub async fn SqlStorage::database_size(
+  self : SqlStorage,
+) -> Int64 raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  let resp = @runtime.host_call("do.storage.sql.database_size", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  match obj.get("databaseSize") {
+    Some(Number(n, ..)) => n.to_int64()
+    _ => 0L
+  }
+}
+
+///|
 pub(all) struct DurableObjectStorage {
   do_id : String
+  sql : SqlStorage
 }
 
 ///|
@@ -223,7 +278,8 @@ fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
   let class_name = obj_get_string_or(obj, "className", "")
   let do_id = obj_get_string_or(obj, "doId", "")
   let do_name = obj_get_string(obj, "doName")
-  let storage : DurableObjectStorage = { do_id, }
+  let sql : SqlStorage = { do_id, }
+  let storage : DurableObjectStorage = { do_id, sql, }
   { class_name, do_id, do_name, storage, }
 }
 

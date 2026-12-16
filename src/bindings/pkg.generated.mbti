@@ -102,6 +102,7 @@ pub(all) struct DurableObjectResponse {
 
 pub struct DurableObjectStorage {
   do_id : String
+  sql : SqlStorage
   // private fields
 }
 pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @runtime.HostError
@@ -218,6 +219,22 @@ pub(all) struct ScheduledEvent {
   cron : String
   scheduled_time_ms : Int64
 }
+
+pub struct SqlStorage {
+  do_id : String
+  // private fields
+}
+pub async fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
+pub async fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
+
+pub(all) struct SqlStorageResult {
+  rows : Array[@json.Json]
+  column_names : Array[String]
+  rows_read : Int32
+  rows_written : Int32
+}
+pub fn SqlStorageResult::one(Self) -> @json.Json?
+pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 
 // Type aliases
 

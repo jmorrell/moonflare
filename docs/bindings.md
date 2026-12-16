@@ -658,6 +658,44 @@ pub(all) struct DurableObjectStorage {
 | `DurableObjectStorage::set_alarm` | `(Self, Int64) -> Unit raise HostError` (epoch milliseconds) |
 | `DurableObjectStorage::get_alarm` | `(Self) -> Int64? raise HostError` |
 | `DurableObjectStorage::delete_alarm` | `(Self) -> Unit raise HostError` |
+| `SqlStorage::exec` | `(Self, String, params~ : Array[Json] = []) -> SqlStorageResult raise HostError` (`ctx.storage.sql.exec(...)`) |
+| `SqlStorage::database_size` | `(Self) -> Int64 raise HostError` (`ctx.storage.sql.database_size()`) |
+
+### Embedded SQLite (`ctx.storage.sql`)
+
+SQLite-backed Durable Objects (`storage: "sqlite"` in `cloudflare.config.ts`) expose `ctx.storage.sql` identically on `js`, `wasm-gc`, and `wasm`. Because `Name::new` can be `async`, you can run `CREATE TABLE IF NOT EXISTS` directly in the constructor:
+
+```moonbit
+pub struct Notes {
+  ctx : @bindings.DurableObjectContext
+}
+
+pub async fn Notes::new(
+  ctx : @bindings.DurableObjectContext,
+) -> Notes raise Error {
+  let _ = ctx.storage.sql.exec(
+    "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
+  )
+  { ctx, }
+}
+
+pub async fn Notes::create_note(
+  self : Notes,
+  title : String,
+  body : String,
+) -> Json raise Error {
+  let res = self.ctx.storage.sql.exec(
+    "INSERT INTO notes (title, body) VALUES (?, ?) RETURNING id, title, body, done",
+    params=[Json::string(title), Json::string(body)],
+  )
+  match res.one() {
+    Some(row) => row
+    None => Json::null()
+  }
+}
+```
+
+See [examples/cf-do-sqlite](../examples/cf-do-sqlite) for the full SQLite Durable Object example.
 
 ```moonbit
 ///|

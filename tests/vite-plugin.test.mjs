@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const STARTER_DIR = path.join(ROOT, "examples", "cf-vite-starter");
 const DO_RPC_DIR = path.join(ROOT, "examples", "cf-do-rpc");
+const DO_SQLITE_DIR = path.join(ROOT, "examples", "cf-do-sqlite");
 const CF_BIN = path.join(ROOT, "node_modules", ".bin", "cf");
 
 function cfEnv(target) {
@@ -323,4 +324,185 @@ describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () =
     },
     60_000,
   );
+});
+
+describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
+  const sqliteNodeModules = path.join(DO_SQLITE_DIR, "node_modules");
+  let createdSymlink = false;
+
+  beforeAll(() => {
+    if (!fs.existsSync(sqliteNodeModules)) {
+      fs.symlinkSync(path.join(ROOT, "node_modules"), sqliteNodeModules, "dir");
+      createdSymlink = true;
+    }
+  });
+
+  afterAll(() => {
+    if (createdSymlink) {
+      fs.rmSync(sqliteNodeModules, { recursive: true, force: true });
+    }
+    fs.rmSync(path.join(DO_SQLITE_DIR, ".cloudflare"), {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  for (const target of ["js", "wasm-gc", "wasm"]) {
+    it(
+      `builds examples/cf-do-sqlite via \`cf build\` for ${target} and executes SQLite queries in workerd`,
+      async () => {
+        runCf(["build"], target, DO_SQLITE_DIR);
+
+        const outputRoot = path.join(
+          DO_SQLITE_DIR,
+          ".cloudflare",
+          "output",
+          "v1",
+        );
+        const bundleDir = path.join(
+          outputRoot,
+          "workers",
+          "default",
+          "bundle",
+        );
+        const entryPath = path.join(bundleDir, "index.js");
+        expect(fs.existsSync(entryPath)).toBe(true);
+
+        const jsBuf = fs.readFileSync(entryPath);
+        const manifestModules = {
+          "index.js": { type: "esm", contents: jsBuf.toString("utf8") },
+        };
+        if (target !== "js") {
+          const assetsDir = path.join(bundleDir, "assets");
+          const wasmFiles = fs.existsSync(assetsDir)
+            ? fs.readdirSync(assetsDir).filter((f) => f.endsWith(".wasm"))
+            : [];
+          expect(wasmFiles.length).toBeGreaterThan(0);
+          for (const f of wasmFiles) {
+            manifestModules[`assets/${f}`] = {
+              type: "wasm",
+              contents: new Uint8Array(fs.readFileSync(path.join(assetsDir, f))),
+            };
+          }
+        }
+
+        const workerName = `cf-do-sqlite-${target}`;
+        const mf = new Miniflare({
+          workers: [
+            {
+              config: {
+                name: workerName,
+                compatibilityDate: "2026-03-01",
+                compatibilityFlags:
+                  target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+                env: {
+                  NOTES: {
+                    type: "durable-object",
+                    worker: workerName,
+                    exportName: "Notes",
+                  },
+                },
+                exports: {
+                  Notes: {
+                    type: "durable-object",
+                    storage: "sqlite",
+                  },
+                },
+                manifest: {
+                  mainModule: "index.js",
+                  modules: manifestModules,
+                },
+              },
+            },
+          ],
+        });
+
+        try {
+          // 1. Insert two notes on board "work"
+          const c1 = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                title: "Ship SQLite DO",
+                body: "Works on JS, WasmGC, and Wasm",
+              }),
+            },
+          );
+          expect(c1.status).toBe(201);
+          expect(await c1.json()).toEqual({
+            id: 1,
+            title: "Ship SQLite DO",
+            body: "Works on JS, WasmGC, and Wasm",
+            done: 0,
+          });
+
+          const c2 = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ title: "Write docs", body: "Add SQL example" }),
+            },
+          );
+          expect(c2.status).toBe(201);
+          expect((await c2.json()).id).toBe(2);
+
+          // 2. Toggle note 1 -> done = 1
+          const t1 = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes/1/toggle",
+            { method: "POST" },
+          );
+          expect(t1.status).toBe(200);
+          expect((await t1.json()).done).toBe(1);
+
+          // 3. List notes on "work" vs isolated board "personal"
+          const listWork = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes",
+          );
+          expect(listWork.status).toBe(200);
+          expect((await listWork.json()).notes.length).toBe(2);
+
+          const listPersonal = await mf.dispatchFetch(
+            "https://example.com/boards/personal/notes",
+          );
+          expect(listPersonal.status).toBe(200);
+          expect((await listPersonal.json()).notes).toEqual([]);
+
+          // 4. Stats query + SQLite database_size()
+          const statsResp = await mf.dispatchFetch(
+            "https://example.com/boards/work/stats",
+          );
+          expect(statsResp.status).toBe(200);
+          const stats = await statsResp.json();
+          expect(stats.total).toBe(2);
+          expect(stats.completed).toBe(1);
+          expect(stats.database_bytes).toBeGreaterThan(0);
+
+          // 5. Delete note 2 and verify count drops to 1
+          const del = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes/2",
+            { method: "DELETE" },
+          );
+          expect(del.status).toBe(200);
+          expect(await del.json()).toEqual({ deleted: true });
+
+          const afterList = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes",
+          );
+          expect((await afterList.json()).notes.length).toBe(1);
+
+          // 6. Direct JS/TS Workers RPC into the SQLite DO
+          const ns = await mf.getDurableObjectNamespace("NOTES");
+          const directStub = ns.get(ns.idFromName("work"));
+          const rpcCreated = await directStub.create_note("From JS RPC", "Direct call");
+          expect(rpcCreated.title).toBe("From JS RPC");
+        } finally {
+          await mf.dispose();
+        }
+      },
+      60_000,
+    );
+  }
 });

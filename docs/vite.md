@@ -79,7 +79,11 @@ export default defineConfig({
 - `pub async fn scheduled(event, env, ctx) -> Unit`
 - `pub async fn queue(batch, env, ctx) -> Unit`
 
-And it automatically discovers **struct-based Durable Objects** — either defined directly in your worker package or re-exported from another package via `pub using @counter { type Counter }` — generating real Cloudflare `extends DurableObject` classes with Workers RPC methods across **`js`, `wasm-gc`, and `wasm`**:
+And it automatically discovers **struct-based Durable Objects** — either defined directly in your worker package (`pub struct Counter`) or re-exported from another package via `pub using @counter { type Counter }` — using a simple constructor rule:
+
+- Any exported `pub struct Name` with `pub [async] fn Name::new(ctx : @bindings.DurableObjectContext[, env : @runtime.Env])` is exported as a Cloudflare `extends DurableObject` class.
+- `Name::fetch` and `Name::alarm` map to Cloudflare's `fetch()` and `alarm()` hooks.
+- Every other `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (callable via `stub.rpc(...)` from MoonBit or `await stub.<method>(...)` from JS/TS), working identically across **`js`, `wasm-gc`, and `wasm`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
 
 ```moonbit
 // counter/counter.mbt

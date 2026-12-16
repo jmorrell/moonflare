@@ -111,6 +111,28 @@ pub(all) struct DurableObjectResponse {
 }
 
 ///|
+pub(all) struct SqlStorageResult {
+  rows : Array[Json]
+  column_names : Array[String]
+  rows_read : Int32
+  rows_written : Int32
+}
+
+///|
+pub fn SqlStorageResult::one(self : SqlStorageResult) -> Json? {
+  if self.rows.length() > 0 {
+    Some(self.rows[0])
+  } else {
+    None
+  }
+}
+
+///|
+pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
+  self.rows
+}
+
+///|
 pub(all) struct QueueMessage {
   id : String
   timestamp_ms : Int64
