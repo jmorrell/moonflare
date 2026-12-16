@@ -17,7 +17,13 @@ pub fn kv(@runtime.Env, String) -> KvNamespace
 
 pub fn on_durable_object_alarm(String, async (DurableObjectContext) -> Unit) -> Unit
 
+pub fn on_durable_object_alarm_with_env(String, async (DurableObjectContext, @runtime.Env) -> Unit) -> Unit
+
 pub fn on_durable_object_fetch(String, async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse) -> Unit
+
+pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse) -> Unit
+
+pub fn on_durable_object_rpc(String, async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
 pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
@@ -113,6 +119,7 @@ pub struct DurableObjectStub {
   // private fields
 }
 pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
+pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 
 pub(all) struct FetchResponse {
   status : Int32

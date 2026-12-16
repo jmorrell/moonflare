@@ -532,8 +532,9 @@ pub fn durable_object(
 | Method | Signature |
 | --- | --- |
 | `DurableObjectStub::fetch` | `(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise HostError` |
+| `DurableObjectStub::rpc` | `(Self, String, args~ : Array[Json] = []) -> Json raise HostError` |
 
-Defaults: `http_method="GET"`, `headers=[]`, `body=b""`.
+Defaults for `fetch`: `http_method="GET"`, `headers=[]`, `body=b""`. `rpc` invokes a Workers RPC method on the Durable Object stub directly (for example `stub.rpc("increment", args=[Json::number(1.0)])`) across `js`, `wasm-gc`, and `wasm`.
 
 `FetchResponse` fields: `status : Int32`, `headers : Array[(String, String)]`, `body : Bytes`.
 
@@ -558,9 +559,46 @@ Defaults: `http_method="GET"`, `headers=[]`, `body=b""`.
 })
 ```
 
-### Server side
+### Server side (Struct-Based Durable Objects + Workers RPC)
 
-Register handlers by Durable Object class name; the class name must match the Do class exported by the Worker shim / `wrangler.toml` migration.
+With `moonflare/vite`, define Durable Objects as normal MoonBit structs — either in the worker package or in a separate package re-exported with `pub using @counter { type Counter }`:
+
+```moonbit
+// counter/counter.mbt
+pub struct Counter {
+  ctx : @bindings.DurableObjectContext
+  env : @runtime.Env
+  mut in_memory_calls : Int32
+}
+
+pub fn Counter::new(
+  ctx : @bindings.DurableObjectContext,
+  env : @runtime.Env,
+) -> Counter {
+  { ctx, env, in_memory_calls: 0 }
+}
+
+pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {
+  self.in_memory_calls += 1
+  let count = match self.ctx.storage.get("count") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  let next = count + amount
+  self.ctx.storage.put("count", Json::number(next.to_double()))
+  next
+}
+
+pub async fn Counter::alarm(self : Counter) -> Unit raise Error {
+  self.ctx.storage.put("count", Json::number(0.0))
+}
+```
+
+Re-export `Counter` in `worker.mbt` (`pub using @counter { type Counter }`): `moonflare/vite` automatically generates a Cloudflare `extends DurableObject` class with per-instance state caching, `alarm()` / `fetch()` wiring, and real Workers RPC methods (`stub.increment(3)` works from both MoonBit and JS/TS callers across `js`, `wasm-gc`, and `wasm`).
+
+### Low-level callback API
+
+If you wire a custom entrypoint without `moonflare/vite`, you can also register Durable Object callbacks directly by class name:
 
 ```moonbit
 pub fn on_durable_object_fetch(
@@ -571,6 +609,11 @@ pub fn on_durable_object_fetch(
 pub fn on_durable_object_alarm(
   String,
   async (DurableObjectContext) -> Unit,
+) -> Unit
+
+pub fn on_durable_object_rpc(
+  String,
+  async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit
 ```
 

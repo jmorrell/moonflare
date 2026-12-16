@@ -14,6 +14,9 @@ pub const KIND_DO_FETCH : Int32 = 3
 pub const KIND_DO_ALARM : Int32 = 4
 
 ///|
+pub const KIND_DO_RPC : Int32 = 5
+
+///|
 pub(all) struct EventPayload {
   meta : String
   body : Bytes

@@ -55,6 +55,37 @@ export async function dispatchDoOp(op, meta, body, context) {
         resBody,
       );
     }
+    case "do.rpc": {
+      const ns = getBinding(context, meta.binding, op);
+      let id;
+      if (meta.name !== undefined && meta.name !== null) {
+        if (typeof ns.idFromName !== "function") {
+          throw new Error(
+            "[moonflare] Durable Object namespace does not implement idFromName()",
+          );
+        }
+        id = ns.idFromName(String(meta.name));
+      } else if (meta.id !== undefined && meta.id !== null) {
+        if (typeof ns.idFromString !== "function") {
+          throw new Error(
+            "[moonflare] Durable Object namespace does not implement idFromString()",
+          );
+        }
+        id = ns.idFromString(String(meta.id));
+      } else {
+        throw new Error('[moonflare] Host op "do.rpc" requires metadata.name or metadata.id');
+      }
+      const stub = ns.get(id);
+      const methodName = String(meta.method || "");
+      if (typeof stub[methodName] !== "function") {
+        throw new Error(
+          `[moonflare] Durable Object stub has no RPC method "${methodName}"`,
+        );
+      }
+      const args = Array.isArray(meta.args) ? meta.args : [];
+      const result = await stub[methodName](...args);
+      return ok({ result: result === undefined ? null : result });
+    }
     case "do.storage.get": {
       const state = getDoState(context, meta, op);
       const value = await state.storage.get(String(meta.key));

@@ -5,6 +5,13 @@
  * Point `cloudflare.config.ts` directly at your MoonBit worker (`entrypoint: "./worker.mbt"`),
  * add `moonflare({ target: "js" | "wasm-gc" | "wasm" })` to `vite.config.ts`,
  * and use standard `cf dev`, `cf build`, and `cf deploy` with zero custom CLI.
+ *
+ * Automatically discovers:
+ * - `pub async fn fetch(req, env, ctx)`
+ * - `pub async fn scheduled(event, env, ctx)`
+ * - `pub async fn queue(batch, env, ctx)`
+ * - Struct-based Durable Objects (both local and re-exported via `pub using @pkg { type MyDO }`)
+ *   including `fetch`, `alarm`, and real Workers RPC methods (`extends DurableObject`).
  */
 
 import { spawnSync } from "node:child_process";
@@ -17,6 +24,10 @@ import {
   generateDispatcherCode,
   optimizeWasm,
 } from "./optimize.mjs";
+import {
+  discoverDurableObjects,
+  renderDurableObjectMoonbitCode,
+} from "./durable-objects.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -102,8 +113,14 @@ function inspectPackageHandlers(pkgDir) {
   return result;
 }
 
-function createZeroBoilerplateWrapper({ moduleRoot, pkgDir, target, handlers }) {
-  const moduleName = readModuleName(moduleRoot);
+function createZeroBoilerplateWrapper({
+  moduleRoot,
+  moduleName,
+  pkgDir,
+  target,
+  handlers,
+  durableObjects,
+}) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
   const userImport = rel && rel !== "." ? `${moduleName}/${rel}` : moduleName;
   const userAlias = userImport.split("/").filter(Boolean).pop();
@@ -111,15 +128,23 @@ function createZeroBoilerplateWrapper({ moduleRoot, pkgDir, target, handlers }) 
   const wrapperName = `moonflare_entry_${target.replace(/[^a-z0-9]/gi, "_")}`;
   const wrapperDir = path.join(moduleRoot, wrapperName);
 
+  const needsBindings =
+    handlers.scheduled || handlers.queue || durableObjects.length > 0;
   const imports = [
     '  "jmorrell/moonflare/src/runtime",',
     '  "jmorrell/moonflare/src/host_ffi",',
     '  "jmorrell/moonflare/src/http",',
   ];
-  if (handlers.scheduled || handlers.queue) {
+  if (needsBindings) {
     imports.push('  "jmorrell/moonflare/src/bindings",');
   }
   imports.push(`  ${JSON.stringify(userImport)},`);
+
+  const { helperBlocks, initLines: doInitLines } =
+    renderDurableObjectMoonbitCode({
+      durableObjects,
+      userAlias,
+    });
 
   const initLines = ["  @host_ffi.install()"];
   if (handlers.register) initLines.push(`  @${userAlias}.register()`);
@@ -130,6 +155,7 @@ function createZeroBoilerplateWrapper({ moduleRoot, pkgDir, target, handlers }) 
   if (handlers.queue) {
     initLines.push(`  @bindings.on_queue(@${userAlias}.queue)`);
   }
+  initLines.push(...doInitLines);
 
   const cleanup = () => {
     fs.rmSync(wrapperDir, { recursive: true, force: true });
@@ -159,9 +185,11 @@ options(
 `,
     "utf8",
   );
+  const helpersPrefix =
+    helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
   fs.writeFileSync(
     path.join(wrapperDir, "entry.mbt"),
-    `///|
+    `${helpersPrefix}///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
 ${initLines.join("\n")}
@@ -188,7 +216,13 @@ pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
 function compileMoonbitPackage({ pkgDir, target, release, wasmOpt }) {
   const moduleRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const buildRoot = findDirUp(pkgDir, ["moon.work", "moon.mod", "moon.mod.json"]);
+  const moduleName = readModuleName(moduleRoot);
   const handlers = inspectPackageHandlers(pkgDir);
+  const { durableObjects: discoveredDOs, watchFiles } = discoverDurableObjects({
+    moduleRoot,
+    moduleName,
+    pkgDir,
+  });
 
   let wrapper = null;
   try {
@@ -198,19 +232,22 @@ function compileMoonbitPackage({ pkgDir, target, release, wasmOpt }) {
         !handlers.fetch &&
         !handlers.scheduled &&
         !handlers.queue &&
-        !handlers.register
+        !handlers.register &&
+        discoveredDOs.length === 0
       ) {
         throw new Error(
           `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
-            "Export `pub async fn fetch(...)` (or scheduled/queue/register), " +
+            "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object struct), " +
             'or declare explicit #export_name("mf_init").',
         );
       }
       wrapper = createZeroBoilerplateWrapper({
         moduleRoot,
+        moduleName,
         pkgDir,
         target,
         handlers,
+        durableObjects: discoveredDOs,
       });
       buildPkgDir = wrapper.wrapperDir;
     }
@@ -259,7 +296,7 @@ function compileMoonbitPackage({ pkgDir, target, release, wasmOpt }) {
     if (target !== "js" && wasmOpt) {
       optimizeWasm(artifact, { enabled: true });
     }
-    return { artifact, moduleRoot, buildRoot };
+    return { artifact, moduleRoot, buildRoot, discoveredDOs, watchFiles };
   } finally {
     if (wrapper) wrapper.cleanup();
   }
@@ -271,7 +308,7 @@ function compileMoonbitPackage({ pkgDir, target, release, wasmOpt }) {
  *
  * @param {object} [options]
  * @param {"js"|"wasm-gc"|"wasm"} [options.target] Compilation target (defaults to `process.env.MOONFLARE_TARGET || "js"`).
- * @param {string[]} [options.durableObjects] Durable Object class names to re-export.
+ * @param {string[]} [options.durableObjects] Additional Durable Object class names to re-export (struct-based DOs are discovered automatically).
  * @param {boolean} [options.addServerTiming] Emit `Server-Timing: handler;dur=...` response header.
  * @param {boolean} [options.wasmOpt] Optimize Wasm/WasmGC with Binaryen `wasm-opt -Oz` when installed (default `true`).
  * @param {boolean} [options.minify] Minify SSR/Worker production bundles (default `true`).
@@ -286,7 +323,7 @@ export function moonflare(options = {}) {
       `[moonflare/vite] Unknown target "${target}". Expected one of: ${VALID_TARGETS.join(", ")}`,
     );
   }
-  const durableObjects = Array.isArray(options.durableObjects)
+  const explicitDurableObjects = Array.isArray(options.durableObjects)
     ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
     : [];
   const addServerTiming = Boolean(options.addServerTiming);
@@ -331,14 +368,27 @@ export function moonflare(options = {}) {
         if (fs.existsSync(p)) this.addWatchFile(p);
       }
 
-      const { artifact } = compileMoonbitPackage({
+      const { artifact, discoveredDOs, watchFiles } = compileMoonbitPackage({
         pkgDir,
         target,
         release,
         wasmOpt,
       });
 
-      for (const name of durableObjects) {
+      for (const extraFile of watchFiles) {
+        this.addWatchFile(extraFile);
+      }
+
+      // Merge auto-discovered struct DOs with any explicit DO names.
+      const doSpecs = new Map();
+      for (const spec of discoveredDOs) {
+        doSpecs.set(spec.name, spec.rpcMethods.map((m) => m.name));
+      }
+      for (const name of explicitDurableObjects) {
+        if (!doSpecs.has(name)) doSpecs.set(name, []);
+      }
+
+      for (const name of doSpecs.keys()) {
         if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) {
           throw new Error(
             `[moonflare/vite] Durable Object class name "${name}" is not a valid JS identifier`,
@@ -346,47 +396,69 @@ export function moonflare(options = {}) {
         }
       }
 
+      const allDoNames = Array.from(doSpecs.keys());
+
       if (target === "js") {
-        const lines = [
-          `import { mf_init } from ${JSON.stringify(artifact)};`,
+        const lines = [];
+        if (allDoNames.length > 0) {
+          lines.push(`import { DurableObject } from "cloudflare:workers";`);
+        }
+        lines.push(`import { mf_init } from ${JSON.stringify(artifact)};`);
+        lines.push(
           `import { initNativeJsHandlers, createNativeJsWorker, createNativeDurableObjectClass } from ${JSON.stringify(
             path.join(RUNTIME_JS_DIR, "native-js-worker.mjs"),
           )};`,
-          `const getHandlers = initNativeJsHandlers(mf_init);`,
+        );
+        lines.push(`const getHandlers = initNativeJsHandlers(mf_init);`);
+        lines.push(
           `export default createNativeJsWorker(getHandlers, { addServerTiming: ${
             addServerTiming ? "true" : "false"
           } });`,
-        ];
-        for (const name of durableObjects) {
+        );
+        for (const [name, rpcMethods] of doSpecs.entries()) {
           lines.push(
             `export const ${name} = createNativeDurableObjectClass(${JSON.stringify(
               name,
-            )}, getHandlers);`,
+            )}, getHandlers, { baseClass: DurableObject, rpcMethods: ${JSON.stringify(
+              rpcMethods,
+            )} });`,
           );
         }
         return `${lines.join("\n")}\n`;
       }
 
-      const bindingGroups = detectUsedBindings(artifact, { durableObjects });
-      const lines = [
-        `import wasmMod from ${JSON.stringify(`${artifact}?module`)};`,
+      const bindingGroups = detectUsedBindings(artifact, {
+        durableObjects: allDoNames,
+      });
+      const lines = [];
+      if (allDoNames.length > 0) {
+        lines.push(`import { DurableObject } from "cloudflare:workers";`);
+      }
+      lines.push(`import wasmMod from ${JSON.stringify(`${artifact}?module`)};`);
+      lines.push(
         `import { createWasmEngineWith } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "wasm-engine.mjs"),
         )};`,
-        ...generateDispatcherCode(RUNTIME_JS_DIR, bindingGroups),
+      );
+      lines.push(...generateDispatcherCode(RUNTIME_JS_DIR, bindingGroups));
+      lines.push(
         `import { createWorker, createDurableObjectClass } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "shim.mjs"),
         )};`,
-        `const engine = createWasmEngineWith(wasmMod, hostDispatch);`,
+      );
+      lines.push(`const engine = createWasmEngineWith(wasmMod, hostDispatch);`);
+      lines.push(
         `export default createWorker({ engine, addServerTiming: ${
           addServerTiming ? "true" : "false"
         } });`,
-      ];
-      for (const name of durableObjects) {
+      );
+      for (const [name, rpcMethods] of doSpecs.entries()) {
         lines.push(
           `export const ${name} = createDurableObjectClass(${JSON.stringify(
             name,
-          )}, () => engine);`,
+          )}, () => engine, { baseClass: DurableObject, rpcMethods: ${JSON.stringify(
+            rpcMethods,
+          )} });`,
         );
       }
       return `${lines.join("\n")}\n`;
@@ -400,8 +472,6 @@ export function moonflare(options = {}) {
       ) {
         return undefined;
       }
-      // Invalidate all MoonBit entry modules across Vite environments so `cf dev`
-      // recompiles and reloads the Worker cleanly on save.
       for (const entryId of entryIds) {
         if (server.environments) {
           for (const env of Object.values(server.environments)) {

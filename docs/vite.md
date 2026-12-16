@@ -63,11 +63,69 @@ export default defineConfig({
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `target` | `"js" \| "wasm-gc" \| "wasm"` | `process.env.MOONFLARE_TARGET \|\| "js"` | MoonBit compilation backend. |
-| `durableObjects` | `string[]` | `[]` | Durable Object class names to re-export from the Worker module. |
+| `durableObjects` | `string[]` | `[]` | Legacy override for callback-style DOs. Struct-based DOs (`pub struct Name` / `pub using @pkg { type Name }`) are **auto-discovered** with zero config. |
 | `addServerTiming` | `boolean` | `false` | Emit `Server-Timing: handler;dur=...` on HTTP responses. |
 | `wasmOpt` | `boolean` | `true` | Run Binaryen `wasm-opt -Oz` with V8-safe WasmGC flags when installed. |
 | `minify` | `boolean` | `true` | Enable SSR/Worker minification during `cf build`. |
 | `release` | `boolean` | `true` | Pass `--release` to `moon build`. |
+
+---
+
+## Handlers & Struct-Based Durable Objects
+
+`moonflare/vite` discovers top-level handlers in `worker.mbt` automatically (mirroring JS's `export default { fetch, scheduled, queue }`):
+
+- `pub async fn fetch(req, env, ctx) -> @http.Response`
+- `pub async fn scheduled(event, env, ctx) -> Unit`
+- `pub async fn queue(batch, env, ctx) -> Unit`
+
+And it automatically discovers **struct-based Durable Objects** — either defined directly in your worker package or re-exported from another package via `pub using @counter { type Counter }` — generating real Cloudflare `extends DurableObject` classes with Workers RPC methods across **`js`, `wasm-gc`, and `wasm`**:
+
+```moonbit
+// counter/counter.mbt
+pub struct Counter {
+  ctx : @bindings.DurableObjectContext
+  env : @runtime.Env
+  mut in_memory_calls : Int32
+}
+
+pub fn Counter::new(ctx : @bindings.DurableObjectContext, env : @runtime.Env) -> Counter {
+  { ctx, env, in_memory_calls: 0 }
+}
+
+pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {
+  self.in_memory_calls += 1
+  let current = match self.ctx.storage.get("count") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  let next = current + amount
+  self.ctx.storage.put("count", Json::number(next.to_double()))
+  next
+}
+
+pub async fn Counter::alarm(self : Counter) -> Unit raise Error {
+  self.ctx.storage.put("count", Json::number(0.0))
+}
+```
+
+```moonbit
+// worker.mbt
+pub using @counter { type Counter }
+
+let app : @router.Router = @router.Router::new()
+  .post("/rooms/:name/inc", async fn(req, env, _ctx) {
+    let stub = @bindings.durable_object(env, "COUNTER").get_by_name(req.param("name").unwrap_or("default"))
+    let next = stub.rpc("increment", args=[Json::number(1.0)])
+    @http.Response::json(next)
+  })
+
+pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response {
+  app.handle(req, env, ctx)
+}
+```
+
+See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example.
 
 ---
 

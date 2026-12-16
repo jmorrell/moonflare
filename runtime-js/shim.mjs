@@ -219,15 +219,19 @@ function durableObjectBase() {
   return Object;
 }
 
-export function createDurableObjectClass(className, getEngine) {
+export function createDurableObjectClass(
+  className,
+  getEngine,
+  { baseClass, rpcMethods = [] } = {},
+) {
   if (typeof getEngine !== "function") {
     throw new Error(
       "[moonflare] createDurableObjectClass requires a getEngine() function",
     );
   }
-  const Base = durableObjectBase();
+  const Base = typeof baseClass === "function" ? baseClass : durableObjectBase();
 
-  return class MoonFlareDurableObject extends Base {
+  class MoonFlareDurableObject extends Base {
     constructor(state, env) {
       if (Base === Object) {
         super();
@@ -292,5 +296,32 @@ export function createDurableObjectClass(className, getEngine) {
         throw new Error("[moonflare] Durable Object alarm handler reported failure");
       }
     }
-  };
+  }
+
+  for (const methodName of rpcMethods) {
+    MoonFlareDurableObject.prototype[methodName] = async function (...args) {
+      const engine = getEngine();
+      const doId = this.__moonflareDoId;
+      const doName = this.__moonflareDoName;
+      const meta = JSON.stringify({
+        className,
+        doId,
+        doName,
+        method: methodName,
+        args,
+      });
+      const result = await engine.dispatch(
+        5,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
+      const parsed = parseResultMeta(result);
+      return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
+        ? parsed.result
+        : null;
+    };
+  }
+
+  return MoonFlareDurableObject;
 }

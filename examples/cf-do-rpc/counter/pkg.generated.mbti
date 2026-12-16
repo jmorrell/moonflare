@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/cf-do-rpc/counter"
+
+import {
+  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Counter {
+  ctx : @bindings.DurableObjectContext
+  env : @runtime.Env
+  mut in_memory_calls : Int32
+}
+pub async fn Counter::alarm(Self) -> Unit
+pub async fn Counter::get_count(Self) -> Int32
+pub async fn Counter::get_stats(Self, String) -> @json.Json
+pub async fn Counter::increment(Self, Int32) -> Int32
+pub fn Counter::new(@bindings.DurableObjectContext, @runtime.Env) -> Self
+
+// Type aliases
+
+// Traits

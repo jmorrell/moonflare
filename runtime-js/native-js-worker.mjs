@@ -76,10 +76,26 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
   };
 }
 
-export function createNativeDurableObjectClass(className, getHandlers) {
-  return class MoonFlareNativeDurableObject {
+export function createNativeDurableObjectClass(
+  className,
+  getHandlers,
+  { baseClass, rpcMethods = [] } = {},
+) {
+  const Base =
+    typeof baseClass === "function"
+      ? baseClass
+      : class {
+          constructor(state, env) {
+            this.ctx = state;
+            this.env = env;
+          }
+        };
+
+  class MoonFlareNativeDurableObject extends Base {
     constructor(state, env) {
+      super(state, env);
       this.state = state;
+      this.ctx = state;
       this.env = env;
     }
 
@@ -105,5 +121,22 @@ export function createNativeDurableObjectClass(className, getHandlers) {
       }
       await fn(this.state, this.env);
     }
-  };
+  }
+
+  for (const methodName of rpcMethods) {
+    MoonFlareNativeDurableObject.prototype[methodName] = async function (
+      ...args
+    ) {
+      const h = getHandlers();
+      const fn = h.doRpc && h.doRpc[className];
+      if (!fn) {
+        throw new Error(
+          `No Durable Object RPC handler registered for ${className}.${methodName}`,
+        );
+      }
+      return fn(this.state, methodName, args, this.env);
+    };
+  }
+
+  return MoonFlareNativeDurableObject;
 }

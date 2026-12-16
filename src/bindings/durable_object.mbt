@@ -65,6 +65,26 @@ pub async fn DurableObjectStub::fetch(
 }
 
 ///|
+pub async fn DurableObjectStub::rpc(
+  self : DurableObjectStub,
+  method_name : String,
+  args~ : Array[Json] = [],
+) -> Json raise @runtime.HostError {
+  let m = meta_map()
+  m.set("binding", Json::string(self.binding))
+  m.set("name", opt_string_json(self.name))
+  m.set("id", opt_string_json(self.id))
+  m.set("method", Json::string(method_name))
+  m.set("args", Json::array(args))
+  let resp = @runtime.host_call("do.rpc", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  match obj.get("result") {
+    Some(v) => v
+    None => Json::null()
+  }
+}
+
+///|
 pub(all) struct DurableObjectStorage {
   do_id : String
 }
@@ -235,17 +255,72 @@ pub fn on_durable_object_fetch(
 }
 
 ///|
+pub fn on_durable_object_fetch_with_env(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse raise Error,
+) -> Unit {
+  @runtime.register_raw_do_fetch(class_name, async fn(payload, env) {
+    let obj = decode_event_meta(payload.meta)
+    let ctx = do_context_from_meta(obj)
+    let headers = match obj.get("headers") {
+      Some(j) => pairs_from_json(j)
+      None => []
+    }
+    let req : DurableObjectRequest = {
+      http_method: obj_get_string_or(obj, "method", "GET"),
+      url: obj_get_string_or(obj, "url", ""),
+      headers,
+      body: payload.body,
+    }
+    let resp = handler(ctx, env, req)
+    let out = meta_map()
+    out.set("status", Json::number(resp.status.to_double()))
+    out.set("headers", pairs_to_json(resp.headers))
+    { meta: @runtime.stringify_json(Json::object(out)), body: resp.body, }
+  })
+}
+
+///|
 pub fn on_durable_object_alarm(
   class_name : String,
   handler : async (DurableObjectContext) -> Unit raise Error,
 ) -> Unit {
+  on_durable_object_alarm_with_env(class_name, async fn(ctx, _env) {
+    handler(ctx)
+  })
+}
+
+///|
+pub fn on_durable_object_alarm_with_env(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
+) -> Unit {
   @runtime.register_raw_do_alarm(class_name, async fn(payload, env) {
-    let _ = env
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
-    handler(ctx)
+    handler(ctx, env)
     let out = meta_map()
     out.set("ok", Json::boolean(true))
+    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
+  })
+}
+
+///|
+pub fn on_durable_object_rpc(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
+) -> Unit {
+  @runtime.register_raw_do_rpc(class_name, async fn(payload, env) {
+    let obj = decode_event_meta(payload.meta)
+    let ctx = do_context_from_meta(obj)
+    let method_name = obj_get_string_or(obj, "method", "")
+    let args : Array[Json] = match obj.get("args") {
+      Some(Array(arr)) => arr
+      _ => []
+    }
+    let result = handler(ctx, env, method_name, args)
+    let out = meta_map()
+    out.set("result", result)
     { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
   })
 }

@@ -10,6 +10,8 @@ pub const KIND_DO_ALARM : Int32 = 4
 
 pub const KIND_DO_FETCH : Int32 = 3
 
+pub const KIND_DO_RPC : Int32 = 5
+
 pub const KIND_FETCH : Int32 = 0
 
 pub const KIND_QUEUE : Int32 = 2
@@ -49,6 +51,8 @@ pub fn parse_json(String) -> @json.Json raise HostError
 pub fn register_js_do_alarm(String, async (JsAny, Env) -> Unit) -> Unit
 
 pub fn register_js_do_fetch(String, async (JsAny, JsAny, Env) -> JsAny) -> Unit
+
+pub fn register_js_do_rpc(String, async (JsAny, String, JsAny, Env) -> JsAny) -> Unit
 
 pub fn register_js_fetch(async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 

@@ -20,6 +20,23 @@ extern "js" fn js_do_stub_fetch(
   #| }
 
 ///|
+extern "js" fn js_do_stub_rpc(
+  ns : @runtime.JsAny,
+  name : @runtime.JsAny,
+  id : @runtime.JsAny,
+  method_name : String,
+  args : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (ns, name, id, methodName, args) => {
+  #|   const doId = id != null ? ns.idFromString(id) : ns.idFromName(name ?? "default");
+  #|   const stub = ns.get(doId);
+  #|   if (typeof stub[methodName] !== "function") {
+  #|     return Promise.reject(new Error(`Durable Object stub has no RPC method "${methodName}"`));
+  #|   }
+  #|   return Promise.resolve(stub[methodName](...args));
+  #| }
+
+///|
 extern "js" fn js_resp_status(r : @runtime.JsAny) -> Int32 =
   #| (r) => r.status | 0
 
@@ -194,6 +211,31 @@ pub async fn DurableObjectStub::fetch(
 }
 
 ///|
+pub async fn DurableObjectStub::rpc(
+  self : DurableObjectStub,
+  method_name : String,
+  args~ : Array[Json] = [],
+) -> Json raise @runtime.HostError {
+  let ns = self.env.js_binding(self.binding)
+  let name_arg = match self.name {
+    Some(n) => js_from_string(n)
+    None => @runtime.js_undefined()
+  }
+  let id_arg = match self.id {
+    Some(i) => js_from_string(i)
+    None => @runtime.js_undefined()
+  }
+  let js_args = js_array_new()
+  for a in args {
+    js_array_push(js_args, @runtime.json_to_js_val(a))
+  }
+  let res = @runtime.await_js(
+    js_do_stub_rpc(ns, name_arg, id_arg, method_name, js_args),
+  )
+  @runtime.js_val_to_json(res)
+}
+
+///|
 pub struct DurableObjectStorage {
   do_id : String
   priv raw_storage : @runtime.JsAny
@@ -342,12 +384,67 @@ pub fn on_durable_object_fetch(
 }
 
 ///|
+pub fn on_durable_object_fetch_with_env(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse raise Error,
+) -> Unit {
+  @runtime.register_js_do_fetch(class_name, async fn(state, req, env) {
+    let ctx = do_context_from_js(class_name, state)
+    let body = @runtime.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
+    let do_req : DurableObjectRequest = {
+      http_method: js_req_method_str(req),
+      url: js_req_url_str(req),
+      headers: js_headers_to_pairs(js_req_headers_raw(req)),
+      body,
+    }
+    let resp = handler(ctx, env, do_req)
+    js_make_do_response(
+      resp.status,
+      js_pairs_to_js_headers(resp.headers),
+      resp.body,
+    )
+  })
+}
+
+///|
 pub fn on_durable_object_alarm(
   class_name : String,
   handler : async (DurableObjectContext) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_do_alarm(class_name, async fn(state, _env) {
-    let ctx = do_context_from_js(class_name, state)
+  on_durable_object_alarm_with_env(class_name, async fn(ctx, _env) {
     handler(ctx)
+  })
+}
+
+///|
+pub fn on_durable_object_alarm_with_env(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_js_do_alarm(class_name, async fn(state, env) {
+    let ctx = do_context_from_js(class_name, state)
+    handler(ctx, env)
+  })
+}
+
+///|
+pub fn on_durable_object_rpc(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
+) -> Unit {
+  @runtime.register_js_do_rpc(class_name, async fn(
+    state,
+    method_name,
+    raw_args,
+    env,
+  ) {
+    let ctx = do_context_from_js(class_name, state)
+    let args : Array[Json] = []
+    let len = js_array_len(raw_args)
+    for i = 0; i < len; i = i + 1 {
+      args.push(@runtime.js_val_to_json(js_array_get(raw_args, i)))
+    }
+    let result = handler(ctx, env, method_name, args)
+    @runtime.json_to_js_val(result)
   })
 }

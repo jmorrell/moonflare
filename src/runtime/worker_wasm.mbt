@@ -97,6 +97,12 @@ let do_alarm_handlers : Map[
 ] = Map([])
 
 ///|
+let do_rpc_handlers : Map[
+  String,
+  async (EventPayload, Env) -> EventResult raise Error,
+] = Map([])
+
+///|
 /// Register the low-level HTTP fetch handler.
 pub fn register_raw_fetch(
   handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
@@ -136,6 +142,15 @@ pub fn register_raw_do_alarm(
   handler : async (EventPayload, Env) -> EventResult raise Error,
 ) -> Unit {
   do_alarm_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a Durable Object RPC handler by class name.
+pub fn register_raw_do_rpc(
+  class_name : String,
+  handler : async (EventPayload, Env) -> EventResult raise Error,
+) -> Unit {
+  do_rpc_handlers.set(class_name, handler)
 }
 
 ///|
@@ -197,6 +212,13 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
           match do_alarm_handlers.get(cls) {
             Some(h) => Ok(h(payload, env))
             None => Err("No Durable Object alarm handler registered for \{cls}")
+          }
+        }
+        5 => {
+          let cls = extract_class_name(meta)
+          match do_rpc_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env))
+            None => Err("No Durable Object RPC handler registered for \{cls}")
           }
         }
         _ => Err("Unknown dispatch kind: \{kind}")

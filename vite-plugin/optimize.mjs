@@ -60,7 +60,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
     ["kv", ["kv.get", "kv.put", "kv.delete", "kv.list"]],
     ["d1", ["d1.exec", "d1.all", "d1.first", "d1.run", "d1.batch"]],
     ["r2", ["r2.get", "r2.put", "r2.delete", "r2.head", "r2.list"]],
-    ["do", ["do.fetch", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm"]],
+    ["do", ["do.fetch", "do.rpc", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm"]],
     ["queue", ["queue.send", "queue.send_batch"]],
     ["fetch", ['"fetch"', "fetch\0", "host_call"]],
   ];

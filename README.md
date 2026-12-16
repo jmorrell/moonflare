@@ -61,7 +61,7 @@ MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memor
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
-See [examples/cf-vite-starter](examples/cf-vite-starter) for a complete runnable starter and the [Vite + `cf` guide](docs/vite.md) for all plugin options.
+See [examples/cf-vite-starter](examples/cf-vite-starter) for a minimal starter, [examples/cf-do-rpc](examples/cf-do-rpc) for multi-package struct-based Durable Objects with Workers RPC (`pub using @counter { type Counter }`), and the [Vite + `cf` guide](docs/vite.md) for all plugin options.
 
 In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on all three backends.
 
@@ -75,7 +75,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Workers KV** | `@bindings.kv` → `KvNamespace`: `get`, `get_bytes`, `get_json`, `put`, `put_bytes`, `delete`, `list` |
 | **D1 SQLite** | `@bindings.d1` → `D1Database` / `D1PreparedStatement`: `prepare`, `bind`, `bind_one`, `all`, `first`, `run`, `exec`, `batch` |
 | **R2 Object Storage** | `@bindings.r2` → `R2Bucket`: `get`, `get_text`, `put`, `put_text`, `head`, `delete`, `delete_many`, `list` |
-| **Durable Objects + Alarms** | Client `DurableObjectNamespace` / `DurableObjectStub::fetch`, server `on_durable_object_fetch` / `on_durable_object_alarm`, persistent `DurableObjectStorage` including alarms |
+| **Durable Objects + RPC + Alarms** | Struct-based DOs (`pub using @counter { type Counter }`) auto-exported as Cloudflare `extends DurableObject` classes with real Workers RPC methods (`stub.rpc(...)` + direct JS/TS RPC), per-instance in-memory state, persistent `DurableObjectStorage`, and `alarm()` across all 3 targets |
 | **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch`** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) |
@@ -155,10 +155,10 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ## Documentation
 
-- [Getting Started](docs/getting-started.md) — prerequisites, scaffolding, building all three targets, local dev, and deploy.
+- [Getting Started](docs/getting-started.md) — prerequisites, project setup, building all three targets, local dev, and deploy.
+- [Vite Plugin & `cf` CLI](docs/vite.md) — `moonflare/vite`, `cloudflare.config.ts`, struct-based Durable Objects + RPC, and package exports.
 - [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Router, Env/context, KV, D1, R2, Durable Objects, Queues, Cron, and outbound `fetch`.
-- [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform and JS/Wasm host transports work, why `workerd` blocks `wasm:js-string` today, and which target to pick.
-- [CLI Reference](docs/cli.md) — `moonflare new`, `build`, `dev`, `deploy`, templates, flags, and bundle-size output.
+- [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across all three targets.
 - [Benchmark Methodology](docs/benchmarks.md) — workloads, interleaved runs, checksum verification, bundle-size accounting, and local/live reproduction.
 
 ---
@@ -167,14 +167,14 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ```text
 moonflare/
-├── src/runtime/      # Target-agnostic CPS async runtime and event dispatch
-├── src/host_ffi/     # JS (zero-copy) and Wasm/WasmGC (u32 chunk) host transports
-├── src/http/         # Request, Response, Headers, Url, Method, on_fetch
+├── src/runtime/      # Target-agnostic CPS async runtime + native JS & Wasm dispatch
+├── src/host_ffi/     # WasmGC (wasm:js-string) and Wasm (bulk linear memory) host FFI
+├── src/http/         # Request, Response, Headers, Url, Method (native V8 on JS)
 ├── src/router/       # Async router with params, wildcards, middleware, errors
-├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO, Queues, Cron, fetch)
-├── runtime-js/       # Cloudflare Workers JS shim + binding executor
-├── cli/              # moonflare new / build / dev / deploy
-├── examples/         # minimal hello worker and full showcase
+├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + RPC, Queues, Cron, fetch)
+├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
+├── vite-plugin/      # moonflare/vite plugin + automatic DO/RPC discovery
+├── examples/         # cf-vite-starter, cf-do-rpc, minimal, full-showcase
 ├── benchmarks/       # Workloads, reference snapshot, benchmark runner
 └── docs/             # Framework guides
 ```

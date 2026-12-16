@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const STARTER_DIR = path.join(ROOT, "examples", "cf-vite-starter");
+const DO_RPC_DIR = path.join(ROOT, "examples", "cf-do-rpc");
 const CF_BIN = path.join(ROOT, "node_modules", ".bin", "cf");
 
 function cfEnv(target) {
@@ -27,9 +28,9 @@ function cfEnv(target) {
   };
 }
 
-function runCf(args, target) {
+function runCf(args, target, cwd = STARTER_DIR) {
   const res = spawnSync(CF_BIN, args, {
-    cwd: STARTER_DIR,
+    cwd,
     env: cfEnv(target),
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -167,6 +168,156 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
     "validates examples/cf-vite-starter with `cf deploy --dry-run`",
     () => {
       const output = runCf(["deploy", "--dry-run"], "js");
+      expect(output).toContain("Build complete");
+      expect(output).toContain("--dry-run");
+    },
+    60_000,
+  );
+});
+
+describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () => {
+  const doNodeModules = path.join(DO_RPC_DIR, "node_modules");
+  let createdSymlink = false;
+
+  beforeAll(() => {
+    if (!fs.existsSync(doNodeModules)) {
+      fs.symlinkSync(path.join(ROOT, "node_modules"), doNodeModules, "dir");
+      createdSymlink = true;
+    }
+  });
+
+  afterAll(() => {
+    if (createdSymlink) {
+      fs.rmSync(doNodeModules, { recursive: true, force: true });
+    }
+    fs.rmSync(path.join(DO_RPC_DIR, ".cloudflare"), {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  for (const target of ["js", "wasm-gc", "wasm"]) {
+    it(
+      `builds examples/cf-do-rpc via \`cf build\` for ${target} and runs DO RPC + storage + in-memory state in workerd`,
+      async () => {
+        runCf(["build"], target, DO_RPC_DIR);
+
+        const outputRoot = path.join(DO_RPC_DIR, ".cloudflare", "output", "v1");
+        const bundleDir = path.join(
+          outputRoot,
+          "workers",
+          "default",
+          "bundle",
+        );
+        const entryPath = path.join(bundleDir, "index.js");
+        expect(fs.existsSync(entryPath)).toBe(true);
+
+        const jsBuf = fs.readFileSync(entryPath);
+        const manifestModules = {
+          "index.js": { type: "esm", contents: jsBuf.toString("utf8") },
+        };
+        if (target !== "js") {
+          const assetsDir = path.join(bundleDir, "assets");
+          const wasmFiles = fs.existsSync(assetsDir)
+            ? fs.readdirSync(assetsDir).filter((f) => f.endsWith(".wasm"))
+            : [];
+          expect(wasmFiles.length).toBeGreaterThan(0);
+          for (const f of wasmFiles) {
+            manifestModules[`assets/${f}`] = {
+              type: "wasm",
+              contents: new Uint8Array(fs.readFileSync(path.join(assetsDir, f))),
+            };
+          }
+        }
+
+        const workerName = `cf-do-rpc-${target}`;
+        const mf = new Miniflare({
+          workers: [
+            {
+              config: {
+                name: workerName,
+                compatibilityDate: "2026-03-01",
+                compatibilityFlags:
+                  target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+                env: {
+                  ENV_TAG: bindings.text("do-rpc-demo"),
+                  COUNTER: {
+                    type: "durable-object",
+                    worker: workerName,
+                    exportName: "Counter",
+                  },
+                },
+                exports: {
+                  Counter: {
+                    type: "durable-object",
+                    storage: "sqlite",
+                  },
+                },
+                manifest: {
+                  mainModule: "index.js",
+                  modules: manifestModules,
+                },
+              },
+            },
+          ],
+        });
+
+        try {
+          // 1. Increment room "alpha" via Workers RPC from worker.mbt -> Counter::increment
+          const r1 = await mf.dispatchFetch(
+            "https://example.com/rooms/alpha/inc?by=3",
+            { method: "POST" },
+          );
+          expect(r1.status).toBe(200);
+          expect(await r1.json()).toEqual({ room: "alpha", count: 3 });
+
+          // 2. Increment again: verifies persistent storage + per-instance in-memory state
+          const r2 = await mf.dispatchFetch(
+            "https://example.com/rooms/alpha/inc?by=2",
+            { method: "POST" },
+          );
+          expect(r2.status).toBe(200);
+          expect(await r2.json()).toEqual({ room: "alpha", count: 5 });
+
+          // 3. Read count via zero-arg RPC Counter::get_count
+          const r3 = await mf.dispatchFetch("https://example.com/rooms/alpha");
+          expect(r3.status).toBe(200);
+          expect(await r3.json()).toEqual({ room: "alpha", count: 5 });
+
+          // 4. Read stats via string-arg RPC Counter::get_stats (checks storage + in-memory + env)
+          const r4 = await mf.dispatchFetch(
+            "https://example.com/rooms/alpha/stats?label=check",
+          );
+          expect(r4.status).toBe(200);
+          expect(await r4.json()).toEqual({
+            label: "check",
+            count: 5,
+            in_memory_calls: 2,
+            env_tag: "do-rpc-demo",
+          });
+
+          // 5. Verify DO instance isolation on a different room "beta"
+          const r5 = await mf.dispatchFetch("https://example.com/rooms/beta");
+          expect(r5.status).toBe(200);
+          expect(await r5.json()).toEqual({ room: "beta", count: 0 });
+
+          // 6. Verify direct JS/TS Workers RPC from outside the Worker
+          const ns = await mf.getDurableObjectNamespace("COUNTER");
+          const directStub = ns.get(ns.idFromName("alpha"));
+          expect(await directStub.increment(10)).toBe(15);
+          expect(await directStub.get_count()).toBe(15);
+        } finally {
+          await mf.dispose();
+        }
+      },
+      60_000,
+    );
+  }
+
+  it(
+    "validates examples/cf-do-rpc with `cf deploy --dry-run`",
+    () => {
+      const output = runCf(["deploy", "--dry-run"], "js", DO_RPC_DIR);
       expect(output).toContain("Build complete");
       expect(output).toContain("--dry-run");
     },

@@ -117,6 +117,18 @@ extern "js" fn js_set_sink_do_alarm(
   #| }
 
 ///|
+extern "js" fn js_set_sink_do_rpc(
+  class_name : String,
+  handler : (JsAny, String, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doRpc ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
 pub fn js_undefined() -> JsAny {
   js_undef()
 }
@@ -334,6 +346,19 @@ pub fn register_js_do_alarm(
     run_js_promise(async fn() {
       handler(state, Env::from_js(env))
       js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Durable Object RPC dispatcher by class name.
+pub fn register_js_do_rpc(
+  class_name : String,
+  handler : async (JsAny, String, JsAny, Env) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_do_rpc(class_name, fn(state, method_name, args, env) {
+    run_js_promise(async fn() {
+      handler(state, method_name, args, Env::from_js(env))
     })
   })
 }
