@@ -834,23 +834,22 @@ const bestLiveJson = liveKeys
 // ---------------------------------------------------------------------------
 
 const HERO_WORKER_CODE = String.raw`///|
-async fn handle(
+/// Zero-boilerplate MoonFlare Worker — point cloudflare.config.ts
+/// directly at ./worker.mbt and compile to JS, WasmGC, or Wasm.
+pub async fn fetch(
   req : @http.Request,
-  _env : @runtime.Env,
+  env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response {
+) -> @http.Response raise Error {
   let name = match req.query("name") {
     Some(n) => n
-    None => "World"
+    None =>
+      match (env.var_opt("GREETING") catch { _ => None }) {
+        Some(g) => g
+        None => "World"
+      }
   }
   @http.Response::text("Hello, \{name}!")
-}
-
-///|
-#export_name("mf_init")
-pub fn mf_init() -> Unit {
-  @host_ffi.install()
-  @http.on_fetch(handle)
 }`;
 
 const HERO_BUILD_CODE = `# Compile the exact same worker.mbt with cf + @cloudflare/vite-plugin v2
@@ -902,29 +901,29 @@ function architectureSvg() {
   <path class="arch-line" d="M480 84V112" marker-end="url(#arch-arrow)"/>
 
   <rect class="arch-box runtime" x="210" y="118" width="540" height="76" rx="12"/>
-  <text class="arch-title" x="480" y="147" text-anchor="middle">CPS Async Runtime — target-agnostic</text>
-  <text class="arch-sub" x="480" y="168" text-anchor="middle">src/runtime · host_call / dispatch / resolve · %async.suspend + %async.run</text>
+  <text class="arch-title" x="480" y="147" text-anchor="middle">CPS Async Runtime — zero JSPI, zero Asyncify</text>
+  <text class="arch-sub" x="480" y="168" text-anchor="middle">src/runtime · %async.suspend + %async.run · moonflare/vite + cf CLI</text>
 
   <path class="arch-line" d="M480 194V212H230V242" marker-end="url(#arch-arrow)"/>
   <path class="arch-line" d="M480 194V212H730V242" marker-end="url(#arch-arrow)"/>
-  <text class="arch-label" x="480" y="236" text-anchor="middle">same source · build flag selects backend</text>
+  <text class="arch-label" x="480" y="236" text-anchor="middle">same worker.mbt · target selects native backend</text>
 
   <rect class="arch-box orange" x="34" y="248" width="392" height="88" rx="12"/>
-  <text class="arch-title" x="230" y="278" text-anchor="middle">JS Zero-Copy — globalThis.__mf_*</text>
-  <text class="arch-sub" x="230" y="298" text-anchor="middle">src/host_ffi/host_js.mbt</text>
-  <text class="arch-sub" x="230" y="316" text-anchor="middle">native ES module · direct string / Uint8Array interop</text>
+  <text class="arch-title" x="230" y="278" text-anchor="middle">Native JS Backend (--target js)</text>
+  <text class="arch-sub" x="230" y="298" text-anchor="middle">Direct V8 Request / Response / Promise / env[binding]</text>
+  <text class="arch-sub" x="230" y="316" text-anchor="middle">moonflare/js (~1 KB adapter) · zero host shim</text>
 
   <rect class="arch-box magenta" x="534" y="248" width="392" height="88" rx="12"/>
-  <text class="arch-title" x="730" y="278" text-anchor="middle">Wasm Bulk Linear Memory</text>
-  <text class="arch-sub" x="730" y="298" text-anchor="middle">src/host_ffi/host_wasm.mbt · import module "mf"</text>
-  <text class="arch-sub" x="730" y="316" text-anchor="middle">u32 little-endian bulk transfer · zero wasm:js-string</text>
+  <text class="arch-title" x="730" y="278" text-anchor="middle">WasmGC (js-string) &amp; Linear Wasm</text>
+  <text class="arch-sub" x="730" y="298" text-anchor="middle">wasm_esm_integration_builtins · zero-copy externref strings</text>
+  <text class="arch-sub" x="730" y="316" text-anchor="middle">1-call bulk Uint8Array.set() for Bytes · wasm-opt -Oz</text>
 
   <path class="arch-line" d="M230 336V356H480V386" marker-end="url(#arch-arrow)"/>
   <path class="arch-line" d="M730 336V356H480V386" marker-end="url(#arch-arrow)"/>
 
   <rect class="arch-box" x="210" y="392" width="540" height="68" rx="12"/>
-  <text class="arch-title" x="480" y="421" text-anchor="middle">runtime-js host shim</text>
-  <text class="arch-sub" x="480" y="441" text-anchor="middle">shim.mjs · cf-dispatch.mjs · js-host.mjs · wasm-host.mjs</text>
+  <text class="arch-title" x="480" y="421" text-anchor="middle">Cloudflare Build Output (.cloudflare/output/v1/)</text>
+  <text class="arch-sub" x="480" y="441" text-anchor="middle">moonflare/vite + @cloudflare/vite-plugin v2 · cf dev / cf build / cf deploy</text>
 
   <path class="arch-line" d="M480 460V484" marker-end="url(#arch-arrow)"/>
 
@@ -1121,23 +1120,23 @@ function renderHomePage() {
   <div class="section-head">
     <span class="section-kicker">Architecture</span>
     <h2>One async runtime, three backends</h2>
-    <p>Your Worker is pure MoonBit. The CPS async runtime is target-agnostic, and one small host shim connects the compiled module to Cloudflare's bindings on every backend.</p>
+    <p>Your Worker is pure MoonBit. <code>--target js</code> compiles straight to native V8 APIs with zero host shim; <code>--target wasm-gc</code> uses <code>workerd</code>'s native <code>wasm:js-string</code> builtins + bulk linear memory.</p>
   </div>
   <div class="diagram-card">
     <div class="chart-scroll">${architectureSvg()}</div>
   </div>
   <div class="target-grid">
-    <a class="target-card" href="./dual-target.html#host-transports">
+    <a class="target-card" href="./dual-target.html">
       <div class="target-head"><span class="target-badge orange">JS</span><code>--target js</code></div>
-      <p>Native ES module with zero-copy JS interop through <code>globalThis.__mf_*</code>. Lowest bridge overhead for I/O-bound Workers.</p>
+      <p>Native ES module talking directly to V8 <code>Request</code>/<code>Response</code>/<code>Promise</code> and Cloudflare bindings — zero host shim, beats TypeScript on plaintext, JSON, KV, and echo.</p>
     </a>
-    <a class="target-card" href="./dual-target.html#host-transports">
+    <a class="target-card" href="./dual-target.html#wasmgc--wasmjs-string-builtins-on-workerd">
       <div class="target-head"><span class="target-badge magenta">WasmGC</span><code>--target wasm-gc</code></div>
-      <p>Compact WebAssembly GC binary over the bulk <code>"mf"</code> u32 bridge. Excellent for CPU-bound parsing, hashing, and rendering.</p>
+      <p>Compact WasmGC binary with zero-copy <code>wasm:js-string</code> builtins (<code>wasm_esm_integration_builtins</code>) + <code>wasm-opt -Oz</code>. Beats both TS and Rust on CPU workloads.</p>
     </a>
-    <a class="target-card" href="./dual-target.html#host-transports">
+    <a class="target-card" href="./dual-target.html#choosing-a-target">
       <div class="target-head"><span class="target-badge violet">Wasm</span><code>--target wasm</code></div>
-      <p>Linear-memory WebAssembly binary sharing the same async runtime and chunked host transport. No <code>wasm:js-string</code> imports.</p>
+      <p>Linear-memory WebAssembly binary over a 1-call bulk <code>Uint8Array.set()</code> transport with reserved pre-heap window. Needs no JS string builtins flag.</p>
     </a>
   </div>
 </section>
@@ -1164,13 +1163,13 @@ function renderHomePage() {
   <div class="section-head">
     <span class="section-kicker">Quickstart</span>
     <h2>From empty directory to deployed Worker</h2>
-    <p>Scaffold a minimal Worker, run it locally on <code>workerd</code>, then build or deploy any target.</p>
+    <p>Point <code>cloudflare.config.ts</code> at <code>worker.mbt</code>, add <code>moonflare/vite</code>, and run standard <code>cf</code> commands.</p>
   </div>
   <div class="start-grid">
     <div class="start-steps">
-      <div class="start-step"><span class="step-num">1</span><div><strong>Scaffold</strong><p>Generate a project from the <code>minimal</code>, <code>api</code>, or <code>full</code> template.</p></div></div>
-      <div class="start-step"><span class="step-num">2</span><div><strong>Develop locally</strong><p>Miniflare emulates KV, D1, R2, Durable Objects, and Queues with live rebuilds.</p></div></div>
-      <div class="start-step"><span class="step-num">3</span><div><strong>Build or deploy</strong><p>Switch targets with a flag — the same source, tests, and bindings run everywhere.</p></div></div>
+      <div class="start-step"><span class="step-num">1</span><div><strong>Write <code>worker.mbt</code></strong><p>Export <code>pub async fn fetch(req, env, ctx)</code> and point <code>cloudflare.config.ts</code> directly at <code>./worker.mbt</code>.</p></div></div>
+      <div class="start-step"><span class="step-num">2</span><div><strong>Develop with <code>cf dev</code></strong><p><code>moonflare/vite</code> + <code>@cloudflare/vite-plugin</code> v2 runs local <code>workerd</code>, Local Explorer, and live <code>.mbt</code> reloads.</p></div></div>
+      <div class="start-step"><span class="step-num">3</span><div><strong>Build or deploy with <code>cf</code></strong><p>Switch <code>MOONFLARE_TARGET</code> between <code>js</code>, <code>wasm-gc</code>, and <code>wasm</code> — zero custom CLI required.</p></div></div>
       <div class="start-links">
         <a class="btn btn-secondary" href="./getting-started.html">Getting Started</a>
         <a class="btn btn-ghost" href="./vite.html">Vite + cf Guide</a>
@@ -1721,19 +1720,14 @@ function build() {
       (html) =>
         html.replace(
           '<h2 id="prerequisites">',
-          `<div class="callout"><p><strong>Zero-boilerplate single-file Worker:</strong> one <code>src/main.mbt</code> registers one async <code>@http.on_fetch</code> handler and exports <code>mf_init</code>. The same source compiles to JS, WasmGC, and Wasm.</p></div>\n${codeBlock(HERO_WORKER_CODE, "moonbit")}\n<h2 id="prerequisites">`,
+          `<div class="callout"><p><strong>Zero-boilerplate library + Vite plugin:</strong> write <code>pub async fn fetch(...)</code> in <code>worker.mbt</code>, point <code>cloudflare.config.ts</code> directly at it, and run standard <code>cf dev</code> / <code>cf build</code> / <code>cf deploy</code>.</p></div>\n${codeBlock(HERO_WORKER_CODE, "moonbit")}\n<h2 id="prerequisites">`,
         ),
     ),
     "dual-target.html": renderDocFromMarkdown("dual-target", "dual-target.md", (html) =>
-      html
-        .replace(
-          '<h2 id="how-async-works-without-jspi-or-asyncify">',
-          `<div class="callout"><p><strong>Bulk linear-memory Wasm transport:</strong> both <code>--target wasm-gc</code> and <code>--target wasm</code> exchange metadata and body bytes with the host through one bulk little-endian u32 linear-memory transport in <code>host_wasm.mbt</code>. No <code>wasm:js-string</code> imports are emitted, so the same binary runs natively on today's <code>workerd</code>.</p></div>\n<h2 id="how-async-works-without-jspi-or-asyncify">`,
-        )
-        .replace(
-          "Discussion #6811",
-          `<a href="https://github.com/cloudflare/workerd/discussions/6811" target="_blank" rel="noopener noreferrer">Discussion #6811</a>`,
-        ),
+      html.replace(
+        '<h2 id="how-async-works-without-jspi-or-asyncify">',
+        `<div class="callout"><p><strong>Zero-overhead per-target backends:</strong> <code>--target js</code> compiles straight to V8's native <code>Request</code>/<code>Response</code>/<code>Promise</code> and Cloudflare bindings; <code>--target wasm-gc</code> uses <code>workerd</code>'s native <code>wasm:js-string</code> builtins (<code>wasm_esm_integration_builtins</code>) for zero-copy strings + 1-call bulk linear memory for binary bodies.</p></div>\n<h2 id="how-async-works-without-jspi-or-asyncify">`,
+      ),
     ),
     "bindings.html": renderDocFromMarkdown("bindings", "bindings.md"),
     "vite.html": renderDocFromMarkdown("vite", "vite.md"),
