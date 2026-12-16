@@ -559,9 +559,17 @@ Defaults for `fetch`: `http_method="GET"`, `headers=[]`, `body=b""`. `rpc` invok
 })
 ```
 
-### Server side (Struct-Based Durable Objects + Workers RPC)
+### Server side (Trait-Based Durable Objects + Workers RPC)
 
-With `moonflare/vite`, define Durable Objects as normal MoonBit structs — either in the worker package or in a separate package re-exported with `pub using @counter { type Counter }`:
+With `moonflare/vite`, define Durable Objects as normal MoonBit structs implementing the compiler-checked `@bindings.DurableObject` trait — either in the worker package or in a separate package re-exported with `pub using @counter { type Counter }`:
+
+```moonbit
+pub(open) trait DurableObject {
+  async init(DurableObjectContext, @runtime.Env) -> Self raise Error
+  async fetch(Self, DurableObjectRequest) -> DurableObjectResponse raise Error = _
+  async alarm(Self) -> Unit raise Error = _
+}
+```
 
 ```moonbit
 // counter/counter.mbt
@@ -571,10 +579,7 @@ pub struct Counter {
   mut in_memory_calls : Int32
 }
 
-pub fn Counter::new(
-  ctx : @bindings.DurableObjectContext,
-  env : @runtime.Env,
-) -> Counter {
+pub impl @bindings.DurableObject for Counter with init(ctx, env) {
   { ctx, env, in_memory_calls: 0 }
 }
 
@@ -589,7 +594,7 @@ pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise E
   next
 }
 
-pub async fn Counter::alarm(self : Counter) -> Unit raise Error {
+pub impl @bindings.DurableObject for Counter with alarm(self) {
   self.ctx.storage.put("count", Json::number(0.0))
 }
 ```
@@ -663,19 +668,22 @@ pub(all) struct DurableObjectStorage {
 
 ### Embedded SQLite (`ctx.storage.sql`)
 
-SQLite-backed Durable Objects (`storage: "sqlite"` in `cloudflare.config.ts`) expose `ctx.storage.sql` identically on `js`, `wasm-gc`, and `wasm`. Because `Name::new` can be `async`, you can run `CREATE TABLE IF NOT EXISTS` directly in the constructor:
+SQLite-backed Durable Objects (`storage: "sqlite"` in `cloudflare.config.ts`) expose `ctx.storage.sql` identically on `js`, `wasm-gc`, and `wasm`. Because `DurableObject::init` is `async`, you can run `CREATE TABLE IF NOT EXISTS` directly in `init` with MoonBit's `#|` multiline strings:
 
 ```moonbit
 pub struct Notes {
   ctx : @bindings.DurableObjectContext
 }
 
-pub async fn Notes::new(
-  ctx : @bindings.DurableObjectContext,
-) -> Notes raise Error {
-  let _ = ctx.storage.sql.exec(
-    "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
-  )
+pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+  let schema =
+    #| CREATE TABLE IF NOT EXISTS notes (
+    #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+    #|   title TEXT NOT NULL,
+    #|   body TEXT NOT NULL,
+    #|   done INTEGER NOT NULL DEFAULT 0
+    #| )
+  let _ = ctx.storage.sql.exec(schema)
   { ctx, }
 }
 
@@ -684,8 +692,12 @@ pub async fn Notes::create_note(
   title : String,
   body : String,
 ) -> Json raise Error {
+  let query =
+    #| INSERT INTO notes (title, body)
+    #| VALUES (?, ?)
+    #| RETURNING id, title, body, done
   let res = self.ctx.storage.sql.exec(
-    "INSERT INTO notes (title, body) VALUES (?, ?) RETURNING id, title, body, done",
+    query,
     params=[Json::string(title), Json::string(body)],
   )
   match res.one() {

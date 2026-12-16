@@ -3,6 +3,7 @@ package "jmorrell/moonflare/examples/cf-do-sqlite/notes"
 
 import {
   "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/src/runtime",
   "moonbitlang/core/json",
 }
 
@@ -17,9 +18,9 @@ pub struct Notes {
 pub async fn Notes::create_note(Self, String, String) -> @json.Json
 pub async fn Notes::delete_note(Self, Int32) -> Bool
 pub async fn Notes::list_notes(Self) -> Array[@json.Json]
-pub async fn Notes::new(@bindings.DurableObjectContext) -> Self
 pub async fn Notes::stats(Self) -> @json.Json
 pub async fn Notes::toggle_note(Self, Int32) -> @json.Json?
+pub impl @bindings.DurableObject for Notes
 
 // Type aliases
 

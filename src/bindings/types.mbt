@@ -111,6 +111,33 @@ pub(all) struct DurableObjectResponse {
 }
 
 ///|
+/// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
+/// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
+/// with `pub using @pkg { type MyDo }`).
+///
+/// `fetch` and `alarm` have default implementations; override only what you
+/// need, and define any Workers RPC methods as normal `pub [async] fn MyDo::...`.
+pub(open) trait DurableObject {
+  async init(DurableObjectContext, @runtime.Env) -> Self raise Error
+  async fetch(Self, DurableObjectRequest) -> DurableObjectResponse raise Error = _
+  async alarm(Self) -> Unit raise Error = _
+}
+
+///|
+impl DurableObject with fetch(_self, _req) {
+  {
+    status: 501,
+    headers: [("content-type", "text/plain; charset=utf-8")],
+    body: @runtime.encode_utf8("Durable Object does not implement fetch()"),
+  }
+}
+
+///|
+impl DurableObject with alarm(_self) {
+  ()
+}
+
+///|
 pub(all) struct SqlStorageResult {
   rows : Array[Json]
   column_names : Array[String]

@@ -239,3 +239,8 @@ pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 // Type aliases
 
 // Traits
+pub(open) trait DurableObject {
+  async fn init(DurableObjectContext, @runtime.Env) -> Self
+  async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
+  async fn alarm(Self) -> Unit = _
+}

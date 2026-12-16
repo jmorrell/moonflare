@@ -79,11 +79,12 @@ export default defineConfig({
 - `pub async fn scheduled(event, env, ctx) -> Unit`
 - `pub async fn queue(batch, env, ctx) -> Unit`
 
-And it automatically discovers **struct-based Durable Objects** — either defined directly in your worker package (`pub struct Counter`) or re-exported from another package via `pub using @counter { type Counter }` — using a simple constructor rule:
+And it discovers **trait-based Durable Objects** — either defined directly in your worker package (`pub struct Counter`) or re-exported from another package via `pub using @counter { type Counter }` — with explicit, compiler-checked opt-in:
 
-- Any exported `pub struct Name` with `pub [async] fn Name::new(ctx : @bindings.DurableObjectContext[, env : @runtime.Env])` is exported as a Cloudflare `extends DurableObject` class.
-- `Name::fetch` and `Name::alarm` map to Cloudflare's `fetch()` and `alarm()` hooks.
-- Every other `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (callable via `stub.rpc(...)` from MoonBit or `await stub.<method>(...)` from JS/TS), working identically across **`js`, `wasm-gc`, and `wasm`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
+- Implement `@bindings.DurableObject` on your struct (`pub impl @bindings.DurableObject for Name with init(ctx, env)`). Plain structs without that `impl` are never accidentally exported.
+- Override `with fetch` and/or `with alarm` on `@bindings.DurableObject` only when needed (both have defaults).
+- Every `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (while non-`pub` methods stay private), working identically across **`js`, `wasm-gc`, and `wasm`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
+- `moonflare/vite` also cross-checks `exports.<Name>: exports.durableObject(...)` in `cloudflare.config.ts` and fails loudly at build time if a declared DO is missing its trait impl or re-export.
 
 ```moonbit
 // counter/counter.mbt
@@ -93,7 +94,7 @@ pub struct Counter {
   mut in_memory_calls : Int32
 }
 
-pub fn Counter::new(ctx : @bindings.DurableObjectContext, env : @runtime.Env) -> Counter {
+pub impl @bindings.DurableObject for Counter with init(ctx, env) {
   { ctx, env, in_memory_calls: 0 }
 }
 
@@ -108,7 +109,7 @@ pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise E
   next
 }
 
-pub async fn Counter::alarm(self : Counter) -> Unit raise Error {
+pub impl @bindings.DurableObject for Counter with alarm(self) {
   self.ctx.storage.put("count", Json::number(0.0))
 }
 ```

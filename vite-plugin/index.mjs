@@ -27,6 +27,7 @@ import {
 import {
   discoverDurableObjects,
   renderDurableObjectMoonbitCode,
+  validateCloudflareDurableObjectExports,
 } from "./durable-objects.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -397,6 +398,7 @@ export function moonflare(options = {}) {
       }
 
       const allDoNames = Array.from(doSpecs.keys());
+      validateCloudflareDurableObjectExports({ pkgDir, allDoNames });
 
       if (target === "js") {
         const lines = [];

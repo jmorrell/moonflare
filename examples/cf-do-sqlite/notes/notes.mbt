@@ -6,13 +6,17 @@ pub struct Notes {
 }
 
 ///|
-/// Runs once per Durable Object instance wake-up to initialize the SQLite schema.
-pub async fn Notes::new(
-  ctx : @bindings.DurableObjectContext,
-) -> Notes raise Error {
-  let _ = ctx.storage.sql.exec(
-    "CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)",
-  )
+/// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object and runs
+/// once per instance wake-up to initialize the SQLite schema.
+pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+  let schema =
+    #| CREATE TABLE IF NOT EXISTS notes (
+    #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+    #|   title TEXT NOT NULL,
+    #|   body TEXT NOT NULL,
+    #|   done INTEGER NOT NULL DEFAULT 0
+    #| )
+  let _ = ctx.storage.sql.exec(schema)
   { ctx, }
 }
 
@@ -23,8 +27,12 @@ pub async fn Notes::create_note(
   title : String,
   body : String,
 ) -> Json raise Error {
+  let query =
+    #| INSERT INTO notes (title, body)
+    #| VALUES (?, ?)
+    #| RETURNING id, title, body, done
   let res = self.ctx.storage.sql.exec(
-    "INSERT INTO notes (title, body) VALUES (?, ?) RETURNING id, title, body, done",
+    query,
     params=[Json::string(title), Json::string(body)],
   )
   match res.one() {
@@ -36,9 +44,11 @@ pub async fn Notes::create_note(
 ///|
 /// Return all notes ordered by insertion ID.
 pub async fn Notes::list_notes(self : Notes) -> Array[Json] raise Error {
-  let res = self.ctx.storage.sql.exec(
-    "SELECT id, title, body, done FROM notes ORDER BY id ASC",
-  )
+  let query =
+    #| SELECT id, title, body, done
+    #| FROM notes
+    #| ORDER BY id ASC
+  let res = self.ctx.storage.sql.exec(query)
   res.to_array()
 }
 
@@ -48,8 +58,13 @@ pub async fn Notes::toggle_note(
   self : Notes,
   id : Int32,
 ) -> Json? raise Error {
+  let query =
+    #| UPDATE notes
+    #| SET done = CASE WHEN done = 0 THEN 1 ELSE 0 END
+    #| WHERE id = ?
+    #| RETURNING id, title, body, done
   let res = self.ctx.storage.sql.exec(
-    "UPDATE notes SET done = CASE WHEN done = 0 THEN 1 ELSE 0 END WHERE id = ? RETURNING id, title, body, done",
+    query,
     params=[Json::number(id.to_double())],
   )
   res.one()
@@ -61,8 +76,12 @@ pub async fn Notes::delete_note(
   self : Notes,
   id : Int32,
 ) -> Bool raise Error {
+  let query =
+    #| DELETE FROM notes
+    #| WHERE id = ?
+    #| RETURNING id
   let res = self.ctx.storage.sql.exec(
-    "DELETE FROM notes WHERE id = ? RETURNING id",
+    query,
     params=[Json::number(id.to_double())],
   )
   res.rows.length() > 0
@@ -71,9 +90,12 @@ pub async fn Notes::delete_note(
 ///|
 /// Return row counts and the SQLite database size in bytes.
 pub async fn Notes::stats(self : Notes) -> Json raise Error {
-  let res = self.ctx.storage.sql.exec(
-    "SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS completed FROM notes",
-  )
+  let query =
+    #| SELECT
+    #|   COUNT(*) AS total,
+    #|   COALESCE(SUM(done), 0) AS completed
+    #| FROM notes
+  let res = self.ctx.storage.sql.exec(query)
   let db_bytes = self.ctx.storage.sql.database_size()
   let out : Map[String, Json] = Map([])
   match res.one() {

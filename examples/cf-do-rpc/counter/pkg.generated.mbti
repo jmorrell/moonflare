@@ -17,11 +17,10 @@ pub struct Counter {
   env : @runtime.Env
   mut in_memory_calls : Int32
 }
-pub async fn Counter::alarm(Self) -> Unit
 pub async fn Counter::get_count(Self) -> Int32
 pub async fn Counter::get_stats(Self, String) -> @json.Json
 pub async fn Counter::increment(Self, Int32) -> Int32
-pub fn Counter::new(@bindings.DurableObjectContext, @runtime.Env) -> Self
+pub impl @bindings.DurableObject for Counter
 
 // Type aliases
 

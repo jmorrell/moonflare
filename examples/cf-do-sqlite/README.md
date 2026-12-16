@@ -4,7 +4,7 @@ A per-board notes API backed by Cloudflare Durable Objects' built-in **SQLite st
 
 ## Files
 
-- [`notes/notes.mbt`](./notes/notes.mbt) — `pub struct Notes` with `async fn Notes::new(ctx)` initializing the SQLite schema (`CREATE TABLE IF NOT EXISTS notes ...`) and typed Workers RPC methods (`create_note`, `list_notes`, `toggle_note`, `delete_note`, `stats`).
+- [`notes/notes.mbt`](./notes/notes.mbt) — `pub struct Notes` implementing `@bindings.DurableObject` (`init` initializes the SQLite schema with `#|` multiline SQL) plus typed Workers RPC methods (`create_note`, `list_notes`, `toggle_note`, `delete_note`, `stats`).
 - [`worker.mbt`](./worker.mbt) — re-exports `Notes` via `pub using @notes { type Notes }` and exposes REST routes over `@router.Router`.
 - [`cloudflare.config.ts`](./cloudflare.config.ts) — configures the SQLite-backed `Notes` Durable Object export and `NOTES` binding.
 

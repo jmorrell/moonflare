@@ -1,16 +1,17 @@
 /**
- * Automatic discovery & RPC codegen for MoonBit struct-based Durable Objects.
+ * Explicit trait-based discovery & RPC codegen for MoonBit Durable Objects.
  *
  * Supports:
  * 1. Local structs in the worker package (`counter.mbt` next to `worker.mbt`).
  * 2. Cross-package re-exported structs via MoonBit's native
  *    `pub using @counter { type Counter }` syntax.
  *
- * Any `pub struct Name` with `pub fn Name::new(ctx : @bindings.DurableObjectContext[, env : @runtime.Env])`
- * is automatically exported as a Cloudflare `DurableObject` class with:
- * - `fetch` (if `Name::fetch` is defined)
- * - `alarm` (if `Name::alarm` is defined)
- * - real Workers RPC methods for every other `pub [async] fn Name::<method>(self, ...)`
+ * Any exported `pub struct Name` that explicitly implements
+ * `@bindings.DurableObject` (`pub impl @bindings.DurableObject for Name with init(ctx, env)`)
+ * is exported as a Cloudflare `extends DurableObject` class with:
+ * - `fetch` (when `with fetch` is implemented)
+ * - `alarm` (when `with alarm` is implemented)
+ * - real Workers RPC methods for every `pub [async] fn Name::<method>(self, ...)`
  */
 
 import fs from "node:fs";
@@ -138,22 +139,24 @@ function extractMethodsForStruct(sourcesText, structName) {
 }
 
 function buildDoSpec(structName, sourcesText) {
-  const methods = extractMethodsForStruct(sourcesText, structName);
-  const ctor = methods.find((m) => m.name === "new");
-  if (!ctor) return null;
-  if (
-    ctor.params.length < 1 ||
-    !ctor.params[0].type.includes("DurableObjectContext")
-  ) {
-    return null;
-  }
+  const clean = stripComments(sourcesText);
+  const implRe = new RegExp(
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\b`,
+  );
+  if (!implRe.test(clean)) return null;
 
-  const ctorTakesEnv = ctor.params.length >= 2;
-  const fetchMethod = methods.find((m) => m.name === "fetch") || null;
-  const alarmMethod = methods.find((m) => m.name === "alarm") || null;
+  const hasFetch = new RegExp(
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\s+with\\s+fetch\\b`,
+  ).test(clean);
+  const hasAlarm = new RegExp(
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\s+with\\s+alarm\\b`,
+  ).test(clean);
+
+  const methods = extractMethodsForStruct(sourcesText, structName);
   const rpcMethods = methods.filter(
     (m) =>
       m.name !== "new" &&
+      m.name !== "init" &&
       m.name !== "fetch" &&
       m.name !== "alarm" &&
       m.params.length >= 1 &&
@@ -162,11 +165,8 @@ function buildDoSpec(structName, sourcesText) {
 
   return {
     name: structName,
-    ctorTakesEnv,
-    ctorIsAsync: Boolean(ctor.isAsync),
-    ctorRaises: Boolean(ctor.raises),
-    hasFetch: Boolean(fetchMethod),
-    hasAlarm: Boolean(alarmMethod),
+    hasFetch,
+    hasAlarm,
     rpcMethods,
   };
 }
@@ -307,8 +307,48 @@ function encodeReturnExpr(type, valueExpr) {
 }
 
 /**
+ * Cross-check Durable Object exports declared in `cloudflare.config.{ts,mts,js,mjs}`
+ * against the structs actually exported by the MoonBit worker package.
+ */
+export function validateCloudflareDurableObjectExports({ pkgDir, allDoNames }) {
+  const candidates = [
+    "cloudflare.config.ts",
+    "cloudflare.config.mts",
+    "cloudflare.config.js",
+    "cloudflare.config.mjs",
+  ];
+  let cfgPath = null;
+  for (const file of candidates) {
+    const p = path.join(pkgDir, file);
+    if (fs.existsSync(p)) {
+      cfgPath = p;
+      break;
+    }
+  }
+  if (!cfgPath) return;
+
+  const text = stripComments(fs.readFileSync(cfgPath, "utf8"));
+  const declared = new Set();
+  const re = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.durableObject\s*\(/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    declared.add(m[1]);
+  }
+  const exported = new Set(allDoNames);
+  for (const name of declared) {
+    if (!exported.has(name)) {
+      throw new Error(
+        `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${name}", ` +
+          `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
+          `Add \`pub impl @bindings.DurableObject for ${name} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${name} }\`).`,
+      );
+    }
+  }
+}
+
+/**
  * Emit MoonBit helper functions + `mf_init` registrations for discovered
- * struct-based Durable Objects (including per-do_id instance caching!).
+ * trait-based Durable Objects (including per-do_id instance caching!).
  */
 export function renderDurableObjectMoonbitCode({ durableObjects, userAlias }) {
   const helperBlocks = [];
@@ -318,26 +358,19 @@ export function renderDurableObjectMoonbitCode({ durableObjects, userAlias }) {
     const cls = spec.name;
     const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
-    const ctorCall = spec.ctorTakesEnv
-      ? `@${userAlias}.${cls}::new(ctx, env)`
-      : `@${userAlias}.${cls}::new(ctx)`;
-
-    const getterAsync = spec.ctorIsAsync ? "async " : "";
-    const getterRaise = spec.ctorRaises ? " raise Error" : "";
 
     helperBlocks.push(`///|
 let ${mapName} : Map[String, @${userAlias}.${cls}] = Map([])
 
 ///|
-${getterAsync}fn ${getterName}(
+async fn ${getterName}(
   ctx : @bindings.DurableObjectContext,
   env : @runtime.Env,
-) -> @${userAlias}.${cls}${getterRaise} {
-  let _ = env
+) -> @${userAlias}.${cls} raise Error {
   match ${mapName}.get(ctx.do_id) {
     Some(inst) => inst
     None => {
-      let inst = ${ctorCall}
+      let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
       ${mapName}.set(ctx.do_id, inst)
       inst
     }
@@ -347,14 +380,14 @@ ${getterAsync}fn ${getterName}(
     if (spec.hasFetch) {
       initLines.push(`  @bindings.on_durable_object_fetch_with_env(${JSON.stringify(cls)}, async fn(ctx, env, req) {
     let inst = ${getterName}(ctx, env)
-    inst.fetch(req)
+    @bindings.DurableObject::fetch(inst, req)
   })`);
     }
 
     if (spec.hasAlarm) {
       initLines.push(`  @bindings.on_durable_object_alarm_with_env(${JSON.stringify(cls)}, async fn(ctx, env) {
     let inst = ${getterName}(ctx, env)
-    inst.alarm()
+    @bindings.DurableObject::alarm(inst)
   })`);
     }
 

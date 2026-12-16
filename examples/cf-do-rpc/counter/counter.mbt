@@ -8,10 +8,9 @@ pub struct Counter {
 }
 
 ///|
-pub fn Counter::new(
-  ctx : @bindings.DurableObjectContext,
-  env : @runtime.Env,
-) -> Counter {
+/// Explicit opt-in: marks `Counter` as a Cloudflare Durable Object and
+/// initializes per-instance state.
+pub impl @bindings.DurableObject for Counter with init(ctx, env) {
   { ctx, env, in_memory_calls: 0 }
 }
 
@@ -60,7 +59,7 @@ pub async fn Counter::get_stats(
 }
 
 ///|
-/// Durable Object alarm handler: reset the counter to zero.
-pub async fn Counter::alarm(self : Counter) -> Unit raise Error {
+/// Durable Object alarm lifecycle hook: reset the counter to zero.
+pub impl @bindings.DurableObject for Counter with alarm(self) {
   self.ctx.storage.put("count", Json::number(0.0))
 }
