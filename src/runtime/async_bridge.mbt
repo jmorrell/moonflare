@@ -1,0 +1,190 @@
+///|
+pub(all) suberror HostError {
+  HostError(String)
+}
+
+///|
+pub(all) struct HostResponse {
+  meta : String
+  body : Bytes
+}
+
+///|
+pub(all) struct PlatformTransport {
+  read_in_meta : () -> String
+  read_in_body : () -> Bytes
+  host_call : (Int32, String, String, Bytes) -> Unit
+  task_done : (Int32, Int32, String, Bytes) -> Unit
+}
+
+///|
+async fn[T, E : Error] suspend(
+  f : ((T) -> Unit, (E) -> Unit) -> Unit,
+) -> T raise E = "%async.suspend"
+
+///|
+fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
+
+///|
+priv struct PendingCall {
+  on_ok : (HostResponse) -> Unit
+  on_err : (HostError) -> Unit
+}
+
+///|
+let next_call_id : Ref[Int32] = { val: 1, }
+
+///|
+let pending_calls : Map[Int32, PendingCall] = Map([])
+
+///|
+let mock_host : Ref[((String, String, Bytes) -> Result[HostResponse, String])?] = {
+  val: None,
+}
+
+///|
+let platform_transport : Ref[PlatformTransport?] = { val: None, }
+
+///|
+/// Install the target-specific JS or Wasm/WasmGC host transport (called by `@host_ffi.install()`).
+pub fn set_platform_transport(transport : PlatformTransport) -> Unit {
+  platform_transport.val = Some(transport)
+}
+
+///|
+/// Set an in-process mock host handler (primarily for cross-target unit tests).
+pub fn set_mock_host(
+  handler : ((String, String, Bytes) -> Result[HostResponse, String])?,
+) -> Unit {
+  mock_host.val = handler
+}
+
+///|
+/// Clear all pending calls and reset mock host (for unit tests).
+pub fn reset_runtime_for_test() -> Unit {
+  mock_host.val = None
+  pending_calls.clear()
+  next_call_id.val = 1
+}
+
+///|
+/// Run an async block synchronously (works when mock host resolves inline or in tests).
+pub fn run_async_for_test(f : async () -> Unit noraise) -> Unit {
+  run_async_raw(f)
+}
+
+///|
+fn transport_read_in_meta() -> String {
+  match platform_transport.val {
+    Some(t) => (t.read_in_meta)()
+    None => ""
+  }
+}
+
+///|
+fn transport_read_in_body() -> Bytes {
+  match platform_transport.val {
+    Some(t) => (t.read_in_body)()
+    None => b""
+  }
+}
+
+///|
+fn transport_host_call(
+  call_id : Int32,
+  op : String,
+  meta : String,
+  body : Bytes,
+) -> Unit {
+  match platform_transport.val {
+    Some(t) => (t.host_call)(call_id, op, meta, body)
+    None => ()
+  }
+}
+
+///|
+fn transport_task_done(
+  task_id : Int32,
+  ok : Int32,
+  meta : String,
+  body : Bytes,
+) -> Unit {
+  match platform_transport.val {
+    Some(t) => (t.task_done)(task_id, ok, meta, body)
+    None => ()
+  }
+}
+
+///|
+/// Invoke an async Cloudflare Workers host operation across JS, WasmGC, or Wasm.
+pub async fn host_call(
+  op : String,
+  meta : Json,
+  body~ : Bytes = b"",
+) -> HostResponse raise HostError {
+  let meta_str = meta.stringify()
+  host_call_raw(op, meta_str, body)
+}
+
+///|
+/// Low-level async host call taking pre-serialized JSON metadata.
+pub async fn host_call_raw(
+  op : String,
+  meta : String,
+  body : Bytes,
+) -> HostResponse raise HostError {
+  match mock_host.val {
+    Some(handler) =>
+      match handler(op, meta, body) {
+        Ok(resp) => resp
+        Err(msg) => raise HostError(msg)
+      }
+    None =>
+      suspend(fn(on_ok, on_err) {
+        let id = next_call_id.val
+        next_call_id.val = id + 1
+        pending_calls.set(id, { on_ok, on_err, })
+        transport_host_call(id, op, meta, body)
+      })
+  }
+}
+
+///|
+/// Called by the JS/Wasm host when an async host call completes.
+pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
+  let meta = transport_read_in_meta()
+  let body = transport_read_in_body()
+  match pending_calls.get(call_id) {
+    Some(entry) => {
+      pending_calls.remove(call_id)
+      if ok != 0 {
+        (entry.on_ok)({ meta, body, })
+      } else {
+        (entry.on_err)(HostError(meta))
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+/// Helper to safely decode UTF-8 bytes into a String (empty on malformed input).
+pub fn decode_utf8_lossy(bytes : Bytes) -> String {
+  @utf8.decode(bytes) catch {
+    _ => ""
+  }
+}
+
+///|
+/// Helper to encode a String into UTF-8 Bytes.
+pub fn encode_utf8(s : String) -> Bytes {
+  @utf8.encode(s)
+}
+
+///|
+/// Helper to parse JSON with HostError on failure.
+pub fn parse_json(raw : String) -> Json raise HostError {
+  @json.parse(raw) catch {
+    err => raise HostError("Invalid JSON from host: \{err}")
+  }
+}

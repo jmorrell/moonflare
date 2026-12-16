@@ -1,0 +1,8 @@
+node_modules/
+_build/
+target/
+dist/
+.wrangler/
+*.log
+.DS_Store
+benchmarks/results/*.tmp

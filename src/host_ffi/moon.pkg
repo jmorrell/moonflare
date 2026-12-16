@@ -1,0 +1,7 @@
+import {
+  "jmorrell/moonflare/src/runtime",
+}
+
+options(
+  targets: { "host_js.mbt": [ "js" ], "host_wasm.mbt": [ "wasm", "wasm-gc" ] },
+)

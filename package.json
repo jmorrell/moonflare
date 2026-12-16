@@ -1,0 +1,22 @@
+{
+  "name": "moonflare",
+  "version": "0.1.0",
+  "description": "Write Cloudflare Workers in MoonBit — compile to JS, WasmGC, or Wasm from one codebase",
+  "type": "module",
+  "bin": {
+    "moonflare": "./cli/bin/moonflare.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:moon": "moon test --target js && moon test --target wasm-gc && moon test --target wasm",
+    "check:moon": "moon check --target js && moon check --target wasm-gc && moon check --target wasm",
+    "bench:local": "node benchmarks/run-bench.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "miniflare": "^4.20250401.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0",
+    "wrangler": "^4.10.0"
+  }
+}
