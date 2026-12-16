@@ -372,15 +372,19 @@ describe.each(TARGETS)("examples/full-showcase on workerd (%s)", (target) => {
     const firstWave = [];
     for (let i = 0; i < 4; i++) {
       firstWave.push(
-        mf.dispatchFetch(`http://localhost/kv/concurrent-${i}`, {
-          method: "PUT",
-          body: `value-${i}`,
-        }),
+        mf
+          .dispatchFetch(`http://localhost/kv/concurrent-${i}`, {
+            method: "PUT",
+            body: `value-${i}`,
+          })
+          .then(async (r) => ({ status: r.status, text: await r.text() })),
       );
       firstWave.push(
-        mf.dispatchFetch(`http://localhost/do/room-concurrent-${i}/inc`, {
-          method: "POST",
-        }),
+        mf
+          .dispatchFetch(`http://localhost/do/room-concurrent-${i}/inc`, {
+            method: "POST",
+          })
+          .then(async (r) => ({ status: r.status, text: await r.text() })),
       );
     }
     const firstResponses = await Promise.all(firstWave);
@@ -390,9 +394,15 @@ describe.each(TARGETS)("examples/full-showcase on workerd (%s)", (target) => {
 
     const secondWave = [];
     for (let i = 0; i < 4; i++) {
-      secondWave.push(mf.dispatchFetch(`http://localhost/kv/concurrent-${i}`));
       secondWave.push(
-        mf.dispatchFetch(`http://localhost/do/room-concurrent-${i}`),
+        mf
+          .dispatchFetch(`http://localhost/kv/concurrent-${i}`)
+          .then(async (r) => ({ status: r.status, json: await r.json() })),
+      );
+      secondWave.push(
+        mf
+          .dispatchFetch(`http://localhost/do/room-concurrent-${i}`)
+          .then(async (r) => ({ status: r.status, json: await r.json() })),
       );
     }
     const secondResponses = await Promise.all(secondWave);
@@ -400,12 +410,12 @@ describe.each(TARGETS)("examples/full-showcase on workerd (%s)", (target) => {
       const kvResponse = secondResponses[i * 2];
       const doResponse = secondResponses[i * 2 + 1];
       expect(kvResponse.status).toBe(200);
-      expect(await kvResponse.json()).toEqual({
+      expect(kvResponse.json).toEqual({
         key: `concurrent-${i}`,
         value: `value-${i}`,
       });
       expect(doResponse.status).toBe(200);
-      expect(await doResponse.json()).toEqual({ count: 1 });
+      expect(doResponse.json).toEqual({ count: 1 });
     }
   });
 
