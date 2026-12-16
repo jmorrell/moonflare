@@ -11,7 +11,11 @@ pkgtype(kind: "foreign_library")
 options(
   link: {
     "js": { "format": "esm" },
-    "wasm-gc": { "export-memory-name": "memory" },
+    "wasm-gc": {
+      "export-memory-name": "memory",
+      "use-js-builtin-string": true,
+      "imported-string-constants": "wasm:js/string-constants",
+    },
     "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },
   },
 )

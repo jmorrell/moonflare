@@ -87,10 +87,18 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
   let activeContext = null;
   let activeTaskId = null;
 
-  let inMeta = EMPTY_BYTES;
+  let inMetaStr = "";
+  let inMeta = null;
   let inBody = EMPTY_BYTES;
   let outMeta = EMPTY_BYTES;
   let outBody = EMPTY_BYTES;
+
+  function ensureInMetaBytes() {
+    if (inMeta === null) {
+      inMeta = inMetaStr.length > 0 ? textEncoder.encode(inMetaStr) : EMPTY_BYTES;
+    }
+    return inMeta;
+  }
 
   const tasks = new Map();
   const calls = new Map();
@@ -125,7 +133,8 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     if (!call) return;
     calls.delete(callId);
 
-    inMeta = textEncoder.encode(typeof meta === "string" ? meta : "");
+    inMetaStr = typeof meta === "string" ? meta : "";
+    inMeta = null;
     inBody = normalizeBody(body);
 
     const prevContext = activeContext;
@@ -147,7 +156,8 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
         }
       }
     } finally {
-      inMeta = EMPTY_BYTES;
+      inMetaStr = "";
+      inMeta = null;
       inBody = EMPTY_BYTES;
       outMeta = EMPTY_BYTES;
       outBody = EMPTY_BYTES;
@@ -156,12 +166,8 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     }
   }
 
-  function importsHostCall(callId) {
-    const combined = textDecoder.decode(outMeta);
-    const newline = combined.indexOf("\n");
-    const op = newline === -1 ? combined : combined.slice(0, newline);
-    const metaStr = newline === -1 ? "" : combined.slice(newline + 1);
-    const bodyCopy = outBody.slice();
+  function dispatchHostCall(callId, op, metaStr) {
+    const bodyCopy = outBody.length > 0 ? outBody.slice() : EMPTY_BYTES;
 
     const context = activeContext || {};
     const taskId = activeTaskId;
@@ -184,9 +190,16 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     );
   }
 
-  function importsTaskDone(taskId, ok) {
-    const meta = textDecoder.decode(outMeta);
-    const body = outBody.slice();
+  function importsHostCall(callId) {
+    const combined = textDecoder.decode(outMeta);
+    const newline = combined.indexOf("\n");
+    const op = newline === -1 ? combined : combined.slice(0, newline);
+    const metaStr = newline === -1 ? "" : combined.slice(newline + 1);
+    dispatchHostCall(callId, op, metaStr);
+  }
+
+  function finishTask(taskId, ok, meta) {
+    const body = outBody.length > 0 ? outBody.slice() : EMPTY_BYTES;
 
     const task = tasks.get(taskId);
     if (!task) return;
@@ -200,13 +213,20 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     }
   }
 
+  function importsTaskDone(taskId, ok) {
+    finishTask(taskId, ok, textDecoder.decode(outMeta));
+  }
+
   const imports = {
     mf: {
+      in_meta_str() {
+        return inMetaStr;
+      },
       in_meta_len() {
-        return inMeta.length;
+        return ensureInMetaBytes().length;
       },
       in_meta_u32(offset) {
-        return readU32LE(inMeta, offset);
+        return readU32LE(ensureInMetaBytes(), offset);
       },
       in_body_len() {
         return inBody.length;
@@ -221,7 +241,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
         writeU32LE(outMeta, offset, val);
       },
       out_body_reset(len) {
-        outBody = new Uint8Array(len > 0 ? len : 0);
+        outBody = len > 0 ? new Uint8Array(len) : EMPTY_BYTES;
       },
       out_body_u32(offset, val) {
         writeU32LE(outBody, offset, val);
@@ -231,8 +251,14 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       },
       in_bulk(metaPtr, bodyPtr) {
         const mem = new Uint8Array(exportsObj.memory.buffer);
-        if (inMeta.length > 0) mem.set(inMeta, metaPtr >>> 0);
+        const metaBytes = ensureInMetaBytes();
+        if (metaBytes.length > 0) mem.set(metaBytes, metaPtr >>> 0);
         if (inBody.length > 0) mem.set(inBody, bodyPtr >>> 0);
+      },
+      in_body_bulk(bodyPtr) {
+        if (inBody.length > 0) {
+          new Uint8Array(exportsObj.memory.buffer).set(inBody, bodyPtr >>> 0);
+        }
       },
       out_bulk(metaPtr, metaLen, bodyPtr, bodyLen) {
         const buf = exportsObj.memory.buffer;
@@ -245,11 +271,23 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
             ? new Uint8Array(buf, bodyPtr >>> 0, bodyLen >>> 0).slice()
             : EMPTY_BYTES;
       },
+      out_body_bulk(bodyPtr, bodyLen) {
+        outBody =
+          bodyLen > 0
+            ? new Uint8Array(exportsObj.memory.buffer, bodyPtr >>> 0, bodyLen >>> 0).slice()
+            : EMPTY_BYTES;
+      },
       host_call(callId) {
         importsHostCall(callId);
       },
+      host_call_str(callId, op, metaStr) {
+        dispatchHostCall(callId, op, metaStr);
+      },
       task_done(taskId, ok) {
         importsTaskDone(taskId, ok);
+      },
+      task_done_str(taskId, ok, metaStr) {
+        finishTask(taskId, ok, metaStr);
       },
     },
   };
@@ -286,7 +324,8 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     };
     tasks.set(taskId, entry);
 
-    inMeta = textEncoder.encode(typeof metaStr === "string" ? metaStr : "");
+    inMetaStr = typeof metaStr === "string" ? metaStr : "";
+    inMeta = null;
     inBody = normalizeBody(bodyBytes);
 
     const prevContext = activeContext;
@@ -303,7 +342,8 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
         entry.reject(err);
       }
     } finally {
-      inMeta = EMPTY_BYTES;
+      inMetaStr = "";
+      inMeta = null;
       inBody = EMPTY_BYTES;
       outMeta = EMPTY_BYTES;
       outBody = EMPTY_BYTES;

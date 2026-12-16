@@ -1,20 +1,14 @@
 ///|
-fn wasm_in_meta_len() -> Int32 = "mf" "in_meta_len"
-
-///|
-fn wasm_in_meta_u32(offset : Int32) -> Int32 = "mf" "in_meta_u32"
+/// Zero-copy JS String Builtins (`wasm:js-string`) + 1-call bulk linear-memory
+/// binary body transport for MoonBit `--target wasm-gc` on Cloudflare `workerd`
+/// (`compatibility_flags = ["wasm_esm_integration_builtins"]`).
+fn wasm_in_meta_str() -> String = "mf" "in_meta_str"
 
 ///|
 fn wasm_in_body_len() -> Int32 = "mf" "in_body_len"
 
 ///|
 fn wasm_in_body_u32(offset : Int32) -> Int32 = "mf" "in_body_u32"
-
-///|
-fn wasm_out_meta_reset(len : Int32) -> Unit = "mf" "out_meta_reset"
-
-///|
-fn wasm_out_meta_u32(offset : Int32, val : Int32) -> Unit = "mf" "out_meta_u32"
 
 ///|
 fn wasm_out_body_reset(len : Int32) -> Unit = "mf" "out_body_reset"
@@ -26,21 +20,16 @@ fn wasm_out_body_u32(offset : Int32, val : Int32) -> Unit = "mf" "out_body_u32"
 fn wasm_has_bulk() -> Int32 = "mf" "has_bulk"
 
 ///|
-fn wasm_in_bulk(meta_ptr : Int32, body_ptr : Int32) -> Unit = "mf" "in_bulk"
+fn wasm_in_body_bulk(body_ptr : Int32) -> Unit = "mf" "in_body_bulk"
 
 ///|
-fn wasm_out_bulk(
-  meta_ptr : Int32,
-  meta_len : Int32,
-  body_ptr : Int32,
-  body_len : Int32,
-) -> Unit = "mf" "out_bulk"
+fn wasm_out_body_bulk(body_ptr : Int32, body_len : Int32) -> Unit = "mf" "out_body_bulk"
 
 ///|
-fn wasm_host_call(call_id : Int32) -> Unit = "mf" "host_call"
+fn wasm_host_call_str(call_id : Int32, op : String, meta : String) -> Unit = "mf" "host_call_str"
 
 ///|
-fn wasm_task_done(task_id : Int32, ok : Int32) -> Unit = "mf" "task_done"
+fn wasm_task_done_str(task_id : Int32, ok : Int32, meta : String) -> Unit = "mf" "task_done_str"
 
 ///|
 extern "wasm" fn mem_grow(pages : Int32) -> Int32 =
@@ -174,69 +163,41 @@ fn write_bytes_to_host_u32(
 }
 
 ///|
-let cached_body : Ref[Bytes?] = { val: None, }
-
-///|
 fn platform_read_in_meta() -> String {
-  let meta_len = wasm_in_meta_len()
-  let body_len = wasm_in_body_len()
-  if wasm_has_bulk() != 0 && (meta_len > 0 || body_len > 0) {
-    let total = meta_len + body_len
-    let base = ensure_scratch(total)
-    if base != 0 {
-      let body_ptr = base + meta_len
-      wasm_in_bulk(base, body_ptr)
-      cached_body.val = Some(read_bytes_from_mem(body_ptr, body_len))
-      return if meta_len > 0 {
-        @runtime.decode_utf8_lossy(read_bytes_from_mem(base, meta_len))
-      } else {
-        ""
-      }
-    }
-  }
-  cached_body.val = None
-  if meta_len <= 0 {
-    return ""
-  }
-  @runtime.decode_utf8_lossy(
-    read_bytes_from_host_u32(meta_len, wasm_in_meta_u32),
-  )
+  wasm_in_meta_str()
 }
 
 ///|
 fn platform_read_in_body() -> Bytes {
-  match cached_body.val {
-    Some(b) => {
-      cached_body.val = None
-      b
-    }
-    None => {
-      let len = wasm_in_body_len()
-      read_bytes_from_host_u32(len, wasm_in_body_u32)
+  let len = wasm_in_body_len()
+  if len <= 0 {
+    return b""
+  }
+  if wasm_has_bulk() != 0 {
+    let base = ensure_scratch(len)
+    if base != 0 {
+      wasm_in_body_bulk(base)
+      return read_bytes_from_mem(base, len)
     }
   }
+  read_bytes_from_host_u32(len, wasm_in_body_u32)
 }
 
 ///|
-fn send_out(meta_bytes : Bytes, body : Bytes) -> Unit {
-  let meta_len = meta_bytes.length()
+fn send_out_body(body : Bytes) -> Unit {
   let body_len = body.length()
+  if body_len <= 0 {
+    wasm_out_body_reset(0)
+    return
+  }
   if wasm_has_bulk() != 0 {
-    let total = meta_len + body_len
-    let base = ensure_scratch(total)
+    let base = ensure_scratch(body_len)
     if base != 0 {
-      let body_ptr = base + meta_len
-      if meta_len > 0 {
-        write_bytes_to_mem(base, meta_bytes)
-      }
-      if body_len > 0 {
-        write_bytes_to_mem(body_ptr, body)
-      }
-      wasm_out_bulk(base, meta_len, body_ptr, body_len)
+      write_bytes_to_mem(base, body)
+      wasm_out_body_bulk(base, body_len)
       return
     }
   }
-  write_bytes_to_host_u32(meta_bytes, wasm_out_meta_reset, wasm_out_meta_u32)
   write_bytes_to_host_u32(body, wasm_out_body_reset, wasm_out_body_u32)
 }
 
@@ -247,9 +208,8 @@ fn platform_host_call(
   meta : String,
   body : Bytes,
 ) -> Unit {
-  let combined = "\{op}\n\{meta}"
-  send_out(@runtime.encode_utf8(combined), body)
-  wasm_host_call(call_id)
+  send_out_body(body)
+  wasm_host_call_str(call_id, op, meta)
 }
 
 ///|
@@ -259,12 +219,12 @@ fn platform_task_done(
   meta : String,
   body : Bytes,
 ) -> Unit {
-  send_out(@runtime.encode_utf8(meta), body)
-  wasm_task_done(task_id, ok)
+  send_out_body(body)
+  wasm_task_done_str(task_id, ok, meta)
 }
 
 ///|
-/// Install the WasmGC bulk linear-memory `"mf"` host transport into `@runtime`.
+/// Install the WasmGC `wasm:js-string` + bulk binary `"mf"` host transport into `@runtime`.
 pub fn install() -> Unit {
   @runtime.set_platform_transport({
     read_in_meta: platform_read_in_meta,

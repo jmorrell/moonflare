@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { bindings, exports as cfExports } from "cf/config";
 import { executeHostOp } from "../runtime-js/cf-dispatch.mjs";
 import { createJsEngine } from "../runtime-js/js-host.mjs";
 import { createWasmEngine } from "../runtime-js/wasm-host.mjs";
@@ -1889,10 +1890,24 @@ describe("Miniflare integration", () => {
     });
 
     const mf = new Miniflare({
-      modules: true,
-      script: bundled.outputFiles[0].text,
-      bindings: { GREETING: "hello-miniflare 🌍" },
-      kvNamespaces: ["KV"],
+      workers: [
+        {
+          config: {
+            name: "runtime-js-kv-test",
+            compatibilityDate: "2026-03-01",
+            env: {
+              GREETING: bindings.text("hello-miniflare 🌍"),
+              KV: bindings.kv(),
+            },
+            manifest: {
+              mainModule: "worker.mjs",
+              modules: {
+                "worker.mjs": { type: "esm", contents: bundled.outputFiles[0].text },
+              },
+            },
+          },
+        },
+      ],
     });
     try {
       const response = await mf.dispatchFetch("https://example.com/test");
@@ -1977,9 +1992,30 @@ describe("Miniflare integration", () => {
     });
 
     const mf = new Miniflare({
-      modules: true,
-      script: bundled.outputFiles[0].text,
-      durableObjects: { COUNTER: "Counter" },
+      workers: [
+        {
+          config: {
+            name: "runtime-js-do-test",
+            compatibilityDate: "2026-03-01",
+            env: {
+              COUNTER: {
+                type: "durable-object",
+                worker: "runtime-js-do-test",
+                exportName: "Counter",
+              },
+            },
+            exports: {
+              Counter: { type: "durable-object", storage: "sqlite" },
+            },
+            manifest: {
+              mainModule: "worker.mjs",
+              modules: {
+                "worker.mjs": { type: "esm", contents: bundled.outputFiles[0].text },
+              },
+            },
+          },
+        },
+      ],
     });
     try {
       const response = await mf.dispatchFetch("https://example.com/", {

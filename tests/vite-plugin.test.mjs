@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { bindings } from "cf/config";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -98,22 +99,39 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
           expect(wasmFiles.length).toBeGreaterThan(0);
         }
 
+        const manifestModules = {
+          "index.js": { type: "esm", contents: jsBuf.toString("utf8") },
+        };
+        if (target !== "js") {
+          const assetsDir = path.join(bundleDir, "assets");
+          for (const f of fs.readdirSync(assetsDir)) {
+            if (f.endsWith(".wasm")) {
+              manifestModules[`assets/${f}`] = {
+                type: "wasm",
+                contents: new Uint8Array(fs.readFileSync(path.join(assetsDir, f))),
+              };
+            }
+          }
+        }
+
         const mf = new Miniflare({
-          modules: true,
-          modulesRoot: bundleDir,
-          scriptPath: entryPath,
-          compatibilityDate: "2026-03-01",
-          bindings: { GREETING: "hello-from-cf-config" },
-          modulesRules:
-            target === "js"
-              ? undefined
-              : [
-                  {
-                    type: "CompiledWasm",
-                    include: ["**/*.wasm"],
-                    fallthrough: true,
-                  },
-                ],
+          workers: [
+            {
+              config: {
+                name: `cf-starter-${target}`,
+                compatibilityDate: "2026-03-01",
+                compatibilityFlags:
+                  target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+                env: {
+                  GREETING: bindings.text("hello-from-cf-config"),
+                },
+                manifest: {
+                  mainModule: "index.js",
+                  modules: manifestModules,
+                },
+              },
+            },
+          ],
         });
 
         try {

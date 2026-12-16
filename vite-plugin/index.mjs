@@ -16,7 +16,7 @@ import {
   detectUsedBindings,
   generateDispatcherCode,
   optimizeWasm,
-} from "../cli/src/optimize.mjs";
+} from "./optimize.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -148,7 +148,11 @@ pkgtype(kind: "foreign_library")
 options(
   link: {
     "js": { "format": "esm" },
-    "wasm-gc": { "export-memory-name": "memory" },
+    "wasm-gc": {
+      "export-memory-name": "memory",
+      "use-js-builtin-string": true,
+      "imported-string-constants": "wasm:js/string-constants",
+    },
     "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },
   },
 )

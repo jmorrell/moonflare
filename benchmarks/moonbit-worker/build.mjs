@@ -8,12 +8,13 @@
 
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { bindings as cfBindings } from "cf/config";
 import { unstable_startWorker } from "wrangler";
 import {
   detectUsedBindings,
   generateDispatcherCode,
   optimizeWasm,
-} from "../../cli/src/optimize.mjs";
+} from "../../vite-plugin/optimize.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -102,6 +103,9 @@ function writeWranglerConfig(dir, worker) {
     `name = "moonflare-bench-${worker.name}"`,
     `main = "worker.mjs"`,
     `compatibility_date = "${COMPATIBILITY_DATE}"`,
+    ...(worker.target === "wasm-gc"
+      ? ['compatibility_flags = ["wasm_esm_integration_builtins"]']
+      : []),
     "",
     "[[kv_namespaces]]",
     'binding = "BENCH_KV"',
@@ -346,29 +350,43 @@ export async function buildWorkers({ emitDist = false, includeRust = false } = {
  * prebundle directory with a CompiledWasm module rule, matching Wrangler.
  */
 export function miniflareOptions(worker, { bindings = {}, ...rest } = {}) {
-  const options = {
-    compatibilityDate: COMPATIBILITY_DATE,
-    kvNamespaces: ["BENCH_KV"],
-    bindings: {
-      ...(worker.runtimeTag ? { RUNTIME_NAME: worker.runtimeTag } : {}),
-      ...bindings,
-    },
-    ...rest,
+  const env = {
+    BENCH_KV: cfBindings.kv(),
   };
-  if (worker.usesWasm) {
-    return {
-      ...options,
-      scriptPath: worker.scriptPath,
-      modules: true,
-      modulesRules: [
-        { type: "CompiledWasm", include: ["**/*.wasm"], fallthrough: true },
-      ],
+  if (worker.runtimeTag) {
+    env.RUNTIME_NAME = cfBindings.text(String(worker.runtimeTag));
+  }
+  for (const [k, v] of Object.entries(bindings)) {
+    env[k] = typeof v === "string" ? cfBindings.text(v) : v;
+  }
+
+  const modules = {
+    "worker.mjs": { type: "esm", contents: worker.script },
+  };
+  if (worker.usesWasm && worker.wasmBytes) {
+    modules[worker.wasmFilename || "worker.wasm"] = {
+      type: "wasm",
+      contents: new Uint8Array(worker.wasmBytes),
     };
   }
+
   return {
-    ...options,
-    modules: true,
-    script: worker.script,
+    ...rest,
+    workers: [
+      {
+        config: {
+          name: `bench-${worker.name}`,
+          compatibilityDate: COMPATIBILITY_DATE,
+          compatibilityFlags:
+            worker.target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+          env,
+          manifest: {
+            mainModule: "worker.mjs",
+            modules,
+          },
+        },
+      },
+    ],
   };
 }
 
@@ -420,10 +438,11 @@ export async function createMiniflareWithDirectUrl(worker, options = {}) {
   const port = await getFreePort();
   const mf = createMiniflare(worker, {
     ...options,
-    unsafeDirectSockets: [{ host: "127.0.0.1", port }],
+    host: "127.0.0.1",
+    port,
   });
   try {
-    const url = await mf.unsafeGetDirectURL();
+    const url = await mf.ready;
     return { mf, url: url.origin };
   } catch (err) {
     await mf.dispose();

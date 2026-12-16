@@ -14,7 +14,7 @@ const PAGES = [
   "getting-started.html",
   "dual-target.html",
   "bindings.html",
-  "cli.html",
+  "vite.html",
   "benchmarks.html",
 ];
 
@@ -106,7 +106,7 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain('href="https://github.com/jmorrell/moonflare"');
     expect(html).toContain("Single-File Worker");
     expect(html).toContain("Build All 3 Targets");
-    expect(html).toContain("moonflare build --target all");
+    expect(html).toContain("cf build");
     expect(html).toContain("Bundle Sizes");
     expect(html).toContain("data-tabs-root");
     expect(html).toContain("data-copy");

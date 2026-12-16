@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { bindings, exports as cfExports } from "cf/config";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -121,13 +122,14 @@ export default {
   });
 
   const js = result.outputFiles[0].text;
-  const modules = [{ type: "ESModule", path: "worker.mjs", contents: js }];
+  const modules = {
+    "worker.mjs": { type: "esm", contents: js },
+  };
   if (!isJs) {
-    modules.push({
-      type: "CompiledWasm",
-      path: "worker.wasm",
+    modules["worker.wasm"] = {
+      type: "wasm",
       contents: new Uint8Array(fs.readFileSync(artifact)),
-    });
+    };
   }
   return modules;
 }
@@ -151,22 +153,55 @@ beforeAll(async () => {
 
 function helloWorker(target) {
   return new Miniflare({
-    modules: bundles.hello[target],
-    compatibilityDate: "2026-03-01",
+    workers: [
+      {
+        config: {
+          name: `hello-${target}`,
+          compatibilityDate: "2026-03-01",
+          compatibilityFlags:
+            target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+          manifest: {
+            mainModule: "worker.mjs",
+            modules: bundles.hello[target],
+          },
+        },
+      },
+    ],
   });
 }
 
 function fullShowcaseWorker(target) {
   return new Miniflare({
-    modules: bundles["full-showcase"][target],
-    compatibilityDate: "2026-03-01",
-    bindings: { GREETING: "hello-from-miniflare" },
-    kvNamespaces: ["SHOWCASE_KV"],
-    d1Databases: ["SHOWCASE_DB"],
-    r2Buckets: ["SHOWCASE_BUCKET"],
-    durableObjects: { COUNTER: "Counter" },
-    queueProducers: { SHOWCASE_QUEUE: "showcase-queue" },
     unsafeTriggerHandlers: true,
+    workers: [
+      {
+        config: {
+          name: `full-showcase-${target}`,
+          compatibilityDate: "2026-03-01",
+          compatibilityFlags:
+            target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
+          env: {
+            GREETING: bindings.text("hello-from-miniflare"),
+            SHOWCASE_KV: bindings.kv(),
+            SHOWCASE_DB: bindings.d1(),
+            SHOWCASE_BUCKET: bindings.r2(),
+            COUNTER: {
+              type: "durable-object",
+              worker: `full-showcase-${target}`,
+              exportName: "Counter",
+            },
+            SHOWCASE_QUEUE: bindings.queue({ name: "showcase-queue" }),
+          },
+          exports: {
+            Counter: { type: "durable-object", storage: "sqlite" },
+          },
+          manifest: {
+            mainModule: "worker.mjs",
+            modules: bundles["full-showcase"][target],
+          },
+        },
+      },
+    ],
   });
 }
 
@@ -442,7 +477,7 @@ describe.each(TARGETS)("examples/full-showcase on workerd (%s)", (target) => {
   it("runs scheduled cron handler and writes last_cron to KV", async () => {
     const cron = "*/5 * * * *";
     const response = await mf.dispatchFetch(
-      `http://localhost/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(cron)}&time=1700000000000&format=json`,
+      `http://localhost/cdn-cgi/local/scheduled?cron=${encodeURIComponent(cron)}&time=1700000000000&format=json`,
     );
     expect(response.status).toBe(200);
     const kv = await mf.getKVNamespace("SHOWCASE_KV");

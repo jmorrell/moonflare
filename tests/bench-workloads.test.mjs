@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { bindings } from "cf/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,10 +30,23 @@ beforeAll(async () => {
   });
   const script = result.outputFiles[0].text;
   mf = new Miniflare({
-    modules: true,
-    script,
-    compatibilityDate: "2026-03-01",
-    kvNamespaces: ["BENCH_KV"],
+    workers: [
+      {
+        config: {
+          name: "ts-bench-worker",
+          compatibilityDate: "2026-03-01",
+          env: {
+            BENCH_KV: bindings.kv(),
+          },
+          manifest: {
+            mainModule: "worker.mjs",
+            modules: {
+              "worker.mjs": { type: "esm", contents: script },
+            },
+          },
+        },
+      },
+    ],
   });
 });
 

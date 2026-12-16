@@ -5,6 +5,7 @@ export default defineConfig({
     name: "moonflare-cf-starter",
     entrypoint: "./worker.mbt",
     compatibilityDate: "2026-03-01",
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       GREETING: bindings.text("hello-from-cf-config"),
     },

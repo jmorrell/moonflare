@@ -67,12 +67,12 @@ const PAGES = [
       "Complete API reference for HTTP, Router, Env and waitUntil, KV, D1, R2, Durable Objects, Queues, Cron, and outbound fetch.",
   },
   {
-    id: "cli",
-    href: "./cli.html",
-    title: "CLI Reference",
-    navTitle: "CLI",
+    id: "vite",
+    href: "./vite.html",
+    title: "cf CLI & Vite Plugin",
+    navTitle: "Vite + cf",
     description:
-      "Reference for moonflare new, build, dev, and deploy, including templates, flags, tree-shaking, and bundle-size reporting.",
+      "Use moonflare/vite with Cloudflare's cf CLI and @cloudflare/vite-plugin v2 — zero custom CLI, .mbt hot reload, and wasm:js-string builtins.",
   },
   {
     id: "benchmarks",
@@ -853,17 +853,14 @@ pub fn mf_init() -> Unit {
   @http.on_fetch(handle)
 }`;
 
-const HERO_BUILD_CODE = `# Scaffold a Worker, then compile the same source for all 3 targets
-moonflare new hello --template minimal
-cd hello
+const HERO_BUILD_CODE = `# Compile the exact same worker.mbt with cf + @cloudflare/vite-plugin v2
+cf build                              # JS (native V8): ${num(jsGzipKb, 2)} KB gz
+MOONFLARE_TARGET=wasm-gc cf build     # WasmGC (js-string): ${num(gcGzipKb, 2)} KB gz
+MOONFLARE_TARGET=wasm cf build        # Linear Wasm: ${num(wasmGzipKb, 2)} KB gz
 
-moonflare build --target js       # ${num(jsGzipKb, 2)} KB total gzip
-moonflare build --target wasm-gc  # ${num(gcGzipKb, 2)} KB total gzip
-moonflare build --target wasm     # ${num(wasmGzipKb, 2)} KB total gzip
-
-# Run locally on workerd via Miniflare, or deploy to Cloudflare
-moonflare dev --target wasm-gc
-moonflare deploy --target wasm-gc`;
+# Local workerd + Local Explorer + .mbt hot reload, or deploy directly
+cf dev
+cf deploy`;
 
 function heroBundleRows() {
   const rows = RUNTIME_KEYS.map((key) => {
@@ -1042,7 +1039,7 @@ function renderHomePage() {
       <div data-tabs-root>
         <div class="tabs showcase-tabs" role="tablist" aria-label="MoonFlare code showcase">
           <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="hero-worker"><span class="tab-title">worker.mbt</span><span class="tab-sub">Single-File Worker</span></button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-build"><span class="tab-title">moonflare build --target all</span><span class="tab-sub">Build All 3 Targets</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-build"><span class="tab-title">cf build (all 3 targets)</span><span class="tab-sub">Build All 3 Targets</span></button>
           <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-sizes"><span class="tab-title">Bundle Sizes</span><span class="tab-sub">Live from results.json</span></button>
         </div>
         <div class="tab-content showcase-content">
@@ -1176,11 +1173,11 @@ function renderHomePage() {
       <div class="start-step"><span class="step-num">3</span><div><strong>Build or deploy</strong><p>Switch targets with a flag — the same source, tests, and bindings run everywhere.</p></div></div>
       <div class="start-links">
         <a class="btn btn-secondary" href="./getting-started.html">Getting Started</a>
-        <a class="btn btn-ghost" href="./cli.html">CLI Reference</a>
+        <a class="btn btn-ghost" href="./vite.html">Vite + cf Guide</a>
       </div>
     </div>
     <div class="start-code">
-      ${codeBlock(`moonflare new hello --template minimal\ncd hello\nmoonflare dev\nmoonflare deploy --target wasm-gc`, "bash")}
+      ${codeBlock(`cf dev\ncf build\nMOONFLARE_TARGET=wasm-gc cf build\ncf deploy`, "bash")}
     </div>
   </div>
 </section>`;
@@ -1739,16 +1736,7 @@ function build() {
         ),
     ),
     "bindings.html": renderDocFromMarkdown("bindings", "bindings.md"),
-    "cli.html": renderDocFromMarkdown(
-      "cli",
-      "cli.md",
-      (html) =>
-        html.replace(
-          '<h2 id="moonflare-dev">',
-          `<div class="repro-card"><h3 id="binding-tree-shaking-and-wasm-opt">Binding tree-shaking &amp; wasm-opt</h3><p><strong>Binding tree-shaking:</strong> <code>moonflare build</code> enables esbuild minification and explicit tree-shaking with modular binding ops, so only the Cloudflare operations your Worker actually calls are emitted into the final bundle.</p><p><strong>wasm-opt:</strong> Wasm and WasmGC builds automatically run Binaryen's <code>wasm-opt -Oz</code> when available to shrink the <code>.wasm</code> payload, alongside the minified JS glue and raw/gzip size report.</p></div>\n<h2 id="moonflare-dev">`,
-        ),
-      [{ level: 3, text: "Binding tree-shaking & wasm-opt", id: "binding-tree-shaking-and-wasm-opt", before: "moonflare-dev" }],
-    ),
+    "vite.html": renderDocFromMarkdown("vite", "vite.md"),
     "benchmarks.html": renderBenchmarksPage(),
   };
 
