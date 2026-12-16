@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/benchmarks/workloads"
+
+// Values
+pub fn compute_json(Int32, String) -> String
+
+pub fn parse_limit(String) -> Int32
+
+pub fn render_markdown(String) -> String
+
+pub fn sieve_primes(Int32) -> (Int32, Int64)
+
+pub fn transform_json(String, String) -> String raise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
