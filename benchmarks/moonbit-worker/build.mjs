@@ -8,6 +8,11 @@
 
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import {
+  detectUsedBindings,
+  generateDispatcherCode,
+  optimizeWasm,
+} from "../../cli/src/optimize.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -224,31 +229,37 @@ export async function buildWorkers({ emitDist = false } = {}) {
 
     let script;
     let wasmBytes = null;
+    const bindingGroups = detectUsedBindings(artifactPath);
+    const dispatcherLines = generateDispatcherCode(RUNTIME_JS, bindingGroups);
     if (spec.target === "js") {
       const source = [
         `import * as moonbitModule from ${JSON.stringify(artifactPath)};`,
-        `import { createJsEngine } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "js-host.mjs"),
+        `import { createJsEngineWith } from ${JSON.stringify(
+          path.join(RUNTIME_JS, "js-engine.mjs"),
         )};`,
+        ...dispatcherLines,
         `import { createWorker } from ${JSON.stringify(
           path.join(RUNTIME_JS, "shim.mjs"),
         )};`,
-        "const engine = createJsEngine(moonbitModule);",
+        "const engine = createJsEngineWith(moonbitModule, hostDispatch);",
         "export default createWorker({ engine, addServerTiming: true });",
       ].join("\n");
       script = await bundleSource(source, dir);
     } else {
-      wasmBytes = fs.readFileSync(artifactPath);
-      fs.writeFileSync(path.join(dir, "worker.wasm"), wasmBytes);
+      const wasmOutPath = path.join(dir, "worker.wasm");
+      fs.copyFileSync(artifactPath, wasmOutPath);
+      optimizeWasm(wasmOutPath, { enabled: true });
+      wasmBytes = fs.readFileSync(wasmOutPath);
       const source = [
         'import wasmModule from "./worker.wasm";',
-        `import { createWasmEngine } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "wasm-host.mjs"),
+        `import { createWasmEngineWith } from ${JSON.stringify(
+          path.join(RUNTIME_JS, "wasm-engine.mjs"),
         )};`,
+        ...dispatcherLines,
         `import { createWorker } from ${JSON.stringify(
           path.join(RUNTIME_JS, "shim.mjs"),
         )};`,
-        "const engine = createWasmEngine(wasmModule);",
+        "const engine = createWasmEngineWith(wasmModule, hostDispatch);",
         "export default createWorker({ engine, addServerTiming: true });",
       ].join("\n");
       script = await bundleSource(source, dir, { external: ["./worker.wasm"] });

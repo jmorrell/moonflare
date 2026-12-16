@@ -1,0 +1,125 @@
+const textEncoder = new TextEncoder();
+
+export function emptyBody() {
+  return new Uint8Array(0);
+}
+
+export function normalizeBody(body) {
+  if (body === null || body === undefined) return emptyBody();
+  if (body instanceof Uint8Array) return body;
+  if (typeof ArrayBuffer !== "undefined" && body instanceof ArrayBuffer) {
+    return new Uint8Array(body);
+  }
+  if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(body)) {
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (typeof body === "string") return textEncoder.encode(body);
+  if (Array.isArray(body)) return Uint8Array.from(body);
+  return emptyBody();
+}
+
+export function parseMeta(metaJson, op) {
+  if (metaJson === null || metaJson === undefined || metaJson === "") return {};
+  if (typeof metaJson === "object") return metaJson;
+  try {
+    const parsed = JSON.parse(metaJson);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (err) {
+    throw new Error(
+      `[moonflare] Invalid JSON metadata for host op "${op}": ${
+        err && err.message ? err.message : String(err)
+      }`,
+    );
+  }
+}
+
+export function ok(meta, body = emptyBody()) {
+  return {
+    meta: JSON.stringify(meta),
+    body: normalizeBody(body),
+  };
+}
+
+export function getBinding(context, name, op) {
+  if (name === null || name === undefined || name === "") {
+    throw new Error(`[moonflare] Host op "${op}" requires a binding name`);
+  }
+  const env = context && context.env;
+  if (!env || env[name] === undefined || env[name] === null) {
+    throw new Error(
+      `[moonflare] Missing binding "${String(name)}" for host op "${op}"`,
+    );
+  }
+  return env[name];
+}
+
+export function toHeaders(input) {
+  const headers = new Headers();
+  if (!input) return headers;
+  if (Array.isArray(input)) {
+    for (const entry of input) {
+      if (!entry) continue;
+      if (Array.isArray(entry)) {
+        headers.append(String(entry[0]), String(entry[1] ?? ""));
+      } else if (typeof entry === "object") {
+        for (const [k, v] of Object.entries(entry)) {
+          if (v !== undefined && v !== null) headers.append(k, String(v));
+        }
+      }
+    }
+    return headers;
+  }
+  if (typeof Headers !== "undefined" && input instanceof Headers) {
+    return new Headers(input);
+  }
+  if (typeof input === "object") {
+    for (const [k, v] of Object.entries(input)) {
+      if (v !== undefined && v !== null) headers.append(k, String(v));
+    }
+  }
+  return headers;
+}
+
+export function headersToArray(headers) {
+  const out = [];
+  if (!headers) return out;
+  if (Array.isArray(headers)) {
+    for (const entry of headers) {
+      if (entry && entry.length >= 2) {
+        out.push([String(entry[0]), String(entry[1])]);
+      }
+    }
+    return out;
+  }
+  if (typeof headers.entries === "function") {
+    for (const [k, v] of headers.entries()) out.push([k, String(v)]);
+    return out;
+  }
+  if (typeof headers.forEach === "function") {
+    headers.forEach((v, k) => out.push([String(k), String(v)]));
+  }
+  return out;
+}
+
+export function createHostDispatcher(handlers) {
+  return async function executeHostOp(op, metaJson, bodyBytes, context = {}) {
+    try {
+      const meta = parseMeta(metaJson, op);
+      const body = normalizeBody(bodyBytes);
+      for (let i = 0; i < handlers.length; i++) {
+        const res = await handlers[i](op, meta, body, context);
+        if (res !== undefined) return res;
+      }
+      throw new Error(`[moonflare] Unknown host op "${op}"`);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("[moonflare]")) {
+        throw err;
+      }
+      throw new Error(
+        `[moonflare] Host op "${op}" failed: ${
+          err && err.message ? err.message : String(err)
+        }`,
+      );
+    }
+  };
+}

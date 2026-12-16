@@ -13,6 +13,11 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
+import {
+  detectUsedBindings,
+  generateDispatcherCode,
+  optimizeWasm,
+} from "./optimize.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -230,6 +235,7 @@ function makeEntrySource({
   runtimeJsDir,
   durableObjects,
   addServerTiming,
+  bindingGroups,
 }) {
   const lines = [];
   if (target === "js") {
@@ -237,18 +243,19 @@ function makeEntrySource({
       `import * as moonbitModule from ${JSON.stringify(compiledArtifact)};`,
     );
     lines.push(
-      `import { createJsEngine } from ${JSON.stringify(
-        path.join(runtimeJsDir, "js-host.mjs"),
+      `import { createJsEngineWith } from ${JSON.stringify(
+        path.join(runtimeJsDir, "js-engine.mjs"),
       )};`,
     );
   } else {
     lines.push(`import wasmMod from "./worker.wasm";`);
     lines.push(
-      `import { createWasmEngine } from ${JSON.stringify(
-        path.join(runtimeJsDir, "wasm-host.mjs"),
+      `import { createWasmEngineWith } from ${JSON.stringify(
+        path.join(runtimeJsDir, "wasm-engine.mjs"),
       )};`,
     );
   }
+  lines.push(...generateDispatcherCode(runtimeJsDir, bindingGroups));
   lines.push(
     `import { createWorker, createDurableObjectClass } from ${JSON.stringify(
       path.join(runtimeJsDir, "shim.mjs"),
@@ -256,8 +263,8 @@ function makeEntrySource({
   );
   lines.push(
     target === "js"
-      ? `const engine = createJsEngine(moonbitModule);`
-      : `const engine = createWasmEngine(wasmMod);`,
+      ? `const engine = createJsEngineWith(moonbitModule, hostDispatch);`
+      : `const engine = createWasmEngineWith(wasmMod, hostDispatch);`,
   );
   lines.push(
     `export default createWorker({ engine, addServerTiming: ${
@@ -377,7 +384,13 @@ async function buildSingleTarget(options) {
   if (target !== "js") {
     wasmFile = path.join(targetOutDir, "worker.wasm");
     fs.copyFileSync(compiledArtifact, wasmFile);
+    optimizeWasm(wasmFile, { enabled: options.wasmOpt !== false });
   }
+
+  const bindingGroups =
+    Array.isArray(options.bindings) && options.bindings.length > 0
+      ? options.bindings
+      : detectUsedBindings(compiledArtifact, { durableObjects: classes });
 
   const entrySource = makeEntrySource({
     target,
@@ -385,6 +398,7 @@ async function buildSingleTarget(options) {
     runtimeJsDir: resolvedRuntimeJs,
     durableObjects: classes,
     addServerTiming,
+    bindingGroups,
   });
 
   await esbuild({
