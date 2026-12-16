@@ -275,7 +275,7 @@ function renderMarkdown(md: string): string {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const start = performance.now();
-    const respond = (body: string, init: ResponseInit = {}): Response => {
+    const respond = (body: BodyInit | null, init: ResponseInit = {}): Response => {
       const headers = new Headers(init.headers);
       headers.set("server-timing", `handler;dur=${(performance.now() - start).toFixed(3)}`);
       return new Response(body, { ...init, headers });
@@ -346,6 +346,13 @@ export default {
       const source = await request.text();
       return respond(renderMarkdown(source), {
         headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
+
+    if (method === "POST" && path === "/echo") {
+      const body = await request.arrayBuffer();
+      return respond(body, {
+        headers: { "content-type": "application/octet-stream" },
       });
     }
 
