@@ -13,6 +13,7 @@
     "bench:local": "node benchmarks/run-bench.mjs"
   },
   "devDependencies": {
+    "cf": "^1.1.0",
     "esbuild": "^0.25.0",
     "miniflare": "^4.20250401.0",
     "typescript": "^5.8.0",

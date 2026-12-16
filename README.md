@@ -93,15 +93,45 @@ All three targets export the same three entrypoints: `mf_init`, `mf_dispatch(tas
 
 ## Benchmarks
 
-Benchmark methodology, workload definitions, and reproduction commands live in the [Benchmark guide](docs/benchmarks.md).
+Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `4.20260730.0`, 2 interleaved rounds, output-checksum verified) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
 
-Fresh MoonFlare results are generated into `benchmarks/RESULTS.md`:
+### Same-Machine Local `workerd` (`TypeScript` vs `MoonBit JS / WasmGC / Wasm`)
+
+| Metric | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) |
+| :--- | ---: | ---: | ---: | ---: |
+| **Total bundle (gzip)** *(3 MB Free limit)* | 1.60 KB | **49.84 KB** | **64.11 KB** *(5.12 KB JS + 58.99 KB Wasm)* | **72.94 KB** *(5.12 KB JS + 67.81 KB Wasm)* |
+| **Cold 1st request (p50)** | 20.1 ms | 37.3 ms | **23.6 ms** | **23.7 ms** |
+| **Plaintext** (RPS) | 9,971 | 8,381 *(0.84×)* | 8,501 *(0.85×)* | 8,167 *(0.82×)* |
+| **JSON POST** (RPS) | 7,503 | 7,456 *(0.99×)* | 7,475 *(1.00×)* | **7,695** *(1.03×)* |
+| **CPU Sieve 100k** (RPS / p50) | 2,366 · 4.35 ms | 2,639 *(1.12×)* · 2.91 ms | **3,807** *(1.61×)* · **1.81 ms** | **3,941** *(1.67×)* · **1.81 ms** |
+| **KV Read** (RPS) | 7,139 | **7,173** *(1.00×)* | 6,762 *(0.95×)* | 7,017 *(0.98×)* |
+| **Markdown 2 KB** (RPS) | 3,932 | 3,835 *(0.98×)* | **3,918** *(1.00×)* | 3,689 *(0.94×)* |
+| **Echo 0 B / 1 KB / 64 KB** (RPS) | 8,024 / 8,421 / 8,811 | **8,344** / 6,698 / **8,165** | 7,914 / 8,218 / 3,354 | 7,593 / 7,244 / 2,299 |
+
+### Live Cloudflare Workers (`*.workers.dev`, 2 ms Worker Startup Time)
+
+| Workload (Live RPS / p50) | TypeScript (V8 JS) | MoonBit (JS) | MoonBit (WasmGC) | MoonBit (Wasm) |
+| :--- | ---: | ---: | ---: | ---: |
+| **Upload size (gzip)** | 2.02 KiB | 61.35 KiB | 65.72 KiB | 73.95 KiB |
+| **Plaintext** | 461.9 · 19.2 ms | 439.3 · 18.4 ms | **501.4 · 16.4 ms** | **505.7 · 17.8 ms** |
+| **JSON POST** | 599.6 · 19.3 ms | 708.0 · 19.0 ms | **751.6 · 18.0 ms** | 622.9 · 19.5 ms |
+| **CPU Sieve 100k** | 423.6 · 15.5 ms | 409.9 · 17.3 ms | **479.4 · 14.3 ms** | 335.8 · 19.2 ms |
+| **KV Read** | 577.8 · 24.0 ms | **593.6 · 20.9 ms** | 547.3 · 23.5 ms | 538.3 · 23.9 ms |
+| **Markdown 2 KB** | 412.9 · 16.9 ms | 411.0 · 17.5 ms | **433.9 · 16.0 ms** | 344.7 · 19.9 ms |
+
+### External Reference (`sebastienros/SharpFlare`, darwin-arm64)
+
+> External reference snapshot from `benchmarks/sharpflare-reference.json` (different machine/Wrangler version — shown strictly for size and relative context, not direct same-run RPS comparison):
+> - **Rust (`workers-rs`)**: `151.2 KB` gzipped · `19.8 ms` cold p50
+> - **SharpFlare (`net10.0-netwasm`)**: `305.4 KB` gzipped · `25.3 ms` cold p50
+> - **SharpFlare (`net12.0-wasi`)**: `730.9 KB` gzipped · `30.0 ms` cold p50
+
+Reproduce locally or against live Workers:
 
 ```bash
 node benchmarks/run-bench.mjs
+node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-js":"...","moonbit-wasm-gc":"...","moonbit-wasm":"..."}'
 ```
-
-`benchmarks/RESULTS.md` is a generated artifact — run the command above to populate numbers for your machine (or `node benchmarks/run-bench.mjs --mode live` for deployed Workers). The external SharpFlare and Rust reference numbers in `benchmarks/sharpflare-reference.json` are an older snapshot from a different machine and are kept strictly separate from same-machine MoonFlare runs.
 
 ---
 
