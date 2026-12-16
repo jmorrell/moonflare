@@ -4,6 +4,9 @@ target/
 dist/
 .wrangler/
 benchmarks/dist/
+benchmarks/rust-worker/build/
+benchmarks/rust-worker/target/
+website/dist/
 *.log
 .DS_Store
 benchmarks/results/*.tmp

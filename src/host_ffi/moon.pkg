@@ -3,5 +3,9 @@ import {
 }
 
 options(
-  targets: { "host_js.mbt": [ "js" ], "host_wasm.mbt": [ "wasm", "wasm-gc" ] },
+  targets: {
+    "host_js.mbt": [ "js" ],
+    "host_wasm_gc.mbt": [ "wasm-gc" ],
+    "host_wasm.mbt": [ "wasm" ],
+  },
 )

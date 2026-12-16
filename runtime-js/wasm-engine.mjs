@@ -226,6 +226,25 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       out_body_u32(offset, val) {
         writeU32LE(outBody, offset, val);
       },
+      has_bulk() {
+        return exportsObj && exportsObj.memory instanceof WebAssembly.Memory ? 1 : 0;
+      },
+      in_bulk(metaPtr, bodyPtr) {
+        const mem = new Uint8Array(exportsObj.memory.buffer);
+        if (inMeta.length > 0) mem.set(inMeta, metaPtr >>> 0);
+        if (inBody.length > 0) mem.set(inBody, bodyPtr >>> 0);
+      },
+      out_bulk(metaPtr, metaLen, bodyPtr, bodyLen) {
+        const buf = exportsObj.memory.buffer;
+        outMeta =
+          metaLen > 0
+            ? new Uint8Array(buf, metaPtr >>> 0, metaLen >>> 0).slice()
+            : EMPTY_BYTES;
+        outBody =
+          bodyLen > 0
+            ? new Uint8Array(buf, bodyPtr >>> 0, bodyLen >>> 0).slice()
+            : EMPTY_BYTES;
+      },
       host_call(callId) {
         importsHostCall(callId);
       },

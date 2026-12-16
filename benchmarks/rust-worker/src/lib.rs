@@ -354,7 +354,11 @@ pub async fn main(req: Request, env: Env, _ctx: worker::Context) -> Result<Respo
         })
         .get_async("/compute", |req, _ctx| async move {
             let start = Date::now().as_millis();
-            let raw = req.url()?.search_params().get("n");
+            let url = req.url()?;
+            let raw = url
+                .query_pairs()
+                .find(|(k, _)| k == "n")
+                .map(|(_, v)| v.into_owned());
             let parsed = raw
                 .and_then(|value| value.parse::<i32>().ok())
                 .unwrap_or(50000);
@@ -402,6 +406,13 @@ pub async fn main(req: Request, env: Env, _ctx: worker::Context) -> Result<Respo
             let source = req.text().await?;
             let mut response = Response::ok(render_markdown(&source))?;
             with_timing(&mut response, start, "text/html; charset=utf-8")?;
+            Ok(response)
+        })
+        .post_async("/echo", |mut req, _ctx| async move {
+            let start = Date::now().as_millis();
+            let bytes = req.bytes().await?;
+            let mut response = Response::from_bytes(bytes)?;
+            with_timing(&mut response, start, "application/octet-stream")?;
             Ok(response)
         })
         .run(req, env)
