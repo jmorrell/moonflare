@@ -105,19 +105,36 @@ describe("moonflare CLI", () => {
       expect(moonMod).toContain("jmorrell/moonflare@0.1.0");
 
       const moonPkg = fs.readFileSync(path.join(dir, "moon.pkg"), "utf8");
-      expect(moonPkg).toContain('pkgtype(kind: "foreign_library")');
-      expect(moonPkg).toContain('link: { "js": { "format": "esm" } }');
-
       const worker = fs.readFileSync(path.join(dir, "worker.mbt"), "utf8");
-      expect(worker).toContain('#export_name("mf_init")');
-      expect(worker).toContain('#export_name("mf_dispatch")');
-      expect(worker).toContain('#export_name("mf_resolve")');
-      expect(worker).toContain("@runtime.dispatch");
-      expect(worker).toContain("@runtime.resolve");
 
       if (template === "minimal") {
-        expect(worker).toContain("@http.on_fetch");
+        expect(moonPkg).not.toContain('pkgtype(kind: "foreign_library")');
+        expect(moonPkg).toContain('"jmorrell/moonflare/src/http"');
+        expect(moonPkg).toContain('"jmorrell/moonflare/src/runtime"');
+        expect(worker).toContain("pub async fn fetch(");
         expect(worker).toContain("@http.Response::text");
+        expect(worker).not.toContain("#export_name");
+        expect(worker).not.toContain("mf_init");
+        expect(worker).not.toContain("mf_dispatch");
+        expect(worker).not.toContain("mf_resolve");
+      } else {
+        expect(moonPkg).toContain('pkgtype(kind: "foreign_library")');
+        expect(moonPkg).toContain('"js": { "format": "esm" }');
+        expect(moonPkg).toContain(
+          '"wasm-gc": { "export-memory-name": "memory" }',
+        );
+        expect(moonPkg).toContain(
+          '"wasm": { "export-memory-name": "memory", "heap-start-address": 131072 }',
+        );
+        expect(worker).toContain('#export_name("mf_init")');
+        expect(worker).toContain('#export_name("mf_dispatch")');
+        expect(worker).toContain('#export_name("mf_resolve")');
+        expect(worker).toContain("@runtime.dispatch");
+        expect(worker).toContain("@runtime.resolve");
+      }
+
+      if (template === "minimal") {
+        // Checked above.
       } else if (template === "api") {
         expect(worker).toContain("@router.Router::new");
         expect(worker).toContain("/users/:id");
@@ -326,6 +343,90 @@ describe("moonflare CLI", () => {
       }
     },
     180000,
+  );
+
+  it(
+    "builds a zero-boilerplate `moonflare new --template minimal` worker for all targets and runs it in workerd",
+    async () => {
+      const pkgDir = path.join(tmpRoot, "zero-boilerplate-minimal");
+      const created = runCli([
+        "new",
+        pkgDir,
+        "--name",
+        "zero-boilerplate",
+        "--template",
+        "minimal",
+      ]);
+      expect(created.status, created.stderr).toBe(0);
+
+      const workerSource = fs.readFileSync(
+        path.join(pkgDir, "worker.mbt"),
+        "utf8",
+      );
+      expect(workerSource).toContain("pub async fn fetch(");
+      expect(workerSource).not.toContain("#export_name");
+
+      const baseOut = path.join(pkgDir, "dist");
+      for (const target of ["js", "wasm-gc", "wasm"]) {
+        const meta = await buildWorker({
+          pkgDir,
+          target,
+          outDir: baseOut,
+          workerName: `zero-boilerplate-${target}`,
+          quiet: true,
+        });
+
+        const leftovers = fs
+          .readdirSync(pkgDir)
+          .filter((name) => name.startsWith(".moonflare_entry_"));
+        expect(leftovers, `leftover hidden wrappers after ${target}`).toEqual(
+          [],
+        );
+        const bridgeLeftovers = fs
+          .readdirSync(pkgDir)
+          .filter((name) => name.startsWith("moonflare_entry_"));
+        expect(bridgeLeftovers, `leftover wrapper bridges after ${target}`).toEqual(
+          [],
+        );
+
+        const mfOptions = {
+          modules: true,
+          scriptPath: meta.workerEntry,
+          modulesRoot: meta.outDir,
+          compatibilityDate: "2026-03-01",
+        };
+        if (target !== "js") {
+          mfOptions.modulesRules = [
+            { type: "ESModule", include: ["**/*.mjs"] },
+            { type: "CompiledWasm", include: ["**/*.wasm"] },
+          ];
+        }
+
+        const mf = new Miniflare(mfOptions);
+        try {
+          const res = await mf.dispatchFetch("https://example.com/");
+          expect(res.status).toBe(200);
+          expect(await res.text()).toBe("Hello from MoonFlare!");
+
+          const jsonRes = await mf.dispatchFetch(
+            "https://example.com/json",
+          );
+          expect(jsonRes.status).toBe(200);
+          expect(await jsonRes.json()).toEqual({
+            framework: "moonflare",
+            ok: true,
+          });
+
+          const missing = await mf.dispatchFetch(
+            "https://example.com/missing",
+          );
+          expect(missing.status).toBe(404);
+        } finally {
+          await mf.dispose();
+        }
+      }
+    },
+    240000,
   );
 
   it(
