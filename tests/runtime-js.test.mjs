@@ -1488,7 +1488,7 @@ describe("shim createWorker", () => {
       expect(decoder.decode(body)).toBe("request-body");
       expect(context.env).toBe(env);
       expect(context.ctx).toBe(ctx);
-      expect(context.doStates).toBeInstanceOf(Map);
+      expect(context.doState).toBeUndefined();
       expect(context.waitUntilMap).toBeInstanceOf(Map);
       return {
         meta: JSON.stringify({
@@ -1564,24 +1564,40 @@ describe("shim createWorker", () => {
     expect(engine.calls).toHaveLength(1);
   });
 
-  it("queue dispatches kind 2 and applies acks/retries", async () => {
+  it("queue dispatches kind 2 and applies acks/retries via real Cloudflare Message methods", async () => {
     const acked = [];
     const retried = [];
     const ackAllCalls = [];
     const retryAllCalls = [];
     const messages = [
-      { id: "a", timestamp: new Date(1700000000000), attempts: 1, body: { n: 1 } },
-      { id: "b", timestamp: new Date(1700000001000), attempts: 2, body: { n: 2 } },
+      {
+        id: "a",
+        timestamp: new Date(1700000000000),
+        attempts: 1,
+        body: { n: 1 },
+        ack() {
+          acked.push("a");
+        },
+        retry(opts) {
+          retried.push(["a", opts]);
+        },
+      },
+      {
+        id: "b",
+        timestamp: new Date(1700000001000),
+        attempts: 2,
+        body: { n: 2 },
+        ack() {
+          acked.push("b");
+        },
+        retry(opts) {
+          retried.push(["b", opts]);
+        },
+      },
     ];
     const batch = {
       queue: "my-queue",
       messages,
-      ack(msg) {
-        acked.push(msg);
-      },
-      retry(msg, options) {
-        retried.push([msg, options]);
-      },
       ackAll() {
         ackAllCalls.push(true);
       },
@@ -1611,8 +1627,8 @@ describe("shim createWorker", () => {
     });
     const worker = createWorker({ engine });
     await worker.queue(batch, { Q: "x" }, { waitUntil() {} });
-    expect(acked).toEqual([messages[0]]);
-    expect(retried).toEqual([[messages[1], { delaySeconds: 10 }]]);
+    expect(acked).toEqual(["a"]);
+    expect(retried).toEqual([["b", { delaySeconds: 10 }]]);
     expect(ackAllCalls).toHaveLength(0);
     expect(retryAllCalls).toHaveLength(0);
 
@@ -1656,7 +1672,16 @@ describe("shim createDurableObjectClass", () => {
         this.calls.push({ kind, meta, body, context });
         seenContext = context;
         if (kind === 3) {
-          expect(context.doStates.get("do-123")).toBe(state);
+          expect(context.doState).toBe(state);
+          // Cross-DO isolation: mismatched doId must throw.
+          await expect(
+            executeHostOp(
+              "do.storage.get",
+              JSON.stringify({ doId: "other-do-999", key: "counter" }),
+              new Uint8Array(0),
+              context,
+            ),
+          ).rejects.toThrow(/isolation violation/);
           await executeHostOp(
             "do.storage.put",
             JSON.stringify({ doId: meta.doId, key: "counter", value: 41 }),
@@ -1672,7 +1697,7 @@ describe("shim createDurableObjectClass", () => {
           };
         }
         if (kind === 4) {
-          expect(context.doStates.get("do-123")).toBe(state);
+          expect(context.doState).toBe(state);
           const stored = await executeHostOp(
             "do.storage.get",
             JSON.stringify({ doId: meta.doId, key: "counter" }),
@@ -1713,8 +1738,7 @@ describe("shim createDurableObjectClass", () => {
     expect(fetchCall.meta.headers).toContainEqual(["x-in", "yes"]);
     expect(fetchCall.context.env).toBe(env);
     expect(state.map.get("counter")).toBe(41);
-    // State registration is scoped to the call.
-    expect(seenContext.doStates.has("do-123")).toBe(false);
+    expect(seenContext.doState).toBe(state);
 
     await instance.alarm();
     const alarmCall = engine.calls[1];
@@ -1724,7 +1748,51 @@ describe("shim createDurableObjectClass", () => {
       doId: "do-123",
       doName: "room-1",
     });
-    expect(seenContext.doStates.has("do-123")).toBe(false);
+    expect(seenContext.doState).toBe(state);
+  });
+
+  it("isolates multiple createJsEngine instances in the same isolate", async () => {
+    function makeEchoModule(tag) {
+      return {
+        mf_init() {},
+        mf_dispatch(taskId) {
+          const meta = globalThis.__mf_in_meta;
+          globalThis.__mf_host.hostCall(
+            taskId,
+            "env.var",
+            JSON.stringify({ name: "TAG" }),
+            new Uint8Array(0),
+          );
+          this._pending = { taskId, meta };
+        },
+        mf_resolve(callId, ok) {
+          const resMeta = globalThis.__mf_in_meta;
+          globalThis.__mf_host.taskDone(
+            callId,
+            ok,
+            JSON.stringify({ tag, resMeta }),
+            new Uint8Array(0),
+          );
+        },
+      };
+    }
+
+    const engineA = createJsEngine(makeEchoModule("A"));
+    const engineB = createJsEngine(makeEchoModule("B"));
+
+    const [resA, resB] = await Promise.all([
+      engineA.dispatch(0, "reqA", new Uint8Array(0), { env: { TAG: "envA" } }),
+      engineB.dispatch(0, "reqB", new Uint8Array(0), { env: { TAG: "envB" } }),
+    ]);
+
+    expect(JSON.parse(resA.meta)).toEqual({
+      tag: "A",
+      resMeta: JSON.stringify({ value: "envA" }),
+    });
+    expect(JSON.parse(resB.meta)).toEqual({
+      tag: "B",
+      resMeta: JSON.stringify({ value: "envB" }),
+    });
   });
 });
 

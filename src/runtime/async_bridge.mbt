@@ -27,12 +27,16 @@ fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|
 priv struct PendingCall {
+  task_id : Int32
   on_ok : (HostResponse) -> Unit
   on_err : (HostError) -> Unit
 }
 
 ///|
 let next_call_id : Ref[Int32] = { val: 1, }
+
+///|
+let active_task_id : Ref[Int32] = { val: 0, }
 
 ///|
 let pending_calls : Map[Int32, PendingCall] = Map([])
@@ -63,14 +67,49 @@ pub fn set_mock_host(
 /// Clear all pending calls and reset mock host (for unit tests).
 pub fn reset_runtime_for_test() -> Unit {
   mock_host.val = None
+  platform_transport.val = None
   pending_calls.clear()
   next_call_id.val = 1
+  active_task_id.val = 0
+}
+
+///|
+/// Return the number of currently suspended host calls (useful for leak assertions in tests).
+pub fn pending_call_count() -> Int32 {
+  pending_calls.length()
+}
+
+///|
+/// Cancel and drop all pending host calls associated with a given task_id.
+pub fn cancel_task(task_id : Int32) -> Unit {
+  let to_remove : Array[Int32] = []
+  for id, entry in pending_calls {
+    if entry.task_id == task_id {
+      to_remove.push(id)
+    }
+  }
+  for id in to_remove {
+    pending_calls.remove(id)
+  }
 }
 
 ///|
 /// Run an async block synchronously (works when mock host resolves inline or in tests).
 pub fn run_async_for_test(f : async () -> Unit noraise) -> Unit {
   run_async_raw(f)
+}
+
+///|
+fn alloc_call_id() -> Int32 {
+  let mut id = next_call_id.val
+  if id <= 0 {
+    id = 1
+  }
+  while pending_calls.contains(id) {
+    id = if id >= 2147483647 { 1 } else { id + 1 }
+  }
+  next_call_id.val = if id >= 2147483647 { 1 } else { id + 1 }
+  id
 }
 
 ///|
@@ -140,12 +179,22 @@ pub async fn host_call_raw(
         Err(msg) => raise HostError(msg)
       }
     None =>
-      suspend(fn(on_ok, on_err) {
-        let id = next_call_id.val
-        next_call_id.val = id + 1
-        pending_calls.set(id, { on_ok, on_err, })
-        transport_host_call(id, op, meta, body)
-      })
+      match platform_transport.val {
+        None =>
+          raise HostError(
+            "No platform host transport installed (call @host_ffi.install() in mf_init)",
+          )
+        Some(_) =>
+          suspend(fn(on_ok, on_err) {
+            let id = alloc_call_id()
+            pending_calls.set(id, {
+              task_id: active_task_id.val,
+              on_ok,
+              on_err,
+            })
+            transport_host_call(id, op, meta, body)
+          })
+      }
   }
 }
 
@@ -157,11 +206,14 @@ pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
   match pending_calls.get(call_id) {
     Some(entry) => {
       pending_calls.remove(call_id)
+      let prev_task = active_task_id.val
+      active_task_id.val = entry.task_id
       if ok != 0 {
         (entry.on_ok)({ meta, body, })
       } else {
         (entry.on_err)(HostError(meta))
       }
+      active_task_id.val = prev_task
     }
     None => ()
   }

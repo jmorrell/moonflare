@@ -5,27 +5,7 @@
  * protocol and hand them to either a JS or Wasm/WasmGC engine.
  */
 
-const doStatesByEngine = new WeakMap();
-const doStateCountsByEngine = new WeakMap();
 const waitUntilMapsByEngine = new WeakMap();
-
-function sharedDoStates(engine) {
-  let map = doStatesByEngine.get(engine);
-  if (!map) {
-    map = new Map();
-    doStatesByEngine.set(engine, map);
-  }
-  return map;
-}
-
-function sharedDoStateCounts(engine) {
-  let map = doStateCountsByEngine.get(engine);
-  if (!map) {
-    map = new Map();
-    doStateCountsByEngine.set(engine, map);
-  }
-  return map;
-}
 
 function sharedWaitUntilMap(engine) {
   let map = waitUntilMapsByEngine.get(engine);
@@ -36,12 +16,12 @@ function sharedWaitUntilMap(engine) {
   return map;
 }
 
-function makeContext(engine, env, ctx) {
+function makeContext(engine, env, ctx, extra = {}) {
   return {
     env: env || {},
     ctx: ctx || {},
-    doStates: sharedDoStates(engine),
     waitUntilMap: sharedWaitUntilMap(engine),
+    ...extra,
   };
 }
 
@@ -89,12 +69,11 @@ function parseResultMeta(result) {
   if (!result || typeof result.meta !== "string" || result.meta.length === 0) {
     return {};
   }
-  try {
-    const parsed = JSON.parse(result.meta);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
+  const parsed = JSON.parse(result.meta);
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("[moonflare] Worker returned non-object result metadata");
   }
+  return parsed;
 }
 
 function makeResponse(result) {
@@ -111,24 +90,6 @@ function makeResponse(result) {
 async function requestBodyBytes(request) {
   if (!request || !request.body) return new Uint8Array(0);
   return new Uint8Array(await request.arrayBuffer());
-}
-
-async function withDoState(engine, doId, state, fn) {
-  const states = sharedDoStates(engine);
-  const counts = sharedDoStateCounts(engine);
-  states.set(doId, state);
-  counts.set(doId, (counts.get(doId) || 0) + 1);
-  try {
-    return await fn();
-  } finally {
-    const remaining = (counts.get(doId) || 1) - 1;
-    if (remaining <= 0) {
-      counts.delete(doId);
-      if (states.get(doId) === state) states.delete(doId);
-    } else {
-      counts.set(doId, remaining);
-    }
-  }
 }
 
 export function createWorker({ engine, addServerTiming = false }) {
@@ -205,10 +166,11 @@ export function createWorker({ engine, addServerTiming = false }) {
       );
       const parsed = parseResultMeta(result);
 
-      const findMessage = (id) => {
-        const list = batch && Array.isArray(batch.messages) ? batch.messages : [];
-        return list.find((m) => m && m.id === id) || id;
-      };
+      const msgById = new Map();
+      const rawMessages = batch && Array.isArray(batch.messages) ? batch.messages : [];
+      for (const m of rawMessages) {
+        if (m && m.id !== undefined) msgById.set(m.id, m);
+      }
 
       if (parsed.ackAll && typeof batch.ackAll === "function") {
         batch.ackAll();
@@ -216,25 +178,33 @@ export function createWorker({ engine, addServerTiming = false }) {
       if (parsed.retryAll && typeof batch.retryAll === "function") {
         batch.retryAll();
       }
-      if (Array.isArray(parsed.acks) && typeof batch.ack === "function") {
+      if (Array.isArray(parsed.acks)) {
         for (const id of parsed.acks) {
-          batch.ack(findMessage(id));
+          const message = msgById.get(id);
+          if (message && typeof message.ack === "function") {
+            message.ack();
+          } else if (typeof batch.ack === "function") {
+            batch.ack(message || id);
+          }
         }
       }
-      if (Array.isArray(parsed.retries) && typeof batch.retry === "function") {
+      if (Array.isArray(parsed.retries)) {
         for (const entry of parsed.retries) {
           if (!entry) continue;
           const id = typeof entry === "string" ? entry : entry.id;
-          const message = findMessage(id);
-          if (
+          const message = msgById.get(id);
+          const hasDelay =
             entry &&
             typeof entry === "object" &&
             entry.delaySeconds !== undefined &&
-            entry.delaySeconds !== null
-          ) {
-            batch.retry(message, { delaySeconds: entry.delaySeconds });
-          } else {
-            batch.retry(message);
+            entry.delaySeconds !== null;
+          const retryOpts = hasDelay ? { delaySeconds: entry.delaySeconds } : undefined;
+          if (message && typeof message.retry === "function") {
+            if (retryOpts) message.retry(retryOpts);
+            else message.retry();
+          } else if (typeof batch.retry === "function") {
+            if (retryOpts) batch.retry(message || id, retryOpts);
+            else batch.retry(message || id);
           }
         }
       }
@@ -284,47 +254,43 @@ export function createDurableObjectClass(className, getEngine) {
       const engine = getEngine();
       const doId = this.__moonflareDoId;
       const doName = this.__moonflareDoName;
-      return withDoState(engine, doId, this.state, async () => {
-        const body = await requestBodyBytes(request);
-        const meta = JSON.stringify({
-          className,
-          doId,
-          doName,
-          method: request.method,
-          url: request.url,
-          headers: headersToArray(request.headers),
-        });
-        const result = await engine.dispatch(
-          3,
-          meta,
-          body,
-          makeContext(engine, this.env, this.state),
-        );
-        return makeResponse(result);
+      const body = await requestBodyBytes(request);
+      const meta = JSON.stringify({
+        className,
+        doId,
+        doName,
+        method: request.method,
+        url: request.url,
+        headers: headersToArray(request.headers),
       });
+      const result = await engine.dispatch(
+        3,
+        meta,
+        body,
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
+      return makeResponse(result);
     }
 
     async alarm() {
       const engine = getEngine();
       const doId = this.__moonflareDoId;
       const doName = this.__moonflareDoName;
-      return withDoState(engine, doId, this.state, async () => {
-        const meta = JSON.stringify({
-          className,
-          doId,
-          doName,
-        });
-        const result = await engine.dispatch(
-          4,
-          meta,
-          new Uint8Array(0),
-          makeContext(engine, this.env, this.state),
-        );
-        const parsed = parseResultMeta(result);
-        if (parsed && parsed.ok === false) {
-          throw new Error("[moonflare] Durable Object alarm handler reported failure");
-        }
+      const meta = JSON.stringify({
+        className,
+        doId,
+        doName,
       });
+      const result = await engine.dispatch(
+        4,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
+      const parsed = parseResultMeta(result);
+      if (parsed && parsed.ok === false) {
+        throw new Error("[moonflare] Durable Object alarm handler reported failure");
+      }
     }
   };
 }

@@ -186,6 +186,8 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
   let payload : EventPayload = { meta, body, }
   let env = Env::new()
   let ctx = ExecutionContext::new(task_id)
+  let prev_task = active_task_id.val
+  active_task_id.val = task_id
   run_async_raw(async fn() noraise {
     let result : Result[EventResult, String] = try {
       match kind {
@@ -223,9 +225,11 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
     } catch {
       err => Err("\{err}")
     }
+    cancel_task(task_id)
     match result {
       Ok(res) => transport_task_done(task_id, 1, res.meta, res.body)
       Err(msg) => transport_task_done(task_id, 0, msg, b"")
     }
   })
+  active_task_id.val = prev_task
 }

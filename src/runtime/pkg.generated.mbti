@@ -16,6 +16,8 @@ pub const KIND_QUEUE : Int32 = 2
 
 pub const KIND_SCHEDULED : Int32 = 1
 
+pub fn cancel_task(Int32) -> Unit
+
 pub fn decode_utf8_lossy(Bytes) -> String
 
 pub fn dispatch(Int32, Int32) -> Unit
@@ -27,6 +29,8 @@ pub async fn host_call(String, @json.Json, body? : Bytes) -> HostResponse raise 
 pub async fn host_call_raw(String, String, Bytes) -> HostResponse raise HostError
 
 pub fn parse_json(String) -> @json.Json raise HostError
+
+pub fn pending_call_count() -> Int32
 
 pub fn register_raw_do_alarm(String, async (EventPayload, Env) -> EventResult) -> Unit
 

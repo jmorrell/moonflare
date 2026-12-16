@@ -88,25 +88,45 @@ function toWasmModule(input) {
 export function createWasmEngine(wasmModule) {
   const module = toWasmModule(wasmModule);
 
+  const EMPTY_BYTES = new Uint8Array(0);
+
   let initialized = false;
+  let poisoned = false;
   let nextTaskId = 1;
   let activeContext = null;
   let activeTaskId = null;
 
   // Incoming payloads read by the Wasm worker (`in_meta_*` / `in_body_*`).
-  let inMeta = new Uint8Array(0);
-  let inBody = new Uint8Array(0);
+  let inMeta = EMPTY_BYTES;
+  let inBody = EMPTY_BYTES;
 
   // Outgoing payloads written by the Wasm worker (`out_meta_*` / `out_body_*`).
-  let outMeta = new Uint8Array(0);
-  let outBody = new Uint8Array(0);
+  let outMeta = EMPTY_BYTES;
+  let outBody = EMPTY_BYTES;
 
   /** @type {Map<number, { resolve: Function, reject: Function, context: any, taskId: number }>} */
   const tasks = new Map();
   /** @type {Map<number, { context: any, taskId: number | null }>} */
   const calls = new Map();
 
+  function recoverFromTrap(err) {
+    poisoned = true;
+    initialized = false;
+    calls.clear();
+    const pending = Array.from(tasks.values());
+    tasks.clear();
+    for (const t of pending) {
+      t.reject(err);
+    }
+  }
+
   function ensureInit() {
+    if (poisoned) {
+      instance = new WebAssembly.Instance(module, imports);
+      exportsObj = instance.exports;
+      poisoned = false;
+      initialized = false;
+    }
     if (initialized) return;
     if (typeof exportsObj.mf_init === "function") {
       exportsObj.mf_init();
@@ -129,14 +149,22 @@ export function createWasmEngine(wasmModule) {
     try {
       exportsObj.mf_resolve(callId, ok ? 1 : 0);
     } catch (err) {
-      const task = call.taskId !== null ? tasks.get(call.taskId) : undefined;
-      if (task) {
-        tasks.delete(call.taskId);
-        task.reject(err);
+      if (err instanceof WebAssembly.RuntimeError) {
+        recoverFromTrap(err);
       } else {
-        throw err;
+        const task = call.taskId !== null ? tasks.get(call.taskId) : undefined;
+        if (task) {
+          tasks.delete(call.taskId);
+          task.reject(err);
+        } else {
+          throw err;
+        }
       }
     } finally {
+      inMeta = EMPTY_BYTES;
+      inBody = EMPTY_BYTES;
+      outMeta = EMPTY_BYTES;
+      outBody = EMPTY_BYTES;
       activeContext = prevContext;
       activeTaskId = prevTaskId;
     }
@@ -221,8 +249,8 @@ export function createWasmEngine(wasmModule) {
     },
   };
 
-  const instance = new WebAssembly.Instance(module, imports);
-  const exportsObj = instance.exports;
+  let instance = new WebAssembly.Instance(module, imports);
+  let exportsObj = instance.exports;
 
   function dispatch(kind, metaStr, bodyBytes, context = {}) {
     try {
@@ -263,9 +291,17 @@ export function createWasmEngine(wasmModule) {
     try {
       exportsObj.mf_dispatch(taskId, kind);
     } catch (err) {
-      tasks.delete(taskId);
-      entry.reject(err);
+      if (err instanceof WebAssembly.RuntimeError) {
+        recoverFromTrap(err);
+      } else {
+        tasks.delete(taskId);
+        entry.reject(err);
+      }
     } finally {
+      inMeta = EMPTY_BYTES;
+      inBody = EMPTY_BYTES;
+      outMeta = EMPTY_BYTES;
+      outBody = EMPTY_BYTES;
       activeContext = prevContext;
       activeTaskId = prevTaskId;
     }

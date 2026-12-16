@@ -111,6 +111,15 @@ function headersToArray(headers) {
 
 function getDoState(context, meta, op) {
   const doId = meta.doId === undefined || meta.doId === null ? "" : String(meta.doId);
+  if (context && context.doState) {
+    const boundId = context.doState.id ? String(context.doState.id) : "";
+    if (doId && boundId && doId !== boundId) {
+      throw new Error(
+        `[moonflare] Durable Object isolation violation in "${op}": requested doId "${doId}" does not match bound instance "${boundId}"`,
+      );
+    }
+    return context.doState;
+  }
   const doStates = context && context.doStates;
   const state = doStates && typeof doStates.get === "function" ? doStates.get(doId) : undefined;
   if (!state) {

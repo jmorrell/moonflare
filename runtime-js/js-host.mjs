@@ -46,12 +46,24 @@ export function createJsEngine(moonbitModule) {
   /** @type {Map<number, { context: any, taskId: number | null }>} */
   const calls = new Map();
 
+  const EMPTY_BYTES = new Uint8Array(0);
+  const hostObj = {
+    hostCall,
+    taskDone,
+  };
+
   function ensureInit() {
     if (initialized) return;
-    if (typeof moonbitModule.mf_init === "function") {
-      moonbitModule.mf_init();
+    const prevHost = globalThis.__mf_host;
+    globalThis.__mf_host = hostObj;
+    try {
+      if (typeof moonbitModule.mf_init === "function") {
+        moonbitModule.mf_init();
+      }
+      initialized = true;
+    } finally {
+      globalThis.__mf_host = prevHost;
     }
-    initialized = true;
   }
 
   function finishCall(callId, ok, meta, body) {
@@ -59,11 +71,12 @@ export function createJsEngine(moonbitModule) {
     if (!call) return;
     calls.delete(callId);
 
-    globalThis.__mf_in_meta = typeof meta === "string" ? meta : "";
-    globalThis.__mf_in_body = normalizeBody(body);
-
+    const prevHost = globalThis.__mf_host;
     const prevContext = activeContext;
     const prevTaskId = activeTaskId;
+    globalThis.__mf_host = hostObj;
+    globalThis.__mf_in_meta = typeof meta === "string" ? meta : "";
+    globalThis.__mf_in_body = normalizeBody(body);
     activeContext = call.context;
     activeTaskId = call.taskId;
     try {
@@ -77,6 +90,9 @@ export function createJsEngine(moonbitModule) {
         throw err;
       }
     } finally {
+      globalThis.__mf_in_meta = "";
+      globalThis.__mf_in_body = EMPTY_BYTES;
+      globalThis.__mf_host = prevHost;
       activeContext = prevContext;
       activeTaskId = prevTaskId;
     }
@@ -125,13 +141,9 @@ export function createJsEngine(moonbitModule) {
   }
 
   globalThis.__mf_in_meta = "";
-  globalThis.__mf_in_body = new Uint8Array(0);
+  globalThis.__mf_in_body = EMPTY_BYTES;
   globalThis.__mf_out_meta = "";
-  globalThis.__mf_out_body = new Uint8Array(0);
-  globalThis.__mf_host = {
-    hostCall,
-    taskDone,
-  };
+  globalThis.__mf_out_body = EMPTY_BYTES;
 
   function dispatch(kind, metaStr, bodyBytes, context = {}) {
     try {
@@ -156,11 +168,12 @@ export function createJsEngine(moonbitModule) {
     };
     tasks.set(taskId, entry);
 
-    globalThis.__mf_in_meta = typeof metaStr === "string" ? metaStr : "";
-    globalThis.__mf_in_body = normalizeBody(bodyBytes);
-
+    const prevHost = globalThis.__mf_host;
     const prevContext = activeContext;
     const prevTaskId = activeTaskId;
+    globalThis.__mf_host = hostObj;
+    globalThis.__mf_in_meta = typeof metaStr === "string" ? metaStr : "";
+    globalThis.__mf_in_body = normalizeBody(bodyBytes);
     activeContext = taskContext;
     activeTaskId = taskId;
     try {
@@ -169,6 +182,9 @@ export function createJsEngine(moonbitModule) {
       tasks.delete(taskId);
       entry.reject(err);
     } finally {
+      globalThis.__mf_in_meta = "";
+      globalThis.__mf_in_body = EMPTY_BYTES;
+      globalThis.__mf_host = prevHost;
       activeContext = prevContext;
       activeTaskId = prevTaskId;
     }
