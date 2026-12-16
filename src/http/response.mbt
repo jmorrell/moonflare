@@ -1,0 +1,113 @@
+///|
+/// Outgoing HTTP response.
+pub(all) struct Response {
+  status : Int32
+  headers : Headers
+  body : Bytes
+}
+
+///|
+pub fn Response::new(
+  body : Bytes,
+  status~ : Int32 = 200,
+  headers~ : Headers = Headers::new(),
+) -> Response {
+  { status, headers, body, }
+}
+
+///|
+fn response_with_content_type(
+  body : Bytes,
+  content_type : String,
+  status : Int32,
+) -> Response {
+  let headers = Headers::new()
+  headers.set("content-type", content_type)
+  Response::new(body, status~, headers~)
+}
+
+///|
+pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
+  response_with_content_type(
+    @utf8.encode(text),
+    "text/plain; charset=utf-8",
+    status,
+  )
+}
+
+///|
+pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
+  response_with_content_type(
+    @utf8.encode(html),
+    "text/html; charset=utf-8",
+    status,
+  )
+}
+
+///|
+pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
+  response_with_content_type(
+    @utf8.encode(value.stringify()),
+    "application/json; charset=utf-8",
+    status,
+  )
+}
+
+///|
+pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
+  response_with_content_type(
+    @utf8.encode(raw),
+    "application/json; charset=utf-8",
+    status,
+  )
+}
+
+///|
+pub fn Response::bytes(
+  value : Bytes,
+  status~ : Int32 = 200,
+  content_type~ : String = "application/octet-stream",
+) -> Response {
+  response_with_content_type(value, content_type, status)
+}
+
+///|
+pub fn Response::redirect(location : String, status~ : Int32 = 302) -> Response {
+  let headers = Headers::new()
+  headers.set("location", location)
+  Response::new(b"", status~, headers~)
+}
+
+///|
+pub fn Response::not_found(msg~ : String = "Not Found") -> Response {
+  Response::text(msg, status=404)
+}
+
+///|
+pub fn Response::error(msg : String, status~ : Int32 = 500) -> Response {
+  Response::text(msg, status~)
+}
+
+///|
+/// Return a copy of this response with an added/replaced header.
+pub fn Response::with_header(
+  self : Response,
+  name : String,
+  value : String,
+) -> Response {
+  let headers = Headers::new()
+  for pair in self.headers.items {
+    headers.append(pair.0, pair.1)
+  }
+  headers.set(name, value)
+  { status: self.status, headers, body: self.body, }
+}
+
+///|
+/// Serialize this response into the runtime's event result wire format.
+pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
+  let meta_obj : Map[String, @json.Json] = Map([])
+  meta_obj.set("status", @json.Json::number(self.status.to_double()))
+  meta_obj.set("headers", self.headers.to_json())
+  { meta: @json.Json::object(meta_obj).stringify(), body: self.body, }
+}

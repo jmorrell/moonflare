@@ -1,0 +1,134 @@
+///|
+fn hex_value(b : Int32) -> Int32 {
+  if b >= 48 && b <= 57 {
+    b - 48
+  } else if b >= 65 && b <= 70 {
+    b - 55
+  } else if b >= 97 && b <= 102 {
+    b - 87
+  } else {
+    -1
+  }
+}
+
+///|
+/// Percent-decode a URL component into a UTF-8 string.
+pub fn percent_decode(input : String) -> String {
+  let bytes = @utf8.encode(input)
+  let out : Array[Byte] = []
+  let mut i = 0
+  let len = bytes.length()
+  while i < len {
+    let b = bytes[i].to_int()
+    if b == 37 && i + 2 < len {
+      let hi = hex_value(bytes[i + 1].to_int())
+      let lo = hex_value(bytes[i + 2].to_int())
+      if hi >= 0 && lo >= 0 {
+        out.push((hi * 16 + lo).to_byte())
+        i = i + 3
+      } else {
+        out.push(bytes[i])
+        i = i + 1
+      }
+    } else if b == 43 {
+      out.push((32).to_byte())
+      i = i + 1
+    } else {
+      out.push(bytes[i])
+      i = i + 1
+    }
+  }
+  let decoded = Bytes::from_array(out[:])
+  @utf8.decode(decoded) catch {
+    _ => ""
+  }
+}
+
+///|
+/// Parsed URL with query parameters already decoded.
+pub(all) struct Url {
+  raw : String
+  scheme : String
+  host : String
+  pathname : String
+  search : String
+  query : Map[String, String]
+}
+
+///|
+/// Parse an absolute (or path-only) URL string.
+pub fn Url::parse(raw : String) -> Url {
+  let mut scheme = ""
+  let mut rest = raw
+  match raw.find("://") {
+    Some(idx) => {
+      scheme = raw[:idx].to_owned()
+      rest = raw[idx + 3:].to_owned()
+    }
+    None => ()
+  }
+  let without_fragment = match rest.find("#") {
+    Some(idx) => rest[:idx].to_owned()
+    None => rest
+  }
+  let (before_query, search, query_raw) = match without_fragment.find("?") {
+    Some(idx) =>
+      (
+        without_fragment[:idx].to_owned(),
+        without_fragment[idx:].to_owned(),
+        without_fragment[idx + 1:].to_owned(),
+      )
+    None => (without_fragment, "", "")
+  }
+  let mut host = ""
+  let mut pathname = "/"
+  if before_query.has_prefix("/") {
+    pathname = before_query
+  } else {
+    match before_query.find("/") {
+      Some(idx) => {
+        host = before_query[:idx].to_owned()
+        pathname = before_query[idx:].to_owned()
+      }
+      None => {
+        host = before_query
+        pathname = "/"
+      }
+    }
+  }
+  if pathname.length() == 0 {
+    pathname = "/"
+  }
+  let query : Map[String, String] = Map([])
+  if query_raw.length() > 0 {
+    for raw_seg in query_raw.split("&") {
+      let seg = raw_seg.to_owned()
+      if seg.length() > 0 {
+        match seg.split_once("=") {
+          Some((k, v)) =>
+            query.set(
+              percent_decode(k.to_owned()),
+              percent_decode(v.to_owned()),
+            )
+          None => query.set(percent_decode(seg), "")
+        }
+      }
+    }
+  }
+  { raw, scheme, host, pathname, search, query, }
+}
+
+///|
+/// Look up a decoded query parameter.
+pub fn Url::query_get(self : Url, key : String) -> String? {
+  self.query.get(key)
+}
+
+///|
+/// Look up an integer query parameter, falling back to `default_val`.
+pub fn Url::query_int(self : Url, key : String, default_val : Int32) -> Int32 {
+  match self.query.get(key) {
+    Some(raw) => @string.parse_int(raw) catch { _ => default_val }
+    None => default_val
+  }
+}

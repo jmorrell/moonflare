@@ -1,0 +1,92 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/src/http"
+
+import {
+  "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn on_fetch(async (Request, @runtime.Env, @runtime.ExecutionContext) -> Response) -> Unit
+
+pub fn percent_decode(String) -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct Headers {
+  mut items : Array[(String, String)]
+}
+pub fn Headers::append(Self, String, String) -> Unit
+pub fn Headers::delete(Self, String) -> Unit
+pub fn Headers::entries(Self) -> Array[(String, String)]
+pub fn Headers::from_json(@json.Json) -> Self
+pub fn Headers::get(Self, String) -> String?
+pub fn Headers::get_all(Self, String) -> Array[String]
+pub fn Headers::has(Self, String) -> Bool
+pub fn Headers::new() -> Self
+pub fn Headers::set(Self, String, String) -> Unit
+pub fn Headers::to_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Method {
+  Get
+  Post
+  Put
+  Patch
+  Delete
+  Head
+  Options
+  Other(String)
+}
+pub fn Method::parse(String) -> Self
+pub fn Method::to_string(Self) -> String
+
+pub(all) struct Request {
+  http_method : Method
+  url : Url
+  headers : Headers
+  body : Bytes
+  mut params : Map[String, String]
+}
+pub fn Request::bytes(Self) -> Bytes
+pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostError
+pub fn Request::header(Self, String) -> String?
+pub fn Request::json(Self) -> @json.Json raise @runtime.HostError
+pub fn Request::param(Self, String) -> String?
+pub fn Request::query(Self, String) -> String?
+pub fn Request::text(Self) -> String
+
+pub(all) struct Response {
+  status : Int32
+  headers : Headers
+  body : Bytes
+}
+pub fn Response::bytes(Bytes, status? : Int32, content_type? : String) -> Self
+pub fn Response::error(String, status? : Int32) -> Self
+pub fn Response::html(String, status? : Int32) -> Self
+pub fn Response::json(@json.Json, status? : Int32) -> Self
+pub fn Response::json_str(String, status? : Int32) -> Self
+pub fn Response::new(Bytes, status? : Int32, headers? : Headers) -> Self
+pub fn Response::not_found(msg? : String) -> Self
+pub fn Response::redirect(String, status? : Int32) -> Self
+pub fn Response::text(String, status? : Int32) -> Self
+pub fn Response::to_event_result(Self) -> @runtime.EventResult
+pub fn Response::with_header(Self, String, String) -> Self
+
+pub(all) struct Url {
+  raw : String
+  scheme : String
+  host : String
+  pathname : String
+  search : String
+  query : Map[String, String]
+}
+pub fn Url::parse(String) -> Self
+pub fn Url::query_get(Self, String) -> String?
+pub fn Url::query_int(Self, String, Int32) -> Int32
+
+// Type aliases
+
+// Traits
