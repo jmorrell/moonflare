@@ -415,32 +415,46 @@ function makeEntrySource({
   const lines = [];
   if (target === "js") {
     lines.push(
-      `import * as moonbitModule from ${JSON.stringify(compiledArtifact)};`,
+      `import { mf_init } from ${JSON.stringify(compiledArtifact)};`,
     );
     lines.push(
-      `import { createJsEngineWith } from ${JSON.stringify(
-        path.join(runtimeJsDir, "js-engine.mjs"),
+      `import { initNativeJsHandlers, createNativeJsWorker, createNativeDurableObjectClass } from ${JSON.stringify(
+        path.join(runtimeJsDir, "native-js-worker.mjs"),
       )};`,
     );
-  } else {
-    lines.push(`import wasmMod from "./worker.wasm";`);
+    lines.push(`const getHandlers = initNativeJsHandlers(mf_init);`);
     lines.push(
-      `import { createWasmEngineWith } from ${JSON.stringify(
-        path.join(runtimeJsDir, "wasm-engine.mjs"),
-      )};`,
+      `export default createNativeJsWorker(getHandlers, { addServerTiming: ${
+        addServerTiming ? "true" : "false"
+      } });`,
     );
+    for (const name of durableObjects) {
+      if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) {
+        throw new Error(
+          `[moonflare] Durable Object class name "${name}" is not a valid JavaScript identifier`,
+        );
+      }
+      lines.push(
+        `export const ${name} = createNativeDurableObjectClass(${JSON.stringify(
+          name,
+        )}, getHandlers);`,
+      );
+    }
+    return `${lines.join("\n")}\n`;
   }
+  lines.push(`import wasmMod from "./worker.wasm";`);
+  lines.push(
+    `import { createWasmEngineWith } from ${JSON.stringify(
+      path.join(runtimeJsDir, "wasm-engine.mjs"),
+    )};`,
+  );
   lines.push(...generateDispatcherCode(runtimeJsDir, bindingGroups));
   lines.push(
     `import { createWorker, createDurableObjectClass } from ${JSON.stringify(
       path.join(runtimeJsDir, "shim.mjs"),
     )};`,
   );
-  lines.push(
-    target === "js"
-      ? `const engine = createJsEngineWith(moonbitModule, hostDispatch);`
-      : `const engine = createWasmEngineWith(wasmMod, hostDispatch);`,
-  );
+  lines.push(`const engine = createWasmEngineWith(wasmMod, hostDispatch);`);
   lines.push(
     `export default createWorker({ engine, addServerTiming: ${
       addServerTiming ? "true" : "false"

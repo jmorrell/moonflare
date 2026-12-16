@@ -241,16 +241,11 @@ export async function buildWorkers({ emitDist = false, includeRust = false } = {
     const dispatcherLines = generateDispatcherCode(RUNTIME_JS, bindingGroups);
     if (spec.target === "js") {
       const source = [
-        `import * as moonbitModule from ${JSON.stringify(artifactPath)};`,
-        `import { createJsEngineWith } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "js-engine.mjs"),
+        `import { mf_init } from ${JSON.stringify(artifactPath)};`,
+        `import { createNativeJsWorker } from ${JSON.stringify(
+          path.join(RUNTIME_JS, "native-js-worker.mjs"),
         )};`,
-        ...dispatcherLines,
-        `import { createWorker } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "shim.mjs"),
-        )};`,
-        "const engine = createJsEngineWith(moonbitModule, hostDispatch);",
-        "export default createWorker({ engine, addServerTiming: true });",
+        "export default createNativeJsWorker(mf_init, { addServerTiming: true });",
       ].join("\n");
       script = await bundleSource(source, dir);
     } else {

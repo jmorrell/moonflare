@@ -9,6 +9,18 @@ pub(all) struct Request {
 }
 
 ///|
+/// Construct a synthetic `Request` (primarily for unit tests).
+pub fn Request::new(
+  http_method : Method,
+  url : Url,
+  headers~ : Headers = Headers::new(),
+  body~ : Bytes = b"",
+) -> Request {
+  let params : Map[String, String] = Map([])
+  { http_method, url, headers, body, params, }
+}
+
+///|
 /// Build a `Request` from the runtime's fetch event payload.
 pub fn Request::from_event(
   payload : @runtime.EventPayload,
@@ -28,14 +40,12 @@ pub fn Request::from_event(
         Some(value) => Headers::from_json(value)
         None => Headers::new()
       }
-      let params : Map[String, String] = Map([])
-      {
-        http_method: Method::parse(method_str),
-        url: Url::parse(url_str),
-        headers,
-        body: payload.body,
-        params,
-      }
+      Request::new(
+        Method::parse(method_str),
+        Url::parse(url_str),
+        headers~,
+        body=payload.body,
+      )
     }
     _ => raise @runtime.HostError("Invalid request metadata JSON")
   }
@@ -43,19 +53,21 @@ pub fn Request::from_event(
 
 ///|
 /// Decode the request body as UTF-8 text.
-pub fn Request::text(self : Request) -> String {
+pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
   @runtime.decode_utf8_lossy(self.body)
 }
 
 ///|
 /// Parse the request body as JSON.
-pub fn Request::json(self : Request) -> @json.Json raise @runtime.HostError {
+pub async fn Request::json(
+  self : Request,
+) -> @json.Json raise @runtime.HostError {
   @runtime.parse_json(self.text())
 }
 
 ///|
 /// Return the raw request body bytes.
-pub fn Request::bytes(self : Request) -> Bytes {
+pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
   self.body
 }
 
@@ -63,6 +75,12 @@ pub fn Request::bytes(self : Request) -> Bytes {
 /// Look up a request header by name (case-insensitive).
 pub fn Request::header(self : Request, name : String) -> String? {
   self.headers.get(name)
+}
+
+///|
+/// Set route parameters captured by the router.
+pub fn Request::set_params(self : Request, params : Map[String, String]) -> Unit {
+  self.params = params
 }
 
 ///|

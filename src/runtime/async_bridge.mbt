@@ -1,31 +1,4 @@
 ///|
-pub(all) suberror HostError {
-  HostError(String)
-}
-
-///|
-pub(all) struct HostResponse {
-  meta : String
-  body : Bytes
-}
-
-///|
-pub(all) struct PlatformTransport {
-  read_in_meta : () -> String
-  read_in_body : () -> Bytes
-  host_call : (Int32, String, String, Bytes) -> Unit
-  task_done : (Int32, Int32, String, Bytes) -> Unit
-}
-
-///|
-async fn[T, E : Error] suspend(
-  f : ((T) -> Unit, (E) -> Unit) -> Unit,
-) -> T raise E = "%async.suspend"
-
-///|
-fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
-
-///|
 priv struct PendingCall {
   task_id : Int32
   on_ok : (HostResponse) -> Unit
@@ -50,13 +23,13 @@ let mock_host : Ref[((String, String, Bytes) -> Result[HostResponse, String])?] 
 let platform_transport : Ref[PlatformTransport?] = { val: None, }
 
 ///|
-/// Install the target-specific JS or Wasm/WasmGC host transport (called by `@host_ffi.install()`).
+/// Install the target-specific Wasm/WasmGC host transport (called by `@host_ffi.install()`).
 pub fn set_platform_transport(transport : PlatformTransport) -> Unit {
   platform_transport.val = Some(transport)
 }
 
 ///|
-/// Set an in-process mock host handler (primarily for cross-target unit tests).
+/// Set an in-process mock host handler (primarily for unit tests).
 pub fn set_mock_host(
   handler : ((String, String, Bytes) -> Result[HostResponse, String])?,
 ) -> Unit {
@@ -91,12 +64,6 @@ pub fn cancel_task(task_id : Int32) -> Unit {
   for id in to_remove {
     pending_calls.remove(id)
   }
-}
-
-///|
-/// Run an async block synchronously (works when mock host resolves inline or in tests).
-pub fn run_async_for_test(f : async () -> Unit noraise) -> Unit {
-  run_async_raw(f)
 }
 
 ///|
@@ -155,7 +122,7 @@ fn transport_task_done(
 }
 
 ///|
-/// Invoke an async Cloudflare Workers host operation across JS, WasmGC, or Wasm.
+/// Invoke an async Cloudflare Workers host operation on WasmGC or Wasm.
 pub async fn host_call(
   op : String,
   meta : Json,
@@ -199,8 +166,8 @@ pub async fn host_call_raw(
 }
 
 ///|
-/// Called by the JS/Wasm host when an async host call completes.
-pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
+/// Internal resolution helper used by the Wasm/WasmGC host transport.
+fn resolve_pending(call_id : Int32, ok : Int32) -> Unit {
   let meta = transport_read_in_meta()
   let body = transport_read_in_body()
   match pending_calls.get(call_id) {
@@ -216,47 +183,5 @@ pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
       active_task_id.val = prev_task
     }
     None => ()
-  }
-}
-
-///|
-/// Lightweight ASCII base-10 signed integer parser (avoids pulling in strconv tables).
-pub fn parse_int(raw : String) -> Int32? {
-  let s = raw.trim()
-  let len = s.length()
-  if len == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut neg = false
-  let first = s[0]
-  if first == '-' {
-    neg = true
-    idx = 1
-  } else if first == '+' {
-    idx = 1
-  }
-  if idx >= len {
-    return None
-  }
-  let mut acc : Int64 = 0L
-  while idx < len {
-    let ch = s[idx]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    acc = acc * 10L + (ch.to_int() - 48).to_int64()
-    if !neg && acc > 2147483647L {
-      return None
-    }
-    if neg && acc > 2147483648L {
-      return None
-    }
-    idx = idx + 1
-  }
-  if neg {
-    Some((-acc).to_int())
-  } else {
-    Some(acc.to_int())
   }
 }

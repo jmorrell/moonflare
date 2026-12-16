@@ -1,0 +1,353 @@
+///|
+extern "js" fn js_do_stub_fetch(
+  ns : @runtime.JsAny,
+  name : @runtime.JsAny,
+  id : @runtime.JsAny,
+  url : String,
+  http_method : String,
+  headers : @runtime.JsAny,
+  body : Bytes,
+) -> @runtime.JsAny =
+  #| (ns, name, id, url, method, headers, body) => {
+  #|   const doId = id != null ? ns.idFromString(id) : ns.idFromName(name ?? "default");
+  #|   const stub = ns.get(doId);
+  #|   const m = method.toUpperCase();
+  #|   const init = { method: m, headers };
+  #|   if (m !== "GET" && m !== "HEAD" && body && body.byteLength > 0) {
+  #|     init.body = body;
+  #|   }
+  #|   return stub.fetch(url, init);
+  #| }
+
+///|
+extern "js" fn js_resp_status(r : @runtime.JsAny) -> Int32 =
+  #| (r) => r.status | 0
+
+///|
+extern "js" fn js_resp_headers(r : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => r.headers
+
+///|
+extern "js" fn js_resp_bytes(r : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
+
+///|
+extern "js" fn js_do_storage_get(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, k) => s.get(k)
+
+///|
+extern "js" fn js_do_storage_put(
+  storage : @runtime.JsAny,
+  key : String,
+  value : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, k, v) => s.put(k, v)
+
+///|
+extern "js" fn js_do_storage_delete(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, k) => s.delete(k)
+
+///|
+extern "js" fn js_do_storage_list(
+  storage : @runtime.JsAny,
+  opts : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, opts) => s.list(opts).then((map) => Array.from(map.entries()))
+
+///|
+extern "js" fn js_do_storage_set_alarm(
+  storage : @runtime.JsAny,
+  ms : Double,
+) -> @runtime.JsAny =
+  #| (s, ms) => s.setAlarm(ms)
+
+///|
+extern "js" fn js_do_storage_get_alarm(
+  storage : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s) => s.getAlarm()
+
+///|
+extern "js" fn js_do_storage_delete_alarm(
+  storage : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s) => s.deleteAlarm()
+
+///|
+extern "js" fn js_do_state_id(state : @runtime.JsAny) -> String =
+  #| (state) => state && state.id ? String(state.id.toString()) : ""
+
+///|
+extern "js" fn js_do_state_name(state : @runtime.JsAny) -> @runtime.JsAny =
+  #| (state) => state && state.id && state.id.name != null ? String(state.id.name) : null
+
+///|
+extern "js" fn js_do_state_storage(state : @runtime.JsAny) -> @runtime.JsAny =
+  #| (state) => state.storage
+
+///|
+extern "js" fn js_req_method_str(req : @runtime.JsAny) -> String =
+  #| (r) => r.method || "GET"
+
+///|
+extern "js" fn js_req_url_str(req : @runtime.JsAny) -> String =
+  #| (r) => r.url || ""
+
+///|
+extern "js" fn js_req_headers_raw(req : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => r.headers
+
+///|
+extern "js" fn js_req_body_bytes(req : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => {
+  #|   const m = (r.method || "GET").toUpperCase();
+  #|   if (m === "GET" || m === "HEAD") return Promise.resolve(new Uint8Array(0));
+  #|   return r.arrayBuffer().then((buf) => new Uint8Array(buf));
+  #| }
+
+///|
+extern "js" fn js_make_do_response(
+  status : Int32,
+  headers : @runtime.JsAny,
+  body : Bytes,
+) -> @runtime.JsAny =
+  #| (status, headers, body) => new Response(status === 204 || status === 304 ? null : body, { status, headers })
+
+///|
+pub struct DurableObjectNamespace {
+  binding : String
+  priv env : @runtime.Env
+}
+
+///|
+pub fn durable_object(
+  env : @runtime.Env,
+  binding : String,
+) -> DurableObjectNamespace {
+  { binding, env, }
+}
+
+///|
+pub struct DurableObjectStub {
+  binding : String
+  name : String?
+  id : String?
+  priv env : @runtime.Env
+}
+
+///|
+pub fn DurableObjectNamespace::get_by_name(
+  self : DurableObjectNamespace,
+  name : String,
+) -> DurableObjectStub {
+  { binding: self.binding, name: Some(name), id: None, env: self.env, }
+}
+
+///|
+pub fn DurableObjectNamespace::get_by_id(
+  self : DurableObjectNamespace,
+  id : String,
+) -> DurableObjectStub {
+  { binding: self.binding, name: None, id: Some(id), env: self.env, }
+}
+
+///|
+pub async fn DurableObjectStub::fetch(
+  self : DurableObjectStub,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> FetchResponse raise @runtime.HostError {
+  let ns = self.env.js_binding(self.binding)
+  let name_arg = match self.name {
+    Some(n) => js_from_string(n)
+    None => @runtime.js_undefined()
+  }
+  let id_arg = match self.id {
+    Some(i) => js_from_string(i)
+    None => @runtime.js_undefined()
+  }
+  let resp = @runtime.await_js(
+    js_do_stub_fetch(
+      ns,
+      name_arg,
+      id_arg,
+      url,
+      http_method,
+      js_pairs_to_js_headers(headers),
+      body,
+    ),
+  )
+  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
+  {
+    status: js_resp_status(resp),
+    headers: js_headers_to_pairs(js_resp_headers(resp)),
+    body: bytes,
+  }
+}
+
+///|
+pub struct DurableObjectStorage {
+  do_id : String
+  priv raw_storage : @runtime.JsAny
+}
+
+///|
+pub async fn DurableObjectStorage::get(
+  self : DurableObjectStorage,
+  key : String,
+) -> Json? raise @runtime.HostError {
+  let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
+  if @runtime.js_is_nullish(v) {
+    None
+  } else {
+    Some(@runtime.js_val_to_json(v))
+  }
+}
+
+///|
+pub async fn DurableObjectStorage::put(
+  self : DurableObjectStorage,
+  key : String,
+  value : Json,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(
+    js_do_storage_put(self.raw_storage, key, @runtime.json_to_js_val(value)),
+  )
+  ()
+}
+
+///|
+pub async fn DurableObjectStorage::delete(
+  self : DurableObjectStorage,
+  key : String,
+) -> Bool raise @runtime.HostError {
+  let v = @runtime.await_js(js_do_storage_delete(self.raw_storage, key))
+  @runtime.js_as_bool(v)
+}
+
+///|
+pub async fn DurableObjectStorage::list(
+  self : DurableObjectStorage,
+  prefix? : String,
+  limit? : Int32,
+) -> Array[(String, Json)] raise @runtime.HostError {
+  let opts = js_obj_new()
+  match prefix {
+    Some(p) => js_obj_set(opts, "prefix", js_from_string(p))
+    None => ()
+  }
+  match limit {
+    Some(l) => js_obj_set(opts, "limit", js_from_int(l))
+    None => ()
+  }
+  let entries = @runtime.await_js(js_do_storage_list(self.raw_storage, opts))
+  let out : Array[(String, Json)] = []
+  let len = js_array_len(entries)
+  for i = 0; i < len; i = i + 1 {
+    let pair = js_array_get(entries, i)
+    let k = @runtime.js_as_string(js_array_get(pair, 0))
+    let v = @runtime.js_val_to_json(js_array_get(pair, 1))
+    out.push((k, v))
+  }
+  out
+}
+
+///|
+pub async fn DurableObjectStorage::set_alarm(
+  self : DurableObjectStorage,
+  scheduled_time_ms : Int64,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(
+    js_do_storage_set_alarm(self.raw_storage, scheduled_time_ms.to_double()),
+  )
+  ()
+}
+
+///|
+pub async fn DurableObjectStorage::get_alarm(
+  self : DurableObjectStorage,
+) -> Int64? raise @runtime.HostError {
+  let v = @runtime.await_js(js_do_storage_get_alarm(self.raw_storage))
+  if @runtime.js_is_nullish(v) {
+    None
+  } else {
+    Some(@runtime.js_as_double(v).to_int64())
+  }
+}
+
+///|
+pub async fn DurableObjectStorage::delete_alarm(
+  self : DurableObjectStorage,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(js_do_storage_delete_alarm(self.raw_storage))
+  ()
+}
+
+///|
+pub struct DurableObjectContext {
+  class_name : String
+  do_id : String
+  do_name : String?
+  storage : DurableObjectStorage
+}
+
+///|
+fn do_context_from_js(
+  class_name : String,
+  state : @runtime.JsAny,
+) -> DurableObjectContext {
+  let do_id = js_do_state_id(state)
+  let name_v = js_do_state_name(state)
+  let do_name = if @runtime.js_is_nullish(name_v) {
+    None
+  } else {
+    Some(@runtime.js_as_string(name_v))
+  }
+  let storage : DurableObjectStorage = {
+    do_id,
+    raw_storage: js_do_state_storage(state),
+  }
+  { class_name, do_id, do_name, storage, }
+}
+
+///|
+pub fn on_durable_object_fetch(
+  class_name : String,
+  handler : async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse raise Error,
+) -> Unit {
+  @runtime.register_js_do_fetch(class_name, async fn(state, req, _env) {
+    let ctx = do_context_from_js(class_name, state)
+    let body = @runtime.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
+    let do_req : DurableObjectRequest = {
+      http_method: js_req_method_str(req),
+      url: js_req_url_str(req),
+      headers: js_headers_to_pairs(js_req_headers_raw(req)),
+      body,
+    }
+    let resp = handler(ctx, do_req)
+    js_make_do_response(
+      resp.status,
+      js_pairs_to_js_headers(resp.headers),
+      resp.body,
+    )
+  })
+}
+
+///|
+pub fn on_durable_object_alarm(
+  class_name : String,
+  handler : async (DurableObjectContext) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_js_do_alarm(class_name, async fn(state, _env) {
+    let ctx = do_context_from_js(class_name, state)
+    handler(ctx)
+  })
+}

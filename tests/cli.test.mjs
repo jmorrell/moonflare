@@ -254,7 +254,7 @@ describe("moonflare CLI", () => {
         expect(fs.existsSync(meta.wranglerToml)).toBe(true);
 
         const workerText = fs.readFileSync(meta.workerEntry, "utf8");
-        expect(workerText).toContain("createDurableObjectClass");
+        expect(workerText).toMatch(/export\s*\{[^}]*\bCounter\b/);
         expect(workerText).toContain("Counter");
         expect(workerText).toMatch(/\bdefault\b/);
 

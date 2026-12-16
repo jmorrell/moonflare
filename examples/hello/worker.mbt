@@ -2,7 +2,7 @@
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
   @host_ffi.install()
-  @http.on_fetch(fn(req, _env, _ctx) {
+  @http.on_fetch(async fn(req, _env, _ctx) {
     match req.http_method {
       @http.Method::Get =>
         match req.url.pathname {

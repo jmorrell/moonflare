@@ -11,34 +11,6 @@ pub fn r2(env : @runtime.Env, binding : String) -> R2Bucket {
 }
 
 ///|
-pub(all) struct R2ObjectHead {
-  key : String
-  size : Int32
-  etag : String
-  http_metadata : Map[String, String]
-  custom_metadata : Map[String, String]
-}
-
-///|
-pub(all) struct R2Object {
-  head : R2ObjectHead
-  body : Bytes
-}
-
-///|
-pub fn R2Object::text(self : R2Object) -> String {
-  decode_utf8(self.body)
-}
-
-///|
-pub(all) struct R2ListResult {
-  objects : Array[R2ObjectHead]
-  truncated : Bool
-  cursor : String?
-  delimited_prefixes : Array[String]
-}
-
-///|
 fn parse_r2_head_obj(
   obj : Map[String, Json],
   fallback_key : String,

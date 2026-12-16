@@ -16,7 +16,7 @@ pub const KIND_QUEUE : Int32 = 2
 
 pub const KIND_SCHEDULED : Int32 = 1
 
-pub fn cancel_task(Int32) -> Unit
+pub async fn await_js(JsAny) -> JsAny raise HostError
 
 pub fn decode_utf8_lossy(Bytes) -> String
 
@@ -24,35 +24,43 @@ pub fn dispatch(Int32, Int32) -> Unit
 
 pub fn encode_utf8(String) -> Bytes
 
-pub async fn host_call(String, @json.Json, body? : Bytes) -> HostResponse raise HostError
+pub fn js_as_bool(JsAny) -> Bool
 
-pub async fn host_call_raw(String, String, Bytes) -> HostResponse raise HostError
+pub fn js_as_bytes(JsAny) -> Bytes
+
+pub fn js_as_double(JsAny) -> Double
+
+pub fn js_as_int(JsAny) -> Int32
+
+pub fn js_as_string(JsAny) -> String
+
+pub fn js_is_nullish(JsAny) -> Bool
+
+pub fn js_undefined() -> JsAny
+
+pub fn js_val_to_json(JsAny) -> @json.Json
+
+pub fn json_to_js_val(@json.Json) -> JsAny
 
 pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError
 
-pub fn pending_call_count() -> Int32
+pub fn register_js_do_alarm(String, async (JsAny, Env) -> Unit) -> Unit
 
-pub fn register_raw_do_alarm(String, async (EventPayload, Env) -> EventResult) -> Unit
+pub fn register_js_do_fetch(String, async (JsAny, JsAny, Env) -> JsAny) -> Unit
 
-pub fn register_raw_do_fetch(String, async (EventPayload, Env) -> EventResult) -> Unit
+pub fn register_js_fetch(async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
-pub fn register_raw_fetch(async (EventPayload, Env, ExecutionContext) -> EventResult) -> Unit
+pub fn register_js_queue(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn register_raw_queue(async (EventPayload, Env, ExecutionContext) -> EventResult) -> Unit
-
-pub fn register_raw_scheduled(async (EventPayload, Env, ExecutionContext) -> EventResult) -> Unit
-
-pub fn reset_runtime_for_test() -> Unit
+pub fn register_js_scheduled(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
 pub fn resolve(Int32, Int32) -> Unit
 
 pub fn run_async_for_test(async () -> Unit noraise) -> Unit
 
-pub fn set_mock_host(((String, String, Bytes) -> Result[HostResponse, String])?) -> Unit
-
-pub fn set_platform_transport(PlatformTransport) -> Unit
+pub fn run_js_promise(async () -> JsAny) -> JsAny
 
 pub fn stringify_json(@json.Json) -> String
 
@@ -62,9 +70,13 @@ pub(all) suberror HostError {
 }
 
 // Types and methods
-pub(all) struct Env {
+pub struct Env {
+  // private fields
 }
+pub fn Env::from_js(JsAny) -> Self
+pub fn Env::js_binding(Self, String) -> JsAny raise HostError
 pub fn Env::new() -> Self
+pub fn Env::raw_js(Self) -> JsAny
 pub async fn Env::var_opt(Self, String) -> String? raise HostError
 pub async fn Env::var_required(Self, String) -> String raise HostError
 
@@ -78,9 +90,11 @@ pub(all) struct EventResult {
   body : Bytes
 }
 
-pub(all) struct ExecutionContext {
+pub struct ExecutionContext {
   task_id : Int32
+  // private fields
 }
+pub fn ExecutionContext::from_js(JsAny) -> Self
 pub fn ExecutionContext::new(Int32) -> Self
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
@@ -88,6 +102,9 @@ pub(all) struct HostResponse {
   meta : String
   body : Bytes
 }
+
+#external
+pub type JsAny
 
 pub(all) struct PlatformTransport {
   read_in_meta : () -> String

@@ -76,20 +76,21 @@ async function bundleExample(example, target) {
     }`
       : "";
 
-  const engineImport = isJs
-    ? `import * as moonbitModule from ${JSON.stringify(artifact)};
-import { createJsEngine } from ${JSON.stringify(path.join(root, "runtime-js", "js-host.mjs"))};
-const engine = createJsEngine(moonbitModule);`
+  const setupCode = isJs
+    ? `import { mf_init } from ${JSON.stringify(artifact)};
+import { initNativeJsHandlers, createNativeJsWorker, createNativeDurableObjectClass } from ${JSON.stringify(path.join(root, "runtime-js", "native-js-worker.mjs"))};
+const getHandlers = initNativeJsHandlers(mf_init);
+const userWorker = createNativeJsWorker(getHandlers);
+export const Counter = createNativeDurableObjectClass("Counter", getHandlers);`
     : `import wasmModule from "./worker.wasm";
+import { createWorker, createDurableObjectClass } from ${JSON.stringify(path.join(root, "runtime-js", "shim.mjs"))};
 import { createWasmEngine } from ${JSON.stringify(path.join(root, "runtime-js", "wasm-host.mjs"))};
-const engine = createWasmEngine(wasmModule);`;
+const engine = createWasmEngine(wasmModule);
+const userWorker = createWorker({ engine });
+export const Counter = createDurableObjectClass("Counter", () => engine);`;
 
   const source = `
-import { createWorker, createDurableObjectClass } from ${JSON.stringify(path.join(root, "runtime-js", "shim.mjs"))};
-${engineImport}
-
-const userWorker = createWorker({ engine });
-export const Counter = createDurableObjectClass("Counter", () => engine);
+${setupCode}
 
 export default {
   async fetch(request, env, ctx) {

@@ -104,6 +104,24 @@ pub fn Response::with_header(
 }
 
 ///|
+/// Look up a response header by name (case-insensitive).
+pub fn Response::header(self : Response, name : String) -> String? {
+  self.headers.get(name)
+}
+
+///|
+/// Return the response body as `Bytes`.
+pub fn Response::body_bytes(self : Response) -> Bytes {
+  self.body
+}
+
+///|
+/// Return the response body decoded as UTF-8 text.
+pub fn Response::body_text(self : Response) -> String {
+  @runtime.decode_utf8_lossy(self.body)
+}
+
+///|
 /// Serialize this response into the runtime's event result wire format.
 pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])

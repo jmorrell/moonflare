@@ -1,10 +1,4 @@
 ///|
-pub(all) struct ScheduledEvent {
-  cron : String
-  scheduled_time_ms : Int64
-}
-
-///|
 pub fn on_scheduled(
   handler : async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {

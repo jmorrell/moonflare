@@ -1,0 +1,213 @@
+///|
+extern "js" fn js_req_method(raw : @runtime.JsAny) -> String =
+  #| (r) => (r.method || "GET").toUpperCase()
+
+///|
+extern "js" fn js_req_url(raw : @runtime.JsAny) -> String =
+  #| (r) => r.url || "https://localhost/"
+
+///|
+extern "js" fn js_req_header(
+  raw : @runtime.JsAny,
+  name : String,
+) -> @runtime.JsAny =
+  #| (r, name) => r.headers ? r.headers.get(name) : null
+
+///|
+extern "js" fn js_req_text_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => r.text()
+
+///|
+extern "js" fn js_req_bytes_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
+  #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
+
+///|
+fn parse_upper_method(m : String) -> Method {
+  match m {
+    "GET" => Method::Get
+    "POST" => Method::Post
+    "PUT" => Method::Put
+    "PATCH" => Method::Patch
+    "DELETE" => Method::Delete
+    "HEAD" => Method::Head
+    "OPTIONS" => Method::Options
+    other => Method::Other(other)
+  }
+}
+
+///|
+/// Incoming HTTP request backed directly by V8's native `Request` on the `js` target.
+pub struct Request {
+  http_method : Method
+  url : Url
+  priv mut params : Map[String, String]?
+  priv raw_req : @runtime.JsAny?
+  priv fallback_headers : Headers?
+  priv mut cached_text : String?
+  priv mut cached_bytes : Bytes?
+}
+
+///|
+/// Construct a synthetic `Request` (primarily for unit tests).
+pub fn Request::new(
+  http_method : Method,
+  url : Url,
+  headers~ : Headers = Headers::new(),
+  body~ : Bytes = b"",
+) -> Request {
+  {
+    http_method,
+    url,
+    params: None,
+    raw_req: None,
+    fallback_headers: Some(headers),
+    cached_text: None,
+    cached_bytes: Some(body),
+  }
+}
+
+///|
+/// Wrap a native Cloudflare Workers JS `Request` without reading headers or body eagerly.
+pub fn Request::from_js(raw : @runtime.JsAny) -> Request {
+  {
+    http_method: parse_upper_method(js_req_method(raw)),
+    url: Url::parse(js_req_url(raw)),
+    params: None,
+    raw_req: Some(raw),
+    fallback_headers: None,
+    cached_text: None,
+    cached_bytes: None,
+  }
+}
+
+///|
+/// Build a `Request` from a serialized fetch event payload (compatibility helper).
+pub fn Request::from_event(
+  payload : @runtime.EventPayload,
+) -> Request raise @runtime.HostError {
+  let parsed = @runtime.parse_json(payload.meta)
+  match parsed {
+    @json.Json::Object(obj) => {
+      let method_str = match obj.get("method") {
+        Some(@json.Json::String(s)) => s
+        _ => "GET"
+      }
+      let url_str = match obj.get("url") {
+        Some(@json.Json::String(s)) => s
+        _ => "https://localhost/"
+      }
+      let headers = match obj.get("headers") {
+        Some(value) => Headers::from_json(value)
+        None => Headers::new()
+      }
+      Request::new(
+        Method::parse(method_str),
+        Url::parse(url_str),
+        headers~,
+        body=payload.body,
+      )
+    }
+    _ => raise @runtime.HostError("Invalid request metadata JSON")
+  }
+}
+
+///|
+/// Lazily read the request body as UTF-8 text (cached after first read).
+pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
+  match self.cached_text {
+    Some(s) => s
+    None =>
+      match self.cached_bytes {
+        Some(b) => {
+          let s = @runtime.decode_utf8_lossy(b)
+          self.cached_text = Some(s)
+          s
+        }
+        None =>
+          match self.raw_req {
+            Some(raw) => {
+              let v = @runtime.await_js(js_req_text_promise(raw))
+              let s = @runtime.js_as_string(v)
+              self.cached_text = Some(s)
+              s
+            }
+            None => ""
+          }
+      }
+  }
+}
+
+///|
+/// Lazily parse the request body as JSON.
+pub async fn Request::json(
+  self : Request,
+) -> @json.Json raise @runtime.HostError {
+  @runtime.parse_json(self.text())
+}
+
+///|
+/// Lazily read the raw request body bytes (cached after first read).
+pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
+  match self.cached_bytes {
+    Some(b) => b
+    None =>
+      match self.cached_text {
+        Some(s) => {
+          let b = @runtime.encode_utf8(s)
+          self.cached_bytes = Some(b)
+          b
+        }
+        None =>
+          match self.raw_req {
+            Some(raw) => {
+              let v = @runtime.await_js(js_req_bytes_promise(raw))
+              let b = @runtime.js_as_bytes(v)
+              self.cached_bytes = Some(b)
+              b
+            }
+            None => b""
+          }
+      }
+  }
+}
+
+///|
+/// Look up a request header by name (case-insensitive, native V8 `Headers.get`).
+pub fn Request::header(self : Request, name : String) -> String? {
+  match self.raw_req {
+    Some(raw) => {
+      let v = js_req_header(raw, name)
+      if @runtime.js_is_nullish(v) {
+        None
+      } else {
+        Some(@runtime.js_as_string(v))
+      }
+    }
+    None =>
+      match self.fallback_headers {
+        Some(h) => h.get(name)
+        None => None
+      }
+  }
+}
+
+///|
+/// Set route parameters captured by the router.
+pub fn Request::set_params(self : Request, params : Map[String, String]) -> Unit {
+  self.params = Some(params)
+}
+
+///|
+/// Look up a route parameter captured by the router.
+pub fn Request::param(self : Request, name : String) -> String? {
+  match self.params {
+    Some(p) => p.get(name)
+    None => None
+  }
+}
+
+///|
+/// Look up a query parameter from the request URL.
+pub fn Request::query(self : Request, name : String) -> String? {
+  self.url.query_get(name)
+}

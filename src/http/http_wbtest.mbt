@@ -108,16 +108,26 @@ test "Request::from_event parses meta and body" {
   assert_eq(req.header("X-TOKEN"), Some("abc"))
   assert_eq(req.query("verbose"), Some("true"))
   assert_eq(req.query("limit"), Some("10"))
-  assert_eq(req.text(), "{\"hello\":\"world\"}")
-  assert_eq(req.bytes().length(), body.length())
+  let text_out : Ref[String] = { val: "", }
+  let bytes_len : Ref[Int32] = { val: 0, }
+  let json_ok : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    text_out.val = req.text() catch { _ => "" }
+    let b = req.bytes() catch { _ => b"" }
+    bytes_len.val = b.length()
+    let parsed = req.json() catch { _ => @json.Json::null() }
+    match parsed {
+      @json.Json::Object(obj) =>
+        json_ok.val = obj.get("hello") == Some(@json.Json::string("world"))
+      _ => json_ok.val = false
+    }
+  })
+  assert_eq(text_out.val, "{\"hello\":\"world\"}")
+  assert_eq(bytes_len.val, body.length())
   assert_eq(req.param("id"), None)
-  req.params.set("id", "42")
+  req.set_params(Map([("id", "42")]))
   assert_eq(req.param("id"), Some("42"))
-  match req.json() {
-    @json.Json::Object(obj) =>
-      assert_eq(obj.get("hello"), Some(@json.Json::string("world")))
-    _ => assert_true(false)
-  }
+  assert_true(json_ok.val)
 }
 
 ///|
@@ -136,49 +146,49 @@ test "Request::from_event rejects non-object metadata" {
 test "Response constructors and wire serialization" {
   let text = Response::text("hello")
   assert_eq(text.status, 200)
-  assert_eq(text.headers.get("content-type"), Some("text/plain; charset=utf-8"))
-  assert_eq(@runtime.decode_utf8_lossy(text.body), "hello")
+  assert_eq(text.header("content-type"), Some("text/plain; charset=utf-8"))
+  assert_eq(text.body_text(), "hello")
   let created = Response::text("created", status=201)
   assert_eq(created.status, 201)
   let html = Response::html("<h1>hi</h1>")
-  assert_eq(html.headers.get("content-type"), Some("text/html; charset=utf-8"))
+  assert_eq(html.header("content-type"), Some("text/html; charset=utf-8"))
   let json_value = Response::json(
     @json.Json::object(Map([("ok", @json.Json::boolean(true))])),
   )
   assert_eq(
-    json_value.headers.get("content-type"),
+    json_value.header("content-type"),
     Some("application/json; charset=utf-8"),
   )
-  assert_eq(@runtime.decode_utf8_lossy(json_value.body), "{\"ok\":true}")
+  assert_eq(json_value.body_text(), "{\"ok\":true}")
   let json_str = Response::json_str("{\"a\":1}", status=202)
   assert_eq(json_str.status, 202)
   assert_eq(
-    json_str.headers.get("content-type"),
+    json_str.header("content-type"),
     Some("application/json; charset=utf-8"),
   )
-  assert_eq(@runtime.decode_utf8_lossy(json_str.body), "{\"a\":1}")
+  assert_eq(json_str.body_text(), "{\"a\":1}")
   let bin = Response::bytes(b"\x01\x02", content_type="image/png")
-  assert_eq(bin.headers.get("content-type"), Some("image/png"))
-  assert_eq(bin.body.length(), 2)
+  assert_eq(bin.header("content-type"), Some("image/png"))
+  assert_eq(bin.body_bytes().length(), 2)
   let default_bin = Response::bytes(b"x")
   assert_eq(
-    default_bin.headers.get("content-type"),
+    default_bin.header("content-type"),
     Some("application/octet-stream"),
   )
   let redirect = Response::redirect("/next")
   assert_eq(redirect.status, 302)
-  assert_eq(redirect.headers.get("location"), Some("/next"))
+  assert_eq(redirect.header("location"), Some("/next"))
   let nf = Response::not_found()
   assert_eq(nf.status, 404)
-  assert_eq(@runtime.decode_utf8_lossy(nf.body), "Not Found")
+  assert_eq(nf.body_text(), "Not Found")
   let custom_nf = Response::not_found(msg="gone")
-  assert_eq(@runtime.decode_utf8_lossy(custom_nf.body), "gone")
+  assert_eq(custom_nf.body_text(), "gone")
   let err = Response::error("oops", status=503)
   assert_eq(err.status, 503)
-  assert_eq(@runtime.decode_utf8_lossy(err.body), "oops")
+  assert_eq(err.body_text(), "oops")
   let with_header = text.with_header("x-id", "7")
-  assert_eq(with_header.headers.get("X-ID"), Some("7"))
-  assert_eq(text.headers.get("x-id"), None)
+  assert_eq(with_header.header("X-ID"), Some("7"))
+  assert_eq(text.header("x-id"), None)
   let event_result = with_header.to_event_result()
   assert_eq(@runtime.decode_utf8_lossy(event_result.body), "hello")
   let meta = @runtime.parse_json(event_result.meta)

@@ -45,7 +45,7 @@ fn register_api() -> Unit {
     body.set("id", Json::string(id))
     @http.Response::json(Json::object(body))
   })
-  let _ = router.post("/echo", fn(req, _env, _ctx) {
+  let _ = router.post("/echo", async fn(req, _env, _ctx) {
     @http.Response::json_str(req.text())
   })
   let _ = router.get("/counter", async fn(_req, env, _ctx) {

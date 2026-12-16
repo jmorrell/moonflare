@@ -16,20 +16,6 @@ pub fn kv(env : @runtime.Env, binding : String) -> KvNamespace {
 }
 
 ///|
-pub(all) struct KvKeyInfo {
-  name : String
-  expiration : Int64?
-  metadata : Json?
-}
-
-///|
-pub(all) struct KvListResult {
-  keys : Array[KvKeyInfo]
-  list_complete : Bool
-  cursor : String?
-}
-
-///|
 fn kv_meta_get(self : KvNamespace, key : String, typ : String) -> Json {
   let m = meta_map()
   m.set("binding", Json::string(self.binding))

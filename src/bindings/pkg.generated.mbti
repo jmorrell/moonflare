@@ -30,9 +30,9 @@ pub fn r2(@runtime.Env, String) -> R2Bucket
 // Errors
 
 // Types and methods
-#derive(Eq)
-pub(all) struct D1Database {
+pub struct D1Database {
   binding : String
+  // private fields
 }
 pub async fn D1Database::batch(Self, Array[D1PreparedStatement]) -> Array[D1Result] raise @runtime.HostError
 pub async fn D1Database::exec(Self, String) -> D1ExecResult raise @runtime.HostError
@@ -49,10 +49,11 @@ pub(all) struct D1Meta {
   duration : Double
 }
 
-pub(all) struct D1PreparedStatement {
+pub struct D1PreparedStatement {
   binding : String
   sql : String
   params : Array[@json.Json]
+  // private fields
 }
 pub async fn D1PreparedStatement::all(Self) -> D1Result raise @runtime.HostError
 pub fn D1PreparedStatement::bind(Self, Array[@json.Json]) -> Self
@@ -66,16 +67,16 @@ pub(all) struct D1Result {
   meta : D1Meta
 }
 
-pub(all) struct DurableObjectContext {
+pub struct DurableObjectContext {
   class_name : String
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
 }
 
-#derive(Eq)
-pub(all) struct DurableObjectNamespace {
+pub struct DurableObjectNamespace {
   binding : String
+  // private fields
 }
 pub fn DurableObjectNamespace::get_by_id(Self, String) -> DurableObjectStub
 pub fn DurableObjectNamespace::get_by_name(Self, String) -> DurableObjectStub
@@ -93,8 +94,9 @@ pub(all) struct DurableObjectResponse {
   body : Bytes
 }
 
-pub(all) struct DurableObjectStorage {
+pub struct DurableObjectStorage {
   do_id : String
+  // private fields
 }
 pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @runtime.HostError
 pub async fn DurableObjectStorage::delete_alarm(Self) -> Unit raise @runtime.HostError
@@ -104,10 +106,11 @@ pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) 
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
 
-pub(all) struct DurableObjectStub {
+pub struct DurableObjectStub {
   binding : String
   name : String?
   id : String?
+  // private fields
 }
 pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
 
@@ -133,9 +136,9 @@ pub(all) struct KvListResult {
   cursor : String?
 }
 
-#derive(Eq)
-pub(all) struct KvNamespace {
+pub struct KvNamespace {
   binding : String
+  // private fields
 }
 pub async fn KvNamespace::delete(Self, String) -> Unit raise @runtime.HostError
 pub async fn KvNamespace::get(Self, String) -> String? raise @runtime.HostError
@@ -163,16 +166,16 @@ pub(all) struct QueueMessage {
   body : @json.Json
 }
 
-#derive(Eq)
-pub(all) struct QueueProducer {
+pub struct QueueProducer {
   binding : String
+  // private fields
 }
 pub async fn QueueProducer::send(Self, @json.Json, content_type? : String, delay_seconds? : Int32) -> Unit raise @runtime.HostError
 pub async fn QueueProducer::send_batch(Self, Array[(@json.Json, String, Int32?)]) -> Unit raise @runtime.HostError
 
-#derive(Eq)
-pub(all) struct R2Bucket {
+pub struct R2Bucket {
   binding : String
+  // private fields
 }
 pub async fn R2Bucket::delete(Self, String) -> Unit raise @runtime.HostError
 pub async fn R2Bucket::delete_many(Self, Array[String]) -> Unit raise @runtime.HostError

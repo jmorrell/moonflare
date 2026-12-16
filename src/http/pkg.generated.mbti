@@ -43,28 +43,31 @@ pub(all) enum Method {
 pub fn Method::parse(String) -> Self
 pub fn Method::to_string(Self) -> String
 
-pub(all) struct Request {
+pub struct Request {
   http_method : Method
   url : Url
-  headers : Headers
-  body : Bytes
-  mut params : Map[String, String]
+  // private fields
 }
-pub fn Request::bytes(Self) -> Bytes
+pub async fn Request::bytes(Self) -> Bytes raise @runtime.HostError
 pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostError
+pub fn Request::from_js(@runtime.JsAny) -> Self
 pub fn Request::header(Self, String) -> String?
-pub fn Request::json(Self) -> @json.Json raise @runtime.HostError
+pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
+pub fn Request::new(Method, Url, headers? : Headers, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
 pub fn Request::query(Self, String) -> String?
-pub fn Request::text(Self) -> String
+pub fn Request::set_params(Self, Map[String, String]) -> Unit
+pub async fn Request::text(Self) -> String raise @runtime.HostError
 
-pub(all) struct Response {
+pub struct Response {
   status : Int32
-  headers : Headers
-  body : Bytes
+  // private fields
 }
+pub fn Response::body_bytes(Self) -> Bytes
+pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String) -> Self
 pub fn Response::error(String, status? : Int32) -> Self
+pub fn Response::header(Self, String) -> String?
 pub fn Response::html(String, status? : Int32) -> Self
 pub fn Response::json(@json.Json, status? : Int32) -> Self
 pub fn Response::json_str(String, status? : Int32) -> Self
@@ -73,15 +76,16 @@ pub fn Response::not_found(msg? : String) -> Self
 pub fn Response::redirect(String, status? : Int32) -> Self
 pub fn Response::text(String, status? : Int32) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
+pub fn Response::to_js_response(Self) -> @runtime.JsAny
 pub fn Response::with_header(Self, String, String) -> Self
 
-pub(all) struct Url {
+pub struct Url {
   raw : String
   scheme : String
   host : String
   pathname : String
   search : String
-  query : Map[String, String]
+  // private fields
 }
 pub fn Url::parse(String) -> Self
 pub fn Url::query_get(Self, String) -> String?

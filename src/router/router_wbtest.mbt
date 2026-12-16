@@ -1,32 +1,21 @@
 ///|
 fn install_test_host() -> Unit {
-  @runtime.set_mock_host(
-    Some(fn(_op, _meta, body) { Ok({ meta: "{}", body, }) }),
-  )
+  ()
 }
 
 ///|
 async fn test_async_touch() -> Unit noraise {
-  let _ = @runtime.host_call_raw("test.noop", "{}", b"") catch {
-    _ => { meta: "", body: b"", }
-  }
+  let _ = @runtime.Env::new().var_opt("__noop") catch { _ => None }
 }
 
 ///|
 fn make_request(http_method : @http.Method, path : String) -> @http.Request {
-  let params : Map[String, String] = Map([])
-  {
-    http_method,
-    url: @http.Url::parse("https://example.com" + path),
-    headers: @http.Headers::new(),
-    body: b"",
-    params,
-  }
+  @http.Request::new(http_method, @http.Url::parse("https://example.com" + path))
 }
 
 ///|
 fn response_text(resp : @http.Response) -> String {
-  @runtime.decode_utf8_lossy(resp.body)
+  resp.body_text()
 }
 
 ///|
@@ -172,7 +161,7 @@ test "Router method registration and 405 handling" {
       @runtime.ExecutionContext::new(0),
     )
     get_status.val = g.status
-    allow.val = g.headers.get("allow")
+    allow.val = g.header("allow")
     let a = router.handle(
       make_request(@http.Method::Other("CUSTOM"), "/any"),
       @runtime.Env::new(),
@@ -228,8 +217,8 @@ test "Router middleware execution order and response mutation" {
       @runtime.ExecutionContext::new(0),
     )
     status.val = resp.status
-    h1.val = resp.headers.get("x-mw1")
-    h2.val = resp.headers.get("x-mw2")
+    h1.val = resp.header("x-mw1")
+    h2.val = resp.header("x-mw2")
   })
   assert_eq(status.val, 200)
   assert_eq(h1.val, Some("yes"))

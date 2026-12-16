@@ -190,21 +190,6 @@ pub(all) struct DurableObjectContext {
 }
 
 ///|
-pub(all) struct DurableObjectRequest {
-  http_method : String
-  url : String
-  headers : Array[(String, String)]
-  body : Bytes
-}
-
-///|
-pub(all) struct DurableObjectResponse {
-  status : Int32
-  headers : Array[(String, String)]
-  body : Bytes
-}
-
-///|
 fn decode_event_meta(raw : String) -> Map[String, Json] {
   let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
   match parsed {

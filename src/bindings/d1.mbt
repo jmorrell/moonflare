@@ -47,26 +47,6 @@ pub fn D1PreparedStatement::bind_one(
 }
 
 ///|
-pub(all) struct D1Meta {
-  changes : Int32
-  last_row_id : Int64
-  duration : Double
-}
-
-///|
-pub(all) struct D1Result {
-  results : Array[Json]
-  success : Bool
-  meta : D1Meta
-}
-
-///|
-pub(all) struct D1ExecResult {
-  count : Int32
-  duration : Double
-}
-
-///|
 fn d1_stmt_meta(self : D1PreparedStatement, extra : Map[String, Json]?) -> Json {
   let m = match extra {
     Some(e) => e

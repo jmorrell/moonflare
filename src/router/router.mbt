@@ -259,7 +259,7 @@ async fn Router::dispatch(
     }
   }
   if best_index >= 0 {
-    req.params = best_params
+    req.set_params(best_params)
     let handler = self.routes[best_index].handler
     handler(req, env, ctx)
   } else if path_matched {

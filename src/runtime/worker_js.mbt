@@ -1,0 +1,353 @@
+///|
+extern "js" fn js_empty_obj() -> JsAny =
+  #| () => ({})
+
+///|
+extern "js" fn js_undef() -> JsAny =
+  #| () => undefined
+
+///|
+extern "js" fn js_is_nullish_raw(v : JsAny) -> Bool =
+  #| (v) => v === null || v === undefined
+
+///|
+extern "js" fn js_as_string_raw(v : JsAny) -> String =
+  #| (v) => String(v)
+
+///|
+extern "js" fn js_as_bytes_raw(v : JsAny) -> Bytes =
+  #| (v) => v instanceof Uint8Array ? v : new Uint8Array(v)
+
+///|
+extern "js" fn js_as_int_raw(v : JsAny) -> Int32 =
+  #| (v) => v | 0
+
+///|
+extern "js" fn js_as_double_raw(v : JsAny) -> Double =
+  #| (v) => Number(v)
+
+///|
+extern "js" fn js_as_bool_raw(v : JsAny) -> Bool =
+  #| (v) => Boolean(v)
+
+///|
+extern "js" fn js_env_var_raw(env : JsAny, name : String) -> JsAny =
+  #| (env, name) => {
+  #|   if (!env || typeof env !== "object") return null;
+  #|   const v = env[name];
+  #|   return typeof v === "string" ? v : null;
+  #| }
+
+///|
+extern "js" fn js_promise_then(
+  p : JsAny,
+  on_ok : (JsAny) -> Unit,
+  on_err : (String) -> Unit,
+) -> Unit =
+  #| (p, ok, err) => {
+  #|   Promise.resolve(p).then(
+  #|     (v) => ok(v),
+  #|     (e) => err(e && e.message ? String(e.message) : String(e)),
+  #|   );
+  #| }
+
+///|
+extern "js" fn js_new_promise(
+  executor : ((JsAny) -> Unit, (String) -> Unit) -> Unit,
+) -> JsAny =
+  #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg) => reject(new Error(msg))))
+
+///|
+extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
+  #| (ctx, p) => {
+  #|   if (ctx && typeof ctx.waitUntil === "function") {
+  #|     ctx.waitUntil(p);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_fetch(
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.fetch = h;
+  #| }
+
+///|
+extern "js" fn js_set_sink_scheduled(
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.scheduled = h;
+  #| }
+
+///|
+extern "js" fn js_set_sink_queue(
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.queue = h;
+  #| }
+
+///|
+extern "js" fn js_set_sink_do_fetch(
+  class_name : String,
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doFetch ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_do_alarm(
+  class_name : String,
+  handler : (JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doAlarm ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+pub fn js_undefined() -> JsAny {
+  js_undef()
+}
+
+///|
+pub fn js_is_nullish(v : JsAny) -> Bool {
+  js_is_nullish_raw(v)
+}
+
+///|
+pub fn js_as_string(v : JsAny) -> String {
+  js_as_string_raw(v)
+}
+
+///|
+pub fn js_as_bytes(v : JsAny) -> Bytes {
+  js_as_bytes_raw(v)
+}
+
+///|
+pub fn js_as_int(v : JsAny) -> Int32 {
+  js_as_int_raw(v)
+}
+
+///|
+pub fn js_as_double(v : JsAny) -> Double {
+  js_as_double_raw(v)
+}
+
+///|
+pub fn js_as_bool(v : JsAny) -> Bool {
+  js_as_bool_raw(v)
+}
+
+///|
+/// Await any JavaScript Promise directly via MoonBit's CPS `%async.suspend`.
+pub async fn await_js(p : JsAny) -> JsAny raise HostError {
+  suspend(fn(on_ok, on_err) {
+    js_promise_then(p, on_ok, fn(msg) { on_err(HostError(msg)) })
+  })
+}
+
+///|
+/// Run a MoonBit async function and expose its completion as a native JS Promise.
+pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
+  js_new_promise(fn(resolve, reject) {
+    run_async_raw(async fn() noraise {
+      try {
+        let v = work()
+        resolve(v)
+      } catch {
+        err => reject("\{err}")
+      }
+    })
+  })
+}
+
+///|
+/// Native Cloudflare Workers `env` handle on the `js` target.
+pub struct Env {
+  priv raw : JsAny
+}
+
+///|
+pub fn Env::new() -> Env {
+  { raw: js_empty_obj(), }
+}
+
+///|
+pub fn Env::from_js(raw : JsAny) -> Env {
+  { raw, }
+}
+
+///|
+pub fn Env::raw_js(self : Env) -> JsAny {
+  self.raw
+}
+
+///|
+/// Look up a Cloudflare binding object on `env[name]`, raising `HostError` if missing.
+pub fn Env::js_binding(self : Env, name : String) -> JsAny raise HostError {
+  let err_msg : Ref[String?] = { val: None, }
+  let res = js_env_binding_try(self.raw, name, fn(msg) {
+    err_msg.val = Some(msg)
+  })
+  match err_msg.val {
+    Some(msg) => raise HostError(msg)
+    None => res
+  }
+}
+
+///|
+extern "js" fn js_env_binding_try(
+  env : JsAny,
+  name : String,
+  set_err : (String) -> Unit,
+) -> JsAny =
+  #| (env, name, setErr) => {
+  #|   if (!env || typeof env !== "object" || env[name] == null) {
+  #|     setErr(`Missing Cloudflare binding: ${name}`);
+  #|     return null;
+  #|   }
+  #|   return env[name];
+  #| }
+
+///|
+/// Read a plain text environment variable or secret directly from `env[name]`.
+pub async fn Env::var_opt(self : Env, name : String) -> String? raise HostError {
+  let v = js_env_var_raw(self.raw, name)
+  if js_is_nullish_raw(v) {
+    None
+  } else {
+    Some(js_as_string_raw(v))
+  }
+}
+
+///|
+/// Read a required environment variable, raising HostError if absent.
+pub async fn Env::var_required(
+  self : Env,
+  name : String,
+) -> String raise HostError {
+  match self.var_opt(name) {
+    Some(v) => v
+    None => raise HostError("Missing required env var: \{name}")
+  }
+}
+
+///|
+/// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
+pub struct ExecutionContext {
+  task_id : Int32
+  priv raw : JsAny
+}
+
+///|
+pub fn ExecutionContext::new(task_id : Int32) -> ExecutionContext {
+  { task_id, raw: js_undef(), }
+}
+
+///|
+pub fn ExecutionContext::from_js(raw : JsAny) -> ExecutionContext {
+  { task_id: 0, raw, }
+}
+
+///|
+/// Schedule background work directly via Cloudflare's `ctx.waitUntil(...)`.
+pub fn ExecutionContext::wait_until(
+  self : ExecutionContext,
+  work : async () -> Unit noraise,
+) -> Unit {
+  let promise = run_js_promise(async fn() {
+    work()
+    js_undef()
+  })
+  js_ctx_wait_until(self.raw, promise)
+}
+
+///|
+/// Register the native JS fetch handler directly with the Worker entrypoint sink.
+pub fn register_js_fetch(
+  handler : async (JsAny, Env, ExecutionContext) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_fetch(fn(req, env, ctx) {
+    run_js_promise(async fn() {
+      handler(req, Env::from_js(env), ExecutionContext::from_js(ctx))
+    })
+  })
+}
+
+///|
+/// Register the native JS scheduled handler directly with the Worker entrypoint sink.
+pub fn register_js_scheduled(
+  handler : async (JsAny, Env, ExecutionContext) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_scheduled(fn(ctrl, env, ctx) {
+    run_js_promise(async fn() {
+      handler(ctrl, Env::from_js(env), ExecutionContext::from_js(ctx))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register the native JS queue handler directly with the Worker entrypoint sink.
+pub fn register_js_queue(
+  handler : async (JsAny, Env, ExecutionContext) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_queue(fn(batch, env, ctx) {
+    run_js_promise(async fn() {
+      handler(batch, Env::from_js(env), ExecutionContext::from_js(ctx))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Durable Object fetch handler by class name.
+pub fn register_js_do_fetch(
+  class_name : String,
+  handler : async (JsAny, JsAny, Env) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_do_fetch(class_name, fn(state, req, env) {
+    run_js_promise(async fn() { handler(state, req, Env::from_js(env)) })
+  })
+}
+
+///|
+/// Register a native JS Durable Object alarm handler by class name.
+pub fn register_js_do_alarm(
+  class_name : String,
+  handler : async (JsAny, Env) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_do_alarm(class_name, fn(state, env) {
+    run_js_promise(async fn() {
+      handler(state, Env::from_js(env))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// No-op on the native JS target (allows explicit `mf_resolve` exports to DCE cleanly).
+pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
+  let _ = (call_id, ok)
+  ()
+}
+
+///|
+/// No-op on the native JS target (allows explicit `mf_dispatch` exports to DCE cleanly).
+pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
+  let _ = (task_id, kind)
+  ()
+}

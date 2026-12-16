@@ -48,63 +48,6 @@ pub async fn QueueProducer::send_batch(
 }
 
 ///|
-pub(all) struct QueueMessage {
-  id : String
-  timestamp_ms : Int64
-  attempts : Int32
-  body : Json
-}
-
-///|
-pub(all) struct MessageBatch {
-  queue_name : String
-  messages : Array[QueueMessage]
-  priv mut ack_all_flag : Bool
-  priv mut retry_all_flag : Bool
-  priv acks : Array[String]
-  priv retries : Array[(String, Int32?)]
-}
-
-///|
-fn MessageBatch::new(
-  queue_name : String,
-  messages : Array[QueueMessage],
-) -> MessageBatch {
-  {
-    queue_name,
-    messages,
-    ack_all_flag: false,
-    retry_all_flag: false,
-    acks: [],
-    retries: [],
-  }
-}
-
-///|
-pub fn MessageBatch::ack(self : MessageBatch, id : String) -> Unit {
-  self.acks.push(id)
-}
-
-///|
-pub fn MessageBatch::retry(
-  self : MessageBatch,
-  id : String,
-  delay_seconds? : Int32,
-) -> Unit {
-  self.retries.push((id, delay_seconds))
-}
-
-///|
-pub fn MessageBatch::ack_all(self : MessageBatch) -> Unit {
-  self.ack_all_flag = true
-}
-
-///|
-pub fn MessageBatch::retry_all(self : MessageBatch) -> Unit {
-  self.retry_all_flag = true
-}
-
-///|
 pub fn on_queue(
   handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
