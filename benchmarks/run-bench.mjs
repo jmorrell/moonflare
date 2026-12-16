@@ -20,6 +20,7 @@ import {
   buildWorkers,
   createMiniflare,
   createMiniflareWithDirectUrl,
+  createWranglerWorkerServer,
   DIST_ROOT,
   moonVersion,
   ROOT,
@@ -626,22 +627,37 @@ async function verifyLocally(workers, localRuntimes) {
   return verification;
 }
 
-async function measureColdStarts(workers, runs) {
+async function measureColdStarts(workers, runs, { useWranglerServer = false } = {}) {
   const samples = Object.fromEntries(workers.map((w) => [w.name, []]));
   for (let run = 0; run < runs; run++) {
     for (const worker of rotate(workers, run)) {
       const start = performance.now();
-      const mf = createMiniflare(worker);
-      try {
-        const res = await mf.dispatchFetch("http://localhost/plaintext");
-        const body = await res.text();
-        if (res.status !== 200 || body !== "Hello, World!") {
-          throw new Error(`cold start ${worker.name}: unexpected ${res.status} ${body}`);
+      if (useWranglerServer || worker.useWranglerWorkerd) {
+        const { mf, url } = await createWranglerWorkerServer(worker);
+        try {
+          const res = await fetch(`${url}/plaintext`);
+          const body = await res.text();
+          if (res.status !== 200 || body !== "Hello, World!") {
+            throw new Error(`cold start ${worker.name}: unexpected ${res.status} ${body}`);
+          }
+          const elapsed = performance.now() - start;
+          samples[worker.name].push(elapsed);
+        } finally {
+          await mf.dispose();
         }
-        const elapsed = performance.now() - start;
-        samples[worker.name].push(elapsed);
-      } finally {
-        await mf.dispose();
+      } else {
+        const mf = createMiniflare(worker);
+        try {
+          const res = await mf.dispatchFetch("http://localhost/plaintext");
+          const body = await res.text();
+          if (res.status !== 200 || body !== "Hello, World!") {
+            throw new Error(`cold start ${worker.name}: unexpected ${res.status} ${body}`);
+          }
+          const elapsed = performance.now() - start;
+          samples[worker.name].push(elapsed);
+        } finally {
+          await mf.dispose();
+        }
       }
     }
   }
@@ -660,7 +676,15 @@ async function runLocalBenchmark(args) {
   const warmup = quick ? 1 : 5;
 
   console.log(`[bench] building workers (quick=${quick}, emitDist=${Boolean(args.emitDist)})`);
-  const workers = await buildWorkers({ emitDist: Boolean(args.emitDist) });
+  const workers = await buildWorkers({
+    emitDist: Boolean(args.emitDist),
+    includeRust: !quick,
+  });
+  const hasRust = workers.some((w) => w.name === "rust");
+  if (hasRust) {
+    // Run ALL workers on the exact same Wrangler workerd 1.20261210.1 engine for strict apples-to-apples parity.
+    for (const w of workers) w.useWranglerWorkerd = true;
+  }
   for (const worker of workers) {
     console.log(
       `[bench] ${worker.name}: js=${worker.bundle.jsRawKb}KB (${worker.bundle.jsGzipKb}KB gz)` +

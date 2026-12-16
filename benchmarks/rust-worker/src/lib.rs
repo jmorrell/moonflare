@@ -314,9 +314,9 @@ fn render_markdown(md: &str) -> String {
     out
 }
 
-fn with_timing(response: &mut Response, start_ms: f64, content_type: &str) -> Result<()> {
+fn with_timing(response: &mut Response, start_ms: u64, content_type: &str) -> Result<()> {
     response.headers_mut().set("content-type", content_type)?;
-    let elapsed = Date::now().as_millis() - start_ms;
+    let elapsed = Date::now().as_millis().saturating_sub(start_ms) as f64;
     response
         .headers_mut()
         .set("server-timing", &format!("handler;dur={:.3}", elapsed))?;
@@ -324,18 +324,15 @@ fn with_timing(response: &mut Response, start_ms: f64, content_type: &str) -> Re
 }
 
 #[event(fetch)]
-pub async fn main(req: Request, env: Env, _ctx: worker::Context) -> Result<Response> {
-    let router = Router::new();
+pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    let start = Date::now().as_millis();
+    let url = req.url()?;
+    let path = url.path().to_string();
+    let method = req.method();
 
-    router
-        .get_async("/plaintext", |_req, _ctx| async move {
-            let start = Date::now().as_millis();
-            let mut response = Response::ok("Hello, World!")?;
-            with_timing(&mut response, start, "text/plain; charset=utf-8")?;
-            Ok(response)
-        })
-        .post_async("/json", |mut req, _ctx| async move {
-            let start = Date::now().as_millis();
+    let (mut response, content_type) = match (method, path.as_str()) {
+        (Method::Get, "/plaintext") => (Response::ok("Hello, World!")?, "text/plain; charset=utf-8"),
+        (Method::Post, "/json") => {
             let raw = req.text().await?;
             let body: TransformBody = serde_json::from_str(&raw)
                 .map_err(|err| worker::Error::RustError(err.to_string()))?;
@@ -348,13 +345,9 @@ pub async fn main(req: Request, env: Env, _ctx: worker::Context) -> Result<Respo
                 count: body.values.len(),
                 runtime: "rust",
             };
-            let mut response = Response::from_json(&result)?;
-            with_timing(&mut response, start, "application/json; charset=utf-8")?;
-            Ok(response)
-        })
-        .get_async("/compute", |req, _ctx| async move {
-            let start = Date::now().as_millis();
-            let url = req.url()?;
+            (Response::from_json(&result)?, "application/json; charset=utf-8")
+        }
+        (Method::Get, "/compute") => {
             let raw = url
                 .query_pairs()
                 .find(|(k, _)| k == "n")
@@ -370,51 +363,34 @@ pub async fn main(req: Request, env: Env, _ctx: worker::Context) -> Result<Respo
                 sum,
                 runtime: "rust",
             };
-            let mut response = Response::from_json(&result)?;
-            with_timing(&mut response, start, "application/json; charset=utf-8")?;
-            Ok(response)
-        })
-        .get_async("/kv/:key", |_req, ctx| async move {
-            let start = Date::now().as_millis();
-            let key = ctx.param("key").cloned().unwrap_or_default();
-            let kv = ctx.env.kv("BENCH_KV")?;
-            match kv.get(key.as_str()).text().await? {
-                Some(value) => {
-                    let mut response = Response::ok(value)?;
-                    with_timing(&mut response, start, "text/plain; charset=utf-8")?;
-                    Ok(response)
-                }
-                None => {
-                    let mut response = Response::ok("Not Found")?.with_status(404);
-                    with_timing(&mut response, start, "text/plain; charset=utf-8")?;
-                    Ok(response)
-                }
-            }
-        })
-        .put_async("/kv/:key", |mut req, ctx| async move {
-            let start = Date::now().as_millis();
-            let key = ctx.param("key").cloned().unwrap_or_default();
+            (Response::from_json(&result)?, "application/json; charset=utf-8")
+        }
+        (Method::Put, p) if p.starts_with("/kv/") => {
+            let key = &p[4..];
             let value = req.text().await?;
-            let kv = ctx.env.kv("BENCH_KV")?;
-            kv.put(key.as_str(), value)?.execute().await?;
-            let mut response = Response::ok("OK")?;
-            with_timing(&mut response, start, "text/plain; charset=utf-8")?;
-            Ok(response)
-        })
-        .post_async("/markdown", |mut req, _ctx| async move {
-            let start = Date::now().as_millis();
+            let kv = env.kv("BENCH_KV")?;
+            kv.put(key, value)?.execute().await?;
+            (Response::ok("OK")?, "text/plain; charset=utf-8")
+        }
+        (Method::Get, p) if p.starts_with("/kv/") => {
+            let key = &p[4..];
+            let kv = env.kv("BENCH_KV")?;
+            match kv.get(key).text().await? {
+                Some(value) => (Response::ok(value)?, "text/plain; charset=utf-8"),
+                None => (Response::ok("Not Found")?.with_status(404), "text/plain; charset=utf-8"),
+            }
+        }
+        (Method::Post, "/markdown") => {
             let source = req.text().await?;
-            let mut response = Response::ok(render_markdown(&source))?;
-            with_timing(&mut response, start, "text/html; charset=utf-8")?;
-            Ok(response)
-        })
-        .post_async("/echo", |mut req, _ctx| async move {
-            let start = Date::now().as_millis();
+            (Response::ok(render_markdown(&source))?, "text/html; charset=utf-8")
+        }
+        (Method::Post, "/echo") => {
             let bytes = req.bytes().await?;
-            let mut response = Response::from_bytes(bytes)?;
-            with_timing(&mut response, start, "application/octet-stream")?;
-            Ok(response)
-        })
-        .run(req, env)
-        .await
+            (Response::from_bytes(bytes)?, "application/octet-stream")
+        }
+        _ => (Response::ok("Not Found")?.with_status(404), "text/plain; charset=utf-8"),
+    };
+
+    with_timing(&mut response, start, content_type)?;
+    Ok(response)
 }

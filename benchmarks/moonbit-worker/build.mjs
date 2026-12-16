@@ -8,6 +8,7 @@
 
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { unstable_startWorker } from "wrangler";
 import {
   detectUsedBindings,
   generateDispatcherCode,
@@ -96,13 +97,7 @@ function bundleStats(scriptText, wasmBytes) {
   };
 }
 
-function writeDist(worker) {
-  const dir = path.join(DIST_ROOT, worker.name);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "worker.mjs"), worker.script);
-  if (worker.usesWasm) {
-    fs.writeFileSync(path.join(dir, "worker.wasm"), worker.wasmBytes);
-  }
+function writeWranglerConfig(dir, worker) {
   const lines = [
     `name = "moonflare-bench-${worker.name}"`,
     `main = "worker.mjs"`,
@@ -128,6 +123,19 @@ function writeDist(worker) {
   fs.writeFileSync(path.join(dir, "wrangler.toml"), lines.join("\n"));
 }
 
+function writeDist(worker) {
+  const dir = path.join(DIST_ROOT, worker.name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "worker.mjs"), worker.script);
+  if (worker.usesWasm) {
+    fs.writeFileSync(
+      path.join(dir, worker.wasmFilename || "worker.wasm"),
+      worker.wasmBytes,
+    );
+  }
+  writeWranglerConfig(dir, worker);
+}
+
 async function bundleSource(source, resolveDir, { external = [] } = {}) {
   const result = await build({
     stdin: {
@@ -150,7 +158,7 @@ async function bundleSource(source, resolveDir, { external = [] } = {}) {
 /**
  * Build all four locally runnable benchmark workers.
  */
-export async function buildWorkers({ emitDist = false } = {}) {
+export async function buildWorkers({ emitDist = false, includeRust = false } = {}) {
   fs.mkdirSync(BUILD_ROOT, { recursive: true });
   const workers = [];
 
@@ -283,6 +291,52 @@ export async function buildWorkers({ emitDist = false } = {}) {
     workers.push(worker);
   }
 
+  // 5. Rust (workers-rs) if requested and compiled artifact exists or worker-build is installed.
+  if (includeRust) {
+    const rustDir = path.join(ROOT, "benchmarks/rust-worker");
+    const rustJsPath = path.join(rustDir, "build/index.js");
+    const rustWasmPath = path.join(rustDir, "build/index_bg.wasm");
+    if (!fs.existsSync(rustJsPath) || !fs.existsSync(rustWasmPath)) {
+      const env = {
+        ...process.env,
+        PATH: `/opt/homebrew/opt/rustup/bin:${process.env.HOME}/.cargo/bin:/opt/homebrew/bin:${process.env.PATH || ""}`,
+      };
+      spawnSync("worker-build", ["--release"], {
+        cwd: rustDir,
+        env,
+        stdio: "ignore",
+      });
+    }
+    if (fs.existsSync(rustJsPath) && fs.existsSync(rustWasmPath)) {
+      const script = fs.readFileSync(rustJsPath, "utf8");
+      const wasmBytes = fs.readFileSync(rustWasmPath);
+      const dir = path.join(BUILD_ROOT, "rust");
+      fs.mkdirSync(dir, { recursive: true });
+      const scriptPath = path.join(dir, "worker.mjs");
+      fs.writeFileSync(scriptPath, script);
+      fs.writeFileSync(path.join(dir, "index_bg.wasm"), wasmBytes);
+      workers.push({
+        name: "rust",
+        label: "Rust (workers-rs)",
+        target: "wasm",
+        usesWasm: true,
+        useWranglerWorkerd: true,
+        wasmFilename: "index_bg.wasm",
+        script,
+        scriptPath,
+        wasmPath: path.join(dir, "index_bg.wasm"),
+        wasmBytes,
+        buildDir: dir,
+        runtimeTag: null,
+        bundle: bundleStats(script, wasmBytes),
+      });
+    }
+  }
+
+  for (const worker of workers) {
+    writeWranglerConfig(worker.buildDir, worker);
+  }
+
   if (emitDist) {
     for (const worker of workers) {
       writeDist(worker);
@@ -348,7 +402,26 @@ export async function getFreePort() {
  * port exhaustion during high-throughput local benchmarks (Miniflare's
  * `dispatchFetch()` resets connections on every request).
  */
+export async function createWranglerWorkerServer(worker) {
+  const handle = await unstable_startWorker({
+    config: path.join(worker.buildDir, "wrangler.toml"),
+    dev: {
+      server: { hostname: "127.0.0.1", port: 0 },
+      inspector: false,
+      persist: false,
+      liveReload: false,
+      logLevel: "none",
+    },
+  });
+  const urlObj = await handle.url;
+  const url = urlObj.href.replace(/\/+$/, "");
+  return { mf: handle, url };
+}
+
 export async function createMiniflareWithDirectUrl(worker, options = {}) {
+  if (worker.useWranglerWorkerd) {
+    return createWranglerWorkerServer(worker);
+  }
   const port = await getFreePort();
   const mf = createMiniflare(worker, {
     ...options,
