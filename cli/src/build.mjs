@@ -398,6 +398,8 @@ async function buildSingleTarget(options) {
     format: "esm",
     platform: "browser",
     target: "es2022",
+    minify: options.minify !== false,
+    treeShaking: true,
     outfile: workerEntry,
     external: target === "js" ? [] : ["./worker.wasm"],
     logLevel: "silent",
