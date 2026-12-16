@@ -1,0 +1,282 @@
+/**
+ * Host adapter for MoonFlare workers compiled to `--target wasm` or
+ * `--target wasm-gc`.
+ *
+ * The Wasm module imports `"mf"` functions and exports `mf_init`,
+ * `mf_dispatch(taskId, kind)` and `mf_resolve(callId, ok)`. String and byte
+ * payloads are exchanged through little-endian u32 chunk accessors.
+ */
+
+import { executeHostOp } from "./cf-dispatch.mjs";
+
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
+function normalizeBody(body) {
+  if (body === null || body === undefined) return new Uint8Array(0);
+  if (body instanceof Uint8Array) return body;
+  if (typeof ArrayBuffer !== "undefined" && body instanceof ArrayBuffer) {
+    return new Uint8Array(body);
+  }
+  if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(body)) {
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (typeof body === "string") return textEncoder.encode(body);
+  if (Array.isArray(body)) return Uint8Array.from(body);
+  return new Uint8Array(0);
+}
+
+function errorMessage(err) {
+  if (err && typeof err.message === "string" && err.message.length > 0) {
+    return err.message;
+  }
+  return String(err);
+}
+
+function readU32LE(bytes, offset) {
+  const o = offset | 0;
+  const len = bytes.length;
+  const b0 = o >= 0 && o < len ? bytes[o] : 0;
+  const b1 = o + 1 >= 0 && o + 1 < len ? bytes[o + 1] : 0;
+  const b2 = o + 2 >= 0 && o + 2 < len ? bytes[o + 2] : 0;
+  const b3 = o + 3 >= 0 && o + 3 < len ? bytes[o + 3] : 0;
+  return (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)) | 0;
+}
+
+function writeU32LE(bytes, offset, value) {
+  const o = offset | 0;
+  const len = bytes.length;
+  if (o < 0 || o >= len) return;
+  const v = value >>> 0;
+  bytes[o] = v & 0xff;
+  if (o + 1 < len) bytes[o + 1] = (v >>> 8) & 0xff;
+  if (o + 2 < len) bytes[o + 2] = (v >>> 16) & 0xff;
+  if (o + 3 < len) bytes[o + 3] = (v >>> 24) & 0xff;
+}
+
+function toWasmModule(input) {
+  if (input instanceof WebAssembly.Module) return input;
+  try {
+    if (
+      input &&
+      typeof input === "object" &&
+      !Array.isArray(input) &&
+      !ArrayBuffer.isView(input) &&
+      !(input instanceof ArrayBuffer)
+    ) {
+      // Handles module objects created in another realm.
+      WebAssembly.Module.exports(input);
+      return input;
+    }
+  } catch {
+    // Fall through to byte compilation.
+  }
+  if (input instanceof ArrayBuffer) {
+    return new WebAssembly.Module(new Uint8Array(input));
+  }
+  if (ArrayBuffer.isView(input)) {
+    return new WebAssembly.Module(
+      new Uint8Array(input.buffer, input.byteOffset, input.byteLength),
+    );
+  }
+  if (Array.isArray(input)) {
+    return new WebAssembly.Module(Uint8Array.from(input));
+  }
+  return new WebAssembly.Module(input);
+}
+
+export function createWasmEngine(wasmModule) {
+  const module = toWasmModule(wasmModule);
+
+  let initialized = false;
+  let nextTaskId = 1;
+  let activeContext = null;
+  let activeTaskId = null;
+
+  // Incoming payloads read by the Wasm worker (`in_meta_*` / `in_body_*`).
+  let inMeta = new Uint8Array(0);
+  let inBody = new Uint8Array(0);
+
+  // Outgoing payloads written by the Wasm worker (`out_meta_*` / `out_body_*`).
+  let outMeta = new Uint8Array(0);
+  let outBody = new Uint8Array(0);
+
+  /** @type {Map<number, { resolve: Function, reject: Function, context: any, taskId: number }>} */
+  const tasks = new Map();
+  /** @type {Map<number, { context: any, taskId: number | null }>} */
+  const calls = new Map();
+
+  function ensureInit() {
+    if (initialized) return;
+    if (typeof exportsObj.mf_init === "function") {
+      exportsObj.mf_init();
+    }
+    initialized = true;
+  }
+
+  function finishCall(callId, ok, meta, body) {
+    const call = calls.get(callId);
+    if (!call) return;
+    calls.delete(callId);
+
+    inMeta = textEncoder.encode(typeof meta === "string" ? meta : "");
+    inBody = normalizeBody(body);
+
+    const prevContext = activeContext;
+    const prevTaskId = activeTaskId;
+    activeContext = call.context;
+    activeTaskId = call.taskId;
+    try {
+      exportsObj.mf_resolve(callId, ok ? 1 : 0);
+    } catch (err) {
+      const task = call.taskId !== null ? tasks.get(call.taskId) : undefined;
+      if (task) {
+        tasks.delete(call.taskId);
+        task.reject(err);
+      } else {
+        throw err;
+      }
+    } finally {
+      activeContext = prevContext;
+      activeTaskId = prevTaskId;
+    }
+  }
+
+  function importsHostCall(callId) {
+    const combined = textDecoder.decode(outMeta);
+    const newline = combined.indexOf("\n");
+    const op = newline === -1 ? combined : combined.slice(0, newline);
+    const metaStr = newline === -1 ? "" : combined.slice(newline + 1);
+    const bodyCopy = outBody.slice();
+
+    const context = activeContext || {};
+    const taskId = activeTaskId;
+    calls.set(callId, { context, taskId });
+
+    let operation;
+    try {
+      operation = executeHostOp(op, metaStr, bodyCopy, context);
+    } catch (err) {
+      operation = Promise.reject(err);
+    }
+
+    Promise.resolve(operation).then(
+      (res) => {
+        finishCall(callId, true, res && res.meta, res && res.body);
+      },
+      (err) => {
+        finishCall(callId, false, errorMessage(err), new Uint8Array(0));
+      },
+    );
+  }
+
+  function importsTaskDone(taskId, ok) {
+    const meta = textDecoder.decode(outMeta);
+    const body = outBody.slice();
+
+    const task = tasks.get(taskId);
+    if (!task) return;
+    tasks.delete(taskId);
+    if (ok) {
+      task.resolve({ meta, body });
+    } else {
+      task.reject(
+        new Error(meta && meta.length > 0 ? meta : `MoonFlare worker task ${taskId} failed`),
+      );
+    }
+  }
+
+  const imports = {
+    mf: {
+      in_meta_len() {
+        return inMeta.length;
+      },
+      in_meta_u32(offset) {
+        return readU32LE(inMeta, offset);
+      },
+      in_body_len() {
+        return inBody.length;
+      },
+      in_body_u32(offset) {
+        return readU32LE(inBody, offset);
+      },
+      out_meta_reset(len) {
+        outMeta = new Uint8Array(len > 0 ? len : 0);
+      },
+      out_meta_u32(offset, val) {
+        writeU32LE(outMeta, offset, val);
+      },
+      out_body_reset(len) {
+        outBody = new Uint8Array(len > 0 ? len : 0);
+      },
+      out_body_u32(offset, val) {
+        writeU32LE(outBody, offset, val);
+      },
+      host_call(callId) {
+        importsHostCall(callId);
+      },
+      task_done(taskId, ok) {
+        importsTaskDone(taskId, ok);
+      },
+    },
+  };
+
+  const instance = new WebAssembly.Instance(module, imports);
+  const exportsObj = instance.exports;
+
+  function dispatch(kind, metaStr, bodyBytes, context = {}) {
+    try {
+      ensureInit();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    if (typeof exportsObj.mf_dispatch !== "function") {
+      return Promise.reject(
+        new Error("[moonflare] Wasm module does not export mf_dispatch"),
+      );
+    }
+
+    const taskId = nextTaskId++;
+    const taskContext = context || {};
+    let resolveTask;
+    let rejectTask;
+    const promise = new Promise((resolve, reject) => {
+      resolveTask = resolve;
+      rejectTask = reject;
+    });
+    const entry = {
+      resolve: resolveTask,
+      reject: rejectTask,
+      context: taskContext,
+      taskId,
+    };
+    tasks.set(taskId, entry);
+
+    inMeta = textEncoder.encode(typeof metaStr === "string" ? metaStr : "");
+    inBody = normalizeBody(bodyBytes);
+
+    const prevContext = activeContext;
+    const prevTaskId = activeTaskId;
+    activeContext = taskContext;
+    activeTaskId = taskId;
+    try {
+      exportsObj.mf_dispatch(taskId, kind);
+    } catch (err) {
+      tasks.delete(taskId);
+      entry.reject(err);
+    } finally {
+      activeContext = prevContext;
+      activeTaskId = prevTaskId;
+    }
+
+    return promise;
+  }
+
+  return {
+    dispatch,
+    instance,
+    imports,
+    exports: exportsObj,
+  };
+}
