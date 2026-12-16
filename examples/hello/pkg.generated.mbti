@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/hello"
+
+// Values
+pub fn mf_dispatch(Int32, Int32) -> Unit
+
+pub fn mf_init() -> Unit
+
+pub fn mf_resolve(Int32, Int32) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

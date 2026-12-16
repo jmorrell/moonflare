@@ -1,0 +1,11 @@
+import {
+  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/src/host_ffi",
+  "jmorrell/moonflare/src/http",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)
