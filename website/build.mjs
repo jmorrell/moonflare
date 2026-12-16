@@ -852,6 +852,41 @@ pub async fn fetch(
   @http.Response::text("Hello, \{name}!")
 }`;
 
+const HERO_DO_SQLITE_CODE = String.raw`///|
+/// SQLite-backed Durable Object — re-exported from worker.mbt
+/// via pub using @notes { type Notes } across JS, WasmGC, and Wasm.
+pub struct Notes {
+  ctx : @bindings.DurableObjectContext
+}
+
+///| Explicit opt-in: compiler-checked @bindings.DurableObject trait.
+pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+  let schema =
+    #| CREATE TABLE IF NOT EXISTS notes (
+    #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+    #|   title TEXT NOT NULL,
+    #|   done INTEGER NOT NULL DEFAULT 0
+    #| )
+  let _ = ctx.storage.sql.exec(schema)
+  { ctx, }
+}
+
+///| Public methods automatically become Cloudflare Workers RPC methods.
+pub async fn Notes::create_note(
+  self : Notes,
+  title : String,
+) -> Json raise Error {
+  let query =
+    #| INSERT INTO notes (title)
+    #| VALUES (?)
+    #| RETURNING id, title, done
+  let res = self.ctx.storage.sql.exec(query, params=[Json::string(title)])
+  match res.one() {
+    Some(row) => row
+    None => Json::null()
+  }
+}`;
+
 const HERO_BUILD_CODE = `# Compile the exact same worker.mbt with cf + @cloudflare/vite-plugin v2
 cf build                              # JS (native V8): ${num(jsGzipKb, 2)} KB gz
 MOONFLARE_TARGET=wasm-gc cf build     # WasmGC (js-string): ${num(gcGzipKb, 2)} KB gz
@@ -963,10 +998,10 @@ const FEATURES = [
   },
   {
     icon: "shield",
-    title: "Durable Objects & Alarms",
-    tag: "@bindings.durable_object",
+    title: "Durable Objects + SQLite + RPC",
+    tag: "@bindings.DurableObject",
     href: "./bindings.html#durable-objects",
-    desc: "Client stubs with fetch, server-side on_durable_object_fetch and on_durable_object_alarm, plus persistent storage and alarms.",
+    desc: "Compiler-checked @bindings.DurableObject trait with embedded SQLite (ctx.storage.sql), real Workers RPC methods, per-instance state, and alarms.",
   },
   {
     icon: "queue",
@@ -1017,16 +1052,16 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS, WasmGC, or Wasm from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, Durable Objects, Queues, and Cron — then pick a backend with a build flag. No target-specific code, no <code>wasm:js-string</code> blocker on today's <code>workerd</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite &amp; Workers RPC, Queues, and Cron — then compile to native JS, WasmGC (<code>wasm:js-string</code>), or linear Wasm via <code>cf</code> + <code>moonflare/vite</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
       <a class="btn btn-ghost" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${iconSvg("github", "icon icon-sm")} GitHub</a>
     </div>
     <div class="hero-meta">
-      <div><strong>${num(wasmGzipKb, 2)} KB</strong><span>Wasm total gzip</span></div>
+      <div><strong>${num(jsGzipKb, 2)} KB</strong><span>JS total gzip</span></div>
       <div><strong>${speedupDisplay}</strong><span>Sieve 100k vs TS</span></div>
-      <div><strong>2 ms</strong><span>Live startup time</span></div>
+      <div><strong>1 ms</strong><span>Live startup time</span></div>
       <div><strong>3 targets</strong><span>One codebase</span></div>
     </div>
   </div>
@@ -1038,12 +1073,16 @@ function renderHomePage() {
       <div data-tabs-root>
         <div class="tabs showcase-tabs" role="tablist" aria-label="MoonFlare code showcase">
           <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="hero-worker"><span class="tab-title">worker.mbt</span><span class="tab-sub">Single-File Worker</span></button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-build"><span class="tab-title">cf build (all 3 targets)</span><span class="tab-sub">Build All 3 Targets</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-do"><span class="tab-title">notes.mbt</span><span class="tab-sub">SQLite DO + RPC</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-build"><span class="tab-title">cf build</span><span class="tab-sub">Build All 3 Targets</span></button>
           <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-sizes"><span class="tab-title">Bundle Sizes</span><span class="tab-sub">Live from results.json</span></button>
         </div>
         <div class="tab-content showcase-content">
           <div class="tab-panel" data-tab-panel="hero-worker" role="tabpanel">
             ${codeBlock(HERO_WORKER_CODE, "moonbit")}
+          </div>
+          <div class="tab-panel" data-tab-panel="hero-do" role="tabpanel" hidden>
+            ${codeBlock(HERO_DO_SQLITE_CODE, "moonbit")}
           </div>
           <div class="tab-panel" data-tab-panel="hero-build" role="tabpanel" hidden>
             ${codeBlock(HERO_BUILD_CODE, "bash")}
@@ -1096,8 +1135,8 @@ function renderHomePage() {
     </article>
     <article class="stat-card" data-metric="live-startup">
       <div class="stat-top"><span class="stat-kicker">Live Cloudflare Workers startup time</span><span class="stat-pill">edge</span></div>
-      <div class="stat-value">2 <small>ms</small></div>
-      <p class="stat-desc">Live <code>*.workers.dev</code> Workers measured 2 ms Worker startup time. Best live plaintext: ${escapeHtml(livePlaintextText)}; best live CPU sieve: ${escapeHtml(liveComputeText)}; best live JSON: ${escapeHtml(liveJsonText)}.</p>
+      <div class="stat-value">1 <small>ms</small></div>
+      <p class="stat-desc">Live <code>*.workers.dev</code> MoonBit Workers measured 1 ms startup time vs 3 ms for Rust. Best live plaintext: ${escapeHtml(livePlaintextText)}; best live CPU sieve: ${escapeHtml(liveComputeText)}; best live JSON: ${escapeHtml(liveJsonText)}.</p>
       <div class="live-pill-row">
         <span class="status-pill ok">${iconSvg("check", "icon icon-xs")} Live verification passed</span>
         <a class="text-link" href="./benchmarks.html#live">Live results ${iconSvg("arrow", "icon icon-xs")}</a>

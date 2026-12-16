@@ -105,13 +105,15 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain('href="./benchmarks.html"');
     expect(html).toContain('href="https://github.com/jmorrell/moonflare"');
     expect(html).toContain("Single-File Worker");
+    expect(html).toContain("SQLite DO + RPC");
+    expect(html).toContain("@bindings.DurableObject");
     expect(html).toContain("Build All 3 Targets");
     expect(html).toContain("cf build");
     expect(html).toContain("Bundle Sizes");
     expect(html).toContain("data-tabs-root");
     expect(html).toContain("data-copy");
     expect(html).toContain("CPU Sieve 100k speedup vs TS");
-    expect(html).toContain("2 ms");
+    expect(html).toContain("1 ms");
     expect(html).toContain("Full Cloudflare bindings matrix");
     expect(html).toContain("arch-svg");
   });
