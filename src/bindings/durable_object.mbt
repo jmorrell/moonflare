@@ -1,0 +1,266 @@
+///|
+#derive(Eq)
+pub(all) struct DurableObjectNamespace {
+  binding : String
+}
+
+///|
+pub fn durable_object(
+  env : @runtime.Env,
+  binding : String,
+) -> DurableObjectNamespace {
+  let _ = env
+  { binding, }
+}
+
+///|
+pub(all) struct DurableObjectStub {
+  binding : String
+  name : String?
+  id : String?
+}
+
+///|
+pub fn DurableObjectNamespace::get_by_name(
+  self : DurableObjectNamespace,
+  name : String,
+) -> DurableObjectStub {
+  { binding: self.binding, name: Some(name), id: None, }
+}
+
+///|
+pub fn DurableObjectNamespace::get_by_id(
+  self : DurableObjectNamespace,
+  id : String,
+) -> DurableObjectStub {
+  { binding: self.binding, name: None, id: Some(id), }
+}
+
+///|
+pub async fn DurableObjectStub::fetch(
+  self : DurableObjectStub,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> FetchResponse raise @runtime.HostError {
+  let m = meta_map()
+  m.set("binding", Json::string(self.binding))
+  m.set("name", opt_string_json(self.name))
+  m.set("id", opt_string_json(self.id))
+  m.set("method", Json::string(http_method))
+  m.set("url", Json::string(url))
+  m.set("headers", pairs_to_json(headers))
+  let resp = @runtime.host_call("do.fetch", Json::object(m), body~)
+  let obj = parse_meta_object(resp.meta)
+  let response_headers = match obj.get("headers") {
+    Some(j) => pairs_from_json(j)
+    None => []
+  }
+  {
+    status: obj_get_int_or(obj, "status", 200),
+    headers: response_headers,
+    body: resp.body,
+  }
+}
+
+///|
+pub(all) struct DurableObjectStorage {
+  do_id : String
+}
+
+///|
+pub async fn DurableObjectStorage::get(
+  self : DurableObjectStorage,
+  key : String,
+) -> Json? raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  let resp = @runtime.host_call("do.storage.get", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", true) {
+    None
+  } else {
+    obj.get("value")
+  }
+}
+
+///|
+pub async fn DurableObjectStorage::put(
+  self : DurableObjectStorage,
+  key : String,
+  value : Json,
+) -> Unit raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  m.set("value", value)
+  let _ = @runtime.host_call("do.storage.put", Json::object(m))
+  ()
+}
+
+///|
+pub async fn DurableObjectStorage::delete(
+  self : DurableObjectStorage,
+  key : String,
+) -> Bool raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  let resp = @runtime.host_call("do.storage.delete", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  obj_get_bool_or(obj, "deleted", false)
+}
+
+///|
+pub async fn DurableObjectStorage::list(
+  self : DurableObjectStorage,
+  prefix? : String,
+  limit? : Int32,
+) -> Array[(String, Json)] raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("prefix", opt_string_json(prefix))
+  m.set("limit", opt_int_json(limit))
+  let resp = @runtime.host_call("do.storage.list", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  let out : Array[(String, Json)] = []
+  match obj.get("entries") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          Array(pair) =>
+            if pair.length() >= 2 {
+              match pair[0] {
+                String(k) => out.push((k, pair[1]))
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
+pub async fn DurableObjectStorage::set_alarm(
+  self : DurableObjectStorage,
+  scheduled_time_ms : Int64,
+) -> Unit raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("scheduledTime", Json::number(scheduled_time_ms.to_double()))
+  let _ = @runtime.host_call("do.storage.set_alarm", Json::object(m))
+  ()
+}
+
+///|
+pub async fn DurableObjectStorage::get_alarm(
+  self : DurableObjectStorage,
+) -> Int64? raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  let resp = @runtime.host_call("do.storage.get_alarm", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  match obj.get("alarm") {
+    Some(Number(n, ..)) => Some(n.to_int64())
+    _ => None
+  }
+}
+
+///|
+pub async fn DurableObjectStorage::delete_alarm(
+  self : DurableObjectStorage,
+) -> Unit raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  let _ = @runtime.host_call("do.storage.delete_alarm", Json::object(m))
+  ()
+}
+
+///|
+pub(all) struct DurableObjectContext {
+  class_name : String
+  do_id : String
+  do_name : String?
+  storage : DurableObjectStorage
+}
+
+///|
+pub(all) struct DurableObjectRequest {
+  http_method : String
+  url : String
+  headers : Array[(String, String)]
+  body : Bytes
+}
+
+///|
+pub(all) struct DurableObjectResponse {
+  status : Int32
+  headers : Array[(String, String)]
+  body : Bytes
+}
+
+///|
+fn decode_event_meta(raw : String) -> Map[String, Json] {
+  let parsed = @json.parse(raw) catch { _ => Json::null() }
+  match parsed {
+    Object(m) => m
+    _ => Map([])
+  }
+}
+
+///|
+fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
+  let class_name = obj_get_string_or(obj, "className", "")
+  let do_id = obj_get_string_or(obj, "doId", "")
+  let do_name = obj_get_string(obj, "doName")
+  let storage : DurableObjectStorage = { do_id, }
+  { class_name, do_id, do_name, storage, }
+}
+
+///|
+pub fn on_durable_object_fetch(
+  class_name : String,
+  handler : async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse raise Error,
+) -> Unit {
+  @runtime.register_raw_do_fetch(class_name, async fn(payload, env) {
+    let _ = env
+    let obj = decode_event_meta(payload.meta)
+    let ctx = do_context_from_meta(obj)
+    let headers = match obj.get("headers") {
+      Some(j) => pairs_from_json(j)
+      None => []
+    }
+    let req : DurableObjectRequest = {
+      http_method: obj_get_string_or(obj, "method", "GET"),
+      url: obj_get_string_or(obj, "url", ""),
+      headers,
+      body: payload.body,
+    }
+    let resp = handler(ctx, req)
+    let out = meta_map()
+    out.set("status", Json::number(resp.status.to_double()))
+    out.set("headers", pairs_to_json(resp.headers))
+    { meta: Json::object(out).stringify(), body: resp.body, }
+  })
+}
+
+///|
+pub fn on_durable_object_alarm(
+  class_name : String,
+  handler : async (DurableObjectContext) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_raw_do_alarm(class_name, async fn(payload, env) {
+    let _ = env
+    let obj = decode_event_meta(payload.meta)
+    let ctx = do_context_from_meta(obj)
+    handler(ctx)
+    let out = meta_map()
+    out.set("ok", Json::boolean(true))
+    { meta: Json::object(out).stringify(), body: b"", }
+  })
+}
