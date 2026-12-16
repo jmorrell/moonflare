@@ -1,0 +1,10 @@
+name = "moonflare-rust-bench"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-03-01"
+
+[build]
+command = "cargo install -q worker-build && worker-build --release"
+
+[[kv_namespaces]]
+binding = "BENCH_KV"
+id = "bench_kv"
