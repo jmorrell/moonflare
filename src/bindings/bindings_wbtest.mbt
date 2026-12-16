@@ -763,7 +763,7 @@ test "queue consumer dispatch ack retry and batch flags" {
   assert_eq(msg0_body.val, "{\"x\":1}")
   assert_eq(msg1_body.val, "\"hello\"")
   assert_eq(handler_ctx_task.val, 7)
-  let out = @json.parse(done_meta.val) catch { _ => Json::null() }
+  let out = @runtime.parse_json(done_meta.val) catch { _ => Json::null() }
   match out {
     Object(obj) => {
       assert_eq(obj_get_bool_or(obj, "ackAll", true), false)
@@ -797,7 +797,7 @@ test "queue consumer dispatch ack retry and batch flags" {
   in_meta.val = "{\"queue\":\"my-queue\",\"messages\":[]}"
   @runtime.dispatch(8, @runtime.KIND_QUEUE)
   assert_eq(done_ok.val, 1)
-  let out2 = @json.parse(done_meta.val) catch { _ => Json::null() }
+  let out2 = @runtime.parse_json(done_meta.val) catch { _ => Json::null() }
   match out2 {
     Object(obj) => {
       assert_eq(obj_get_bool_or(obj, "ackAll", false), true)

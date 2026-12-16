@@ -17,6 +17,6 @@ pub fn on_scheduled(
     handler(event, env, ctx)
     let out = meta_map()
     out.set("ok", Json::boolean(true))
-    { meta: Json::object(out).stringify(), body: b"", }
+    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
   })
 }

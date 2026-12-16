@@ -206,7 +206,7 @@ pub(all) struct DurableObjectResponse {
 
 ///|
 fn decode_event_meta(raw : String) -> Map[String, Json] {
-  let parsed = @json.parse(raw) catch { _ => Json::null() }
+  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
   match parsed {
     Object(m) => m
     _ => Map([])
@@ -245,7 +245,7 @@ pub fn on_durable_object_fetch(
     let out = meta_map()
     out.set("status", Json::number(resp.status.to_double()))
     out.set("headers", pairs_to_json(resp.headers))
-    { meta: Json::object(out).stringify(), body: resp.body, }
+    { meta: @runtime.stringify_json(Json::object(out)), body: resp.body, }
   })
 }
 
@@ -261,6 +261,6 @@ pub fn on_durable_object_alarm(
     handler(ctx)
     let out = meta_map()
     out.set("ok", Json::boolean(true))
-    { meta: Json::object(out).stringify(), body: b"", }
+    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
   })
 }

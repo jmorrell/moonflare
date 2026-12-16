@@ -106,7 +106,7 @@ fn obj_get_double_or(
 
 ///|
 fn parse_json_opt(raw : String) -> Json? {
-  let parsed = @json.parse(raw) catch { _ => return None }
+  let parsed = @runtime.parse_json(raw) catch { _ => return None }
   Some(parsed)
 }
 
@@ -209,12 +209,10 @@ fn string_map_from_json(j : Json) -> Map[String, String] {
 
 ///|
 fn encode_utf8(text : String) -> Bytes {
-  @utf8.encode(text)
+  @runtime.encode_utf8(text)
 }
 
 ///|
 fn decode_utf8(bytes : Bytes) -> String {
-  @utf8.decode(bytes) catch {
-    _ => ""
-  }
+  @runtime.decode_utf8_lossy(bytes)
 }

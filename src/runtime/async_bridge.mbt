@@ -161,7 +161,7 @@ pub async fn host_call(
   meta : Json,
   body~ : Bytes = b"",
 ) -> HostResponse raise HostError {
-  let meta_str = meta.stringify()
+  let meta_str = stringify_json(meta)
   host_call_raw(op, meta_str, body)
 }
 
@@ -220,23 +220,43 @@ pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
 }
 
 ///|
-/// Helper to safely decode UTF-8 bytes into a String (empty on malformed input).
-pub fn decode_utf8_lossy(bytes : Bytes) -> String {
-  @utf8.decode(bytes) catch {
-    _ => ""
+/// Lightweight ASCII base-10 signed integer parser (avoids pulling in strconv tables).
+pub fn parse_int(raw : String) -> Int32? {
+  let s = raw.trim()
+  let len = s.length()
+  if len == 0 {
+    return None
   }
-}
-
-///|
-/// Helper to encode a String into UTF-8 Bytes.
-pub fn encode_utf8(s : String) -> Bytes {
-  @utf8.encode(s)
-}
-
-///|
-/// Helper to parse JSON with HostError on failure.
-pub fn parse_json(raw : String) -> Json raise HostError {
-  @json.parse(raw) catch {
-    err => raise HostError("Invalid JSON from host: \{err}")
+  let mut idx = 0
+  let mut neg = false
+  let first = s[0]
+  if first == '-' {
+    neg = true
+    idx = 1
+  } else if first == '+' {
+    idx = 1
+  }
+  if idx >= len {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  while idx < len {
+    let ch = s[idx]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    acc = acc * 10L + (ch.to_int() - 48).to_int64()
+    if !neg && acc > 2147483647L {
+      return None
+    }
+    if neg && acc > 2147483648L {
+      return None
+    }
+    idx = idx + 1
+  }
+  if neg {
+    Some((-acc).to_int())
+  } else {
+    Some(acc.to_int())
   }
 }

@@ -44,9 +44,7 @@ pub fn Request::from_event(
 ///|
 /// Decode the request body as UTF-8 text.
 pub fn Request::text(self : Request) -> String {
-  @utf8.decode(self.body) catch {
-    _ => ""
-  }
+  @runtime.decode_utf8_lossy(self.body)
 }
 
 ///|

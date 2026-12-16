@@ -1,6 +1,4 @@
 import {
   "jmorrell/moonflare/src/runtime",
   "moonbitlang/core/json",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/string",
 }

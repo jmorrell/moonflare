@@ -167,7 +167,7 @@ pub fn register_raw_do_alarm(
 
 ///|
 fn extract_class_name(meta : String) -> String {
-  let parsed = Some(@json.parse(meta)) catch { _ => None }
+  let parsed = Some(parse_json(meta)) catch { _ => None }
   match parsed {
     Some(Object(obj)) =>
       match obj.get("className") {

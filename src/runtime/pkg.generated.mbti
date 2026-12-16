@@ -28,6 +28,8 @@ pub async fn host_call(String, @json.Json, body? : Bytes) -> HostResponse raise 
 
 pub async fn host_call_raw(String, String, Bytes) -> HostResponse raise HostError
 
+pub fn parse_int(String) -> Int32?
+
 pub fn parse_json(String) -> @json.Json raise HostError
 
 pub fn pending_call_count() -> Int32
@@ -51,6 +53,8 @@ pub fn run_async_for_test(async () -> Unit noraise) -> Unit
 pub fn set_mock_host(((String, String, Bytes) -> Result[HostResponse, String])?) -> Unit
 
 pub fn set_platform_transport(PlatformTransport) -> Unit
+
+pub fn stringify_json(@json.Json) -> String
 
 // Errors
 pub(all) suberror HostError {

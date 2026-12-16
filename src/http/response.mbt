@@ -29,7 +29,7 @@ fn response_with_content_type(
 ///|
 pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
   response_with_content_type(
-    @utf8.encode(text),
+    @runtime.encode_utf8(text),
     "text/plain; charset=utf-8",
     status,
   )
@@ -38,7 +38,7 @@ pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
 ///|
 pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
   response_with_content_type(
-    @utf8.encode(html),
+    @runtime.encode_utf8(html),
     "text/html; charset=utf-8",
     status,
   )
@@ -47,7 +47,7 @@ pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
 ///|
 pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
   response_with_content_type(
-    @utf8.encode(value.stringify()),
+    @runtime.encode_utf8(@runtime.stringify_json(value)),
     "application/json; charset=utf-8",
     status,
   )
@@ -56,7 +56,7 @@ pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
 ///|
 pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
   response_with_content_type(
-    @utf8.encode(raw),
+    @runtime.encode_utf8(raw),
     "application/json; charset=utf-8",
     status,
   )
@@ -109,5 +109,8 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])
   meta_obj.set("status", @json.Json::number(self.status.to_double()))
   meta_obj.set("headers", self.headers.to_json())
-  { meta: @json.Json::object(meta_obj).stringify(), body: self.body, }
+  {
+    meta: @runtime.stringify_json(@json.Json::object(meta_obj)),
+    body: self.body,
+  }
 }

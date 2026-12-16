@@ -40,7 +40,7 @@ async fn route_fetch(
   if verb == @http.Method::Get && path == "/compute" {
     let raw = req.query("n")
     let requested = match raw {
-      Some(value) => @string.parse_int(value.trim()) catch { _ => 50000 }
+      Some(value) => @workloads.parse_limit(value)
       None => 50000
     }
     let tag = runtime_tag(env)

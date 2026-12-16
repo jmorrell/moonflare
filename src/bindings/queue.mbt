@@ -146,6 +146,6 @@ pub fn on_queue(
     out.set("retryAll", Json::boolean(batch.retry_all_flag))
     out.set("acks", string_array_to_json(batch.acks))
     out.set("retries", Json::array(retries))
-    { meta: Json::object(out).stringify(), body: b"", }
+    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
   })
 }

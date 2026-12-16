@@ -14,7 +14,7 @@ fn hex_value(b : Int32) -> Int32 {
 ///|
 /// Percent-decode a URL component into a UTF-8 string.
 pub fn percent_decode(input : String) -> String {
-  let bytes = @utf8.encode(input)
+  let bytes = @runtime.encode_utf8(input)
   let out : Array[Byte] = []
   let mut i = 0
   let len = bytes.length()
@@ -39,9 +39,7 @@ pub fn percent_decode(input : String) -> String {
     }
   }
   let decoded = Bytes::from_array(out[:])
-  @utf8.decode(decoded) catch {
-    _ => ""
-  }
+  @runtime.decode_utf8_lossy(decoded)
 }
 
 ///|
@@ -128,7 +126,11 @@ pub fn Url::query_get(self : Url, key : String) -> String? {
 /// Look up an integer query parameter, falling back to `default_val`.
 pub fn Url::query_int(self : Url, key : String, default_val : Int32) -> Int32 {
   match self.query.get(key) {
-    Some(raw) => @string.parse_int(raw) catch { _ => default_val }
+    Some(raw) =>
+      match @runtime.parse_int(raw) {
+        Some(v) => v
+        None => default_val
+      }
     None => default_val
   }
 }

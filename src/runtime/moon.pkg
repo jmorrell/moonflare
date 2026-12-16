@@ -2,3 +2,12 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
 }
+
+warnings = "-29"
+
+options(
+  targets: {
+    "codecs_js.mbt": [ "js" ],
+    "codecs_wasm.mbt": [ "wasm", "wasm-gc" ],
+  },
+)
