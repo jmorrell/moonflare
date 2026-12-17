@@ -15,11 +15,23 @@ MoonFlare is a **MoonBit library + Vite plugin** that compiles the exact same Mo
 | **`cf` + `@cloudflare/vite-plugin` v2** | Local `workerd`, Local Explorer, `.cloudflare/output/v1/` builds, and deployment. | `npx cf --version` |
 | **Binaryen (`wasm-opt`)** *(optional)* | Shrinks `.wasm` / WasmGC binaries by ~25% automatically when installed. | `wasm-opt --version` |
 
-Install the JS toolchain in your project directory:
+Install the JS toolchain and initialize a MoonBit module in your project directory:
 
 ```bash
 npm install -D vite @cloudflare/vite-plugin cf moonflare
+moon new .            # or create moon.mod manually
+moon add jmorrell/moonflare
 ```
+
+> **Local / repo checkout:** If you are working from a local checkout of MoonFlare instead of `mooncakes.io`, declare a `"path"` dependency in `moon.mod`:
+>
+> ```text
+> name = "my-org/my-worker"
+> version = "0.1.0"
+> deps = {
+>   "jmorrell/moonflare" = { path = "../moonflare" }
+> }
+> ```
 
 ---
 

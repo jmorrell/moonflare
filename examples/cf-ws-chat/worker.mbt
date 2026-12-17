@@ -91,12 +91,14 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
   }
   let user = extract_user(req.url)
   let (client, server) = @bindings.WebSocketPair::new()
-  self.ctx.accept_websocket(server, tags=[user])
-  server.serialize_attachment(
-    Json::object(
-      Map([("user", Json::string(user)), ("joined", Json::boolean(true))]),
-    ),
-  ) catch {
+  try {
+    self.ctx.accept_websocket(server, tags=[user])
+    server.serialize_attachment(
+      Json::object(
+        Map([("user", Json::string(user)), ("joined", Json::boolean(true))]),
+      ),
+    )
+  } catch {
     @runtime.HostError(msg) => {
       server.close(code=1011, reason="init failed") catch {
         _ => ()

@@ -841,22 +841,26 @@ pub async fn fetch(
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
   let app = AppEnv::from(env)   // typed accessors: app.notes(), ...
-  match req.url.pathname {
-    "/stream" =>
+  match (req.http_method, req.url.pathname) {
+    (@http.Method::Get, "/stream") =>
       @http.Response::sse(async fn(sse) {
         for i in 0..<5 {
           sse.send("tick \{i}", event="tick")
         }
         sse.close()
       })
-    "/notes" => {
+    (@http.Method::Post, "/notes") => {
       // Typed Durable Object RPC — @notes.Note marshals over JSON automatically.
       let stub = app.notes().get_by_name("board")
-      let _ = stub.create_note("hello", "from MoonFlare")
-      let notes : Array[@notes.Note] = stub.all_notes()
+      let created = stub.create_note("hello", "from MoonFlare")
+      @http.Response::json(created, status=201)
+    }
+    (@http.Method::Get, "/notes") => {
+      let stub = app.notes().get_by_name("board")
+      let notes : Array[@notes.Note] = stub.all_notes(limit=50, offset=0)
       @http.Response::json_value(notes)
     }
-    "/notes/1" => {
+    (@http.Method::Get, "/notes/1") => {
       let stub = app.notes().get_by_name("board")
       match stub.find_note(1) {
         Some(note) => @http.Response::json_value(note)
@@ -878,8 +882,17 @@ pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
   { ctx, }
 }
 
-///| Upgrade the request into a WebSocket and tag the server socket.
-pub impl @bindings.DurableObject for ChatRoom with fetch(self, _req) {
+///| Validate Upgrade: websocket, then accept and tag the server socket.
+pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
+  let is_ws = match req.headers.get("upgrade") {
+    Some(v) => v.to_lower() == "websocket"
+    None => false
+  }
+  if !is_ws {
+    return @bindings.DurableObjectResponse::from_http(
+      @http.Response::text("Expected Upgrade: websocket", status=426),
+    )
+  }
   let (client, server) = @bindings.WebSocketPair::new()
   self.ctx.accept_websocket(server, tags=["room"])
   @bindings.DurableObjectResponse::websocket_upgrade(client)
@@ -936,7 +949,10 @@ pub async fn Notes::create_note(self : Notes, title : String, body : String) -> 
     #| INSERT INTO notes (title, body) VALUES (?, ?)
     #| RETURNING id, title, body, done
   let res = self.ctx.storage.sql.exec(query, params=[Json::string(title), Json::string(body)])
-  res.one().unwrap_or(Json::null())
+  match res.one() {
+    Some(row) => row
+    None => fail("Failed to insert note")
+  }
 }
 
 pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
@@ -947,9 +963,16 @@ pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
   res.one_as()
 }
 
-pub async fn Notes::all_notes(self : Notes) -> Array[Note] raise Error {
+pub async fn Notes::all_notes(
+  self : Notes,
+  limit? : Int32,
+  offset? : Int32,
+) -> Array[Note] raise Error {
+  let page_limit = match limit { Some(v) => v; None => 50 }
+  let page_offset = match offset { Some(v) => v; None => 0 }
   let res = self.ctx.storage.sql.exec(
-    "SELECT id, title, body, done FROM notes ORDER BY id ASC",
+    "SELECT id, title, body, done FROM notes ORDER BY id ASC LIMIT ? OFFSET ?",
+    params=[Json::number(page_limit.to_double()), Json::number(page_offset.to_double())],
   )
   res.rows_as()
 }`;
@@ -1418,7 +1441,8 @@ function renderBenchmarksPage() {
   const bundleLegend = chartLegend(
     bundleItems.map((item) => ({ key: item.key, label: item.label })),
   );
-  const bundleNote = `All ${bundleItems.length} runtimes (TypeScript, MoonBit JS / WasmGC / Wasm, Rust, SharpFlare NetWasm, and SharpFlare .NET 12 WASI) were built and measured in the <strong>same interleaved <code>workerd</code> run</strong> with SHA-256 output parity. Hover any bar for details.`;
+  const measuredRuntimeNames = bundleItems.map((item) => escapeHtml(item.label)).join(", ");
+  const bundleNote = `All ${bundleItems.length} measured runtimes (${measuredRuntimeNames}) were built and measured in the <strong>same interleaved <code>workerd</code> run</strong> with SHA-256 output parity. Hover any bar for details.`;
 
   const computeItems = sameRunItemsForWorkload(localRuntimes, "compute100k").map((item) => ({
     ...item,
@@ -1587,7 +1611,7 @@ function renderBenchmarksPage() {
   const content = `<header class="page-header">
   <div class="eyebrow"><span class="pulse-dot"></span> Rebuilt from benchmarks/*.json at build time</div>
   <h1 class="page-title">Benchmarks</h1>
-  <p class="page-lede">The exact same 8-workload Worker implemented in TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) — all built and measured interleaved on the same local <code>workerd</code> with SHA-256 output parity, plus live Cloudflare Workers deployments.</p>
+  <p class="page-lede">The exact same 8-workload Worker measured across ${bundleItems.length} runtimes (${measuredRuntimeNames}) — built and benchmarked interleaved on the same local <code>workerd</code> with SHA-256 output parity, plus live Cloudflare Workers deployments.</p>
   <div class="page-meta">
     <span class="meta-chip">Local run: ${escapeHtml(localTimestamp)}</span>
     <span class="meta-chip">Live run: ${escapeHtml(liveTimestamp)}</span>
@@ -1726,8 +1750,8 @@ function renderBenchmarksPage() {
       <p>Total upload payload is the minified JS glue (host shim + adapters + generated JS) plus the <code>.wasm</code> module when present, gzipped at level 9. The JS shim is never omitted for Wasm targets.</p>
     </article>
     <article class="method-card">
-      <h3>7-runtime same-machine parity</h3>
-      <p>TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved across isolated local Miniflare 5 / <code>workerd</code> instances running the exact same engine version.</p>
+      <h3>${bundleItems.length}-runtime same-machine parity</h3>
+      <p>All ${bundleItems.length} measured runtimes (${measuredRuntimeNames}) were built locally and benchmarked interleaved across isolated local Miniflare 5 / <code>workerd</code> instances running the exact same engine version.</p>
     </article>
   </div>
 

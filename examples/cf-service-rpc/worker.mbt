@@ -48,13 +48,13 @@ pub fn MathService::compute(
     "mul" => input.a * input.b
     "div" =>
       if input.b == 0 {
-        fail("division by zero")
+        fail("CALC_BAD_INPUT: division by zero")
       } else if input.a == -2147483648 && input.b == -1 {
-        fail("integer overflow: INT32_MIN / -1")
+        fail("CALC_BAD_INPUT: integer overflow: INT32_MIN / -1")
       } else {
         input.a / input.b
       }
-    _ => fail("unknown op: \{input.op}")
+    _ => fail("CALC_BAD_INPUT: unknown op: \{input.op}")
   }
   {
     op: input.op,
@@ -119,8 +119,12 @@ pub async fn fetch(
         err => return json_error("invalid CalcInput payload: \{err}")
       }
       let res = env.math().compute(input) catch {
-        @runtime.HostError(msg) => return json_error(msg)
-        err => return json_error("\{err}")
+        @runtime.HostError(msg) =>
+          match msg.split_once("CALC_BAD_INPUT: ") {
+            Some((_, detail)) => return json_error(detail.to_owned(), status=400)
+            None => return json_error("MathService RPC failed", status=502)
+          }
+        _ => return json_error("MathService RPC failed", status=502)
       }
       @http.Response::json_value(res)
     }

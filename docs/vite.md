@@ -145,7 +145,8 @@ export default defineConfig({
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `target` | `"js" \| "wasm-gc" \| "wasm"` | `"wasm-gc"` (`moonflareWasm`) / `process.env.MOONFLARE_TARGET \|\| "js"` (`moonflare`) | MoonBit compilation backend (`moonflareJs` is fixed to `"js"` and ignores `MOONFLARE_TARGET`). |
+| `target` | `"js" \| "wasm-gc" \| "wasm"` | `"wasm"` if `MOONFLARE_TARGET === "wasm"`, else `"wasm-gc"` (`moonflareWasm`) / `process.env.MOONFLARE_TARGET \|\| "js"` (`moonflare`) | MoonBit compilation backend (`moonflareJs` is fixed to `"js"` and ignores `MOONFLARE_TARGET`). |
+| `computeTarget` | `"wasm-gc" \| "wasm"` | same as `target` (`"wasm-gc"` when `target` is `"wasm-gc"`) | Override the compilation target used for standalone `.mbt?wasm` compute imports (e.g. `computeTarget: "wasm-gc"` keeps `wasm:js-string` compute modules working alongside a linear `wasm` Worker). |
 | `generateTypes` | `boolean` | `false` | Generate `moonflare.generated.mbt` with a typed `AppEnv`, `<DO>Namespace`/`<DO>Stub`, and `<Svc>Client`. |
 | `durableObjects` | `string[]` | `[]` | Legacy override for callback-style DOs. Struct-based DOs (`pub struct Name` / `pub using @pkg { type Name }`) are **auto-discovered** with zero config. |
 | `addServerTiming` | `boolean` | `false` | Emit `Server-Timing: handler;dur=...` on HTTP responses. |
@@ -182,7 +183,7 @@ With `generateTypes: true`, the plugin parses your `cloudflare.config.ts` `env` 
 
 - **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; local Durable Object bindings return a typed `<Name>Namespace`.
 - **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object: `get_by_name`, `get_by_id`, `new_unique_id`, `fetch`, `fetch_http`, and strongly typed RPC methods.
-- **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (`worker: "self"` or matching the Worker's own `name`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`.
+- **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (where `worker` matches the current Worker's `name`, e.g. `worker: "moonflare-cf-service-rpc"`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`.
 
 All RPC arguments and returns marshal through `ToJson` / `FromJson`, so your structs carry `#derive(ToJson, FromJson)` and you never write stringly-typed binding names or manual JSON. For example, in a Worker declaring a SQLite `NOTES` Durable Object binding (see [examples/cf-do-sqlite](../examples/cf-do-sqlite)):
 
@@ -228,8 +229,15 @@ pub async fn NotesStub::find_note(self : NotesStub, id : Int32) -> @notes.Note? 
     _ => Some((@json.from_json(raw) : @notes.Note))
   }
 }
-pub async fn NotesStub::all_notes(self : NotesStub) -> Array[@notes.Note] raise Error {
-  let raw = self.stub.rpc("all_notes")
+pub async fn NotesStub::all_notes(
+  self : NotesStub,
+  limit? : Int32,
+  offset? : Int32,
+) -> Array[@notes.Note] raise Error {
+  let raw = self.stub.rpc("all_notes", args=[
+    match limit { Some(v) => ToJson::to_json(v); None => Json::null() },
+    match offset { Some(v) => ToJson::to_json(v); None => Json::null() },
+  ])
   (@json.from_json(raw) : Array[@notes.Note])
 }
 ```
@@ -280,7 +288,22 @@ Export each Wasm function with `#export_name(...)`:
 // compute/compute.mbt
 #export_name("fib")
 pub fn fib(n : Int) -> Int {
-  if n <= 1 { n } else { fib(n - 1) + fib(n - 2) }
+  if n <= 0 {
+    return 0
+  }
+  if n == 1 {
+    return 1
+  }
+  let mut a = 0
+  let mut b = 1
+  let mut i = 2
+  while i <= n {
+    let next = a + b
+    a = b
+    b = next
+    i = i + 1
+  }
+  b
 }
 ```
 
@@ -315,7 +338,17 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/fib") {
-      const n = Number.parseInt(url.searchParams.get("n") ?? "10", 10);
+      const raw = url.searchParams.get("n");
+      let n = 10;
+      if (raw !== null) {
+        if (!/^-?\d+$/.test(raw)) {
+          return Response.json({ error: "n must be an integer between 0 and 46" }, { status: 400 });
+        }
+        n = Number(raw);
+      }
+      if (!Number.isSafeInteger(n) || n < 0 || n > 46) {
+        return Response.json({ error: "n must be an integer between 0 and 46" }, { status: 400 });
+      }
       return Response.json({ n, result: fib(n), source: "wasm-compute" });
     }
     return worker.fetch(request, env, ctx);

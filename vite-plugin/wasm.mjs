@@ -569,6 +569,11 @@ export function renderStandaloneWasmModule(artifact) {
 
 export function moonflareWasm(options = {}) {
   const target = resolveWasmTarget(options);
+  const computeTarget = options.computeTarget
+    ? resolveWasmTarget({ target: options.computeTarget })
+    : target === "wasm"
+      ? "wasm"
+      : "wasm-gc";
   const explicitDurableObjects = Array.isArray(options.durableObjects)
     ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
     : [];
@@ -636,7 +641,6 @@ export function moonflareWasm(options = {}) {
       // re-export its Wasm exports, no worker wrapper. Handled BEFORE Worker
       // discovery / wrapper generation / type generation.
       if (params.has("wasm")) {
-        const computeTarget = target === "wasm" ? "wasm" : "wasm-gc";
         const result = compileMoonbitPackage({
           pkgDir,
           target: computeTarget,

@@ -120,7 +120,7 @@ fn build_router() -> @router.Router {
     let board = board_of(req)
     let id = match parse_id(req) {
       Some(n) => n
-      None => return @http.Response::text("invalid id", status=400)
+      None => return json_error("invalid id")
     }
     let stub = AppEnv::from(env).notes().get_by_name(board)
     match stub.toggle_note(id) {
@@ -132,7 +132,7 @@ fn build_router() -> @router.Router {
     let board = board_of(req)
     let id = match parse_id(req) {
       Some(n) => n
-      None => return @http.Response::text("invalid id", status=400)
+      None => return json_error("invalid id")
     }
     let stub = AppEnv::from(env).notes().get_by_name(board)
     match stub.delete_note(id) {

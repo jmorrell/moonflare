@@ -51,13 +51,14 @@ function cleanupCloudflareOutput(exampleDir, hadCfDir) {
     recursive: true,
     force: true,
   });
-  if (
-    !hadCfDir &&
-    fs.existsSync(cfDir) &&
-    !fs.existsSync(path.join(cfDir, "state")) &&
-    fs.readdirSync(cfDir).length === 0
-  ) {
-    fs.rmSync(cfDir, { recursive: true, force: true });
+  if (!hadCfDir) {
+    // Non-recursive rmdir only removes `.cloudflare` when empty, guaranteeing
+    // any concurrent `.cloudflare/state` creation is never deleted.
+    try {
+      fs.rmdirSync(cfDir);
+    } catch {
+      // ignore ENOTEMPTY / ENOENT
+    }
   }
 }
 

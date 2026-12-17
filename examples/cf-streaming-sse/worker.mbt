@@ -5,10 +5,13 @@ const MAX_SSE_COUNT : Int32 = 1000
 const MAX_SSE_PAD : Int32 = 65536
 
 ///|
-let last_sse_sent : Ref[Int32] = Ref(0)
+priv struct SseRunState {
+  mut sent : Int32
+  mut aborted : Bool
+}
 
 ///|
-let last_sse_aborted : Ref[Bool] = Ref(false)
+let latest_sse_run : Ref[SseRunState?] = Ref(None)
 
 ///|
 fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
@@ -69,14 +72,15 @@ pub async fn fetch(
           )
       }
       let padding = make_padding(pad)
-      last_sse_sent.val = 0
-      last_sse_aborted.val = false
+      let state : SseRunState = { sent: 0, aborted: false }
+      latest_sse_run.val = Some(state)
       // `Response::sse` runs the producer as a detached background task and
       // closes (or aborts) the writer when it finishes, so client cancellation
-      // never leaks into the next request.
+      // never leaks into the next request. Each stream owns its own state so
+      // cancelling an older stream never corrupts a newer stream's status.
       @http.Response::sse(async fn(sse) {
         errdefer {
-          last_sse_aborted.val = true
+          state.aborted = true
         }
         let mut i : Int32 = 1
         while i <= count {
@@ -86,7 +90,7 @@ pub async fn fetch(
             "{\"n\":\{i}}"
           }
           sse.send(payload, event="tick", id="\{i}")
-          last_sse_sent.val = i
+          state.sent = i
           if i == count {
             break
           }
@@ -94,15 +98,20 @@ pub async fn fetch(
         }
       })
     }
-    (@http.Method::Get, "/sse-status") =>
+    (@http.Method::Get, "/sse-status") => {
+      let (sent, aborted) = match latest_sse_run.val {
+        Some(s) => (s.sent, s.aborted)
+        None => (0, false)
+      }
       @http.Response::json(
         Json::object(
           Map([
-            ("sent", Json::number(last_sse_sent.val.to_double())),
-            ("aborted", Json::boolean(last_sse_aborted.val)),
+            ("sent", Json::number(sent.to_double())),
+            ("aborted", Json::boolean(aborted)),
           ]),
         ),
       )
+    }
     (@http.Method::Post, "/echo-stream") =>
       // Stream the request body straight back out (native ReadableStream).
       match req.body_stream() {
@@ -128,6 +137,17 @@ pub async fn fetch(
       @http.Response::stream(stream, content_type="text/plain")
     }
     (@http.Method::Post, "/form") => {
+      // Explicitly reject unsupported Content-Type headers with HTTP 400.
+      let ct = match req.header("content-type") {
+        Some(v) => v.to_lower()
+        None => ""
+      }
+      if !(ct.has_prefix("multipart/form-data")) &&
+        !(ct.has_prefix("application/x-www-form-urlencoded")) {
+        return json_error(
+          "Content-Type must be multipart/form-data or application/x-www-form-urlencoded",
+        )
+      }
       // `Request::form_data` handles both `application/x-www-form-urlencoded`
       // and `multipart/form-data` (text fields + uploaded files).
       let form = req.form_data() catch {
@@ -203,6 +223,7 @@ pub async fn fetch(
             "demo_pref",
             "dark",
             path="/",
+            http_only=true,
             secure=true,
             same_site="Lax",
           ),

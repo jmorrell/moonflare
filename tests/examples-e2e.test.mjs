@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
-import { parseWorkerName } from "../vite-plugin/shared.mjs";
+import { parseEnvBindings } from "../vite-plugin/durable-objects.mjs";
+import { parseCallObjectProps, parseWorkerName } from "../vite-plugin/shared.mjs";
 import { readWasmModuleInfo } from "../vite-plugin/wasm.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -115,13 +116,14 @@ function setupExampleNodeModules(exampleDir) {
       recursive: true,
       force: true,
     });
-    if (
-      !hadCfDir &&
-      fs.existsSync(cfDir) &&
-      !fs.existsSync(path.join(cfDir, "state")) &&
-      fs.readdirSync(cfDir).length === 0
-    ) {
-      fs.rmSync(cfDir, { recursive: true, force: true });
+    if (!hadCfDir) {
+      // Non-recursive rmdir only succeeds if `.cloudflare` is still empty,
+      // guaranteeing concurrent `.cloudflare/state` creation is never deleted.
+      try {
+        fs.rmdirSync(cfDir);
+      } catch {
+        // ignore ENOTEMPTY / ENOENT
+      }
     }
   });
 }
@@ -183,6 +185,7 @@ describe("generated moonflare.generated.mbt drift check", () => {
         pkgDir,
         moduleRoot: ROOT,
         moduleName: "jmorrell/moonflare",
+        write: false,
       });
       expect(res.content).toBe(committed);
       expect(res.changed).toBe(false);
@@ -374,7 +377,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(mpJson.files[0].content_type).toContain("text/plain");
           expect(mpJson.files[0].size).toBe(21);
 
-          // 6b. POST /form — malformed multipart/form-data returns HTTP 400 (not 500)
+          // 6b. POST /form — malformed multipart/form-data and unsupported Content-Type return HTTP 400
           const badFormResp = await mf.dispatchFetch("https://example.com/form", {
             method: "POST",
             headers: { "content-type": "multipart/form-data" },
@@ -382,6 +385,14 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           });
           expect(badFormResp.status).toBe(400);
           expect((await badFormResp.json()).error).toBeTruthy();
+
+          const unsupportedFormResp = await mf.dispatchFetch("https://example.com/form", {
+            method: "POST",
+            headers: { "content-type": "text/plain" },
+            body: "plain text body",
+          });
+          expect(unsupportedFormResp.status).toBe(400);
+          expect((await unsupportedFormResp.json()).error).toBeTruthy();
 
           // 7. GET /cookies — never reflects secret cookie value; sets Secure/HttpOnly/SameSite=Lax/Path=/
           const cookieResp = await mf.dispatchFetch("https://example.com/cookies", {
@@ -405,6 +416,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
 
           const prefCookie = setCookies.find((c) => c.startsWith("demo_pref=dark"));
           expect(prefCookie).toBeTruthy();
+          expect(prefCookie).toContain("HttpOnly");
           expect(prefCookie).toContain("Secure");
           expect(prefCookie).toContain("SameSite=Lax");
           expect(prefCookie).toContain("Path=/");
@@ -486,9 +498,9 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           const nonWsResp = await mf.dispatchFetch("https://example.com/room/lobby");
           expect(nonWsResp.status).toBe(426);
 
-          // 1. Connect two real WebSockets to /room/lobby
+          // 1. Connect two real WebSockets to /room/lobby (including URL-encoded username)
           const r1 = await mf.dispatchFetch(
-            "https://example.com/room/lobby?user=alice",
+            "https://example.com/room/lobby?user=alice%20smith",
             { headers: { Upgrade: "websocket" } },
           );
           expect(r1.status).toBe(101);
@@ -519,8 +531,8 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           ]);
           ws1.send("hello-from-alice");
           const [ev1, ev2] = await recvBoth;
-          expect(ev1.data).toBe("alice: hello-from-alice");
-          expect(ev2.data).toBe("alice: hello-from-alice");
+          expect(ev1.data).toBe("alice smith: hello-from-alice");
+          expect(ev2.data).toBe("alice smith: hello-from-alice");
 
           // 4. Verify connection count + restored users via HTTP typed DO RPC
           //    and direct Workers RPC stub.
@@ -529,12 +541,12 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           const stats2 = await stats2Resp.json();
           expect(stats2.room).toBe("lobby");
           expect(stats2.connections).toBe(2);
-          expect([...stats2.users].sort()).toEqual(["alice", "bob"]);
+          expect([...stats2.users].sort()).toEqual(["alice smith", "bob"]);
 
           const ns = await mf.getDurableObjectNamespace("ROOMS");
           const directStub = ns.get(ns.idFromName("lobby"));
           expect(await directStub.get_connection_count()).toBe(2);
-          expect([...(await directStub.get_users())].sort()).toEqual(["alice", "bob"]);
+          expect([...(await directStub.get_users())].sort()).toEqual(["alice smith", "bob"]);
 
           // 5. Close client 1 cleanly and assert close code, reason, and prompt handshake
           const closeStarted = Date.now();
@@ -602,7 +614,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
 describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt?wasm)", () => {
   setupExampleNodeModules(SERVICE_RPC_DIR);
 
-  for (const target of TARGETS) {
+  for (const target of ["js", "wasm-gc", "wasm"]) {
     it(
       `builds & runs MathService WorkerEntrypoint RPC, error guards, and standalone compute.mbt?wasm on ${target}`,
       async () => {
@@ -611,7 +623,7 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
           loadBuildOutputModules(SERVICE_RPC_DIR);
         // Even on the `js` target, `./compute/compute.mbt?wasm` emits a standalone `.wasm` asset.
         expect(wasmFiles.length).toBeGreaterThan(0);
-        if (target === "wasm-gc") {
+        if (target === "wasm-gc" || target === "wasm") {
           expect(wasmFiles.length).toBeGreaterThanOrEqual(2);
         }
 
@@ -626,8 +638,21 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
         expect(allWasmExports.has("fib")).toBe(true);
         expect(allWasmExports.has("checksum")).toBe(true);
 
-        const workerName = readExampleWorkerName(SERVICE_RPC_DIR);
+        // Parse BOTH worker name AND MATH binding directly from the shipped
+        // `cloudflare.config.ts` so a broken `worker: "self"` cannot be masked!
+        const cfgText = fs.readFileSync(
+          path.join(SERVICE_RPC_DIR, "cloudflare.config.ts"),
+          "utf8",
+        );
+        const workerName = parseWorkerName(cfgText);
         expect(workerName).toBe("moonflare-cf-service-rpc");
+        const mathBinding = parseEnvBindings(cfgText).find((b) => b.key === "MATH");
+        expect(mathBinding).toBeTruthy();
+        const mathProps = parseCallObjectProps(mathBinding.args);
+        const configuredMathWorker = mathProps.get("worker")?.stringValue;
+        const configuredMathExport = mathProps.get("exportName")?.stringValue;
+        expect(configuredMathWorker).toBe(workerName);
+        expect(configuredMathExport).toBe("MathService");
 
         const mf = new Miniflare({
           workers: [
@@ -639,8 +664,8 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
                 env: {
                   MATH: {
                     type: "worker",
-                    worker: workerName,
-                    exportName: "MathService",
+                    worker: configuredMathWorker,
+                    exportName: configuredMathExport,
                   },
                 },
                 exports: {

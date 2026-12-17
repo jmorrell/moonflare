@@ -271,7 +271,7 @@ export async function buildWorkers({
         `import { createWorker } from ${JSON.stringify(
           path.join(RUNTIME_JS, "shim.mjs"),
         )};`,
-        "const engine = createWasmEngineWith(wasmModule, hostDispatch);",
+        "const engine = createWasmEngineWith(wasmModule, __mf_hostDispatch);",
         "export default createWorker({ engine, addServerTiming: true });",
       ].join("\n");
       script = await bundleSource(source, dir, { external: ["./worker.wasm"] });

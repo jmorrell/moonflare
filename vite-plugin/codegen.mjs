@@ -480,7 +480,14 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
  * @param {string} [opts.target] Compilation target (target-gates discovery).
  * @returns {{ generatedPath, content, changed, envBindings, durableObjects, serviceEntrypoints }}
  */
-export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force = false, target }) {
+export function generateMoonflareTypes({
+  pkgDir,
+  moduleRoot,
+  moduleName,
+  force = false,
+  target,
+  write = true,
+}) {
   const root = moduleRoot || findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const name = moduleName || readModuleName(root);
 
@@ -519,6 +526,7 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force =
   const firstLine =
     existing !== null ? existing.split("\n", 1)[0].replace(/\r$/, "") : null;
   if (
+    write &&
     existing !== null &&
     !ALLOWED_GENERATED_HEADERS.has(firstLine) &&
     force !== true
@@ -529,8 +537,10 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force =
     );
   }
   if (existing !== content) {
-    fs.writeFileSync(generatedPath, content, "utf8");
     changed = true;
+    if (write) {
+      fs.writeFileSync(generatedPath, content, "utf8");
+    }
   }
 
   return {

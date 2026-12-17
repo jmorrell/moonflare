@@ -1201,7 +1201,10 @@ pub(open) trait WorkerEntrypoint {
 ```moonbit
 // api/api.mbt
 #derive(ToJson, FromJson, Eq)
-pub(all) struct Order { id : Int32, total : Double }
+pub(all) struct Order {
+  id : Int32
+  total : Double
+}
 
 pub struct Api {
   env : @runtime.Env
@@ -1211,7 +1214,7 @@ pub impl @bindings.WorkerEntrypoint for Api with init(_ctx, env) {
   { env, }
 }
 
-pub async fn Api::place_order(self : Api, amount : Double) -> Order raise Error {
+pub fn Api::place_order(self : Api, amount : Double) -> Order {
   let _ = self.env
   { id: 7, total: amount * 1.2 }
 }
@@ -1285,7 +1288,7 @@ pub fn register() -> Unit {
 With `generateTypes: true`:
 
 - **Remote service bindings** (`worker: "api-service"` pointing to another Worker) generate `AppEnv::api(self) -> @bindings.ServiceFetcher` because the remote Worker's MoonBit types are outside the current package; call `app.api().rpc("place_order", args=[...])` and decode with `@json.from_json` using a shared/imported `Order` struct.
-- **Same-worker / local service bindings** (`worker: "self"`, omitting `worker`, or matching the current Worker's `name`) discover the local `WorkerEntrypoint` struct and generate a strongly typed `<Name>Client` (e.g. `ApiClient`), so `app.api().place_order(10.0)` returns `Order` directly with zero manual JSON. See [examples/cf-service-rpc](../examples/cf-service-rpc) and the [Vite guide](vite.md#generated-types).
+- **Same-worker / local service bindings** (`worker` set to the current Worker's own `name`, e.g. `worker: "moonflare-cf-service-rpc"` matching `worker.name`) discover the local `WorkerEntrypoint` struct and generate a strongly typed `<Name>Client` (e.g. `ApiClient`), so `app.api().place_order(10.0)` returns `Order` directly with zero manual JSON. Always pass the actual Worker `name` (do not omit `worker` or use `"self"` in `cloudflare.config.ts`). See [examples/cf-service-rpc](../examples/cf-service-rpc) and the [Vite guide](vite.md#generated-types).
 
 ---
 
@@ -1647,7 +1650,7 @@ pub fn register() -> Unit {
     sock.write(
       @runtime.encode_utf8("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"),
     )
-    let buf = StringBuilder::new()
+    let buf = StringBuilder()
     while true {
       match sock.read() {
         Some(chunk) => buf.write_string(@runtime.decode_utf8_lossy(chunk))
