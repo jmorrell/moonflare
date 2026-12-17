@@ -337,10 +337,24 @@ pub fn Response::body_text(self : Response) -> String {
 }
 
 ///|
+extern "js" fn js_cancel_stream_quiet(stream : @runtime.JsAny) -> Unit =
+  #| (stream) => {
+  #|   try {
+  #|     if (stream && typeof stream.cancel === "function") {
+  #|       stream.cancel().catch(() => {});
+  #|     }
+  #|   } catch (_) {}
+  #| }
+
+///|
 /// Convert directly into a native Cloudflare Workers JS `Response`.
 pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
   // Null-body statuses (204/205/304) must never carry a body or stream.
   if is_null_body_status(self.status) {
+    match self.stream_body {
+      Some(s) => js_cancel_stream_quiet(s)
+      None => ()
+    }
     let js_h = js_headers_new()
     match self.content_type {
       Some(ct) => js_headers_append(js_h, "content-type", ct)

@@ -38,7 +38,8 @@ export async function dispatchCacheOp(op, meta, body) {
       const cache = await getCache(meta.name);
       const status = meta.status === undefined || meta.status === null ? 200 : Number(meta.status) | 0;
       const headers = toHeaders(meta.headers);
-      const payload = status === 204 || status === 304 ? null : body;
+      const payload =
+        status === 204 || status === 205 || status === 304 ? null : body;
       await cache.put(String(meta.url), new Response(payload, { status, headers }));
       return ok({ ok: true });
     }

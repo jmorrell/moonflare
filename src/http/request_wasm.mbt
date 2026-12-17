@@ -96,6 +96,13 @@ fn Request::has_buffered_body(self : Request) -> Bool {
 }
 
 ///|
+fn Request::cache_buffered_body(self : Request, bytes : Bytes) -> Unit {
+  self.body = bytes
+  self.body_stream_handle = 0
+  self.body_state = Buffered
+}
+
+///|
 /// Return the raw request body bytes. When the runtime supplied a streaming
 /// body handle, drain it via the stream host ops. Transitions `Unread ->
 /// Reading` before any await so concurrent `bytes()`/`text()`/`body_stream()`

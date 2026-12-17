@@ -424,7 +424,7 @@ async fn read_body_bounded(
           None => break
           Some(chunk) => {
             if chunk.length() > max_bytes - total {
-              stream.cancel()
+              stream.cancel() catch { _ => () }
               raise @runtime.HostError("Multipart body too large")
             }
             total = total + chunk.length()
@@ -432,21 +432,23 @@ async fn read_body_bounded(
           }
         }
       }
-      if chunks.length() == 0 {
-        return b""
-      }
-      if chunks.length() == 1 {
-        return chunks[0]
-      }
-      let out = FixedArray::make(total, b'\x00')
-      let mut offset = 0
-      for chunk in chunks {
-        for i in 0..<chunk.length() {
-          out[offset + i] = chunk[i]
+      let assembled = if chunks.length() == 0 {
+        b""
+      } else if chunks.length() == 1 {
+        chunks[0]
+      } else {
+        let out = FixedArray::make(total, b'\x00')
+        let mut offset = 0
+        for chunk in chunks {
+          for i in 0..<chunk.length() {
+            out[offset + i] = chunk[i]
+          }
+          offset = offset + chunk.length()
         }
-        offset = offset + chunk.length()
+        Bytes::from_array(out)
       }
-      Bytes::from_array(out)
+      req.cache_buffered_body(assembled)
+      assembled
     }
     None => {
       let body = req.bytes()

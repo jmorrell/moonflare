@@ -50,17 +50,6 @@ extern "js" fn js_reader_release_lock(reader : @runtime.JsAny) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_stream_cancel(
-  raw : @runtime.JsAny,
-  reader : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (raw, reader) => {
-  #|   if (reader && typeof reader.cancel === "function") return reader.cancel();
-  #|   if (raw && typeof raw.cancel === "function") return raw.cancel();
-  #|   return Promise.resolve();
-  #| }
-
-///|
 extern "js" fn js_writer_write(
   writer : @runtime.JsAny,
   chunk : Bytes,
@@ -174,7 +163,24 @@ pub async fn ReadableStream::read_all(
 }
 
 ///|
-/// Cancel the stream and release its reader.
+extern "js" fn js_stream_cancel_immediate(
+  stream : @runtime.JsAny,
+  reader : @runtime.JsAny,
+) -> Unit =
+  #| (stream, reader) => {
+  #|   try {
+  #|     if (reader && typeof reader.cancel === "function") {
+  #|       reader.cancel().catch(() => {});
+  #|       try { reader.releaseLock(); } catch (_) {}
+  #|     } else if (stream && typeof stream.cancel === "function") {
+  #|       stream.cancel().catch(() => {});
+  #|     }
+  #|   } catch (_) {}
+  #| }
+
+///|
+/// Cancel the stream and release its reader immediately (without blocking on
+/// cloned/teed sibling branches whose cancel promises may remain pending).
 pub async fn ReadableStream::cancel(
   self : ReadableStream,
 ) -> Unit raise @runtime.HostError {
@@ -182,9 +188,8 @@ pub async fn ReadableStream::cancel(
     Some(r) => r
     None => @runtime.js_undefined()
   }
-  let _ = @runtime.await_js(js_stream_cancel(self.raw, reader))
-  js_reader_release_lock(reader)
   self.reader = None
+  js_stream_cancel_immediate(self.raw, reader)
   ()
 }
 

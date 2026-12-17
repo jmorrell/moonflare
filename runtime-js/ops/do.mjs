@@ -90,17 +90,18 @@ export async function dispatchDoOp(op, meta, body, context) {
       }
       const status = response.status;
       const headers = headersToArray(response.headers);
-      const ct = (
-        response.headers && typeof response.headers.get === "function"
-          ? response.headers.get("content-type") || ""
-          : ""
-      ).toLowerCase();
-      const wantStream =
-        meta.streamResponse === true || ct.includes("text/event-stream");
+      const wantStream = meta.streamResponse === true;
       if (wantStream && response.body) {
         const streamHandle = allocHandle(response.body, {
           kind: "stream-readable",
           scope: context?.handleScope,
+          onRelease: (s) => {
+            try {
+              if (s && typeof s.cancel === "function") s.cancel().catch(() => {});
+            } catch {
+              // ignore
+            }
+          },
         });
         return ok({ status, headers, streamHandle });
       }
@@ -333,7 +334,7 @@ export async function dispatchDoOp(op, meta, body, context) {
               gate.blockPromise = blockPromise;
               blockPromise.catch(failBeforeEntry);
             } catch (err) {
-              failBeforeEntry(err);
+              Promise.reject(err).catch(failBeforeEntry);
             }
           });
           return { __moonflareDeferred: true };
@@ -342,12 +343,24 @@ export async function dispatchDoOp(op, meta, body, context) {
         // deferResolve: block until the callback starts so MoonBit's `work()`
         // still runs inside the blockConcurrencyWhile callback.
         const entered = createDeferred();
-        const blockPromise = state.blockConcurrencyWhile(async () => {
-          entered.resolve();
-          await gate.promise;
-        });
-        gate.blockPromise = blockPromise;
-        blockPromise.catch(() => {});
+        let didEnter = false;
+        try {
+          const blockPromise = state.blockConcurrencyWhile(async () => {
+            didEnter = true;
+            entered.resolve();
+            await gate.promise;
+          });
+          gate.blockPromise = blockPromise;
+          blockPromise.catch((err) => {
+            if (!didEnter) {
+              takeHandle(gateId, "do-gate");
+              entered.reject(err);
+            }
+          });
+        } catch (err) {
+          takeHandle(gateId, "do-gate");
+          throw err;
+        }
         await entered.promise;
         return ok({ gateId });
       }

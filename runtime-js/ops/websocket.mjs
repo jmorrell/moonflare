@@ -2,8 +2,10 @@ import { ok } from "./common.mjs";
 import {
   allocHandle,
   getHandle,
+  getHandleEntry,
   persistHandle,
   releaseHandle,
+  releaseObjectHandle,
 } from "./handles.mjs";
 
 function requireHandle(meta, op) {
@@ -75,7 +77,15 @@ export async function dispatchWebSocketOp(op, meta, body, context) {
         }
       }
       if (shouldRelease) {
-        releaseHandle(meta.handle);
+        // Respect transient reference counting (e.g. concurrent webSocketMessage)
+        // by decrementing the object's refcount on persistent handles instead of
+        // forcibly deleting them while an in-flight handler still holds a ref.
+        const entry = getHandleEntry(meta.handle);
+        if (entry && entry.persistent) {
+          releaseObjectHandle(ws);
+        } else {
+          releaseHandle(meta.handle, "websocket");
+        }
       }
       return ok({ ok: true });
     }

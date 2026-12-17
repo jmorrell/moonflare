@@ -2993,4 +2993,60 @@ describe("Wave 1 Round 3 lifecycle regressions", () => {
     }
     expect(handleCount()).toBe(startCount);
   });
+
+  it("allocHandle and stream.create on a closed scope throw without leaking handles", async () => {
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    endHandleScope(scope);
+    expect(() =>
+      allocHandle({ x: 1 }, { kind: "test", scope }),
+    ).toThrow(/closed handle scope/);
+    expect(handleCount()).toBe(startCount);
+
+    await expect(
+      dispatchStreamOp("stream.create", {}, new Uint8Array(0), { handleScope: scope }),
+    ).rejects.toThrow(/closed handle scope/);
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("do.fetch buffers text/event-stream unless streamResponse is true", async () => {
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    const ns = {
+      idFromName(name) { return name; },
+      get() {
+        return {
+          async fetch() {
+            return new Response("data: hello\n\n", {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            });
+          },
+        };
+      },
+    };
+    try {
+      const buffered = await executeHostOp(
+        "do.fetch",
+        JSON.stringify({ binding: "DO", name: "a", method: "GET", url: "https://do/sse", headers: [] }),
+        new Uint8Array(0),
+        { env: { DO: ns }, handleScope: scope },
+      );
+      const bufferedMeta = JSON.parse(buffered.meta);
+      expect(bufferedMeta.streamHandle).toBeUndefined();
+      expect(decodeBody(buffered)).toBe("data: hello\n\n");
+
+      const streamed = await executeHostOp(
+        "do.fetch",
+        JSON.stringify({ binding: "DO", name: "a", method: "GET", url: "https://do/sse", headers: [], streamResponse: true }),
+        new Uint8Array(0),
+        { env: { DO: ns }, handleScope: scope },
+      );
+      const streamedMeta = JSON.parse(streamed.meta);
+      expect(streamedMeta.streamHandle).toBeGreaterThan(0);
+    } finally {
+      endHandleScope(scope);
+    }
+    expect(handleCount()).toBe(startCount);
+  });
 });

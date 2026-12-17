@@ -164,7 +164,17 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     }
     if (initialized) return;
     if (typeof exportsObj.mf_init === "function") {
-      exportsObj.mf_init();
+      try {
+        exportsObj.mf_init();
+      } catch (err) {
+        if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
+          recoverFromTrap(err);
+        } else {
+          poisoned = true;
+          initialized = false;
+        }
+        throw err;
+      }
     }
     poisoned = false;
     initialized = true;
@@ -212,6 +222,12 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     const bodyCopy = outBody.length > 0 ? outBody.slice() : EMPTY_BYTES;
 
     const baseContext = activeContext || {};
+    if (baseContext && typeof baseContext === "object" && !baseContext.waitUntilMap) {
+      baseContext.waitUntilMap = new Map();
+    }
+    if (baseContext && baseContext.waitUntilMap) {
+      waitUntilMaps.add(baseContext.waitUntilMap);
+    }
     const taskId = activeTaskId;
     const callGen = generation;
     const callEntry = { context: baseContext, taskId, gen: callGen };
@@ -390,12 +406,10 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     if (engine && !taskContext.engine) {
       taskContext.engine = engine;
     }
-    if (
-      taskContext.waitUntilMap &&
-      typeof taskContext.waitUntilMap === "object"
-    ) {
-      waitUntilMaps.add(taskContext.waitUntilMap);
+    if (!taskContext.waitUntilMap) {
+      taskContext.waitUntilMap = new Map();
     }
+    waitUntilMaps.add(taskContext.waitUntilMap);
 
     let resolveTask;
     let rejectTask;

@@ -64,6 +64,14 @@ export function allocHandle(value, meta = {}) {
       if (existingEntry && existingEntry.value === value) return existing;
     }
   }
+  const scope = !persistent
+    ? explicitScope || activeScopes[activeScopes.length - 1]
+    : null;
+  if (scope && scope.closed) {
+    throw new Error(
+      "[moonflare] cannot allocate a handle in a closed handle scope",
+    );
+  }
   const id = allocId();
   table.set(id, {
     value,
@@ -76,16 +84,8 @@ export function allocHandle(value, meta = {}) {
   if (persistent && canWeakRef(value)) {
     objectToId.set(value, id);
   }
-  if (!persistent) {
-    const scope = explicitScope || activeScopes[activeScopes.length - 1];
-    if (scope) {
-      if (scope.closed) {
-        throw new Error(
-          "[moonflare] cannot allocate a handle in a closed handle scope",
-        );
-      }
-      scope.ids.add(id);
-    }
+  if (scope) {
+    scope.ids.add(id);
   }
   return id;
 }

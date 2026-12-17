@@ -35,7 +35,7 @@ extern "js" fn js_cache_put(
   #|   if (!cachesApi) throw new Error("Global caches API is not available");
   #|   const cache = name === null || name === undefined ? cachesApi.default : await cachesApi.open(String(name));
   #|   const init = { status: status | 0, headers: new Headers(headers) };
-  #|   const payload = status === 204 || status === 304 ? null : body;
+  #|   const payload = status === 204 || status === 205 || status === 304 ? null : body;
   #|   await cache.put(url, new Response(payload, init));
   #| })();
 

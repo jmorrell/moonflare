@@ -210,6 +210,7 @@ export function createWorker({
           bodyStreamHandle = allocHandle(request.body, {
             kind: "stream-readable",
             scope,
+            onRelease: cancelAndUnlockStream,
           });
         } else {
           body = await requestBodyBytes(request);

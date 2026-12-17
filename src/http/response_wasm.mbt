@@ -200,7 +200,10 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])
   meta_obj.set("status", @json.Json::number(self.status.to_double()))
   meta_obj.set("headers", self.headers.to_json())
-  if self.stream_handle_id != 0 && !is_null_body_status(self.status) {
+  // Always forward `streamHandle` even for null-body statuses (204/205/304) so
+  // the JS shim can cancel/unlock the stream and abort its paired writer cleanly
+  // instead of stranding a background producer behind a retained handle scope.
+  if self.stream_handle_id != 0 {
     meta_obj.set(
       "streamHandle",
       @json.Json::number(self.stream_handle_id.to_double()),

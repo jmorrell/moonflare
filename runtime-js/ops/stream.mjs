@@ -161,6 +161,11 @@ export async function dispatchStreamOp(op, meta, body, context) {
       const writer = ts.writable.getWriter();
       const owner = context && context.engine;
       const scope = context && context.handleScope;
+      if (scope && scope.closed) {
+        throw new Error(
+          "[moonflare] cannot allocate a stream in a closed handle scope",
+        );
+      }
       const entry = { writer, writable: ts.writable, closed: false, owner };
 
       const writerHandle = allocHandle(entry, {
@@ -197,17 +202,23 @@ export async function dispatchStreamOp(op, meta, body, context) {
         },
       });
 
-      const readableHandle = allocHandle(ts.readable, {
-        kind: "stream-readable",
-        scope,
-        owner,
-        onRelease: () => {
-          // Readable was never transferred to a Response (e.g. handler threw
-          // or abandoned the stream): cancel the readable and release the
-          // paired writer.
-          abandonStream(ts.readable, writerHandle, entry);
-        },
-      });
+      let readableHandle;
+      try {
+        readableHandle = allocHandle(ts.readable, {
+          kind: "stream-readable",
+          scope,
+          owner,
+          onRelease: () => {
+            // Readable was never transferred to a Response (e.g. handler threw
+            // or abandoned the stream): cancel the readable and release the
+            // paired writer.
+            abandonStream(ts.readable, writerHandle, entry);
+          },
+        });
+      } catch (err) {
+        abandonStream(ts.readable, writerHandle, entry);
+        throw err;
+      }
 
       // Record the pairing so shim.mjs `makeResponse` can attach an onFinish
       // scope hook to the writer entry before transferring the readable.
@@ -320,20 +331,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
       const readable = entry ? entry.value : undefined;
       try {
         if (readable) {
-          const reader = readerCache.get(readable);
-          if (reader) {
-            try {
-              await reader.cancel();
-            } catch {
-              // ignore
-            }
-          } else if (typeof readable.cancel === "function") {
-            try {
-              await readable.cancel();
-            } catch {
-              // ignore
-            }
-          }
+          // Initiate cancellation without awaiting indefinitely (a cloned/teed
+          // stream's cancel() can stay pending until the sibling branch ends).
+          cancelAndUnlockStream(readable);
         }
       } finally {
         if (readable) {
