@@ -1,4 +1,46 @@
 ///|
+pub struct DurableObjectResponse {
+  status : Int32
+  headers : Array[(String, String)]
+  body : Bytes
+  priv ws_upgrade : WebSocket?
+  priv stream_handle : Int32
+}
+
+///|
+/// Construct a plain (non-upgrade) Durable Object response.
+pub fn DurableObjectResponse::new(
+  body : Bytes,
+  status~ : Int32 = 200,
+  headers~ : Array[(String, String)] = [],
+) -> DurableObjectResponse {
+  { status, headers, body, ws_upgrade: None, stream_handle: 0 }
+}
+
+///|
+/// Return the pending WebSocket upgrade on this response, if any.
+pub fn DurableObjectResponse::websocket(
+  self : DurableObjectResponse,
+) -> WebSocket? {
+  self.ws_upgrade
+}
+
+///|
+/// Build a `DurableObjectResponse` that upgrades the request to `client`.
+pub fn DurableObjectResponse::websocket_upgrade(
+  client : WebSocket,
+  headers~ : @http.Headers = @http.Headers::new(),
+) -> DurableObjectResponse {
+  {
+    status: 101,
+    headers: headers.entries(),
+    body: b"",
+    ws_upgrade: Some(client),
+    stream_handle: 0,
+  }
+}
+
+///|
 #derive(Eq)
 pub(all) struct DurableObjectNamespace {
   binding : String
@@ -106,6 +148,7 @@ pub async fn DurableObjectStub::fetch_http(
   m.set("method", Json::string(http_method))
   m.set("url", Json::string(url))
   m.set("headers", pairs_to_json(headers))
+  m.set("streamResponse", Json::boolean(true))
   let resp = @runtime.host_call("do.fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let out_headers = @http.Headers::new()
@@ -119,6 +162,14 @@ pub async fn DurableObjectStub::fetch_http(
   let ws_handle = obj_get_int_or(obj, "webSocketHandle", 0)
   if ws_handle > 0 {
     return @http.Response::from_websocket_handle(ws_handle, headers=out_headers)
+  }
+  let stream_handle = obj_get_int_or(obj, "streamHandle", 0)
+  if stream_handle > 0 {
+    return @http.Response::from_stream_handle(
+      stream_handle,
+      status=obj_get_int_or(obj, "status", 200),
+      headers=out_headers,
+    )
   }
   @http.Response::new(
     resp.body,
@@ -328,7 +379,7 @@ pub async fn[T] DurableObjectStorage::transaction(
   let _ = self
   let _ = work
   raise @runtime.HostError(
-    "DurableObjectStorage.transaction is not yet supported on Wasm targets; use ctx.storage.sql.exec with SQLite transactions or the JS target",
+    "DurableObjectStorage.transaction is not yet supported on Wasm targets; use the JS target or a single atomic SQL statement via ctx.storage.sql.exec",
   )
 }
 
@@ -491,6 +542,7 @@ pub fn DurableObjectResponse::from_http(
   let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
   let headers : Array[(String, String)] = []
   let mut ws_upgrade : WebSocket? = None
+  let mut stream_handle : Int32 = 0
   match parsed {
     Object(obj) => {
       match obj.get("headers") {
@@ -518,10 +570,19 @@ pub fn DurableObjectResponse::from_http(
         }
         _ => ()
       }
+      match obj.get("streamHandle") {
+        Some(Number(n, ..)) => {
+          let h = n.to_int()
+          if h != 0 {
+            stream_handle = h
+          }
+        }
+        _ => ()
+      }
     }
     _ => ()
   }
-  { status: resp.status, headers, body: resp.body_bytes(), ws_upgrade }
+  { status: resp.status, headers, body: resp.body_bytes(), ws_upgrade, stream_handle }
 }
 
 ///|
@@ -537,6 +598,9 @@ fn do_response_result(resp : DurableObjectResponse) -> @runtime.EventResult {
       }
     }
     None => ()
+  }
+  if resp.stream_handle != 0 {
+    out.set("streamHandle", Json::number(resp.stream_handle.to_double()))
   }
   { meta: @runtime.stringify_json(Json::object(out)), body: resp.body, }
 }

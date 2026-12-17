@@ -18,7 +18,7 @@ pub fn cache_default() -> Cache
 
 pub async fn cache_open(String) -> Cache raise @runtime.HostError
 
-pub async fn connect_tcp(String, Int32, secure_transport? : String) -> TcpSocket raise @runtime.HostError
+pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_open? : Bool) -> TcpSocket raise @runtime.HostError
 
 pub fn d1(@runtime.Env, String) -> D1Database
 

@@ -24,14 +24,22 @@ extern "js" fn js_service_rpc(
   #| (svc, methodName, args) => {
   #|   return Promise.resolve().then(async () => {
   #|     const result = await svc[methodName](...args);
-  #|     if (result != null && typeof result[Symbol.dispose] === "function") {
-  #|       try {
-  #|         result[Symbol.dispose]();
-  #|       } catch {
-  #|         // ignore dispose errors
+  #|     if (result == null) return null;
+  #|     let snapshot;
+  #|     try {
+  #|       // Snapshot BEFORE disposing so the RPC value's contents survive.
+  #|       const json = JSON.stringify(result);
+  #|       snapshot = json === undefined ? null : JSON.parse(json);
+  #|     } finally {
+  #|       if (typeof result[Symbol.dispose] === "function") {
+  #|         try {
+  #|           result[Symbol.dispose]();
+  #|         } catch {
+  #|           // ignore dispose errors
+  #|         }
   #|       }
   #|     }
-  #|     return result;
+  #|     return snapshot;
   #|   });
   #| }
 

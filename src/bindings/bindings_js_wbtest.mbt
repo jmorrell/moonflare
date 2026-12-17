@@ -89,3 +89,30 @@ test "native JS kv/r2/queue async calls return native Promises" {
   })
   assert_eq(@runtime.js_is_nullish(p), false)
 }
+
+///|
+extern "js" fn js_make_mock_tcp_socket() -> @runtime.JsAny =
+  #| () => ({
+  #|   socket: {
+  #|     readable: {},
+  #|     writable: {},
+  #|     closed: Promise.resolve(),
+  #|     close: () => Promise.resolve(),
+  #|   },
+  #|   reader: null,
+  #|   writer: null,
+  #|   closed: false,
+  #| })
+
+///|
+extern "js" fn js_has_mf_tcp_sockets() -> Bool =
+  #| () => globalThis.__mf_tcp_sockets !== undefined
+
+///|
+test "native JS TcpSocket stores socket state locally (no global map)" {
+  // The JS target must never use the legacy globalThis.__mf_tcp_sockets map.
+  assert_eq(js_has_mf_tcp_sockets(), false)
+  let state = js_make_mock_tcp_socket()
+  let sock : TcpSocket = { state, }
+  assert_eq(@runtime.js_is_nullish(sock.state), false)
+}

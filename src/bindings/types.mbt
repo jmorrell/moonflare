@@ -105,46 +105,6 @@ pub(all) struct DurableObjectRequest {
 }
 
 ///|
-pub struct DurableObjectResponse {
-  status : Int32
-  headers : Array[(String, String)]
-  body : Bytes
-  priv ws_upgrade : WebSocket?
-}
-
-///|
-/// Construct a plain (non-upgrade) Durable Object response.
-pub fn DurableObjectResponse::new(
-  body : Bytes,
-  status~ : Int32 = 200,
-  headers~ : Array[(String, String)] = [],
-) -> DurableObjectResponse {
-  { status, headers, body, ws_upgrade: None }
-}
-
-///|
-/// Return the pending WebSocket upgrade on this response, if any.
-pub fn DurableObjectResponse::websocket(
-  self : DurableObjectResponse,
-) -> WebSocket? {
-  self.ws_upgrade
-}
-
-///|
-/// Build a `DurableObjectResponse` that upgrades the request to `client`.
-pub fn DurableObjectResponse::websocket_upgrade(
-  client : WebSocket,
-  headers~ : @http.Headers = @http.Headers::new(),
-) -> DurableObjectResponse {
-  {
-    status: 101,
-    headers: headers.entries(),
-    body: b"",
-    ws_upgrade: Some(client),
-  }
-}
-
-///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
 /// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
 /// with `pub using @pkg { type MyDo }`).
@@ -191,8 +151,14 @@ impl DurableObject with web_socket_message(_self, _ws, _msg) {
 }
 
 ///|
-impl DurableObject with web_socket_close(_self, _ws, _code, _reason, _was_clean) {
-  ()
+impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
+  // Acknowledge close frames per Cloudflare Hibernation best practices.
+  // Reserved status codes (1005, 1006, 1015) cannot be sent back in close().
+  if code == 1005 || code == 1006 || code == 1015 || code < 1000 || code >= 5000 {
+    ws.close(code=1000, reason="") catch { _ => () }
+  } else {
+    ws.close(code~, reason~) catch { _ => () }
+  }
 }
 
 ///|

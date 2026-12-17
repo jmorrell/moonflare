@@ -88,11 +88,24 @@ export async function dispatchDoOp(op, meta, body, context) {
           webSocketHandle: wsHandle,
         });
       }
+      const status = response.status;
+      const headers = headersToArray(response.headers);
+      const ct = (
+        response.headers && typeof response.headers.get === "function"
+          ? response.headers.get("content-type") || ""
+          : ""
+      ).toLowerCase();
+      const wantStream =
+        meta.streamResponse === true || ct.includes("text/event-stream");
+      if (wantStream && response.body) {
+        const streamHandle = allocHandle(response.body, {
+          kind: "stream-readable",
+          scope: context?.handleScope,
+        });
+        return ok({ status, headers, streamHandle });
+      }
       const resBody = new Uint8Array(await response.arrayBuffer());
-      return ok(
-        { status: response.status, headers: headersToArray(response.headers) },
-        resBody,
-      );
+      return ok({ status, headers }, resBody);
     }
     case "do.rpc": {
       const ns = getBinding(context, meta.binding, op);
@@ -118,15 +131,17 @@ export async function dispatchDoOp(op, meta, body, context) {
       const methodName = String(meta.method || "");
       const args = Array.isArray(meta.args) ? meta.args : [];
       const result = await stub[methodName](...args);
-      const res = ok({ result: result === undefined ? null : result });
-      if (result != null && typeof result[Symbol.dispose] === "function") {
-        try {
-          result[Symbol.dispose]();
-        } catch {
-          // ignore dispose errors
+      try {
+        return ok({ result: result === undefined ? null : result });
+      } finally {
+        if (result != null && typeof result[Symbol.dispose] === "function") {
+          try {
+            result[Symbol.dispose]();
+          } catch {
+            // ignore dispose errors
+          }
         }
       }
-      return res;
     }
     case "do.new_unique_id": {
       const ns = getBinding(context, meta.binding, op);
@@ -287,15 +302,6 @@ export async function dispatchDoOp(op, meta, body, context) {
     case "do.block_concurrency_while_begin": {
       const state = getDoState(context, meta, op);
       const gate = createDeferred();
-      if (state && typeof state.blockConcurrencyWhile === "function") {
-        const blockPromise = state.blockConcurrencyWhile(() => gate.promise);
-        gate.blockPromise = blockPromise;
-        blockPromise.catch(() => {});
-      } else {
-        // Fallback: no input gate to block (e.g. a unit-test mock).
-        gate.resolve();
-        gate.blockPromise = Promise.resolve();
-      }
       const gateId = allocHandle(gate, {
         kind: "do-gate",
         scope: context?.handleScope,
@@ -303,6 +309,36 @@ export async function dispatchDoOp(op, meta, body, context) {
           if (typeof gate.resolve === "function") gate.resolve();
         },
       });
+      if (state && typeof state.blockConcurrencyWhile === "function") {
+        if (context && typeof context.deferResolve === "function") {
+          context.deferResolve((resolveBegin) => {
+            const blockPromise = state.blockConcurrencyWhile(async () => {
+              // Inside Cloudflare's real blockConcurrencyWhile IoContext!
+              // Resuming beginCall synchronously here ensures all of MoonBit's
+              // `work()` async host calls inherit this callback's IoContext.
+              resolveBegin(true, JSON.stringify({ gateId }), new Uint8Array(0));
+              await gate.promise;
+            });
+            gate.blockPromise = blockPromise;
+            blockPromise.catch(() => {});
+          });
+          return { __moonflareDeferred: true };
+        }
+        // Fallback when called directly in unit tests without wasm-engine
+        // deferResolve: block until the callback starts so MoonBit's `work()`
+        // still runs inside the blockConcurrencyWhile callback.
+        const entered = createDeferred();
+        const blockPromise = state.blockConcurrencyWhile(async () => {
+          entered.resolve();
+          await gate.promise;
+        });
+        gate.blockPromise = blockPromise;
+        blockPromise.catch(() => {});
+        await entered.promise;
+        return ok({ gateId });
+      }
+      gate.resolve();
+      gate.blockPromise = Promise.resolve();
       return ok({ gateId });
     }
     case "do.block_concurrency_while_end": {

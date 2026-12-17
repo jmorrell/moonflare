@@ -993,8 +993,14 @@ test "tcp socket connect metadata and read/write error propagation" {
   )
   let write_err : Ref[Bool] = { val: false, }
   let read_err : Ref[Bool] = { val: false, }
+  let close_err : Ref[Bool] = { val: false, }
   @runtime.run_async_for_test(async fn() noraise {
-    let sock = connect_tcp("example.com", 443, secure_transport="on") catch {
+    let sock = connect_tcp(
+      "example.com",
+      443,
+      secure_transport="on",
+      allow_half_open=true,
+    ) catch {
       @runtime.HostError(_) => TcpSocket::{ handle: 0 }
     }
     let _ = sock.write(b"hello") catch {
@@ -1006,13 +1012,53 @@ test "tcp socket connect metadata and read/write error propagation" {
         None
       }
     }
+    let _ = sock.close() catch {
+      @runtime.HostError(_) => close_err.val = true
+    }
   })
   assert_eq(ops.val[0], "sockets.connect")
   assert_eq(metas.val[0].contains("\"hostname\":\"example.com\""), true)
   assert_eq(metas.val[0].contains("\"port\":443"), true)
   assert_eq(metas.val[0].contains("\"secureTransport\":\"on\""), true)
+  assert_eq(metas.val[0].contains("\"allowHalfOpen\":true"), true)
   assert_eq(write_err.val, true)
   assert_eq(read_err.val, true)
+  assert_eq(close_err.val, true)
+  assert_eq(ops.val[3], "sockets.close")
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "tcp socket close succeeds and is repeatable" {
+  @runtime.reset_runtime_for_test()
+  let close_calls : Ref[Int32] = { val: 0, }
+  @runtime.set_mock_host(
+    Some(fn(op, _meta, _body) {
+      match op {
+        "sockets.connect" => Ok(mock_host_response("{\"handle\":11}", b""))
+        "sockets.close" => {
+          close_calls.val = close_calls.val + 1
+          Ok(mock_host_response("{\"ok\":true}", b""))
+        }
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let closed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let sock = connect_tcp("example.com", 80) catch {
+      @runtime.HostError(_) => TcpSocket::{ handle: 0 }
+    }
+    sock.close() catch {
+      @runtime.HostError(_) => ()
+    }
+    sock.close() catch {
+      @runtime.HostError(_) => ()
+    }
+    closed.val = true
+  })
+  assert_eq(closed.val, true)
+  assert_eq(close_calls.val, 2)
   @runtime.reset_runtime_for_test()
 }
 
