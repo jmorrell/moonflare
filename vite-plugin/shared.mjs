@@ -1387,6 +1387,12 @@ pub fn mf_run_sync_callback(cb_id : Int32) -> Int32 {
 pub fn mf_cf_sys_resolve(call_id : Int32, ok : Int32, val : @mf_cf_sys.JsValue) -> Unit {
   @mf_cf_sys.resolve_promise(call_id, ok, val)
 }
+
+///|
+#export_name("mf_cf_sys_invoke_cb")
+pub fn mf_cf_sys_invoke_cb(cb_id : Int32, arg : @mf_cf_sys.JsValue) -> @mf_cf_sys.JsValue {
+  @mf_cf_sys.invoke_callback(cb_id, arg)
+}
 `
     : ""
 }`;

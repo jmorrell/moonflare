@@ -19,6 +19,8 @@ pub async fn fetch(String, init? : RequestInit) -> Response raise CfError
 
 pub async fn fetch_request(Request, init? : RequestInit) -> Response raise CfError
 
+pub fn invoke_callback(Int32, JsValue) -> JsValue
+
 pub fn js_array_from_values(Array[JsValue]) -> JsValue
 
 pub fn js_as_bool(JsValue) -> Bool
@@ -644,9 +646,13 @@ pub async fn SubtleCrypto::wrap_key(Self, String, JsValue, JsValue, @json.Json) 
 #external
 pub type Tracing
 pub fn Tracing::as_js_value(Self) -> JsValue
+pub fn[T] Tracing::enter_span(Self, String, (Span) -> T raise) -> T raise
+pub async fn[T] Tracing::enter_span_async(Self, String, async (Span) -> T) -> T
 pub fn Tracing::from_js_value(JsValue) -> Self
 pub fn Tracing::get_active_span(Self) -> Span? raise CfError
 pub fn Tracing::start_span(Self, String) -> Span raise CfError
+pub fn[T] Tracing::with_active_span(Self, Span, () -> T raise) -> T raise
+pub async fn[T] Tracing::with_active_span_async(Self, Span, async () -> T) -> T
 
 pub(all) struct TracingSpanContext {
   trace_id : String

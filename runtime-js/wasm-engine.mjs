@@ -437,6 +437,12 @@ export function createWasmEngineWith(
     imports.cf_sys = cfSysFactory({
       getContext: () => activeContext,
       cfWorkers,
+      invokeCallback: (cbId, arg) => {
+        if (typeof exportsObj.mf_cf_sys_invoke_cb !== "function") {
+          return "mf_cf_sys_invoke_cb is not exported";
+        }
+        return exportsObj.mf_cf_sys_invoke_cb(cbId, arg);
+      },
       awaitPromise: (callId, promise) => {
         const callContext = activeContext;
         const callTaskId = activeTaskId;

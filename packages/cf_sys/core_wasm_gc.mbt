@@ -234,6 +234,249 @@ pub async fn await_promise(p : JsPromise) -> JsValue raise CfError {
 }
 
 ///|
+fn wasm_settle_async_cb(cb_id : Int32, ok : Int32, err_msg : String) -> Unit = "cf_sys" "settle_async_cb"
+
+///|
+fn wasm_tracing_enter_span_sync(
+  self : Tracing,
+  name : String,
+  cb_id : Int32,
+) -> JsValue = "cf_sys" "tracing_enter_span_sync"
+
+///|
+fn wasm_tracing_enter_span_async(
+  self : Tracing,
+  name : String,
+  cb_id : Int32,
+) -> JsPromise = "cf_sys" "tracing_enter_span_async"
+
+///|
+fn wasm_tracing_with_active_span_sync(
+  self : Tracing,
+  span : Span,
+  cb_id : Int32,
+) -> JsValue = "cf_sys" "tracing_with_active_span_sync"
+
+///|
+fn wasm_tracing_with_active_span_async(
+  self : Tracing,
+  span : Span,
+  cb_id : Int32,
+) -> JsPromise = "cf_sys" "tracing_with_active_span_async"
+
+///|
+fn cf_sys_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
+
+///|
+let pending_callbacks : Map[Int32, (JsValue) -> JsValue] = Map([])
+
+///|
+let next_callback_id : Ref[Int32] = { val: 1, }
+
+///|
+fn register_callback(cb : (JsValue) -> JsValue) -> Int32 {
+  let mut id = next_callback_id.val
+  if id <= 0 {
+    id = 1
+  }
+  while pending_callbacks.contains(id) {
+    id = if id >= 2147483647 { 1 } else { id + 1 }
+  }
+  next_callback_id.val = if id >= 2147483647 { 1 } else { id + 1 }
+  pending_callbacks.set(id, cb)
+  id
+}
+
+///|
+/// Called by the JS host (`mf_cf_sys_invoke_cb`) to invoke a re-entrant callback on WasmGC.
+pub fn invoke_callback(cb_id : Int32, arg : JsValue) -> JsValue {
+  match pending_callbacks.get(cb_id) {
+    Some(cb) => {
+      pending_callbacks.remove(cb_id)
+      cb(arg)
+    }
+    None => js_from_string("Unknown cf_sys callback id: \{cb_id}")
+  }
+}
+
+///|
+/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
+/// ending the span when `f` completes or raises.
+pub fn[T] Tracing::enter_span(
+  self : Tracing,
+  name : String,
+  f : (Span) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let cb_id = register_callback(fn(raw_span) {
+    let val = f(Span::from_js_value(raw_span)) catch {
+      e => {
+        err_ref.val = Some(e)
+        return js_from_string("\{e}")
+      }
+    }
+    result_ref.val = Some(val)
+    js_undefined()
+  })
+  let raw = wasm_tracing_enter_span_sync(self, name, cb_id)
+  pending_callbacks.remove(cb_id)
+  match err_ref.val {
+    Some(e) => {
+      if wasm_has_error() != 0 {
+        let _ = wasm_take_error()
+      }
+      raise e
+    }
+    None => ()
+  }
+  let _ = check_sync_result(raw)
+  match result_ref.val {
+    Some(v) => v
+    None => raise CfError("Tracing::enter_span callback did not produce a value")
+  }
+}
+
+///|
+/// Enter a scoped async span (`tracing.enterSpan(name, async (span) => ...)`),
+/// keeping the span active across awaits and ending it when `f` resolves or raises.
+pub async fn[T] Tracing::enter_span_async(
+  self : Tracing,
+  name : String,
+  f : async (Span) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let cb_id_box : Ref[Int32] = { val: 0, }
+  let cb_id = register_callback(fn(raw_span) {
+    let id = cb_id_box.val
+    cf_sys_run_async(async fn() noraise {
+      let val = f(Span::from_js_value(raw_span)) catch {
+        e => {
+          err_ref.val = Some(e)
+          wasm_settle_async_cb(id, 0, "\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      wasm_settle_async_cb(id, 1, "")
+    })
+    js_undefined()
+  })
+  cb_id_box.val = cb_id
+  let promise = wasm_tracing_enter_span_async(self, name, cb_id)
+  if wasm_has_error() != 0 {
+    pending_callbacks.remove(cb_id)
+    raise CfError(wasm_take_error())
+  }
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError("Tracing::enter_span_async callback did not produce a value")
+  }
+}
+
+///|
+/// Run a synchronous function with `span` set as the active span (`tracing.withActiveSpan`).
+pub fn[T] Tracing::with_active_span(
+  self : Tracing,
+  span : Span,
+  f : () -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let cb_id = register_callback(fn(_unused) {
+    let val = f() catch {
+      e => {
+        err_ref.val = Some(e)
+        return js_from_string("\{e}")
+      }
+    }
+    result_ref.val = Some(val)
+    js_undefined()
+  })
+  let raw = wasm_tracing_with_active_span_sync(self, span, cb_id)
+  pending_callbacks.remove(cb_id)
+  match err_ref.val {
+    Some(e) => {
+      if wasm_has_error() != 0 {
+        let _ = wasm_take_error()
+      }
+      raise e
+    }
+    None => ()
+  }
+  let _ = check_sync_result(raw)
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError("Tracing::with_active_span callback did not produce a value")
+  }
+}
+
+///|
+/// Run an async function with `span` set as the active span (`tracing.withActiveSpan`).
+pub async fn[T] Tracing::with_active_span_async(
+  self : Tracing,
+  span : Span,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let cb_id_box : Ref[Int32] = { val: 0, }
+  let cb_id = register_callback(fn(_unused) {
+    let id = cb_id_box.val
+    cf_sys_run_async(async fn() noraise {
+      let val = f() catch {
+        e => {
+          err_ref.val = Some(e)
+          wasm_settle_async_cb(id, 0, "\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      wasm_settle_async_cb(id, 1, "")
+    })
+    js_undefined()
+  })
+  cb_id_box.val = cb_id
+  let promise = wasm_tracing_with_active_span_async(self, span, cb_id)
+  if wasm_has_error() != 0 {
+    pending_callbacks.remove(cb_id)
+    raise CfError(wasm_take_error())
+  }
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError(
+        "Tracing::with_active_span_async callback did not produce a value",
+      )
+  }
+}
+
+///|
 /// Called by the JS host (`mf_cf_sys_resolve`) when a `JsPromise` settles on WasmGC.
 pub fn resolve_promise(call_id : Int32, ok : Int32, val : JsValue) -> Unit {
   match pending_promises.get(call_id) {

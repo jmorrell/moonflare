@@ -24,6 +24,25 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     expect(data.span_id_len).toBeGreaterThanOrEqual(0);
   });
 
+  it("calls Tracing::enter_span, enter_span_async, with_active_span, and propagates errors", async () => {
+    const res = await SELF.fetch("http://example.com/tracing-enter");
+    expect(res.status).toBe(200);
+    const data = await res.json<{
+      sync_val: string;
+      sync_err_caught: boolean;
+      async_val: string;
+      async_err_caught: boolean;
+      with_sync: string;
+      with_async: string;
+    }>();
+    expect(["sync-active", "sync-ok"]).toContain(data.sync_val);
+    expect(data.sync_err_caught).toBe(true);
+    expect(data.async_val).toBe("enter-span-val");
+    expect(data.async_err_caught).toBe(true);
+    expect(data.with_sync).toBe("with-sync-ok");
+    expect(data.with_async).toBe("enter-span-val");
+  });
+
   it("exercises generated KVNamespace with typed option structs", async () => {
     const res = await SELF.fetch("http://example.com/kv");
     expect(res.status).toBe(200);

@@ -40,6 +40,59 @@ pub async fn fetch(
       out.set("span_id_len", Json::number(span_ctx.span_id.length().to_double()))
       @http.Response::json(Json::object(out))
     }
+    "/tracing-enter" => {
+      let tr = @cf_sys.tracing()
+      let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
+      let sync_val = tr.enter_span("moonflare.enter.sync", (span) => {
+        let _ = span.set_attribute("mode", "sync")
+        let inside_active = tr.get_active_span() is Some(_)
+        if inside_active {
+          "sync-active"
+        } else {
+          "sync-ok"
+        }
+      })
+      let sync_err_caught = try {
+        let _ : Int = tr.enter_span("moonflare.enter.sync_err", (_span) => {
+          fail("sync boom")
+        })
+        false
+      } catch {
+        _ => true
+      }
+      let async_val = tr.enter_span_async("moonflare.enter.async", async fn(
+        span,
+      ) {
+        let _ = span.set_attribute("mode", "async")
+        kv.put_text("enter-span-key", "enter-span-val")
+        kv.get_text("enter-span-key").unwrap_or("")
+      })
+      let async_err_caught = try {
+        let _ : Int = tr.enter_span_async("moonflare.enter.async_err", async fn(
+          _span,
+        ) {
+          let _ = kv.get_text("enter-span-key")
+          fail("async boom")
+        })
+        false
+      } catch {
+        _ => true
+      }
+      let manual_span = tr.start_span("moonflare.with_active")
+      let with_sync = tr.with_active_span(manual_span, fn() { "with-sync-ok" })
+      let with_async = tr.with_active_span_async(manual_span, async fn() {
+        kv.get_text("enter-span-key").unwrap_or("")
+      })
+      manual_span.end()
+      let out : Map[String, Json] = Map([])
+      out.set("sync_val", Json::string(sync_val))
+      out.set("sync_err_caught", Json::boolean(sync_err_caught))
+      out.set("async_val", Json::string(async_val))
+      out.set("async_err_caught", Json::boolean(async_err_caught))
+      out.set("with_sync", Json::string(with_sync))
+      out.set("with_async", Json::string(with_async))
+      @http.Response::json(Json::object(out))
+    }
     "/kv" => {
       let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
       kv.put_text("greeting", "hello from cf_sys")

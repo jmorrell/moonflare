@@ -12,9 +12,11 @@ export function createCfSysImports({
   getContext,
   awaitPromise,
   resolvePromise,
+  invokeCallback,
   cfWorkers = null,
 } = {}) {
   let lastError = null;
+  const asyncCbSettlers = new Map();
 
   function runSync(fn) {
     lastError = null;
@@ -138,6 +140,80 @@ export function createCfSysImports({
         (val) => resolvePromise(callId, 1, val),
         (err) => resolvePromise(callId, 0, errorMessage(err)),
       );
+    },
+    settle_async_cb(cbId, okFlag, errMsg) {
+      const entry = asyncCbSettlers.get(cbId);
+      if (!entry) return;
+      asyncCbSettlers.delete(cbId);
+      if (okFlag) {
+        entry.resolve(undefined);
+      } else {
+        entry.reject(new Error(String(errMsg || "cf_sys async callback error")));
+      }
+    },
+    tracing_enter_span_sync(self, name, cbId) {
+      return runSync(() => {
+        self.enterSpan(name, (span) => {
+          const err = typeof invokeCallback === "function" ? invokeCallback(cbId, span) : undefined;
+          if (err !== null && err !== undefined) {
+            throw new Error(String(err));
+          }
+        });
+        return undefined;
+      });
+    },
+    tracing_enter_span_async(self, name, cbId) {
+      return runSync(() => {
+        return Promise.resolve(
+          self.enterSpan(name, (span) => {
+            return new Promise((resolve, reject) => {
+              asyncCbSettlers.set(cbId, { resolve, reject });
+              try {
+                const err = typeof invokeCallback === "function" ? invokeCallback(cbId, span) : undefined;
+                if (err !== null && err !== undefined) {
+                  asyncCbSettlers.delete(cbId);
+                  reject(new Error(String(err)));
+                }
+              } catch (e) {
+                asyncCbSettlers.delete(cbId);
+                reject(e);
+              }
+            });
+          }),
+        );
+      });
+    },
+    tracing_with_active_span_sync(self, span, cbId) {
+      return runSync(() => {
+        self.withActiveSpan(span, () => {
+          const err = typeof invokeCallback === "function" ? invokeCallback(cbId, undefined) : undefined;
+          if (err !== null && err !== undefined) {
+            throw new Error(String(err));
+          }
+        });
+        return undefined;
+      });
+    },
+    tracing_with_active_span_async(self, span, cbId) {
+      return runSync(() => {
+        return Promise.resolve(
+          self.withActiveSpan(span, () => {
+            return new Promise((resolve, reject) => {
+              asyncCbSettlers.set(cbId, { resolve, reject });
+              try {
+                const err = typeof invokeCallback === "function" ? invokeCallback(cbId, undefined) : undefined;
+                if (err !== null && err !== undefined) {
+                  asyncCbSettlers.delete(cbId);
+                  reject(new Error(String(err)));
+                }
+              } catch (e) {
+                asyncCbSettlers.delete(cbId);
+                reject(e);
+              }
+            });
+          }),
+        );
+      });
     },
 
     // Generated Cloudflare binding & API methods

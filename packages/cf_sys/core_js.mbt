@@ -222,6 +222,245 @@ fn cf_global_get(name : String) -> JsValue raise CfError {
 }
 
 ///|
+fn cf_sys_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
+
+///|
+extern "js" fn js_tracing_enter_span_sync(
+  self : Tracing,
+  name : String,
+  cb : (JsValue) -> JsValue,
+) -> JsValue =
+  #| (self, name, cb) => {
+  #|   try {
+  #|     self.enterSpan(name, (span) => {
+  #|       const err = cb(span);
+  #|       if (err !== null && err !== undefined) {
+  #|         throw new Error(String(err));
+  #|       }
+  #|     });
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_tracing_enter_span_async(
+  self : Tracing,
+  name : String,
+  starter : (JsValue, () -> Unit, (String) -> Unit) -> Unit,
+) -> JsValue =
+  #| (self, name, starter) => {
+  #|   try {
+  #|     const p = Promise.resolve(
+  #|       self.enterSpan(name, (span) => {
+  #|         return new Promise((resolve, reject) => {
+  #|           starter(span, () => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|         });
+  #|       }),
+  #|     );
+  #|     return { ok: true, value: p };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_tracing_with_active_span_sync(
+  self : Tracing,
+  span : Span,
+  cb : () -> JsValue,
+) -> JsValue =
+  #| (self, span, cb) => {
+  #|   try {
+  #|     self.withActiveSpan(span, () => {
+  #|       const err = cb();
+  #|       if (err !== null && err !== undefined) {
+  #|         throw new Error(String(err));
+  #|       }
+  #|     });
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_tracing_with_active_span_async(
+  self : Tracing,
+  span : Span,
+  starter : (() -> Unit, (String) -> Unit) -> Unit,
+) -> JsValue =
+  #| (self, span, starter) => {
+  #|   try {
+  #|     const p = Promise.resolve(
+  #|       self.withActiveSpan(span, () => {
+  #|         return new Promise((resolve, reject) => {
+  #|           starter(() => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|         });
+  #|       }),
+  #|     );
+  #|     return { ok: true, value: p };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_cast_promise(v : JsValue) -> JsPromise = #| (v) => v
+
+///|
+/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
+/// ending the span when `f` completes or raises.
+pub fn[T] Tracing::enter_span(
+  self : Tracing,
+  name : String,
+  f : (Span) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let env = js_tracing_enter_span_sync(self, name, fn(raw_span) {
+    let val = f(Span::from_js_value(raw_span)) catch {
+      e => {
+        err_ref.val = Some(e)
+        return js_from_string("\{e}")
+      }
+    }
+    result_ref.val = Some(val)
+    js_undefined()
+  })
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  let _ = unwrap_sync_envelope(env)
+  match result_ref.val {
+    Some(v) => v
+    None => raise CfError("Tracing::enter_span callback did not produce a value")
+  }
+}
+
+///|
+/// Enter a scoped async span (`tracing.enterSpan(name, async (span) => ...)`),
+/// keeping the span active across awaits and ending it when `f` resolves or raises.
+pub async fn[T] Tracing::enter_span_async(
+  self : Tracing,
+  name : String,
+  f : async (Span) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let env = js_tracing_enter_span_async(self, name, fn(
+    raw_span,
+    on_ok,
+    on_err,
+  ) {
+    cf_sys_run_async(async fn() noraise {
+      let val = f(Span::from_js_value(raw_span)) catch {
+        e => {
+          err_ref.val = Some(e)
+          on_err("\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      on_ok()
+    })
+  })
+  let promise = js_cast_promise(unwrap_sync_envelope(env))
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError("Tracing::enter_span_async callback did not produce a value")
+  }
+}
+
+///|
+/// Run a synchronous function with `span` set as the active span (`tracing.withActiveSpan`).
+pub fn[T] Tracing::with_active_span(
+  self : Tracing,
+  span : Span,
+  f : () -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let env = js_tracing_with_active_span_sync(self, span, fn() {
+    let val = f() catch {
+      e => {
+        err_ref.val = Some(e)
+        return js_from_string("\{e}")
+      }
+    }
+    result_ref.val = Some(val)
+    js_undefined()
+  })
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  let _ = unwrap_sync_envelope(env)
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError("Tracing::with_active_span callback did not produce a value")
+  }
+}
+
+///|
+/// Run an async function with `span` set as the active span (`tracing.withActiveSpan`).
+pub async fn[T] Tracing::with_active_span_async(
+  self : Tracing,
+  span : Span,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let env = js_tracing_with_active_span_async(self, span, fn(on_ok, on_err) {
+    cf_sys_run_async(async fn() noraise {
+      let val = f() catch {
+        e => {
+          err_ref.val = Some(e)
+          on_err("\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      on_ok()
+    })
+  })
+  let promise = js_cast_promise(unwrap_sync_envelope(env))
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None =>
+      raise CfError(
+        "Tracing::with_active_span_async callback did not produce a value",
+      )
+  }
+}
+
+///|
 /// No-op on `--target js` (WasmGC uses this for `externref` promise resolution).
 pub fn resolve_promise(
   _call_id : Int32,
@@ -229,4 +468,10 @@ pub fn resolve_promise(
   _val : JsValue,
 ) -> Unit {
   ()
+}
+
+///|
+/// No-op on `--target js` (WasmGC uses this for re-entrant `cf_sys` callbacks).
+pub fn invoke_callback(_cb_id : Int32, _arg : JsValue) -> JsValue {
+  js_undefined()
 }
