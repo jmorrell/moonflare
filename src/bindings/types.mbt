@@ -111,16 +111,76 @@ pub(all) struct DurableObjectResponse {
 }
 
 ///|
+/// Convert an `@http.Response` into a `DurableObjectResponse`.
+pub fn DurableObjectResponse::from_http(
+  resp : @http.Response,
+) -> DurableObjectResponse {
+  let ev = resp.to_event_result()
+  let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
+  let headers : Array[(String, String)] = []
+  let mut ws_token : String? = None
+  match parsed {
+    Object(obj) => {
+      match obj.get("headers") {
+        Some(Array(entries)) =>
+          for entry in entries {
+            match entry {
+              Array(pair) =>
+                if pair.length() >= 2 {
+                  match (pair[0], pair[1]) {
+                    (String(k), String(v)) => headers.push((k, v))
+                    _ => ()
+                  }
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+      match obj.get("webSocketHandle") {
+        Some(Number(n, ..)) => {
+          let h = n.to_int()
+          if h != 0 {
+            ws_token = Some(h.to_string())
+          }
+        }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+  match ws_token {
+    Some(t) => headers.push((ws_upgrade_header_name(), t))
+    None => ()
+  }
+  { status: resp.status, headers, body: resp.body_bytes() }
+}
+
+///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
 /// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
 /// with `pub using @pkg { type MyDo }`).
 ///
-/// `fetch` and `alarm` have default implementations; override only what you
-/// need, and define any Workers RPC methods as normal `pub [async] fn MyDo::...`.
+/// `fetch`, `alarm`, and the WebSocket Hibernation hooks have default
+/// implementations; override only what you need, and define any Workers RPC
+/// methods as normal `pub [async] fn MyDo::...`.
 pub(open) trait DurableObject {
   async init(DurableObjectContext, @runtime.Env) -> Self raise Error
   async fetch(Self, DurableObjectRequest) -> DurableObjectResponse raise Error = _
   async alarm(Self) -> Unit raise Error = _
+  async web_socket_message(
+    Self,
+    WebSocket,
+    WebSocketMessage,
+  ) -> Unit raise Error = _
+  async web_socket_close(
+    Self,
+    WebSocket,
+    Int32,
+    String,
+    Bool,
+  ) -> Unit raise Error = _
+  async web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
 }
 
 ///|
@@ -134,6 +194,21 @@ impl DurableObject with fetch(_self, _req) {
 
 ///|
 impl DurableObject with alarm(_self) {
+  ()
+}
+
+///|
+impl DurableObject with web_socket_message(_self, _ws, _msg) {
+  ()
+}
+
+///|
+impl DurableObject with web_socket_close(_self, _ws, _code, _reason, _was_clean) {
+  ()
+}
+
+///|
+impl DurableObject with web_socket_error(_self, _ws, _error) {
   ()
 }
 
@@ -157,6 +232,59 @@ pub fn SqlStorageResult::one(self : SqlStorageResult) -> Json? {
 ///|
 pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
   self.rows
+}
+
+///|
+/// Decode every row of a SQL result into a typed value.
+pub fn[T : FromJson] SqlStorageResult::rows_as(
+  self : SqlStorageResult,
+) -> Array[T] raise Error {
+  let out : Array[T] = []
+  for row in self.rows {
+    let item : T = @json.from_json(row)
+    out.push(item)
+  }
+  out
+}
+
+///|
+/// Decode the first row of a SQL result into a typed value, if present.
+pub fn[T : FromJson] SqlStorageResult::one_as(
+  self : SqlStorageResult,
+) -> T? raise Error {
+  match self.one() {
+    Some(row) => {
+      let item : T = @json.from_json(row)
+      Some(item)
+    }
+    None => None
+  }
+}
+
+///|
+/// Read and decode a typed JSON value from Durable Object storage.
+pub async fn[T : FromJson] DurableObjectStorage::get_as(
+  self : DurableObjectStorage,
+  key : String,
+) -> T? raise Error {
+  match self.get(key) {
+    Some(j) => {
+      let item : T = @json.from_json(j)
+      Some(item)
+    }
+    None => None
+  }
+}
+
+///|
+/// Encode a typed value as JSON and store it in Durable Object storage.
+pub async fn[T : ToJson] DurableObjectStorage::put_value(
+  self : DurableObjectStorage,
+  key : String,
+  value : T,
+) -> Unit raise Error {
+  let encoded : Json = ToJson::to_json(value)
+  self.put(key, encoded)
 }
 
 ///|

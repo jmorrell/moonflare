@@ -1,4 +1,5 @@
 import { getBinding, headersToArray, ok, toHeaders } from "./common.mjs";
+import { allocHandle, getHandle } from "./handles.mjs";
 
 function getDoState(context, meta, op) {
   const doId = meta.doId === undefined || meta.doId === null ? "" : String(meta.doId);
@@ -19,6 +20,17 @@ function getDoState(context, meta, op) {
     );
   }
   return state;
+}
+
+function getStub(ns, id, meta) {
+  if (
+    meta.locationHint !== undefined &&
+    meta.locationHint !== null &&
+    meta.locationHint !== ""
+  ) {
+    return ns.get(id, { locationHint: String(meta.locationHint) });
+  }
+  return ns.get(id);
 }
 
 export async function dispatchDoOp(op, meta, body, context) {
@@ -43,7 +55,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       } else {
         throw new Error('[moonflare] Host op "do.fetch" requires metadata.name or metadata.id');
       }
-      const stub = ns.get(id);
+      const stub = getStub(ns, id, meta);
       const method = String(meta.method || "GET").toUpperCase();
       const url = meta.url !== undefined && meta.url !== null ? String(meta.url) : "https://do/";
       const init = { method, headers: toHeaders(meta.headers) };
@@ -75,7 +87,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       } else {
         throw new Error('[moonflare] Host op "do.rpc" requires metadata.name or metadata.id');
       }
-      const stub = ns.get(id);
+      const stub = getStub(ns, id, meta);
       const methodName = String(meta.method || "");
       if (typeof stub[methodName] !== "function") {
         throw new Error(
@@ -85,6 +97,86 @@ export async function dispatchDoOp(op, meta, body, context) {
       const args = Array.isArray(meta.args) ? meta.args : [];
       const result = await stub[methodName](...args);
       return ok({ result: result === undefined ? null : result });
+    }
+    case "do.new_unique_id": {
+      const ns = getBinding(context, meta.binding, op);
+      if (typeof ns.newUniqueId !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object namespace does not implement newUniqueId()",
+        );
+      }
+      const id =
+        meta.jurisdiction !== undefined && meta.jurisdiction !== null
+          ? ns.newUniqueId({ jurisdiction: String(meta.jurisdiction) })
+          : ns.newUniqueId();
+      return ok({ id: String(id) });
+    }
+    case "do.accept_websocket": {
+      const state = getDoState(context, meta, op);
+      const ws = getHandle(meta.handle);
+      if (!ws) {
+        throw new Error(
+          `[moonflare] Unknown WebSocket handle "${meta.handle}" in host op "${op}"`,
+        );
+      }
+      if (typeof state.acceptWebSocket !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object state does not implement acceptWebSocket()",
+        );
+      }
+      const tags = Array.isArray(meta.tags) ? meta.tags.map(String) : [];
+      state.acceptWebSocket(ws, tags);
+      return ok({ ok: true });
+    }
+    case "do.get_websockets": {
+      const state = getDoState(context, meta, op);
+      if (typeof state.getWebSockets !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object state does not implement getWebSockets()",
+        );
+      }
+      const hasTag = meta.tag !== undefined && meta.tag !== null;
+      const list = hasTag
+        ? state.getWebSockets(String(meta.tag))
+        : state.getWebSockets();
+      const handles = Array.from(list || []).map((ws) => allocHandle(ws));
+      return ok({ handles });
+    }
+    case "do.get_tags": {
+      const state = getDoState(context, meta, op);
+      const ws = getHandle(meta.handle);
+      if (!ws) {
+        throw new Error(
+          `[moonflare] Unknown WebSocket handle "${meta.handle}" in host op "${op}"`,
+        );
+      }
+      if (typeof state.getTags !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object state does not implement getTags()",
+        );
+      }
+      const tags = Array.from(state.getTags(ws) || []).map(String);
+      return ok({ tags });
+    }
+    case "do.set_websocket_auto_response": {
+      const state = getDoState(context, meta, op);
+      if (typeof state.setWebSocketAutoResponse !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object state does not implement setWebSocketAutoResponse()",
+        );
+      }
+      const PairCtor =
+        typeof WebSocketRequestResponsePair === "function"
+          ? WebSocketRequestResponsePair
+          : globalThis && globalThis.WebSocketRequestResponsePair;
+      const request = String(meta.request ?? "");
+      const response = String(meta.response ?? "");
+      const pair =
+        typeof PairCtor === "function"
+          ? new PairCtor(request, response)
+          : { request, response };
+      state.setWebSocketAutoResponse(pair);
+      return ok({ ok: true });
     }
     case "do.storage.get": {
       const state = getDoState(context, meta, op);

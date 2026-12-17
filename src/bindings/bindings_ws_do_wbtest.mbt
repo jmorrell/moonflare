@@ -1,0 +1,87 @@
+///|
+#derive(FromJson)
+priv struct WsDoTestRow {
+  id : Int32
+  name : String
+}
+
+///|
+test "bindings: DurableObjectResponse::from_http preserves response fields" {
+  let headers = @http.Headers::new()
+  headers.set("content-type", "text/plain")
+  headers.set("x-custom", "yes")
+  let resp = @http.Response::new(
+    @runtime.encode_utf8("created"),
+    status=201,
+    headers~,
+  )
+  let do_resp = DurableObjectResponse::from_http(resp)
+  assert_eq(do_resp.status, 201)
+  assert_eq(@runtime.decode_utf8_lossy(do_resp.body), "created")
+  let mut found_custom = false
+  let mut found_content_type = false
+  for pair in do_resp.headers {
+    if pair.0 == "x-custom" && pair.1 == "yes" {
+      found_custom = true
+    }
+    if pair.0 == "content-type" && pair.1 == "text/plain" {
+      found_content_type = true
+    }
+  }
+  assert_eq(found_custom, true)
+  assert_eq(found_content_type, true)
+}
+
+///|
+test "bindings: SqlStorageResult typed row helpers" {
+  let rows : Array[Json] = [
+    Json::object(
+      Map([("id", Json::number(1.0)), ("name", Json::string("alpha"))]),
+    ),
+    Json::object(
+      Map([("id", Json::number(2.0)), ("name", Json::string("beta"))]),
+    ),
+  ]
+  let result : SqlStorageResult = {
+    rows,
+    column_names: ["id", "name"],
+    rows_read: 2,
+    rows_written: 0,
+  }
+  let parsed : Array[WsDoTestRow] = result.rows_as() catch { _ => [] }
+  assert_eq(parsed.length(), 2)
+  assert_eq(parsed[0].id, 1)
+  assert_eq(parsed[0].name, "alpha")
+  assert_eq(parsed[1].id, 2)
+  assert_eq(parsed[1].name, "beta")
+  let first : WsDoTestRow? = result.one_as() catch { _ => None }
+  match first {
+    Some(row) => {
+      assert_eq(row.id, 1)
+      assert_eq(row.name, "alpha")
+    }
+    None => fail("expected first row")
+  }
+  let empty : SqlStorageResult = {
+    rows: [],
+    column_names: [],
+    rows_read: 0,
+    rows_written: 0,
+  }
+  let none : WsDoTestRow? = empty.one_as() catch { _ => None }
+  assert_eq(none is None, true)
+}
+
+///|
+test "bindings: WebSocketMessage variants carry payloads" {
+  let text = WebSocketMessage::Text("hello")
+  match text {
+    WebSocketMessage::Text(value) => assert_eq(value, "hello")
+    _ => fail("expected text message")
+  }
+  let binary = WebSocketMessage::Binary(b"\x01\x02")
+  match binary {
+    WebSocketMessage::Binary(value) => assert_eq(value.length(), 2)
+    _ => fail("expected binary message")
+  }
+}
