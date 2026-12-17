@@ -1,17 +1,15 @@
 /**
- * Explicit trait-based discovery & RPC codegen for MoonBit Durable Objects.
+ * MoonBit code rendering for trait-based Durable Objects and WorkerEntrypoints.
  *
- * Supports:
- * 1. Local structs in the worker package (`counter.mbt` next to `worker.mbt`).
- * 2. Cross-package re-exported structs via MoonBit's native
- *    `pub using @counter { type Counter }` syntax.
+ * Emits the helper functions + `mf_init` registrations that the generated
+ * zero-boilerplate wrapper (`vite-plugin/shared.mjs`) splices into `entry.mbt`.
  *
- * Any exported `pub struct Name` that explicitly implements
- * `@bindings.DurableObject` (`pub impl @bindings.DurableObject for Name with init(ctx, env)`)
- * is exported as a Cloudflare `extends DurableObject` class with:
- * - `fetch` (when `with fetch` is implemented)
- * - `alarm` (when `with alarm` is implemented)
- * - real Workers RPC methods for every `pub [async] fn Name::<method>(self, ...)`
+ * Responsibilities:
+ *  - single-flight per-`do_id` instance cache (`block_concurrency_while`)
+ *  - generic `@json.from_json` / `ToJson::to_json` RPC marshaling for ANY type
+ *    implementing `FromJson` / `ToJson` (not just hardcoded primitives)
+ *  - WebSocket Hibernation wiring (`web_socket_message`/`close`/`error`)
+ *  - `cloudflare.config.{ts,mts,js,mjs}` export cross-validation
  */
 
 import fs from "node:fs";
@@ -21,53 +19,6 @@ function stripComments(source) {
   return source
     .replace(/\/\/[^\n]*/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-function parseMoonPkgImports(pkgDir) {
-  const pkgFile = path.join(pkgDir, "moon.pkg");
-  const imports = new Map();
-  if (!fs.existsSync(pkgFile)) return imports;
-
-  const text = fs.readFileSync(pkgFile, "utf8");
-  const blockMatch = text.match(/import\s*\{([\s\S]*?)\}/);
-  if (!blockMatch) return imports;
-
-  const body = blockMatch[1];
-  const entryRe = /"([^"]+)"(?:\s+as\s+@?([A-Za-z_][A-Za-z0-9_]*))?/g;
-  let m;
-  while ((m = entryRe.exec(body)) !== null) {
-    const importPath = m[1];
-    const alias = m[2] || importPath.split("/").filter(Boolean).pop();
-    imports.set(alias, importPath);
-  }
-  return imports;
-}
-
-function resolveSubpackageDir({ moduleRoot, moduleName, importPath }) {
-  if (importPath === moduleName) return moduleRoot;
-  if (importPath.startsWith(`${moduleName}/`)) {
-    const rel = importPath.slice(moduleName.length + 1);
-    const dir = path.join(moduleRoot, rel);
-    if (fs.existsSync(dir)) return dir;
-  }
-  return null;
-}
-
-function listMbtFiles(dir) {
-  try {
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter(
-        (e) =>
-          e.isFile() &&
-          e.name.endsWith(".mbt") &&
-          !e.name.endsWith("_test.mbt") &&
-          !e.name.endsWith("_wbtest.mbt"),
-      )
-      .map((e) => path.join(dir, e.name));
-  } catch {
-    return [];
-  }
 }
 
 function splitTopLevelCommas(text) {
@@ -89,266 +40,131 @@ function splitTopLevelCommas(text) {
   return parts;
 }
 
-function parseParam(raw) {
-  // Handle optional / labelled suffixes like `amount? : Int` or `amount : Int = 1`
-  const eqIdx = raw.indexOf("=");
-  const noDefault = eqIdx >= 0 ? raw.slice(0, eqIdx).trim() : raw.trim();
-  const colonIdx = noDefault.indexOf(":");
-  if (colonIdx < 0) return { name: noDefault, type: "Json", optional: false };
-  const rawName = noDefault.slice(0, colonIdx).trim();
-  const type = noDefault.slice(colonIdx + 1).trim();
-  const optional = rawName.endsWith("?") || type.endsWith("?");
-  const name = rawName.replace(/[?~]$/, "");
-  return { name, type, optional };
-}
+const CORE_TYPES = new Set([
+  "String",
+  "StringView",
+  "Int",
+  "Int32",
+  "Int64",
+  "UInt",
+  "UInt32",
+  "UInt64",
+  "Double",
+  "Float",
+  "Bool",
+  "Unit",
+  "Bytes",
+  "BytesView",
+  "Char",
+  "Byte",
+  "Json",
+  "Array",
+  "Map",
+  "FixedArray",
+  "ReadOnlyArray",
+  "Iter",
+  "Option",
+  "Result",
+  "Ref",
+  "Self",
+  "JsonDecodeError",
+]);
 
-function extractMethodsForStruct(sourcesText, structName) {
-  const clean = stripComments(sourcesText);
-  const fnRe = new RegExp(
-    `\\bpub\\s+(?:(async)\\s+)?fn\\s+${structName}::([A-Za-z_][A-Za-z0-9_]*)\\s*\\(`,
-    "g",
-  );
-  const methods = [];
-  let m;
-  while ((m = fnRe.exec(clean)) !== null) {
-    const isAsync = Boolean(m[1]);
-    const methodName = m[2];
-    // Find matching closing paren for parameter list
-    let idx = fnRe.lastIndex;
-    let depth = 1;
-    while (idx < clean.length && depth > 0) {
-      if (clean[idx] === "(") depth++;
-      else if (clean[idx] === ")") depth--;
-      idx++;
-    }
-    const paramsRaw = clean.slice(fnRe.lastIndex, idx - 1).trim();
-    // Parse return type up to `{`
-    const rest = clean.slice(idx);
-    const braceIdx = rest.indexOf("{");
-    const sigTail = (braceIdx >= 0 ? rest.slice(0, braceIdx) : rest).trim();
-    let returnType = "Unit";
-    const arrowMatch = sigTail.match(/^->\s*([^\n]+?)(?:\s+(?:raise|noraise)\b|$)/);
-    if (arrowMatch) {
-      returnType = arrowMatch[1].trim();
-    }
-    const raises = /\braise\b/.test(sigTail);
-    const params = splitTopLevelCommas(paramsRaw).map(parseParam);
-    methods.push({ name: methodName, isAsync, raises, params, returnType });
+/**
+ * Qualify a MoonBit type expression for the generated wrapper scope.
+ *
+ * Core types (`String`, `Int32`, `Json`, …) and already-qualified types
+ * (`@json.Json`, `@runtime.Env`, …) are left untouched; custom type names are
+ * qualified as `@<userAlias>.<Name>` (assumes the worker package re-exports
+ * them under the same name via `pub using @pkg { type Name }`).
+ *
+ * @param {string} type
+ * @param {string|null} userAlias When null/empty, custom types stay unqualified.
+ */
+export function qualifyType(type, userAlias) {
+  const t = String(type || "").trim();
+  if (!t) return t;
+  if (t.endsWith("?")) {
+    return `${qualifyType(t.slice(0, -1).trim(), userAlias)}?`;
   }
-  return methods;
+  if (t.startsWith("(")) {
+    const close = t.lastIndexOf(")");
+    const inner = t.slice(1, close).trim();
+    if (!inner) return t;
+    const parts = splitTopLevelCommas(inner);
+    return `(${parts.map((p) => qualifyType(p, userAlias)).join(", ")})`;
+  }
+  const genMatch = t.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\[(.*)\]$/);
+  if (genMatch) {
+    const head = genMatch[1];
+    const args = splitTopLevelCommas(genMatch[2]);
+    return `${head}[${args.map((a) => qualifyType(a, userAlias)).join(", ")}]`;
+  }
+  if (t.startsWith("@")) return t;
+  if (CORE_TYPES.has(t)) return t;
+  return userAlias ? `@${userAlias}.${t}` : t;
 }
 
-function buildDoSpec(structName, sourcesText) {
-  const clean = stripComments(sourcesText);
-  const implRe = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\b`,
-  );
-  if (!implRe.test(clean)) return null;
-
-  const hasFetch = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\s+with\\s+fetch\\b`,
-  ).test(clean);
-  const hasAlarm = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${structName}\\s+with\\s+alarm\\b`,
-  ).test(clean);
-
-  const methods = extractMethodsForStruct(sourcesText, structName);
-  const rpcMethods = methods.filter(
-    (m) =>
-      m.name !== "new" &&
-      m.name !== "init" &&
-      m.name !== "fetch" &&
-      m.name !== "alarm" &&
-      m.params.length >= 1 &&
-      m.params[0].name === "self",
-  );
-
-  return {
-    name: structName,
-    hasFetch,
-    hasAlarm,
-    rpcMethods,
-  };
+function argAtExpr(index) {
+  return `(if ${index} < args.length() { args[${index}] } else { fail("Missing RPC argument ${index}") })`;
 }
 
 /**
- * Discover all struct-based Durable Objects exported by `pkgDir`, both local
- * and re-exported via `pub using @alias { type Name }`.
+ * Decode a JSON `Json` value into a MoonBit typed value (RPC argument decoding
+ * and typed-stub return decoding share this).
  */
-export function discoverDurableObjects({ moduleRoot, moduleName, pkgDir }) {
-  const pkgFiles = listMbtFiles(pkgDir);
-  const pkgCombined = pkgFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  const cleanPkg = stripComments(pkgCombined);
-  const watchFiles = [];
-  const specs = [];
-  const seen = new Set();
-
-  // 1. Local `pub struct Name` in pkgDir
-  const structRe = /\bpub(?:\(all\))?\s+struct\s+([A-Z][A-Za-z0-9_]*)\b/g;
-  let sm;
-  while ((sm = structRe.exec(cleanPkg)) !== null) {
-    const name = sm[1];
-    if (seen.has(name)) continue;
-    const spec = buildDoSpec(name, pkgCombined);
-    if (spec) {
-      seen.add(name);
-      specs.push(spec);
-    }
-  }
-
-  // 2. Cross-package re-exports: `pub using @alias { type Name, ... }`
-  const pkgImports = parseMoonPkgImports(pkgDir);
-  const usingRe = /\bpub\s+using\s+@([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]+)\}/g;
-  let um;
-  while ((um = usingRe.exec(cleanPkg)) !== null) {
-    const alias = um[1];
-    const itemsRaw = um[2];
-    const importPath = pkgImports.get(alias);
-    if (!importPath) continue;
-    const subDir = resolveSubpackageDir({ moduleRoot, moduleName, importPath });
-    if (!subDir) continue;
-    const subFiles = listMbtFiles(subDir);
-    watchFiles.push(...subFiles);
-    const subPkgManifest = path.join(subDir, "moon.pkg");
-    if (fs.existsSync(subPkgManifest)) watchFiles.push(subPkgManifest);
-    const subCombined = subFiles
-      .map((f) => fs.readFileSync(f, "utf8"))
-      .join("\n");
-
-    const typeRe = /\btype\s+([A-Z][A-Za-z0-9_]*)\b/g;
-    let tm;
-    while ((tm = typeRe.exec(itemsRaw)) !== null) {
-      const name = tm[1];
-      if (seen.has(name)) continue;
-      const spec = buildDoSpec(name, subCombined);
-      if (spec) {
-        seen.add(name);
-        specs.push(spec);
-      }
-    }
-  }
-
-  return { durableObjects: specs, watchFiles };
-}
-
-function decodeArgExpr(type, indexExpr, argLabel) {
-  const t = type.trim();
+export function decodeArgExpr(type, jsonExpr, userAlias) {
+  const t = String(type || "").trim();
+  if (t === "Unit") return "()";
+  if (t === "Json" || t === "@json.Json") return jsonExpr;
   if (t.endsWith("?")) {
     const inner = t.slice(0, -1).trim();
-    return `(if ${indexExpr} >= args.length() { None } else { match args[${indexExpr}] { Null => None; _ => Some(${decodeArgExpr(inner, indexExpr, argLabel)}) } })`;
+    return `(match ${jsonExpr} { Null => None; _ => Some(${decodeArgExpr(inner, jsonExpr, userAlias)}) })`;
   }
-  const argAt = `(if ${indexExpr} < args.length() { args[${indexExpr}] } else { fail("Missing RPC argument ${argLabel}") })`;
-  switch (t) {
-    case "Int":
-    case "Int32":
-      return `(match ${argAt} { Number(n, ..) => n.to_int(); _ => fail("RPC argument ${argLabel} must be an Int") })`;
-    case "Int64":
-      return `(match ${argAt} { Number(n, ..) => n.to_int64(); _ => fail("RPC argument ${argLabel} must be an Int64") })`;
-    case "Double":
-      return `(match ${argAt} { Number(n, ..) => n; _ => fail("RPC argument ${argLabel} must be a Double") })`;
-    case "Bool":
-      return `(match ${argAt} { True => true; False => false; _ => fail("RPC argument ${argLabel} must be a Bool") })`;
-    case "String":
-      return `(match ${argAt} { String(s) => s; _ => fail("RPC argument ${argLabel} must be a String") })`;
-    case "Json":
-    case "@json.Json":
-      return argAt;
-    case "Array[String]":
-      return `(match ${argAt} { Array(items) => { let out : Array[String] = []; for item in items { match item { String(s) => out.push(s); _ => fail("Expected string element in ${argLabel}") } }; out }; _ => fail("RPC argument ${argLabel} must be Array[String]") })`;
-    case "Array[Int]":
-    case "Array[Int32]":
-      return `(match ${argAt} { Array(items) => { let out : Array[Int32] = []; for item in items { match item { Number(n, ..) => out.push(n.to_int()); _ => fail("Expected int element in ${argLabel}") } }; out }; _ => fail("RPC argument ${argLabel} must be Array[Int]") })`;
-    case "Array[Json]":
-      return `(match ${argAt} { Array(items) => items; _ => fail("RPC argument ${argLabel} must be Array[Json]") })`;
-    default:
-      throw new Error(
-        `[moonflare/vite] Unsupported Durable Object RPC parameter type "${t}" for argument "${argLabel}". ` +
-          "Supported types: Int/Int32, Int64, Double, Bool, String, Json, Array[String|Int|Json], and T?.",
-      );
+  if (t === "Int" || t === "Int32") {
+    return `(match ${jsonExpr} { Number(n, ..) => n.to_int(); _ => fail("RPC argument must be an Int") })`;
   }
-}
-
-function encodeReturnExpr(type, valueExpr) {
-  const t = type.trim();
-  if (t.endsWith("?")) {
-    const inner = t.slice(0, -1).trim();
-    return `(match ${valueExpr} { Some(v) => ${encodeReturnExpr(inner, "v")}; None => Json::null() })`;
-  }
-  switch (t) {
-    case "Unit":
-      return `{ let _ = ${valueExpr}; Json::null() }`;
-    case "Int":
-    case "Int32":
-      return `Json::number((${valueExpr}).to_double())`;
-    case "Int64":
-      return `Json::number((${valueExpr}).to_double())`;
-    case "Double":
-      return `Json::number(${valueExpr})`;
-    case "Bool":
-      return `Json::boolean(${valueExpr})`;
-    case "String":
-      return `Json::string(${valueExpr})`;
-    case "Json":
-    case "@json.Json":
-      return valueExpr;
-    case "Array[String]":
-      return `{ let out : Array[Json] = []; for item in ${valueExpr} { out.push(Json::string(item)) }; Json::array(out) }`;
-    case "Array[Int]":
-    case "Array[Int32]":
-      return `{ let out : Array[Json] = []; for item in ${valueExpr} { out.push(Json::number(item.to_double())) }; Json::array(out) }`;
-    case "Array[Json]":
-      return `Json::array(${valueExpr})`;
-    default:
-      throw new Error(
-        `[moonflare/vite] Unsupported Durable Object RPC return type "${t}". ` +
-          "Supported types: Unit, Int/Int32, Int64, Double, Bool, String, Json, Array[String|Int|Json], and T?.",
-      );
-  }
+  return `(@json.from_json(${jsonExpr}) : ${qualifyType(t, userAlias)})`;
 }
 
 /**
- * Cross-check Durable Object exports declared in `cloudflare.config.{ts,mts,js,mjs}`
- * against the structs actually exported by the MoonBit worker package.
+ * Encode a MoonBit typed value into a JSON `Json` value (RPC return encoding
+ * and typed-stub argument encoding share this).
  */
-export function validateCloudflareDurableObjectExports({ pkgDir, allDoNames }) {
-  const candidates = [
-    "cloudflare.config.ts",
-    "cloudflare.config.mts",
-    "cloudflare.config.js",
-    "cloudflare.config.mjs",
-  ];
-  let cfgPath = null;
-  for (const file of candidates) {
-    const p = path.join(pkgDir, file);
-    if (fs.existsSync(p)) {
-      cfgPath = p;
-      break;
-    }
+export function encodeReturnExpr(type, valueExpr, userAlias) {
+  const t = String(type || "").trim();
+  if (t === "Unit") return `{ let _ = ${valueExpr}; Json::null() }`;
+  if (t === "Json" || t === "@json.Json") return valueExpr;
+  if (t.endsWith("?")) {
+    const inner = t.slice(0, -1).trim();
+    return `(match ${valueExpr} { Some(v) => ${encodeReturnExpr(inner, "v", userAlias)}; None => Json::null() })`;
   }
-  if (!cfgPath) return;
+  return `ToJson::to_json(${valueExpr})`;
+}
 
-  const text = stripComments(fs.readFileSync(cfgPath, "utf8"));
-  const declared = new Set();
-  const re = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.durableObject\s*\(/g;
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    declared.add(m[1]);
+function renderRpcArms(methods, userAlias) {
+  const arms = [];
+  for (const method of methods) {
+    const rpcParams = method.params.slice(1);
+    const argBindings = rpcParams.map((p, idx) => {
+      const expr = decodeArgExpr(p.type, argAtExpr(idx), userAlias);
+      return `        let arg_${idx} = ${expr}`;
+    });
+    const callArgs = rpcParams.map((_, idx) => `arg_${idx}`).join(", ");
+    const callExpr = `inst.${method.name}(${callArgs})`;
+    const encoded = encodeReturnExpr(method.returnType, "res", userAlias);
+    arms.push(
+      `      ${JSON.stringify(method.name)} => {\n${
+        argBindings.length > 0 ? `${argBindings.join("\n")}\n` : ""
+      }        let res = ${callExpr}\n        ${encoded}\n      }`,
+    );
   }
-  const exported = new Set(allDoNames);
-  for (const name of declared) {
-    if (!exported.has(name)) {
-      throw new Error(
-        `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${name}", ` +
-          `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
-          `Add \`pub impl @bindings.DurableObject for ${name} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${name} }\`).`,
-      );
-    }
-  }
+  return arms;
 }
 
 /**
  * Emit MoonBit helper functions + `mf_init` registrations for discovered
- * trait-based Durable Objects (including per-do_id instance caching!).
+ * trait-based Durable Objects.
  */
 export function renderDurableObjectMoonbitCode({ durableObjects, userAlias }) {
   const helperBlocks = [];
@@ -370,9 +186,16 @@ async fn ${getterName}(
   match ${mapName}.get(ctx.do_id) {
     Some(inst) => inst
     None => {
-      let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
-      ${mapName}.set(ctx.do_id, inst)
-      inst
+      ctx.block_concurrency_while(async fn() {
+        match ${mapName}.get(ctx.do_id) {
+          Some(inst) => inst
+          None => {
+            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
+            ${mapName}.set(ctx.do_id, inst)
+            inst
+          }
+        }
+      })
     }
   }
 }`);
@@ -391,22 +214,29 @@ async fn ${getterName}(
   })`);
     }
 
+    if (spec.hasWsMessage) {
+      initLines.push(`  @bindings.on_durable_object_ws_message(${JSON.stringify(cls)}, async fn(ctx, env, ws, message) {
+    let inst = ${getterName}(ctx, env)
+    @bindings.DurableObject::web_socket_message(inst, ws, message)
+  })`);
+    }
+
+    if (spec.hasWsClose) {
+      initLines.push(`  @bindings.on_durable_object_ws_close(${JSON.stringify(cls)}, async fn(ctx, env, ws, code, reason, was_clean) {
+    let inst = ${getterName}(ctx, env)
+    @bindings.DurableObject::web_socket_close(inst, ws, code, reason, was_clean)
+  })`);
+    }
+
+    if (spec.hasWsError) {
+      initLines.push(`  @bindings.on_durable_object_ws_error(${JSON.stringify(cls)}, async fn(ctx, env, ws, error) {
+    let inst = ${getterName}(ctx, env)
+    @bindings.DurableObject::web_socket_error(inst, ws, error)
+  })`);
+    }
+
     if (spec.rpcMethods.length > 0) {
-      const arms = [];
-      for (const method of spec.rpcMethods) {
-        const rpcParams = method.params.slice(1); // drop `self`
-        const argBindings = rpcParams.map((p, idx) => {
-          const expr = decodeArgExpr(p.type, String(idx), `${cls}.${method.name}(${p.name})`);
-          return `        let arg_${idx} = ${expr}`;
-        });
-        const callArgs = rpcParams.map((_, idx) => `arg_${idx}`).join(", ");
-        const callExpr = `inst.${method.name}(${callArgs})`;
-        const encoded = encodeReturnExpr(method.returnType, "res");
-        arms.push(`      ${JSON.stringify(method.name)} => {
-${argBindings.length > 0 ? `${argBindings.join("\n")}\n` : ""}        let res = ${callExpr}
-        ${encoded}
-      }`);
-      }
+      const arms = renderRpcArms(spec.rpcMethods, userAlias);
       initLines.push(`  @bindings.on_durable_object_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
     let inst = ${getterName}(ctx, env)
@@ -419,4 +249,113 @@ ${arms.join("\n")}
   }
 
   return { helperBlocks, initLines };
+}
+
+/**
+ * Emit MoonBit helper functions + `mf_init` registrations for discovered
+ * trait-based WorkerEntrypoints.
+ */
+export function renderServiceEntrypointMoonbitCode({
+  serviceEntrypoints,
+  userAlias,
+}) {
+  const helperBlocks = [];
+  const initLines = [];
+
+  for (const spec of serviceEntrypoints) {
+    const cls = spec.name;
+    const instName = `mf_svc_${cls}_inst`;
+    const getterName = `mf_svc_${cls}_get`;
+
+    helperBlocks.push(`///|
+let ${instName} : Ref[Option[@${userAlias}.${cls}]] = { val: None }
+
+///|
+fn ${getterName}(
+  ctx : @runtime.ExecutionContext,
+  env : @runtime.Env,
+) -> @${userAlias}.${cls} {
+  match ${instName}.val {
+    Some(inst) => inst
+    None => {
+      let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
+      ${instName}.val = Some(inst)
+      inst
+    }
+  }
+}`);
+
+    if (spec.rpcMethods.length > 0) {
+      const arms = renderRpcArms(spec.rpcMethods, userAlias);
+      initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
+    let _ = args
+    let inst = ${getterName}(ctx, env)
+    match method_name {
+${arms.join("\n")}
+      _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
+    }
+  })`);
+    }
+  }
+
+  return { helperBlocks, initLines };
+}
+
+/**
+ * Cross-check Durable Object / WorkerEntrypoint exports declared in
+ * `cloudflare.config.{ts,mts,js,mjs}` against the structs actually exported by
+ * the MoonBit worker package.
+ */
+export function validateCloudflareDurableObjectExports({
+  pkgDir,
+  allDoNames,
+  serviceEntrypointNames = [],
+}) {
+  const candidates = [
+    "cloudflare.config.ts",
+    "cloudflare.config.mts",
+    "cloudflare.config.js",
+    "cloudflare.config.mjs",
+  ];
+  let cfgPath = null;
+  for (const file of candidates) {
+    const p = path.join(pkgDir, file);
+    if (fs.existsSync(p)) {
+      cfgPath = p;
+      break;
+    }
+  }
+  if (!cfgPath) return;
+
+  const text = stripComments(fs.readFileSync(cfgPath, "utf8"));
+  const exported = new Set(allDoNames);
+
+  const doDeclared = new Set();
+  const doRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.durableObject\s*\(/g;
+  let m;
+  while ((m = doRe.exec(text)) !== null) doDeclared.add(m[1]);
+  for (const name of doDeclared) {
+    if (!exported.has(name)) {
+      throw new Error(
+        `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${name}", ` +
+          `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
+          `Add \`pub impl @bindings.DurableObject for ${name} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${name} }\`).`,
+      );
+    }
+  }
+
+  const svcExported = new Set(serviceEntrypointNames);
+  const svcDeclared = new Set();
+  const svcRe =
+    /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.entrypoint\s*\(/g;
+  while ((m = svcRe.exec(text)) !== null) svcDeclared.add(m[1]);
+  for (const name of svcDeclared) {
+    if (!svcExported.has(name)) {
+      throw new Error(
+        `[moonflare/vite] ${path.basename(cfgPath)} declares WorkerEntrypoint export "${name}", ` +
+          `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
+          `Add \`pub impl @bindings.WorkerEntrypoint for ${name} with init(ctx, env)\` and export it from your worker package.`,
+      );
+    }
+  }
 }
