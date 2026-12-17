@@ -5644,6 +5644,70 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
     }
   });
+
+  it("Round 26 single-source Object.assign, nested spreads, benign Reflect.ownKeys/console.constructor/node:process, reassigned process.env[k], and aliased/var/defineConfig-spread proto sources", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-1, P1-2, P1-7: nested non-ident spreads, benign `Reflect.ownKeys(process.env)`,
+    // `console.log(process.constructor.name)`, and `import process from "node:process"` preserve valid config!
+    const nestedSpreadCopy = `
+      const worker = {
+        name: "prod",
+        env: { ...{ CACHE: bindings.kv() }, DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      const copy = Object.assign({}, worker);
+      export default { worker };
+    `;
+    expect(parseWorkerName(nestedSpreadCopy)).toBe("prod");
+    expect(parseEnvBindings(nestedSpreadCopy).map((e) => `${e.key}:${e.kind}`)).toEqual(["CACHE:kv", "DB:kv"]);
+    expect(parseConfigExports(nestedSpreadCopy).map((e) => e.key)).toEqual(["Live"]);
+
+    for (const validCfg of [
+      `${workerPrefix}\nconst { ownKeys } = Reflect; const keys = ownKeys(process.env); const copy = Object.assign({}, worker); export default { worker };`,
+      `${workerPrefix}\nconsole.log(process.constructor.name); const copy = Object.assign({}, worker); export default { worker };`,
+      `import process from "node:process";\nconst k = "DEBUG"; const debug = process.env[k];\n${workerPrefix}\nconst copy = Object.assign({}, worker); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Codex P1-3, P1-4, P1-5, P1-6 + Pro #1, #2, #3, #4:
+    for (const stmt of [
+      // Codex P1-3: computed keys through Cloudflare binding helper passed to multi-source Object.assign.
+      `const k = "__proto__"; const src = bindings.kv({ [k]: new class { set db(v: any) { this.env.DB = v; } } } as any); const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      // Codex P1-4: replaced `process.env` leaking `Object` via `process.env[k]`.
+      `const saved = process.env; (process as any).env = { ...saved }; const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (process as any).env = saved; export default { worker };`,
+      // Codex P1-5 + Pro #1: aliased destructured binding & defineConfig-forwarded alias.
+      `const [p] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const src = p; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      `const [other] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const p = defineConfig(other); const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      // Codex P1-5 + Pro #2: top-level `var` redeclared in block/loop.
+      `var src: any = {}; if (true) { var src: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      `var src: any = {}; if (true) { var src: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const merged = { ...worker, ...src }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      // Pro #3: `defineConfig(...[...])` spread arg.
+      `const p = defineConfig(...([{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }] as any)); const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      // Codex P1-6: callback-local source in anonymous multi-source Object.assign.
+      `export default defineConfig(() => { const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; return { worker: { ...Object.assign({}, worker, p, { db: bindings.d1() }), ...worker } }; });`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+    }
+
+    // Pro #4: `process.env = {}` + `process.env["con" + "structor"]` leaking `Object` to `Object.keys(bindings)`.
+    for (const procCfg of [
+      `import { bindings } from "cf/config"; (process as any).env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const p: any = process; p.env = {}; const k = "con" + "structor"; const O: any = (globalThis.process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(procCfg), procCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
