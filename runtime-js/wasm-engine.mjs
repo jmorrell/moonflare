@@ -2,6 +2,9 @@
  * Wasm / WasmGC host adapter (tree-shakeable core without default op handlers).
  */
 
+import { releaseHandlesByOwner } from "./ops/handles.mjs";
+import { settleAllWaitUntil } from "./ops/core.mjs";
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -83,6 +86,9 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
 
   let initialized = false;
   let poisoned = false;
+  // Monotonic generation. Bumped on every trap so in-flight host-op promises
+  // from a dead instance can never resolve a call in the replacement instance.
+  let generation = 0;
   let nextTaskId = 1;
   let activeContext = null;
   let activeTaskId = null;
@@ -102,15 +108,47 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
 
   const tasks = new Map();
   const calls = new Map();
+  // waitUntil maps observed from dispatch contexts, settled on trap recovery.
+  const waitUntilMaps = new Set();
+
+  // Host-assigned task ids live strictly in 1..0x3ffffffe so they can never
+  // collide with MoonBit background task ids (0x40000000..0x7ffffffe) nor
+  // overflow a signed i32.
+  const MAX_TASK_ID = 0x3ffffffe;
+
+  function allocTaskId() {
+    let id = nextTaskId;
+    for (let scanned = 0; scanned < MAX_TASK_ID; scanned++) {
+      if (!tasks.has(id)) {
+        nextTaskId = id >= MAX_TASK_ID ? 1 : id + 1;
+        return id;
+      }
+      id = id >= MAX_TASK_ID ? 1 : id + 1;
+    }
+    throw new Error("[moonflare] host task id space exhausted");
+  }
+
+  // The returned engine object, referenced by trap recovery for owner cleanup.
+  let engine = null;
 
   function recoverFromTrap(err) {
     poisoned = true;
     initialized = false;
+    generation++;
     calls.clear();
     const pending = Array.from(tasks.values());
     tasks.clear();
     for (const t of pending) {
       t.reject(err);
+    }
+    // Settle any pending waitUntil entries so nothing hangs.
+    for (const map of waitUntilMaps) {
+      settleAllWaitUntil(map);
+    }
+    waitUntilMaps.clear();
+    // Abort and release all live stream writers/handles owned by this engine.
+    if (engine) {
+      releaseHandlesByOwner(engine);
     }
   }
 
@@ -128,32 +166,32 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     initialized = true;
   }
 
-  function finishCall(callId, ok, meta, body) {
-    const call = calls.get(callId);
-    if (!call) return;
+  function resolveHostCall(callId, isOk, resMeta, resBody, callEntry, callGen) {
+    // Ignore resolutions from a stale generation or a recycled call id.
+    if (generation !== callGen || calls.get(callId) !== callEntry) return;
     calls.delete(callId);
 
-    inMetaStr = typeof meta === "string" ? meta : "";
+    inMetaStr = typeof resMeta === "string" ? resMeta : "";
     inMeta = null;
-    inBody = normalizeBody(body);
+    inBody = normalizeBody(resBody);
 
     const prevContext = activeContext;
     const prevTaskId = activeTaskId;
-    activeContext = call.context;
-    activeTaskId = call.taskId;
+    activeContext = callEntry.context;
+    activeTaskId = callEntry.taskId;
     try {
-      exportsObj.mf_resolve(callId, ok ? 1 : 0);
+      exportsObj.mf_resolve(callId, isOk ? 1 : 0);
     } catch (err) {
       if (err instanceof WebAssembly.RuntimeError) {
         recoverFromTrap(err);
       } else {
-        const task = call.taskId !== null ? tasks.get(call.taskId) : undefined;
+        const task = callEntry.taskId !== null ? tasks.get(callEntry.taskId) : undefined;
         if (task) {
-          tasks.delete(call.taskId);
+          tasks.delete(callEntry.taskId);
           task.reject(err);
-        } else {
-          throw err;
         }
+        // No owning task: swallow (background continuation) instead of letting
+        // an unhandled rejection escape.
       }
     } finally {
       inMetaStr = "";
@@ -169,23 +207,52 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
   function dispatchHostCall(callId, op, metaStr) {
     const bodyCopy = outBody.length > 0 ? outBody.slice() : EMPTY_BYTES;
 
-    const context = activeContext || {};
+    const baseContext = activeContext || {};
     const taskId = activeTaskId;
-    calls.set(callId, { context, taskId });
+    const callGen = generation;
+    const callEntry = { context: baseContext, taskId, gen: callGen };
+    calls.set(callId, callEntry);
+
+    let isDeferred = false;
+
+    // Per-call context carrying a `deferResolve` hook (used by host ops that
+    // resolve inside `state.blockConcurrencyWhile`, e.g.).
+    const callContext =
+      baseContext && typeof baseContext === "object" ? { ...baseContext } : {};
+
+    const resolve = (okFlag, resMeta, resBody) => {
+      resolveHostCall(callId, okFlag, resMeta, resBody, callEntry, callGen);
+    };
+
+    callContext.deferResolve = (fn) => {
+      isDeferred = true;
+      fn(resolve);
+    };
 
     let operation;
     try {
-      operation = hostDispatch(op, metaStr, bodyCopy, context);
+      operation = hostDispatch(op, metaStr, bodyCopy, callContext);
     } catch (err) {
       operation = Promise.reject(err);
     }
 
     Promise.resolve(operation).then(
       (res) => {
-        finishCall(callId, true, res && res.meta, res && res.body);
+        if (isDeferred) return;
+        if (res && res.__moonflareDeferred === true) return;
+        try {
+          resolve(true, res && res.meta, res && res.body);
+        } catch {
+          // swallow: resolveHostCall never throws
+        }
       },
       (err) => {
-        finishCall(callId, false, errorMessage(err), EMPTY_BYTES);
+        if (isDeferred) return;
+        try {
+          resolve(false, errorMessage(err), EMPTY_BYTES);
+        } catch {
+          // swallow
+        }
       },
     );
   }
@@ -308,8 +375,15 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       );
     }
 
-    const taskId = nextTaskId++;
+    const taskId = allocTaskId();
     const taskContext = context || {};
+    if (
+      taskContext.waitUntilMap &&
+      typeof taskContext.waitUntilMap === "object"
+    ) {
+      waitUntilMaps.add(taskContext.waitUntilMap);
+    }
+
     let resolveTask;
     let rejectTask;
     const promise = new Promise((resolve, reject) => {
@@ -354,10 +428,11 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     return promise;
   }
 
-  return {
+  engine = {
     dispatch,
     instance,
     imports,
     exports: exportsObj,
   };
+  return engine;
 }

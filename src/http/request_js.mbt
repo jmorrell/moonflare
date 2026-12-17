@@ -14,10 +14,6 @@ extern "js" fn js_req_header(
   #| (r, name) => r.headers ? r.headers.get(name) : null
 
 ///|
-extern "js" fn js_req_text_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
-  #| (r) => r.text()
-
-///|
 extern "js" fn js_req_bytes_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
   #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
 
@@ -125,7 +121,8 @@ pub fn Request::from_event(
 ///|
 /// Lazily read the request body as UTF-8 text (cached after first read).
 pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
-  if self.body_state == Streaming {
+  if self.body_state == Streaming || self.body_state == Reading ||
+    self.body_state == Failed {
     raise @runtime.HostError("Body already used")
   }
   match self.cached_text {
@@ -141,17 +138,15 @@ pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
           self.body_state = Buffered
           s
         }
-        None =>
-          match self.raw_req {
-            Some(raw) => {
-              let v = @runtime.await_js(js_req_text_promise(raw))
-              let s = @runtime.js_as_string(v)
-              self.cached_text = Some(s)
-              self.body_state = Buffered
-              s
-            }
-            None => ""
-          }
+        None => {
+          self.body_state = Reading
+          let b = self.read_raw_bytes()
+          self.cached_bytes = Some(b)
+          let s = @runtime.decode_utf8_lossy(b)
+          self.cached_text = Some(s)
+          self.body_state = Buffered
+          s
+        }
       }
   }
 }
@@ -165,9 +160,26 @@ pub async fn Request::json(
 }
 
 ///|
+/// Read the raw request body bytes once, caching them so a later `text()` call
+/// decodes the ORIGINAL bytes rather than re-encoding a lossy string. On error
+/// the body state is marked `Failed` (never left `Unread`).
+async fn Request::read_raw_bytes(
+  self : Request,
+) -> Bytes raise @runtime.HostError {
+  match self.raw_req {
+    Some(raw) => {
+      errdefer { self.body_state = Failed }
+      @runtime.js_as_bytes(@runtime.await_js(js_req_bytes_promise(raw)))
+    }
+    None => b""
+  }
+}
+
+///|
 /// Lazily read the raw request body bytes (cached after first read).
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
-  if self.body_state == Streaming {
+  if self.body_state == Streaming || self.body_state == Reading ||
+    self.body_state == Failed {
     raise @runtime.HostError("Body already used")
   }
   match self.cached_bytes {
@@ -183,17 +195,13 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
           self.body_state = Buffered
           b
         }
-        None =>
-          match self.raw_req {
-            Some(raw) => {
-              let v = @runtime.await_js(js_req_bytes_promise(raw))
-              let b = @runtime.js_as_bytes(v)
-              self.cached_bytes = Some(b)
-              self.body_state = Buffered
-              b
-            }
-            None => b""
-          }
+        None => {
+          self.body_state = Reading
+          let b = self.read_raw_bytes()
+          self.cached_bytes = Some(b)
+          self.body_state = Buffered
+          b
+        }
       }
   }
 }

@@ -92,13 +92,18 @@ pub async fn Request::json(
 
 ///|
 /// Return the raw request body bytes. When the runtime supplied a streaming
-/// body handle, drain it via the stream host ops.
+/// body handle, drain it via the stream host ops. Transitions `Unread ->
+/// Reading` before any await so concurrent `bytes()`/`text()`/`body_stream()`
+/// calls never race, and marks the body `Failed` on error.
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
-  if self.body_state == Streaming {
+  if self.body_state == Streaming || self.body_state == Reading ||
+    self.body_state == Failed {
     raise @runtime.HostError("Body already used")
   }
+  self.body_state = Reading
   if self.body_stream_handle != 0 {
     let stream = ReadableStream::from_handle(self.body_stream_handle)
+    errdefer { self.body_state = Failed }
     let bytes = stream.read_all()
     self.body = bytes
     self.body_stream_handle = 0

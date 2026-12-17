@@ -60,8 +60,13 @@ pub fn Url::parse(raw : String) -> Url {
   let mut rest = raw
   match raw.find("://") {
     Some(idx) => {
-      scheme = raw[:idx].to_owned()
-      rest = raw[idx + 3:].to_owned()
+      let prefix = raw[:idx].to_owned()
+      // Recognize a scheme only at the very beginning of the URL — before any
+      // `/`, `?`, or `#` — so path segments like `/x://y` are not misparsed.
+      if !(prefix.contains("/") || prefix.contains("?") || prefix.contains("#")) {
+        scheme = prefix
+        rest = raw[idx + 3:].to_owned()
+      }
     }
     None => ()
   }
@@ -103,12 +108,18 @@ pub fn Url::parse(raw : String) -> Url {
       let seg = raw_seg.to_owned()
       if seg.length() > 0 {
         match seg.split_once("=") {
-          Some((k, v)) =>
-            query.set(
-              percent_decode(k.to_owned()),
-              percent_decode(v.to_owned()),
-            )
-          None => query.set(percent_decode(seg), "")
+          Some((k, v)) => {
+            let key = percent_decode(k.to_owned())
+            if !(query.contains(key)) {
+              query.set(key, percent_decode(v.to_owned()))
+            }
+          }
+          None => {
+            let key = percent_decode(seg)
+            if !(query.contains(key)) {
+              query.set(key, "")
+            }
+          }
         }
       }
     }

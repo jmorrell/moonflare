@@ -22,8 +22,10 @@ pub fn percent_decode(String) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum BodyState {
   Unread
-  Streaming
+  Reading
   Buffered
+  Streaming
+  Failed
 }
 
 pub(all) struct CfProperties {

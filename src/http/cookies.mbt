@@ -123,19 +123,41 @@ fn sanitize_cookie_name(s : String) -> String {
 }
 
 ///|
-/// Whether a character is acceptable inside a cookie value/path/domain/expires
-/// attribute (no control chars, CR/LF, or `;`).
-fn is_cookie_value_char(c : Char) -> Bool {
+/// Whether a character is a valid RFC 6265 `cookie-octet`: printable ASCII
+/// (0x21..0x7E) excluding space, `"`, `,`, `;`, and `\`.
+fn is_cookie_octet(c : Char) -> Bool {
+  let code = c.to_int()
+  code >= 0x21 && code <= 0x7E && code != 0x22 && code != 0x2C && code != 0x3B &&
+  code != 0x5C
+}
+
+///|
+/// Whether a character is acceptable inside a cookie attribute value
+/// (`path`, `domain`, `expires`): no control chars, CR/LF, or `;`.
+fn is_attr_value_char(c : Char) -> Bool {
   let code = c.to_int()
   code >= 0x20 && code != 0x7F && code != 0x3B
 }
 
 ///|
-/// Strip CR/LF, control chars, and `;` from a cookie attribute value.
+/// Strip invalid cookie-value octets (keeps only RFC 6265 `cookie-octet`).
 fn sanitize_cookie_value(s : String) -> String {
   let buf = StringBuilder()
   for c in s {
-    if is_cookie_value_char(c) {
+    if is_cookie_octet(c) {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Strip CR/LF, control chars, and `;` from a cookie attribute value
+/// (`path`, `domain`, `expires`).
+fn sanitize_cookie_attr(s : String) -> String {
+  let buf = StringBuilder()
+  for c in s {
+    if is_attr_value_char(c) {
       buf.write_char(c)
     }
   }
@@ -160,14 +182,14 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   match self.path {
     Some(path) => {
       buf.write_string("; Path=")
-      buf.write_string(sanitize_cookie_value(path))
+      buf.write_string(sanitize_cookie_attr(path))
     }
     None => ()
   }
   match self.domain {
     Some(domain) => {
       buf.write_string("; Domain=")
-      buf.write_string(sanitize_cookie_value(domain))
+      buf.write_string(sanitize_cookie_attr(domain))
     }
     None => ()
   }
@@ -181,7 +203,7 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   match self.expires {
     Some(expires) => {
       buf.write_string("; Expires=")
-      buf.write_string(sanitize_cookie_value(expires))
+      buf.write_string(sanitize_cookie_attr(expires))
     }
     None => ()
   }
@@ -205,11 +227,11 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
 
 ///|
 /// Serialize this cookie strictly, raising `HostError` on an invalid name,
-/// value, domain, path, or `SameSite` value instead of sanitizing.
+/// value, domain, path, `expires`, or `SameSite` value instead of sanitizing.
 pub fn SetCookie::to_header_value_checked(
   self : SetCookie,
 ) -> String raise @runtime.HostError {
-  if self.name != sanitize_cookie_name(self.name) {
+  if self.name.length() == 0 || self.name != sanitize_cookie_name(self.name) {
     raise @runtime.HostError("Invalid cookie name")
   }
   if self.value != sanitize_cookie_value(self.value) {
@@ -217,15 +239,22 @@ pub fn SetCookie::to_header_value_checked(
   }
   match self.domain {
     Some(d) =>
-      if d != sanitize_cookie_value(d) {
+      if d != sanitize_cookie_attr(d) {
         raise @runtime.HostError("Invalid cookie domain")
       }
     None => ()
   }
   match self.path {
     Some(p) =>
-      if p != sanitize_cookie_value(p) {
+      if p != sanitize_cookie_attr(p) {
         raise @runtime.HostError("Invalid cookie path")
+      }
+    None => ()
+  }
+  match self.expires {
+    Some(e) =>
+      if e != sanitize_cookie_attr(e) {
+        raise @runtime.HostError("Invalid cookie expires")
       }
     None => ()
   }

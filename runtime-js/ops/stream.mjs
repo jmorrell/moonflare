@@ -9,7 +9,7 @@
 
 import {
   allocHandle,
-  getHandle,
+  getHandleEntry,
   releaseHandle,
 } from "./handles.mjs";
 import { ok } from "./common.mjs";
@@ -53,18 +53,21 @@ function getOrCreateReader(stream) {
   return reader;
 }
 
+/**
+ * Release a stream writer handle. Sets `entry.closed` first so the writer's
+ * `onRelease` (trap-recovery abort) is skipped, then delegates lock release and
+ * the `onFinish` scope hook to the handle's `onRelease`.
+ */
 function releaseWriterHandle(writerHandle, entry) {
-  if (entry && entry.writer && typeof entry.writer.releaseLock === "function") {
-    try {
-      entry.writer.releaseLock();
-    } catch {
-      // ignore release errors on already-unlocked writers
-    }
-  }
   if (entry) entry.closed = true;
-  releaseHandle(writerHandle);
+  releaseHandle(writerHandle, "stream-writer");
 }
 
+/**
+ * Release a reader lock (if any) and the readable handle. The handle's
+ * `onRelease` handles abandoning the paired writer when the stream was never
+ * transferred to a Response.
+ */
 function releaseReaderHandle(readable, handle) {
   const reader = readerCache.get(readable);
   if (reader) {
@@ -75,7 +78,71 @@ function releaseReaderHandle(readable, handle) {
     }
     readerCache.delete(readable);
   }
-  releaseHandle(handle);
+  releaseHandle(handle, "stream-readable");
+}
+
+/**
+ * Abandon a stream pair: cancel the readable (first cancelling any cached
+ * reader), abort the writer so a backpressured `writer.write()` unblocks, and
+ * release the writer handle.
+ */
+function abandonStream(readable, writerHandle, entry) {
+  const reader = readerCache.get(readable);
+  if (reader) {
+    try {
+      reader.cancel().catch(() => {});
+    } catch {
+      // ignore
+    }
+    readerCache.delete(readable);
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  } else if (readable && typeof readable.cancel === "function") {
+    try {
+      readable.cancel().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+  if (!entry.closed) {
+    try {
+      entry.writer.abort(new Error("stream abandoned")).catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+  releaseWriterHandle(writerHandle, entry);
+}
+
+/**
+ * Resolve a readable handle by id, distinguishing a genuinely absent handle
+ * (already exhausted -> EOF) from a kind mismatch (foreign handle -> throw).
+ */
+function resolveReadable(metaHandle, op) {
+  const tableEntry = getHandleEntry(metaHandle);
+  if (!tableEntry) return { eof: true };
+  if (tableEntry.kind !== "stream-readable") {
+    throw new Error(
+      `[moonflare] ${op}: handle ${metaHandle} is not a stream-readable`,
+    );
+  }
+  return { eof: false, readable: tableEntry.value };
+}
+
+function resolveWriter(metaHandle, op) {
+  const tableEntry = getHandleEntry(metaHandle);
+  if (!tableEntry) {
+    throw new Error(`[moonflare] ${op}: invalid handle ${metaHandle}`);
+  }
+  if (tableEntry.kind !== "stream-writer") {
+    throw new Error(
+      `[moonflare] ${op}: handle ${metaHandle} is not a stream-writer`,
+    );
+  }
+  return tableEntry.value;
 }
 
 export async function dispatchStreamOp(op, meta, body, context) {
@@ -83,42 +150,75 @@ export async function dispatchStreamOp(op, meta, body, context) {
     case "stream.create": {
       const ts = new TransformStream();
       const writer = ts.writable.getWriter();
-      const entry = { writer, writable: ts.writable, closed: false };
+      const owner = context && context.engine;
+      const scope = context && context.handleScope;
+      const entry = { writer, writable: ts.writable, closed: false, owner };
+
       const writerHandle = allocHandle(entry, {
         kind: "stream-writer",
         persistent: true,
-      });
-      const readableHandle = allocHandle(ts.readable, {
-        kind: "stream-readable",
-        scope: context?.handleScope,
-        onRelease: () => {
-          // Readable was never transferred to a Response (e.g. handler threw
-          // or abandoned the stream): abort and release the paired writer too.
-          if (!entry.closed) {
+        owner,
+        onRelease: (e) => {
+          // Direct release (e.g. trap recovery): abort so a backpressured
+          // `writer.write()` unblocks, then release the lock and scope hook.
+          if (!e.closed) {
             try {
-              entry.writer.abort(new Error("stream abandoned")).catch(() => {});
+              e.writer.abort(new Error("stream writer released")).catch(() => {});
             } catch {
               // ignore
             }
-            releaseWriterHandle(writerHandle, entry);
+            e.closed = true;
+          }
+          if (e.writer && typeof e.writer.releaseLock === "function") {
+            try {
+              e.writer.releaseLock();
+            } catch {
+              // ignore
+            }
+          }
+          if (typeof e.onFinish === "function") {
+            try {
+              e.onFinish();
+            } catch {
+              // ignore
+            }
           }
         },
       });
+
+      const readableHandle = allocHandle(ts.readable, {
+        kind: "stream-readable",
+        scope,
+        owner,
+        onRelease: () => {
+          // Readable was never transferred to a Response (e.g. handler threw
+          // or abandoned the stream): cancel the readable and release the
+          // paired writer.
+          abandonStream(ts.readable, writerHandle, entry);
+        },
+      });
+
+      // Record the pairing so shim.mjs `makeResponse` can attach an onFinish
+      // scope hook to the writer entry before transferring the readable.
+      const readableEntry = getHandleEntry(readableHandle);
+      if (readableEntry) {
+        readableEntry.pairWriter = { writerHandle, entry };
+      }
+
       // If the consumer cancels/disconnects, the writer's `closed` promise
       // rejects. Release the writer handle automatically so an idle SSE
-      // producer never leaks it.
-      writer.closed.catch(() => {
-        releaseWriterHandle(writerHandle, entry);
-      });
+      // producer never leaks it. Guarded so releaseWriterHandle is never
+      // called twice (preventing recycled-id bugs).
+      writer.closed.then(
+        () => {},
+        () => {
+          if (!entry.closed) releaseWriterHandle(writerHandle, entry);
+        },
+      );
       return ok({ readableHandle, writerHandle });
     }
     case "stream.write": {
-      const entry = getHandle(meta.handle, "stream-writer");
-      if (!entry) {
-        throw new Error(
-          `[moonflare] stream.write: invalid handle ${meta.handle}`,
-        );
-      }
+      const entry = resolveWriter(meta.handle, "stream.write");
       try {
         await entry.writer.write(toBytes(body));
         return ok({ ok: true });
@@ -130,9 +230,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
       }
     }
     case "stream.close": {
-      const entry = getHandle(meta.handle, "stream-writer");
+      const entry = resolveWriter(meta.handle, "stream.close");
       try {
-        if (entry && entry.writer && typeof entry.writer.close === "function") {
+        if (entry.writer && typeof entry.writer.close === "function") {
           try {
             await entry.writer.close();
           } catch {
@@ -145,9 +245,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
       return ok({ ok: true });
     }
     case "stream.abort": {
-      const entry = getHandle(meta.handle, "stream-writer");
+      const entry = resolveWriter(meta.handle, "stream.abort");
       try {
-        if (entry && entry.writer && typeof entry.writer.abort === "function") {
+        if (entry.writer && typeof entry.writer.abort === "function") {
           try {
             await entry.writer.abort(new Error(meta.reason || "aborted"));
           } catch {
@@ -160,11 +260,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
       return ok({ ok: true });
     }
     case "stream.read": {
-      const readable = getHandle(meta.handle, "stream-readable");
-      if (!readable) {
-        releaseHandle(meta.handle);
-        return ok({ done: true });
-      }
+      const resolved = resolveReadable(meta.handle, "stream.read");
+      if (resolved.eof) return ok({ done: true });
+      const readable = resolved.readable;
       const reader = getOrCreateReader(readable);
       let result;
       try {
@@ -181,11 +279,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
       return ok({ done: false }, toBytes(result.value));
     }
     case "stream.read_all": {
-      const readable = getHandle(meta.handle, "stream-readable");
-      if (!readable) {
-        releaseHandle(meta.handle);
-        return ok({ ok: true }, EMPTY_BYTES);
-      }
+      const resolved = resolveReadable(meta.handle, "stream.read_all");
+      if (resolved.eof) return ok({ ok: true }, EMPTY_BYTES);
+      const readable = resolved.readable;
       const reader = getOrCreateReader(readable);
       const chunks = [];
       try {
@@ -200,7 +296,13 @@ export async function dispatchStreamOp(op, meta, body, context) {
       return ok({ ok: true }, concatChunks(chunks));
     }
     case "stream.cancel": {
-      const readable = getHandle(meta.handle, "stream-readable");
+      const entry = getHandleEntry(meta.handle);
+      if (entry && entry.kind !== "stream-readable") {
+        throw new Error(
+          `[moonflare] stream.cancel: handle ${meta.handle} is not a stream-readable`,
+        );
+      }
+      const readable = entry ? entry.value : undefined;
       try {
         if (readable) {
           const reader = readerCache.get(readable);
@@ -222,7 +324,7 @@ export async function dispatchStreamOp(op, meta, body, context) {
         if (readable) {
           releaseReaderHandle(readable, meta.handle);
         } else {
-          releaseHandle(meta.handle);
+          releaseHandle(meta.handle, "stream-readable");
         }
       }
       return ok({ ok: true });

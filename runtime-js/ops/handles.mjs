@@ -8,18 +8,22 @@
  * the same underlying object always maps to the same handle id. Non-persistent
  * handles allocated inside a dispatch scope are recorded and released together
  * so unread request bodies and abandoned streams never leak.
+ *
+ * Scopes are reference-counted: a streaming response retains the originating
+ * dispatch scope until its paired writer finishes, so background SSE producers
+ * can keep using handles (request body streams, sockets) after `fetch` returns.
  */
 
 let nextId = 1;
 const MAX_HANDLE = 0x7ffffff0;
 
-// id -> { value, kind, persistent, owner, onRelease }
+// id -> { value, kind, persistent, owner, onRelease, refs }
 const table = new Map();
 
 // object -> id, only for persistent handles (WeakMap so entries drop on GC)
 const objectToId = new WeakMap();
 
-// Stack of per-dispatch scopes (each a Set of non-persistent handle ids).
+// Stack of per-dispatch scopes (each a ref-counted scope object).
 const activeScopes = [];
 
 function canWeakRef(value) {
@@ -48,23 +52,40 @@ function allocId() {
  * Allocate a handle for `value`. Returns 0 for null/undefined.
  *
  * @param {any} value
- * @param {{ kind?: string, persistent?: boolean, owner?: any, scope?: Set<number>, onRelease?: (value: any) => void }} meta
+ * @param {{ kind?: string, persistent?: boolean, owner?: any, scope?: object, onRelease?: (value: any) => void }} meta
  */
 export function allocHandle(value, meta = {}) {
   if (value === null || value === undefined) return 0;
   const { kind, persistent = false, owner, scope: explicitScope, onRelease } = meta;
   if (persistent && canWeakRef(value)) {
     const existing = objectToId.get(value);
-    if (existing !== undefined && table.has(existing)) return existing;
+    if (existing !== undefined) {
+      const existingEntry = table.get(existing);
+      if (existingEntry && existingEntry.value === value) return existing;
+    }
   }
   const id = allocId();
-  table.set(id, { value, kind, persistent: !!persistent, owner, onRelease });
+  table.set(id, {
+    value,
+    kind,
+    persistent: !!persistent,
+    owner,
+    onRelease,
+    refs: 1,
+  });
   if (persistent && canWeakRef(value)) {
     objectToId.set(value, id);
   }
   if (!persistent) {
     const scope = explicitScope || activeScopes[activeScopes.length - 1];
-    if (scope) scope.add(id);
+    if (scope) {
+      if (scope.closed) {
+        throw new Error(
+          "[moonflare] cannot allocate a handle in a closed handle scope",
+        );
+      }
+      scope.ids.add(id);
+    }
   }
   return id;
 }
@@ -78,7 +99,7 @@ export function persistHandle(id) {
   const entry = table.get(num);
   if (!entry) return false;
   entry.persistent = true;
-  if (canWeakRef(entry.value)) {
+  if (canWeakRef(entry.value) && !objectToId.has(entry.value)) {
     objectToId.set(entry.value, num);
   }
   return true;
@@ -92,21 +113,57 @@ export function getOrAllocHandle(value, meta = {}) {
   if (value === null || value === undefined) return 0;
   if (canWeakRef(value)) {
     const existing = objectToId.get(value);
-    if (existing !== undefined && table.has(existing)) return existing;
+    if (existing !== undefined) {
+      const existingEntry = table.get(existing);
+      if (existingEntry && existingEntry.value === value) return existing;
+    }
   }
   return allocHandle(value, { ...meta, persistent: true });
 }
 
-/**
- * Release the persistent handle associated with `value` (if any).
- */
-export function releaseHandleForObject(value) {
-  if (value === null || value === undefined) return;
+function decrementAndMaybeRelease(value) {
   if (!canWeakRef(value)) return;
   const id = objectToId.get(value);
   if (id === undefined) return;
-  objectToId.delete(value);
-  table.delete(id);
+  const entry = table.get(id);
+  if (!entry || entry.value !== value) {
+    objectToId.delete(value);
+    return;
+  }
+  entry.refs = Math.max(0, (entry.refs || 0) - 1);
+  if (entry.refs === 0) {
+    releaseHandle(id);
+  }
+}
+
+/**
+ * Take a transient reference on a persistent object handle (e.g. while a
+ * WebSocket message dispatch is in flight), so a concurrent close/error event
+ * cannot recycle the id out from under it.
+ */
+export function retainObjectHandle(value) {
+  if (!canWeakRef(value)) return;
+  const id = objectToId.get(value);
+  if (id === undefined) return;
+  const entry = table.get(id);
+  if (!entry || entry.value !== value) return;
+  entry.refs = (entry.refs || 0) + 1;
+}
+
+/**
+ * Drop a transient reference taken via `retainObjectHandle`, releasing the
+ * handle when the last reference is gone.
+ */
+export function releaseObjectHandle(value) {
+  decrementAndMaybeRelease(value);
+}
+
+/**
+ * Release the persistent handle associated with `value` (if any). Ref-counted
+ * so an in-flight message on the same socket keeps the handle alive.
+ */
+export function releaseHandleForObject(value) {
+  decrementAndMaybeRelease(value);
 }
 
 /**
@@ -121,12 +178,20 @@ export function getHandle(id, expectedKind) {
   return entry.value;
 }
 
+/**
+ * Look up a handle's full entry (for stream pairing hooks in shim.mjs).
+ */
+export function getHandleEntry(id) {
+  return table.get(Number(id));
+}
+
 export function hasHandle(id) {
   return table.has(Number(id));
 }
 
 /**
- * Look up and remove a handle, optionally validating its `kind`.
+ * Look up and remove a handle, optionally validating its `kind`. This is an
+ * ownership transfer: `onRelease` is NOT invoked.
  */
 export function takeHandle(id, expectedKind) {
   const num = Number(id);
@@ -144,22 +209,39 @@ export function takeHandle(id, expectedKind) {
 }
 
 /**
- * Release a handle by id (no-op if absent).
+ * Release a handle by id (no-op if absent). Returns false on a kind mismatch,
+ * in which case the handle is left untouched.
  */
-export function releaseHandle(id) {
+export function releaseHandle(id, expectedKind) {
   const num = Number(id);
+  if (num === 0) return false;
   const entry = table.get(num);
-  if (entry) {
-    const value = entry.value;
-    if (
-      entry.persistent &&
-      canWeakRef(value) &&
-      objectToId.get(value) === num
-    ) {
-      objectToId.delete(value);
+  if (!entry) return false;
+  if (expectedKind !== undefined && entry.kind !== expectedKind) {
+    return false;
+  }
+  const value = entry.value;
+  table.delete(num);
+  if (entry.persistent && canWeakRef(value) && objectToId.get(value) === num) {
+    objectToId.delete(value);
+  }
+  if (typeof entry.onRelease === "function") {
+    try {
+      entry.onRelease(value);
+    } catch {
+      // ignore cleanup errors during release
     }
   }
-  table.delete(num);
+  return true;
+}
+
+/**
+ * Create a new reference-counted dispatch scope.
+ */
+export function createHandleScope() {
+  const scope = { ids: new Set(), refCount: 1, closed: false };
+  activeScopes.push(scope);
+  return scope;
 }
 
 /**
@@ -167,9 +249,35 @@ export function releaseHandle(id) {
  * is active are recorded and released by `endHandleScope`.
  */
 export function beginHandleScope() {
-  const scope = new Set();
-  activeScopes.push(scope);
-  return scope;
+  return createHandleScope();
+}
+
+/**
+ * Keep a scope alive past the dispatch that created it (e.g. while a streaming
+ * response's background producer still needs handles from that dispatch).
+ */
+export function retainHandleScope(scope) {
+  if (!scope || scope.closed) return;
+  scope.refCount++;
+}
+
+/**
+ * Drop a reference on a scope, closing it (and releasing every remaining
+ * non-persistent handle) when the last reference is gone.
+ */
+export function releaseHandleScope(scope) {
+  if (!scope || scope.closed) return;
+  scope.refCount--;
+  if (scope.refCount > 0) return;
+  scope.closed = true;
+  const idx = activeScopes.lastIndexOf(scope);
+  if (idx !== -1) activeScopes.splice(idx, 1);
+  for (const id of Array.from(scope.ids)) {
+    const entry = table.get(id);
+    if (!entry || entry.persistent) continue;
+    releaseHandle(id);
+  }
+  scope.ids.clear();
 }
 
 /**
@@ -177,26 +285,7 @@ export function beginHandleScope() {
  * allocated during it.
  */
 export function endHandleScope(scope) {
-  const idx = activeScopes.lastIndexOf(scope);
-  if (idx !== -1) activeScopes.splice(idx, 1);
-  for (const id of scope) {
-    const entry = table.get(id);
-    if (entry && !entry.persistent) {
-      table.delete(id);
-      const value = entry.value;
-      if (canWeakRef(value) && objectToId.get(value) === id) {
-        objectToId.delete(value);
-      }
-      if (typeof entry.onRelease === "function") {
-        try {
-          entry.onRelease(value);
-        } catch {
-          // ignore cleanup errors during scope teardown
-        }
-      }
-    }
-  }
-  scope.clear();
+  releaseHandleScope(scope);
 }
 
 /**
@@ -204,11 +293,26 @@ export function endHandleScope(scope) {
  * error.
  */
 export async function runWithHandleScope(fn) {
-  const scope = beginHandleScope();
+  const scope = createHandleScope();
   try {
     return await fn();
   } finally {
-    endHandleScope(scope);
+    releaseHandleScope(scope);
+  }
+}
+
+/**
+ * Release every handle owned by `owner` (used during Wasm trap recovery to
+ * abort and release stream writers and other live handles for a dead engine).
+ */
+export function releaseHandlesByOwner(owner) {
+  if (owner === undefined || owner === null) return;
+  const ids = [];
+  for (const [id, entry] of table) {
+    if (entry.owner === owner) ids.push(id);
+  }
+  for (const id of ids) {
+    releaseHandle(id);
   }
 }
 

@@ -12,6 +12,11 @@ import {
   releaseHandleForObject,
   beginHandleScope,
   endHandleScope,
+  retainHandleScope,
+  releaseHandleScope,
+  retainObjectHandle,
+  releaseObjectHandle,
+  getHandleEntry,
 } from "./ops/handles.mjs";
 
 const waitUntilMapsByEngine = new WeakMap();
@@ -27,6 +32,7 @@ function sharedWaitUntilMap(engine) {
 
 function makeContext(engine, env, ctx, extra = {}) {
   return {
+    engine,
     env: env || {},
     ctx: ctx || {},
     waitUntilMap: sharedWaitUntilMap(engine),
@@ -85,7 +91,11 @@ function parseResultMeta(result) {
   return parsed;
 }
 
-function makeResponse(result) {
+function isNullBodyStatus(status) {
+  return status === 204 || status === 205 || status === 304;
+}
+
+function makeResponse(result, scope) {
   const meta = parseResultMeta(result);
   const status =
     typeof meta.status === "number" && Number.isInteger(meta.status)
@@ -94,13 +104,71 @@ function makeResponse(result) {
   const headers = arrayToHeaders(meta.headers);
   if (meta.webSocketHandle) {
     const webSocket = takeHandle(meta.webSocketHandle, "websocket");
+    if (
+      !webSocket ||
+      (typeof webSocket !== "object" && typeof webSocket !== "function")
+    ) {
+      throw new Error("[moonflare] Worker returned an invalid WebSocket handle");
+    }
     return new Response(null, { status: 101, headers, webSocket });
   }
   if (meta.streamHandle) {
+    if (isNullBodyStatus(status)) {
+      // 204/205/304 MUST NOT carry a body/stream. Cancel the stream (and its
+      // paired writer) and throw a clear error.
+      const invalid = takeHandle(meta.streamHandle, "stream-readable");
+      if (invalid && typeof invalid.cancel === "function") {
+        try {
+          invalid.cancel().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+      throw new Error(
+        `[moonflare] HTTP ${status} response must not have a stream or body`,
+      );
+    }
+    // Attach a scope-release hook to the paired writer entry so the originating
+    // dispatch scope stays alive while the background SSE producer runs, and
+    // tears down the instant the writer closes/aborts/cancels.
+    const streamEntry = getHandleEntry(meta.streamHandle);
+    const pairWriter = streamEntry && streamEntry.pairWriter;
+    if (pairWriter && pairWriter.entry && scope) {
+      retainHandleScope(scope);
+      pairWriter.entry.onFinish = () => releaseHandleScope(scope);
+    }
     const stream = takeHandle(meta.streamHandle, "stream-readable");
-    return new Response(stream || null, { status, headers });
+    if (
+      !stream ||
+      (typeof stream !== "object" && typeof stream !== "function")
+    ) {
+      throw new Error("[moonflare] Worker returned an invalid stream handle");
+    }
+    try {
+      return new Response(stream, { status, headers });
+    } catch (err) {
+      // Constructing the Response failed (e.g. a cached reader already locked
+      // the stream). Cancel it and abort the paired writer with a clear error.
+      if (typeof stream.cancel === "function") {
+        try {
+          stream.cancel().catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+      if (pairWriter && pairWriter.entry && !pairWriter.entry.closed) {
+        try {
+          pairWriter.entry.writer
+            .abort(new Error(err && err.message ? err.message : String(err)))
+            .catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+      throw err;
+    }
   }
-  const body = status === 204 || status === 304 ? null : result.body ?? null;
+  const body = isNullBodyStatus(status) ? null : result.body ?? null;
   return new Response(body, { status, headers });
 }
 
@@ -147,7 +215,7 @@ export function createWorker({
           body,
           makeContext(engine, env, ctx, { handleScope: scope }),
         );
-        const response = makeResponse(result);
+        const response = makeResponse(result, scope);
         if (addServerTiming && !(response.status === 101 || response.webSocket)) {
           const ended = typeof performance !== "undefined" ? performance.now() : Date.now();
           const duration = (ended - started).toFixed(2);
@@ -425,7 +493,7 @@ export function createDurableObjectClass(
             handleScope: scope,
           }),
         );
-        return makeResponse(result);
+        return makeResponse(result, scope);
       } finally {
         endHandleScope(scope);
       }
@@ -504,6 +572,7 @@ export function createDurableObjectClass(
         kind: "websocket",
         persistent: true,
       });
+      retainObjectHandle(ws);
       const scope = beginHandleScope();
       try {
         const isBinary = typeof message !== "string";
@@ -530,6 +599,7 @@ export function createDurableObjectClass(
         );
       } finally {
         endHandleScope(scope);
+        releaseObjectHandle(ws);
       }
     };
 
@@ -544,6 +614,7 @@ export function createDurableObjectClass(
         kind: "websocket",
         persistent: true,
       });
+      retainObjectHandle(ws);
       const scope = beginHandleScope();
       try {
         const meta = JSON.stringify({
@@ -565,8 +636,9 @@ export function createDurableObjectClass(
           }),
         );
       } finally {
-        releaseHandleForObject(ws);
         endHandleScope(scope);
+        releaseObjectHandle(ws);
+        releaseHandleForObject(ws);
       }
     };
 
@@ -579,6 +651,7 @@ export function createDurableObjectClass(
         kind: "websocket",
         persistent: true,
       });
+      retainObjectHandle(ws);
       const scope = beginHandleScope();
       try {
         const meta = JSON.stringify({
@@ -598,8 +671,9 @@ export function createDurableObjectClass(
           }),
         );
       } finally {
-        releaseHandleForObject(ws);
         endHandleScope(scope);
+        releaseObjectHandle(ws);
+        releaseHandleForObject(ws);
       }
     };
   }
