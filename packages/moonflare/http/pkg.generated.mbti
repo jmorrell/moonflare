@@ -2,6 +2,7 @@
 package "jmorrell/moonflare/http"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/runtime",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -103,10 +104,12 @@ pub struct ReadableStream {
 }
 pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
+pub fn ReadableStream::from_cf_sys(@cf_sys.ReadableStream) -> Self raise @cf_sys.CfError
 pub fn ReadableStream::from_js(@runtime.JsAny) -> Self
 pub fn ReadableStream::raw_js(Self) -> @runtime.JsAny
 pub async fn ReadableStream::read(Self) -> Bytes? raise @runtime.HostError
 pub async fn ReadableStream::read_all(Self) -> Bytes raise @runtime.HostError
+pub fn ReadableStream::to_cf_sys(Self) -> @cf_sys.ReadableStream raise @cf_sys.CfError
 
 pub struct Request {
   http_method : Method

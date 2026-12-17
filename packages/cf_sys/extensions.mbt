@@ -4,9 +4,8 @@ pub async fn[T : @json.FromJson] KVNamespace::get_as(
   self : KVNamespace,
   key : String,
 ) -> T? {
-  let raw = self.get_json(key) catch { _ => return None }
-  match raw {
-    Some(j) => Some(@json.from_json(j) catch { _ => return None })
+  match self.get_json(key) {
+    Some(j) => Some(@json.from_json(j))
     None => None
   }
 }
@@ -18,9 +17,9 @@ pub async fn[T : @json.ToJson] KVNamespace::put_value(
   key : String,
   value : T,
   options? : KVNamespacePutOptions,
-) -> Unit {
+) -> Unit raise CfError {
   let encoded : Json = ToJson::to_json(value)
-  self.put_text(key, encoded.stringify(), options?) catch { _ => () }
+  self.put_text(key, encoded.stringify(), options?)
 }
 
 ///|
@@ -69,9 +68,8 @@ pub fn D1PreparedStatement::bind_one(
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   self : D1PreparedStatement,
 ) -> T? {
-  let raw = self.first() catch { _ => return None }
-  match raw {
-    Some(j) => Some(@json.from_json(j) catch { _ => return None })
+  match self.first() {
+    Some(j) => Some(@json.from_json(j))
     None => None
   }
 }
@@ -149,9 +147,9 @@ pub async fn[T : @json.ToJson] Queue::send_value(
   self : Queue,
   value : T,
   options? : QueueSendOptions,
-) -> Unit {
+) -> Unit raise CfError {
   let encoded : Json = ToJson::to_json(value)
-  let _ = self.send(encoded, options?) catch { _ => return }
+  let _ = self.send(encoded, options?)
   ()
 }
 

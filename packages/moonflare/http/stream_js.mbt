@@ -122,6 +122,34 @@ pub fn ReadableStream::raw_js(self : ReadableStream) -> @runtime.JsAny {
 }
 
 ///|
+extern "js" fn js_cf_sys_stream_to_any(
+  s : @cf_sys.ReadableStream,
+) -> @runtime.JsAny = #| (s) => s
+
+///|
+extern "js" fn js_any_to_cf_sys_stream(
+  raw : @runtime.JsAny,
+) -> @cf_sys.ReadableStream = #| (raw) => raw
+
+///|
+/// Wrap a `@cf_sys.ReadableStream` (e.g. from `R2ObjectBody::body()` or
+/// `@cf_sys.Response::body()`) for zero-copy streaming into `@http.Response::stream`.
+pub fn ReadableStream::from_cf_sys(
+  stream : @cf_sys.ReadableStream,
+) -> ReadableStream raise @cf_sys.CfError {
+  { raw: js_cf_sys_stream_to_any(stream), reader: None }
+}
+
+///|
+/// Unwrap this stream as a `@cf_sys.ReadableStream` (e.g. to pass directly to
+/// `R2Bucket::put` or `@cf_sys.Response::new`).
+pub fn ReadableStream::to_cf_sys(
+  self : ReadableStream,
+) -> @cf_sys.ReadableStream raise @cf_sys.CfError {
+  js_any_to_cf_sys_stream(self.raw)
+}
+
+///|
 /// Create a single-chunk readable stream from bytes.
 pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
   { raw: js_stream_from_bytes(data), reader: None }

@@ -38,6 +38,15 @@ fn wasm_bytes_from_latin1(s : String) -> JsValue = "cf_sys" "bytes_from_latin1"
 fn wasm_bytes_to_latin1(v : JsValue) -> String = "cf_sys" "bytes_to_latin1"
 
 ///|
+fn wasm_bytes_to_stream(v : JsValue) -> ReadableStream = "cf_sys" "bytes_to_stream"
+
+///|
+fn wasm_stream_to_handle(s : ReadableStream) -> Int32 = "cf_sys" "stream_to_handle"
+
+///|
+fn wasm_handle_to_stream(id : Int32) -> ReadableStream = "cf_sys" "handle_to_stream"
+
+///|
 fn wasm_array_new() -> JsValue = "cf_sys" "array_new"
 
 ///|
@@ -158,6 +167,36 @@ pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
     buf[i] = units[i].to_byte()
   }
   Bytes::from_array(buf[:])
+}
+
+///|
+/// Create a single-chunk Web `ReadableStream` from MoonBit `Bytes`.
+pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
+  wasm_bytes_to_stream(js_from_bytes(b))
+}
+
+///|
+/// Register a `cf_sys.ReadableStream` in the MoonFlare WasmGC handle table.
+pub fn readable_stream_to_handle(
+  stream : ReadableStream,
+) -> Int32 raise CfError {
+  let id = wasm_stream_to_handle(stream)
+  if wasm_has_error() != 0 {
+    raise CfError(wasm_take_error())
+  }
+  id
+}
+
+///|
+/// Look up a `cf_sys.ReadableStream` by its MoonFlare WasmGC handle ID.
+pub fn readable_stream_from_handle(
+  handle : Int32,
+) -> ReadableStream raise CfError {
+  let s = wasm_handle_to_stream(handle)
+  if wasm_has_error() != 0 {
+    raise CfError(wasm_take_error())
+  }
+  s
 }
 
 ///|

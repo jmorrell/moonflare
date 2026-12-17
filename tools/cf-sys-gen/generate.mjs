@@ -2254,6 +2254,8 @@ export function createCfSysImports({
   awaitPromise,
   resolvePromise,
   invokeCallback,
+  streamToHandle = null,
+  handleToStream = null,
   cfWorkers = null,
 } = {}) {
   let lastError = null;
@@ -2336,6 +2338,41 @@ export function createCfSysImports({
           out += String.fromCharCode.apply(null, bytes.subarray(i, end));
         }
         return out;
+      });
+    },
+    bytes_to_stream(v) {
+      return runSync(() => {
+        const bytes =
+          v instanceof Uint8Array
+            ? v
+            : v instanceof ArrayBuffer
+              ? new Uint8Array(v)
+              : ArrayBuffer.isView(v)
+                ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+                : new Uint8Array(0);
+        return new ReadableStream({
+          start(controller) {
+            if (bytes.length > 0) controller.enqueue(bytes);
+            controller.close();
+          },
+        });
+      });
+    },
+    stream_to_handle(stream) {
+      const id = runSync(() => {
+        if (typeof streamToHandle !== "function") {
+          throw new Error("[moonflare/cf_sys] streamToHandle bridge is not available");
+        }
+        return streamToHandle(stream);
+      });
+      return id | 0;
+    },
+    handle_to_stream(id) {
+      return runSync(() => {
+        if (typeof handleToStream !== "function") {
+          throw new Error("[moonflare/cf_sys] handleToStream bridge is not available");
+        }
+        return handleToStream(id | 0);
       });
     },
     array_new() {

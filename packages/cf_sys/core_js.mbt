@@ -63,6 +63,40 @@ pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
 }
 
 ///|
+extern "js" fn js_bytes_to_stream(b : Bytes) -> ReadableStream =
+  #| (b) => {
+  #|   const bytes = b instanceof Uint8Array ? b.slice() : new Uint8Array(b);
+  #|   return new ReadableStream({
+  #|     start(controller) {
+  #|       if (bytes.length > 0) controller.enqueue(bytes);
+  #|       controller.close();
+  #|     },
+  #|   });
+  #| }
+
+///|
+/// Create a single-chunk Web `ReadableStream` from MoonBit `Bytes`.
+pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
+  js_bytes_to_stream(b)
+}
+
+///|
+/// Internal bridge helper (only active on `wasm-gc`).
+pub fn readable_stream_to_handle(
+  _stream : ReadableStream,
+) -> Int32 raise CfError {
+  raise CfError("readable_stream_to_handle is only supported on wasm-gc")
+}
+
+///|
+/// Internal bridge helper (only active on `wasm-gc`).
+pub fn readable_stream_from_handle(
+  _handle : Int32,
+) -> ReadableStream raise CfError {
+  raise CfError("readable_stream_from_handle is only supported on wasm-gc")
+}
+
+///|
 extern "js" fn js_array_new() -> JsValue = #| () => []
 
 ///|

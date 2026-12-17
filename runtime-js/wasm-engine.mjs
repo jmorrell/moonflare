@@ -2,7 +2,7 @@
  * Wasm / WasmGC host adapter (tree-shakeable core without default op handlers).
  */
 
-import { releaseHandlesByOwner } from "./ops/handles.mjs";
+import { allocHandle, getHandle, releaseHandlesByOwner } from "./ops/handles.mjs";
 import { settleAllWaitUntil } from "./ops/core.mjs";
 
 const textEncoder = new TextEncoder();
@@ -437,6 +437,28 @@ export function createWasmEngineWith(
     imports.cf_sys = cfSysFactory({
       getContext: () => activeContext,
       cfWorkers,
+      streamToHandle: (stream) => {
+        if (!stream) {
+          throw new Error("[moonflare] cannot convert nullish stream to handle");
+        }
+        return allocHandle(stream, {
+          kind: "readable_stream",
+          onRelease: (s) => {
+            try {
+              if (s && typeof s.cancel === "function") s.cancel().catch(() => {});
+            } catch {
+              // ignore
+            }
+          },
+        });
+      },
+      handleToStream: (id) => {
+        const stream = getHandle(id);
+        if (!stream) {
+          throw new Error(`[moonflare] invalid stream handle ${id}`);
+        }
+        return stream;
+      },
       invokeCallback: (cbId, arg) => {
         if (typeof exportsObj.mf_cf_sys_invoke_cb !== "function") {
           return "mf_cf_sys_invoke_cb is not exported";

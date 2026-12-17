@@ -64,6 +64,33 @@ pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
 }
 
 ///|
+/// Wrap a `@cf_sys.ReadableStream` (e.g. from `R2ObjectBody::body()` or
+/// `@cf_sys.Response::body()`) for zero-copy streaming into `@http.Response::stream`.
+pub fn ReadableStream::from_cf_sys(
+  stream : @cf_sys.ReadableStream,
+) -> ReadableStream raise @cf_sys.CfError {
+  let id = @cf_sys.readable_stream_to_handle(stream)
+  { handle: id, buffered: None }
+}
+
+///|
+/// Unwrap this stream as a `@cf_sys.ReadableStream` (e.g. to pass directly to
+/// `R2Bucket::put` or `@cf_sys.Response::new`).
+pub fn ReadableStream::to_cf_sys(
+  self : ReadableStream,
+) -> @cf_sys.ReadableStream raise @cf_sys.CfError {
+  if self.handle != 0 {
+    @cf_sys.readable_stream_from_handle(self.handle)
+  } else {
+    let bytes = match self.buffered {
+      Some(b) => b
+      None => b""
+    }
+    @cf_sys.ReadableStream::from_bytes(bytes)
+  }
+}
+
+///|
 /// For buffered streams, return the remaining buffered bytes (empty for host
 /// streams or already-drained buffered streams).
 pub fn ReadableStream::buffered_bytes_remaining(self : ReadableStream) -> Bytes {

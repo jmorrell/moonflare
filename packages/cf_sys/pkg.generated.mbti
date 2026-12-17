@@ -57,6 +57,10 @@ pub fn json_opt_to_js(@json.Json?) -> JsValue raise CfError
 
 pub fn json_to_js(@json.Json) -> JsValue raise CfError
 
+pub fn readable_stream_from_handle(Int32) -> ReadableStream raise CfError
+
+pub fn readable_stream_to_handle(ReadableStream) -> Int32 raise CfError
+
 pub fn resolve_promise(Int32, Int32, JsValue) -> Unit
 
 pub fn string_opt_to_js(String?) -> JsValue
@@ -424,7 +428,7 @@ pub async fn KVNamespace::list(Self, options? : KVNamespaceListOptions) -> KVNam
 pub async fn KVNamespace::put_bytes(Self, String, Bytes, options? : KVNamespacePutOptions) -> Unit raise CfError
 pub async fn KVNamespace::put_js(Self, String, JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError
 pub async fn KVNamespace::put_text(Self, String, String, options? : KVNamespacePutOptions) -> Unit raise CfError
-pub async fn[T : @json.ToJson] KVNamespace::put_value(Self, String, T, options? : KVNamespacePutOptions) -> Unit
+pub async fn[T : @json.ToJson] KVNamespace::put_value(Self, String, T, options? : KVNamespacePutOptions) -> Unit raise CfError
 
 pub(all) struct KVNamespaceListKey {
   name : String
@@ -475,7 +479,7 @@ pub fn[E : EnvLike] Queue::from_env(E, String) -> Self raise CfError
 pub fn Queue::from_js_value(JsValue) -> Self
 pub async fn Queue::send(Self, @json.Json, options? : QueueSendOptions) -> @json.Json raise CfError
 pub async fn Queue::send_batch(Self, @json.Json, options? : @json.Json) -> @json.Json raise CfError
-pub async fn[T : @json.ToJson] Queue::send_value(Self, T, options? : QueueSendOptions) -> Unit
+pub async fn[T : @json.ToJson] Queue::send_value(Self, T, options? : QueueSendOptions) -> Unit raise CfError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum QueueContentType {
@@ -583,6 +587,7 @@ pub impl @json.ToJson for RateLimitOutcome
 pub type ReadableStream
 pub fn ReadableStream::as_js_value(Self) -> JsValue
 pub async fn ReadableStream::cancel(Self, reason? : @json.Json) -> Unit raise CfError
+pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_js_value(JsValue) -> Self
 pub fn ReadableStream::get_reader(Self) -> JsValue raise CfError
 pub fn ReadableStream::pipe_through(Self, JsValue, options? : @json.Json) -> Self raise CfError
