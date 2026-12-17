@@ -5708,6 +5708,51 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(procCfg), procCfg).toEqual([]);
     }
   });
+
+  it("Round 27 shadowed reserved names, process/node:process/globalThis.process aliases, array/for-of write targets, process.platform/cwd, unused let alias, unrelated multi-source Object.assign, Reflect key inspection on worker.env, and guarded console.log", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex #4, #5, #6, #7, #8: valid configurations preserve worker name, bindings, and DO validation!
+    for (const validStmt of [
+      `const k = "DEBUG"; const debug = process.env[k]; const os = process.platform; const dir = process.cwd(); const copy = Object.assign({}, worker); export default { worker };`,
+      `let preview = worker; const copy = Object.assign({}, worker); export default { worker };`,
+      `const opts = Object.assign({}, { a: 1 }, { b: 2 }); Object.keys(worker.env); export default { worker };`,
+      `Reflect.has(worker.env, "DB"); export default { worker };`,
+      `const { ownKeys } = Reflect; ownKeys(worker.env); export default { worker };`,
+      `if (process.env.DEBUG) console.log(process.constructor.name); const copy = Object.assign({}, worker); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${validStmt}`;
+      expect(parseWorkerName(cfg), validStmt).toBe("prod");
+      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
+      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
+    }
+
+    // Pro P1-1 + Codex #3: shadowed reserved names (`module`, `console`, `process`) are NOT exempt from `maybeProtoObjects`.
+    for (const shadowStmt of [
+      `const [module] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...module }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      `const [console] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...console }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${shadowStmt}`;
+      expect(parseEnvBindings(cfg), shadowStmt).toEqual([]);
+    }
+
+    // Pro P1-2 + Codex #1 & #2: imported `node:process` aliases, `globalThis.process` aliases, array destructuring `[p.env] = [{}]`, and `for (p.env of [{}])`.
+    for (const procMutCfg of [
+      `import p from "node:process";\n${workerPrefix}\nconst saved = process.env; (process as any).env = {}; const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (process as any).env = saved; export default { worker };`,
+      `import p from "node:process";\n${workerPrefix}\nconst saved = p.env; [(p as any).env] = [{}]; const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; [(p as any).env] = [saved]; export default { worker };`,
+      `import p from "node:process";\n${workerPrefix}\nconst saved = p.env; for ((p as any).env of [{}]) {} const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (p as any).env = saved; export default { worker };`,
+      `${workerPrefix}\nconst p: any = globalThis.process; p.env = {}; const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; export default { worker };`,
+      `import p from "node:process"; import { bindings } from "cf/config"; (process as any).env = {}; const k = "con" + "structor"; const O: any = (p.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(procMutCfg), procMutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
