@@ -3613,8 +3613,173 @@ describe("Wave 2 Round 8 hardening regressions", () => {
 
     // Pro P2-3 & P2-4: multi-statement injection, comment-only args, and getter properties.
     expect(parseCallObjectProps('{ worker: "self" }); __mf_fn(').hasDynamicProps).toBe(true);
+    expect(parseCallObjectProps('{ worker: "self" }), dummy = other(').hasDynamicProps).toBe(true);
     expect(parseCallObjectProps("/* comment only */").hasDynamicProps).toBe(false);
+    expect(parseCallObjectProps("// line comment only").hasDynamicProps).toBe(false);
     expect(parseCallObjectProps('{ get worker() { return "remote"; }, exportName: "E" }').hasDynamicProps).toBe(true);
+    // Getter overriding earlier data property must NOT preserve the earlier value!
+    const getterOverride = parseCallObjectProps('{ state: "deleted", get state() { return "live"; } }');
+    expect(getterOverride.hasDynamicProps).toBe(true);
+    expect(getterOverride.get("state")).toBeUndefined();
+  });
+
+  it("Round 13 AST completeness: comments anywhere in env/exports, block/catch/loop shadowing, outer alias preservation, default-param & TS-LHS writes, re-exports, last module.exports, non-null props, and subpackage-only @j JSON", () => {
+    // P1-1: comments before/inside/after bindings & exports, `)` inside comment, trailing `//` comment.
+    const commentedCfg = `
+      export default {
+        worker: {
+          name: "commented",
+          env: {
+            K: /* note */ bindings.kv(),
+            SVC: bindings.worker /* note */ ({
+              // see #123 :)
+              worker: "self",
+              exportName: "EchoSvc",
+            } // trailing note
+            ),
+          },
+          exports: {
+            Old: /* note */ exports.durableObject({ /* TODO(v2) */ state: "deleted" }),
+          },
+        },
+      };
+    `;
+    const envE = parseEnvBindings(commentedCfg);
+    expect(envE.map((e) => e.key)).toEqual(["K", "SVC"]);
+    const svcProps = parseCallObjectProps(envE[1].args);
+    expect(svcProps.hasDynamicProps).toBe(false);
+    expect(svcProps.get("exportName")?.stringValue).toBe("EchoSvc");
+    const expE = parseConfigExports(commentedCfg);
+    expect(expE.map((e) => e.key)).toEqual(["Old"]);
+    expect(parseCallObjectProps(expE[0].args).get("state")?.stringValue).toBe("deleted");
+
+    // P1-2: nested block / catch / loop shadowing rejects outer cfg; outer alias `main` preserves outer `cfg`.
+    const nestedBlockShadow = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        if (cond) { const cfg = getLive(); return cfg; }
+      });
+    `;
+    expect(parseWorkerName(nestedBlockShadow)).toBeNull();
+
+    const catchShadow = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        try { return getLive(); } catch (cfg) { return cfg; }
+      });
+    `;
+    expect(parseWorkerName(catchShadow)).toBeNull();
+
+    const outerAliasPreserved = `
+      const cfg = { worker: { name: "outer-live", env: { L: bindings.kv() } } };
+      const main = cfg;
+      export default defineConfig((cfg) => main);
+    `;
+    expect(parseWorkerName(outerAliasPreserved)).toBe("outer-live");
+    expect(parseEnvBindings(outerAliasPreserved).map((e) => e.key)).toEqual(["L"]);
+
+    // P1-3: default-param write & TS-asserted LHS write invalidate mutable `let cfg`.
+    const defaultParamWrite = `
+      let cfg = { worker: { name: "preview" } };
+      function set(x = (cfg = getLive())) {}
+      set();
+      export default cfg;
+    `;
+    expect(parseWorkerName(defaultParamWrite)).toBeNull();
+
+    const tsAsLhsWrite = `
+      let cfg = { worker: { name: "preview" } };
+      (cfg as any) = getLive();
+      export default cfg;
+    `;
+    expect(parseWorkerName(tsAsLhsWrite)).toBeNull();
+
+    // P1-4: `export { default } from "./live"` blocks fallback; multiple `module.exports` takes last write.
+    const reExportDefault = `
+      export const preview = defineConfig({ worker: { name: "preview" } });
+      export { default } from "./live";
+    `;
+    expect(parseWorkerName(reExportDefault)).toBeNull();
+
+    const multiModuleExports = `
+      module.exports = defineConfig({ worker: { name: "preview" } });
+      module.exports = getLive();
+    `;
+    expect(parseWorkerName(multiModuleExports)).toBeNull();
+
+    // P2 #1 & #2: nested non-null assertions & `({ worker: { name: "live" } })` fragment.
+    expect(parseWorkerName('({ worker: { name: "paren-frag" } })')).toBe("paren-frag");
+    const nestedNonNull = `
+      export default defineConfig({
+        worker: ({
+          name: "nn-inner",
+          env: ({ KV: bindings.kv()! })!,
+        })!,
+      })!;
+    `;
+    expect(parseWorkerName(nestedNonNull)).toBe("nn-inner");
+    expect(parseEnvBindings(nestedNonNull).map((e) => e.key)).toEqual(["KV"]);
+
+    // P1-5: root maps `@json -> probe/custom` WITHOUT importing core/json, while subpackage maps `@j -> core/json`.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-sub-only-j-"));
+    try {
+      const subDir = path.join(dir, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "probe/custom" @json,',
+          '  "probe/sub" @sub,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json" @j,',
+          '  "probe/custom" @json,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          'pub fn EchoSvc::echo(self : EchoSvc, s : String) -> @j.Json { let _ = (self, s); Json::null() }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
+      const disc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkgMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entryMbt).toContain("@j.from_json");
+        expect(entryMbt).not.toContain("@json.from_json");
+        expect(pkgMbt).toContain('"moonbitlang/core/json" @j');
+      } finally {
+        wrapper.cleanup();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

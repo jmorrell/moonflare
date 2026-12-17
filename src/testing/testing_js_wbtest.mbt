@@ -1509,12 +1509,29 @@ extern "js" fn wb_js_queue_nested_microtask_throw(
   #| }
 
 ///|
-async test "TestEnv continuous exception guard covers nested microtask throws across drain and teardown (js)" {
-  // 1-deep (foreground-to-drain gap), 3-deep (drain completion window), and
-  // 4-deep (teardown window) nested queueMicrotask throws must never crash Node
-  // under --unhandled-rejections=strict, must surface as errors, and must leave
-  // zero leaked process listeners after a macrotask tick.
-  for depth in [1, 3, 4] {
+///|
+extern "js" fn wb_js_floating_unhandled_reject(msg : String) -> Unit =
+  #| (msg) => { void Promise.reject(new Error(msg)); }
+
+///|
+extern "js" fn wb_js_guard_handler_count(h : @runtime.JsAny) -> Int32 =
+  #| (h) => (h && h._guardHandlers ? h._guardHandlers.size : -1) | 0
+
+///|
+extern "js" fn wb_js_guard_installed(h : @runtime.JsAny) -> Bool =
+  #| (h) => Boolean(h && h._guardInstalled)
+
+///|
+async test "TestEnv continuous exception guard covers nested microtask throws and floating rejections across teardown (js)" {
+  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+  let base_uncaught = wb_js_process_listener_count("uncaughtException")
+  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
+
+  // 1-deep, 3-deep (drain completion window), 4-deep (teardown window), and
+  // 5-deep (post-return checkpoint window) nested queueMicrotask throws must
+  // never crash Node under --unhandled-rejections=strict, must all surface as
+  // errors, and must leave zero leaked guard entries/listeners.
+  for depth in [1, 3, 4, 5] {
     let env = TestEnv::new().with_kv("KV")
     let err_msg : Ref[String] = { val: "" }
     env.run_async(async fn(e, _ctx) {
@@ -1531,9 +1548,30 @@ async test "TestEnv continuous exception guard covers nested microtask throws ac
     assert_eq(clean, true)
     assert_true(err_msg.val.contains("nested-guard-gap-\{depth}"))
   }
+
+  // A floating unawaited Promise.reject() during otherwise successful work
+  // must surface as an error instead of being silently swallowed.
+  let env_rej = TestEnv::new().with_kv("KV")
+  let rej_msg : Ref[String] = { val: "" }
+  env_rej.run_async(async fn(e, _ctx) {
+    let ns = @bindings.kv(e, "KV")
+    ns.put("k", "saved-rej") catch { _ => () }
+    wb_js_floating_unhandled_reject("floating-unhandled-boom")
+  }) catch {
+    @runtime.HostError(msg) => rej_msg.val = msg
+    _ => ()
+  }
+  let clean_rej = js_globals_clean()
   let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  assert_eq(wb_js_process_listener_count("uncaughtException"), 0)
-  assert_eq(wb_js_process_listener_count("unhandledRejection"), 0)
+  let after_uncaught = wb_js_process_listener_count("uncaughtException")
+  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
+  assert_eq(env_rej.kv_get("KV", "k"), Some("saved-rej"))
+  assert_eq(clean_rej, true)
+  assert_true(rej_msg.val.contains("floating-unhandled-boom"))
+  assert_eq(wb_js_guard_handler_count(js_helpers()), 0)
+  assert_eq(wb_js_guard_installed(js_helpers()), false)
+  assert_true(after_uncaught <= base_uncaught)
+  assert_true(after_unhandled <= base_unhandled)
 }
 
 ///|

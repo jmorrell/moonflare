@@ -213,8 +213,13 @@ function copyJsString(src, i) {
         }
         if (ic === "/" && src[i + 1] === "*") {
           i += 2;
-          while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
+          let hasNl = false;
+          while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) {
+            if (src[i] === "\n" || src[i] === "\r") hasNl = true;
+            i++;
+          }
           i += 2;
+          s += hasNl ? "\n" : " ";
           continue;
         }
         if (ic === "{") depth++;
@@ -984,6 +989,20 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
   let out = "";
   while (i < text.length && depth > 0) {
     const ch = text[i];
+    if (ch === "/" && text[i + 1] === "/") {
+      const start = i;
+      while (i < text.length && text[i] !== "\n") i++;
+      out += text.slice(start, i);
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      const start = i;
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      if (i < text.length) i += 2;
+      out += text.slice(start, i);
+      continue;
+    }
     if (ch === '"' || ch === "'" || ch === "`") {
       const end = skipJsString(text, i);
       out += text.slice(i, end);
@@ -1339,8 +1358,8 @@ export function parseTopLevelObjectProps(objBody) {
  */
 /**
  * Parse TypeScript/JavaScript source with Vite 8's built-in Rust OXC parser
- * (`rolldown/utils` `parseSync`). Returns the ESTree/TSESTree `Program` node,
- * or `null` when syntax errors are present.
+ * (`vite` `parseSync`). Returns the ESTree/TSESTree `Program` node, or `null`
+ * when syntax errors are present.
  */
 function parseTsProgram(source) {
   try {
@@ -1356,10 +1375,10 @@ function parseTsProgram(source) {
 
 /**
  * Unwrap parenthesized expressions and static TypeScript type assertions
- * (`expr as T`, `expr satisfies T`, `<T>expr`) without unwrapping runtime
- * operators (`&&`, `||`, `? :`, `!`, calls, binary expressions).
+ * (`expr as T`, `expr satisfies T`, `<T>expr`, `expr!`) without unwrapping
+ * runtime operators (`&&`, `||`, `? :`, calls, binary expressions).
  */
-function unwrapStaticTsExpr(node, { allowNonNull = false } = {}) {
+function unwrapStaticTsExpr(node, { allowNonNull = true } = {}) {
   let cur = node;
   while (cur) {
     if (
@@ -1400,11 +1419,12 @@ function extractStaticStringFromAst(node) {
 }
 
 /**
- * Extract a static property key name from an ESTree data `Property` node
- * (`kind === "init"`), or `null` for getters/setters or dynamic computed keys.
+ * Extract a static property key name from ANY ESTree `Property` node (regardless
+ * of `kind`, so callers can detect when a later getter/setter overrides an
+ * earlier data property), or `null` for dynamic computed keys (`[key]: ...`).
  */
-function extractStaticPropKey(prop) {
-  if (!prop || prop.type !== "Property" || prop.kind !== "init") return null;
+function extractAnyPropKey(prop) {
+  if (!prop || prop.type !== "Property") return null;
   if (prop.computed) {
     return extractStaticStringFromAst(prop.key);
   }
@@ -1416,8 +1436,19 @@ function extractStaticPropKey(prop) {
 }
 
 /**
+ * Extract a static property key name from an ESTree data `Property` node
+ * (`kind === "init"`), or `null` for getters/setters or dynamic computed keys.
+ */
+function extractStaticPropKey(prop) {
+  if (!prop || prop.type !== "Property" || prop.kind !== "init") return null;
+  return extractAnyPropKey(prop);
+}
+
+/**
  * Build a `Map<key, { raw, stringValue }>` (with `hasDynamicProps` boolean)
  * from an AST `ObjectExpression` node and its original source string.
+ * Later getter/setter properties delete any earlier data property for the same
+ * key and set `hasDynamicProps = true` so stale overridden values cannot leak.
  */
 function objectPropsFromAst(objNode, source) {
   const props = new Map();
@@ -1429,6 +1460,12 @@ function objectPropsFromAst(objNode, source) {
   for (const prop of objNode.properties || []) {
     if (prop.type === "SpreadElement") {
       props.hasDynamicProps = true;
+      continue;
+    }
+    if (prop.type === "Property" && prop.kind !== "init") {
+      props.hasDynamicProps = true;
+      const overriddenKey = extractAnyPropKey(prop);
+      if (overriddenKey !== null) props.delete(overriddenKey);
       continue;
     }
     const key = extractStaticPropKey(prop);
@@ -1451,10 +1488,10 @@ function objectPropsFromAst(objNode, source) {
 /**
  * Parse top-level properties from the first `{ ... }` object argument in a
  * config helper call (e.g. `bindings.worker({ worker: remote, exportName: "G" })`).
- * Uses the real OXC TypeScript AST parser so comments, regex literals,
- * `as`/`satisfies` assertions (including `typeof fn<"deleted">`, function types,
- * generic tuples), multiline comparisons (`as Foo\n < 1 > [remote]`), and
- * unbalanced syntax are all handled with full TypeScript grammar fidelity.
+ * Uses Vite 8's built-in Rust OXC TypeScript AST parser so comments, regex
+ * literals, `as`/`satisfies`/`!` assertions (including `typeof fn<"deleted">`,
+ * function types, generic tuples), multiline comparisons (`as Foo\n < 1 > [remote]`),
+ * and unbalanced syntax are all handled with full TypeScript grammar fidelity.
  *
  * When the first argument is not a statically-typed object literal (e.g.
  * `bindings.worker(opts)`, `{ ... } as any < 1 ? a : b`, or syntax errors),
@@ -1467,22 +1504,27 @@ export function parseCallObjectProps(args) {
     empty.hasDynamicProps = false;
     return empty;
   }
-  const prefix = "const __mf_call = __mf_fn(";
-  const wrapped = `${prefix}${rawArgs});`;
+  const prefix = "const __mf_call = __mf_fn(\n";
+  const wrapped = `${prefix}${rawArgs}\n);`;
   const program = parseTsProgram(wrapped);
-  if (!program || program.body?.length !== 1) {
+  if (
+    !program ||
+    program.body?.length !== 1 ||
+    program.body[0]?.type !== "VariableDeclaration" ||
+    program.body[0]?.declarations?.length !== 1
+  ) {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  const decl = program.body?.[0]?.declarations?.[0];
+  const decl = program.body[0].declarations[0];
   const call = decl?.init;
   if (!call || call.type !== "CallExpression") {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  // Comment-only argument list like `bindings.kv(/* comment */)` has 0 args.
+  // Comment-only argument list like `bindings.kv(/* comment */)` or `// comment` has 0 args.
   if (!call.arguments || call.arguments.length === 0) {
     const empty = new Map();
     empty.hasDynamicProps = false;
@@ -1504,64 +1546,98 @@ export function parseCallObjectProps(args) {
 }
 
 /**
- * Collect all `ReturnStatement` nodes belonging directly to `blockNode`
- * (without descending into nested function/arrow/class bodies).
+ * Collect all `ReturnStatement` nodes belonging directly to a function body
+ * (without descending into nested function/arrow/class bodies), recording the
+ * exact set of lexically shadowed identifier names at each `ReturnStatement`
+ * (including enclosing `BlockStatement`, `CatchClause`, and `For*` bindings).
  */
-function collectFunctionReturns(blockNode, out = []) {
-  if (!blockNode || typeof blockNode !== "object") return out;
+function collectFunctionReturns(node, shadowed = new Set(), out = []) {
+  if (!node || typeof node !== "object") return out;
   if (
-    blockNode.type === "FunctionDeclaration" ||
-    blockNode.type === "FunctionExpression" ||
-    blockNode.type === "ArrowFunctionExpression" ||
-    blockNode.type === "ClassDeclaration" ||
-    blockNode.type === "ClassExpression"
+    node.type === "FunctionDeclaration" ||
+    node.type === "FunctionExpression" ||
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "ClassDeclaration" ||
+    node.type === "ClassExpression"
   ) {
     return out;
   }
-  if (blockNode.type === "ReturnStatement") {
-    out.push(blockNode);
+  if (node.type === "ReturnStatement") {
+    out.push({ stmt: node, shadowed: new Set(shadowed) });
     return out;
   }
-  for (const key of Object.keys(blockNode)) {
+  if (node.type === "BlockStatement") {
+    const inner = new Set(shadowed);
+    collectDirectDeclaredNames(node.body, inner);
+    for (const stmt of node.body || []) {
+      collectFunctionReturns(stmt, inner, out);
+    }
+    return out;
+  }
+  if (node.type === "CatchClause") {
+    const inner = new Set(shadowed);
+    collectPatternBindingNames(node.param, inner);
+    collectFunctionReturns(node.body, inner, out);
+    return out;
+  }
+  if (node.type === "ForStatement") {
+    const inner = new Set(shadowed);
+    if (node.init?.type === "VariableDeclaration") {
+      for (const d of node.init.declarations || []) collectPatternBindingNames(d.id, inner);
+    }
+    collectFunctionReturns(node.body, inner, out);
+    return out;
+  }
+  if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
+    const inner = new Set(shadowed);
+    if (node.left?.type === "VariableDeclaration") {
+      for (const d of node.left.declarations || []) collectPatternBindingNames(d.id, inner);
+    }
+    collectFunctionReturns(node.body, inner, out);
+    return out;
+  }
+  for (const key of Object.keys(node)) {
     if (key === "start" || key === "end" || key === "type") continue;
-    const val = blockNode[key];
+    const val = node[key];
     if (Array.isArray(val)) {
       for (const item of val) {
         if (item && typeof item === "object" && typeof item.type === "string") {
-          collectFunctionReturns(item, out);
+          collectFunctionReturns(item, shadowed, out);
         }
       }
     } else if (val && typeof val === "object" && typeof val.type === "string") {
-      collectFunctionReturns(val, out);
+      collectFunctionReturns(val, shadowed, out);
     }
   }
   return out;
 }
 
-/** Collect all bound identifier names from any ESTree pattern / assignment LHS. */
+/** Collect all bound identifier names from any ESTree pattern / assignment LHS (unwrapping TS assertions & parens). */
 function collectPatternBindingNames(pat, out = new Set()) {
   if (!pat || typeof pat !== "object") return out;
-  switch (pat.type) {
+  const n = unwrapStaticTsExpr(pat);
+  if (!n) return out;
+  switch (n.type) {
     case "Identifier":
-      out.add(pat.name);
+      out.add(n.name);
       break;
     case "AssignmentPattern":
-      collectPatternBindingNames(pat.left, out);
+      collectPatternBindingNames(n.left, out);
       break;
     case "RestElement":
-      collectPatternBindingNames(pat.argument, out);
+      collectPatternBindingNames(n.argument, out);
       break;
     case "ArrayPattern":
-      for (const el of pat.elements || []) collectPatternBindingNames(el, out);
+      for (const el of n.elements || []) collectPatternBindingNames(el, out);
       break;
     case "ObjectPattern":
-      for (const prop of pat.properties || []) {
+      for (const prop of n.properties || []) {
         if (prop.type === "RestElement") collectPatternBindingNames(prop.argument, out);
         else if (prop.type === "Property") collectPatternBindingNames(prop.value, out);
       }
       break;
     case "TSParameterProperty":
-      collectPatternBindingNames(pat.parameter, out);
+      collectPatternBindingNames(n.parameter, out);
       break;
   }
   return out;
@@ -1587,12 +1663,41 @@ function collectDirectDeclaredNames(stmts, out = new Set()) {
   return out;
 }
 
+/** Walk default-value expressions in parameter/destructuring patterns for outer reassignments. */
+function collectPatternDefaultReassigned(pat, shadowed, out) {
+  if (!pat || typeof pat !== "object") return;
+  const n = unwrapStaticTsExpr(pat);
+  if (!n) return;
+  switch (n.type) {
+    case "AssignmentPattern":
+      collectTopLevelReassigned(n.right, shadowed, out);
+      collectPatternDefaultReassigned(n.left, shadowed, out);
+      break;
+    case "RestElement":
+      collectPatternDefaultReassigned(n.argument, shadowed, out);
+      break;
+    case "ArrayPattern":
+      for (const el of n.elements || []) collectPatternDefaultReassigned(el, shadowed, out);
+      break;
+    case "ObjectPattern":
+      for (const prop of n.properties || []) {
+        if (prop.type === "RestElement") collectPatternDefaultReassigned(prop.argument, shadowed, out);
+        else if (prop.type === "Property") collectPatternDefaultReassigned(prop.value, shadowed, out);
+      }
+      break;
+    case "TSParameterProperty":
+      collectPatternDefaultReassigned(n.parameter, shadowed, out);
+      break;
+  }
+}
+
 /**
  * Scope-aware reassignment collector for top-level bindings.
- * Tracks nested function/block/catch shadowing so `function f() { let cfg = 0; cfg = 1; }`
- * never invalidates a top-level `const cfg`, while capturing destructuring
- * (`({ cfg } = ...)`, `[cfg] = ...`), `UpdateExpression`, and `for..in`/`for..of`
- * reassignments against unshadowed outer bindings.
+ * Tracks nested function/block/catch/loop shadowing so `function f() { let cfg = 0; cfg = 1; }`
+ * never invalidates a top-level `const cfg`, while capturing default-parameter
+ * writes (`function set(x = (cfg = getLive())) {}`), TS-asserted LHS writes
+ * (`(cfg as any) = getLive()`), destructuring (`({ cfg } = ...)`, `[cfg] = ...`),
+ * `UpdateExpression`, and `for..in`/`for..of` reassignments against outer bindings.
  */
 function collectTopLevelReassigned(node, shadowed = new Set(), out = new Set()) {
   if (!node || typeof node !== "object") return out;
@@ -1601,13 +1706,18 @@ function collectTopLevelReassigned(node, shadowed = new Set(), out = new Set()) 
     node.type === "FunctionExpression" ||
     node.type === "ArrowFunctionExpression"
   ) {
-    const innerShadowed = new Set(shadowed);
-    if (node.id?.type === "Identifier") innerShadowed.add(node.id.name);
-    for (const p of node.params || []) collectPatternBindingNames(p, innerShadowed);
-    if (node.body?.type === "BlockStatement") {
-      collectDirectDeclaredNames(node.body.body, innerShadowed);
+    const paramShadowed = new Set(shadowed);
+    if (node.id?.type === "Identifier") paramShadowed.add(node.id.name);
+    for (const p of node.params || []) {
+      // Default parameter initializers execute in scope of prior params + outer scope!
+      collectPatternDefaultReassigned(p, paramShadowed, out);
+      collectPatternBindingNames(p, paramShadowed);
     }
-    collectTopLevelReassigned(node.body, innerShadowed, out);
+    const bodyShadowed = new Set(paramShadowed);
+    if (node.body?.type === "BlockStatement") {
+      collectDirectDeclaredNames(node.body.body, bodyShadowed);
+    }
+    collectTopLevelReassigned(node.body, bodyShadowed, out);
     return out;
   }
   if (node.type === "BlockStatement") {
@@ -1624,18 +1734,41 @@ function collectTopLevelReassigned(node, shadowed = new Set(), out = new Set()) 
     collectTopLevelReassigned(node.body, innerShadowed, out);
     return out;
   }
+  if (node.type === "ForStatement") {
+    const innerShadowed = new Set(shadowed);
+    if (node.init?.type === "VariableDeclaration") {
+      for (const d of node.init.declarations || []) {
+        if (d.init) collectTopLevelReassigned(d.init, innerShadowed, out);
+        collectPatternBindingNames(d.id, innerShadowed);
+      }
+    } else if (node.init) {
+      collectTopLevelReassigned(node.init, innerShadowed, out);
+    }
+    collectTopLevelReassigned(node.test, innerShadowed, out);
+    collectTopLevelReassigned(node.update, innerShadowed, out);
+    collectTopLevelReassigned(node.body, innerShadowed, out);
+    return out;
+  }
+  if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
+    const innerShadowed = new Set(shadowed);
+    if (node.left?.type === "VariableDeclaration") {
+      for (const d of node.left.declarations || []) collectPatternBindingNames(d.id, innerShadowed);
+    } else if (node.left) {
+      for (const name of collectPatternBindingNames(node.left)) {
+        if (!shadowed.has(name)) out.add(name);
+      }
+    }
+    collectTopLevelReassigned(node.right, innerShadowed, out);
+    collectTopLevelReassigned(node.body, innerShadowed, out);
+    return out;
+  }
   if (node.type === "AssignmentExpression") {
     for (const name of collectPatternBindingNames(node.left)) {
       if (!shadowed.has(name)) out.add(name);
     }
-  } else if (node.type === "UpdateExpression" && node.argument?.type === "Identifier") {
-    if (!shadowed.has(node.argument.name)) out.add(node.argument.name);
-  } else if (
-    (node.type === "ForInStatement" || node.type === "ForOfStatement") &&
-    node.left &&
-    node.left.type !== "VariableDeclaration"
-  ) {
-    for (const name of collectPatternBindingNames(node.left)) {
+    collectPatternDefaultReassigned(node.left, shadowed, out);
+  } else if (node.type === "UpdateExpression") {
+    for (const name of collectPatternBindingNames(node.argument)) {
       if (!shadowed.has(name)) out.add(name);
     }
   }
@@ -1659,9 +1792,20 @@ function collectTopLevelReassigned(node, shadowed = new Set(), out = new Set()) 
  * Extract the root config `ObjectExpression` AST node from an expression
  * (`{ ... }`, `defineConfig(...)`, `(...) => ({ ... })`, `function() { return ... }`,
  * or an immutable top-level identifier reference `cfg`).
+ *
+ * `topDeclMap` ALWAYS holds the module-level declarations; `shadowedInScope`
+ * tracks identifiers shadowed in the current local function/block scope so:
+ *  - local shadowed `cfg` never resolves to outer `cfg`, AND
+ *  - resolving an unshadowed top-level alias `main` (e.g. `const main = cfg; (cfg) => main`)
+ *    evaluates `main`'s initializer in module scope (`new Set()`), preserving `cfg`!
  */
-function extractConfigObjectNodeFromAst(node, declMap, visited = new Set()) {
-  const n = unwrapStaticTsExpr(node, { allowNonNull: true });
+function extractConfigObjectNodeFromAst(
+  node,
+  topDeclMap,
+  shadowedInScope = new Set(),
+  visited = new Set(),
+) {
+  const n = unwrapStaticTsExpr(node);
   if (!n) return null;
 
   if (n.type === "ObjectExpression") {
@@ -1675,45 +1819,48 @@ function extractConfigObjectNodeFromAst(node, declMap, visited = new Set()) {
     n.arguments.length >= 1 &&
     n.arguments[0].type !== "SpreadElement"
   ) {
-    return extractConfigObjectNodeFromAst(n.arguments[0], declMap, visited);
+    return extractConfigObjectNodeFromAst(n.arguments[0], topDeclMap, shadowedInScope, visited);
   }
   if (
     n.type === "ArrowFunctionExpression" ||
     n.type === "FunctionExpression" ||
     n.type === "FunctionDeclaration"
   ) {
-    // Respect lexical shadowing: parameters and local declarations inside the
-    // callback shadow outer `declMap` entries so `const cfg = getLive(); return cfg`
-    // or `(cfg) => cfg` can never resolve to an unrelated outer `cfg`.
-    const localShadowed = new Set();
-    if (n.id?.type === "Identifier") localShadowed.add(n.id.name);
-    for (const p of n.params || []) collectPatternBindingNames(p, localShadowed);
+    const fnShadowed = new Set(shadowedInScope);
+    if (n.id?.type === "Identifier") fnShadowed.add(n.id.name);
+    for (const p of n.params || []) collectPatternBindingNames(p, fnShadowed);
     if (n.body?.type === "BlockStatement") {
-      collectDirectDeclaredNames(n.body.body, localShadowed);
-    }
-    const scopedDeclMap = new Map(declMap);
-    for (const name of localShadowed) scopedDeclMap.delete(name);
-    if (n.body?.type === "BlockStatement") {
-      const returns = collectFunctionReturns(n.body);
+      const returns = collectFunctionReturns(n.body, fnShadowed);
       if (returns.length !== 1) return null;
-      return extractConfigObjectNodeFromAst(returns[0].argument, scopedDeclMap, visited);
+      return extractConfigObjectNodeFromAst(
+        returns[0].stmt.argument,
+        topDeclMap,
+        returns[0].shadowed,
+        visited,
+      );
     }
-    return extractConfigObjectNodeFromAst(n.body, scopedDeclMap, visited);
+    return extractConfigObjectNodeFromAst(n.body, topDeclMap, fnShadowed, visited);
   }
-  if (n.type === "Identifier" && declMap && declMap.has(n.name)) {
+  if (
+    n.type === "Identifier" &&
+    !shadowedInScope.has(n.name) &&
+    topDeclMap &&
+    topDeclMap.has(n.name)
+  ) {
     if (visited.has(n.name)) return null;
-    const init = declMap.get(n.name);
+    const init = topDeclMap.get(n.name);
     if (!init) return null;
     const nextVisited = new Set(visited);
     nextVisited.add(n.name);
-    return extractConfigObjectNodeFromAst(init, declMap, nextVisited);
+    // Top-level initializer evaluates in module scope (empty `shadowedInScope`).
+    return extractConfigObjectNodeFromAst(init, topDeclMap, new Set(), nextVisited);
   }
   return null;
 }
 
 /** Return true if `node` (unwrapped) is a `defineConfig(...)` call. */
 function isDefineConfigCall(node) {
-  const n = unwrapStaticTsExpr(node, { allowNonNull: true });
+  const n = unwrapStaticTsExpr(node);
   return Boolean(
     n &&
       n.type === "CallExpression" &&
@@ -1766,9 +1913,14 @@ function findConfigRootObjectAst(cfgText) {
   if (!program || looksLikeBlockOrLabelFragment) {
     const trimmedNoComments = stripJsComments(raw).trim();
     if (trimmedNoComments.startsWith("{")) {
-      const wrapped = `const __mf_cfg = (${raw});`;
+      const wrapped = `const __mf_cfg = (\n${raw}\n);`;
       const fragProg = parseTsProgram(wrapped);
-      if (fragProg) {
+      if (
+        fragProg &&
+        fragProg.body?.length === 1 &&
+        fragProg.body[0]?.type === "VariableDeclaration" &&
+        fragProg.body[0]?.declarations?.length === 1
+      ) {
         source = wrapped;
         program = fragProg;
         parsedAsFragment = true;
@@ -1776,7 +1928,12 @@ function findConfigRootObjectAst(cfgText) {
     } else if (trimmedNoComments) {
       const wrapped = `const __mf_cfg = {\n${raw}\n};`;
       const fragProg = parseTsProgram(wrapped);
-      if (fragProg) {
+      if (
+        fragProg &&
+        fragProg.body?.length === 1 &&
+        fragProg.body[0]?.type === "VariableDeclaration" &&
+        fragProg.body[0]?.declarations?.length === 1
+      ) {
         source = wrapped;
         program = fragProg;
         parsedAsFragment = true;
@@ -1822,20 +1979,18 @@ function findConfigRootObjectAst(cfgText) {
   }
 
   // 1. Prefer default exports FIRST (`export default ...`, `export { cfg as default }`,
-  //    or CommonJS `module.exports = ...`). If any default export is present
-  //    and cannot be statically resolved, do NOT fall back to any secondary helper
-  //    like `export const preview = () => defineConfig(...)`.
+  //    `export { default } from "..."`, or CommonJS `module.exports = ...`).
+  //    For multiple `module.exports = ...` assignments, the LAST write wins.
+  //    If any default export is present and cannot be statically resolved, do
+  //    NOT fall back to any secondary helper like `export const preview = () => defineConfig(...)`.
   let sawExportDefault = false;
+  let lastDefaultNode = null;
   for (const stmt of program.body || []) {
     if (stmt.type === "ExportDefaultDeclaration") {
       sawExportDefault = true;
-      const objNode = extractConfigObjectNodeFromAst(stmt.declaration, declMap);
-      if (objNode) {
-        return { objNode, source, blockedByDefaultExport: false };
-      }
+      lastDefaultNode = stmt.declaration;
     } else if (
       stmt.type === "ExportNamedDeclaration" &&
-      !stmt.source &&
       Array.isArray(stmt.specifiers)
     ) {
       for (const spec of stmt.specifiers) {
@@ -1847,30 +2002,28 @@ function findConfigRootObjectAst(cfgText) {
               : null;
         if (exportedName === "default") {
           sawExportDefault = true;
-          const objNode = extractConfigObjectNodeFromAst(spec.local, declMap);
-          if (objNode) {
-            return { objNode, source, blockedByDefaultExport: false };
-          }
+          // Re-exports `export { default } from "./other"` cannot be resolved locally.
+          lastDefaultNode = stmt.source ? null : spec.local;
         }
       }
     } else {
       const cjsRhs = matchCommonJsExportRhs(stmt);
       if (cjsRhs) {
         sawExportDefault = true;
-        const objNode = extractConfigObjectNodeFromAst(cjsRhs, declMap);
-        if (objNode) {
-          return { objNode, source, blockedByDefaultExport: false };
-        }
+        lastDefaultNode = cjsRhs;
       }
     }
   }
   if (sawExportDefault) {
-    return { objNode: null, source, blockedByDefaultExport: true };
+    const objNode = lastDefaultNode
+      ? extractConfigObjectNodeFromAst(lastDefaultNode, declMap)
+      : null;
+    return { objNode, source, blockedByDefaultExport: !objNode };
   }
 
-  // 2. Fallback (files without any default/CommonJS export): standalone
-  //    `defineConfig(...)` call only (never grab an arbitrary helper object
-  //    like `const defaults = { timeout: 1000 }`).
+  // 2. Fallback (files without any default/CommonJS export):
+  //    (a) standalone `defineConfig(...)` call, or
+  //    (b) single parenthesized object expression fragment `({ worker: { ... } })`.
   for (const stmt of program.body || []) {
     const inner =
       stmt.type === "ExportNamedDeclaration" && stmt.declaration
@@ -1888,21 +2041,89 @@ function findConfigRootObjectAst(cfgText) {
       }
     }
   }
+  if (
+    program.body?.length === 1 &&
+    program.body[0]?.type === "ExpressionStatement"
+  ) {
+    const exprObj = unwrapStaticTsExpr(program.body[0].expression);
+    if (exprObj?.type === "ObjectExpression") {
+      return { objNode: exprObj, source, blockedByDefaultExport: false };
+    }
+  }
 
   return { objNode: null, source, blockedByDefaultExport: false };
 }
 
-/** Find a direct data property (`kind === "init"`) on an AST `ObjectExpression`. */
+/**
+ * Find a direct data property (`kind === "init"`) on an AST `ObjectExpression`.
+ * If a later getter/setter overrides the same key, returns `null` so the
+ * shadowed earlier data property is never returned.
+ */
 function findDirectAstProp(objNode, key) {
   if (!objNode || objNode.type !== "ObjectExpression") return null;
   let found = null;
   for (const prop of objNode.properties || []) {
-    if (prop.type !== "Property" || prop.kind !== "init") continue;
-    if (extractStaticPropKey(prop) === key) {
-      found = prop;
+    if (prop.type !== "Property") continue;
+    if (extractAnyPropKey(prop) === key) {
+      found = prop.kind === "init" ? prop : null;
     }
   }
   return found;
+}
+
+/**
+ * Extract `{ key, kind, args }` entries for `KEY: <helperName>.<kind>(<args>)`
+ * directly from the OXC AST of `worker[blockKey]` (falling back to root `[blockKey]`).
+ * Handles comments anywhere (`K: /* note *\/ bindings.kv()`, `bindings.kv /* note *\/ ()`,
+ * trailing `//` comments, `)` inside comments) with full TypeScript grammar fidelity.
+ */
+export function extractConfigHelperEntries(cfgText, blockKey, helperName) {
+  const { objNode, source, blockedByDefaultExport } = findConfigRootObjectAst(cfgText);
+  if (blockedByDefaultExport || !objNode) return [];
+  const workerProp = findDirectAstProp(objNode, "worker");
+  const workerObj = workerProp ? unwrapStaticTsExpr(workerProp.value) : null;
+  const targetObj = workerObj && workerObj.type === "ObjectExpression" ? workerObj : objNode;
+  const blockProp = findDirectAstProp(targetObj, blockKey);
+  if (!blockProp) return [];
+  const blockObj = unwrapStaticTsExpr(blockProp.value);
+  if (!blockObj || blockObj.type !== "ObjectExpression") return [];
+
+  const byKey = new Map();
+  for (const prop of blockObj.properties || []) {
+    if (prop.type !== "Property") continue;
+    const anyKey = extractAnyPropKey(prop);
+    if (prop.kind !== "init") {
+      // Later getter/setter overrides any earlier entry for this key.
+      if (anyKey !== null) byKey.delete(anyKey);
+      continue;
+    }
+    const key = anyKey;
+    if (key === null) continue;
+    const val = unwrapStaticTsExpr(prop.value);
+    if (
+      !val ||
+      val.type !== "CallExpression" ||
+      val.callee?.type !== "MemberExpression" ||
+      val.callee.computed ||
+      val.callee.object?.type !== "Identifier" ||
+      val.callee.object.name !== helperName ||
+      val.callee.property?.type !== "Identifier"
+    ) {
+      byKey.delete(key);
+      continue;
+    }
+    const kind = val.callee.property.name;
+    let args = "";
+    if (Array.isArray(val.arguments) && val.arguments.length > 0) {
+      const first = val.arguments[0];
+      const last = val.arguments[val.arguments.length - 1];
+      if (typeof first?.start === "number" && typeof last?.end === "number") {
+        args = source.slice(first.start, last.end).trim();
+      }
+    }
+    byKey.set(key, { key, kind, args });
+  }
+  return [...byKey.values()];
 }
 
 /**

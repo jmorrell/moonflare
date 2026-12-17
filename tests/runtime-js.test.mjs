@@ -355,9 +355,12 @@ describe("cf-dispatch executeHostOp", () => {
   });
 
   it("ctx.wait_until_start rolls back pending entry and retained handle scope if waitUntil method or getter throws", async () => {
+    const baseHandles = handleCount();
+
     // 1. Throwing ctx.waitUntil() method
     let capturedPromise = null;
-    const scope1 = { refs: 1, closed: false, handles: new Set([1]) };
+    const scope1 = beginHandleScope();
+    const h1 = allocHandle({ tag: "s1" }, { kind: "test", scope: scope1 });
     const ctx1 = {
       env: {},
       ctx: {
@@ -373,12 +376,19 @@ describe("cf-dispatch executeHostOp", () => {
       executeHostOp("ctx.wait_until_start", JSON.stringify({ taskId: 1, bgId: 10 }), new Uint8Array(0), ctx1),
     ).rejects.toThrow("waitUntil method boom");
     expect(ctx1.waitUntilMap.size).toBe(0);
-    expect(scope1.refs).toBe(1);
+    expect(scope1.refCount).toBe(1);
+    expect(scope1.closed).toBe(false);
+    expect(hasHandle(h1)).toBe(true);
     expect(capturedPromise).toBeTruthy();
     await capturedPromise;
+    endHandleScope(scope1);
+    expect(scope1.closed).toBe(true);
+    expect(hasHandle(h1)).toBe(false);
+    expect(handleCount()).toBe(baseHandles);
 
     // 2. Throwing ctx.waitUntil getter
-    const scope2 = { refs: 1, closed: false, handles: new Set([2]) };
+    const scope2 = beginHandleScope();
+    const h2 = allocHandle({ tag: "s2" }, { kind: "test", scope: scope2 });
     const ctx2 = {
       env: {},
       ctx: {
@@ -393,7 +403,53 @@ describe("cf-dispatch executeHostOp", () => {
       executeHostOp("ctx.wait_until_start", JSON.stringify({ taskId: 1, bgId: 11 }), new Uint8Array(0), ctx2),
     ).rejects.toThrow("waitUntil getter boom");
     expect(ctx2.waitUntilMap.size).toBe(0);
-    expect(scope2.refs).toBe(1);
+    expect(scope2.refCount).toBe(1);
+    expect(scope2.closed).toBe(false);
+    expect(hasHandle(h2)).toBe(true);
+    endHandleScope(scope2);
+    expect(scope2.closed).toBe(true);
+    expect(hasHandle(h2)).toBe(false);
+    expect(handleCount()).toBe(baseHandles);
+
+    // 3. One-shot ctx.waitUntil getter (read once, throws if read twice)
+    let getterReads = 0;
+    const scope3 = beginHandleScope();
+    const registered = [];
+    const ctx3 = {
+      env: {},
+      ctx: {
+        get waitUntil() {
+          getterReads++;
+          if (getterReads > 1) throw new Error("waitUntil getter read twice");
+          return function (p) {
+            expect(this).toBe(ctx3.ctx);
+            registered.push(p);
+          };
+        },
+      },
+      waitUntilMap: new Map(),
+      handleScope: scope3,
+    };
+    const start3 = await executeHostOp(
+      "ctx.wait_until_start",
+      JSON.stringify({ taskId: 1, bgId: 12 }),
+      new Uint8Array(0),
+      ctx3,
+    );
+    expect(parseMeta(start3)).toEqual({ ok: true });
+    expect(getterReads).toBe(1);
+    expect(registered).toHaveLength(1);
+    expect(scope3.refCount).toBe(2);
+    await executeHostOp(
+      "ctx.wait_until_end",
+      JSON.stringify({ taskId: 1, bgId: 12 }),
+      new Uint8Array(0),
+      ctx3,
+    );
+    await registered[0];
+    expect(scope3.refCount).toBe(1);
+    endHandleScope(scope3);
+    expect(scope3.closed).toBe(true);
   });
 
   it("fetch forwards method, headers and body", async () => {

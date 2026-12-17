@@ -18,15 +18,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   MOONBIT_PRIMITIVES,
-  decodeStaticJsStringLiteral,
-  extractCallArgs,
+  extractConfigHelperEntries,
   findCloudflareConfig,
-  findWorkerScopedBlock,
   parseCallObjectProps,
-  skipJsString,
-  skipTsGenericArgs,
   splitTopLevelCommas,
-  stripJsComments,
 } from "./shared.mjs";
 
 /**
@@ -246,12 +241,12 @@ function renderRpcArms(methods, userAlias, typeOpts) {
 }
 
 function preferredJsonAliasFromMap(importedAliases) {
-  if (!importedAliases) return "json";
+  if (!importedAliases) return null;
   if (importedAliases.json === "moonbitlang/core/json") return "json";
   for (const [alias, pkgPath] of Object.entries(importedAliases)) {
     if (pkgPath === "moonbitlang/core/json") return alias;
   }
-  return "json";
+  return null;
 }
 
 /**
@@ -417,89 +412,9 @@ function normalizeBindingKind(kind) {
   }
 }
 
-/**
- * Token-aware scan of a config block body for `KEY : <prefix>.<kind>(...)`
- * entries. Skips string literals and comments so a `bindings.text("FAKE:
- * bindings.kv()")` argument can never be mis-parsed as a binding, while still
- * supporting quoted keys (`"KV": bindings.kv()`) and arbitrarily nested
- * TypeScript generics (`bindings.queue<Envelope<Message>>()`,
- * `bindings.queue<{ fn: (x: A) => B }>()`).
- */
-function scanConfigEntries(body, prefix) {
-  const entries = [];
-  const headRe = new RegExp(
-    `([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\\s*:\\s*${prefix}\\.([A-Za-z_$][A-Za-z0-9_$]*)`,
-    "g",
-  );
-  let i = 0;
-  const n = body.length;
-
-  const tryMatchEntryAt = (pos) => {
-    headRe.lastIndex = pos;
-    const m = headRe.exec(body);
-    if (!m || m.index !== pos) return null;
-    let j = pos + m[0].length;
-    while (j < n && /\s/.test(body[j])) j++;
-    if (body[j] === "<") {
-      const afterGeneric = skipTsGenericArgs(body, j);
-      if (afterGeneric < 0) return null;
-      j = afterGeneric;
-      while (j < n && /\s/.test(body[j])) j++;
-    }
-    if (body[j] !== "(") return null;
-    const key =
-      m[1].startsWith('"') || m[1].startsWith("'")
-        ? (decodeStaticJsStringLiteral(m[1]) ?? (m[2] || m[3]))
-        : m[1];
-    const kind = m[4];
-    const args = extractCallArgs(body, j);
-    if (args === null) return null;
-    const nextPos = Math.min(n, j + args.length + 2);
-    return { entry: { key, kind, args: args.trim() }, nextPos };
-  };
-
-  while (i < n) {
-    const ch = body[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      if (ch === '"' || ch === "'") {
-        const matched = tryMatchEntryAt(i);
-        if (matched) {
-          entries.push(matched.entry);
-          i = matched.nextPos;
-          continue;
-        }
-      }
-      i = skipJsString(body, i);
-      continue;
-    }
-    if (ch === "/" && body[i + 1] === "/") {
-      while (i < n && body[i] !== "\n") i++;
-      continue;
-    }
-    if (ch === "/" && body[i + 1] === "*") {
-      i += 2;
-      while (i < n && !(body[i] === "*" && body[i + 1] === "/")) i++;
-      i += 2;
-      continue;
-    }
-    if (/[A-Za-z_$]/.test(ch) && (i === 0 || !/[A-Za-z0-9_$]/.test(body[i - 1]))) {
-      const matched = tryMatchEntryAt(i);
-      if (matched) {
-        entries.push(matched.entry);
-        i = matched.nextPos;
-        continue;
-      }
-    }
-    i++;
-  }
-  return entries;
-}
-
-/** Parse `env: { KEY: bindings.<kind>(...) }` entries (multi-line safe). */
+/** Parse `env: { KEY: bindings.<kind>(...) }` entries via Vite's OXC AST parser. */
 export function parseEnvBindings(cfgText) {
-  const envBody = findWorkerScopedBlock(cfgText, "env");
-  if (envBody === null) return [];
-  return scanConfigEntries(envBody, "bindings").map((e) => ({
+  return extractConfigHelperEntries(cfgText, "env", "bindings").map((e) => ({
     key: e.key,
     kind: normalizeBindingKind(e.kind),
     args: e.args,
@@ -518,13 +433,11 @@ function isMigrationEntry(args) {
 }
 
 /**
- * Parse `exports: { Name: exports.<kind>(...) }` entries (quoted keys and
- * multi-line arguments supported; migration entries skipped).
+ * Parse `exports: { Name: exports.<kind>(...) }` entries via Vite's OXC AST
+ * parser (quoted keys, comments anywhere, and multi-line arguments supported).
  */
 export function parseConfigExports(cfgText) {
-  const exportsBody = findWorkerScopedBlock(cfgText, "exports");
-  if (exportsBody === null) return [];
-  return scanConfigEntries(exportsBody, "exports");
+  return extractConfigHelperEntries(cfgText, "exports", "exports");
 }
 
 /**

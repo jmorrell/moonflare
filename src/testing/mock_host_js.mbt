@@ -1422,64 +1422,31 @@ extern "js" fn js_run_async_scope(
   #|     },
   #|   };
   #|   try {
-  #|     if (H.syncDepth > 0) {
-  #|       throw new Error("TestEnv::run_async cannot start while a TestEnv::run scope is active");
-  #|     }
-  #|     H.asyncDepth += 1;
-  #|     depthEntered = true;
-  #|     const built = buildScope(scopeToken, alsToken);
-  #|     env = built.env;
-  #|     ctx = built.ctx;
-  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
-  #|     installed.push(["fetch", savedFetch]);
-  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
-  #|     installed.push(["caches", savedCaches]);
-  #|     scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
-  #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
-  #|     installed.push(["__mf_do_incarnations", savedInc]);
-  #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
-  #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
-  #|     const runScoped = async () => {
-  #|       if (H._hasProcess() && H.als) {
-  #|         H._guardHandlers.set(alsToken, guardEntry);
-  #|         H._ensureGuardInstalled();
-  #|         guardRegistered = true;
+  #|     try {
+  #|       if (H.syncDepth > 0) {
+  #|         throw new Error("TestEnv::run_async cannot start while a TestEnv::run scope is active");
   #|       }
-  #|       try {
-  #|         try {
-  #|           await new H.NativePromise((resolve, reject) => {
-  #|             let settled = false;
-  #|             const done = () => {
-  #|               if (settled) return;
-  #|               settled = true;
-  #|               activeReject = null;
-  #|               resolve(undefined);
-  #|             };
-  #|             const fail = (e) => {
-  #|               if (settled) return;
-  #|               settled = true;
-  #|               activeReject = null;
-  #|               reject(e instanceof Error ? e : new Error(String(e)));
-  #|             };
-  #|             activeReject = fail;
-  #|             try {
-  #|               startWork(env, ctx, (hasErr) => {
-  #|                 if (hasErr) {
-  #|                   hasMoonbitErr = true;
-  #|                   scopeToken.cancelled = true;
-  #|                 }
-  #|                 done();
-  #|               });
-  #|             } catch (e) {
-  #|               scopeToken.cancelled = true;
-  #|               fail(e);
-  #|             }
-  #|           });
-  #|         } catch (e) {
-  #|           hasWorkThrown = true;
-  #|           workThrown = e instanceof Error ? e : new Error(String(e));
+  #|       H.asyncDepth += 1;
+  #|       depthEntered = true;
+  #|       const built = buildScope(scopeToken, alsToken);
+  #|       env = built.env;
+  #|       ctx = built.ctx;
+  #|       H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
+  #|       installed.push(["fetch", savedFetch]);
+  #|       H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
+  #|       installed.push(["caches", savedCaches]);
+  #|       scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
+  #|       H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
+  #|       installed.push(["__mf_do_incarnations", savedInc]);
+  #|       H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
+  #|       installed.push(["__mf_do_next_incarnation", savedNextInc]);
+  #|       const runScoped = async () => {
+  #|         if (H._hasProcess() && H.als) {
+  #|           H._guardHandlers.set(alsToken, guardEntry);
+  #|           H._ensureGuardInstalled();
+  #|           guardRegistered = true;
   #|         }
-  #|         if (!hasWorkThrown && !hasMoonbitErr && guardError === null) {
+  #|         try {
   #|           try {
   #|             await new H.NativePromise((resolve, reject) => {
   #|               let settled = false;
@@ -1496,54 +1463,116 @@ extern "js" fn js_run_async_scope(
   #|                 reject(e instanceof Error ? e : new Error(String(e)));
   #|               };
   #|               activeReject = fail;
-  #|               if (guardError !== null) {
-  #|                 fail(guardError);
-  #|                 return;
+  #|               try {
+  #|                 startWork(env, ctx, (hasErr) => {
+  #|                   if (hasErr) {
+  #|                     hasMoonbitErr = true;
+  #|                     scopeToken.cancelled = true;
+  #|                   }
+  #|                   done();
+  #|                 });
+  #|               } catch (e) {
+  #|                 scopeToken.cancelled = true;
+  #|                 fail(e);
   #|               }
-  #|               H.NativePromiseThen.call(H.drainWaitUntil(ctx), done, fail);
   #|             });
   #|           } catch (e) {
-  #|             hasDrainErr = true;
-  #|             drainErr = e instanceof Error ? e : new Error(String(e));
+  #|             hasWorkThrown = true;
+  #|             workThrown = e instanceof Error ? e : new Error(String(e));
   #|           }
-  #|         } else if (!hasWorkThrown && !hasMoonbitErr && guardError !== null) {
-  #|           hasWorkThrown = true;
-  #|           workThrown = guardError;
+  #|           if (!hasWorkThrown && !hasMoonbitErr && guardError === null) {
+  #|             try {
+  #|               await new H.NativePromise((resolve, reject) => {
+  #|                 let settled = false;
+  #|                 const done = () => {
+  #|                   if (settled) return;
+  #|                   settled = true;
+  #|                   activeReject = null;
+  #|                   resolve(undefined);
+  #|                 };
+  #|                 const fail = (e) => {
+  #|                   if (settled) return;
+  #|                   settled = true;
+  #|                   activeReject = null;
+  #|                   reject(e instanceof Error ? e : new Error(String(e)));
+  #|                 };
+  #|                 activeReject = fail;
+  #|                 if (guardError !== null) {
+  #|                   fail(guardError);
+  #|                   return;
+  #|                 }
+  #|                 H.NativePromiseThen.call(H.drainWaitUntil(ctx), done, fail);
+  #|               });
+  #|             } catch (e) {
+  #|               hasDrainErr = true;
+  #|               drainErr = e instanceof Error ? e : new Error(String(e));
+  #|             }
+  #|           } else if (!hasWorkThrown && !hasMoonbitErr && guardError !== null) {
+  #|             hasWorkThrown = true;
+  #|             workThrown = guardError;
+  #|           }
+  #|         } finally {
+  #|           activeReject = null;
   #|         }
-  #|       } finally {
-  #|         activeReject = null;
+  #|       };
+  #|       if (H.als) {
+  #|         await H.als.run(alsToken, runScoped);
+  #|       } else {
+  #|         await runScoped();
   #|       }
-  #|     };
-  #|     if (H.als) {
-  #|       await H.als.run(alsToken, runScoped);
-  #|     } else {
-  #|       await runScoped();
+  #|     } finally {
+  #|       scopeToken.cancelled = true;
+  #|       if (scopedThenInstalled) {
+  #|         try { H._unregisterScopedThen(alsToken); } catch (_) {}
+  #|       }
+  #|       if (env != null) {
+  #|         try {
+  #|           onExtract(H.extractEnvState(env));
+  #|         } catch (_) {}
+  #|       }
+  #|       for (let i = installed.length - 1; i >= 0; i--) {
+  #|         const [name, saved] = installed[i];
+  #|         try { H.restoreGlobal(name, saved); } catch (_) {}
+  #|       }
+  #|       if (depthEntered) H.asyncDepth -= 1;
+  #|       // On error paths, defer guard removal via setImmediate so remaining
+  #|       // same-checkpoint panics/rejections are absorbed cleanly. On clean paths,
+  #|       // keep the guard registered until the deferred macrotask flush below so
+  #|       // late depth>=5 throws and end-of-tick unhandledRejection events surface
+  #|       // as errors instead of being swallowed.
+  #|       if (
+  #|         guardRegistered &&
+  #|         !guardDeferred &&
+  #|         (hasWorkThrown || hasMoonbitErr || hasDrainErr || guardError !== null)
+  #|       ) {
+  #|         guardDeferred = true;
+  #|         H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
+  #|       }
+  #|     }
+  #|     if (
+  #|       guardRegistered &&
+  #|       !guardDeferred &&
+  #|       !hasWorkThrown &&
+  #|       !hasMoonbitErr &&
+  #|       !hasDrainErr &&
+  #|       guardError === null
+  #|     ) {
+  #|       try {
+  #|         await new H.NativePromise((r) => {
+  #|           if (typeof setImmediate === "function") setImmediate(r);
+  #|           else if (typeof setTimeout === "function") setTimeout(r, 0);
+  #|           else queueMicrotask(r);
+  #|         });
+  #|       } finally {
+  #|         guardDeferred = true;
+  #|         H._unregisterGuard(alsToken, guardEntry);
+  #|       }
   #|     }
   #|   } finally {
-  #|     scopeToken.cancelled = true;
-  #|     if (scopedThenInstalled) {
-  #|       try { H._unregisterScopedThen(alsToken); } catch (_) {}
-  #|     }
-  #|     if (env != null) {
-  #|       try {
-  #|         onExtract(H.extractEnvState(env));
-  #|       } catch (_) {}
-  #|     }
-  #|     for (let i = installed.length - 1; i >= 0; i--) {
-  #|       const [name, saved] = installed[i];
-  #|       try { H.restoreGlobal(name, saved); } catch (_) {}
-  #|     }
-  #|     if (depthEntered) H.asyncDepth -= 1;
-  #|     // Keep the exception guard active through the remainder of the current
-  #|     // microtask checkpoint (covering nested queueMicrotask throws during
-  #|     // drain/teardown) and detach cleanly on the next macrotask tick.
-  #|     if (guardRegistered && !guardDeferred) {
-  #|       guardDeferred = true;
-  #|       H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
-  #|     }
-  #|     // Release on the next microtask so the exiting caller's continuation
-  #|     // resumes and observes clean restored globals before the next queued
-  #|     // concurrent `run_async` caller installs its own mocks.
+  #|     // Release the FIFO scope lock ONLY after globals are restored and any
+  #|     // clean-path checkpoint flush finishes, on the next microtask so the
+  #|     // exiting caller resumes and observes clean globals before the next
+  #|     // queued concurrent `run_async` caller installs its own mocks.
   #|     H.NativePromiseThen.call(H.NativePromise.resolve(), release);
   #|   }
   #|   if (hasWorkThrown) throw workThrown;
