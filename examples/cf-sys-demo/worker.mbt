@@ -198,7 +198,7 @@ pub async fn fetch(
         None => ""
       }
       let body_present = match bucket.get("greeting") {
-        Some(body) => !@cf_sys.js_is_nullish(body.body())
+        Some(body) => !@cf_sys.js_is_nullish(body.body().as_js_value())
         None => false
       }
       let json_val = match bucket.get("cfg") {
@@ -265,6 +265,389 @@ pub async fn fetch(
       let ok = !@cf_sys.js_is_nullish(resp)
       let out : Map[String, Json] = Map([])
       out.set("fetched", Json::boolean(ok))
+      @http.Response::json(Json::object(out))
+    }
+    "/web" => {
+      let headers = @cf_sys.Headers::new(
+        init=Json::object(Map([("x-init", Json::string("v1"))])),
+      )
+      let init_value = match headers.get("x-init") {
+        Some(v) => v
+        None => ""
+      }
+      headers.set("x-alpha", "one")
+      headers.append("x-alpha", "two")
+      let alpha_value = match headers.get("x-alpha") {
+        Some(v) => v
+        None => ""
+      }
+      let all = headers.get_all("Set-Cookie")
+      let has_before = headers.has("x-alpha")
+      headers.delete("x-alpha")
+      let has_after = headers.has("x-alpha")
+      let cookies = headers.get_set_cookie()
+
+      let req = @cf_sys.Request::new(
+        "https://demo.test/api",
+        init=@cf_sys.RequestInit::new(
+          method_="POST",
+          headers=Json::object(Map([("x-req", Json::string("yes"))])),
+          body=Json::string("hi-body"),
+        ),
+      )
+      let req_clone = req.clone()
+      let req_method = req.http_method()
+      let req_url = req.url()
+      let req_redirect = req.redirect()
+      let req_header = match req.headers().get("x-req") {
+        Some(v) => v
+        None => ""
+      }
+      let req_text = req.text()
+      let req_clone_text = req_clone.text()
+
+      let resp = @cf_sys.Response::from_json(
+        Json::object(Map([("hello", Json::string("world"))])),
+        init=@cf_sys.ResponseInit::new(
+          status=201.0,
+          headers=Json::object(Map([("x-resp", Json::string("ok"))])),
+        ),
+      )
+      let resp_clone = resp.clone()
+      let resp_status = resp.status()
+      let resp_ok = resp.ok()
+      let resp_header = match resp.headers().get("x-resp") {
+        Some(v) => v
+        None => ""
+      }
+      let resp_json = resp.json()
+      let resp_clone_text = resp_clone.text()
+
+      let rnew = @cf_sys.Response::new(
+        body=@cf_sys.js_from_string("plain-text"),
+        init=@cf_sys.ResponseInit::new(
+          status=200.0,
+          status_text="OK",
+          headers=Json::object(Map([("content-type", Json::string("text/plain"))])),
+        ),
+      )
+      let rnew_text = rnew.text()
+
+      let redir = @cf_sys.Response::redirect(
+        "https://demo.test/elsewhere",
+        status=302.0,
+      )
+      let redir_status = redir.status()
+      let redir_location = match redir.headers().get("location") {
+        Some(v) => v
+        None => ""
+      }
+
+      let out : Map[String, Json] = Map([])
+      out.set("init_value", Json::string(init_value))
+      out.set("alpha_value", Json::string(alpha_value))
+      out.set("all", Json::array(all.map(fn(v) { Json::string(v) })))
+      out.set("has_before", Json::boolean(has_before))
+      out.set("has_after", Json::boolean(has_after))
+      out.set("cookie_count", Json::number(cookies.length().to_double()))
+      out.set("req_method", Json::string(req_method))
+      out.set("req_url", Json::string(req_url))
+      out.set("req_redirect", Json::string(req_redirect))
+      out.set("req_header", Json::string(req_header))
+      out.set("req_text", Json::string(req_text))
+      out.set("req_clone_text", Json::string(req_clone_text))
+      out.set("resp_status", Json::number(resp_status))
+      out.set("resp_ok", Json::boolean(resp_ok))
+      out.set("resp_header", Json::string(resp_header))
+      out.set("resp_json", resp_json)
+      out.set("resp_clone_text", Json::string(resp_clone_text))
+      out.set("rnew_text", Json::string(rnew_text))
+      out.set("redir_status", Json::number(redir_status))
+      out.set("redir_location", Json::string(redir_location))
+      @http.Response::json(Json::object(out))
+    }
+    "/fetch-target" => {
+      let out : Map[String, Json] = Map([])
+      out.set("fetched", Json::boolean(true))
+      @http.Response::json(Json::object(out))
+    }
+    "/global-fetch" => {
+      let resp = @cf_sys.fetch("http://example.com/fetch-target")
+      let data = resp.json()
+      let req = @cf_sys.Request::new(
+        "http://example.com/fetch-target",
+        init=@cf_sys.RequestInit::new(method_="GET"),
+      )
+      let resp2 = @cf_sys.fetch_request(req)
+      let data2 = resp2.json()
+      let out : Map[String, Json] = Map([])
+      out.set("resp", data)
+      out.set("resp2", data2)
+      @http.Response::json(Json::object(out))
+    }
+    "/crypto" => {
+      let c = @cf_sys.crypto()
+      let uuid = c.random_uuid()
+      let subtle = c.subtle()
+      let data_resp = @cf_sys.Response::new(
+        body=@cf_sys.js_from_string("hello crypto"),
+      )
+      let buf = data_resp.array_buffer()
+      let d1 = subtle.digest(Json::string("SHA-256"), buf)
+      let d2 = subtle.digest(Json::string("SHA-256"), buf)
+      let same = subtle.timing_safe_equal(d1, d2)
+      let out : Map[String, Json] = Map([])
+      out.set("uuid", Json::string(uuid))
+      out.set("uuid_len", Json::number(uuid.length().to_double()))
+      out.set("digest_present", Json::boolean(!@cf_sys.js_is_nullish(d1)))
+      out.set("digest_same", Json::boolean(same))
+      @http.Response::json(Json::object(out))
+    }
+    "/caches" => {
+      let storage = @cf_sys.caches()
+      let default_present = !@cf_sys.js_is_nullish(
+        storage.default_().as_js_value(),
+      )
+      let cache = storage.open("demo")
+      let req = @cf_sys.Request::new("https://demo.test/cached")
+      let resp = @cf_sys.Response::from_json(
+        Json::object(Map([("cached", Json::boolean(true))])),
+        init=@cf_sys.ResponseInit::new(
+          headers=Json::object(Map([
+            ("cache-control", Json::string("public, max-age=60")),
+          ])),
+        ),
+      )
+      cache.put(req.as_js_value(), resp)
+      let matched = match cache.match_(req.as_js_value()) {
+        Some(r) => r.json()
+        None => Json::null()
+      }
+      let deleted = cache.delete(req.as_js_value())
+      let after_none = match cache.match_(req.as_js_value()) {
+        Some(_) => false
+        None => true
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("default_present", Json::boolean(default_present))
+      out.set("matched", matched)
+      out.set("deleted", Json::boolean(deleted))
+      out.set("after_none", Json::boolean(after_none))
+      @http.Response::json(Json::object(out))
+    }
+    "/ai" => {
+      let ai = @cf_sys.Ai::from_env(env, "DEMO_AI")
+      let log_id = match ai.ai_gateway_log_id() {
+        Some(v) => v
+        None => ""
+      }
+      let gw = ai.gateway("gw-1")
+      let gw_present = !@cf_sys.js_is_nullish(gw)
+      let run_res = ai.run(
+        "model-x",
+        Json::object(Map([("prompt", Json::string("hi"))])),
+        options=Json::object(Map([("prefix", Json::string("p"))])),
+      )
+      let models = ai.models(
+        params=Json::object(Map([("search", Json::string("m"))])),
+      )
+      let md = ai.to_markdown(
+        Json::array([
+          Json::object(Map([
+            ("name", Json::string("doc")),
+            ("blob", Json::string("x")),
+          ])),
+        ]),
+        options=Json::object(Map([("extraHeaders", Json::object(Map([])))])),
+      )
+      let out : Map[String, Json] = Map([])
+      out.set("log_id", Json::string(log_id))
+      out.set("gw_present", Json::boolean(gw_present))
+      out.set("run", run_res)
+      out.set("models", models)
+      out.set("markdown", md)
+      @http.Response::json(Json::object(out))
+    }
+    "/vectorize" => {
+      let v = @cf_sys.Vectorize::from_env(env, "DEMO_VECTORIZE")
+      let desc = v.describe()
+      let opts = @cf_sys.VectorizeQueryOptions::new(
+        top_k=5.0,
+        namespace_="demo",
+        return_values=true,
+        return_metadata=Json::string("all"),
+        filter=Json::object(Map([("kind", Json::string("doc"))])),
+      )
+      let query_res = v.query(
+        Json::array([Json::number(0.1), Json::number(0.2)]),
+        options=opts,
+      )
+      let qby = v.query_by_id("vec-1", options=opts)
+      let vectors = Json::array([
+        Json::object(Map([
+          ("id", Json::string("vec-1")),
+          ("values", Json::array([Json::number(0.1)])),
+        ])),
+      ])
+      let ins = v.insert(vectors)
+      let ups = v.upsert(vectors)
+      let del = v.delete_by_ids(["vec-1", "vec-2"])
+      let got = v.get_by_ids(["vec-1"])
+      let out : Map[String, Json] = Map([])
+      out.set("describe", desc)
+      out.set("query", query_res)
+      out.set("query_by_id", qby)
+      out.set("insert", ins)
+      out.set("upsert", ups)
+      out.set("delete", del)
+      out.set("get", got)
+      @http.Response::json(Json::object(out))
+    }
+    "/queue" => {
+      let q = @cf_sys.Queue::from_env(env, "DEMO_QUEUE")
+      let sent = q.send(
+        Json::object(Map([("task", Json::string("a"))])),
+        options=@cf_sys.QueueSendOptions::new(
+          content_type=@cf_sys.QueueContentType::Json,
+          delay_seconds=3.0,
+        ),
+      )
+      let batch = q.send_batch(
+        Json::array([
+          Json::object(Map([("body", Json::string("b"))])),
+        ]),
+        options=Json::object(Map([("delaySeconds", Json::number(1.0))])),
+      )
+      let out : Map[String, Json] = Map([])
+      out.set("sent", sent)
+      out.set("batch", batch)
+      @http.Response::json(Json::object(out))
+    }
+    "/hyperdrive" => {
+      let hd = @cf_sys.Hyperdrive::from_env(env, "DEMO_HYPERDRIVE")
+      let socket = hd.connect()
+      let out : Map[String, Json] = Map([])
+      out.set("connection_string", Json::string(hd.connection_string()))
+      out.set("host", Json::string(hd.host()))
+      out.set("ip", Json::string(hd.ip()))
+      out.set("port", Json::number(hd.port()))
+      out.set("user", Json::string(hd.user()))
+      out.set("password", Json::string(hd.password()))
+      out.set("database", Json::string(hd.database()))
+      out.set("connected", Json::boolean(!@cf_sys.js_is_nullish(socket)))
+      @http.Response::json(Json::object(out))
+    }
+    "/analytics" => {
+      let ds = @cf_sys.AnalyticsEngineDataset::from_env(
+        env,
+        "DEMO_ANALYTICS",
+      )
+      ds.write_data_point(
+        event=@cf_sys.AnalyticsEngineDataPoint::new(
+          indexes=[Some(Json::string("idx-1"))],
+          doubles=[1.5, 2.5],
+          blobs=[Some(Json::string("blob-1")), None],
+        ),
+      )
+      let out : Map[String, Json] = Map([])
+      out.set("written", Json::boolean(true))
+      @http.Response::json(Json::object(out))
+    }
+    "/ratelimit" => {
+      let rl = @cf_sys.RateLimit::from_env(env, "DEMO_RATELIMIT")
+      let res = rl.limit(
+        @cf_sys.RateLimitOptions::new(key="user-1", delta=1.0),
+      )
+      @http.Response::json(res)
+    }
+    "/dispatch" => {
+      let ns = @cf_sys.DispatchNamespace::from_env(env, "DEMO_DISPATCH")
+      let fetcher = ns.get(
+        "worker-a",
+        args=Json::object(Map([("x", Json::string("1"))])),
+        options=Json::object(Map([
+          (
+            "limits",
+            Json::object(Map([("cpuMs", Json::number(10.0))])),
+          ),
+        ])),
+      )
+      let resp = fetcher.fetch(
+        @cf_sys.js_from_string("https://worker.test/hello"),
+      )
+      let out : Map[String, Json] = Map([])
+      out.set("fetched", Json::boolean(!@cf_sys.js_is_nullish(resp)))
+      @http.Response::json(Json::object(out))
+    }
+    "/email" => {
+      let mailer = @cf_sys.SendEmail::from_env(env, "DEMO_EMAIL")
+      let res = mailer.send(
+        Json::object(Map([
+          ("from", Json::string("a@example.com")),
+          ("to", Json::string("b@example.com")),
+          ("subject", Json::string("Hi")),
+          ("text", Json::string("hello")),
+        ])),
+      )
+      @http.Response::json(res)
+    }
+    "/container" => {
+      let c = @cf_sys.Container::from_env(env, "DEMO_CONTAINER")
+      c.start(
+        options=Json::object(Map([
+          ("image", Json::string("img:1")),
+          ("enableInternet", Json::boolean(false)),
+        ])),
+      )
+      c.monitor()
+      c.signal(15.0)
+      let tcp = c.get_tcp_port(8080.0)
+      let tcp_resp = tcp.fetch(
+        @cf_sys.js_from_string("https://container.test/"),
+      )
+      c.set_inactivity_timeout(5000.0)
+      let exec_out = c.exec(
+        ["echo", "hi"],
+        options=Json::object(Map([("cwd", Json::string("/app"))])),
+      )
+      let exec_json = @cf_sys.js_to_json(exec_out)
+      let inspected = match c.inspect() {
+        Some(v) => v
+        None => Json::null()
+      }
+      c.destroy(error=Json::string("done"))
+      let out : Map[String, Json] = Map([])
+      out.set("tcp_ok", Json::boolean(!@cf_sys.js_is_nullish(tcp_resp)))
+      out.set("exec", exec_json)
+      out.set("inspect", inspected)
+      out.set("running", Json::boolean(c.running()))
+      out.set("images", c.images())
+      @http.Response::json(Json::object(out))
+    }
+    "/worker-loader" => {
+      let loader = @cf_sys.WorkerLoader::from_env(
+        env,
+        "DEMO_WORKER_LOADER",
+      )
+      let loaded = loader.load(
+        Json::object(Map([
+          ("compatibilityDate", Json::string("2024-01-01")),
+          ("mainModule", Json::string("index.js")),
+          (
+            "modules",
+            Json::object(Map([
+              ("index.js", Json::string("export default {}")),
+            ])),
+          ),
+        ])),
+      )
+      let got = loader.get(
+        Some("named"),
+        @cf_sys.js_from_string("worker-code"),
+      )
+      let out : Map[String, Json] = Map([])
+      out.set("loaded", loaded)
+      out.set("got", got)
       @http.Response::json(Json::object(out))
     }
     _ => @http.Response::not_found()

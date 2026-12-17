@@ -368,4 +368,475 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       { input: "https://demo.test/ping", init: { method: "POST" } },
     ]);
   });
+
+  it("exercises generated Headers, Request, Response, constructors and static methods", async () => {
+    const res = await SELF.fetch("http://example.com/web");
+    expect(res.status).toBe(200);
+    const data = await res.json<{
+      init_value: string;
+      alpha_value: string;
+      all: string[];
+      has_before: boolean;
+      has_after: boolean;
+      cookie_count: number;
+      req_method: string;
+      req_url: string;
+      req_redirect: string;
+      req_header: string;
+      req_text: string;
+      req_clone_text: string;
+      resp_status: number;
+      resp_ok: boolean;
+      resp_header: string;
+      resp_json: { hello: string };
+      resp_clone_text: string;
+      rnew_text: string;
+      redir_status: number;
+      redir_location: string;
+    }>();
+    expect(data.init_value).toBe("v1");
+    expect(data.alpha_value).toBe("one, two");
+    expect(data.all).toEqual([]);
+    expect(data.has_before).toBe(true);
+    expect(data.has_after).toBe(false);
+    expect(data.cookie_count).toBe(0);
+    expect(data.req_method).toBe("POST");
+    expect(data.req_url).toBe("https://demo.test/api");
+    expect(data.req_redirect).toBe("follow");
+    expect(data.req_header).toBe("yes");
+    expect(data.req_text).toBe("hi-body");
+    expect(data.req_clone_text).toBe("hi-body");
+    expect(data.resp_status).toBe(201);
+    expect(data.resp_ok).toBe(true);
+    expect(data.resp_header).toBe("ok");
+    expect(data.resp_json).toEqual({ hello: "world" });
+    expect(data.resp_clone_text).toBe('{"hello":"world"}');
+    expect(data.rnew_text).toBe("plain-text");
+    expect(data.redir_status).toBe(302);
+    expect(data.redir_location).toBe("https://demo.test/elsewhere");
+  });
+
+  it("exercises global fetch() and fetch_request()", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; method: string }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      calls.push({ url: request.url, method: request.method });
+      return Response.json({ fetched: true });
+    }) as typeof fetch;
+    try {
+      const res = await SELF.fetch("http://example.com/global-fetch");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        resp: { fetched: true },
+        resp2: { fetched: true },
+      });
+      expect(calls).toEqual([
+        { url: "http://example.com/fetch-target", method: "GET" },
+        { url: "http://example.com/fetch-target", method: "GET" },
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("exercises global crypto() randomUUID and subtle.digest / timingSafeEqual", async () => {
+    const res = await SELF.fetch("http://example.com/crypto");
+    expect(res.status).toBe(200);
+    const data = await res.json<{
+      uuid: string;
+      uuid_len: number;
+      digest_present: boolean;
+      digest_same: boolean;
+    }>();
+    expect(data.uuid_len).toBe(36);
+    expect(data.uuid).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+    expect(data.digest_present).toBe(true);
+    expect(data.digest_same).toBe(true);
+  });
+
+  it("exercises global caches() CacheStorage open / default / Cache put / match / delete", async () => {
+    const res = await SELF.fetch("http://example.com/caches");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      default_present: true,
+      matched: { cached: true },
+      deleted: true,
+      after_none: true,
+    });
+  });
+
+  it("exercises generated Ai binding methods", async () => {
+    const calls: Array<[string, unknown?]> = [];
+    const mockAi = {
+      aiGatewayLogId: "log-123",
+      gateway(gatewayId: string) {
+        calls.push(["gateway", gatewayId]);
+        return { gateway: gatewayId };
+      },
+      async run(model: string, inputs: unknown, options?: unknown) {
+        calls.push(["run", { model, inputs, options }]);
+        return { response: "ok" };
+      },
+      async models(params?: unknown) {
+        calls.push(["models", params]);
+        return [{ id: "m1" }];
+      },
+      async toMarkdown(files: unknown, options?: unknown) {
+        calls.push(["toMarkdown", { files, options }]);
+        return [{ data: "# md" }];
+      },
+    };
+    const res = await fetchWithTestEnv("/ai", { DEMO_AI: mockAi });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      log_id: "log-123",
+      gw_present: true,
+      run: { response: "ok" },
+      models: [{ id: "m1" }],
+      markdown: [{ data: "# md" }],
+    });
+    expect(calls).toEqual([
+      ["gateway", "gw-1"],
+      [
+        "run",
+        {
+          model: "model-x",
+          inputs: { prompt: "hi" },
+          options: { prefix: "p" },
+        },
+      ],
+      ["models", { search: "m" }],
+      [
+        "toMarkdown",
+        {
+          files: [{ name: "doc", blob: "x" }],
+          options: { extraHeaders: {} },
+        },
+      ],
+    ]);
+  });
+
+  it("exercises generated Vectorize binding + VectorizeQueryOptions", async () => {
+    const calls: Array<[string, unknown]> = [];
+    const mockVectorize = {
+      async describe() {
+        calls.push(["describe", null]);
+        return { vectorCount: 1, dimensions: 2 };
+      },
+      async query(vector: unknown, options?: unknown) {
+        calls.push(["query", { vector, options }]);
+        return { matches: [{ id: "vec-1", score: 0.9 }], count: 1 };
+      },
+      async queryById(id: string, options?: unknown) {
+        calls.push(["queryById", { id, options }]);
+        return { matches: [], count: 0 };
+      },
+      async insert(vectors: unknown) {
+        calls.push(["insert", vectors]);
+        return { mutationId: "m-insert" };
+      },
+      async upsert(vectors: unknown) {
+        calls.push(["upsert", vectors]);
+        return { mutationId: "m-upsert" };
+      },
+      async deleteByIds(ids: unknown) {
+        calls.push(["deleteByIds", ids]);
+        return { mutationId: "m-delete" };
+      },
+      async getByIds(ids: unknown) {
+        calls.push(["getByIds", ids]);
+        return [{ id: "vec-1" }];
+      },
+    };
+    const res = await fetchWithTestEnv("/vectorize", {
+      DEMO_VECTORIZE: mockVectorize,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      describe: { vectorCount: 1, dimensions: 2 },
+      query: { matches: [{ id: "vec-1", score: 0.9 }], count: 1 },
+      query_by_id: { matches: [], count: 0 },
+      insert: { mutationId: "m-insert" },
+      upsert: { mutationId: "m-upsert" },
+      delete: { mutationId: "m-delete" },
+      get: [{ id: "vec-1" }],
+    });
+    const opts = {
+      topK: 5,
+      namespace: "demo",
+      returnValues: true,
+      returnMetadata: "all",
+      filter: { kind: "doc" },
+    };
+    expect(calls).toEqual([
+      ["describe", null],
+      ["query", { vector: [0.1, 0.2], options: opts }],
+      ["queryById", { id: "vec-1", options: opts }],
+      [
+        "insert",
+        [{ id: "vec-1", values: [0.1] }],
+      ],
+      [
+        "upsert",
+        [{ id: "vec-1", values: [0.1] }],
+      ],
+      ["deleteByIds", ["vec-1", "vec-2"]],
+      ["getByIds", ["vec-1"]],
+    ]);
+  });
+
+  it("exercises generated Queue binding + QueueSendOptions", async () => {
+    const calls: Array<[string, unknown]> = [];
+    const mockQueue = {
+      async send(message: unknown, options?: unknown) {
+        calls.push(["send", { message, options }]);
+        return { metadata: { metrics: { backlogCount: 1 } } };
+      },
+      async sendBatch(messages: unknown, options?: unknown) {
+        calls.push(["sendBatch", { messages, options }]);
+        return { metadata: { metrics: { backlogCount: 2 } } };
+      },
+    };
+    const res = await fetchWithTestEnv("/queue", { DEMO_QUEUE: mockQueue });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      sent: { metadata: { metrics: { backlogCount: 1 } } },
+      batch: { metadata: { metrics: { backlogCount: 2 } } },
+    });
+    expect(calls).toEqual([
+      [
+        "send",
+        {
+          message: { task: "a" },
+          options: { contentType: "json", delaySeconds: 3 },
+        },
+      ],
+      [
+        "sendBatch",
+        {
+          messages: [{ body: "b" }],
+          options: { delaySeconds: 1 },
+        },
+      ],
+    ]);
+  });
+
+  it("exercises generated Hyperdrive binding properties and connect()", async () => {
+    const mockHyperdrive = {
+      connectionString: "postgres://u:p@h:5432/db",
+      host: "h",
+      ip: "240.0.0.1",
+      port: 5432,
+      user: "u",
+      password: "p",
+      database: "db",
+      connect() {
+        return { socket: true };
+      },
+    };
+    const res = await fetchWithTestEnv("/hyperdrive", {
+      DEMO_HYPERDRIVE: mockHyperdrive,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      connection_string: "postgres://u:p@h:5432/db",
+      host: "h",
+      ip: "240.0.0.1",
+      port: 5432,
+      user: "u",
+      password: "p",
+      database: "db",
+      connected: true,
+    });
+  });
+
+  it("exercises generated AnalyticsEngineDataset.write_data_point + AnalyticsEngineDataPoint", async () => {
+    const events: unknown[] = [];
+    const mockAnalytics = {
+      writeDataPoint(event?: unknown) {
+        events.push(event);
+      },
+    };
+    const res = await fetchWithTestEnv("/analytics", {
+      DEMO_ANALYTICS: mockAnalytics,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ written: true });
+    expect(events).toEqual([
+      { indexes: ["idx-1"], doubles: [1.5, 2.5], blobs: ["blob-1", null] },
+    ]);
+  });
+
+  it("exercises generated RateLimit.limit + RateLimitOptions", async () => {
+    const calls: unknown[] = [];
+    const mockRateLimit = {
+      async limit(options: unknown) {
+        calls.push(options);
+        return { success: true };
+      },
+    };
+    const res = await fetchWithTestEnv("/ratelimit", {
+      DEMO_RATELIMIT: mockRateLimit,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(calls).toEqual([{ key: "user-1", delta: 1 }]);
+  });
+
+  it("exercises generated DispatchNamespace.get -> Fetcher", async () => {
+    const calls: unknown[] = [];
+    const fetches: unknown[] = [];
+    const mockFetcher = {
+      async fetch(input: unknown, init?: unknown) {
+        fetches.push({ input, init });
+        return { ok: true };
+      },
+    };
+    const mockDispatch = {
+      get(name: string, args?: unknown, options?: unknown) {
+        calls.push({ name, args, options });
+        return mockFetcher;
+      },
+    };
+    const res = await fetchWithTestEnv("/dispatch", {
+      DEMO_DISPATCH: mockDispatch,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ fetched: true });
+    expect(calls).toEqual([
+      {
+        name: "worker-a",
+        args: { x: "1" },
+        options: { limits: { cpuMs: 10 } },
+      },
+    ]);
+    expect(fetches[0]).toEqual({
+      input: "https://worker.test/hello",
+      init: undefined,
+    });
+  });
+
+  it("exercises generated SendEmail.send", async () => {
+    const sent: unknown[] = [];
+    const mockEmail = {
+      async send(message: unknown) {
+        sent.push(message);
+        return { messageId: "msg-1" };
+      },
+    };
+    const res = await fetchWithTestEnv("/email", { DEMO_EMAIL: mockEmail });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ messageId: "msg-1" });
+    expect(sent).toEqual([
+      {
+        from: "a@example.com",
+        to: "b@example.com",
+        subject: "Hi",
+        text: "hello",
+      },
+    ]);
+  });
+
+  it("exercises generated Container methods", async () => {
+    const calls: unknown[] = [];
+    const mockTcpFetcher = {
+      async fetch(input: unknown) {
+        calls.push(["tcp.fetch", input]);
+        return { ok: true };
+      },
+    };
+    const mockContainer = {
+      get running() {
+        return true;
+      },
+      get images() {
+        return { app: "v1" };
+      },
+      start(options?: unknown) {
+        calls.push(["start", options]);
+      },
+      async monitor() {
+        calls.push(["monitor"]);
+      },
+      async destroy(error?: unknown) {
+        calls.push(["destroy", error]);
+      },
+      signal(signo: number) {
+        calls.push(["signal", signo]);
+      },
+      getTcpPort(port: number) {
+        calls.push(["getTcpPort", port]);
+        return mockTcpFetcher;
+      },
+      async setInactivityTimeout(ms: number) {
+        calls.push(["setInactivityTimeout", ms]);
+      },
+      async exec(cmd: unknown, options?: unknown) {
+        calls.push(["exec", { cmd, options }]);
+        return { exitCode: 0, stdout: "ok" };
+      },
+      async inspect() {
+        calls.push(["inspect"]);
+        return { image: "img:1", labels: { a: "b" } };
+      },
+    };
+    const res = await fetchWithTestEnv("/container", {
+      DEMO_CONTAINER: mockContainer,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      tcp_ok: true,
+      exec: { exitCode: 0, stdout: "ok" },
+      inspect: { image: "img:1", labels: { a: "b" } },
+      running: true,
+      images: { app: "v1" },
+    });
+    expect(calls).toEqual([
+      ["start", { image: "img:1", enableInternet: false }],
+      ["monitor"],
+      ["signal", 15],
+      ["getTcpPort", 8080],
+      ["tcp.fetch", "https://container.test/"],
+      ["setInactivityTimeout", 5000],
+      ["exec", { cmd: ["echo", "hi"], options: { cwd: "/app" } }],
+      ["inspect"],
+      ["destroy", "done"],
+    ]);
+  });
+
+  it("exercises generated WorkerLoader.get / load", async () => {
+    const calls: unknown[] = [];
+    const mockLoader = {
+      get(name: unknown, getCode: unknown) {
+        calls.push(["get", { name, getCode }]);
+        return { id: "stub-get" };
+      },
+      load(code: unknown) {
+        calls.push(["load", code]);
+        return { id: "stub-load" };
+      },
+    };
+    const res = await fetchWithTestEnv("/worker-loader", {
+      DEMO_WORKER_LOADER: mockLoader,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      loaded: { id: "stub-load" },
+      got: { id: "stub-get" },
+    });
+    expect(calls).toEqual([
+      [
+        "load",
+        {
+          compatibilityDate: "2024-01-01",
+          mainModule: "index.js",
+          modules: { "index.js": "export default {}" },
+        },
+      ],
+      ["get", { name: "named", getCode: "worker-code" }],
+    ]);
+  });
 });

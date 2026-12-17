@@ -17,6 +17,105 @@
       "doc": "Built-in Cloudflare Workers cache API (`import { cache } from \"cloudflare:workers\"`)."
     }
   ],
+  "globalSingletons": [
+    {
+      "global": "crypto",
+      "moonbitName": "crypto",
+      "type": "Crypto",
+      "doc": "Global Web Crypto API (`globalThis.crypto`)."
+    },
+    {
+      "global": "caches",
+      "moonbitName": "caches",
+      "type": "CacheStorage",
+      "doc": "Global Cloudflare Cache API storage (`globalThis.caches`)."
+    }
+  ],
+  "globalFunctions": [
+    {
+      "jsName": "fetch",
+      "mbtName": "fetch",
+      "doc": "Global `fetch(input, init?)` using a URL string (or URL JSON value).",
+      "params": [
+        {
+          "jsName": "input",
+          "mbtName": "input",
+          "optional": false,
+          "rest": false,
+          "type": {
+            "kind": "string"
+          },
+          "jsIndex": 0
+        },
+        {
+          "jsName": "init",
+          "mbtName": "init",
+          "optional": true,
+          "rest": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "option_struct",
+              "name": "RequestInit"
+            }
+          },
+          "jsIndex": 1
+        }
+      ],
+      "typeParams": [],
+      "fixedArgs": {},
+      "totalJsArity": 2,
+      "returnType": {
+        "kind": "async",
+        "inner": {
+          "kind": "handle",
+          "name": "Response"
+        }
+      }
+    },
+    {
+      "jsName": "fetch",
+      "mbtName": "fetch_request",
+      "doc": "Global `fetch(request, init?)` using a `Request` handle.",
+      "params": [
+        {
+          "jsName": "request",
+          "mbtName": "request",
+          "optional": false,
+          "rest": false,
+          "type": {
+            "kind": "handle",
+            "name": "Request"
+          },
+          "jsIndex": 0
+        },
+        {
+          "jsName": "init",
+          "mbtName": "init",
+          "optional": true,
+          "rest": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "option_struct",
+              "name": "RequestInit"
+            }
+          },
+          "jsIndex": 1
+        }
+      ],
+      "typeParams": [],
+      "fixedArgs": {},
+      "totalJsArity": 2,
+      "returnType": {
+        "kind": "async",
+        "inner": {
+          "kind": "handle",
+          "name": "Response"
+        }
+      }
+    }
+  ],
   "envBindings": [
     {
       "type": "KVNamespace",
@@ -62,6 +161,66 @@
       "type": "Fetcher",
       "ctorName": "from_env",
       "doc": "Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings)."
+    },
+    {
+      "type": "Ai",
+      "ctorName": "from_env",
+      "doc": "Resolve an `Ai` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Vectorize",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Vectorize` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Queue",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Queue` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Hyperdrive",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Hyperdrive` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AnalyticsEngineDataset",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`."
+    },
+    {
+      "type": "RateLimit",
+      "ctorName": "from_env",
+      "doc": "Resolve a `RateLimit` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Cache",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Cache` binding handle from `env[binding]`."
+    },
+    {
+      "type": "CacheStorage",
+      "ctorName": "from_env",
+      "doc": "Resolve a `CacheStorage` binding handle from `env[binding]`."
+    },
+    {
+      "type": "DispatchNamespace",
+      "ctorName": "from_env",
+      "doc": "Resolve a `DispatchNamespace` binding handle from `env[binding]`."
+    },
+    {
+      "type": "SendEmail",
+      "ctorName": "from_env",
+      "doc": "Resolve a `SendEmail` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Container",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Container` binding handle from `env[binding]`."
+    },
+    {
+      "type": "WorkerLoader",
+      "ctorName": "from_env",
+      "doc": "Resolve a `WorkerLoader` binding handle from `env[binding]`."
     }
   ],
   "enums": [
@@ -262,6 +421,74 @@
         {
           "name": "Me",
           "value": "me"
+        }
+      ]
+    },
+    {
+      "name": "RequestInitCache",
+      "base": "string",
+      "doc": "TypeScript literal union `RequestInitCache`.",
+      "members": [
+        {
+          "name": "NoStore",
+          "value": "no-store"
+        },
+        {
+          "name": "NoCache",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "name": "RequestInitEncodeResponseBody",
+      "base": "string",
+      "doc": "TypeScript literal union `RequestInitEncodeResponseBody`.",
+      "members": [
+        {
+          "name": "Automatic",
+          "value": "automatic"
+        },
+        {
+          "name": "Manual",
+          "value": "manual"
+        }
+      ]
+    },
+    {
+      "name": "ResponseInitEncodeBody",
+      "base": "string",
+      "doc": "TypeScript literal union `ResponseInitEncodeBody`.",
+      "members": [
+        {
+          "name": "Automatic",
+          "value": "automatic"
+        },
+        {
+          "name": "Manual",
+          "value": "manual"
+        }
+      ]
+    },
+    {
+      "name": "QueueContentType",
+      "base": "string",
+      "doc": "TypeScript literal union `QueueContentType`.",
+      "members": [
+        {
+          "name": "Text",
+          "value": "text"
+        },
+        {
+          "name": "Bytes",
+          "value": "bytes"
+        },
+        {
+          "name": "Json",
+          "value": "json"
+        },
+        {
+          "name": "V8",
+          "value": "v8"
         }
       ]
     }
@@ -767,6 +994,385 @@
           }
         }
       ]
+    },
+    {
+      "name": "RequestInit",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "method",
+          "mbtName": "method_",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "body",
+          "mbtName": "body",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "redirect",
+          "mbtName": "redirect",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "fetcher",
+          "mbtName": "fetcher",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "handle",
+              "name": "Fetcher"
+            }
+          }
+        },
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "cache",
+          "mbtName": "cache",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "RequestInitCache"
+            }
+          }
+        },
+        {
+          "jsName": "integrity",
+          "mbtName": "integrity",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "signal",
+          "mbtName": "signal",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "encodeResponseBody",
+          "mbtName": "encode_response_body",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "RequestInitEncodeResponseBody"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ResponseInit",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "status",
+          "mbtName": "status",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "statusText",
+          "mbtName": "status_text",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "webSocket",
+          "mbtName": "web_socket",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "handle",
+              "name": "WebSocket"
+            }
+          }
+        },
+        {
+          "jsName": "encodeBody",
+          "mbtName": "encode_body",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "ResponseInitEncodeBody"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CacheQueryOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "ignoreMethod",
+          "mbtName": "ignore_method",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "VectorizeQueryOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "topK",
+          "mbtName": "top_k",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "namespace",
+          "mbtName": "namespace_",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "returnValues",
+          "mbtName": "return_values",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "returnMetadata",
+          "mbtName": "return_metadata",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "filter",
+          "mbtName": "filter",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "QueueSendOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "contentType",
+          "mbtName": "content_type",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "QueueContentType"
+            }
+          }
+        },
+        {
+          "jsName": "delaySeconds",
+          "mbtName": "delay_seconds",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "AnalyticsEngineDataPoint",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "indexes",
+          "mbtName": "indexes",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "jsName": "doubles",
+          "mbtName": "doubles",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "double"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "blobs",
+          "mbtName": "blobs",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "RateLimitOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "key",
+          "mbtName": "key",
+          "required": true,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "delta",
+          "mbtName": "delta",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        }
+      ]
     }
   ],
   "interfaces": [
@@ -815,7 +1421,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "Span",
@@ -1041,7 +1649,9 @@
             "name": "Span"
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "ImagesBinding",
@@ -1160,7 +1770,9 @@
             "name": "ImageTransformer"
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "ImageTransformer",
@@ -1257,7 +1869,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "ImageTransformationResult",
@@ -1329,7 +1943,9 @@
             "kind": "js_value"
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "KVNamespace",
@@ -1622,7 +2238,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "CacheContext",
@@ -1683,7 +2301,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "Workflow",
@@ -1803,7 +2423,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "WorkflowInstance",
@@ -1963,7 +2585,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "SecretsStoreSecret",
@@ -1985,7 +2609,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "Pipeline",
@@ -2018,7 +2644,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "StreamBinding",
@@ -2150,7 +2778,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "StreamVideoHandle",
@@ -2251,7 +2881,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "R2Bucket",
@@ -2436,7 +3068,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "R2Object",
@@ -2491,7 +3125,9 @@
           }
         }
       ],
-      "methods": []
+      "methods": [],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "R2ObjectBody",
@@ -2550,7 +3186,8 @@
           "mbtName": "body",
           "doc": "",
           "type": {
-            "kind": "js_value"
+            "kind": "handle",
+            "name": "ReadableStream"
           }
         },
         {
@@ -2638,7 +3275,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "D1Database",
@@ -2725,7 +3364,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "D1PreparedStatement",
@@ -2833,7 +3474,9 @@
             }
           }
         }
-      ]
+      ],
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "Fetcher",
@@ -2879,7 +3522,2997 @@
             }
           }
         }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Headers",
+      "doc": "The **`Headers`** interface of the Fetch API allows you to perform various actions on HTTP request and response headers. These actions include retrieving, setting, adding to, and removing headers from the list of the request's headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers)",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a Headers object with a given name. If the requested header doesn't exist in the Headers object, it returns null. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "getAll",
+          "mbtName": "get_all",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "array",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "getSetCookie",
+          "mbtName": "get_set_cookie",
+          "doc": "The **`getSetCookie()`** method of the Headers interface returns an array containing the values of all Set-Cookie headers associated with a response. This allows Headers objects to handle having multiple Set-Cookie headers, which wasn't possible prior to its implementation. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/getSetCookie)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "array",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "has",
+          "mbtName": "has",
+          "doc": "The **`has()`** method of the Headers interface returns a boolean stating whether a Headers object contains a certain header. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/has)",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "set",
+          "mbtName": "set",
+          "doc": "The **`set()`** method of the Headers interface sets a new value for an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "append",
+          "mbtName": "append",
+          "doc": "The **`append()`** method of the Headers interface appends a new value onto an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "doc": "The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        }
+      ],
+      "constructors": [
+        {
+          "jsName": "constructor",
+          "mbtName": "new",
+          "doc": "Construct a new `Headers` object (`new Headers(init)`).",
+          "params": [
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "handle",
+            "name": "Headers"
+          }
+        }
+      ],
+      "staticMethods": []
+    },
+    {
+      "name": "Request",
+      "doc": "The **`Request`** interface of the Fetch API represents a resource request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request)",
+      "properties": [
+        {
+          "jsName": "body",
+          "mbtName": "body",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "handle",
+              "name": "ReadableStream"
+            }
+          }
+        },
+        {
+          "jsName": "bodyUsed",
+          "mbtName": "body_used",
+          "doc": "",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "method",
+          "mbtName": "http_method",
+          "doc": "The **`method`** read-only property of the Request interface contains the request's method (GET, POST, etc.) [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "url",
+          "mbtName": "url",
+          "doc": "The **`url`** read-only property of the Request interface contains the URL of the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/url)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "doc": "The **`headers`** read-only property of the Request interface contains the Headers object associated with the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/headers)",
+          "type": {
+            "kind": "handle",
+            "name": "Headers"
+          }
+        },
+        {
+          "jsName": "redirect",
+          "mbtName": "redirect",
+          "doc": "The **`redirect`** read-only property of the Request interface contains the mode for how redirects are handled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/redirect)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "arrayBuffer",
+          "mbtName": "array_buffer",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "bytes",
+          "mbtName": "bytes",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "text",
+          "mbtName": "text",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "json",
+          "mbtName": "json",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "clone",
+          "mbtName": "clone",
+          "doc": "The **`clone()`** method of the Request interface creates a copy of the current Request object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/clone)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "handle",
+            "name": "Request"
+          }
+        }
+      ],
+      "constructors": [
+        {
+          "jsName": "constructor",
+          "mbtName": "new",
+          "doc": "Construct a new `Request` (`new Request(input, init?)`).",
+          "params": [
+            {
+              "jsName": "input",
+              "mbtName": "input",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "RequestInit"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "handle",
+            "name": "Request"
+          }
+        }
+      ],
+      "staticMethods": []
+    },
+    {
+      "name": "Response",
+      "doc": "The **`Response`** interface of the Fetch API represents the response to a request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response)",
+      "properties": [
+        {
+          "jsName": "body",
+          "mbtName": "body",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "handle",
+              "name": "ReadableStream"
+            }
+          }
+        },
+        {
+          "jsName": "bodyUsed",
+          "mbtName": "body_used",
+          "doc": "",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "status",
+          "mbtName": "status",
+          "doc": "The **`status`** read-only property of the Response interface contains the HTTP status codes of the response. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "statusText",
+          "mbtName": "status_text",
+          "doc": "The **`statusText`** read-only property of the Response interface contains the status message corresponding to the HTTP status code in Response.status. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/statusText)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "doc": "The **`headers`** read-only property of the Response interface contains the Headers object associated with the response. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/headers)",
+          "type": {
+            "kind": "handle",
+            "name": "Headers"
+          }
+        },
+        {
+          "jsName": "ok",
+          "mbtName": "ok",
+          "doc": "The **`ok`** read-only property of the Response interface contains a Boolean stating whether the response was successful (status in the range 200-299) or not. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/ok)",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "redirected",
+          "mbtName": "redirected",
+          "doc": "The **`redirected`** read-only property of the Response interface indicates whether or not the response is the result of a request you made which was redirected. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/redirected)",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "url",
+          "mbtName": "url",
+          "doc": "The **`url`** read-only property of the Response interface contains the URL of the response. The value of the url property will be the final URL obtained after any redirects. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/url)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "webSocket",
+          "mbtName": "web_socket",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "handle",
+              "name": "WebSocket"
+            }
+          }
+        },
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "arrayBuffer",
+          "mbtName": "array_buffer",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "bytes",
+          "mbtName": "bytes",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "text",
+          "mbtName": "text",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "json",
+          "mbtName": "json",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "clone",
+          "mbtName": "clone",
+          "doc": "The **`clone()`** method of the Response interface creates a clone of a response object, identical in every way, but stored in a different variable. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/clone)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        }
+      ],
+      "constructors": [
+        {
+          "jsName": "constructor",
+          "mbtName": "new",
+          "doc": "Construct a new `Response` (`new Response(body?, init?)`).",
+          "params": [
+            {
+              "jsName": "body",
+              "mbtName": "body",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "ResponseInit"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        }
+      ],
+      "staticMethods": [
+        {
+          "jsName": "json",
+          "mbtName": "from_json",
+          "doc": "Create a JSON `Response` (`Response.json(data, init?)`). Named `from_json` because MoonBit forbids a static method and an instance method (`Response::json(self)`) sharing one associated-function name.",
+          "params": [
+            {
+              "jsName": "data",
+              "mbtName": "data",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "ResponseInit"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        },
+        {
+          "jsName": "redirect",
+          "mbtName": "redirect",
+          "doc": "Create a redirect `Response` (`Response.redirect(url, status?)`).",
+          "params": [
+            {
+              "jsName": "url",
+              "mbtName": "url",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "status",
+              "mbtName": "status",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "double"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        }
       ]
+    },
+    {
+      "name": "WebSocket",
+      "doc": "The **`WebSocket`** object provides the API for creating and managing a WebSocket connection to a server, as well as for sending and receiving data on the connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket)",
+      "properties": [
+        {
+          "jsName": "readyState",
+          "mbtName": "ready_state",
+          "doc": "The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "url",
+          "mbtName": "url",
+          "doc": "The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "protocol",
+          "mbtName": "protocol",
+          "doc": "The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the protocols parameter when creating the WebSocket object, or the empty string if no connection is established. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "accept",
+          "mbtName": "accept",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "send",
+          "mbtName": "send_text",
+          "doc": "The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)",
+          "params": [
+            {
+              "jsName": "message",
+              "mbtName": "message",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "send",
+          "mbtName": "send_bytes",
+          "doc": "The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)",
+          "params": [
+            {
+              "jsName": "message",
+              "mbtName": "message",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "close",
+          "mbtName": "close",
+          "doc": "The **`WebSocket.close()`** method closes the WebSocket connection or connection attempt, if any. If the connection is already CLOSED, this method does nothing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)",
+          "params": [
+            {
+              "jsName": "code",
+              "mbtName": "code",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "double"
+                }
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "reason",
+              "mbtName": "reason",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "serializeAttachment",
+          "mbtName": "serialize_attachment",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "attachment",
+              "mbtName": "attachment",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "deserializeAttachment",
+          "mbtName": "deserialize_attachment",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "ReadableStream",
+      "doc": "The **`ReadableStream`** interface of the Streams API represents a readable stream of byte data. The Fetch API offers a concrete instance of a ReadableStream through the body property of a Response object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream)",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "cancel",
+          "mbtName": "cancel",
+          "doc": "The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)",
+          "params": [
+            {
+              "jsName": "reason",
+              "mbtName": "reason",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "getReader",
+          "mbtName": "get_reader",
+          "doc": "The **`getReader()`** method of the ReadableStream interface creates a reader and locks the stream to it. While the stream is locked, no other reader can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/getReader)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "pipeThrough",
+          "mbtName": "pipe_through",
+          "doc": "The **`pipeThrough()`** method of the ReadableStream interface provides a chainable way of piping the current stream through a transform stream or any other writable/readable pair. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeThrough)",
+          "params": [
+            {
+              "jsName": "transform",
+              "mbtName": "transform",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "handle",
+            "name": "ReadableStream"
+          }
+        },
+        {
+          "jsName": "pipeTo",
+          "mbtName": "pipe_to",
+          "doc": "The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)",
+          "params": [
+            {
+              "jsName": "destination",
+              "mbtName": "destination",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "WritableStream"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "tee",
+          "mbtName": "tee",
+          "doc": "The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "WritableStream",
+      "doc": "The **`WritableStream`** interface of the Streams API provides a standard abstraction for writing streaming data to a destination, known as a sink. This object comes with built-in backpressure and queuing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream)",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "abort",
+          "mbtName": "abort",
+          "doc": "The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)",
+          "params": [
+            {
+              "jsName": "reason",
+              "mbtName": "reason",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "close",
+          "mbtName": "close",
+          "doc": "The **`close()`** method of the WritableStream interface closes the associated stream. All chunks written before this method is called are sent before the returned promise is fulfilled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/close)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "getWriter",
+          "mbtName": "get_writer",
+          "doc": "The **`getWriter()`** method of the WritableStream interface returns a new instance of WritableStreamDefaultWriter and locks the stream to that instance. While the stream is locked, no other writer can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/getWriter)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Crypto",
+      "doc": "The Web Crypto API provides a set of low-level functions for common cryptographic tasks. The Workers runtime implements the full surface of this API, but with some differences in the [supported algorithms](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/#supported-algorithms) compared to those implemented in most browsers. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)",
+      "properties": [
+        {
+          "jsName": "subtle",
+          "mbtName": "subtle",
+          "doc": "The **`Crypto.subtle`** read-only property returns a SubtleCrypto which can then be used to perform low-level cryptographic operations. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/subtle)",
+          "type": {
+            "kind": "handle",
+            "name": "SubtleCrypto"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "randomUUID",
+          "mbtName": "random_uuid",
+          "doc": "The **`randomUUID()`** method of the Crypto interface is used to generate a v4 UUID using a cryptographically secure random number generator. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/randomUUID)",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "string"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "SubtleCrypto",
+      "doc": "The **`SubtleCrypto`** interface of the Web Crypto API provides a number of low-level cryptographic functions. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto)",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "encrypt",
+          "mbtName": "encrypt",
+          "doc": "The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "plainText",
+              "mbtName": "plain_text",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "decrypt",
+          "mbtName": "decrypt",
+          "doc": "The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as \"ciphertext\"). It returns a Promise which will be fulfilled with the decrypted data (also known as \"plaintext\"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "cipherText",
+              "mbtName": "cipher_text",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "sign",
+          "mbtName": "sign",
+          "doc": "The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "data",
+              "mbtName": "data",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "verify",
+          "mbtName": "verify",
+          "doc": "The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "signature",
+              "mbtName": "signature",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            },
+            {
+              "jsName": "data",
+              "mbtName": "data",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 3
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 4,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "digest",
+          "mbtName": "digest",
+          "doc": "The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "data",
+              "mbtName": "data",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "generateKey",
+          "mbtName": "generate_key",
+          "doc": "The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "extractable",
+              "mbtName": "extractable",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "bool"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "keyUsages",
+              "mbtName": "key_usages",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "deriveKey",
+          "mbtName": "derive_key",
+          "doc": "The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "baseKey",
+              "mbtName": "base_key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "derivedKeyAlgorithm",
+              "mbtName": "derived_key_algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 2
+            },
+            {
+              "jsName": "extractable",
+              "mbtName": "extractable",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "bool"
+              },
+              "jsIndex": 3
+            },
+            {
+              "jsName": "keyUsages",
+              "mbtName": "key_usages",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 4
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 5,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "deriveBits",
+          "mbtName": "derive_bits",
+          "doc": "The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)",
+          "params": [
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "baseKey",
+              "mbtName": "base_key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "length",
+              "mbtName": "length",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "double"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "importKey",
+          "mbtName": "import_key",
+          "doc": "The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)",
+          "params": [
+            {
+              "jsName": "format",
+              "mbtName": "format",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "keyData",
+              "mbtName": "key_data",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "algorithm",
+              "mbtName": "algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 2
+            },
+            {
+              "jsName": "extractable",
+              "mbtName": "extractable",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "bool"
+              },
+              "jsIndex": 3
+            },
+            {
+              "jsName": "keyUsages",
+              "mbtName": "key_usages",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 4
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 5,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "exportKey",
+          "mbtName": "export_key",
+          "doc": "The **`exportKey()`** method of the SubtleCrypto interface exports a key: that is, it takes as input a CryptoKey object and gives you the key in an external, portable format. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/exportKey)",
+          "params": [
+            {
+              "jsName": "format",
+              "mbtName": "format",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "wrapKey",
+          "mbtName": "wrap_key",
+          "doc": "The **`wrapKey()`** method of the SubtleCrypto interface \"wraps\" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)",
+          "params": [
+            {
+              "jsName": "format",
+              "mbtName": "format",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "wrappingKey",
+              "mbtName": "wrapping_key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            },
+            {
+              "jsName": "wrapAlgorithm",
+              "mbtName": "wrap_algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 3
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 4,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "unwrapKey",
+          "mbtName": "unwrap_key",
+          "doc": "The **`unwrapKey()`** method of the SubtleCrypto interface \"unwraps\" a key. This means that it takes as its input a key that has been exported and then encrypted (also called \"wrapped\"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)",
+          "params": [
+            {
+              "jsName": "format",
+              "mbtName": "format",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "wrappedKey",
+              "mbtName": "wrapped_key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "unwrappingKey",
+              "mbtName": "unwrapping_key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            },
+            {
+              "jsName": "unwrapAlgorithm",
+              "mbtName": "unwrap_algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 3
+            },
+            {
+              "jsName": "unwrappedKeyAlgorithm",
+              "mbtName": "unwrapped_key_algorithm",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 4
+            },
+            {
+              "jsName": "extractable",
+              "mbtName": "extractable",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "bool"
+              },
+              "jsIndex": 5
+            },
+            {
+              "jsName": "keyUsages",
+              "mbtName": "key_usages",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 6
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 7,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "timingSafeEqual",
+          "mbtName": "timing_safe_equal",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "a",
+              "mbtName": "a",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "b",
+              "mbtName": "b",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Cache",
+      "doc": "The Cache API allows fine grained control of reading and writing from the Cloudflare global network cache. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/cache/)",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "request",
+              "mbtName": "request",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "CacheQueryOptions"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "match",
+          "mbtName": "match_",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "request",
+              "mbtName": "request",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "CacheQueryOptions"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "handle",
+                "name": "Response"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "put",
+          "mbtName": "put",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "request",
+              "mbtName": "request",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "response",
+              "mbtName": "response",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Response"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "CacheStorage",
+      "doc": "The Cache API allows fine grained control of reading and writing from the Cloudflare global network cache. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/cache/)",
+      "properties": [
+        {
+          "jsName": "default",
+          "mbtName": "default_",
+          "doc": "",
+          "type": {
+            "kind": "handle",
+            "name": "Cache"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "open",
+          "mbtName": "open",
+          "doc": "The **`open()`** method of the CacheStorage interface returns a Promise that resolves to the Cache object matching the cacheName. [MDN Reference](https://developer.mozilla.org/docs/Web/API/CacheStorage/open)",
+          "params": [
+            {
+              "jsName": "cacheName",
+              "mbtName": "cache_name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "Cache"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Ai",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "aiGatewayLogId",
+          "mbtName": "ai_gateway_log_id",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "gateway",
+          "mbtName": "gateway",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "gatewayId",
+              "mbtName": "gateway_id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "run",
+          "mbtName": "run",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "model",
+              "mbtName": "model",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "inputs",
+              "mbtName": "inputs",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "models",
+          "mbtName": "models",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "params",
+              "mbtName": "params",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "toMarkdown",
+          "mbtName": "to_markdown",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "files",
+              "mbtName": "files",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Vectorize",
+      "doc": "A Vectorize Vector Search Index for querying vectors/embeddings. Mutations in this version are async, returning a mutation id.",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "describe",
+          "mbtName": "describe",
+          "doc": "Get information about the currently bound index.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "query",
+          "mbtName": "query",
+          "doc": "Use the provided vector to perform a similarity search across the index.",
+          "params": [
+            {
+              "jsName": "vector",
+              "mbtName": "vector",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "VectorizeQueryOptions"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "queryById",
+          "mbtName": "query_by_id",
+          "doc": "Use the provided vector-id to perform a similarity search across the index.",
+          "params": [
+            {
+              "jsName": "vectorId",
+              "mbtName": "vector_id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "VectorizeQueryOptions"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "insert",
+          "mbtName": "insert",
+          "doc": "Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.",
+          "params": [
+            {
+              "jsName": "vectors",
+              "mbtName": "vectors",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "upsert",
+          "mbtName": "upsert",
+          "doc": "Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.",
+          "params": [
+            {
+              "jsName": "vectors",
+              "mbtName": "vectors",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "deleteByIds",
+          "mbtName": "delete_by_ids",
+          "doc": "Delete a list of vectors with a matching id.",
+          "params": [
+            {
+              "jsName": "ids",
+              "mbtName": "ids",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "getByIds",
+          "mbtName": "get_by_ids",
+          "doc": "Get a list of vectors with a matching id.",
+          "params": [
+            {
+              "jsName": "ids",
+              "mbtName": "ids",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Queue",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "send",
+          "mbtName": "send",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "message",
+              "mbtName": "message",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "QueueSendOptions"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "sendBatch",
+          "mbtName": "send_batch",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "messages",
+              "mbtName": "messages",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Hyperdrive",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "connectionString",
+          "mbtName": "connection_string",
+          "doc": "A valid DB connection string that can be passed straight into the typical client library/driver/ORM. This will typically be the easiest way to use Hyperdrive.",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "host",
+          "mbtName": "host",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "ip",
+          "mbtName": "ip",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "port",
+          "mbtName": "port",
+          "doc": "",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "user",
+          "mbtName": "user",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "password",
+          "mbtName": "password",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "database",
+          "mbtName": "database",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "connect",
+          "mbtName": "connect",
+          "doc": "Connect directly to Hyperdrive as if it's your database, returning a TCP socket. Calling this method returns an identical socket to if you call `connect(\"host:port\")` using the `host` and `port` fields from this object. Pick whichever approach works better with your preferred DB client library. Note that this socket is not yet authenticated -- it's expected that your code (or preferably, the client library of your choice) will authenticate using the information in this class's readonly fields.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "AnalyticsEngineDataset",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "writeDataPoint",
+          "mbtName": "write_data_point",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "event",
+              "mbtName": "event",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "AnalyticsEngineDataPoint"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "RateLimit",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "limit",
+          "mbtName": "limit",
+          "doc": "Rate limit a request based on the provided options.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option_struct",
+                "name": "RateLimitOptions"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "DispatchNamespace",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "args",
+              "mbtName": "args",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "handle",
+            "name": "Fetcher"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "SendEmail",
+      "doc": "A binding that allows a Worker to send email messages.",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "send",
+          "mbtName": "send",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "message",
+              "mbtName": "message",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "Container",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "running",
+          "mbtName": "running",
+          "doc": "",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "images",
+          "mbtName": "images",
+          "doc": "",
+          "type": {
+            "kind": "json"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "start",
+          "mbtName": "start",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "monitor",
+          "mbtName": "monitor",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "destroy",
+          "mbtName": "destroy",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "error",
+              "mbtName": "error",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "signal",
+          "mbtName": "signal",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "signo",
+              "mbtName": "signo",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "double"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "getTcpPort",
+          "mbtName": "get_tcp_port",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "port",
+              "mbtName": "port",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "double"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "handle",
+            "name": "Fetcher"
+          }
+        },
+        {
+          "jsName": "setInactivityTimeout",
+          "mbtName": "set_inactivity_timeout",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "durationMs",
+              "mbtName": "duration_ms",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "double"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "exec",
+          "mbtName": "exec",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "cmd",
+              "mbtName": "cmd",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "inspect",
+          "mbtName": "inspect",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "json"
+              }
+            }
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
+    },
+    {
+      "name": "WorkerLoader",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "getCode",
+              "mbtName": "get_code",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "json"
+          }
+        },
+        {
+          "jsName": "load",
+          "mbtName": "load",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "code",
+              "mbtName": "code",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "json"
+          }
+        }
+      ],
+      "constructors": [],
+      "staticMethods": []
     }
   ]
 }

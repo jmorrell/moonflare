@@ -33,6 +33,42 @@
       "doc": "Built-in Cloudflare Workers cache API (`import { cache } from \"cloudflare:workers\"`)."
     }
   ],
+  "globalSingletons": [
+    {
+      "global": "crypto",
+      "moonbitName": "crypto",
+      "type": "Crypto",
+      "doc": "Global Web Crypto API (`globalThis.crypto`)."
+    },
+    {
+      "global": "caches",
+      "moonbitName": "caches",
+      "type": "CacheStorage",
+      "doc": "Global Cloudflare Cache API storage (`globalThis.caches`)."
+    }
+  ],
+  "globalFunctions": [
+    {
+      "global": "fetch",
+      "moonbitName": "fetch",
+      "params": [
+        { "name": "input", "type": "string" },
+        { "name": "init", "type": "RequestInit", "optional": true }
+      ],
+      "returnType": "async:Response",
+      "doc": "Global `fetch(input, init?)` using a URL string (or URL JSON value)."
+    },
+    {
+      "global": "fetch",
+      "moonbitName": "fetch_request",
+      "params": [
+        { "name": "request", "type": "Request" },
+        { "name": "init", "type": "RequestInit", "optional": true }
+      ],
+      "returnType": "async:Response",
+      "doc": "Global `fetch(request, init?)` using a `Request` handle."
+    }
+  ],
   "envBindings": [
     {
       "type": "KVNamespace",
@@ -78,6 +114,66 @@
       "type": "Fetcher",
       "ctorName": "from_env",
       "doc": "Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings)."
+    },
+    {
+      "type": "Ai",
+      "ctorName": "from_env",
+      "doc": "Resolve an `Ai` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Vectorize",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Vectorize` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Queue",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Queue` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Hyperdrive",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Hyperdrive` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AnalyticsEngineDataset",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`."
+    },
+    {
+      "type": "RateLimit",
+      "ctorName": "from_env",
+      "doc": "Resolve a `RateLimit` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Cache",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Cache` binding handle from `env[binding]`."
+    },
+    {
+      "type": "CacheStorage",
+      "ctorName": "from_env",
+      "doc": "Resolve a `CacheStorage` binding handle from `env[binding]`."
+    },
+    {
+      "type": "DispatchNamespace",
+      "ctorName": "from_env",
+      "doc": "Resolve a `DispatchNamespace` binding handle from `env[binding]`."
+    },
+    {
+      "type": "SendEmail",
+      "ctorName": "from_env",
+      "doc": "Resolve a `SendEmail` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Container",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Container` binding handle from `env[binding]`."
+    },
+    {
+      "type": "WorkerLoader",
+      "ctorName": "from_env",
+      "doc": "Resolve a `WorkerLoader` binding handle from `env[binding]`."
     }
   ],
   "optionStructs": [
@@ -88,7 +184,14 @@
     "KVNamespacePutOptions",
     "KVNamespaceListOptions",
     "CachePurgeOptions",
-    "WorkflowInstanceCreateOptions"
+    "WorkflowInstanceCreateOptions",
+    "RequestInit",
+    "ResponseInit",
+    "CacheQueryOptions",
+    "VectorizeQueryOptions",
+    "QueueSendOptions",
+    "AnalyticsEngineDataPoint",
+    "RateLimitOptions"
   ],
   "interfaces": {
     "Tracing": {
@@ -489,6 +592,454 @@
         }
       },
       "skipMethods": ["connect"]
+    },
+    "Headers": {
+      "constructors": [
+        {
+          "name": "new",
+          "params": [{ "name": "init", "type": "json", "optional": true }],
+          "doc": "Construct a new `Headers` object (`new Headers(init)`)."
+        }
+      ],
+      "skipMethods": ["forEach", "entries", "keys", "values"],
+      "methods": {
+        "getAll": { "name": "get_all" },
+        "getSetCookie": { "name": "get_set_cookie" }
+      }
+    },
+    "Request": {
+      "constructors": [
+        {
+          "name": "new",
+          "params": [
+            { "name": "input", "type": "string" },
+            { "name": "init", "type": "RequestInit", "optional": true }
+          ],
+          "doc": "Construct a new `Request` (`new Request(input, init?)`)."
+        }
+      ],
+      "properties": {
+        "method": { "name": "http_method" },
+        "cf": { "type": "json?" }
+      },
+      "skipProperties": ["fetcher", "signal", "integrity", "keepalive", "cache"],
+      "skipMethods": ["formData", "blob"],
+      "methods": {
+        "json": { "name": "json", "returnType": "async:json" }
+      }
+    },
+    "Response": {
+      "constructors": [
+        {
+          "name": "new",
+          "params": [
+            { "name": "body", "type": "js_value", "optional": true },
+            { "name": "init", "type": "ResponseInit", "optional": true }
+          ],
+          "doc": "Construct a new `Response` (`new Response(body?, init?)`)."
+        }
+      ],
+      "staticMethods": [
+        {
+          "jsName": "json",
+          "name": "from_json",
+          "params": [
+            { "name": "data", "type": "json" },
+            { "name": "init", "type": "ResponseInit", "optional": true }
+          ],
+          "returnType": "Response",
+          "doc": "Create a JSON `Response` (`Response.json(data, init?)`). Named `from_json` because MoonBit forbids a static method and an instance method (`Response::json(self)`) sharing one associated-function name."
+        },
+        {
+          "jsName": "redirect",
+          "name": "redirect",
+          "params": [
+            { "name": "url", "type": "string" },
+            { "name": "status", "type": "double", "optional": true }
+          ],
+          "returnType": "Response",
+          "doc": "Create a redirect `Response` (`Response.redirect(url, status?)`)."
+        }
+      ],
+      "properties": {
+        "cf": { "type": "json?" }
+      },
+      "skipProperties": ["type"],
+      "skipMethods": ["formData", "blob"],
+      "methods": {
+        "json": { "name": "json", "returnType": "async:json" }
+      }
+    },
+    "WebSocket": {
+      "properties": {
+        "readyState": { "name": "ready_state" },
+        "url": { "name": "url" },
+        "protocol": { "name": "protocol" }
+      },
+      "skipProperties": [
+        "bufferedAmount",
+        "extensions",
+        "binaryType",
+        "onopen",
+        "onmessage",
+        "onclose",
+        "onerror"
+      ],
+      "skipMethods": ["addEventListener", "removeEventListener", "dispatchEvent"],
+      "overloads": {
+        "send": [
+          {
+            "name": "send_text",
+            "paramTypes": { "message": "string" },
+            "returnType": "void"
+          },
+          {
+            "name": "send_bytes",
+            "paramTypes": { "message": "js_value" },
+            "returnType": "void"
+          }
+        ]
+      },
+      "methods": {
+        "accept": { "name": "accept", "paramTypes": { "options": "json" } },
+        "close": { "name": "close" },
+        "serializeAttachment": {
+          "name": "serialize_attachment",
+          "paramTypes": { "attachment": "js_value" }
+        },
+        "deserializeAttachment": {
+          "name": "deserialize_attachment",
+          "returnType": "js_value?"
+        }
+      }
+    },
+    "ReadableStream": {
+      "skipProperties": ["locked"],
+      "skipMethods": ["values"],
+      "methods": {
+        "cancel": {
+          "name": "cancel",
+          "paramTypes": { "reason": "json" },
+          "returnType": "async:void"
+        },
+        "getReader": { "name": "get_reader", "returnType": "js_value" },
+        "pipeThrough": {
+          "name": "pipe_through",
+          "paramTypes": { "transform": "js_value", "options": "json" },
+          "returnType": "ReadableStream"
+        },
+        "pipeTo": {
+          "name": "pipe_to",
+          "paramTypes": { "destination": "WritableStream", "options": "json" },
+          "returnType": "async:void"
+        },
+        "tee": { "name": "tee", "returnType": "js_value" }
+      }
+    },
+    "WritableStream": {
+      "skipProperties": ["locked"],
+      "methods": {
+        "abort": {
+          "name": "abort",
+          "paramTypes": { "reason": "json" },
+          "returnType": "async:void"
+        },
+        "close": { "name": "close", "returnType": "async:void" },
+        "getWriter": { "name": "get_writer", "returnType": "js_value" }
+      }
+    },
+    "Crypto": {
+      "skipProperties": ["DigestStream"],
+      "skipMethods": ["getRandomValues"],
+      "methods": {
+        "randomUUID": { "name": "random_uuid" }
+      }
+    },
+    "SubtleCrypto": {
+      "methods": {
+        "digest": {
+          "name": "digest",
+          "paramTypes": { "algorithm": "json", "data": "js_value" },
+          "returnType": "async:js_value"
+        },
+        "sign": {
+          "name": "sign",
+          "paramTypes": {
+            "algorithm": "json",
+            "key": "js_value",
+            "data": "js_value"
+          },
+          "returnType": "async:js_value"
+        },
+        "verify": {
+          "name": "verify",
+          "paramTypes": {
+            "algorithm": "json",
+            "key": "js_value",
+            "signature": "js_value",
+            "data": "js_value"
+          },
+          "returnType": "async:bool"
+        },
+        "encrypt": {
+          "name": "encrypt",
+          "paramTypes": {
+            "algorithm": "json",
+            "key": "js_value",
+            "plainText": "js_value"
+          },
+          "returnType": "async:js_value"
+        },
+        "decrypt": {
+          "name": "decrypt",
+          "paramTypes": {
+            "algorithm": "json",
+            "key": "js_value",
+            "cipherText": "js_value"
+          },
+          "returnType": "async:js_value"
+        },
+        "generateKey": {
+          "name": "generate_key",
+          "paramTypes": {
+            "algorithm": "json",
+            "extractable": "bool",
+            "keyUsages": "string[]"
+          },
+          "returnType": "async:js_value"
+        },
+        "importKey": {
+          "name": "import_key",
+          "paramTypes": {
+            "format": "string",
+            "keyData": "js_value",
+            "algorithm": "json",
+            "extractable": "bool",
+            "keyUsages": "string[]"
+          },
+          "returnType": "async:js_value"
+        },
+        "exportKey": {
+          "name": "export_key",
+          "paramTypes": { "format": "string", "key": "js_value" },
+          "returnType": "async:js_value"
+        },
+        "timingSafeEqual": {
+          "name": "timing_safe_equal",
+          "paramTypes": { "a": "js_value", "b": "js_value" },
+          "returnType": "bool"
+        }
+      }
+    },
+    "Cache": {
+      "methods": {
+        "match": {
+          "name": "match_",
+          "paramTypes": { "request": "js_value", "options": "CacheQueryOptions" },
+          "returnType": "async:Response?"
+        },
+        "put": {
+          "name": "put",
+          "paramTypes": { "request": "js_value", "response": "Response" },
+          "returnType": "async:void"
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "request": "js_value", "options": "CacheQueryOptions" },
+          "returnType": "async:bool"
+        }
+      }
+    },
+    "CacheStorage": {
+      "properties": {
+        "default": { "name": "default_" }
+      },
+      "methods": {
+        "open": {
+          "name": "open",
+          "paramTypes": { "cacheName": "string" },
+          "returnType": "async:Cache"
+        }
+      }
+    },
+    "Ai": {
+      "properties": {
+        "aiGatewayLogId": { "name": "ai_gateway_log_id", "type": "string?" }
+      },
+      "skipMethods": ["websearch", "aiSearch", "autorag"],
+      "methods": {
+        "run": {
+          "name": "run",
+          "overloadIndex": 4,
+          "paramTypes": {
+            "model": "string",
+            "inputs": "json",
+            "options": "json"
+          },
+          "returnType": "async:json"
+        },
+        "gateway": {
+          "name": "gateway",
+          "paramTypes": { "gatewayId": "string" },
+          "returnType": "js_value"
+        },
+        "models": {
+          "name": "models",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:json"
+        },
+        "toMarkdown": {
+          "name": "to_markdown",
+          "overloadIndex": 1,
+          "paramTypes": { "files": "json", "options": "json" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "Vectorize": {
+      "methods": {
+        "describe": { "name": "describe", "returnType": "async:json" },
+        "query": {
+          "name": "query",
+          "paramTypes": { "vector": "json", "options": "VectorizeQueryOptions" },
+          "returnType": "async:json"
+        },
+        "queryById": {
+          "name": "query_by_id",
+          "paramTypes": { "vectorId": "string", "options": "VectorizeQueryOptions" },
+          "returnType": "async:json"
+        },
+        "insert": {
+          "name": "insert",
+          "paramTypes": { "vectors": "json" },
+          "returnType": "async:json"
+        },
+        "upsert": {
+          "name": "upsert",
+          "paramTypes": { "vectors": "json" },
+          "returnType": "async:json"
+        },
+        "deleteByIds": {
+          "name": "delete_by_ids",
+          "paramTypes": { "ids": "string[]" },
+          "returnType": "async:json"
+        },
+        "getByIds": {
+          "name": "get_by_ids",
+          "paramTypes": { "ids": "string[]" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "Queue": {
+      "skipMethods": ["metrics"],
+      "methods": {
+        "send": {
+          "name": "send",
+          "paramTypes": { "message": "json", "options": "QueueSendOptions" },
+          "returnType": "async:json"
+        },
+        "sendBatch": {
+          "name": "send_batch",
+          "paramTypes": { "messages": "json", "options": "json" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "Hyperdrive": {
+      "methods": {
+        "connect": { "name": "connect", "returnType": "js_value" }
+      }
+    },
+    "AnalyticsEngineDataset": {
+      "methods": {
+        "writeDataPoint": {
+          "name": "write_data_point",
+          "paramTypes": { "event": "AnalyticsEngineDataPoint" },
+          "returnType": "void"
+        }
+      }
+    },
+    "RateLimit": {
+      "methods": {
+        "limit": {
+          "name": "limit",
+          "paramTypes": { "options": "RateLimitOptions" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "DispatchNamespace": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": {
+            "name": "string",
+            "args": "json",
+            "options": "json"
+          },
+          "returnType": "Fetcher"
+        }
+      }
+    },
+    "SendEmail": {
+      "methods": {
+        "send": {
+          "name": "send",
+          "overloadIndex": 0,
+          "paramTypes": { "message": "json" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "Container": {
+      "skipMethods": [
+        "interceptOutboundHttp",
+        "interceptAllOutboundHttp",
+        "snapshotContainer",
+        "interceptOutboundHttps"
+      ],
+      "methods": {
+        "start": { "name": "start", "paramTypes": { "options": "json" } },
+        "monitor": { "name": "monitor" },
+        "destroy": {
+          "name": "destroy",
+          "paramTypes": { "error": "json" }
+        },
+        "signal": {
+          "name": "signal",
+          "paramTypes": { "signo": "double" }
+        },
+        "getTcpPort": {
+          "name": "get_tcp_port",
+          "paramTypes": { "port": "double" },
+          "returnType": "Fetcher"
+        },
+        "setInactivityTimeout": {
+          "name": "set_inactivity_timeout",
+          "paramTypes": { "durationMs": "double" }
+        },
+        "exec": {
+          "name": "exec",
+          "paramTypes": { "cmd": "string[]", "options": "json" },
+          "returnType": "async:js_value"
+        },
+        "inspect": { "name": "inspect", "returnType": "async:json?" }
+      }
+    },
+    "WorkerLoader": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": { "name": "string?", "getCode": "js_value" },
+          "returnType": "json"
+        },
+        "load": {
+          "name": "load",
+          "paramTypes": { "code": "json" },
+          "returnType": "json"
+        }
+      }
     }
   },
   "dataStructs": [

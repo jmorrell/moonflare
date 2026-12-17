@@ -97,6 +97,106 @@ pub type D1PreparedStatement
 pub type Fetcher
 
 ///|
+/// The **`Headers`** interface of the Fetch API allows you to perform various actions on HTTP request and response headers. These actions include retrieving, setting, adding to, and removing headers from the list of the request's headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers)
+#external
+pub type Headers
+
+///|
+/// The **`Request`** interface of the Fetch API represents a resource request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request)
+#external
+pub type Request
+
+///|
+/// The **`Response`** interface of the Fetch API represents the response to a request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response)
+#external
+pub type Response
+
+///|
+/// The **`WebSocket`** object provides the API for creating and managing a WebSocket connection to a server, as well as for sending and receiving data on the connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket)
+#external
+pub type WebSocket
+
+///|
+/// The **`ReadableStream`** interface of the Streams API represents a readable stream of byte data. The Fetch API offers a concrete instance of a ReadableStream through the body property of a Response object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream)
+#external
+pub type ReadableStream
+
+///|
+/// The **`WritableStream`** interface of the Streams API provides a standard abstraction for writing streaming data to a destination, known as a sink. This object comes with built-in backpressure and queuing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream)
+#external
+pub type WritableStream
+
+///|
+/// The Web Crypto API provides a set of low-level functions for common cryptographic tasks. The Workers runtime implements the full surface of this API, but with some differences in the [supported algorithms](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/#supported-algorithms) compared to those implemented in most browsers. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+#external
+pub type Crypto
+
+///|
+/// The **`SubtleCrypto`** interface of the Web Crypto API provides a number of low-level cryptographic functions. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto)
+#external
+pub type SubtleCrypto
+
+///|
+/// The Cache API allows fine grained control of reading and writing from the Cloudflare global network cache. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+#external
+pub type Cache
+
+///|
+/// The Cache API allows fine grained control of reading and writing from the Cloudflare global network cache. [Cloudflare Docs Reference](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+#external
+pub type CacheStorage
+
+///|
+/// Cloudflare `Ai` handle.
+#external
+pub type Ai
+
+///|
+/// A Vectorize Vector Search Index for querying vectors/embeddings. Mutations in this version are async, returning a mutation id.
+#external
+pub type Vectorize
+
+///|
+/// Cloudflare `Queue` handle.
+#external
+pub type Queue
+
+///|
+/// Cloudflare `Hyperdrive` handle.
+#external
+pub type Hyperdrive
+
+///|
+/// Cloudflare `AnalyticsEngineDataset` handle.
+#external
+pub type AnalyticsEngineDataset
+
+///|
+/// Cloudflare `RateLimit` handle.
+#external
+pub type RateLimit
+
+///|
+/// Cloudflare `DispatchNamespace` handle.
+#external
+pub type DispatchNamespace
+
+///|
+/// A binding that allows a Worker to send email messages.
+#external
+pub type SendEmail
+
+///|
+/// Cloudflare `Container` handle.
+#external
+pub type Container
+
+///|
+/// Cloudflare `WorkerLoader` handle.
+#external
+pub type WorkerLoader
+
+///|
 /// TypeScript literal union `TracingSpanStatusCode`.
 #derive(Eq, Debug)
 pub(all) enum TracingSpanStatusCode {
@@ -433,6 +533,142 @@ pub impl @json.FromJson for WorkflowInstanceLocationHint with from_json(json, pa
 }
 
 ///|
+/// TypeScript literal union `RequestInitCache`.
+#derive(Eq, Debug)
+pub(all) enum RequestInitCache {
+  NoStore
+  NoCache
+}
+
+///|
+pub impl ToJson for RequestInitCache with to_json(self) {
+  match self {
+    RequestInitCache::NoStore => Json::string("no-store")
+    RequestInitCache::NoCache => Json::string("no-cache")
+  }
+}
+
+///|
+pub impl @json.FromJson for RequestInitCache with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "no-store" {
+        RequestInitCache::NoStore
+      } else if s == "no-cache" {
+        RequestInitCache::NoCache
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown RequestInitCache value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for RequestInitCache"))
+  }
+}
+
+///|
+/// TypeScript literal union `RequestInitEncodeResponseBody`.
+#derive(Eq, Debug)
+pub(all) enum RequestInitEncodeResponseBody {
+  Automatic
+  Manual
+}
+
+///|
+pub impl ToJson for RequestInitEncodeResponseBody with to_json(self) {
+  match self {
+    RequestInitEncodeResponseBody::Automatic => Json::string("automatic")
+    RequestInitEncodeResponseBody::Manual => Json::string("manual")
+  }
+}
+
+///|
+pub impl @json.FromJson for RequestInitEncodeResponseBody with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "automatic" {
+        RequestInitEncodeResponseBody::Automatic
+      } else if s == "manual" {
+        RequestInitEncodeResponseBody::Manual
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown RequestInitEncodeResponseBody value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for RequestInitEncodeResponseBody"))
+  }
+}
+
+///|
+/// TypeScript literal union `ResponseInitEncodeBody`.
+#derive(Eq, Debug)
+pub(all) enum ResponseInitEncodeBody {
+  Automatic
+  Manual
+}
+
+///|
+pub impl ToJson for ResponseInitEncodeBody with to_json(self) {
+  match self {
+    ResponseInitEncodeBody::Automatic => Json::string("automatic")
+    ResponseInitEncodeBody::Manual => Json::string("manual")
+  }
+}
+
+///|
+pub impl @json.FromJson for ResponseInitEncodeBody with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "automatic" {
+        ResponseInitEncodeBody::Automatic
+      } else if s == "manual" {
+        ResponseInitEncodeBody::Manual
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ResponseInitEncodeBody value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ResponseInitEncodeBody"))
+  }
+}
+
+///|
+/// TypeScript literal union `QueueContentType`.
+#derive(Eq, Debug)
+pub(all) enum QueueContentType {
+  Text
+  Bytes
+  Json
+  V8
+}
+
+///|
+pub impl ToJson for QueueContentType with to_json(self) {
+  match self {
+    QueueContentType::Text => Json::string("text")
+    QueueContentType::Bytes => Json::string("bytes")
+    QueueContentType::Json => Json::string("json")
+    QueueContentType::V8 => Json::string("v8")
+  }
+}
+
+///|
+pub impl @json.FromJson for QueueContentType with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "text" {
+        QueueContentType::Text
+      } else if s == "bytes" {
+        QueueContentType::Bytes
+      } else if s == "json" {
+        QueueContentType::Json
+      } else if s == "v8" {
+        QueueContentType::V8
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown QueueContentType value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for QueueContentType"))
+  }
+}
+
+///|
 /// Cloudflare `TracingSpanContext` data structure.
 pub(all) struct TracingSpanContext {
   trace_id : String
@@ -589,6 +825,114 @@ pub fn[E : EnvLike] Fetcher::from_env(
 }
 
 ///|
+/// Resolve an `Ai` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Ai::from_env(
+  env : E,
+  binding : String,
+) -> Ai raise CfError {
+  Ai::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Vectorize` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Vectorize::from_env(
+  env : E,
+  binding : String,
+) -> Vectorize raise CfError {
+  Vectorize::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Queue` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Queue::from_env(
+  env : E,
+  binding : String,
+) -> Queue raise CfError {
+  Queue::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Hyperdrive` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Hyperdrive::from_env(
+  env : E,
+  binding : String,
+) -> Hyperdrive raise CfError {
+  Hyperdrive::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`.
+pub fn[E : EnvLike] AnalyticsEngineDataset::from_env(
+  env : E,
+  binding : String,
+) -> AnalyticsEngineDataset raise CfError {
+  AnalyticsEngineDataset::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `RateLimit` binding handle from `env[binding]`.
+pub fn[E : EnvLike] RateLimit::from_env(
+  env : E,
+  binding : String,
+) -> RateLimit raise CfError {
+  RateLimit::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Cache` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Cache::from_env(
+  env : E,
+  binding : String,
+) -> Cache raise CfError {
+  Cache::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `CacheStorage` binding handle from `env[binding]`.
+pub fn[E : EnvLike] CacheStorage::from_env(
+  env : E,
+  binding : String,
+) -> CacheStorage raise CfError {
+  CacheStorage::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `DispatchNamespace` binding handle from `env[binding]`.
+pub fn[E : EnvLike] DispatchNamespace::from_env(
+  env : E,
+  binding : String,
+) -> DispatchNamespace raise CfError {
+  DispatchNamespace::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `SendEmail` binding handle from `env[binding]`.
+pub fn[E : EnvLike] SendEmail::from_env(
+  env : E,
+  binding : String,
+) -> SendEmail raise CfError {
+  SendEmail::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Container` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Container::from_env(
+  env : E,
+  binding : String,
+) -> Container raise CfError {
+  Container::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `WorkerLoader` binding handle from `env[binding]`.
+pub fn[E : EnvLike] WorkerLoader::from_env(
+  env : E,
+  binding : String,
+) -> WorkerLoader raise CfError {
+  WorkerLoader::from_js_value(env.get_binding_js(binding))
+}
+
+///|
 /// Cloudflare `ImageTransform` options struct.
 pub(all) struct ImageTransform {
   width : Double?
@@ -719,6 +1063,76 @@ pub impl ToJson for ImageTransform with to_json(self) {
 }
 
 ///|
+pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.width {
+    Some(v) => js_object_set(obj, "width", js_from_double(v))
+    None => ()
+  }
+  match self.height {
+    Some(v) => js_object_set(obj, "height", js_from_double(v))
+    None => ()
+  }
+  match self.background {
+    Some(v) => js_object_set(obj, "background", js_from_string(v))
+    None => ()
+  }
+  match self.blur {
+    Some(v) => js_object_set(obj, "blur", js_from_double(v))
+    None => ()
+  }
+  match self.border {
+    Some(v) => js_object_set(obj, "border", json_to_js(v))
+    None => ()
+  }
+  match self.brightness {
+    Some(v) => js_object_set(obj, "brightness", js_from_double(v))
+    None => ()
+  }
+  match self.contrast {
+    Some(v) => js_object_set(obj, "contrast", js_from_double(v))
+    None => ()
+  }
+  match self.fit {
+    Some(v) => js_object_set(obj, "fit", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.flip {
+    Some(v) => js_object_set(obj, "flip", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.gamma {
+    Some(v) => js_object_set(obj, "gamma", js_from_double(v))
+    None => ()
+  }
+  match self.segment {
+    Some(v) => js_object_set(obj, "segment", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.gravity {
+    Some(v) => js_object_set(obj, "gravity", json_to_js(v))
+    None => ()
+  }
+  match self.rotate {
+    Some(v) => js_object_set(obj, "rotate", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.saturation {
+    Some(v) => js_object_set(obj, "saturation", js_from_double(v))
+    None => ()
+  }
+  match self.sharpen {
+    Some(v) => js_object_set(obj, "sharpen", js_from_double(v))
+    None => ()
+  }
+  match self.trim {
+    Some(v) => js_object_set(obj, "trim", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `ImageOutputOptions` options struct.
 pub(all) struct ImageOutputOptions {
   format : ImageOutputFormat
@@ -762,6 +1176,25 @@ pub impl ToJson for ImageOutputOptions with to_json(self) {
 }
 
 ///|
+pub fn ImageOutputOptions::to_js_value(self : ImageOutputOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "format", json_to_js(ToJson::to_json(self.format)))
+  match self.quality {
+    Some(v) => js_object_set(obj, "quality", js_from_double(v))
+    None => ()
+  }
+  match self.background {
+    Some(v) => js_object_set(obj, "background", js_from_string(v))
+    None => ()
+  }
+  match self.anim {
+    Some(v) => js_object_set(obj, "anim", js_from_bool(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `ImageInputOptions` options struct.
 pub(all) struct ImageInputOptions {
   encoding : ImageInputEncoding?
@@ -787,6 +1220,16 @@ pub impl ToJson for ImageInputOptions with to_json(self) {
 }
 
 ///|
+pub fn ImageInputOptions::to_js_value(self : ImageInputOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.encoding {
+    Some(v) => js_object_set(obj, "encoding", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `ImageTransformationResponseOptions` options struct.
 pub(all) struct ImageTransformationResponseOptions {
   headers : Json?
@@ -809,6 +1252,16 @@ pub impl ToJson for ImageTransformationResponseOptions with to_json(self) {
     None => ()
   }
   Json::object(m)
+}
+
+///|
+pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformationResponseOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.headers {
+    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    None => ()
+  }
+  obj
 }
 
 ///|
@@ -851,6 +1304,24 @@ pub impl ToJson for KVNamespacePutOptions with to_json(self) {
 }
 
 ///|
+pub fn KVNamespacePutOptions::to_js_value(self : KVNamespacePutOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.expiration {
+    Some(v) => js_object_set(obj, "expiration", js_from_double(v))
+    None => ()
+  }
+  match self.expiration_ttl {
+    Some(v) => js_object_set(obj, "expirationTtl", js_from_double(v))
+    None => ()
+  }
+  match self.metadata {
+    Some(v) => js_object_set(obj, "metadata", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `KVNamespaceListOptions` options struct.
 pub(all) struct KVNamespaceListOptions {
   limit : Double?
@@ -890,6 +1361,24 @@ pub impl ToJson for KVNamespaceListOptions with to_json(self) {
 }
 
 ///|
+pub fn KVNamespaceListOptions::to_js_value(self : KVNamespaceListOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.prefix {
+    Some(v) => js_object_set(obj, "prefix", js_from_string(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `CachePurgeOptions` options struct.
 pub(all) struct CachePurgeOptions {
   tags : Array[String]?
@@ -926,6 +1415,24 @@ pub impl ToJson for CachePurgeOptions with to_json(self) {
     None => ()
   }
   Json::object(m)
+}
+
+///|
+pub fn CachePurgeOptions::to_js_value(self : CachePurgeOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.tags {
+    Some(v) => js_object_set(obj, "tags", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.path_prefixes {
+    Some(v) => js_object_set(obj, "pathPrefixes", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.purge_everything {
+    Some(v) => js_object_set(obj, "purgeEverything", js_from_bool(v))
+    None => ()
+  }
+  obj
 }
 
 ///|
@@ -975,6 +1482,433 @@ pub impl ToJson for WorkflowInstanceCreateOptions with to_json(self) {
 }
 
 ///|
+pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.id {
+    Some(v) => js_object_set(obj, "id", js_from_string(v))
+    None => ()
+  }
+  match self.params {
+    Some(v) => js_object_set(obj, "params", json_to_js(v))
+    None => ()
+  }
+  match self.retention {
+    Some(v) => js_object_set(obj, "retention", json_to_js(v))
+    None => ()
+  }
+  match self.location_hint {
+    Some(v) => js_object_set(obj, "locationHint", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `RequestInit` options struct.
+pub(all) struct RequestInit {
+  method_ : String?
+  headers : Json?
+  body : Json?
+  redirect : String?
+  fetcher : Fetcher?
+  cf : Json?
+  cache : RequestInitCache?
+  integrity : String?
+  signal : Json?
+  encode_response_body : RequestInitEncodeResponseBody?
+}
+
+///|
+pub fn RequestInit::new(
+  method_? : String,
+  headers? : Json,
+  body? : Json,
+  redirect? : String,
+  fetcher? : Fetcher,
+  cf? : Json,
+  cache? : RequestInitCache,
+  integrity? : String,
+  signal? : Json,
+  encode_response_body? : RequestInitEncodeResponseBody,
+) -> RequestInit {
+  {
+    method_,
+    headers,
+    body,
+    redirect,
+    fetcher,
+    cf,
+    cache,
+    integrity,
+    signal,
+    encode_response_body,
+  }
+}
+
+///|
+pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.method_ {
+    Some(v) => js_object_set(obj, "method", js_from_string(v))
+    None => ()
+  }
+  match self.headers {
+    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    None => ()
+  }
+  match self.body {
+    Some(v) => js_object_set(obj, "body", json_to_js(v))
+    None => ()
+  }
+  match self.redirect {
+    Some(v) => js_object_set(obj, "redirect", js_from_string(v))
+    None => ()
+  }
+  match self.fetcher {
+    Some(v) => js_object_set(obj, "fetcher", Fetcher::as_js_value(v))
+    None => ()
+  }
+  match self.cf {
+    Some(v) => js_object_set(obj, "cf", json_to_js(v))
+    None => ()
+  }
+  match self.cache {
+    Some(v) => js_object_set(obj, "cache", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.integrity {
+    Some(v) => js_object_set(obj, "integrity", js_from_string(v))
+    None => ()
+  }
+  match self.signal {
+    Some(v) => js_object_set(obj, "signal", json_to_js(v))
+    None => ()
+  }
+  match self.encode_response_body {
+    Some(v) => js_object_set(obj, "encodeResponseBody", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `ResponseInit` options struct.
+pub(all) struct ResponseInit {
+  status : Double?
+  status_text : String?
+  headers : Json?
+  cf : Json?
+  web_socket : WebSocket?
+  encode_body : ResponseInitEncodeBody?
+}
+
+///|
+pub fn ResponseInit::new(
+  status? : Double,
+  status_text? : String,
+  headers? : Json,
+  cf? : Json,
+  web_socket? : WebSocket,
+  encode_body? : ResponseInitEncodeBody,
+) -> ResponseInit {
+  {
+    status,
+    status_text,
+    headers,
+    cf,
+    web_socket,
+    encode_body,
+  }
+}
+
+///|
+pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.status {
+    Some(v) => js_object_set(obj, "status", js_from_double(v))
+    None => ()
+  }
+  match self.status_text {
+    Some(v) => js_object_set(obj, "statusText", js_from_string(v))
+    None => ()
+  }
+  match self.headers {
+    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    None => ()
+  }
+  match self.cf {
+    Some(v) => js_object_set(obj, "cf", json_to_js(v))
+    None => ()
+  }
+  match self.web_socket {
+    Some(v) => js_object_set(obj, "webSocket", WebSocket::as_js_value(v))
+    None => ()
+  }
+  match self.encode_body {
+    Some(v) => js_object_set(obj, "encodeBody", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `CacheQueryOptions` options struct.
+pub(all) struct CacheQueryOptions {
+  ignore_method : Bool?
+}
+
+///|
+pub fn CacheQueryOptions::new(
+  ignore_method? : Bool,
+) -> CacheQueryOptions {
+  {
+    ignore_method,
+  }
+}
+
+///|
+pub impl ToJson for CacheQueryOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.ignore_method {
+    Some(v) => m.set("ignoreMethod", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn CacheQueryOptions::to_js_value(self : CacheQueryOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.ignore_method {
+    Some(v) => js_object_set(obj, "ignoreMethod", js_from_bool(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `VectorizeQueryOptions` options struct.
+pub(all) struct VectorizeQueryOptions {
+  top_k : Double?
+  namespace_ : String?
+  return_values : Bool?
+  return_metadata : Json?
+  filter : Json?
+}
+
+///|
+pub fn VectorizeQueryOptions::new(
+  top_k? : Double,
+  namespace_? : String,
+  return_values? : Bool,
+  return_metadata? : Json,
+  filter? : Json,
+) -> VectorizeQueryOptions {
+  {
+    top_k,
+    namespace_,
+    return_values,
+    return_metadata,
+    filter,
+  }
+}
+
+///|
+pub impl ToJson for VectorizeQueryOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.top_k {
+    Some(v) => m.set("topK", ToJson::to_json(v))
+    None => ()
+  }
+  match self.namespace_ {
+    Some(v) => m.set("namespace", ToJson::to_json(v))
+    None => ()
+  }
+  match self.return_values {
+    Some(v) => m.set("returnValues", ToJson::to_json(v))
+    None => ()
+  }
+  match self.return_metadata {
+    Some(v) => m.set("returnMetadata", ToJson::to_json(v))
+    None => ()
+  }
+  match self.filter {
+    Some(v) => m.set("filter", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn VectorizeQueryOptions::to_js_value(self : VectorizeQueryOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.top_k {
+    Some(v) => js_object_set(obj, "topK", js_from_double(v))
+    None => ()
+  }
+  match self.namespace_ {
+    Some(v) => js_object_set(obj, "namespace", js_from_string(v))
+    None => ()
+  }
+  match self.return_values {
+    Some(v) => js_object_set(obj, "returnValues", js_from_bool(v))
+    None => ()
+  }
+  match self.return_metadata {
+    Some(v) => js_object_set(obj, "returnMetadata", json_to_js(v))
+    None => ()
+  }
+  match self.filter {
+    Some(v) => js_object_set(obj, "filter", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `QueueSendOptions` options struct.
+pub(all) struct QueueSendOptions {
+  content_type : QueueContentType?
+  delay_seconds : Double?
+}
+
+///|
+pub fn QueueSendOptions::new(
+  content_type? : QueueContentType,
+  delay_seconds? : Double,
+) -> QueueSendOptions {
+  {
+    content_type,
+    delay_seconds,
+  }
+}
+
+///|
+pub impl ToJson for QueueSendOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.content_type {
+    Some(v) => m.set("contentType", ToJson::to_json(v))
+    None => ()
+  }
+  match self.delay_seconds {
+    Some(v) => m.set("delaySeconds", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.content_type {
+    Some(v) => js_object_set(obj, "contentType", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.delay_seconds {
+    Some(v) => js_object_set(obj, "delaySeconds", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AnalyticsEngineDataPoint` options struct.
+pub(all) struct AnalyticsEngineDataPoint {
+  indexes : Array[Json?]?
+  doubles : Array[Double]?
+  blobs : Array[Json?]?
+}
+
+///|
+pub fn AnalyticsEngineDataPoint::new(
+  indexes? : Array[Json?],
+  doubles? : Array[Double],
+  blobs? : Array[Json?],
+) -> AnalyticsEngineDataPoint {
+  {
+    indexes,
+    doubles,
+    blobs,
+  }
+}
+
+///|
+pub impl ToJson for AnalyticsEngineDataPoint with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.indexes {
+    Some(v) => m.set("indexes", ToJson::to_json(v))
+    None => ()
+  }
+  match self.doubles {
+    Some(v) => m.set("doubles", ToJson::to_json(v))
+    None => ()
+  }
+  match self.blobs {
+    Some(v) => m.set("blobs", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AnalyticsEngineDataPoint::to_js_value(self : AnalyticsEngineDataPoint) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.indexes {
+    Some(v) => js_object_set(obj, "indexes", js_array_from_values(v.map((__v) => match __v { Some(v) => json_to_js(v); None => js_null() })))
+    None => ()
+  }
+  match self.doubles {
+    Some(v) => js_object_set(obj, "doubles", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.blobs {
+    Some(v) => js_object_set(obj, "blobs", js_array_from_values(v.map((__v) => match __v { Some(v) => json_to_js(v); None => js_null() })))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `RateLimitOptions` options struct.
+pub(all) struct RateLimitOptions {
+  key : String
+  delta : Double?
+}
+
+///|
+pub fn RateLimitOptions::new(
+  key~ : String,
+  delta? : Double,
+) -> RateLimitOptions {
+  {
+    key,
+    delta,
+  }
+}
+
+///|
+pub impl ToJson for RateLimitOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("key", ToJson::to_json(self.key))
+  match self.delta {
+    Some(v) => m.set("delta", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "key", js_from_string(self.key))
+  match self.delta {
+    Some(v) => js_object_set(obj, "delta", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Built-in Cloudflare Workers Tracing API (`import { tracing } from "cloudflare:workers"`).
 pub fn tracing() -> Tracing raise CfError {
   Tracing::from_js_value(cf_workers_export("tracing"))
@@ -984,5 +1918,17 @@ pub fn tracing() -> Tracing raise CfError {
 /// Built-in Cloudflare Workers cache API (`import { cache } from "cloudflare:workers"`).
 pub fn cache() -> CacheContext raise CfError {
   CacheContext::from_js_value(cf_workers_export("cache"))
+}
+
+///|
+/// Global Web Crypto API (`globalThis.crypto`).
+pub fn crypto() -> Crypto raise CfError {
+  Crypto::from_js_value(cf_global_get("crypto"))
+}
+
+///|
+/// Global Cloudflare Cache API storage (`globalThis.caches`).
+pub fn caches() -> CacheStorage raise CfError {
+  CacheStorage::from_js_value(cf_global_get("caches"))
 }
 

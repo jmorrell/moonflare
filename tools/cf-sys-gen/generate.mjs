@@ -58,6 +58,9 @@ const RESERVED_MBT_IDENTS = new Set([
   "import",
   "using",
   "resume",
+  "method",
+  "default",
+  "namespace",
 ]);
 
 function toSnakeCase(name) {
@@ -632,6 +635,32 @@ function extractIr(manifest) {
     return typeParams;
   }
 
+  function buildSpecParams(paramSpecs, ownerName) {
+    const params = [];
+    for (let idx = 0; idx < (paramSpecs || []).length; idx++) {
+      const p = paramSpecs[idx];
+      const jsName = p.jsName || p.name || `arg${idx}`;
+      const mbtName = safeMbtIdent(p.moonbitName || p.name || jsName);
+      const optional = Boolean(p.optional) || /^\s*.*\?\s*$/.test(String(p.type || ""));
+      let t = parseOverrideType(
+        p.type !== undefined ? p.type : "js_value",
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+      );
+      if (optional && t.kind !== "option") t = { kind: "option", inner: t };
+      params.push({
+        jsName,
+        mbtName,
+        optional,
+        rest: false,
+        type: t,
+        jsIndex: idx,
+      });
+    }
+    return params;
+  }
+
   function buildParams(sig, ifaceName, paramTypeOverrides, fixedArgs) {
     const params = [];
     const fixed = fixedArgs || {};
@@ -805,21 +834,30 @@ function extractIr(manifest) {
     for (const [jsName, sigs] of methodsByJsName.entries()) {
       if (overloadRules[jsName]) {
         for (const rule of overloadRules[jsName]) {
-          const matched = sigs.find((sig) => {
-            const p = sig.parameters[rule.match.paramIndex];
-            if (!p) return false;
-            if (rule.match.firstParamNotArray && isArrayTypeNode(sig.parameters[0]?.type)) {
-              return false;
+          let matched;
+          if (rule.match) {
+            matched = sigs.find((sig) => {
+              const p = sig.parameters[rule.match.paramIndex];
+              if (!p) return false;
+              if (rule.match.firstParamNotArray && isArrayTypeNode(sig.parameters[0]?.type)) {
+                return false;
+              }
+              return getStringLiteralType(p.type) === rule.match.literal;
+            });
+            if (!matched) {
+              throw new Error(
+                `Overload rule "${ifaceName}.${jsName} -> ${rule.name}" did not match any signature in ${manifest.sourceDts}`,
+              );
             }
-            return getStringLiteralType(p.type) === rule.match.literal;
-          });
-          if (!matched) {
-            throw new Error(
-              `Overload rule "${ifaceName}.${jsName} -> ${rule.name}" did not match any signature in ${manifest.sourceDts}`,
-            );
+          } else {
+            const idx =
+              typeof rule.overloadIndex === "number"
+                ? Math.max(0, Math.min(rule.overloadIndex, sigs.length - 1))
+                : 0;
+            matched = sigs[idx];
           }
           const fixedArgs = rule.fixedArgs || {};
-          const params = buildParams(matched, ifaceName, {}, fixedArgs);
+          const params = buildParams(matched, ifaceName, rule.paramTypes || {}, fixedArgs);
           const typeParams = assignTraitTypeParams(params);
           const returnType = rule.returnType
             ? parseOverrideType(rule.returnType, handleSet, dataStructSet, optionStructSet)
@@ -834,7 +872,7 @@ function extractIr(manifest) {
           methods.push({
             jsName,
             mbtName: rule.name,
-            doc: extractJsDoc(matched, sf),
+            doc: rule.doc || extractJsDoc(matched, sf),
             params,
             typeParams,
             fixedArgs,
@@ -878,18 +916,90 @@ function extractIr(manifest) {
       });
     }
 
+    const constructors = (cfg.constructors || []).map((c) => {
+      const params = buildSpecParams(c.params || [], ifaceName);
+      const typeParams = assignTraitTypeParams(params);
+      return {
+        jsName: "constructor",
+        mbtName: safeMbtIdent(c.name || "new"),
+        doc: c.doc || "",
+        params,
+        typeParams,
+        fixedArgs: {},
+        totalJsArity: params.length,
+        returnType: { kind: "handle", name: ifaceName },
+      };
+    });
+
+    const staticMethods = (cfg.staticMethods || []).map((m) => {
+      const params = buildSpecParams(m.params || [], ifaceName);
+      const typeParams = assignTraitTypeParams(params);
+      const fixedArgs = m.fixedArgs || {};
+      let totalJsArity = params.length;
+      for (const key of Object.keys(fixedArgs)) {
+        totalJsArity = Math.max(totalJsArity, Number(key) + 1);
+      }
+      if (typeof m.totalJsArity === "number") totalJsArity = m.totalJsArity;
+      return {
+        jsName: m.jsName || m.name,
+        mbtName: safeMbtIdent(m.moonbitName || m.name),
+        doc: m.doc || "",
+        params,
+        typeParams,
+        fixedArgs,
+        totalJsArity,
+        returnType: m.returnType
+          ? parseOverrideType(m.returnType, handleSet, dataStructSet, optionStructSet)
+          : { kind: "js_value" },
+      };
+    });
+
     interfaces.push({
       name: ifaceName,
       doc: extractJsDoc(decls[0] || aliasDecl, sf),
       properties,
       methods,
+      constructors,
+      staticMethods,
     });
   }
+
+  const globalFunctions = (manifest.globalFunctions || []).map((g) => {
+    const params = buildSpecParams(g.params || [], "Global");
+    const typeParams = assignTraitTypeParams(params);
+    const fixedArgs = g.fixedArgs || {};
+    let totalJsArity = params.length;
+    for (const key of Object.keys(fixedArgs)) {
+      totalJsArity = Math.max(totalJsArity, Number(key) + 1);
+    }
+    if (typeof g.totalJsArity === "number") totalJsArity = g.totalJsArity;
+    return {
+      jsName: g.global || g.jsName,
+      mbtName: safeMbtIdent(g.moonbitName || g.name),
+      doc: g.doc || "",
+      params,
+      typeParams,
+      fixedArgs,
+      totalJsArity,
+      returnType: g.returnType
+        ? parseOverrideType(g.returnType, handleSet, dataStructSet, optionStructSet)
+        : { kind: "js_value" },
+    };
+  });
+
+  const globalSingletons = (manifest.globalSingletons || []).map((g) => ({
+    global: g.global,
+    moonbitName: safeMbtIdent(g.moonbitName || g.global || g.name),
+    type: g.type,
+    doc: g.doc || "",
+  }));
 
   return {
     version: 1,
     sourceDts: manifest.sourceDts,
     singletons: manifest.singletons || [],
+    globalSingletons,
+    globalFunctions,
     envBindings: manifest.envBindings || [],
     enums: Array.from(enumMap.values()),
     dataStructs,
@@ -977,6 +1087,76 @@ function mbtFfiParamType(t) {
   }
 }
 
+function valueToJsValueExpr(expr, t) {
+  switch (t.kind) {
+    case "void":
+      return "js_undefined()";
+    case "string":
+      return `js_from_string(${expr})`;
+    case "bool":
+      return `js_from_bool(${expr})`;
+    case "double":
+      return `js_from_double(${expr})`;
+    case "int":
+      return `js_from_int(${expr})`;
+    case "json":
+      return `json_to_js(${expr})`;
+    case "js_value":
+      return expr;
+    case "handle":
+      return `${t.name}::as_js_value(${expr})`;
+    case "data":
+    case "enum":
+      return `json_to_js(ToJson::to_json(${expr}))`;
+    case "option_struct":
+      return `${expr}.to_js_value()`;
+    case "array":
+      if (t.inner.kind === "handle") {
+        return `js_array_from_values(${expr}.map(fn(__v) { ${t.inner.name}::as_js_value(__v) }))`;
+      }
+      if (t.inner.kind === "js_value") {
+        return `js_array_from_values(${expr})`;
+      }
+      if (t.inner.kind === "option_struct") {
+        return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
+      }
+      if (t.inner.kind === "option") {
+        const innerVal = valueToJsValueExpr("v", t.inner.inner);
+        return `js_array_from_values(${expr}.map((__v) => match __v { Some(v) => ${innerVal}; None => js_null() }))`;
+      }
+      return `json_to_js(ToJson::to_json(${expr}))`;
+    case "trait":
+      if (t.name === "ToJson") return `json_to_js(ToJson::to_json(${expr}))`;
+      return `${t.name}::to_js_attr(${expr})`;
+    case "option":
+      return `match ${expr} { Some(v) => ${valueToJsValueExpr("v", t.inner)}; None => js_undefined() }`;
+    default:
+      return expr;
+  }
+}
+
+function typeSupportsToJson(t) {
+  switch (t.kind) {
+    case "void":
+    case "string":
+    case "bool":
+    case "double":
+    case "int":
+    case "json":
+    case "data":
+    case "enum":
+    case "option_struct":
+      return true;
+    case "array":
+    case "option":
+      return typeSupportsToJson(t.inner);
+    case "trait":
+      return t.name === "ToJson";
+    default:
+      return false;
+  }
+}
+
 function marshalArgToJsValue(expr, t) {
   switch (t.kind) {
     case "string":
@@ -990,14 +1170,22 @@ function marshalArgToJsValue(expr, t) {
       return `json_to_js(${expr})`;
     case "data":
     case "enum":
-    case "option_struct":
       return `json_to_js(ToJson::to_json(${expr}))`;
+    case "option_struct":
+      return `${expr}.to_js_value()`;
     case "array":
       if (t.inner.kind === "handle") {
         return `js_array_from_values(${expr}.map(fn(__v) { ${t.inner.name}::as_js_value(__v) }))`;
       }
       if (t.inner.kind === "js_value") {
         return `js_array_from_values(${expr})`;
+      }
+      if (t.inner.kind === "option_struct") {
+        return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
+      }
+      if (t.inner.kind === "option") {
+        const innerVal = valueToJsValueExpr("v", t.inner.inner);
+        return `js_array_from_values(${expr}.map((__v) => match __v { Some(v) => ${innerVal}; None => js_null() }))`;
       }
       return `json_to_js(ToJson::to_json(${expr}))`;
     case "trait":
@@ -1008,7 +1196,10 @@ function marshalArgToJsValue(expr, t) {
       if (inner.kind === "json") return `json_opt_to_js(${expr})`;
       if (inner.kind === "string") return `string_opt_to_js(${expr})`;
       if (inner.kind === "js_value") return `js_opt_to_js(${expr})`;
-      if (inner.kind === "data" || inner.kind === "enum" || inner.kind === "option_struct") {
+      if (inner.kind === "option_struct") {
+        return `match ${expr} { Some(v) => v.to_js_value(); None => js_undefined() }`;
+      }
+      if (inner.kind === "data" || inner.kind === "enum") {
         return `match ${expr} { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }`;
       }
       if (inner.kind === "array") {
@@ -1055,8 +1246,19 @@ function unmarshalJsValue(expr, t) {
     case "enum":
       return `decode_data_struct(js_to_json(${expr}))`;
     case "option_struct":
-    case "array":
       return `js_to_json(${expr})`;
+    case "array": {
+      const innerExpr = unmarshalJsValue("__v", t.inner);
+      return `{
+  let __arr = ${expr}
+  let __out : ${mbtType(t)} = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(${innerExpr})
+  }
+  __out
+}`;
+    }
     case "option": {
       const innerExpr = unmarshalJsValue("v", t.inner);
       return `let v = ${expr}\n  if js_is_nullish(v) {\n    None\n  } else {\n    Some(${innerExpr})\n  }`;
@@ -1085,6 +1287,22 @@ function buildJsCallArgs(m) {
     }
   }
   return jsCallArgs;
+}
+
+function buildJsInvokeExpr(callee, m) {
+  const jsCallArgs = buildJsCallArgs(m);
+  if (m.params.some((p) => p.optional)) {
+    return `(() => { const __a = [${jsCallArgs.join(", ")}]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return ${callee}(...__a); })()`;
+  }
+  return `${callee}(${jsCallArgs.join(", ")})`;
+}
+
+function jsStaticCallee(typeName, jsName) {
+  return `globalThis[${JSON.stringify(typeName)}][${JSON.stringify(jsName)}]`;
+}
+
+function jsCtorCallee(typeName) {
+  return `new globalThis[${JSON.stringify(typeName)}]`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1269,20 +1487,44 @@ function emitSharedTypes(ir) {
     out.push(`}`);
     out.push("");
 
+    const canToJson = st.fields.every((f) => typeSupportsToJson(f.type));
+    if (canToJson) {
+      out.push(`///|`);
+      out.push(`pub impl ToJson for ${st.name} with to_json(self) {`);
+      out.push(`  let m : Map[String, Json] = Map([])`);
+      for (const f of st.fields) {
+        if (f.type.kind === "option") {
+          out.push(`  match self.${f.mbtName} {`);
+          out.push(`    Some(v) => m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(v))`);
+          out.push(`    None => ()`);
+          out.push(`  }`);
+        } else {
+          out.push(`  m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(self.${f.mbtName}))`);
+        }
+      }
+      out.push(`  Json::object(m)`);
+      out.push(`}`);
+      out.push("");
+    }
+
     out.push(`///|`);
-    out.push(`pub impl ToJson for ${st.name} with to_json(self) {`);
-    out.push(`  let m : Map[String, Json] = Map([])`);
+    out.push(`pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue raise CfError {`);
+    out.push(`  let obj = js_object_new()`);
     for (const f of st.fields) {
       if (f.type.kind === "option") {
         out.push(`  match self.${f.mbtName} {`);
-        out.push(`    Some(v) => m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(v))`);
+        out.push(
+          `    Some(v) => js_object_set(obj, ${JSON.stringify(f.jsName)}, ${valueToJsValueExpr("v", f.type.inner)})`,
+        );
         out.push(`    None => ()`);
         out.push(`  }`);
       } else {
-        out.push(`  m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(self.${f.mbtName}))`);
+        out.push(
+          `  js_object_set(obj, ${JSON.stringify(f.jsName)}, ${valueToJsValueExpr(`self.${f.mbtName}`, f.type)})`,
+        );
       }
     }
-    out.push(`  Json::object(m)`);
+    out.push(`  obj`);
     out.push(`}`);
     out.push("");
   }
@@ -1296,7 +1538,54 @@ function emitSharedTypes(ir) {
     out.push("");
   }
 
+  // Global singletons (e.g. globalThis.crypto, globalThis.caches)
+  for (const g of ir.globalSingletons || []) {
+    out.push(...emitDocLines(g.doc));
+    out.push(`pub fn ${g.moonbitName}() -> ${g.type} raise CfError {`);
+    out.push(`  ${g.type}::from_js_value(cf_global_get(${JSON.stringify(g.global)}))`);
+    out.push(`}`);
+    out.push("");
+  }
+
   return `${out.join("\n")}\n`;
+}
+
+function emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, isAsync) {
+  out.push(`///|`);
+  if (isAsync) {
+    out.push(`extern "js" fn ${ffiName}(${ffiParams.join(", ")}) -> JsPromise =`);
+    out.push(`  #| (${jsParamNames.join(", ")}) => {`);
+    out.push(`  #|   try { return Promise.resolve(${callExpr}); }`);
+    out.push(`  #|   catch (e) { return Promise.reject(e); }`);
+    out.push(`  #| }`);
+  } else {
+    out.push(`extern "js" fn ${ffiName}(${ffiParams.join(", ")}) -> JsValue =`);
+    out.push(`  #| (${jsParamNames.join(", ")}) => {`);
+    out.push(`  #|   try { return { ok: true, value: ${callExpr} }; }`);
+    out.push(`  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }`);
+    out.push(`  #| }`);
+  }
+  out.push("");
+}
+
+function emitJsCallableBody(out, kw, signaturePrefix, params, callArgsMbt, ffiName, innerRet, isAsync, doc) {
+  out.push(...emitDocLines(doc));
+  if (isAsync) {
+    out.push(
+      `pub async fn${kw} ${signaturePrefix}(${params.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
+    );
+    out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
+    out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+    out.push(`}`);
+  } else {
+    out.push(
+      `pub fn${kw} ${signaturePrefix}(${params.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
+    );
+    out.push(`  let raw = unwrap_sync_envelope(${ffiName}(${callArgsMbt.join(", ")}))`);
+    out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+    out.push(`}`);
+  }
+  out.push("");
 }
 
 function emitJsBindings(ir) {
@@ -1344,6 +1633,51 @@ function emitJsBindings(ir) {
       out.push("");
     }
 
+    // Constructors
+    for (const c of iface.constructors || []) {
+      const ffiName = `js_${snakeType}_ctor_${c.mbtName}`;
+      const ffiParams = c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+      const jsParamNames = c.params.map((p) => p.mbtName);
+      const callExpr = buildJsInvokeExpr(jsCtorCallee(typeName), c);
+      emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, false);
+      const pubParams = c.params.map(mbtParamDecl);
+      const callArgsMbt = c.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+      const tp = mbtTypeParams(c.typeParams);
+      out.push(...emitDocLines(c.doc || `Construct a new \`${typeName}\`.`));
+      out.push(
+        `pub fn${tp} ${typeName}::${c.mbtName}(${pubParams.join(", ")}) -> ${typeName} raise CfError {`,
+      );
+      out.push(`  let raw = unwrap_sync_envelope(${ffiName}(${callArgsMbt.join(", ")}))`);
+      out.push(`  ${typeName}::from_js_value(raw)`);
+      out.push(`}`);
+      out.push("");
+    }
+
+    // Static methods
+    for (const m of iface.staticMethods || []) {
+      const isAsync = m.returnType.kind === "async";
+      const innerRet = isAsync ? m.returnType.inner : m.returnType;
+      const ffiName = `js_${snakeType}_static_${m.mbtName}`;
+      const ffiParams = m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+      const jsParamNames = m.params.map((p) => p.mbtName);
+      const callExpr = buildJsInvokeExpr(jsStaticCallee(typeName, m.jsName), m);
+      emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, isAsync);
+      const pubParams = m.params.map(mbtParamDecl);
+      const callArgsMbt = m.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+      const tp = mbtTypeParams(m.typeParams);
+      emitJsCallableBody(
+        out,
+        tp,
+        `${typeName}::${m.mbtName}`,
+        pubParams,
+        callArgsMbt,
+        ffiName,
+        innerRet,
+        isAsync,
+        m.doc,
+      );
+    }
+
     // Methods
     for (const m of iface.methods) {
       const isAsync = m.returnType.kind === "async";
@@ -1354,28 +1688,8 @@ function emitJsBindings(ir) {
         ...m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`),
       ];
       const jsParamNames = ["self", ...m.params.map((p) => p.mbtName)];
-      const jsCallArgs = buildJsCallArgs(m);
-      // Trim trailing optional args that are undefined so JS methods with arity checks work cleanly.
-      const callExpr =
-        m.params.some((p) => p.optional)
-          ? `(() => { const __a = [${jsCallArgs.join(", ")}]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self[${JSON.stringify(m.jsName)}](...__a); })()`
-          : `self[${JSON.stringify(m.jsName)}](${jsCallArgs.join(", ")})`;
-
-      out.push(`///|`);
-      if (isAsync) {
-        out.push(`extern "js" fn ${ffiName}(${ffiParams.join(", ")}) -> JsPromise =`);
-        out.push(`  #| (${jsParamNames.join(", ")}) => {`);
-        out.push(`  #|   try { return Promise.resolve(${callExpr}); }`);
-        out.push(`  #|   catch (e) { return Promise.reject(e); }`);
-        out.push(`  #| }`);
-      } else {
-        out.push(`extern "js" fn ${ffiName}(${ffiParams.join(", ")}) -> JsValue =`);
-        out.push(`  #| (${jsParamNames.join(", ")}) => {`);
-        out.push(`  #|   try { return { ok: true, value: ${callExpr} }; }`);
-        out.push(`  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }`);
-        out.push(`  #| }`);
-      }
-      out.push("");
+      const callExpr = buildJsInvokeExpr(`self[${JSON.stringify(m.jsName)}]`, m);
+      emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, isAsync);
 
       const pubParams = [`self : ${typeName}`, ...m.params.map(mbtParamDecl)];
       const callArgsMbt = [
@@ -1383,24 +1697,43 @@ function emitJsBindings(ir) {
         ...m.params.map((p) => marshalArgToJsValue(p.mbtName, p.type)),
       ];
       const tp = mbtTypeParams(m.typeParams);
-      out.push(...emitDocLines(m.doc));
-      if (isAsync) {
-        out.push(
-          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
-        );
-        out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
-        out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
-        out.push(`}`);
-      } else {
-        out.push(
-          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
-        );
-        out.push(`  let raw = unwrap_sync_envelope(${ffiName}(${callArgsMbt.join(", ")}))`);
-        out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
-        out.push(`}`);
-      }
-      out.push("");
+      emitJsCallableBody(
+        out,
+        tp,
+        `${typeName}::${m.mbtName}`,
+        pubParams,
+        callArgsMbt,
+        ffiName,
+        innerRet,
+        isAsync,
+        m.doc,
+      );
     }
+  }
+
+  // Global functions
+  for (const g of ir.globalFunctions || []) {
+    const isAsync = g.returnType.kind === "async";
+    const innerRet = isAsync ? g.returnType.inner : g.returnType;
+    const ffiName = `js_global_fn_${g.mbtName}`;
+    const ffiParams = g.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+    const jsParamNames = g.params.map((p) => p.mbtName);
+    const callExpr = buildJsInvokeExpr(`globalThis[${JSON.stringify(g.jsName)}]`, g);
+    emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, isAsync);
+    const pubParams = g.params.map(mbtParamDecl);
+    const callArgsMbt = g.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+    const tp = mbtTypeParams(g.typeParams);
+    emitJsCallableBody(
+      out,
+      tp,
+      g.mbtName,
+      pubParams,
+      callArgsMbt,
+      ffiName,
+      innerRet,
+      isAsync,
+      g.doc,
+    );
   }
 
   return `${out.join("\n")}\n`;
@@ -1445,6 +1778,69 @@ function emitWasmGcBindings(ir) {
       out.push(`  let raw = check_sync_result(${ffiName}(self))`);
       out.push(`  ${unmarshalJsValue("raw", prop.type)}`);
       out.push(`}`);
+      out.push("");
+    }
+
+    // Constructors
+    for (const c of iface.constructors || []) {
+      const importName = `${typeName}_ctor_${c.mbtName}`;
+      const ffiName = `wasm_${snakeType}_ctor_${c.mbtName}`;
+      const ffiParams = c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+      out.push(`///|`);
+      out.push(
+        `fn ${ffiName}(${ffiParams.join(", ")}) -> JsValue = "cf_sys" ${JSON.stringify(importName)}`,
+      );
+      out.push("");
+      const pubParams = c.params.map(mbtParamDecl);
+      const callArgsMbt = c.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+      const tp = mbtTypeParams(c.typeParams);
+      out.push(...emitDocLines(c.doc || `Construct a new \`${typeName}\`.`));
+      out.push(
+        `pub fn${tp} ${typeName}::${c.mbtName}(${pubParams.join(", ")}) -> ${typeName} raise CfError {`,
+      );
+      out.push(`  let raw = check_sync_result(${ffiName}(${callArgsMbt.join(", ")}))`);
+      out.push(`  ${typeName}::from_js_value(raw)`);
+      out.push(`}`);
+      out.push("");
+    }
+
+    // Static methods
+    for (const m of iface.staticMethods || []) {
+      const isAsync = m.returnType.kind === "async";
+      const innerRet = isAsync ? m.returnType.inner : m.returnType;
+      const importName = `${typeName}_static_${m.mbtName}`;
+      const ffiName = `wasm_${snakeType}_static_${m.mbtName}`;
+      const ffiParams = m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+      out.push(`///|`);
+      if (isAsync) {
+        out.push(
+          `fn ${ffiName}(${ffiParams.join(", ")}) -> JsPromise = "cf_sys" ${JSON.stringify(importName)}`,
+        );
+      } else {
+        out.push(
+          `fn ${ffiName}(${ffiParams.join(", ")}) -> JsValue = "cf_sys" ${JSON.stringify(importName)}`,
+        );
+      }
+      out.push("");
+      const pubParams = m.params.map(mbtParamDecl);
+      const callArgsMbt = m.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+      const tp = mbtTypeParams(m.typeParams);
+      out.push(...emitDocLines(m.doc));
+      if (isAsync) {
+        out.push(
+          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
+        );
+        out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
+        out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+        out.push(`}`);
+      } else {
+        out.push(
+          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
+        );
+        out.push(`  let raw = check_sync_result(${ffiName}(${callArgsMbt.join(", ")}))`);
+        out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+        out.push(`}`);
+      }
       out.push("");
     }
 
@@ -1496,7 +1892,50 @@ function emitWasmGcBindings(ir) {
     }
   }
 
+  // Global functions
+  for (const g of ir.globalFunctions || []) {
+    const isAsync = g.returnType.kind === "async";
+    const innerRet = isAsync ? g.returnType.inner : g.returnType;
+    const importName = `global_${g.mbtName}`;
+    const ffiName = `wasm_global_fn_${g.mbtName}`;
+    const ffiParams = g.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
+    out.push(`///|`);
+    if (isAsync) {
+      out.push(
+        `fn ${ffiName}(${ffiParams.join(", ")}) -> JsPromise = "cf_sys" ${JSON.stringify(importName)}`,
+      );
+    } else {
+      out.push(
+        `fn ${ffiName}(${ffiParams.join(", ")}) -> JsValue = "cf_sys" ${JSON.stringify(importName)}`,
+      );
+    }
+    out.push("");
+    const pubParams = g.params.map(mbtParamDecl);
+    const callArgsMbt = g.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
+    const tp = mbtTypeParams(g.typeParams);
+    out.push(...emitDocLines(g.doc));
+    if (isAsync) {
+      out.push(`pub async fn${tp} ${g.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`);
+      out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
+      out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+      out.push(`}`);
+    } else {
+      out.push(`pub fn${tp} ${g.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`);
+      out.push(`  let raw = check_sync_result(${ffiName}(${callArgsMbt.join(", ")}))`);
+      out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
+      out.push(`}`);
+    }
+    out.push("");
+  }
+
   return `${out.join("\n")}\n`;
+}
+
+function emitBridgeEntry(importName, jsParamNames, invokeExpr, isAsync) {
+  if (isAsync) {
+    return `    ${JSON.stringify(importName)}(${jsParamNames.join(", ")}) {\n      try { return Promise.resolve(${invokeExpr}); } catch (err) { return Promise.reject(err); }\n    },`;
+  }
+  return `    ${JSON.stringify(importName)}(${jsParamNames.join(", ")}) {\n      return runSync(() => ${invokeExpr});\n    },`;
 }
 
 function emitJsBridge(ir) {
@@ -1510,24 +1949,34 @@ function emitJsBridge(ir) {
         `    ${JSON.stringify(importName)}(self) {\n      return runSync(() => self[${JSON.stringify(prop.jsName)}]);\n    },`,
       );
     }
+    for (const c of iface.constructors || []) {
+      const importName = `${typeName}_ctor_${c.mbtName}`;
+      const jsParamNames = c.params.map((p) => p.mbtName);
+      const invokeExpr = buildJsInvokeExpr(jsCtorCallee(typeName), c);
+      methodEntries.push(emitBridgeEntry(importName, jsParamNames, invokeExpr, false));
+    }
+    for (const m of iface.staticMethods || []) {
+      const isAsync = m.returnType.kind === "async";
+      const importName = `${typeName}_static_${m.mbtName}`;
+      const jsParamNames = m.params.map((p) => p.mbtName);
+      const invokeExpr = buildJsInvokeExpr(jsStaticCallee(typeName, m.jsName), m);
+      methodEntries.push(emitBridgeEntry(importName, jsParamNames, invokeExpr, isAsync));
+    }
     for (const m of iface.methods) {
       const isAsync = m.returnType.kind === "async";
       const importName = `${typeName}_${m.mbtName}`;
       const jsParamNames = ["self", ...m.params.map((p) => p.mbtName)];
-      const jsCallArgs = buildJsCallArgs(m);
-      const invokeExpr = m.params.some((p) => p.optional)
-        ? `(() => { const __a = [${jsCallArgs.join(", ")}]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self[${JSON.stringify(m.jsName)}](...__a); })()`
-        : `self[${JSON.stringify(m.jsName)}](${jsCallArgs.join(", ")})`;
-      if (isAsync) {
-        methodEntries.push(
-          `    ${JSON.stringify(importName)}(${jsParamNames.join(", ")}) {\n      try { return Promise.resolve(${invokeExpr}); } catch (err) { return Promise.reject(err); }\n    },`,
-        );
-      } else {
-        methodEntries.push(
-          `    ${JSON.stringify(importName)}(${jsParamNames.join(", ")}) {\n      return runSync(() => ${invokeExpr});\n    },`,
-        );
-      }
+      const invokeExpr = buildJsInvokeExpr(`self[${JSON.stringify(m.jsName)}]`, m);
+      methodEntries.push(emitBridgeEntry(importName, jsParamNames, invokeExpr, isAsync));
     }
+  }
+
+  for (const g of ir.globalFunctions || []) {
+    const isAsync = g.returnType.kind === "async";
+    const importName = `global_${g.mbtName}`;
+    const jsParamNames = g.params.map((p) => p.mbtName);
+    const invokeExpr = buildJsInvokeExpr(`globalThis[${JSON.stringify(g.jsName)}]`, g);
+    methodEntries.push(emitBridgeEntry(importName, jsParamNames, invokeExpr, isAsync));
   }
 
   return `// GENERATED BY tools/cf-sys-gen/generate.mjs — DO NOT EDIT BY HAND.
@@ -1566,6 +2015,9 @@ export function createCfSysImports({
     js_undefined() {
       return undefined;
     },
+    js_null() {
+      return null;
+    },
     is_nullish(v) {
       return v === null || v === undefined ? 1 : 0;
     },
@@ -1598,6 +2050,27 @@ export function createCfSysImports({
     },
     array_push(arr, v) {
       arr.push(v);
+    },
+    array_length(arr) {
+      return arr && typeof arr.length === "number" ? arr.length : 0;
+    },
+    array_get(arr, index) {
+      return arr[index];
+    },
+    object_new() {
+      return {};
+    },
+    object_set(obj, key, value) {
+      obj[key] = value;
+    },
+    global_get(name) {
+      return runSync(() => {
+        const value = globalThis ? globalThis[name] : undefined;
+        if (value === undefined || value === null) {
+          throw new Error(\`[moonflare/cf_sys] global "\${String(name)}" is not available\`);
+        }
+        return value;
+      });
     },
     json_parse(s) {
       return runSync(() => JSON.parse(String(s)));

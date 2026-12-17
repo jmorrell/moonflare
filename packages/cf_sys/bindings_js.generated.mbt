@@ -222,7 +222,7 @@ extern "js" fn js_images_binding_info(self : ImagesBinding, stream : JsValue, op
 ///|
 /// Get image metadata (type, width and height)
 pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> Json raise CfError {
-  let raw = await_promise(js_images_binding_info(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = await_promise(js_images_binding_info(self, stream, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -236,7 +236,7 @@ extern "js" fn js_images_binding_input(self : ImagesBinding, stream : JsValue, o
 ///|
 /// Begin applying a series of transformations to an image
 pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> ImageTransformer raise CfError {
-  let raw = unwrap_sync_envelope(js_images_binding_input(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = unwrap_sync_envelope(js_images_binding_input(self, stream, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -280,7 +280,7 @@ extern "js" fn js_image_transformer_transform(self : ImageTransformer, transform
 ///|
 /// Apply transform next, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.
 pub fn ImageTransformer::transform(self : ImageTransformer, transform : ImageTransform) -> ImageTransformer raise CfError {
-  let raw = unwrap_sync_envelope(js_image_transformer_transform(self, json_to_js(ToJson::to_json(transform))))
+  let raw = unwrap_sync_envelope(js_image_transformer_transform(self, transform.to_js_value()))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -308,7 +308,7 @@ extern "js" fn js_image_transformer_output(self : ImageTransformer, options : Js
 ///|
 /// Retrieve the image that results from applying the transforms to the provided input
 pub async fn ImageTransformer::output(self : ImageTransformer, options : ImageOutputOptions) -> ImageTransformationResult raise CfError {
-  let raw = await_promise(js_image_transformer_output(self, json_to_js(ToJson::to_json(options))))
+  let raw = await_promise(js_image_transformer_output(self, options.to_js_value()))
   ImageTransformationResult::from_js_value(raw)
 }
 
@@ -338,7 +338,7 @@ extern "js" fn js_image_transformation_result_response(self : ImageTransformatio
 ///|
 /// The image as a response, ready to store in cache or return to users
 pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : ImageTransformationResponseOptions) -> JsValue raise CfError {
-  let raw = unwrap_sync_envelope(js_image_transformation_result_response(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = unwrap_sync_envelope(js_image_transformation_result_response(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   raw
 }
 
@@ -467,7 +467,7 @@ extern "js" fn js_kv_namespace_list(self : KVNamespace, options : JsValue) -> Js
 
 ///|
 pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> Json raise CfError {
-  let raw = await_promise(js_kv_namespace_list(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = await_promise(js_kv_namespace_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -480,7 +480,7 @@ extern "js" fn js_kv_namespace_put_text(self : KVNamespace, key : String, value 
 
 ///|
 pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise CfError {
-  let raw = await_promise(js_kv_namespace_put_text(self, key, value, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = await_promise(js_kv_namespace_put_text(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -550,7 +550,7 @@ extern "js" fn js_cache_context_purge(self : CacheContext, options : JsValue) ->
 
 ///|
 pub async fn CacheContext::purge(self : CacheContext, options : CachePurgeOptions) -> Json raise CfError {
-  let raw = await_promise(js_cache_context_purge(self, json_to_js(ToJson::to_json(options))))
+  let raw = await_promise(js_cache_context_purge(self, options.to_js_value()))
   js_to_json(raw)
 }
 
@@ -563,7 +563,7 @@ extern "js" fn js_cache_context_invalidate(self : CacheContext, options : JsValu
 
 ///|
 pub async fn CacheContext::invalidate(self : CacheContext, options : CachePurgeOptions) -> Json raise CfError {
-  let raw = await_promise(js_cache_context_invalidate(self, json_to_js(ToJson::to_json(options))))
+  let raw = await_promise(js_cache_context_invalidate(self, options.to_js_value()))
   js_to_json(raw)
 }
 
@@ -607,7 +607,7 @@ extern "js" fn js_workflow_create(self : Workflow, options : JsValue) -> JsPromi
 ///|
 /// Create a new instance and return a handle to it. If a provided id exists, an error will be thrown.
 pub async fn Workflow::create(self : Workflow, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise CfError {
-  let raw = await_promise(js_workflow_create(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = await_promise(js_workflow_create(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   WorkflowInstance::from_js_value(raw)
 }
 
@@ -1280,9 +1280,9 @@ extern "js" fn js_r2_object_body_get_body(self : R2ObjectBody) -> JsValue =
   #| }
 
 ///|
-pub fn R2ObjectBody::body(self : R2ObjectBody) -> JsValue raise CfError {
+pub fn R2ObjectBody::body(self : R2ObjectBody) -> ReadableStream raise CfError {
   let raw = unwrap_sync_envelope(js_r2_object_body_get_body(self))
-  raw
+  ReadableStream::from_js_value(raw)
 }
 
 ///|
@@ -1531,5 +1531,1992 @@ extern "js" fn js_fetcher_fetch(self : Fetcher, input : JsValue, init : JsValue)
 pub async fn Fetcher::fetch(self : Fetcher, input : JsValue, init? : Json) -> JsValue raise CfError {
   let raw = await_promise(js_fetcher_fetch(self, input, json_opt_to_js(init)))
   raw
+}
+
+///|
+extern "js" fn js_cast_headers(v : JsValue) -> Headers = #| (v) => v
+
+///|
+pub fn Headers::from_js_value(v : JsValue) -> Headers {
+  js_cast_headers(v)
+}
+
+///|
+extern "js" fn js_as_val_headers(v : Headers) -> JsValue = #| (v) => v
+
+///|
+pub fn Headers::as_js_value(self : Headers) -> JsValue {
+  js_as_val_headers(self)
+}
+
+///|
+extern "js" fn js_headers_ctor_new(init : JsValue) -> JsValue =
+  #| (init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Headers"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Construct a new `Headers` object (`new Headers(init)`).
+pub fn Headers::new(init? : Json) -> Headers raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_ctor_new(json_opt_to_js(init)))
+  Headers::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_headers_get(self : Headers, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["get"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a Headers object with a given name. If the requested header doesn't exist in the Headers object, it returns null. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)
+pub fn Headers::get(self : Headers, name : String) -> String? raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_get(self, name))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+extern "js" fn js_headers_get_all(self : Headers, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["getAll"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Headers::get_all(self : Headers, name : String) -> Array[String] raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_get_all(self, name))
+  {
+  let __arr = raw
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_headers_get_set_cookie(self : Headers) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["getSetCookie"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`getSetCookie()`** method of the Headers interface returns an array containing the values of all Set-Cookie headers associated with a response. This allows Headers objects to handle having multiple Set-Cookie headers, which wasn't possible prior to its implementation. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/getSetCookie)
+pub fn Headers::get_set_cookie(self : Headers) -> Array[String] raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_get_set_cookie(self))
+  {
+  let __arr = raw
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_headers_has(self : Headers, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["has"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`has()`** method of the Headers interface returns a boolean stating whether a Headers object contains a certain header. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/has)
+pub fn Headers::has(self : Headers, name : String) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_has(self, name))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_headers_set(self : Headers, name : String, value : String) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: self["set"](name, value) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`set()`** method of the Headers interface sets a new value for an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)
+pub fn Headers::set(self : Headers, name : String, value : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_set(self, name, value))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_headers_append(self : Headers, name : String, value : String) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: self["append"](name, value) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`append()`** method of the Headers interface appends a new value onto an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)
+pub fn Headers::append(self : Headers, name : String, value : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_append(self, name, value))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_headers_delete(self : Headers, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["delete"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)
+pub fn Headers::delete(self : Headers, name : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_delete(self, name))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_request(v : JsValue) -> Request = #| (v) => v
+
+///|
+pub fn Request::from_js_value(v : JsValue) -> Request {
+  js_cast_request(v)
+}
+
+///|
+extern "js" fn js_as_val_request(v : Request) -> JsValue = #| (v) => v
+
+///|
+pub fn Request::as_js_value(self : Request) -> JsValue {
+  js_as_val_request(self)
+}
+
+///|
+extern "js" fn js_request_get_body(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["body"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Request::body(self : Request) -> ReadableStream? raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_body(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(ReadableStream::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_request_get_body_used(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["bodyUsed"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Request::body_used(self : Request) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_body_used(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_request_get_http_method(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["method"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`method`** read-only property of the Request interface contains the request's method (GET, POST, etc.) [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)
+pub fn Request::http_method(self : Request) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_http_method(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_request_get_url(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["url"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`url`** read-only property of the Request interface contains the URL of the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/url)
+pub fn Request::url(self : Request) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_url(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_request_get_headers(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["headers"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`headers`** read-only property of the Request interface contains the Headers object associated with the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/headers)
+pub fn Request::headers(self : Request) -> Headers raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_headers(self))
+  Headers::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_request_get_redirect(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["redirect"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`redirect`** read-only property of the Request interface contains the mode for how redirects are handled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/redirect)
+pub fn Request::redirect(self : Request) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_redirect(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_request_get_cf(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["cf"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Request::cf(self : Request) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_request_get_cf(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_request_ctor_new(input : String, init : JsValue) -> JsValue =
+  #| (input, init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Request"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Construct a new `Request` (`new Request(input, init?)`).
+pub fn Request::new(input : String, init? : RequestInit) -> Request raise CfError {
+  let raw = unwrap_sync_envelope(js_request_ctor_new(input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Request::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_request_array_buffer(self : Request) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["arrayBuffer"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Request::array_buffer(self : Request) -> JsValue raise CfError {
+  let raw = await_promise(js_request_array_buffer(self))
+  raw
+}
+
+///|
+extern "js" fn js_request_bytes(self : Request) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["bytes"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Request::bytes(self : Request) -> JsValue raise CfError {
+  let raw = await_promise(js_request_bytes(self))
+  raw
+}
+
+///|
+extern "js" fn js_request_text(self : Request) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["text"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Request::text(self : Request) -> String raise CfError {
+  let raw = await_promise(js_request_text(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_request_json(self : Request) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["json"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Request::json(self : Request) -> Json raise CfError {
+  let raw = await_promise(js_request_json(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_request_clone(self : Request) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["clone"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`clone()`** method of the Request interface creates a copy of the current Request object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/clone)
+pub fn Request::clone(self : Request) -> Request raise CfError {
+  let raw = unwrap_sync_envelope(js_request_clone(self))
+  Request::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_response(v : JsValue) -> Response = #| (v) => v
+
+///|
+pub fn Response::from_js_value(v : JsValue) -> Response {
+  js_cast_response(v)
+}
+
+///|
+extern "js" fn js_as_val_response(v : Response) -> JsValue = #| (v) => v
+
+///|
+pub fn Response::as_js_value(self : Response) -> JsValue {
+  js_as_val_response(self)
+}
+
+///|
+extern "js" fn js_response_get_body(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["body"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Response::body(self : Response) -> ReadableStream? raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_body(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(ReadableStream::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_response_get_body_used(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["bodyUsed"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Response::body_used(self : Response) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_body_used(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_response_get_status(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["status"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`status`** read-only property of the Response interface contains the HTTP status codes of the response. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)
+pub fn Response::status(self : Response) -> Double raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_status(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_response_get_status_text(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["statusText"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`statusText`** read-only property of the Response interface contains the status message corresponding to the HTTP status code in Response.status. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/statusText)
+pub fn Response::status_text(self : Response) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_status_text(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_response_get_headers(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["headers"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`headers`** read-only property of the Response interface contains the Headers object associated with the response. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/headers)
+pub fn Response::headers(self : Response) -> Headers raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_headers(self))
+  Headers::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_response_get_ok(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["ok"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`ok`** read-only property of the Response interface contains a Boolean stating whether the response was successful (status in the range 200-299) or not. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/ok)
+pub fn Response::ok(self : Response) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_ok(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_response_get_redirected(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["redirected"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`redirected`** read-only property of the Response interface indicates whether or not the response is the result of a request you made which was redirected. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/redirected)
+pub fn Response::redirected(self : Response) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_redirected(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_response_get_url(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["url"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`url`** read-only property of the Response interface contains the URL of the response. The value of the url property will be the final URL obtained after any redirects. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/url)
+pub fn Response::url(self : Response) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_url(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_response_get_web_socket(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["webSocket"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Response::web_socket(self : Response) -> WebSocket? raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_web_socket(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(WebSocket::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_response_get_cf(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["cf"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Response::cf(self : Response) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_response_get_cf(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_response_ctor_new(body : JsValue, init : JsValue) -> JsValue =
+  #| (body, init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [body, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Response"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Construct a new `Response` (`new Response(body?, init?)`).
+pub fn Response::new(body? : JsValue, init? : ResponseInit) -> Response raise CfError {
+  let raw = unwrap_sync_envelope(js_response_ctor_new(js_opt_to_js(body), match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_response_static_from_json(data : JsValue, init : JsValue) -> JsValue =
+  #| (data, init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [data, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["json"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Create a JSON `Response` (`Response.json(data, init?)`). Named `from_json` because MoonBit forbids a static method and an instance method (`Response::json(self)`) sharing one associated-function name.
+pub fn Response::from_json(data : Json, init? : ResponseInit) -> Response raise CfError {
+  let raw = unwrap_sync_envelope(js_response_static_from_json(json_to_js(data), match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_response_static_redirect(url : String, status : JsValue) -> JsValue =
+  #| (url, status) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, status]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["redirect"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Create a redirect `Response` (`Response.redirect(url, status?)`).
+pub fn Response::redirect(url : String, status? : Double) -> Response raise CfError {
+  let raw = unwrap_sync_envelope(js_response_static_redirect(url, to_json_opt_to_js(status)))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_response_array_buffer(self : Response) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["arrayBuffer"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Response::array_buffer(self : Response) -> JsValue raise CfError {
+  let raw = await_promise(js_response_array_buffer(self))
+  raw
+}
+
+///|
+extern "js" fn js_response_bytes(self : Response) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["bytes"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Response::bytes(self : Response) -> JsValue raise CfError {
+  let raw = await_promise(js_response_bytes(self))
+  raw
+}
+
+///|
+extern "js" fn js_response_text(self : Response) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["text"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Response::text(self : Response) -> String raise CfError {
+  let raw = await_promise(js_response_text(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_response_json(self : Response) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["json"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Response::json(self : Response) -> Json raise CfError {
+  let raw = await_promise(js_response_json(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_response_clone(self : Response) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["clone"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`clone()`** method of the Response interface creates a clone of a response object, identical in every way, but stored in a different variable. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/clone)
+pub fn Response::clone(self : Response) -> Response raise CfError {
+  let raw = unwrap_sync_envelope(js_response_clone(self))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_web_socket(v : JsValue) -> WebSocket = #| (v) => v
+
+///|
+pub fn WebSocket::from_js_value(v : JsValue) -> WebSocket {
+  js_cast_web_socket(v)
+}
+
+///|
+extern "js" fn js_as_val_web_socket(v : WebSocket) -> JsValue = #| (v) => v
+
+///|
+pub fn WebSocket::as_js_value(self : WebSocket) -> JsValue {
+  js_as_val_web_socket(self)
+}
+
+///|
+extern "js" fn js_web_socket_get_ready_state(self : WebSocket) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["readyState"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)
+pub fn WebSocket::ready_state(self : WebSocket) -> Double raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_get_ready_state(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_web_socket_get_url(self : WebSocket) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["url"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)
+pub fn WebSocket::url(self : WebSocket) -> String? raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_get_url(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+extern "js" fn js_web_socket_get_protocol(self : WebSocket) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["protocol"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the protocols parameter when creating the WebSocket object, or the empty string if no connection is established. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)
+pub fn WebSocket::protocol(self : WebSocket) -> String? raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_get_protocol(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+extern "js" fn js_web_socket_accept(self : WebSocket, options : JsValue) -> JsValue =
+  #| (self, options) => {
+  #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["accept"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WebSocket::accept(self : WebSocket, options? : Json) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_accept(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_web_socket_send_text(self : WebSocket, message : String) -> JsValue =
+  #| (self, message) => {
+  #|   try { return { ok: true, value: self["send"](message) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)
+pub fn WebSocket::send_text(self : WebSocket, message : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_send_text(self, message))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_web_socket_send_bytes(self : WebSocket, message : JsValue) -> JsValue =
+  #| (self, message) => {
+  #|   try { return { ok: true, value: self["send"](message) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)
+pub fn WebSocket::send_bytes(self : WebSocket, message : JsValue) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_send_bytes(self, message))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_web_socket_close(self : WebSocket, code : JsValue, reason : JsValue) -> JsValue =
+  #| (self, code, reason) => {
+  #|   try { return { ok: true, value: (() => { const __a = [code, reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["close"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`WebSocket.close()`** method closes the WebSocket connection or connection attempt, if any. If the connection is already CLOSED, this method does nothing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
+pub fn WebSocket::close(self : WebSocket, code? : Double, reason? : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_close(self, to_json_opt_to_js(code), string_opt_to_js(reason)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_web_socket_serialize_attachment(self : WebSocket, attachment : JsValue) -> JsValue =
+  #| (self, attachment) => {
+  #|   try { return { ok: true, value: self["serializeAttachment"](attachment) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WebSocket::serialize_attachment(self : WebSocket, attachment : JsValue) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_serialize_attachment(self, attachment))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_web_socket_deserialize_attachment(self : WebSocket) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["deserializeAttachment"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WebSocket::deserialize_attachment(self : WebSocket) -> JsValue? raise CfError {
+  let raw = unwrap_sync_envelope(js_web_socket_deserialize_attachment(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(v)
+  }
+}
+
+///|
+extern "js" fn js_cast_readable_stream(v : JsValue) -> ReadableStream = #| (v) => v
+
+///|
+pub fn ReadableStream::from_js_value(v : JsValue) -> ReadableStream {
+  js_cast_readable_stream(v)
+}
+
+///|
+extern "js" fn js_as_val_readable_stream(v : ReadableStream) -> JsValue = #| (v) => v
+
+///|
+pub fn ReadableStream::as_js_value(self : ReadableStream) -> JsValue {
+  js_as_val_readable_stream(self)
+}
+
+///|
+extern "js" fn js_readable_stream_cancel(self : ReadableStream, reason : JsValue) -> JsPromise =
+  #| (self, reason) => {
+  #|   try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["cancel"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)
+pub async fn ReadableStream::cancel(self : ReadableStream, reason? : Json) -> Unit raise CfError {
+  let raw = await_promise(js_readable_stream_cancel(self, json_opt_to_js(reason)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_readable_stream_get_reader(self : ReadableStream) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["getReader"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`getReader()`** method of the ReadableStream interface creates a reader and locks the stream to it. While the stream is locked, no other reader can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/getReader)
+pub fn ReadableStream::get_reader(self : ReadableStream) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_readable_stream_get_reader(self))
+  raw
+}
+
+///|
+extern "js" fn js_readable_stream_pipe_through(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue =
+  #| (self, transform, options) => {
+  #|   try { return { ok: true, value: (() => { const __a = [transform, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["pipeThrough"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`pipeThrough()`** method of the ReadableStream interface provides a chainable way of piping the current stream through a transform stream or any other writable/readable pair. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeThrough)
+pub fn ReadableStream::pipe_through(self : ReadableStream, transform : JsValue, options? : Json) -> ReadableStream raise CfError {
+  let raw = unwrap_sync_envelope(js_readable_stream_pipe_through(self, transform, json_opt_to_js(options)))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_readable_stream_pipe_to(self : ReadableStream, destination : WritableStream, options : JsValue) -> JsPromise =
+  #| (self, destination, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [destination, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["pipeTo"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)
+pub async fn ReadableStream::pipe_to(self : ReadableStream, destination : WritableStream, options? : Json) -> Unit raise CfError {
+  let raw = await_promise(js_readable_stream_pipe_to(self, destination, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_readable_stream_tee(self : ReadableStream) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["tee"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)
+pub fn ReadableStream::tee(self : ReadableStream) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_readable_stream_tee(self))
+  raw
+}
+
+///|
+extern "js" fn js_cast_writable_stream(v : JsValue) -> WritableStream = #| (v) => v
+
+///|
+pub fn WritableStream::from_js_value(v : JsValue) -> WritableStream {
+  js_cast_writable_stream(v)
+}
+
+///|
+extern "js" fn js_as_val_writable_stream(v : WritableStream) -> JsValue = #| (v) => v
+
+///|
+pub fn WritableStream::as_js_value(self : WritableStream) -> JsValue {
+  js_as_val_writable_stream(self)
+}
+
+///|
+extern "js" fn js_writable_stream_abort(self : WritableStream, reason : JsValue) -> JsPromise =
+  #| (self, reason) => {
+  #|   try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)
+pub async fn WritableStream::abort(self : WritableStream, reason? : Json) -> Unit raise CfError {
+  let raw = await_promise(js_writable_stream_abort(self, json_opt_to_js(reason)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_writable_stream_close(self : WritableStream) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["close"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`close()`** method of the WritableStream interface closes the associated stream. All chunks written before this method is called are sent before the returned promise is fulfilled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/close)
+pub async fn WritableStream::close(self : WritableStream) -> Unit raise CfError {
+  let raw = await_promise(js_writable_stream_close(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_writable_stream_get_writer(self : WritableStream) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["getWriter"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`getWriter()`** method of the WritableStream interface returns a new instance of WritableStreamDefaultWriter and locks the stream to that instance. While the stream is locked, no other writer can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/getWriter)
+pub fn WritableStream::get_writer(self : WritableStream) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_writable_stream_get_writer(self))
+  raw
+}
+
+///|
+extern "js" fn js_cast_crypto(v : JsValue) -> Crypto = #| (v) => v
+
+///|
+pub fn Crypto::from_js_value(v : JsValue) -> Crypto {
+  js_cast_crypto(v)
+}
+
+///|
+extern "js" fn js_as_val_crypto(v : Crypto) -> JsValue = #| (v) => v
+
+///|
+pub fn Crypto::as_js_value(self : Crypto) -> JsValue {
+  js_as_val_crypto(self)
+}
+
+///|
+extern "js" fn js_crypto_get_subtle(self : Crypto) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["subtle"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`Crypto.subtle`** read-only property returns a SubtleCrypto which can then be used to perform low-level cryptographic operations. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/subtle)
+pub fn Crypto::subtle(self : Crypto) -> SubtleCrypto raise CfError {
+  let raw = unwrap_sync_envelope(js_crypto_get_subtle(self))
+  SubtleCrypto::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_crypto_random_uuid(self : Crypto) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["randomUUID"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The **`randomUUID()`** method of the Crypto interface is used to generate a v4 UUID using a cryptographically secure random number generator. Available only in secure contexts. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/randomUUID)
+pub fn Crypto::random_uuid(self : Crypto) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_crypto_random_uuid(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_subtle_crypto(v : JsValue) -> SubtleCrypto = #| (v) => v
+
+///|
+pub fn SubtleCrypto::from_js_value(v : JsValue) -> SubtleCrypto {
+  js_cast_subtle_crypto(v)
+}
+
+///|
+extern "js" fn js_as_val_subtle_crypto(v : SubtleCrypto) -> JsValue = #| (v) => v
+
+///|
+pub fn SubtleCrypto::as_js_value(self : SubtleCrypto) -> JsValue {
+  js_as_val_subtle_crypto(self)
+}
+
+///|
+extern "js" fn js_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValue, key : JsValue, plain_text : JsValue) -> JsPromise =
+  #| (self, algorithm, key, plain_text) => {
+  #|   try { return Promise.resolve(self["encrypt"](algorithm, key, plain_text)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
+pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : Json, key : JsValue, plain_text : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_encrypt(self, json_to_js(algorithm), key, plain_text))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValue, key : JsValue, cipher_text : JsValue) -> JsPromise =
+  #| (self, algorithm, key, cipher_text) => {
+  #|   try { return Promise.resolve(self["decrypt"](algorithm, key, cipher_text)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as "ciphertext"). It returns a Promise which will be fulfilled with the decrypted data (also known as "plaintext"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
+pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : Json, key : JsValue, cipher_text : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_decrypt(self, json_to_js(algorithm), key, cipher_text))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, key : JsValue, data : JsValue) -> JsPromise =
+  #| (self, algorithm, key, data) => {
+  #|   try { return Promise.resolve(self["sign"](algorithm, key, data)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
+pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : Json, key : JsValue, data : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_sign(self, json_to_js(algorithm), key, data))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue, key : JsValue, signature : JsValue, data : JsValue) -> JsPromise =
+  #| (self, algorithm, key, signature, data) => {
+  #|   try { return Promise.resolve(self["verify"](algorithm, key, signature, data)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
+pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : Json, key : JsValue, signature : JsValue, data : JsValue) -> Bool raise CfError {
+  let raw = await_promise(js_subtle_crypto_verify(self, json_to_js(algorithm), key, signature, data))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> JsPromise =
+  #| (self, algorithm, data) => {
+  #|   try { return Promise.resolve(self["digest"](algorithm, data)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
+pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : Json, data : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_digest(self, json_to_js(algorithm), data))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_generate_key(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise =
+  #| (self, algorithm, extractable, key_usages) => {
+  #|   try { return Promise.resolve(self["generateKey"](algorithm, extractable, key_usages)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)
+pub async fn SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_generate_key(self, json_to_js(algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_derive_key(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, derived_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise =
+  #| (self, algorithm, base_key, derived_key_algorithm, extractable, key_usages) => {
+  #|   try { return Promise.resolve(self["deriveKey"](algorithm, base_key, derived_key_algorithm, extractable, key_usages)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)
+pub async fn SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : Json, base_key : JsValue, derived_key_algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_derive_key(self, json_to_js(algorithm), base_key, json_to_js(derived_key_algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_derive_bits(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, length : JsValue) -> JsPromise =
+  #| (self, algorithm, base_key, length) => {
+  #|   try { return Promise.resolve((() => { const __a = [algorithm, base_key, length]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["deriveBits"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)
+pub async fn SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : Json, base_key : JsValue, length? : Double) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_derive_bits(self, json_to_js(algorithm), base_key, to_json_opt_to_js(length)))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise =
+  #| (self, format, key_data, algorithm, extractable, key_usages) => {
+  #|   try { return Promise.resolve(self["importKey"](format, key_data, algorithm, extractable, key_usages)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)
+pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_import_key(self, format, key_data, json_to_js(algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_export_key(self : SubtleCrypto, format : String, key : JsValue) -> JsPromise =
+  #| (self, format, key) => {
+  #|   try { return Promise.resolve(self["exportKey"](format, key)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`exportKey()`** method of the SubtleCrypto interface exports a key: that is, it takes as input a CryptoKey object and gives you the key in an external, portable format. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/exportKey)
+pub async fn SubtleCrypto::export_key(self : SubtleCrypto, format : String, key : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_export_key(self, format, key))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : JsValue) -> JsPromise =
+  #| (self, format, key, wrapping_key, wrap_algorithm) => {
+  #|   try { return Promise.resolve(self["wrapKey"](format, key, wrapping_key, wrap_algorithm)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`wrapKey()`** method of the SubtleCrypto interface "wraps" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)
+pub async fn SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : Json) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_wrap_key(self, format, key, wrapping_key, json_to_js(wrap_algorithm)))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise =
+  #| (self, format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, key_usages) => {
+  #|   try { return Promise.resolve(self["unwrapKey"](format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, key_usages)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`unwrapKey()`** method of the SubtleCrypto interface "unwraps" a key. This means that it takes as its input a key that has been exported and then encrypted (also called "wrapped"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)
+pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : Json, unwrapping_key : JsValue, unwrap_algorithm : Json, unwrapped_key_algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_unwrap_key(self, format, json_to_js(wrapped_key), unwrapping_key, json_to_js(unwrap_algorithm), json_to_js(unwrapped_key_algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+  raw
+}
+
+///|
+extern "js" fn js_subtle_crypto_timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue =
+  #| (self, a, b) => {
+  #|   try { return { ok: true, value: self["timingSafeEqual"](a, b) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn SubtleCrypto::timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_subtle_crypto_timing_safe_equal(self, a, b))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_cast_cache(v : JsValue) -> Cache = #| (v) => v
+
+///|
+pub fn Cache::from_js_value(v : JsValue) -> Cache {
+  js_cast_cache(v)
+}
+
+///|
+extern "js" fn js_as_val_cache(v : Cache) -> JsValue = #| (v) => v
+
+///|
+pub fn Cache::as_js_value(self : Cache) -> JsValue {
+  js_as_val_cache(self)
+}
+
+///|
+extern "js" fn js_cache_delete(self : Cache, request : JsValue, options : JsValue) -> JsPromise =
+  #| (self, request, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["delete"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Cache::delete(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Bool raise CfError {
+  let raw = await_promise(js_cache_delete(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_cache_match_(self : Cache, request : JsValue, options : JsValue) -> JsPromise =
+  #| (self, request, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["match"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Cache::match_(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Response? raise CfError {
+  let raw = await_promise(js_cache_match_(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(Response::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_cache_put(self : Cache, request : JsValue, response : Response) -> JsPromise =
+  #| (self, request, response) => {
+  #|   try { return Promise.resolve(self["put"](request, response)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Cache::put(self : Cache, request : JsValue, response : Response) -> Unit raise CfError {
+  let raw = await_promise(js_cache_put(self, request, response))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_cache_storage(v : JsValue) -> CacheStorage = #| (v) => v
+
+///|
+pub fn CacheStorage::from_js_value(v : JsValue) -> CacheStorage {
+  js_cast_cache_storage(v)
+}
+
+///|
+extern "js" fn js_as_val_cache_storage(v : CacheStorage) -> JsValue = #| (v) => v
+
+///|
+pub fn CacheStorage::as_js_value(self : CacheStorage) -> JsValue {
+  js_as_val_cache_storage(self)
+}
+
+///|
+extern "js" fn js_cache_storage_get_default_(self : CacheStorage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["default"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn CacheStorage::default_(self : CacheStorage) -> Cache raise CfError {
+  let raw = unwrap_sync_envelope(js_cache_storage_get_default_(self))
+  Cache::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cache_storage_open(self : CacheStorage, cache_name : String) -> JsPromise =
+  #| (self, cache_name) => {
+  #|   try { return Promise.resolve(self["open"](cache_name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The **`open()`** method of the CacheStorage interface returns a Promise that resolves to the Cache object matching the cacheName. [MDN Reference](https://developer.mozilla.org/docs/Web/API/CacheStorage/open)
+pub async fn CacheStorage::open(self : CacheStorage, cache_name : String) -> Cache raise CfError {
+  let raw = await_promise(js_cache_storage_open(self, cache_name))
+  Cache::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_ai(v : JsValue) -> Ai = #| (v) => v
+
+///|
+pub fn Ai::from_js_value(v : JsValue) -> Ai {
+  js_cast_ai(v)
+}
+
+///|
+extern "js" fn js_as_val_ai(v : Ai) -> JsValue = #| (v) => v
+
+///|
+pub fn Ai::as_js_value(self : Ai) -> JsValue {
+  js_as_val_ai(self)
+}
+
+///|
+extern "js" fn js_ai_get_ai_gateway_log_id(self : Ai) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["aiGatewayLogId"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Ai::ai_gateway_log_id(self : Ai) -> String? raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_get_ai_gateway_log_id(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+extern "js" fn js_ai_gateway(self : Ai, gateway_id : String) -> JsValue =
+  #| (self, gateway_id) => {
+  #|   try { return { ok: true, value: self["gateway"](gateway_id) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Ai::gateway(self : Ai, gateway_id : String) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_gateway(self, gateway_id))
+  raw
+}
+
+///|
+extern "js" fn js_ai_run(self : Ai, model : String, inputs : JsValue, options : JsValue) -> JsPromise =
+  #| (self, model, inputs, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [model, inputs, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["run"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Ai::run(self : Ai, model : String, inputs : Json, options? : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_run(self, model, json_to_js(inputs), json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_models(self : Ai, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["models"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Ai::models(self : Ai, params? : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_models(self, json_opt_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_to_markdown(self : Ai, files : JsValue, options : JsValue) -> JsPromise =
+  #| (self, files, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [files, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["toMarkdown"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Ai::to_markdown(self : Ai, files : Json, options? : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_to_markdown(self, json_to_js(files), json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_vectorize(v : JsValue) -> Vectorize = #| (v) => v
+
+///|
+pub fn Vectorize::from_js_value(v : JsValue) -> Vectorize {
+  js_cast_vectorize(v)
+}
+
+///|
+extern "js" fn js_as_val_vectorize(v : Vectorize) -> JsValue = #| (v) => v
+
+///|
+pub fn Vectorize::as_js_value(self : Vectorize) -> JsValue {
+  js_as_val_vectorize(self)
+}
+
+///|
+extern "js" fn js_vectorize_describe(self : Vectorize) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["describe"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get information about the currently bound index.
+pub async fn Vectorize::describe(self : Vectorize) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_describe(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_query(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise =
+  #| (self, vector, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [vector, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["query"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Use the provided vector to perform a similarity search across the index.
+pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_query(self, json_to_js(vector), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_query_by_id(self : Vectorize, vector_id : String, options : JsValue) -> JsPromise =
+  #| (self, vector_id, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [vector_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["queryById"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Use the provided vector-id to perform a similarity search across the index.
+pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_query_by_id(self, vector_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_insert(self : Vectorize, vectors : JsValue) -> JsPromise =
+  #| (self, vectors) => {
+  #|   try { return Promise.resolve(self["insert"](vectors)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.
+pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_insert(self, json_to_js(vectors)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_upsert(self : Vectorize, vectors : JsValue) -> JsPromise =
+  #| (self, vectors) => {
+  #|   try { return Promise.resolve(self["upsert"](vectors)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.
+pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_upsert(self, json_to_js(vectors)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_delete_by_ids(self : Vectorize, ids : JsValue) -> JsPromise =
+  #| (self, ids) => {
+  #|   try { return Promise.resolve(self["deleteByIds"](ids)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete a list of vectors with a matching id.
+pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_delete_by_ids(self, json_to_js(ToJson::to_json(ids))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_vectorize_get_by_ids(self : Vectorize, ids : JsValue) -> JsPromise =
+  #| (self, ids) => {
+  #|   try { return Promise.resolve(self["getByIds"](ids)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a list of vectors with a matching id.
+pub async fn Vectorize::get_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
+  let raw = await_promise(js_vectorize_get_by_ids(self, json_to_js(ToJson::to_json(ids))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_queue(v : JsValue) -> Queue = #| (v) => v
+
+///|
+pub fn Queue::from_js_value(v : JsValue) -> Queue {
+  js_cast_queue(v)
+}
+
+///|
+extern "js" fn js_as_val_queue(v : Queue) -> JsValue = #| (v) => v
+
+///|
+pub fn Queue::as_js_value(self : Queue) -> JsValue {
+  js_as_val_queue(self)
+}
+
+///|
+extern "js" fn js_queue_send(self : Queue, message : JsValue, options : JsValue) -> JsPromise =
+  #| (self, message, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [message, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["send"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Queue::send(self : Queue, message : Json, options? : QueueSendOptions) -> Json raise CfError {
+  let raw = await_promise(js_queue_send(self, json_to_js(message), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_queue_send_batch(self : Queue, messages : JsValue, options : JsValue) -> JsPromise =
+  #| (self, messages, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [messages, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["sendBatch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Queue::send_batch(self : Queue, messages : Json, options? : Json) -> Json raise CfError {
+  let raw = await_promise(js_queue_send_batch(self, json_to_js(messages), json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_hyperdrive(v : JsValue) -> Hyperdrive = #| (v) => v
+
+///|
+pub fn Hyperdrive::from_js_value(v : JsValue) -> Hyperdrive {
+  js_cast_hyperdrive(v)
+}
+
+///|
+extern "js" fn js_as_val_hyperdrive(v : Hyperdrive) -> JsValue = #| (v) => v
+
+///|
+pub fn Hyperdrive::as_js_value(self : Hyperdrive) -> JsValue {
+  js_as_val_hyperdrive(self)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_connection_string(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["connectionString"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// A valid DB connection string that can be passed straight into the typical client library/driver/ORM. This will typically be the easiest way to use Hyperdrive.
+pub fn Hyperdrive::connection_string(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_connection_string(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_host(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["host"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::host(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_host(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_ip(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["ip"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::ip(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_ip(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_port(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["port"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::port(self : Hyperdrive) -> Double raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_port(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_user(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["user"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::user(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_user(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_password(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["password"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::password(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_password(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_get_database(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["database"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Hyperdrive::database(self : Hyperdrive) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_get_database(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_hyperdrive_connect(self : Hyperdrive) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["connect"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Connect directly to Hyperdrive as if it's your database, returning a TCP socket. Calling this method returns an identical socket to if you call `connect("host:port")` using the `host` and `port` fields from this object. Pick whichever approach works better with your preferred DB client library. Note that this socket is not yet authenticated -- it's expected that your code (or preferably, the client library of your choice) will authenticate using the information in this class's readonly fields.
+pub fn Hyperdrive::connect(self : Hyperdrive) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_hyperdrive_connect(self))
+  raw
+}
+
+///|
+extern "js" fn js_cast_analytics_engine_dataset(v : JsValue) -> AnalyticsEngineDataset = #| (v) => v
+
+///|
+pub fn AnalyticsEngineDataset::from_js_value(v : JsValue) -> AnalyticsEngineDataset {
+  js_cast_analytics_engine_dataset(v)
+}
+
+///|
+extern "js" fn js_as_val_analytics_engine_dataset(v : AnalyticsEngineDataset) -> JsValue = #| (v) => v
+
+///|
+pub fn AnalyticsEngineDataset::as_js_value(self : AnalyticsEngineDataset) -> JsValue {
+  js_as_val_analytics_engine_dataset(self)
+}
+
+///|
+extern "js" fn js_analytics_engine_dataset_write_data_point(self : AnalyticsEngineDataset, event : JsValue) -> JsValue =
+  #| (self, event) => {
+  #|   try { return { ok: true, value: (() => { const __a = [event]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["writeDataPoint"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AnalyticsEngineDataset::write_data_point(self : AnalyticsEngineDataset, event? : AnalyticsEngineDataPoint) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_analytics_engine_dataset_write_data_point(self, match event { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_rate_limit(v : JsValue) -> RateLimit = #| (v) => v
+
+///|
+pub fn RateLimit::from_js_value(v : JsValue) -> RateLimit {
+  js_cast_rate_limit(v)
+}
+
+///|
+extern "js" fn js_as_val_rate_limit(v : RateLimit) -> JsValue = #| (v) => v
+
+///|
+pub fn RateLimit::as_js_value(self : RateLimit) -> JsValue {
+  js_as_val_rate_limit(self)
+}
+
+///|
+extern "js" fn js_rate_limit_limit(self : RateLimit, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["limit"](options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Rate limit a request based on the provided options.
+pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> Json raise CfError {
+  let raw = await_promise(js_rate_limit_limit(self, options.to_js_value()))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_dispatch_namespace(v : JsValue) -> DispatchNamespace = #| (v) => v
+
+///|
+pub fn DispatchNamespace::from_js_value(v : JsValue) -> DispatchNamespace {
+  js_cast_dispatch_namespace(v)
+}
+
+///|
+extern "js" fn js_as_val_dispatch_namespace(v : DispatchNamespace) -> JsValue = #| (v) => v
+
+///|
+pub fn DispatchNamespace::as_js_value(self : DispatchNamespace) -> JsValue {
+  js_as_val_dispatch_namespace(self)
+}
+
+///|
+extern "js" fn js_dispatch_namespace_get(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue =
+  #| (self, name, args, options) => {
+  #|   try { return { ok: true, value: (() => { const __a = [name, args, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn DispatchNamespace::get(self : DispatchNamespace, name : String, args? : Json, options? : Json) -> Fetcher raise CfError {
+  let raw = unwrap_sync_envelope(js_dispatch_namespace_get(self, name, json_opt_to_js(args), json_opt_to_js(options)))
+  Fetcher::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_send_email(v : JsValue) -> SendEmail = #| (v) => v
+
+///|
+pub fn SendEmail::from_js_value(v : JsValue) -> SendEmail {
+  js_cast_send_email(v)
+}
+
+///|
+extern "js" fn js_as_val_send_email(v : SendEmail) -> JsValue = #| (v) => v
+
+///|
+pub fn SendEmail::as_js_value(self : SendEmail) -> JsValue {
+  js_as_val_send_email(self)
+}
+
+///|
+extern "js" fn js_send_email_send(self : SendEmail, message : JsValue) -> JsPromise =
+  #| (self, message) => {
+  #|   try { return Promise.resolve(self["send"](message)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn SendEmail::send(self : SendEmail, message : Json) -> Json raise CfError {
+  let raw = await_promise(js_send_email_send(self, json_to_js(message)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_container(v : JsValue) -> Container = #| (v) => v
+
+///|
+pub fn Container::from_js_value(v : JsValue) -> Container {
+  js_cast_container(v)
+}
+
+///|
+extern "js" fn js_as_val_container(v : Container) -> JsValue = #| (v) => v
+
+///|
+pub fn Container::as_js_value(self : Container) -> JsValue {
+  js_as_val_container(self)
+}
+
+///|
+extern "js" fn js_container_get_running(self : Container) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["running"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Container::running(self : Container) -> Bool raise CfError {
+  let raw = unwrap_sync_envelope(js_container_get_running(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_container_get_images(self : Container) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["images"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Container::images(self : Container) -> Json raise CfError {
+  let raw = unwrap_sync_envelope(js_container_get_images(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_container_start(self : Container, options : JsValue) -> JsValue =
+  #| (self, options) => {
+  #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["start"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Container::start(self : Container, options? : Json) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_container_start(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_container_monitor(self : Container) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["monitor"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Container::monitor(self : Container) -> Unit raise CfError {
+  let raw = await_promise(js_container_monitor(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_container_destroy(self : Container, error : JsValue) -> JsPromise =
+  #| (self, error) => {
+  #|   try { return Promise.resolve((() => { const __a = [error]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["destroy"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Container::destroy(self : Container, error? : Json) -> Unit raise CfError {
+  let raw = await_promise(js_container_destroy(self, json_opt_to_js(error)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_container_signal(self : Container, signo : Double) -> JsValue =
+  #| (self, signo) => {
+  #|   try { return { ok: true, value: self["signal"](signo) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Container::signal(self : Container, signo : Double) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_container_signal(self, signo))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_container_get_tcp_port(self : Container, port : Double) -> JsValue =
+  #| (self, port) => {
+  #|   try { return { ok: true, value: self["getTcpPort"](port) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn Container::get_tcp_port(self : Container, port : Double) -> Fetcher raise CfError {
+  let raw = unwrap_sync_envelope(js_container_get_tcp_port(self, port))
+  Fetcher::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_container_set_inactivity_timeout(self : Container, duration_ms : Double) -> JsPromise =
+  #| (self, duration_ms) => {
+  #|   try { return Promise.resolve(self["setInactivityTimeout"](duration_ms)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Container::set_inactivity_timeout(self : Container, duration_ms : Double) -> Unit raise CfError {
+  let raw = await_promise(js_container_set_inactivity_timeout(self, duration_ms))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_container_exec(self : Container, cmd : JsValue, options : JsValue) -> JsPromise =
+  #| (self, cmd, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [cmd, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["exec"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Container::exec(self : Container, cmd : Array[String], options? : Json) -> JsValue raise CfError {
+  let raw = await_promise(js_container_exec(self, json_to_js(ToJson::to_json(cmd)), json_opt_to_js(options)))
+  raw
+}
+
+///|
+extern "js" fn js_container_inspect(self : Container) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["inspect"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Container::inspect(self : Container) -> Json? raise CfError {
+  let raw = await_promise(js_container_inspect(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_cast_worker_loader(v : JsValue) -> WorkerLoader = #| (v) => v
+
+///|
+pub fn WorkerLoader::from_js_value(v : JsValue) -> WorkerLoader {
+  js_cast_worker_loader(v)
+}
+
+///|
+extern "js" fn js_as_val_worker_loader(v : WorkerLoader) -> JsValue = #| (v) => v
+
+///|
+pub fn WorkerLoader::as_js_value(self : WorkerLoader) -> JsValue {
+  js_as_val_worker_loader(self)
+}
+
+///|
+extern "js" fn js_worker_loader_get(self : WorkerLoader, name : JsValue, get_code : JsValue) -> JsValue =
+  #| (self, name, get_code) => {
+  #|   try { return { ok: true, value: self["get"](name, get_code) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WorkerLoader::get(self : WorkerLoader, name : String?, get_code : JsValue) -> Json raise CfError {
+  let raw = unwrap_sync_envelope(js_worker_loader_get(self, string_opt_to_js(name), get_code))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_worker_loader_load(self : WorkerLoader, code : JsValue) -> JsValue =
+  #| (self, code) => {
+  #|   try { return { ok: true, value: self["load"](code) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WorkerLoader::load(self : WorkerLoader, code : Json) -> Json raise CfError {
+  let raw = unwrap_sync_envelope(js_worker_loader_load(self, json_to_js(code)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_global_fn_fetch(input : String, init : JsValue) -> JsPromise =
+  #| (input, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Global `fetch(input, init?)` using a URL string (or URL JSON value).
+pub async fn fetch(input : String, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_global_fn_fetch(input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_global_fn_fetch_request(request : Request, init : JsValue) -> JsPromise =
+  #| (request, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Global `fetch(request, init?)` using a `Request` handle.
+pub async fn fetch_request(request : Request, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_global_fn_fetch_request(request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
 }
 

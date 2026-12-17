@@ -2,6 +2,9 @@
 fn wasm_js_undefined() -> JsValue = "cf_sys" "js_undefined"
 
 ///|
+fn wasm_js_null() -> JsValue = "cf_sys" "js_null"
+
+///|
 fn wasm_is_nullish(v : JsValue) -> Int32 = "cf_sys" "is_nullish"
 
 ///|
@@ -35,6 +38,22 @@ fn wasm_array_new() -> JsValue = "cf_sys" "array_new"
 fn wasm_array_push(arr : JsValue, v : JsValue) -> Unit = "cf_sys" "array_push"
 
 ///|
+fn wasm_array_length(arr : JsValue) -> Int32 = "cf_sys" "array_length"
+
+///|
+fn wasm_array_get(arr : JsValue, index : Int32) -> JsValue = "cf_sys" "array_get"
+
+///|
+fn wasm_object_new() -> JsValue = "cf_sys" "object_new"
+
+///|
+fn wasm_object_set(obj : JsValue, key : String, value : JsValue) -> Unit =
+  "cf_sys" "object_set"
+
+///|
+fn wasm_global_get(name : String) -> JsValue = "cf_sys" "global_get"
+
+///|
 fn wasm_json_parse(s : String) -> JsValue = "cf_sys" "json_parse"
 
 ///|
@@ -58,6 +77,11 @@ fn wasm_await_promise(call_id : Int32, p : JsPromise) -> Unit = "cf_sys" "await_
 ///|
 pub fn js_undefined() -> JsValue {
   wasm_js_undefined()
+}
+
+///|
+pub fn js_null() -> JsValue {
+  wasm_js_null()
 }
 
 ///|
@@ -116,6 +140,26 @@ fn js_array_push(arr : JsValue, v : JsValue) -> Unit {
 }
 
 ///|
+fn js_array_length(arr : JsValue) -> Int32 {
+  wasm_array_length(arr)
+}
+
+///|
+fn js_array_get(arr : JsValue, index : Int32) -> JsValue {
+  wasm_array_get(arr, index)
+}
+
+///|
+fn js_object_new() -> JsValue {
+  wasm_object_new()
+}
+
+///|
+fn js_object_set(obj : JsValue, key : String, value : JsValue) -> Unit {
+  wasm_object_set(obj, key, value)
+}
+
+///|
 fn check_sync_result(v : JsValue) -> JsValue raise CfError {
   if wasm_has_error() != 0 {
     raise CfError(wasm_take_error())
@@ -148,6 +192,11 @@ pub impl EnvLike for JsValue with get_binding_js(self, name) {
 ///|
 fn cf_workers_export(name : String) -> JsValue raise CfError {
   check_sync_result(wasm_cf_workers_export(name))
+}
+
+///|
+fn cf_global_get(name : String) -> JsValue raise CfError {
+  check_sync_result(wasm_global_get(name))
 }
 
 ///|

@@ -2,6 +2,9 @@
 pub extern "js" fn js_undefined() -> JsValue = #| () => undefined
 
 ///|
+pub extern "js" fn js_null() -> JsValue = #| () => null
+
+///|
 pub extern "js" fn js_is_nullish(v : JsValue) -> Bool =
   #| (v) => v === null || v === undefined
 
@@ -37,6 +40,23 @@ extern "js" fn js_array_new() -> JsValue = #| () => []
 extern "js" fn js_array_push(arr : JsValue, v : JsValue) -> Unit =
   #| (arr, v) => {
   #|   arr.push(v)
+  #| }
+
+///|
+extern "js" fn js_array_length(arr : JsValue) -> Int32 =
+  #| (arr) => arr && typeof arr.length === "number" ? arr.length : 0
+
+///|
+extern "js" fn js_array_get(arr : JsValue, index : Int32) -> JsValue =
+  #| (arr, index) => arr[index]
+
+///|
+extern "js" fn js_object_new() -> JsValue = #| () => ({})
+
+///|
+extern "js" fn js_object_set(obj : JsValue, key : String, value : JsValue) -> Unit =
+  #| (obj, key, value) => {
+  #|   obj[key] = value
   #| }
 
 ///|
@@ -180,6 +200,25 @@ extern "js" fn js_cf_workers_export(name : String) -> JsValue =
 ///|
 fn cf_workers_export(name : String) -> JsValue raise CfError {
   unwrap_sync_envelope(js_cf_workers_export(name))
+}
+
+///|
+extern "js" fn js_global_get_try(name : String) -> JsValue =
+  #| (name) => {
+  #|   try {
+  #|     const value = globalThis ? globalThis[name] : undefined;
+  #|     if (value === undefined || value === null) {
+  #|       return { ok: false, error: `[cf_sys] global "${name}" is not available` };
+  #|     }
+  #|     return { ok: true, value };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+fn cf_global_get(name : String) -> JsValue raise CfError {
+  unwrap_sync_envelope(js_global_get_try(name))
 }
 
 ///|

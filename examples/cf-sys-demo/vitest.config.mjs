@@ -21,6 +21,7 @@ export default defineConfig({
       config: path.join(dir, "cloudflare.config.ts"),
       miniflare: {
         compatibilityFlags: ["nodejs_compat"],
+        cacheAPI: true,
       },
     }),
   ],
