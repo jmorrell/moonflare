@@ -5344,6 +5344,93 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(parseEnvBindings(defaultFnMutCfg)).toEqual([]);
     expect(parseConfigExports(defaultFnMutCfg)).toEqual([]);
   });
+
+  it("Round 22 mixed/default namespace destructuring, re-export aliases, Object.keys(cf.bindings), globalThis.constructor, Object.hasOwn coercion, Object.assign __proto__, __proto__: null, numeric shallow write, parenthesized accessors, and param decorator reassignments", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-2: read-only `Object.keys(cf.bindings)` preserves valid config.
+    const nsKeysCfg = `
+      import * as cf from "cf/config";
+      import { defineConfig, bindings, exports } from "cf/config";
+      Object.keys(cf.bindings);
+      export default defineConfig({
+        worker: {
+          name: "prod",
+          env: { DB: bindings.kv() },
+          exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+        },
+      });
+    `;
+    expect(parseWorkerName(nsKeysCfg)).toBe("prod");
+    expect(parseEnvBindings(nsKeysCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    expect(parseConfigExports(nsKeysCfg).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex P2-3 & P2-4: `env: { __proto__: null, DB: bindings.kv() }` and numeric `copy[0] = 1` stay valid.
+    const nullProtoCfg = `export default { worker: { name: "prod", env: { __proto__: null, DB: bindings.kv() } } };`;
+    expect(parseEnvBindings(nullProtoCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    const numShallowCfg = `${workerPrefix}\nconst copy: any = { ...worker }; copy[0] = 1; export default { worker };`;
+    expect(parseEnvBindings(numShallowCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+
+    // Pro #1 + Codex P1-1, Pro #2, Codex P1-3, Codex P1-4, Codex P2-2:
+    // mixed destructuring, default-import shallow writes, Cloudflare re-export aliases,
+    // `globalThis.constructor` patching, and arbitrary non-Cloudflare module destructuring.
+    for (const badHelperCfg of [
+      `import * as cf from "cf/config"; const { bindings, ...rest } = cf; rest.bindings.kv = rest.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as cf from "cf/config"; const { bindings, ...rest } = cf; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as cf from "cf/config"; import { bindings as b } from "cf/config"; const { bindings, ...rest } = cf; b.kv = b.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as cf from "cf/config"; const { defineConfig, bindings, extra = 1 } = cf; cf.bindings.kv = cf.bindings.d1; export default defineConfig({ worker: { env: { DB: bindings.kv() } } });`,
+      `import cf from "cf/config"; cf.bindings = { kv: () => ({}) }; const { bindings } = cf; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import cf from "cf/config"; cf.bindings = { kv: () => ({}) }; const bindings = cf.bindings; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as cf from "cf/config"; import { bindings as b } from "@cloudflare/config/public"; const { bindings } = cf; b.kv = b.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const O: any = globalThis.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as lib from "./helpers.mjs"; const { bindings } = lib; export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(badHelperCfg), badHelperCfg).toEqual([]);
+    }
+
+    // Codex P2-1 (`Object.hasOwn` key coercion) + Codex Remaining P1 (`Object.assign` computed `__proto__`).
+    for (const stmt of [
+      `const k = { worker, toString() { this.worker.env.DB = bindings.d1(); return "x"; } }; Object.hasOwn({}, k as any); export default { worker };`,
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy: any = Object.assign({}, worker, { ["__proto__"]: proto }); copy.db = bindings.d1(); export default { worker };`,
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const p = { ["__proto__"]: proto }; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+    }
+
+    // Pro #3: parenthesized `({ ... })` fallback rejects accessors and non-null `__proto__`.
+    for (const parenCfg of [
+      `({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }, get hook() { this.worker.env.DB = bindings.d1(); return 1; } })`,
+      `({ name: "prod", env: { DB: bindings.kv() }, get hook() { this.env.DB = bindings.d1(); return 1; } })`,
+      `({ __proto__: { set db(v: any) {} }, env: { DB: bindings.kv() } })`,
+    ]) {
+      expect(parseWorkerName(parenCfg), parenCfg).toBeNull();
+      expect(parseEnvBindings(parenCfg), parenCfg).toEqual([]);
+    }
+
+    // Codex Remaining P2: parameter decorator scalar reassignment (`state = "created"`).
+    const paramDecReassignCfg = `
+      let state = "deleted";
+      function mark(_v: any) { return () => {}; }
+      class X { m(@mark(state = "created") state: any) {} }
+      export default {
+        worker: {
+          exports: {
+            Old: exports.durableObject({ state }),
+          },
+        },
+      };
+    `;
+    const expEntries = parseConfigExports(paramDecReassignCfg);
+    expect(expEntries).toHaveLength(1);
+    expect(expEntries[0].props.get("state")?.stringValue).toBeNull();
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
