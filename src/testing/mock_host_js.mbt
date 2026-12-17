@@ -6,6 +6,11 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #| () => {
   #|   const NativePromise = globalThis.Promise;
   #|   const NativePromiseThen = NativePromise.prototype.then;
+  #|   const NativeQueueMicrotask = typeof globalThis.queueMicrotask === "function"
+  #|     ? globalThis.queueMicrotask
+  #|     : null;
+  #|   const NativeSetImmediate = typeof setImmediate === "function" ? setImmediate : null;
+  #|   const NativeSetTimeout = typeof setTimeout === "function" ? setTimeout : null;
   #|   let als = null;
   #|   try {
   #|     if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
@@ -20,6 +25,9 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|   const H = {
   #|     NativePromise,
   #|     NativePromiseThen,
+  #|     NativeQueueMicrotask,
+  #|     NativeSetImmediate,
+  #|     NativeSetTimeout,
   #|     als,
   #|     syncDepth: 0,
   #|     asyncDepth: 0,
@@ -29,6 +37,8 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     _guardInstalled: false,
   #|     _scopedThenTokens: new Map(),
   #|     _scopedThenSaved: null,
+  #|     _scopedQmTokens: new Set(),
+  #|     _scopedQmSaved: null,
   #|   };
   #|   H._hasProcess = () => typeof process !== "undefined" && typeof process.on === "function";
   #|   H._removeProcessListener = (ev, fn) => {
@@ -91,14 +101,74 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     }
   #|   };
   #|   H._scheduleDeferred = (fn) => {
-  #|     if (typeof setImmediate === "function") {
-  #|       const t = setImmediate(fn);
+  #|     if (H.NativeSetImmediate) {
+  #|       const t = H.NativeSetImmediate(fn);
   #|       if (t && typeof t.unref === "function") t.unref();
-  #|     } else if (typeof setTimeout === "function") {
-  #|       const t = setTimeout(fn, 0);
+  #|     } else if (H.NativeSetTimeout) {
+  #|       const t = H.NativeSetTimeout(fn, 0);
   #|       if (t && typeof t.unref === "function") t.unref();
+  #|     } else if (H.NativeQueueMicrotask) {
+  #|       H.NativeQueueMicrotask(fn);
   #|     } else {
-  #|       queueMicrotask(fn);
+  #|       H.NativePromiseThen.call(H.NativePromise.resolve(), fn);
+  #|     }
+  #|   };
+  #|   H._scheduleRefMacrotask = (fn) => {
+  #|     if (H.NativeSetImmediate) {
+  #|       H.NativeSetImmediate(fn);
+  #|     } else if (H.NativeSetTimeout) {
+  #|       H.NativeSetTimeout(fn, 0);
+  #|     } else if (H.NativeQueueMicrotask) {
+  #|       H.NativeQueueMicrotask(fn);
+  #|     } else {
+  #|       H.NativePromiseThen.call(H.NativePromise.resolve(), fn);
+  #|     }
+  #|   };
+  #|   H._registerScopedQm = (alsToken) => {
+  #|     // Wrap globalThis.queueMicrotask while a guarded scope is active so throws
+  #|     // inside queued microtasks are captured directly inside the originating
+  #|     // AsyncLocalStorage context (Node 22 drops ALS before emitting
+  #|     // uncaughtException for queueMicrotask throws).
+  #|     if (!H.als || !H.NativeQueueMicrotask || alsToken == null) return false;
+  #|     if (H._scopedQmSaved === null) {
+  #|       const origDesc = Object.getOwnPropertyDescriptor(globalThis, "queueMicrotask");
+  #|       const origQm = H.NativeQueueMicrotask;
+  #|       const scopedQm = function (fn) {
+  #|         const tok = H.als ? H.als.getStore() : null;
+  #|         const entry = tok != null ? H._guardHandlers.get(tok) : null;
+  #|         if (!entry || typeof fn !== "function") {
+  #|           return origQm.call(globalThis, fn);
+  #|         }
+  #|         return origQm.call(globalThis, () => {
+  #|           try {
+  #|             fn();
+  #|           } catch (err) {
+  #|             entry.onError(err);
+  #|           }
+  #|         });
+  #|       };
+  #|       scopedQm.__mf_scoped_qm = true;
+  #|       Object.defineProperty(globalThis, "queueMicrotask", {
+  #|         value: scopedQm,
+  #|         writable: true,
+  #|         enumerable: origDesc ? origDesc.enumerable : true,
+  #|         configurable: true,
+  #|       });
+  #|       H._scopedQmSaved = { existed: origDesc !== undefined, desc: origDesc };
+  #|     }
+  #|     H._scopedQmTokens.add(alsToken);
+  #|     return true;
+  #|   };
+  #|   H._unregisterScopedQm = (alsToken) => {
+  #|     if (alsToken != null) H._scopedQmTokens.delete(alsToken);
+  #|     if (H._scopedQmTokens.size === 0 && H._scopedQmSaved !== null) {
+  #|       const saved = H._scopedQmSaved;
+  #|       H._scopedQmSaved = null;
+  #|       if (saved.existed) {
+  #|         Object.defineProperty(globalThis, "queueMicrotask", saved.desc);
+  #|       } else {
+  #|         delete globalThis.queueMicrotask;
+  #|       }
   #|     }
   #|   };
   #|   H._registerScopedThen = (alsToken, scopeToken) => {
@@ -1391,6 +1461,7 @@ extern "js" fn js_run_async_scope(
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
   #|   const installed = [];
   #|   let scopedThenInstalled = false;
+  #|   let scopedQmInstalled = false;
   #|   let depthEntered = false;
   #|   let hasWorkThrown = false;
   #|   let workThrown = null;
@@ -1436,6 +1507,7 @@ extern "js" fn js_run_async_scope(
   #|       H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|       installed.push(["caches", savedCaches]);
   #|       scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
+  #|       scopedQmInstalled = H._registerScopedQm(alsToken);
   #|       H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
   #|       installed.push(["__mf_do_incarnations", savedInc]);
   #|       H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
@@ -1525,6 +1597,9 @@ extern "js" fn js_run_async_scope(
   #|       if (scopedThenInstalled) {
   #|         try { H._unregisterScopedThen(alsToken); } catch (_) {}
   #|       }
+  #|       if (scopedQmInstalled) {
+  #|         try { H._unregisterScopedQm(alsToken); } catch (_) {}
+  #|       }
   #|       if (env != null) {
   #|         try {
   #|           onExtract(H.extractEnvState(env));
@@ -1558,11 +1633,7 @@ extern "js" fn js_run_async_scope(
   #|       guardError === null
   #|     ) {
   #|       try {
-  #|         await new H.NativePromise((r) => {
-  #|           if (typeof setImmediate === "function") setImmediate(r);
-  #|           else if (typeof setTimeout === "function") setTimeout(r, 0);
-  #|           else queueMicrotask(r);
-  #|         });
+  #|         await new H.NativePromise((r) => H._scheduleRefMacrotask(r));
   #|       } finally {
   #|         guardDeferred = true;
   #|         H._unregisterGuard(alsToken, guardEntry);
@@ -1586,6 +1657,7 @@ extern "js" fn js_globals_clean_raw() -> Bool =
   #| () => {
   #|   return !(globalThis.Promise && (globalThis.Promise.__mf_sync_mock || globalThis.Promise.__mf_scoped_mock)) &&
   #|     !(globalThis.Promise && globalThis.Promise.prototype && globalThis.Promise.prototype.then && globalThis.Promise.prototype.then.__mf_scoped_then) &&
+  #|     !(globalThis.queueMicrotask && globalThis.queueMicrotask.__mf_scoped_qm) &&
   #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
   #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
   #|     !("__mf_test" in globalThis) &&

@@ -130,10 +130,19 @@ function isJsonType(type, importedAliases = null) {
 function jsonDecodePrefix(o) {
   if (o.preferredJsonAlias) return `@${o.preferredJsonAlias}`;
   const importedAliases = o.importedAliases;
+  const rootAliases = o.rootAliases;
+  const compatibleWithRoot = (alias) =>
+    !rootAliases ||
+    !Object.prototype.hasOwnProperty.call(rootAliases, alias) ||
+    rootAliases[alias] === "moonbitlang/core/json";
   if (importedAliases) {
-    if (importedAliases.json === "moonbitlang/core/json") return "@json";
+    if (importedAliases.json === "moonbitlang/core/json" && compatibleWithRoot("json")) {
+      return "@json";
+    }
     for (const [alias, pkgPath] of Object.entries(importedAliases)) {
-      if (pkgPath === "moonbitlang/core/json") return `@${alias}`;
+      if (pkgPath === "moonbitlang/core/json" && compatibleWithRoot(alias)) {
+        return `@${alias}`;
+      }
     }
   }
   return "@json";
@@ -275,6 +284,7 @@ export function renderDurableObjectMoonbitCode({
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
       importedAliases: spec.importMap || importedAliases || {},
+      rootAliases: importedAliases,
       preferredJsonAlias,
     };
 
@@ -378,6 +388,7 @@ export function renderServiceEntrypointMoonbitCode({
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
       importedAliases: spec.importMap || importedAliases || {},
+      rootAliases: importedAliases,
       preferredJsonAlias,
     };
 

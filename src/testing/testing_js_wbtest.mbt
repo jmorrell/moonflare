@@ -1522,15 +1522,24 @@ extern "js" fn wb_js_guard_installed(h : @runtime.JsAny) -> Bool =
   #| (h) => Boolean(h && h._guardInstalled)
 
 ///|
-async test "TestEnv continuous exception guard covers nested microtask throws and floating rejections across teardown (js)" {
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let base_uncaught = wb_js_process_listener_count("uncaughtException")
-  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
+///|
+extern "js" fn wb_js_stub_set_immediate() -> @runtime.JsAny =
+  #| () => {
+  #|   const orig = globalThis.setImmediate;
+  #|   globalThis.setImmediate = () => ({ unref() {} });
+  #|   return orig;
+  #| }
 
+///|
+extern "js" fn wb_js_restore_set_immediate(orig : @runtime.JsAny) -> Unit =
+  #| (orig) => { globalThis.setImmediate = orig; }
+
+///|
+async test "TestEnv continuous exception guard covers nested microtask throws and floating rejections across teardown (js)" {
   // 1-deep, 3-deep (drain completion window), 4-deep (teardown window), and
   // 5-deep (post-return checkpoint window) nested queueMicrotask throws must
-  // never crash Node under --unhandled-rejections=strict, must all surface as
-  // errors, and must leave zero leaked guard entries/listeners.
+  // never crash Node (including Node 22) under --unhandled-rejections=strict
+  // and must all surface as errors.
   for depth in [1, 3, 4, 5] {
     let env = TestEnv::new().with_kv("KV")
     let err_msg : Ref[String] = { val: "" }
@@ -1543,7 +1552,6 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
       _ => ()
     }
     let clean = js_globals_clean()
-    let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
     assert_eq(env.kv_get("KV", "k"), Some("saved"))
     assert_eq(clean, true)
     assert_true(err_msg.val.contains("nested-guard-gap-\{depth}"))
@@ -1562,16 +1570,51 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
     _ => ()
   }
   let clean_rej = js_globals_clean()
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let after_uncaught = wb_js_process_listener_count("uncaughtException")
-  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
   assert_eq(env_rej.kv_get("KV", "k"), Some("saved-rej"))
   assert_eq(clean_rej, true)
   assert_true(rej_msg.val.contains("floating-unhandled-boom"))
-  assert_eq(wb_js_guard_handler_count(js_helpers()), 0)
-  assert_eq(wb_js_guard_installed(js_helpers()), false)
-  assert_true(after_uncaught <= base_uncaught)
-  assert_true(after_unhandled <= base_unhandled)
+
+  // Verify guard cleanup on a private isolated helper (immune to concurrent
+  // sibling async tests sharing `js_helpers()`), AND verify mocked global
+  // `setImmediate` cannot deadlock the clean-path macrotask flush.
+  let h_iso = js_create_test_helpers()
+  let orig_si = wb_js_stub_set_immediate()
+  let iso_env = TestEnv::new().with_kv("KV")
+  let iso_ran : Ref[Bool] = { val: false }
+  let build_iso = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+    let js_env = iso_env.build_js_env_with(h_iso, st, at)
+    let ctx_js = js_make_test_ctx(h_iso, st, at)
+    js_env_attach_ctx(js_env, ctx_js)
+    js_make_scope_pair(js_env, ctx_js)
+  }
+  let start_iso = fn(
+    js_env : @runtime.JsAny,
+    _ctx_js : @runtime.JsAny,
+    on_done : (Bool) -> Unit,
+  ) {
+    let e = @runtime.Env::from_js(js_env)
+    @runtime.run_async_for_test(async fn() noraise {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("iso", "ok") catch { _ => () }
+      iso_ran.val = true
+      on_done(false)
+    })
+  }
+  let _ = @runtime.await_js(
+    js_run_async_scope(
+      h_iso,
+      build_iso,
+      start_iso,
+      fn(extracted) { iso_env.load_js_state_json(extracted) },
+    ),
+  ) catch {
+    _ => @runtime.js_undefined()
+  }
+  wb_js_restore_set_immediate(orig_si)
+  assert_eq(iso_ran.val, true)
+  assert_eq(iso_env.kv_get("KV", "iso"), Some("ok"))
+  assert_eq(wb_js_guard_handler_count(h_iso), 0)
+  assert_eq(wb_js_guard_installed(h_iso), false)
 }
 
 ///|

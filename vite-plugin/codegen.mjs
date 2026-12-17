@@ -218,6 +218,7 @@ function renderTypedRpcMethod({
   method,
   ownerAlias,
   importedAliases,
+  rootAliases,
   preferredJsonAlias,
 }) {
   const rpcParams = validateRpcMethodParams(method, importedAliases);
@@ -225,6 +226,7 @@ function renderTypedRpcMethod({
     ownerAlias,
     userAlias: null,
     importedAliases,
+    rootAliases,
     preferredJsonAlias,
   };
   const decls = rpcParams.map((p) => {
@@ -309,6 +311,7 @@ function renderStub(spec, importedAliases) {
         method,
         ownerAlias,
         importedAliases: ownerAliases,
+        rootAliases: importedAliases,
         preferredJsonAlias,
       }),
     );
@@ -345,6 +348,7 @@ function renderClient(spec, importedAliases) {
         method,
         ownerAlias,
         importedAliases: ownerAliases,
+        rootAliases: importedAliases,
         preferredJsonAlias,
       }),
     );

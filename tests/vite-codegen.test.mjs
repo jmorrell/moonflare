@@ -33,6 +33,8 @@ import {
   maskMoonbitLiteralsAndComments,
   maskInactiveTargetItems,
   stripJsComments,
+  extractBalancedBlock,
+  extractCallArgs,
   findWorkerScopedBlock,
   parseWorkerName,
   parseCallObjectProps,
@@ -3777,6 +3779,271 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       } finally {
         wrapper.cleanup();
       }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("Round 14 AST & codegen completeness: literal spreads, loop/catch/computed-key writes, param shadowing, detached CJS exports.default, switch/var hoisting, export * as default, callee guard, non-null helper callees, Unicode line-comment terminators, and reverse @j JSON collision", () => {
+    // P1-1: literal spreads inside env and exports objects.
+    const literalSpreadCfg = `
+      export default defineConfig({
+        worker: {
+          name: "spread-demo",
+          env: {
+            ...{ KV: bindings.kv(), ...{ R2: bindings.r2() } },
+          },
+          exports: {
+            ...{ Missing: exports.worker(), ...{ OldDo: exports.durableObject({ state: "deleted" }) } },
+          },
+        },
+      });
+    `;
+    expect(parseEnvBindings(literalSpreadCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["KV:kv", "R2:r2"]);
+    expect(parseConfigExports(literalSpreadCfg).map((e) => `${e.key}:${e.kind}`)).toEqual([
+      "Missing:worker",
+      "OldDo:durableObject",
+    ]);
+
+    // P1-2 & P2 #1: loop destructuring defaults, computed property keys, catch defaults, and left-to-right param shadowing.
+    const loopDefaultWrite = `
+      let cfg = { worker: { name: "preview" } };
+      for (const [x = (cfg = getLive())] of [[]]) {}
+      export default cfg;
+    `;
+    expect(parseWorkerName(loopDefaultWrite)).toBeNull();
+
+    const computedKeyWrite = `
+      let cfg = { worker: { name: "preview" } };
+      const { [cfg = getLive()]: a } = obj;
+      export default cfg;
+    `;
+    expect(parseWorkerName(computedKeyWrite)).toBeNull();
+
+    const catchDefaultWrite = `
+      let cfg = { worker: { name: "preview" } };
+      try { throw {}; } catch ({ x = (cfg = getLive()) }) {}
+      export default cfg;
+    `;
+    expect(parseWorkerName(catchDefaultWrite)).toBeNull();
+
+    // Left-to-right destructured parameter shadowing: `cfg` is bound BEFORE `x = (cfg = live)` runs,
+    // so outer `let cfg` is NOT mutated!
+    const paramSelfShadow = `
+      let cfg = { worker: { name: "outer-safe" } };
+      function f({ cfg, x = (cfg = live) }) { return x; }
+      export default cfg;
+    `;
+    expect(parseWorkerName(paramSelfShadow)).toBe("outer-safe");
+
+    // Reversed order: `x = (cfg = live)` evaluates BEFORE `cfg` param binding -> mutates outer `let cfg` (or TDZ in JS; conservatively invalidated).
+    const paramBeforeBind = `
+      let cfg = { worker: { name: "preview" } };
+      function f(x = (cfg = live), cfg2) { return [x, cfg2]; }
+      export default cfg;
+    `;
+    expect(parseWorkerName(paramBeforeBind)).toBeNull();
+
+    // P1-3: detached `exports.default` after `module.exports` is ignored; parenthesized & bracket CJS forms work.
+    const detachedExportsDefault = `
+      module.exports = { worker: { name: "live-cjs" } };
+      exports.default = { worker: { name: "detached-preview" } };
+    `;
+    expect(parseWorkerName(detachedExportsDefault)).toBe("live-cjs");
+
+    const bracketCjs = `
+      (module)["exports"] = { worker: { name: "bracket-cjs" } };
+      (exports)["default"] = { worker: { name: "ignored-cjs" } };
+    `;
+    expect(parseWorkerName(bracketCjs)).toBe("bracket-cjs");
+
+    const exportsDefaultOnly = `
+      (exports)["default"] = { worker: { name: "exports-only" } };
+    `;
+    expect(parseWorkerName(exportsDefaultOnly)).toBe("exports-only");
+
+    // P1-5: switch lexical declarations, function-scoped var hoisting, single-return catch/loop shadowing.
+    const switchLexicalShadow = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        switch (true) {
+          default:
+            const cfg = getLive();
+            return cfg;
+        }
+      });
+    `;
+    expect(parseWorkerName(switchLexicalShadow)).toBeNull();
+
+    const hoistedVarInForOf = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        for (var cfg of [getLive()]) {}
+        return cfg;
+      });
+    `;
+    expect(parseWorkerName(hoistedVarInForOf)).toBeNull();
+
+    const singleReturnCatchShadow = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        try { doWork(); } catch (cfg) { return cfg; }
+      });
+    `;
+    expect(parseWorkerName(singleReturnCatchShadow)).toBeNull();
+
+    const singleReturnForOfShadow = `
+      const cfg = { worker: { name: "preview" } };
+      export default defineConfig(() => {
+        for (const cfg of [getLive()]) { return cfg; }
+      });
+    `;
+    expect(parseWorkerName(singleReturnForOfShadow)).toBeNull();
+
+    // P1-6: `export * as default from "./live"` blocks fallback to named `preview`.
+    const exportAllDefault = `
+      export const preview = defineConfig({ worker: { name: "preview" } });
+      export * as default from "./live";
+    `;
+    expect(parseWorkerName(exportAllDefault)).toBeNull();
+
+    // P2 #2: parseCallObjectProps callee identity check rejects chained calls and member chains.
+    expect(parseCallObjectProps('{worker:"remote"})({worker:"self"}').hasDynamicProps).toBe(true);
+    expect(parseCallObjectProps('{worker:"remote"}).next({worker:"self"}').hasDynamicProps).toBe(true);
+
+    // P2 #3: non-null assertions on helper callees (`bindings.kv!()`, `exports.worker!()`).
+    const nonNullCallees = `
+      export default {
+        worker: {
+          name: "nn-callees",
+          env: {
+            K: bindings.kv!(),
+            R: (bindings!).r2!(),
+          },
+          exports: {
+            Svc: exports.worker!(),
+          },
+        },
+      };
+    `;
+    expect(parseEnvBindings(nonNullCallees).map((e) => `${e.key}:${e.kind}`)).toEqual(["K:kv", "R:r2"]);
+    expect(parseConfigExports(nonNullCallees).map((e) => `${e.key}:${e.kind}`)).toEqual(["Svc:worker"]);
+
+    // P2 #4: CR (`\r`), U+2028, and U+2029 terminate `//` line comments in low-level scanners.
+    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
+      "const a = 1;",
+    );
+    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
+      "const b = 2;",
+    );
+    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
+      "const c = 3;",
+    );
+    const crBlock = "{ // }\r a: 1 }";
+    expect(extractBalancedBlock(crBlock, 0)).toBe(" // }\r a: 1 ");
+    const lsArgs = "(// )\u2028{ worker: 'self' })";
+    expect(extractCallArgs(lsArgs, 0)?.trim()).toContain("worker: 'self'");
+    const psArgs = "(// )\u2029{ worker: 'self' })";
+    expect(extractCallArgs(psArgs, 0)?.trim()).toContain("worker: 'self'");
+
+    // P1-4: Reverse JSON alias collision — root maps `"probe/custom" @j` (no core/json),
+    // subpackage maps `"moonbitlang/core/json" @j`, RPC method on both DO & WorkerEntrypoint.
+    // Wrapper AND codegen must fall back to `@json.from_json` (not conflicting `@j.from_json`).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-rev-j-collision-"));
+    try {
+      const subDir = path.join(dir, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "probe/custom" @j,',
+          '  "probe/sub" @sub,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json" @j,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "rpc.mbt"),
+        [
+          "pub struct CounterDo { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for CounterDo with init(ctx, _env) { { ctx, } }",
+          "pub fn CounterDo::add(self : CounterDo, n : Int) -> Int { let _ = self; n }",
+          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub fn EchoSvc::echo(self : EchoSvc, s : String) -> String { let _ = self; s }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        "pub using @sub { type CounterDo, type EchoSvc }\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: {
+              COUNTER: bindings.durableObject({ exportName: "CounterDo" }),
+              ECHO: bindings.worker({ worker: "self", exportName: "EchoSvc" }),
+            },
+            exports: {
+              CounterDo: exports.durableObject(),
+              EchoSvc: exports.worker(),
+            },
+          },
+        });`,
+      );
+      const disc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkgMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entryMbt).toContain("@json.from_json");
+        expect(entryMbt).not.toContain("@j.from_json");
+        expect(pkgMbt).toContain('"moonbitlang/core/json",');
+        expect(pkgMbt).not.toContain('"moonbitlang/core/json" @j');
+      } finally {
+        wrapper.cleanup();
+      }
+
+      // Now add `"moonbitlang/core/json"` to root moon.pkg and verify generateMoonflareTypes also uses `@json.from_json`.
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json",',
+          '  "probe/custom" @j,',
+          '  "probe/sub" @sub,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      const gen = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe", target: "js" });
+      expect(gen.content).toContain("@json.from_json");
+      expect(gen.content).not.toContain("@j.from_json");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
