@@ -64,6 +64,16 @@ pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
 }
 
 ///|
+/// For buffered streams, return the remaining buffered bytes (empty for host
+/// streams or already-drained buffered streams).
+pub fn ReadableStream::buffered_bytes_remaining(self : ReadableStream) -> Bytes {
+  match self.buffered {
+    Some(data) => data
+    None => b""
+  }
+}
+
+///|
 /// Read the next chunk from the stream, returning `None` on EOF.
 pub async fn ReadableStream::read(
   self : ReadableStream,
@@ -228,13 +238,22 @@ pub async fn StreamWriter::abort(
 
 ///|
 /// Return the incoming request body as a streaming readable, if present.
-pub fn Request::body_stream(self : Request) -> ReadableStream? {
-  if self.body_stream_handle != 0 {
-    Some(ReadableStream::from_handle(self.body_stream_handle))
-  } else if self.body.length() > 0 {
-    Some(ReadableStream::from_bytes(self.body))
-  } else {
-    None
+pub fn Request::body_stream(
+  self : Request,
+) -> ReadableStream? raise @runtime.HostError {
+  match self.body_state {
+    Streaming => raise @runtime.HostError("Body already used")
+    Buffered => Some(ReadableStream::from_bytes(self.body))
+    Unread =>
+      if self.body_stream_handle != 0 {
+        self.body_state = Streaming
+        Some(ReadableStream::from_handle(self.body_stream_handle))
+      } else if self.body.length() > 0 {
+        self.body_state = Streaming
+        Some(ReadableStream::from_bytes(self.body))
+      } else {
+        None
+      }
   }
 }
 
@@ -251,9 +270,11 @@ pub fn Response::stream(
     Some(ct) => out_headers.set("content-type", ct)
     None => ()
   }
-  Response::from_stream_handle(
-    stream.handle_id(),
-    status~,
-    headers=out_headers,
-  )
+  if stream.handle != 0 {
+    Response::from_stream_handle(stream.handle, status~, headers=out_headers)
+  } else {
+    // Buffered stream: emit a plain body so the bytes are preserved rather
+    // than serializing an empty `streamHandle == 0` response.
+    Response::new(stream.buffered_bytes_remaining(), status~, headers=out_headers)
+  }
 }

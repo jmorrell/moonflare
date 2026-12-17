@@ -261,6 +261,20 @@ pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
 }
 
 ///|
+/// Run `f` as a detached background task on the native JS target. There is no
+/// task cancellation on the JS target, so this simply runs `f` detached, with
+/// errors swallowed (handle them inside `f`).
+pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
+  run_async_raw(async fn() noraise {
+    let _ = try {
+      f()
+    } catch {
+      _ => ()
+    }
+  })
+}
+
+///|
 /// Native Cloudflare Workers `env` handle on the `js` target.
 pub struct Env {
   priv raw : JsAny

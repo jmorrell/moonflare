@@ -1,12 +1,36 @@
 ///|
 extern "js" fn js_percent_decode(input : String) -> String =
   #| (s) => {
-  #|   const spaced = s.replace(/\+/g, " ");
-  #|   try {
-  #|     return decodeURIComponent(spaced);
-  #|   } catch (_) {
-  #|     return spaced;
+  #|   const bytes = new TextEncoder().encode(s);
+  #|   const out = [];
+  #|   const hex = (c) => {
+  #|     if (c >= 48 && c <= 57) return c - 48;
+  #|     if (c >= 65 && c <= 70) return c - 55;
+  #|     if (c >= 97 && c <= 102) return c - 87;
+  #|     return -1;
+  #|   };
+  #|   let i = 0;
+  #|   while (i < bytes.length) {
+  #|     const b = bytes[i];
+  #|     if (b === 37 && i + 2 < bytes.length) {
+  #|       const hi = hex(bytes[i + 1]);
+  #|       const lo = hex(bytes[i + 2]);
+  #|       if (hi >= 0 && lo >= 0) {
+  #|         out.push(hi * 16 + lo);
+  #|         i += 3;
+  #|       } else {
+  #|         out.push(b);
+  #|         i += 1;
+  #|       }
+  #|     } else if (b === 43) {
+  #|       out.push(32);
+  #|       i += 1;
+  #|     } else {
+  #|       out.push(b);
+  #|       i += 1;
+  #|     }
   #|   }
+  #|   return new TextDecoder().decode(new Uint8Array(out));
   #| }
 
 ///|

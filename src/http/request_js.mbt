@@ -46,6 +46,7 @@ pub struct Request {
   priv mut cached_text : String?
   priv mut cached_bytes : Bytes?
   priv fallback_cf : @json.Json
+  priv mut body_state : BodyState
 }
 
 ///|
@@ -65,6 +66,7 @@ pub fn Request::new(
     cached_text: None,
     cached_bytes: Some(body),
     fallback_cf: @json.Json::null(),
+    body_state: Unread,
   }
 }
 
@@ -80,6 +82,7 @@ pub fn Request::from_js(raw : @runtime.JsAny) -> Request {
     cached_text: None,
     cached_bytes: None,
     fallback_cf: @json.Json::null(),
+    body_state: Unread,
   }
 }
 
@@ -122,13 +125,20 @@ pub fn Request::from_event(
 ///|
 /// Lazily read the request body as UTF-8 text (cached after first read).
 pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
+  if self.body_state == Streaming {
+    raise @runtime.HostError("Body already used")
+  }
   match self.cached_text {
-    Some(s) => s
+    Some(s) => {
+      self.body_state = Buffered
+      s
+    }
     None =>
       match self.cached_bytes {
         Some(b) => {
           let s = @runtime.decode_utf8_lossy(b)
           self.cached_text = Some(s)
+          self.body_state = Buffered
           s
         }
         None =>
@@ -137,6 +147,7 @@ pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
               let v = @runtime.await_js(js_req_text_promise(raw))
               let s = @runtime.js_as_string(v)
               self.cached_text = Some(s)
+              self.body_state = Buffered
               s
             }
             None => ""
@@ -156,13 +167,20 @@ pub async fn Request::json(
 ///|
 /// Lazily read the raw request body bytes (cached after first read).
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
+  if self.body_state == Streaming {
+    raise @runtime.HostError("Body already used")
+  }
   match self.cached_bytes {
-    Some(b) => b
+    Some(b) => {
+      self.body_state = Buffered
+      b
+    }
     None =>
       match self.cached_text {
         Some(s) => {
           let b = @runtime.encode_utf8(s)
           self.cached_bytes = Some(b)
+          self.body_state = Buffered
           b
         }
         None =>
@@ -171,6 +189,7 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
               let v = @runtime.await_js(js_req_bytes_promise(raw))
               let b = @runtime.js_as_bytes(v)
               self.cached_bytes = Some(b)
+              self.body_state = Buffered
               b
             }
             None => b""

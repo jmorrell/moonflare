@@ -10,6 +10,31 @@ fn SseWriter::new(writer : StreamWriter) -> SseWriter {
 }
 
 ///|
+/// Strip CR and LF characters so they cannot be injected into single-line SSE
+/// field names (`event`, `id`).
+fn strip_crlf(s : String) -> String {
+  let buf = StringBuilder()
+  for c in s {
+    if c != '\r' && c != '\n' {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn contains_nul(s : String) -> Bool {
+  s.contains_char('\u{0}')
+}
+
+///|
+/// Normalize `\r\n` and standalone `\r` line endings to `\n` before emitting
+/// SSE `data:` / comment lines.
+fn normalize_newlines(s : String) -> String {
+  s.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
+}
+
+///|
 /// Write a single SSE event. Multi-line data is split into multiple `data:`
 /// fields; the event terminates with a blank line.
 pub async fn SseWriter::send(
@@ -23,28 +48,34 @@ pub async fn SseWriter::send(
   match event {
     Some(event_name) => {
       buf.write_string("event: ")
-      buf.write_string(event_name)
+      buf.write_string(strip_crlf(event_name))
       buf.write_string("\n")
     }
     None => ()
   }
   match id {
     Some(id_value) => {
+      if contains_nul(id_value) {
+        raise @runtime.HostError("SSE id must not contain NUL")
+      }
       buf.write_string("id: ")
-      buf.write_string(id_value)
+      buf.write_string(strip_crlf(id_value))
       buf.write_string("\n")
     }
     None => ()
   }
   match retry {
     Some(retry_ms) => {
+      if retry_ms < 0 {
+        raise @runtime.HostError("SSE retry must be non-negative")
+      }
       buf.write_string("retry: ")
       buf.write_string(retry_ms.to_string())
       buf.write_string("\n")
     }
     None => ()
   }
-  for raw_line in data.split("\n") {
+  for raw_line in normalize_newlines(data).split("\n") {
     buf.write_string("data: ")
     buf.write_string(raw_line.to_owned())
     buf.write_string("\n")
@@ -60,7 +91,7 @@ pub async fn SseWriter::comment(
   text : String,
 ) -> Unit raise @runtime.HostError {
   let buf = StringBuilder()
-  for raw_line in text.split("\n") {
+  for raw_line in normalize_newlines(text).split("\n") {
     buf.write_string(": ")
     buf.write_string(raw_line.to_owned())
     buf.write_string("\n")
@@ -85,8 +116,9 @@ fn copy_headers_for_stream(headers : Headers) -> Headers {
 }
 
 ///|
-/// Create an SSE streaming response. The producer runs asynchronously and the
-/// writer is closed when it finishes (or aborted if it raises).
+/// Create an SSE streaming response. The producer runs as a detached
+/// background task (so its host calls survive `fetch` returning) and the writer
+/// is closed when it finishes, or aborted with the error reason if it raises.
 pub async fn Response::sse(
   producer : async (SseWriter) -> Unit raise Error,
   status~ : Int32 = 200,
@@ -102,16 +134,14 @@ pub async fn Response::sse(
     headers=response_headers,
     content_type="text/event-stream; charset=utf-8",
   )
-  @runtime.run_async_for_test(async fn() noraise {
-    let failed = try {
+  @runtime.spawn_background(async fn() {
+    try {
       producer(sse)
       sse.close()
-      false
     } catch {
-      _ => true
-    }
-    if failed {
-      let _ = writer.abort(reason="sse producer failed") catch { _ => () }
+      err => {
+        let _ = writer.abort(reason="\{err}") catch { _ => () }
+      }
     }
   })
   response

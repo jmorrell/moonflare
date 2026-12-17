@@ -678,7 +678,7 @@ test "Response::sse sets SSE headers and streams producer output on wasm" {
       resp.header("content-type"),
       resp.header("cache-control"),
     )
-    let stream = ReadableStream::from_handle(resp.stream_handle)
+    let stream = ReadableStream::from_handle(resp.stream_handle())
     stream_out.val = stream.read_all() catch { _ => b"" }
   })
   let (status, content_type, cache_control) = resp_out.val
@@ -733,4 +733,364 @@ test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
     None => assert_true(false)
   }
   @runtime.reset_runtime_for_test()
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "buffered Response::stream preserves bytes on wasm" {
+  let bytes = @runtime.encode_utf8("hello buffered")
+  let resp = Response::stream(ReadableStream::from_bytes(bytes))
+  assert_eq(resp.body_bytes(), bytes)
+  let meta = @runtime.parse_json(resp.to_event_result().meta)
+  match meta {
+    @json.Json::Object(obj) => assert_false(obj.contains("streamHandle"))
+    _ => assert_true(false)
+  }
+}
+
+///|
+#cfg(target="js")
+async test "buffered Response::stream preserves bytes on js" {
+  let bytes = @runtime.encode_utf8("hello buffered")
+  let resp = Response::stream(ReadableStream::from_bytes(bytes))
+  match resp.stream_js() {
+    Some(raw) => {
+      let all = ReadableStream::from_js(raw).read_all() catch { _ => b"" }
+      assert_eq(all, bytes)
+    }
+    None => assert_true(false)
+  }
+}
+
+///|
+#cfg(target="js")
+async test "SseWriter normalizes CR/LF and rejects injection on js" {
+  let (stream, writer) = create_stream_pair()
+  @runtime.run_async_for_test(async fn() noraise {
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("a\r\nb\rc", event="ev\rt", id="id\rx", retry=5) catch {
+      _ => ()
+    }
+    let _ = sse.comment("c1\r\nc2\rc3") catch { _ => () }
+    let _ = sse.close() catch { _ => () }
+  })
+  let all = stream.read_all() catch { _ => b"" }
+  assert_eq(
+    @runtime.decode_utf8_lossy(all),
+    "event: evt\nid: idx\nretry: 5\ndata: a\ndata: b\ndata: c\n\n: c1\n: c2\n: c3\n\n",
+  )
+
+  let pair2 = create_stream_pair()
+  let sse2 = SseWriter::new(pair2.1)
+  let nul_rejected = try {
+    sse2.send("x", id="a\u{0}b")
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(nul_rejected)
+
+  let pair3 = create_stream_pair()
+  let sse3 = SseWriter::new(pair3.1)
+  let neg_rejected = try {
+    sse3.send("x", retry=-1)
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(neg_rejected)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "SseWriter normalizes CR/LF and rejects injection on wasm" {
+  @runtime.reset_runtime_for_test()
+  let next_id : Ref[Int32] = { val: 400, }
+  let buffers : Map[Int32, Array[Bytes]] = Map([])
+  let writer_to_reader : Map[Int32, Int32] = Map([])
+  @runtime.set_mock_host(
+    Some(fn(op, meta, body) {
+      let parsed = @runtime.parse_json(meta) catch {
+        _ => @json.Json::null()
+      }
+      let m = match parsed {
+        @json.Json::Object(obj) => obj
+        _ => Map([])
+      }
+      let handle = match m.get("handle") {
+        Some(@json.Json::Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      if op == "stream.create" {
+        let r = next_id.val
+        let w = next_id.val + 1
+        next_id.val = next_id.val + 2
+        let arr : Array[Bytes] = []
+        buffers.set(r, arr)
+        writer_to_reader.set(w, r)
+        let out : Map[String, @json.Json] = Map([])
+        out.set("readableHandle", @json.Json::number(r.to_double()))
+        out.set("writerHandle", @json.Json::number(w.to_double()))
+        Ok({ meta: @runtime.stringify_json(@json.Json::object(out)), body: b"" })
+      } else if op == "stream.write" {
+        match writer_to_reader.get(handle) {
+          Some(r) =>
+            match buffers.get(r) {
+              Some(arr) => arr.push(body)
+              None => ()
+            }
+          None => ()
+        }
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.close" || op == "stream.abort" {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.read_all" {
+        let arr = match buffers.get(handle) {
+          Some(a) => a
+          None => []
+        }
+        let buf = StringBuilder()
+        for chunk in arr {
+          buf.write_string(@runtime.decode_utf8_lossy(chunk))
+        }
+        Ok({
+          meta: "{\"ok\":true}",
+          body: @runtime.encode_utf8(buf.to_string()),
+        })
+      } else {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      }
+    }),
+  )
+  let all_out : Ref[Bytes] = { val: b"", }
+  let nul_rejected : Ref[Bool] = { val: false, }
+  let neg_rejected : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let (stream, writer) = create_stream_pair() catch {
+      _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
+    }
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("a\r\nb\rc", event="ev\rt", id="id\rx", retry=5) catch {
+      _ => ()
+    }
+    let _ = sse.close() catch { _ => () }
+    all_out.val = stream.read_all() catch { _ => b"" }
+
+    let pair2 = create_stream_pair() catch {
+      _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
+    }
+    let sse2 = SseWriter::new(pair2.1)
+    nul_rejected.val = try {
+      sse2.send("x", id="a\u{0}b")
+      false
+    } catch {
+      _ => true
+    }
+    let pair3 = create_stream_pair() catch {
+      _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
+    }
+    let sse3 = SseWriter::new(pair3.1)
+    neg_rejected.val = try {
+      sse3.send("x", retry=-1)
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_eq(
+    @runtime.decode_utf8_lossy(all_out.val),
+    "event: evt\nid: idx\nretry: 5\ndata: a\ndata: b\ndata: c\n\n",
+  )
+  assert_true(nul_rejected.val)
+  assert_true(neg_rejected.val)
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "parse_cookies first-wins and unquotes values" {
+  let cookies = parse_cookies("a=1; a=2; b=\"hello world\"; b=again")
+  assert_eq(cookies.get("a"), Some("1"))
+  assert_eq(cookies.get("b"), Some("hello world"))
+}
+
+///|
+test "SetCookie sanitizes injection and validates SameSite" {
+  let injected = SetCookie::new("session", "abc; Path=/evil; HttpOnly")
+  assert_eq(injected.to_header_value(), "session=abc Path=/evil HttpOnly")
+  let bad_name = SetCookie::new("na;me", "v")
+  assert_eq(bad_name.to_header_value(), "name=v")
+  let bad_same_site = SetCookie::new("a", "b", same_site="Invalid")
+  assert_eq(bad_same_site.to_header_value(), "a=b")
+  let crlf = SetCookie::new("a", "b\r\nSet-Cookie: hacked=1")
+  assert_false(crlf.to_header_value().contains("\r"))
+  assert_false(crlf.to_header_value().contains("\n"))
+}
+
+///|
+test "SetCookie::to_header_value_checked rejects invalid input" {
+  let bad_name = try {
+    let _ = SetCookie::new("bad name", "v").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(bad_name)
+  let bad_value = try {
+    let _ = SetCookie::new("a", "b;c").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(bad_value)
+  let bad_ss = try {
+    let _ = SetCookie::new("a", "b", same_site="nope").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(bad_ss)
+}
+
+///|
+test "Response::headers_all returns all matching header values" {
+  let resp = Response::text("ok")
+    .with_appended_header("set-cookie", "a=1")
+    .with_appended_header("set-cookie", "b=2")
+  let values : Array[String] = ["a=1", "b=2"]
+  assert_eq(resp.headers_all("set-cookie"), values)
+  assert_eq(resp.headers_all("SET-COOKIE"), values)
+  assert_eq(resp.headers_all("missing").length(), 0)
+}
+
+///|
+test "Request::form_data handles mid-line boundary and quoted filename" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue with --boundary123 inside\r\n--boundary123--\r\n"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let form_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    form_ref.val = req.form_data() catch { _ => { entries: [] } }
+  })
+  assert_eq(
+    form_ref.val.get_text("field"),
+    Some("value with --boundary123 inside"),
+  )
+
+  let raw2 = "--boundary123\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a;b.txt\"\r\nContent-Type: text/plain\r\n\r\nfiledata\r\n--boundary123--\r\n"
+  let headers2 = Headers::new()
+  headers2.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req2 = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers=headers2,
+    body=@runtime.encode_utf8(raw2),
+  )
+  let form2_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    form2_ref.val = req2.form_data() catch { _ => { entries: [] } }
+  })
+  match form2_ref.val.get("file") {
+    Some(FormField::File(name~, content_type~, data~)) => {
+      assert_eq(name, "a;b.txt")
+      assert_eq(content_type, "text/plain")
+      assert_eq(@runtime.decode_utf8_lossy(data), "filedata")
+    }
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "Request::form_data rejects multipart missing closing boundary" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\ncontent"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let failed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    failed.val = try {
+      let _ = req.form_data()
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_true(failed.val)
+}
+
+///|
+test "Request body_stream then bytes raises Body already used" {
+  let streamed : Ref[Bool] = { val: false, }
+  let failed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let req = Request::new(
+      Method::Post,
+      Url::parse("https://example.com/"),
+      body=@runtime.encode_utf8("payload"),
+    )
+    let stream_opt = req.body_stream() catch { _ => None }
+    match stream_opt {
+      Some(_) => streamed.val = true
+      None => ()
+    }
+    failed.val = try {
+      let _ = req.bytes()
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_true(streamed.val)
+  assert_true(failed.val)
+}
+
+///|
+#cfg(target="js")
+async test "Request bytes then body_stream replays buffered body on js" {
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/"),
+    body=@runtime.encode_utf8("replay me"),
+  )
+  let _ = req.bytes() catch { _ => b"" }
+  let stream_opt = req.body_stream() catch { _ => None }
+  match stream_opt {
+    Some(s) =>
+      assert_eq(
+        @runtime.decode_utf8_lossy(s.read_all() catch { _ => b"" }),
+        "replay me",
+      )
+    None => assert_true(false)
+  }
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "Request bytes then body_stream replays buffered body on wasm" {
+  let replayed : Ref[String] = { val: "", }
+  @runtime.run_async_for_test(async fn() noraise {
+    let req = Request::new(
+      Method::Post,
+      Url::parse("https://example.com/"),
+      body=@runtime.encode_utf8("replay me"),
+    )
+    let _ = req.bytes() catch { _ => b"" }
+    let stream_opt = req.body_stream() catch { _ => None }
+    match stream_opt {
+      Some(s) =>
+        replayed.val = @runtime.decode_utf8_lossy(s.read_all() catch { _ => b"" })
+      None => ()
+    }
+  })
+  assert_eq(replayed.val, "replay me")
 }

@@ -44,6 +44,18 @@ pub fn FormData::get_all(self : FormData, name : String) -> Array[FormField] {
 }
 
 ///|
+/// Maximum number of parts accepted from a multipart body.
+const MAX_MULTIPART_PARTS : Int32 = 1000
+
+///|
+/// Maximum multipart body size (16MB).
+const MAX_MULTIPART_BYTES : Int32 = 16 * 1024 * 1024
+
+///|
+/// Maximum boundary length per RFC 2046.
+const MAX_BOUNDARY_LEN : Int32 = 70
+
+///|
 fn parse_urlencoded_entries(raw : String) -> Array[(String, FormField)] {
   let entries : Array[(String, FormField)] = []
   if raw.length() == 0 {
@@ -116,6 +128,47 @@ fn bytes_find_from(
 }
 
 ///|
+fn bytes_match_at(haystack : Bytes, needle : Bytes, pos : Int32) -> Bool {
+  let nlen = needle.length()
+  if pos + nlen > haystack.length() {
+    return false
+  }
+  let mut i = 0
+  while i < nlen {
+    if haystack[pos + i].to_int() != needle[i].to_int() {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
+/// Find `delimiter` only at the start of a line (position 0 or preceded by
+/// `\r\n`), so a boundary appearing mid-line inside part content is ignored.
+fn find_delimiter_at_line_start(
+  haystack : Bytes,
+  delimiter : Bytes,
+  start : Int32,
+) -> Int32? {
+  let hlen = haystack.length()
+  let dlen = delimiter.length()
+  let mut i = start
+  while i + dlen <= hlen {
+    let at_line_start =
+      i == 0 ||
+      (i >= 2 &&
+        haystack[i - 2].to_int() == 13 &&
+        haystack[i - 1].to_int() == 10)
+    if at_line_start && bytes_match_at(haystack, delimiter, i) {
+      return Some(i)
+    }
+    i = i + 1
+  }
+  None
+}
+
+///|
 fn unquote_param(raw : String) -> String {
   let mut value = raw.trim().to_owned()
   if value.length() >= 2 && value.has_prefix("\"") && value.has_suffix("\"") {
@@ -125,11 +178,43 @@ fn unquote_param(raw : String) -> String {
 }
 
 ///|
+/// Split a `Content-Disposition` header into parameters, honoring quoted
+/// strings so `filename="a;b.txt"` is not split on the `;` inside quotes.
+fn split_content_disposition_params(raw : String) -> Array[String] {
+  let chars = raw.to_array()
+  let out : Array[String] = []
+  let buf = StringBuilder()
+  let mut in_quotes = false
+  let mut i = 0
+  let len = chars.length()
+  while i < len {
+    let c = chars[i]
+    if c == '\\' && i + 1 < len && chars[i + 1] == '"' {
+      buf.write_char('"')
+      i = i + 2
+    } else if c == '"' {
+      in_quotes = !in_quotes
+      buf.write_char(c)
+      i = i + 1
+    } else if c == ';' && !in_quotes {
+      out.push(buf.to_string())
+      buf.reset()
+      i = i + 1
+    } else {
+      buf.write_char(c)
+      i = i + 1
+    }
+  }
+  out.push(buf.to_string())
+  out
+}
+
+///|
 fn parse_content_disposition(raw : String) -> (String?, String?) {
   let mut name : String? = None
   let mut filename : String? = None
-  for raw_seg in raw.split(";") {
-    let seg = raw_seg.to_owned().trim().to_owned()
+  for raw_seg in split_content_disposition_params(raw) {
+    let seg = raw_seg.trim().to_owned()
     match seg.split_once("=") {
       Some((raw_key, raw_value)) => {
         let key = raw_key.to_owned().trim().to_owned().to_lower()
@@ -184,65 +269,80 @@ fn parse_part_headers(
 fn parse_multipart_entries(
   body : Bytes,
   boundary : String,
-) -> Array[(String, FormField)] {
+) -> Result[Array[(String, FormField)], String] {
   let entries : Array[(String, FormField)] = []
   let delimiter = @runtime.encode_utf8("--" + boundary)
   let crlfcrlf = @runtime.encode_utf8("\r\n\r\n")
-  match bytes_find_from(body, delimiter, 0) {
-    None => return entries
-    Some(first) => {
-      let mut pos = first + delimiter.length()
-      let mut keep_going = true
-      let body_len = body.length()
-      while keep_going {
-        if pos + 2 <= body_len && body[pos].to_int() == 45 && body[pos + 1].to_int() == 45 {
-          keep_going = false
-        } else {
-          if pos + 2 <= body_len && body[pos].to_int() == 13 && body[pos + 1].to_int() == 10 {
-            pos = pos + 2
-          }
-          match bytes_find_from(body, crlfcrlf, pos) {
-            None => keep_going = false
-            Some(headers_end) => {
-              let content_start = headers_end + 4
-              match bytes_find_from(body, delimiter, content_start) {
-                None => keep_going = false
-                Some(next_delim) => {
-                  let mut content_end = next_delim
-                  if content_end >= content_start + 2 && body[content_end - 2].to_int() == 13 && body[content_end - 1].to_int() == 10 {
-                    content_end = content_end - 2
-                  }
-                  let headers_text = @runtime.decode_utf8_lossy(
-                    body[pos:headers_end].to_owned(),
-                  )
-                  let (field_name, filename, content_type) = parse_part_headers(
-                    headers_text,
-                  )
-                  let name = match field_name {
-                    Some(n) => n
-                    None => ""
-                  }
-                  let content = body[content_start:content_end].to_owned()
-                  let field = match filename {
-                    Some(file_name) =>
-                      FormField::File(
-                        name=file_name,
-                        content_type=content_type,
-                        data=content,
-                      )
-                    None => FormField::Text(@runtime.decode_utf8_lossy(content))
-                  }
-                  entries.push((name, field))
-                  pos = next_delim + delimiter.length()
-                }
+  let body_len = body.length()
+  let first = match bytes_find_from(body, delimiter, 0) {
+    None => return Ok(entries)
+    Some(f) => {
+      if f != 0 {
+        return Err("multipart body does not start with boundary")
+      }
+      f
+    }
+  }
+  let mut pos = first + delimiter.length()
+  let mut keep_going = true
+  while keep_going {
+    if pos + 2 <= body_len &&
+      body[pos].to_int() == 45 &&
+      body[pos + 1].to_int() == 45 {
+      keep_going = false
+    } else {
+      if pos + 2 <= body_len &&
+        body[pos].to_int() == 13 &&
+        body[pos + 1].to_int() == 10 {
+        pos = pos + 2
+      } else {
+        return Err("malformed multipart delimiter")
+      }
+      match bytes_find_from(body, crlfcrlf, pos) {
+        None => return Err("truncated multipart part headers")
+        Some(headers_end) => {
+          let content_start = headers_end + 4
+          match find_delimiter_at_line_start(body, delimiter, content_start) {
+            None => return Err("multipart body missing closing boundary")
+            Some(next_delim) => {
+              if entries.length() >= MAX_MULTIPART_PARTS {
+                return Err("too many multipart parts")
               }
+              let mut content_end = next_delim
+              if content_end >= content_start + 2 &&
+                body[content_end - 2].to_int() == 13 &&
+                body[content_end - 1].to_int() == 10 {
+                content_end = content_end - 2
+              }
+              let headers_text = @runtime.decode_utf8_lossy(
+                body[pos:headers_end].to_owned(),
+              )
+              let (field_name, filename, content_type) = parse_part_headers(
+                headers_text,
+              )
+              let name = match field_name {
+                Some(n) => n
+                None => ""
+              }
+              let content = body[content_start:content_end].to_owned()
+              let field = match filename {
+                Some(file_name) =>
+                  FormField::File(
+                    name=file_name,
+                    content_type=content_type,
+                    data=content,
+                  )
+                None => FormField::Text(@runtime.decode_utf8_lossy(content))
+              }
+              entries.push((name, field))
+              pos = next_delim + delimiter.length()
             }
           }
         }
       }
     }
   }
-  entries
+  Ok(entries)
 }
 
 ///|
@@ -261,8 +361,18 @@ pub async fn Request::form_data(
       Some(b) => b
       None => raise @runtime.HostError("Missing multipart boundary")
     }
+    if boundary.length() > MAX_BOUNDARY_LEN {
+      raise @runtime.HostError("Multipart boundary too long")
+    }
     let body = self.bytes()
-    { entries: parse_multipart_entries(body, boundary) }
+    if body.length() > MAX_MULTIPART_BYTES {
+      raise @runtime.HostError("Multipart body too large")
+    }
+    let entries = match parse_multipart_entries(body, boundary) {
+      Ok(parsed) => parsed
+      Err(msg) => raise @runtime.HostError(msg)
+    }
+    { entries, }
   } else if lower.has_prefix("application/x-www-form-urlencoded") {
     let raw = self.text()
     { entries: parse_urlencoded_entries(raw) }
