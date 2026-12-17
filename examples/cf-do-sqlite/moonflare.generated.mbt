@@ -156,3 +156,18 @@ pub async fn NotesStub::all_notes(
   let raw = self.stub.rpc("all_notes", args=[(match limit { Some(v) => ToJson::to_json(v); None => Json::null() }), (match offset { Some(v) => ToJson::to_json(v); None => Json::null() })])
   (@json.from_json(raw) : Array[@notes.Note])
 }
+
+///|
+pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}
+
+///|
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}
+
+///|
+pub fn AppExports::notes(self : AppExports) -> NotesNamespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "Notes"), }
+}

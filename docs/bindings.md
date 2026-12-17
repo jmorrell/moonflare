@@ -19,6 +19,7 @@ import {
   "jmorrell/moonflare/src/router",
   "jmorrell/moonflare/src/bindings",
   "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/src/cf_sys",
   "jmorrell/moonflare/src/host_ffi",
   "jmorrell/moonflare/src/testing",
   "moonbitlang/core/json",
@@ -476,19 +477,23 @@ Behavior details:
 | `Env::new` | `() -> Env` | Usually injected into handlers |
 | `Env::var_opt` | `async (Self, String) -> String? raise @runtime.HostError` | `None` when missing |
 | `Env::var_required` | `async (Self, String) -> String raise @runtime.HostError` | Raises `HostError` when missing |
+| `Env::var_json` | `async (Self, String) -> @json.Json? raise @runtime.HostError` | Reads a JSON binding (`bindings.json(...)`) or JSON-encoded string; `None` when missing |
 
-`ExecutionContext` exposes `task_id : Int32`, background work, and pass-through:
+`var_json` returns the structured value for `bindings.json(...)` bindings (and parses JSON strings when a binding is stored as text). With `generateTypes: true`, a `FEATURE_FLAGS: bindings.json({ beta: true })` entry becomes `app_env.feature_flags() -> Json?`:
 
 ```moonbit
-pub fn ExecutionContext::wait_until(
-  Self,
-  async () -> Unit noraise,
-) -> Unit
+let flags = app_env.feature_flags() catch { _ => None }
+```
 
+`ExecutionContext` exposes `task_id : Int32`, `props()`, background work, and pass-through:
+
+```moonbit
+pub fn ExecutionContext::props(Self) -> @json.Json
+pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 ```
 
-`wait_until` maps to Cloudflare's `ctx.waitUntil(...)`. Because the closure is `noraise`, catch binding errors inside it. `pass_through_on_exception` maps to `ctx.passThroughOnException()`, which falls back to origin on unhandled exceptions.
+`wait_until` maps to Cloudflare's `ctx.waitUntil(...)`. Because the closure is `noraise`, catch binding errors inside it. `pass_through_on_exception` maps to `ctx.passThroughOnException()`, which falls back to origin on unhandled exceptions. `props()` reads the `props` payload passed to a loopback `WorkerEntrypoint` export call (for example `app_exports.greeter(props=Json::object(Map([("prefix", Json::string("Hi"))])))`); see [Workers RPC & `WorkerEntrypoint`](#workers-rpc-and-workerentrypoint).
 
 ```moonbit
 ///|
@@ -691,8 +696,10 @@ pub fn r2(env : @runtime.Env, binding : String) -> R2Bucket
 | Method | Signature |
 | --- | --- |
 | `R2Bucket::get` | `async (Self, String, range_offset? : Int32, range_length? : Int32, only_if_etag? : String) -> R2Object? raise @runtime.HostError` |
+| `R2Bucket::get_stream` | `async (Self, String, range_offset? : Int64, range_length? : Int64, only_if_etag? : String) -> R2StreamObject? raise @runtime.HostError` |
 | `R2Bucket::get_text` | `async (Self, String) -> String? raise @runtime.HostError` |
 | `R2Bucket::put` | `async (Self, String, Bytes, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError` |
+| `R2Bucket::put_stream` | `async (Self, String, @http.ReadableStream, content_type? : String, custom_metadata? : Array[(String, String)]) -> R2ObjectMeta raise @runtime.HostError` |
 | `R2Bucket::put_text` | `async (Self, String, String, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError` |
 | `R2Bucket::head` | `async (Self, String) -> R2ObjectHead? raise @runtime.HostError` |
 | `R2Bucket::delete` | `async (Self, String) -> Unit raise @runtime.HostError` |
@@ -721,6 +728,23 @@ pub(all) struct R2ListResult {
   truncated : Bool
   cursor : String?
   delimited_prefixes : Array[String]
+}
+
+pub(all) struct R2StreamObject {
+  key : String
+  size : Int64
+  etag : String
+  content_type : String?
+  custom_metadata : Array[(String, String)]
+  body : @http.ReadableStream
+}
+
+pub(all) struct R2ObjectMeta {
+  key : String
+  size : Int64
+  etag : String
+  content_type : String?
+  custom_metadata : Array[(String, String)]
 }
 ```
 
@@ -767,6 +791,54 @@ let head = bucket.put_text(
 let listed = bucket.list(prefix="hello", limit=10)
 ```
 
+### Streaming R2 (`get_stream` / `put_stream`)
+
+`get_stream` and `put_stream` avoid buffering large objects in memory on both `js` and `wasm-gc`. `R2StreamObject::body` and `put_stream`'s argument are `@http.ReadableStream`; use `Response::stream` to pipe downloads directly to the client and `Request::body_stream()` to upload without copying:
+
+```moonbit
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, env, _ctx) {
+    let bucket = @bindings.r2(env, "BUCKET")
+    match (req.http_method, req.url.pathname) {
+      (@http.Method::Get, "/download") =>
+        match bucket.get_stream("video.mp4", range_offset=0L, range_length=1024L) {
+          Some(obj) =>
+            @http.Response::stream(
+              obj.body,
+              content_type=obj.content_type.unwrap_or("application/octet-stream"),
+            )
+          None => @http.Response::not_found()
+        }
+      (@http.Method::Put, "/upload") =>
+        match req.body_stream() {
+          Some(stream) => {
+            let meta = bucket.put_stream(
+              "upload.bin",
+              stream,
+              content_type="application/octet-stream",
+              custom_metadata=[("author", "moonflare")],
+            )
+            @http.Response::json(
+              Json::object(
+                Map([
+                  ("key", Json::string(meta.key)),
+                  ("size", Json::number(meta.size.to_double())),
+                  ("etag", Json::string(meta.etag)),
+                ]),
+              ),
+            )
+          }
+          None => @http.Response::text("missing body", status=400)
+        }
+      _ => @http.Response::not_found()
+    }
+  })
+}
+```
+
+`get_stream` accepts the same `only_if_etag` precondition and `Int64` byte ranges as `get`; `put_stream` returns `R2ObjectMeta` and accepts `custom_metadata` as `Array[(String, String)]`.
+
 ---
 
 ## Durable Objects
@@ -787,6 +859,7 @@ pub fn durable_object(
 | `DurableObjectNamespace::get_by_name` | `(Self, String, location_hint? : String) -> DurableObjectStub` |
 | `DurableObjectNamespace::get_by_id` | `(Self, String, location_hint? : String) -> DurableObjectStub` |
 | `DurableObjectNamespace::new_unique_id` | `async (Self, jurisdiction? : String) -> String raise @runtime.HostError` |
+| `DurableObjectNamespace::from_exports` | `(@runtime.ExecutionContext, String) -> Self` (loopback `ctx.exports` binding, avoids `env` self-binding duplication) |
 
 `DurableObjectStub` fields: `binding : String`, `name : String?`, `id : String?`, `location_hint : String?`.
 
@@ -1198,6 +1271,8 @@ pub(open) trait WorkerEntrypoint {
 }
 ```
 
+A `WorkerEntrypoint` can expose typed RPC methods (`pub [async] fn Name::method(...)`) **and** an optional HTTP `fetch` handler (`pub fn Name::fetch(self : Name, req : @http.Request) -> @http.Response`). Both can read per-call metadata via `self.ctx.props()`:
+
 ```moonbit
 // api/api.mbt
 #derive(ToJson, FromJson, Eq)
@@ -1207,16 +1282,23 @@ pub(all) struct Order {
 }
 
 pub struct Api {
+  ctx : @runtime.ExecutionContext
   env : @runtime.Env
 }
 
-pub impl @bindings.WorkerEntrypoint for Api with init(_ctx, env) {
-  { env, }
+pub impl @bindings.WorkerEntrypoint for Api with init(ctx, env) {
+  { ctx, env }
 }
 
 pub fn Api::place_order(self : Api, amount : Double) -> Order {
   let _ = self.env
   { id: 7, total: amount * 1.2 }
+}
+
+///| Optional HTTP fetch() handler, callable via loopback ctx.exports / ServiceFetcher.
+pub fn Api::fetch(self : Api, _req : @http.Request) -> @http.Response {
+  let props = self.ctx.props()
+  @http.Response::text("props: " + @runtime.stringify_json(props))
 }
 ```
 
@@ -1255,6 +1337,7 @@ pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher
 | --- | --- |
 | `ServiceFetcher::fetch` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError` |
 | `ServiceFetcher::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
+| `ServiceFetcher::from_exports` | `(@runtime.ExecutionContext, String, props? : @json.Json) -> Self` (loopback `ctx.exports` binding with optional `props`) |
 
 ```ts
 // caller cloudflare.config.ts
@@ -1290,15 +1373,93 @@ With `generateTypes: true`:
 - **Remote service bindings** (`worker: "api-service"` pointing to another Worker) generate `AppEnv::api(self) -> @bindings.ServiceFetcher` because the remote Worker's MoonBit types are outside the current package; call `app.api().rpc("place_order", args=[...])` and decode with `@json.from_json` using a shared/imported `Order` struct.
 - **Same-worker / local service bindings** (`worker` set to the current Worker's own `name`, e.g. `worker: "moonflare-cf-service-rpc"` matching `worker.name`) discover the local `WorkerEntrypoint` struct and generate a strongly typed `<Name>Client` (e.g. `ApiClient`), so `app.api().place_order(10.0)` returns `Order` directly with zero manual JSON. Always pass the actual Worker `name` (do not omit `worker` or use `"self"` in `cloudflare.config.ts`). See [examples/cf-service-rpc](../examples/cf-service-rpc) and the [Vite guide](vite.md#generated-types).
 
+### Loopback `ctx.exports` and `AppExports`
+
+Cloudflare's loopback `ctx.exports` lets a Worker call its **own** declared `exports` without adding a duplicate self-binding to `env` (`env.COUNTER`, `env.GREETER`, etc.). Declare the exports once in `cloudflare.config.ts`:
+
+```ts
+// cloudflare.config.ts (examples/cf-exports-props)
+import { bindings, defineConfig, exports } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "moonflare-cf-exports-props",
+    entrypoint: "./entry.mjs", // re-exports Counter and Greeter for loopback exports.*
+    compatibilityDate: "2026-03-01",
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
+    env: {
+      FEATURE_FLAGS: bindings.json({ beta: true }),
+    },
+    exports: {
+      Counter: exports.durableObject({ storage: "sqlite" }),
+      Greeter: exports.worker(),
+    },
+  },
+});
+```
+
+With `generateTypes: true`, `moonflare.generated.mbt` emits `AppExports::from(ctx)`:
+
+```moonbit
+pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports
+pub fn AppExports::counter(self : AppExports) -> CounterNamespace
+pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient
+```
+
+`AppExports::counter()` returns a strongly typed `<Name>Namespace` backed by `DurableObjectNamespace::from_exports(ctx, "Counter")`; `AppExports::greeter(props? : Json)` returns a `<Name>Client` backed by `ServiceFetcher::from_exports(ctx, "Greeter", props?)`. The generated `GreeterClient::fetch(...)` returns `@http.Response` when the entrypoint defines `Greeter::fetch(self, req)`, alongside typed RPC methods such as `greet(name)`:
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  env : AppEnv,
+  ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  let app_exports = AppExports::from(ctx)
+  let props = Json::object(Map([("prefix", Json::string("Howdy"))]))
+  let client = app_exports.greeter(props=props)
+  client.fetch("http://internal/greeting")   // -> @http.Response; Greeter::fetch reads ctx.props()
+  let greeting = client.greet("Moon")        // -> String ("Howdy, Moon!")
+  let stub = app_exports.counter().get_by_name("alpha")
+  let value = stub.increment(1)              // -> Int32 via typed DO RPC
+  let flags = env.feature_flags() catch { _ => None }
+  @http.Response::json(
+    Json::object(
+      Map([
+        ("greeting", Json::string(greeting)),
+        ("value", Json::number(value.to_double())),
+        ("flags", match flags { Some(j) => j; None => Json::null() }),
+      ]),
+    ),
+  )
+}
+```
+
+Without codegen, call the underlying bindings directly:
+
+```moonbit
+let ns = @bindings.DurableObjectNamespace::from_exports(ctx, "Counter")
+let svc = @bindings.ServiceFetcher::from_exports(
+  ctx,
+  "Greeter",
+  props=Json::object(Map([("prefix", Json::string("Hi"))])),
+)
+```
+
+See [examples/cf-exports-props](../examples/cf-exports-props) for the complete Worker, generated `AppExports`, and tests.
+
 ---
 
 ## Typed AppEnv and RPC Codegen
 
 When you set `generateTypes: true` on either plugin, `moonflare/vite` reads your `cloudflare.config.ts` `env` block and the discovered local `DurableObject` / `WorkerEntrypoint` structs, then writes a `moonflare.generated.mbt` providing:
 
-- **`AppEnv`** — one typed accessor per binding (snake_cased), so `@bindings.kv(env, "MY_KV")` becomes `app_env.my_kv()` and `env.var_required("API_KEY")` becomes `app_env.api_key()`.
+- **`AppEnv`** — one typed accessor per binding (snake_cased), so `@bindings.kv(env, "MY_KV")` becomes `app_env.my_kv()`, `env.var_required("API_KEY")` becomes `app_env.api_key()`, and `bindings.json(...)` becomes `app_env.feature_flags() -> Json?` via `Env::var_json("FEATURE_FLAGS")`.
+- **`AppExports`** — generated from the `exports` block: `AppExports::from(ctx)` exposes `<DO>Namespace` via `DurableObjectNamespace::from_exports` and `<Svc>Client` / `ServiceFetcher::from_exports(ctx, name, props?)` for `WorkerEntrypoint` exports, with zero `env` self-binding duplication.
 - **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object, with strongly typed RPC methods.
-- **`<Svc>Client`** — per same-worker `WorkerEntrypoint`, with strongly typed RPC methods (remote service bindings return `@bindings.ServiceFetcher`).
+- **`<Svc>Client`** — per same-worker `WorkerEntrypoint`, with `fetch` (returning `@http.Response` when the entrypoint defines `fetch`) and strongly typed RPC methods (remote service bindings return `@bindings.ServiceFetcher`).
 
 All RPC args and returns marshal through `ToJson` / `FromJson`, so structs carry `#derive(ToJson, FromJson)` and you never write stringly-typed binding names or manual JSON. The file only rewrites on disk when content changes (no Vite watch loop), and validates required `moon.pkg` imports before writing.
 
@@ -1463,10 +1624,22 @@ pub async fn fetch(
   headers? : Array[(String, String)],
   body? : Bytes,
   cf? : @json.Json,
+  timeout_ms? : Int32,
+  redirect? : String,
 ) -> FetchResponse raise @runtime.HostError
+
+pub async fn fetch_stream(
+  String,
+  http_method? : String,
+  headers? : Array[(String, String)],
+  body? : Bytes,
+  cf? : @json.Json,
+  timeout_ms? : Int32,
+  redirect? : String,
+) -> StreamingFetchResponse raise @runtime.HostError
 ```
 
-Defaults: `http_method="GET"`, `headers=[]`, `body=b""`. The response is the same `FetchResponse` type used by Durable Object stubs.
+Defaults: `http_method="GET"`, `headers=[]`, `body=b""`. `timeout_ms` wires `AbortSignal.timeout(...)` on JS / a host timeout on Wasm; `redirect` accepts standard fetch modes (`"follow"`, `"manual"`, `"error"`). `fetch` returns the same buffered `FetchResponse` type used by Durable Object stubs.
 
 ```moonbit
 ///|
@@ -1482,6 +1655,8 @@ pub fn register() -> Unit {
         ("authorization", "Bearer " + token),
       ],
       body=@runtime.encode_utf8("{\"name\":\"Ada\"}"),
+      timeout_ms=5000,
+      redirect="follow",
     )
 
     if resp.ok() {
@@ -1495,6 +1670,90 @@ pub fn register() -> Unit {
 ```
 
 `FetchResponse::json` raises `@runtime.HostError` on malformed JSON; HTTP-level non-2xx statuses are not errors — check `resp.ok()` or inspect `resp.status`.
+
+### Streaming outbound responses (`fetch_stream`)
+
+`fetch_stream` returns a `StreamingFetchResponse` with an unbuffered `@http.ReadableStream` body plus the final response URL and redirect state:
+
+```moonbit
+pub(all) struct StreamingFetchResponse {
+  status : Int32
+  url : String
+  redirected : Bool
+  headers : @http.Headers
+  body : @http.ReadableStream
+}
+
+pub fn StreamingFetchResponse::ok(Self) -> Bool
+pub fn StreamingFetchResponse::header(Self, String) -> String?
+pub async fn StreamingFetchResponse::text(Self) -> String raise @runtime.HostError
+pub async fn StreamingFetchResponse::bytes(Self) -> Bytes raise @runtime.HostError
+pub async fn StreamingFetchResponse::json(Self) -> @json.Json raise @runtime.HostError
+pub async fn StreamingFetchResponse::cancel(Self) -> Unit raise @runtime.HostError
+```
+
+Pipe the body straight through to a client response, or drain/cancel it explicitly:
+
+```moonbit
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, _env, _ctx) {
+    let upstream = @bindings.fetch_stream(
+      "https://cdn.example.com/stream",
+      timeout_ms=10_000,
+      redirect="follow",
+    )
+    if !upstream.ok() {
+      upstream.cancel()
+      return @http.Response::error("upstream failed", status=502)
+    }
+    let headers = @http.Headers::new()
+    headers.set("x-upstream-url", upstream.url)
+    headers.set("x-upstream-redirected", if upstream.redirected { "1" } else { "0" })
+    @http.Response::stream(upstream.body, status=upstream.status, headers=headers)
+  })
+}
+```
+
+Calling `text()`/`bytes()`/`json()` drains the stream into the returned value; call `cancel()` to release the body without consuming it (for example on an error status). On `js`, `.url` and `.redirected` come from the native `Response`; on `wasm-gc` they are captured from the host fetch metadata.
+
+---
+
+## Structured Logging
+
+```moonbit
+pub fn log_info(event : String, data? : @json.Json) -> Unit
+pub fn log_warn(event : String, data? : @json.Json) -> Unit
+pub fn log_error(event : String, data? : @json.Json) -> Unit
+```
+
+Emit structured log events from inside handlers on both targets. On `--target js`, `@runtime.log_info` / `log_warn` / `log_error` call `console.log` / `console.warn` / `console.error` with the event name and native JSON data; on Wasm targets they invoke the host `core.log` op with `{ "level": ..., "event": ..., "data": ... }`.
+
+```moonbit
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, _env, _ctx) {
+    @runtime.log_info(
+      "request.received",
+      data=@json.Json::object(
+        Map([
+          ("method", @json.Json::string(req.http_method.to_string())),
+          ("path", @json.Json::string(req.url.pathname)),
+        ]),
+      ),
+    )
+    match req.header("authorization") {
+      Some(_) => @http.Response::text("ok")
+      None => {
+        @runtime.log_warn("auth.missing", data=@json.Json::string(req.url.pathname))
+        @http.Response::text("unauthorized", status=401)
+      }
+    }
+  })
+}
+```
+
+Use `@runtime.log_error("task.failed", data=...)` for failures; all three emit on JS, WasmGC, and linear Wasm.
 
 ---
 
@@ -1764,6 +2023,143 @@ pub fn register() -> Unit {
   })
 }
 ```
+
+---
+
+## Auto-generated `@cf_sys` Bindings
+
+`src/cf_sys` is auto-generated from `@cloudflare/workers-types` `.d.ts` definitions by `tools/cf-sys-gen` (`.d.ts` → IR → MoonBit for `js` + `wasm-gc` + ESM bridge). It covers **19 Cloudflare interfaces**, **2 singletons**, **8 typed option structs**, and **8 MoonBit enums** generated from TypeScript string/numeric literal unions, with direct `externref` interop on `wasm-gc` (alongside `wasm:js-string`) and zero-overhead native JS on `--target js`.
+
+### Coverage
+
+- **19 interfaces:** `Tracing`, `Span`, `ImagesBinding`, `ImageTransformer`, `ImageTransformationResult`, `KVNamespace`, `CacheContext`, `Workflow`, `WorkflowInstance`, `SecretsStoreSecret`, `Pipeline`, `StreamBinding`, `StreamVideoHandle`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `D1Database`, `D1PreparedStatement`, `Fetcher`.
+- **2 singletons:** `@cf_sys.tracing() -> Tracing raise HostError` and `@cf_sys.cache() -> CacheContext raise HostError`.
+- **8 typed option structs** with labelled-optional `::new(...)` constructors: `CachePurgeOptions`, `ImageInputOptions`, `ImageOutputOptions`, `ImageTransform`, `ImageTransformationResponseOptions`, `KVNamespaceListOptions`, `KVNamespacePutOptions`, `WorkflowInstanceCreateOptions`. (Required fields such as `ImageOutputOptions::new(format=Webp)` are labelled too.)
+- **8 generated enums** from TypeScript literal unions:
+  - `ImageFit` (`ScaleDown`, `Contain`, `Pad`, `Squeeze`, `Cover`, `Crop`)
+  - `ImageFlip` (`H`, `V`, `Hv`)
+  - `ImageRotate` (`Deg0`, `Deg90`, `Deg180`, `Deg270`)
+  - `ImageSegment` (`Foreground`)
+  - `ImageOutputFormat` (`Jpeg`, `Png`, `Gif`, `Webp`, `Avif`, `Rgb`, `Rgba`)
+  - `ImageInputEncoding` (`Base64`)
+  - `TracingSpanStatusCode` (`Unset`, `Ok`, `Error`)
+  - `WorkflowInstanceLocationHint` (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`)
+- **`SpanAttrValue` union trait:** `Span::set_attribute[V : SpanAttrValue](Self, String, V) -> Self raise HostError` accepts native MoonBit values directly — no `Json::string(...)` boilerplate. Impls: `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : @json.ToJson]`, and `@json.Json`.
+
+Environment-bound interfaces are constructed with `Type::from_env(env, "BINDING")` (plus `from_js_value` / `as_js_value` for raw handles). `@cf_sys` is separate from the idiomatic `@bindings.*` wrappers: use `@cf_sys` when you want the exact Cloudflare Workers types surface (Tracing, Images, Cache, Workflows, Stream, Pipelines, Secrets Store, etc.).
+
+### Example (`examples/cf-sys-demo/worker.mbt`)
+
+```moonbit
+// moon.pkg: import "jmorrell/moonflare/src/cf_sys"
+///|
+pub async fn fetch(
+  req : @http.Request,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  match req.url.pathname {
+    "/tracing" => {
+      let tr = @cf_sys.tracing()
+      let span = tr.start_span("moonflare.cf_sys.demo")
+      let _ = span
+        .set_attribute("service.name", "moonflare")
+        .set_attribute("http.status_code", 200)
+        .set_attribute("cache.hit", true)
+        .set_attribute("tags", ["edge", "moonbit"])
+        .set_attributes(
+          Json::object(
+            Map([
+              ("demo.count", Json::number(42.0)),
+              ("demo.ok", Json::boolean(true)),
+            ]),
+          ),
+        )
+        .update_name("moonflare.cf_sys.traced")
+        .set_status({
+          code: @cf_sys.TracingSpanStatusCode::Ok,
+          message: Some("completed"),
+        })
+      let is_traced = span.is_traced()
+      let span_ctx = span.span_context()
+      span.end()
+      @http.Response::json(
+        Json::object(
+          Map([
+            ("is_traced", Json::boolean(is_traced)),
+            ("trace_id_len", Json::number(span_ctx.trace_id.length().to_double())),
+            ("span_id_len", Json::number(span_ctx.span_id.length().to_double())),
+          ]),
+        ),
+      )
+    }
+    "/images" => {
+      let images = @cf_sys.ImagesBinding::from_env(env, "IMAGES")
+      let stream = @cf_sys.js_from_string("fake-png-stream")
+      let info = images.info(stream)
+      let transformed = images
+        .input(stream)
+        .transform(
+          @cf_sys.ImageTransform::new(
+            width=320.0,
+            fit=ScaleDown,
+            rotate=Deg90,
+          ),
+        )
+        .output(
+          @cf_sys.ImageOutputOptions::new(
+            format=Webp,
+            quality=80.0,
+          ),
+        )
+      let content_type = transformed.content_type()
+      @http.Response::json(
+        Json::object(
+          Map([
+            ("info", info),
+            ("content_type", Json::string(content_type)),
+          ]),
+        ),
+      )
+    }
+    "/cache" => {
+      let result = @cf_sys.cache().purge(
+        @cf_sys.CachePurgeOptions::new(
+          tags=["demo-tag"],
+          purge_everything=false,
+        ),
+      )
+      @http.Response::json(result)
+    }
+    _ => @http.Response::not_found()
+  }
+}
+```
+
+KV, R2, D1, Workflows, Pipelines, Secrets Store, Stream, and Fetcher follow the same pattern — for example:
+
+```moonbit
+let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
+kv.put_text(
+  "cfg",
+  "{\"mode\":\"auto\"}",
+  options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+)
+let listed = kv.list(
+  options=@cf_sys.KVNamespaceListOptions::new(prefix="g", limit=10.0),
+)
+
+let wf = @cf_sys.Workflow::from_env(env, "DEMO_WORKFLOW")
+let instance = wf.create(
+  options=@cf_sys.WorkflowInstanceCreateOptions::new(
+    id="wf-1",
+    params=Json::object(Map([("n", Json::number(1.0))])),
+  ),
+)
+let status = instance.status()
+```
+
+See [examples/cf-sys-demo](../examples/cf-sys-demo) for all 9 routes and tests.
 
 ---
 

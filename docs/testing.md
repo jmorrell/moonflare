@@ -161,6 +161,8 @@ See the runnable suites in:
 - [examples/cf-do-sqlite/worker.test.ts](../examples/cf-do-sqlite/worker.test.ts)
 - [examples/cf-do-rpc/worker.test.ts](../examples/cf-do-rpc/worker.test.ts)
 - [examples/cf-service-rpc/worker.test.ts](../examples/cf-service-rpc/worker.test.ts)
+- [examples/cf-exports-props/worker.test.ts](../examples/cf-exports-props/worker.test.ts) — loopback `ctx.exports` / `AppExports`, `WorkerEntrypoint::fetch` + `ctx.props()`, and `bindings.json(...)` via `Env::var_json`
+- [examples/cf-sys-demo/worker.test.ts](../examples/cf-sys-demo/worker.test.ts) — real `workerd` tests for generated `@cf_sys` bindings (Tracing, KV, Images, Cache, Workflow, Secrets Store, Pipeline, R2, D1, Fetcher) on JS and WasmGC
 
 > **Note on `.mbt` entrypoints and `vpw:warn`:** When `entrypoint` in `cloudflare.config.ts` points directly at `./worker.mbt`, `@cloudflare/vitest-plugin` logs a harmless `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning because its pre-flight export scanner uses esbuild without Vite plugins. Durable Objects declared in `cloudflare.config.ts` (`exports: { Notes: exports.durableObject(...) }`) still work automatically. If you want zero warnings or expose named `WorkerEntrypoint` classes on loopback `exports.*`, use a thin `entry.mjs` re-exporting `./worker.mbt` (as in [examples/cf-service-rpc](../examples/cf-service-rpc/entry.mjs)).
 

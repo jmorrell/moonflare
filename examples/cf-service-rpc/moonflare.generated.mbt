@@ -53,3 +53,18 @@ pub async fn MathServiceClient::compute(
   let raw = self.svc.rpc("compute", args=[ToJson::to_json(input)])
   (@json.from_json(raw) : CalcResult)
 }
+
+///|
+pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}
+
+///|
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}
+
+///|
+pub fn AppExports::math_service(self : AppExports, props? : Json) -> MathServiceClient {
+  { svc: @bindings.ServiceFetcher::from_exports(self.ctx, "MathService", props?), }
+}

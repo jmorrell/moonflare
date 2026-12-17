@@ -105,3 +105,18 @@ pub async fn CounterStub::get_stats(
   let raw = self.stub.rpc("get_stats", args=[ToJson::to_json(label)])
   raw
 }
+
+///|
+pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}
+
+///|
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}
+
+///|
+pub fn AppExports::counter(self : AppExports) -> CounterNamespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter"), }
+}

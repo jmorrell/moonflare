@@ -24,7 +24,9 @@ pub fn d1(@runtime.Env, String) -> D1Database
 
 pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
 
-pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json) -> FetchResponse raise @runtime.HostError
+pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json, timeout_ms? : Int32, redirect? : String) -> FetchResponse raise @runtime.HostError
+
+pub async fn fetch_stream(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json, timeout_ms? : Int32, redirect? : String) -> StreamingFetchResponse raise @runtime.HostError
 
 pub fn hyperdrive(@runtime.Env, String) -> Hyperdrive
 
@@ -299,10 +301,12 @@ pub struct R2Bucket {
 pub async fn R2Bucket::delete(Self, String) -> Unit raise @runtime.HostError
 pub async fn R2Bucket::delete_many(Self, Array[String]) -> Unit raise @runtime.HostError
 pub async fn R2Bucket::get(Self, String, range_offset? : Int32, range_length? : Int32, only_if_etag? : String) -> R2Object? raise @runtime.HostError
+pub async fn R2Bucket::get_stream(Self, String, range_offset? : Int64, range_length? : Int64, only_if_etag? : String) -> R2StreamObject? raise @runtime.HostError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise @runtime.HostError
 pub async fn R2Bucket::head(Self, String) -> R2ObjectHead? raise @runtime.HostError
 pub async fn R2Bucket::list(Self, prefix? : String, limit? : Int32, cursor? : String, delimiter? : String) -> R2ListResult raise @runtime.HostError
 pub async fn R2Bucket::put(Self, String, Bytes, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError
+pub async fn R2Bucket::put_stream(Self, String, @http.ReadableStream, content_type? : String, custom_metadata? : Array[(String, String)]) -> R2ObjectMeta raise @runtime.HostError
 pub async fn R2Bucket::put_text(Self, String, String, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError
 
 pub(all) struct R2ListResult {
@@ -325,6 +329,23 @@ pub(all) struct R2ObjectHead {
   etag : String
   http_metadata : Map[String, String]
   custom_metadata : Map[String, String]
+}
+
+pub(all) struct R2ObjectMeta {
+  key : String
+  size : Int64
+  etag : String
+  content_type : String?
+  custom_metadata : Array[(String, String)]
+}
+
+pub(all) struct R2StreamObject {
+  key : String
+  size : Int64
+  etag : String
+  content_type : String?
+  custom_metadata : Array[(String, String)]
+  body : @http.ReadableStream
 }
 
 pub struct RateLimiter {
@@ -363,6 +384,20 @@ pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
 pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
+
+pub(all) struct StreamingFetchResponse {
+  status : Int32
+  url : String
+  redirected : Bool
+  headers : @http.Headers
+  body : @http.ReadableStream
+}
+pub async fn StreamingFetchResponse::bytes(Self) -> Bytes raise @runtime.HostError
+pub async fn StreamingFetchResponse::cancel(Self) -> Unit raise @runtime.HostError
+pub fn StreamingFetchResponse::header(Self, String) -> String?
+pub async fn StreamingFetchResponse::json(Self) -> @json.Json raise @runtime.HostError
+pub fn StreamingFetchResponse::ok(Self) -> Bool
+pub async fn StreamingFetchResponse::text(Self) -> String raise @runtime.HostError
 
 pub struct SyncKvStorage {
   do_id : String

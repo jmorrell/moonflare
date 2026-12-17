@@ -58,6 +58,12 @@ pub fn js_val_to_json(JsAny) -> @json.Json
 
 pub fn json_to_js_val(@json.Json) -> JsAny
 
+pub fn log_error(String, data? : @json.Json) -> Unit
+
+pub fn log_info(String, data? : @json.Json) -> Unit
+
+pub fn log_warn(String, data? : @json.Json) -> Unit
+
 pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError

@@ -88,3 +88,18 @@ pub async fn ChatRoomStub::get_users(self : ChatRoomStub) -> Array[String] raise
   let raw = self.stub.rpc("get_users")
   (@json.from_json(raw) : Array[String])
 }
+
+///|
+pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}
+
+///|
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}
+
+///|
+pub fn AppExports::chat_room(self : AppExports) -> ChatRoomNamespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "ChatRoom"), }
+}

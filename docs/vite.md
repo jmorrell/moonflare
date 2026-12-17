@@ -151,7 +151,7 @@ Handlers discovered automatically (mirroring JS's `export default { fetch, sched
 - `pub async fn tail(events, env, ctx) -> Unit`
 - `pub async fn email(message, env, ctx) -> Unit`
 
-Struct-based **Durable Objects** (either in the worker package or re-exported via `pub using @counter { type Counter }`) are discovered when they implement the compiler-checked `@bindings.DurableObject` trait. **WorkerEntrypoints** are discovered when they implement `@bindings.WorkerEntrypoint`. Plain structs without those `impl`s are never accidentally exported.
+Struct-based **Durable Objects** (either in the worker package or re-exported via `pub using @counter { type Counter }`) are discovered when they implement the compiler-checked `@bindings.DurableObject` trait. **WorkerEntrypoints** are discovered when they implement `@bindings.WorkerEntrypoint`; both their `pub [async] fn Name::fetch(self, req)` HTTP handlers and public RPC methods are exported. Plain structs without those `impl`s are never accidentally exported.
 
 `moonflare/vite` also cross-checks `exports.<Name>: exports.durableObject(...)` / `exports.worker(...)` in `cloudflare.config.ts` and fails loudly at build time if a declared export is missing its trait impl or re-export.
 
@@ -159,11 +159,12 @@ Struct-based **Durable Objects** (either in the worker package or re-exported vi
 
 ## Generated Types
 
-With `generateTypes: true`, the plugin parses your `cloudflare.config.ts` `env` block and the discovered local DO / WorkerEntrypoint structs, then writes **`moonflare.generated.mbt`** next to your worker. It provides:
+With `generateTypes: true`, the plugin parses your `cloudflare.config.ts` `env` and `exports` blocks plus the discovered local DO / WorkerEntrypoint structs, then writes **`moonflare.generated.mbt`** next to your worker. It provides:
 
-- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; local Durable Object bindings return a typed `<Name>Namespace`.
+- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; `bindings.json(...)` becomes `AppEnv::feature_flags() -> Json?` via `Env::var_json`; local Durable Object bindings return a typed `<Name>Namespace`.
+- **`AppExports`** — generated from the `exports` block: `AppExports::from(ctx)` exposes loopback `ctx.exports` handles via `DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports` — no `env` self-binding duplication.
 - **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object: `get_by_name`, `get_by_id`, `new_unique_id`, `fetch`, `fetch_http`, and strongly typed RPC methods.
-- **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (where `worker` matches the current Worker's `name`, e.g. `worker: "moonflare-cf-service-rpc"`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`.
+- **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (loopback export or `worker` binding matching the current Worker's `name`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`. When the entrypoint defines `Name::fetch`, the generated `Client::fetch` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`.
 
 All RPC arguments and returns marshal through `ToJson` / `FromJson`, so your structs carry `#derive(ToJson, FromJson)` and you never write stringly-typed binding names or manual JSON. For example, in a Worker declaring a SQLite `NOTES` Durable Object binding (see [examples/cf-do-sqlite](../examples/cf-do-sqlite)):
 
@@ -233,6 +234,91 @@ pub async fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.Exe
   @http.Response::json_value(notes)
 }
 ```
+
+### Loopback `ctx.exports`, `AppExports`, and `bindings.json`
+
+Instead of duplicating your own exports as `env` self-bindings, declare them once in `exports` and let `generateTypes: true` emit `AppExports` (see [examples/cf-exports-props](../examples/cf-exports-props)):
+
+```ts
+// cloudflare.config.ts (excerpt)
+import { bindings, defineConfig, exports } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "moonflare-cf-exports-props",
+    entrypoint: "./entry.mjs", // re-exports Counter + Greeter from worker.mbt
+    compatibilityDate: "2026-03-01",
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
+    env: {
+      FEATURE_FLAGS: bindings.json({ beta: true }),
+    },
+    exports: {
+      Counter: exports.durableObject({ storage: "sqlite" }),
+      Greeter: exports.worker(),
+    },
+  },
+});
+```
+
+Generated excerpt:
+
+```moonbit
+// DO NOT EDIT — generated in moonflare.generated.mbt
+pub struct AppEnv { priv env : @runtime.Env }
+pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {
+  self.env.var_json("FEATURE_FLAGS")
+}
+
+pub struct AppExports { priv ctx : @runtime.ExecutionContext }
+pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}
+pub fn AppExports::counter(self : AppExports) -> CounterNamespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter"), }
+}
+pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient {
+  { svc: @bindings.ServiceFetcher::from_exports(self.ctx, "Greeter", props?), }
+}
+
+pub struct GreeterClient { priv svc : @bindings.ServiceFetcher }
+pub async fn GreeterClient::fetch(
+  self : GreeterClient,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError { /* proxy to Greeter::fetch */ }
+pub async fn GreeterClient::greet(self : GreeterClient, name : String) -> String raise Error {
+  let raw = self.svc.rpc("greet", args=[ToJson::to_json(name)])
+  (@json.from_json(raw) : String)
+}
+```
+
+```moonbit
+// worker.mbt — zero env self-binding duplication
+pub async fn fetch(
+  req : @http.Request,
+  env : AppEnv,
+  ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  let app_exports = AppExports::from(ctx)
+  let props = Json::object(Map([("prefix", Json::string("Howdy"))]))
+  let client = app_exports.greeter(props=props)
+  let resp = client.fetch("http://internal/greeting") // Greeter::fetch reads ctx.props()
+  let greeting = client.greet("Moon")                 // "Howdy, Moon!"
+  let stub = app_exports.counter().get_by_name("alpha")
+  let value = stub.increment(1)
+  let flags = env.feature_flags() catch { _ => None }
+  let _ = resp
+  let _ = greeting
+  let _ = value
+  @http.Response::json(match flags { Some(j) => j; None => Json::null() })
+}
+```
+
+- **No `env` self-binding duplication:** `Counter` and `Greeter` are declared once in `exports`; loopback calls resolve through `ctx.exports` (`DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports`). `greeter(props=...)` passes `props` as `ctx.props()` readable from `self.ctx.props()` inside `Greeter::fetch` and RPC methods.
+- **`bindings.json(...)`:** becomes `AppEnv::feature_flags() -> Json?` using `Env::var_json`; no manual `JSON.parse` over a string binding.
+- **Named exports on loopback:** use a thin `entry.mjs` that re-exports `Counter` / `Greeter` from `./worker.mbt` (as in [examples/cf-exports-props](../examples/cf-exports-props/entry.mjs)) so `ctx.exports.*` sees the classes and `worker.mbt` entrypoints avoid Vitest's static scanner warning.
 
 The generated file:
 
@@ -388,7 +474,7 @@ pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.Execu
 
 Every `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (non-`pub` methods stay private), working identically across **`js` and `wasm-gc`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
 
-See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example, [examples/cf-do-sqlite](../examples/cf-do-sqlite) for embedded SQLite, and [examples/cf-service-rpc](../examples/cf-service-rpc) for WorkerEntrypoint service RPC.
+See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example, [examples/cf-do-sqlite](../examples/cf-do-sqlite) for embedded SQLite, [examples/cf-service-rpc](../examples/cf-service-rpc) for WorkerEntrypoint service RPC, and [examples/cf-exports-props](../examples/cf-exports-props) for loopback `ctx.exports` + `WorkerEntrypoint::fetch` + `ctx.props()`.
 
 ---
 

@@ -65,7 +65,15 @@ const PAGES = [
     title: "Bindings Reference",
     navTitle: "Bindings",
     description:
-      "Complete API reference for HTTP, Router, Env and waitUntil, KV, D1, R2, Durable Objects, Queues, Cron, and outbound fetch.",
+      "Complete API reference for HTTP, Router, Env/context, KV, D1, R2 streaming, Durable Objects, loopback ctx.exports + WorkerEntrypoint RPC/fetch, auto-generated @cf_sys, Queues, Cron, outbound fetch/fetch_stream, and structured logging.",
+  },
+  {
+    id: "testing",
+    href: "./testing.html",
+    title: "Testing",
+    navTitle: "Testing",
+    description:
+      "Test MoonBit Workers and Durable Objects with real workerd E2E tests via @cloudflare/vitest-plugin and fast pure-MoonBit TestEnv unit tests under moon test.",
   },
   {
     id: "vite",
@@ -1087,17 +1095,24 @@ const FEATURES = [
   },
   {
     icon: "code",
-    title: "WorkerEntrypoint Service RPC",
+    title: "WorkerEntrypoint RPC & Loopback Exports",
     tag: "@bindings.WorkerEntrypoint",
     href: "./bindings.html#workers-rpc-and-workerentrypoint",
-    desc: "Service Bindings RPC via the WorkerEntrypoint trait and ServiceFetcher — call typed methods on another Worker with zero manual JSON.",
+    desc: "Service Bindings RPC and fetch() handlers via the WorkerEntrypoint trait, ctx.props() metadata, loopback ctx.exports (DurableObjectNamespace/ServiceFetcher::from_exports), and ServiceFetcher — zero manual JSON.",
   },
   {
     icon: "code",
-    title: "Typed AppEnv & RPC Codegen",
+    title: "Typed AppEnv, AppExports & Codegen",
     tag: "generateTypes: true",
     href: "./vite.html#generated-types",
-    desc: "moonflare/vite generates moonflare.generated.mbt with type-safe AppEnv, <DO>Namespace, <DO>Stub, and <Svc>Client — no stringly-typed binding names.",
+    desc: "moonflare/vite generates moonflare.generated.mbt with type-safe AppEnv, AppExports (ctx.exports), <DO>Namespace, <DO>Stub, and <Svc>Client, plus bindings.json(...) -> Env::var_json — zero env self-binding duplication.",
+  },
+  {
+    icon: "code",
+    title: "Auto-generated @cf_sys Bindings",
+    tag: ".d.ts -> MoonBit + externref",
+    href: "./bindings.html#auto-generated-cf_sys-bindings",
+    desc: "19 Cloudflare interfaces (Tracing, ImagesBinding, KVNamespace, R2Bucket, R2Object, R2ObjectBody, D1Database, Workflow, StreamBinding, Fetcher, ...), 2 singletons (tracing(), cache()), 8 typed option structs, 8 literal-union enums, and the SpanAttrValue trait for native JS values.",
   },
   {
     icon: "kv",
@@ -1115,10 +1130,10 @@ const FEATURES = [
   },
   {
     icon: "bucket",
-    title: "R2 Object Storage",
+    title: "R2 Object Storage & Streaming",
     tag: "@bindings.r2",
     href: "./bindings.html#r2-object-storage",
-    desc: "R2Bucket get with byte ranges and only_if_etag (precondition_failed), put, put_text, head, delete, delete_many and list.",
+    desc: "R2Bucket buffered get/put/list with byte ranges and only_if_etag, plus unbuffered get_stream / put_stream via R2StreamObject, R2ObjectMeta, and ReadableStream on JS and WasmGC.",
   },
   {
     icon: "queue",
@@ -1136,10 +1151,17 @@ const FEATURES = [
   },
   {
     icon: "fetch",
-    title: "Outbound fetch",
-    tag: "@bindings.fetch",
+    title: "Outbound fetch & Streaming",
+    tag: "@bindings.fetch · fetch_stream",
     href: "./bindings.html#outbound-fetch",
-    desc: "Typed FetchResponse with text, json, header and ok helpers — raised HostError on transport failure, HTTP status preserved.",
+    desc: "Typed FetchResponse with text/json/header/ok plus timeout_ms and redirect; fetch_stream returns StreamingFetchResponse with url, redirected, headers, R2-style ReadableStream body, and .cancel().",
+  },
+  {
+    icon: "http",
+    title: "Structured Logging",
+    tag: "@runtime.log_info · log_warn · log_error",
+    href: "./bindings.html#structured-logging",
+    desc: "Emit structured event names with optional Json payloads on both JS (console.log/warn/error) and Wasm (core.log host op) targets.",
   },
   {
     icon: "http",
@@ -1152,7 +1174,7 @@ const FEATURES = [
     icon: "beaker",
     title: "Testing: moon test + cloudflare:test",
     tag: "@testing.TestEnv · @cloudflare/vitest-plugin",
-    href: "./getting-started.html#3-testing-moon-test-cloudflaretest",
+    href: "./testing.html",
     desc: "Fast pure-MoonBit TestEnv mocks plus real workerd E2E & Durable Object tests (SELF.fetch, direct DO RPC, runInDurableObject, runDurableObjectAlarm, evictDurableObject) on JS and WasmGC.",
   },
 ];
@@ -1183,7 +1205,7 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, and Workers RPC, streaming &amp; SSE, Queues, and Cron — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, streaming &amp; SSE, Queues, Cron, structured logging, and auto-generated <code>@cf_sys</code> — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1268,10 +1290,10 @@ function renderHomePage() {
     </article>
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
-      <div class="stat-value">20+ <small>APIs &amp; bindings</small></div>
-      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint Service RPC, KV, D1, R2, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, and pure-MoonBit <code>TestEnv</code>.</p>
+      <div class="stat-value">40+ <small>APIs &amp; bindings</small></div>
+      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, auto-generated <code>@cf_sys</code> (19 interfaces), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
-        <span>KV</span><span>D1</span><span>R2</span><span>DO+SQL</span><span>SSE</span><span>WS</span><span>RPC</span><span>Queues</span><span>AI</span><span>Cache</span><span>Sockets</span><span>TestEnv</span>
+        <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
       </div>
       <div class="stat-foot"><a href="./bindings.html">Browse the bindings reference ${iconSvg("arrow", "icon icon-xs")}</a></div>
     </article>
@@ -1872,6 +1894,7 @@ function build() {
       ),
     ),
     "bindings.html": renderDocFromMarkdown("bindings", "bindings.md"),
+    "testing.html": renderDocFromMarkdown("testing", "testing.md"),
     "vite.html": renderDocFromMarkdown("vite", "vite.md"),
     "benchmarks.html": renderBenchmarksPage(),
   };

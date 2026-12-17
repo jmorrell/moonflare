@@ -26,10 +26,12 @@ The MoonBit API surface is identical across `js` and `wasm-gc`, including:
 - HTTP, Router, Headers, Cookies, FormData, `Request::cf()`.
 - Streaming & SSE (`ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, `Response::sse`).
 - WebSockets (`WebSocketPair`, `WebSocket`, `WebSocketMessage`) and Durable Object Hibernation hooks.
-- KV, D1, R2 (byte ranges + `onlyIf.etagMatches`), Queues, Cache, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email.
+- KV, D1, R2 buffered and **streaming** (`get_stream` / `put_stream` with `R2StreamObject` / `R2ObjectMeta`), Queues, Cache, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email.
+- Outbound `fetch` (with `timeout_ms` / `redirect`) and streaming `fetch_stream` (`StreamingFetchResponse` with `url`, `redirected`, `headers`, `ReadableStream` body, and `.cancel()`).
+- Structured logging via `@runtime.log_info` / `log_warn` / `log_error` (native `console.*` on JS; host `core.log` on Wasm).
 - Durable Objects (trait-based + Workers RPC), **synchronous** embedded SQLite (`ctx.storage.sql`), **synchronous** `ctx.storage.kv`, atomic **`ctx.storage.transaction_sync`**, alarms, `block_concurrency_while`, and `incarnation`-safe caching.
-- `WorkerEntrypoint` Service Bindings RPC.
-- Auto-generated `@cf_sys` bindings (`Tracing`, `ImagesBinding`, `KVNamespace`) using direct `externref` + `wasm:js-string` + a single shared Promise→CPS trampoline.
+- `WorkerEntrypoint` Service Bindings RPC **and** `fetch()` handlers, `ctx.props()`, loopback `ctx.exports` (`DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports` + generated `AppExports`), and `Env::var_json` (`bindings.json(...)`).
+- Auto-generated `@cf_sys` bindings covering 19 Cloudflare interfaces (`Tracing`, `ImagesBinding`, `KVNamespace`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `D1Database`, `D1PreparedStatement`, `Workflow`, `StreamBinding`, `Fetcher`, …), 2 singletons (`@cf_sys.tracing()`, `@cf_sys.cache()`), 8 typed option structs, 8 literal-union enums, and the `SpanAttrValue` union trait for native values — using direct `externref` + `wasm:js-string` + a single shared Promise→CPS trampoline.
 - The pure-MoonBit `TestEnv` mocks in `src/testing` (your `moon test` suite runs on both `js` and `wasm-gc` unchanged).
 
 ## JS-only features
