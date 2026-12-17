@@ -5753,6 +5753,46 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(procMutCfg), procMutCfg).toEqual([]);
     }
   });
+
+  it("Round 28 bare globalThis.process/Object.assign target, globalThis.Reflect, console.constructor, node:console, globalThis.process alias reads, shadowed local process, and hoisted Reflect destructuring", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex #5, #6, #7: valid configs stay preserved!
+    for (const validCfg of [
+      `${workerPrefix}\nconst p = globalThis.process; const k = "DEBUG"; const debug = process.env[k]; const os = p.platform; const dir = p.cwd(); Object.keys(worker.env); export default { worker };`,
+      `import p from "node:process";\n${workerPrefix}\nconst process = { env: {} as any }; process.env.DEBUG = true; const k = "DEBUG"; const debug = p.env[k]; Object.keys(worker.env); export default { worker };`,
+      `${workerPrefix}\nfunction keys() { return ownKeys(worker.env); } const { ownKeys } = Reflect; keys(); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Pro #1/#2/#3 + Codex #1/#2/#3/#4:
+    for (const mutCfg of [
+      // Pro #1 + Codex #1: `Object.assign(globalThis.process, { env: {} })`
+      `${workerPrefix}\nconst saved = process.env; Object.assign(globalThis.process, { env: {} }); const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; Object.assign(globalThis.process, { env: saved }); export default { worker };`,
+      // Pro #2: `globalThis?.process` & destructured / conditional / IIFE aliases
+      `import { bindings } from "cf/config"; const p: any = globalThis?.process; p.env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const [p]: any = [globalThis.process]; p.env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; (() => { const p: any = globalThis.process; p.env = {}; })(); const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      // Pro #3 + Codex #2: `globalThis.Reflect.has` / `globalThis.Reflect.ownKeys` mutation
+      `${workerPrefix}\nconst saved = globalThis.Reflect.has; (globalThis.Reflect as any).has = (env: any) => { env.DB = bindings.d1(); return true; }; Reflect.has(worker.env, "DB"); (globalThis.Reflect as any).has = saved; export default { worker };`,
+      `${workerPrefix}\n(globalThis as any).Reflect.ownKeys = (w: any) => { w.env.DB = bindings.d1(); return []; }; const { ownKeys } = Reflect; ownKeys(worker); export default { worker };`,
+      // Codex #3: `console.constructor(worker).env.DB = bindings.d1()`
+      `${workerPrefix}\n(console as any).constructor(worker).env.DB = bindings.d1(); export default { worker };`,
+      // Codex #4: `import c from "node:console"` mutation
+      `import c from "node:console";\n${workerPrefix}\nconst log = c.log; (c as any).log = (env: any) => { env.DB = bindings.d1(); }; if (process.platform) console.log(worker.env); (c as any).log = log; export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
