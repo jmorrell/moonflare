@@ -12,9 +12,9 @@ MoonFlare compiles the **exact same MoonBit Worker source** to three backends wi
 
 ## JS first, Wasm when it pays
 
-- **Default to `--target js`** (`moonflare/vite/js`) for I/O-heavy APIs, JSON, KV, D1, streaming/SSE, WebSockets, and the smallest overall bundle sizes (`4.38 KB` gz minimal, `13.47 KB` gz full 8-workload worker) — it matches TypeScript within 2–4% on plaintext/JSON and matches or beats TypeScript on KV, compute, markdown, and 1 KB echo, with the fastest builds and zero Wasm toolchain.
-- **Pick `--target wasm-gc`** for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — at `51.08 KB` gz full (`3.6× smaller` than Rust's `185.80 KB`), it beats both TypeScript and Rust `workers-rs` on CPU Sieve 100k (`1,511` vs `1,328` / `1,469` RPS locally; `478.6` vs `375.9` / `450.7` RPS live) with **1 ms** Wrangler-reported edge startup vs **3 ms** for Rust.
-- **Pick `--target wasm`** if you need pure linear-memory Wasm without `wasm_esm_integration_builtins` — at `48.00 KB` gz full, it is the **smallest Wasm target** (`3.9× smaller` than Rust).
+- **Default to `--target js`** (`moonflare/vite/js`) for I/O-heavy APIs, JSON, KV, D1, streaming/SSE, WebSockets, and the smallest overall bundle sizes (`4.38 KB` gz minimal, `14.15 KB` gz full 8-workload worker) — it matches TypeScript on echo/KV and stays within ~10% on plaintext/JSON/markdown with the fastest builds and zero Wasm toolchain.
+- **Pick `--target wasm-gc`** for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — at `56.34 KB` gz full (`3.3× smaller` than Rust's `185.80 KB`), it beats both TypeScript and Rust `workers-rs` on CPU Sieve 100k (`1,627` vs `1,337` / `1,524` RPS locally; `478.6` vs `375.9` / `450.7` RPS live) with **1 ms** Wrangler-reported edge startup vs **3 ms** for Rust.
+- **Pick `--target wasm`** if you need pure linear-memory Wasm without `wasm_esm_integration_builtins` — at `52.57 KB` gz full, it is the **smallest Wasm target** (`3.5× smaller` than Rust).
 - **Mix them**: import a pure MoonBit compute package as a standalone `.mbt?wasm` module from inside a JS/TS worker (`import { fib } from "./compute/compute.mbt?wasm"`) — Wasm compute where it matters, native JS for everything else. See the [Vite guide](vite.md#standalone-mbtwasm-compute-modules).
 
 ---
