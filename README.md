@@ -96,7 +96,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 
 | Feature | What you get |
 | --- | --- |
-| **HTTP & Router** | `@http.on_fetch`, typed `Request` / `Response` / `Headers` / `Url` / `Method`, and `@router.Router` with `:params`, `*wildcards`, middleware, 404/405 handling, and error hooks |
+| **HTTP & Optional Router** | `@http.on_fetch` and typed `Request` / `Response` / `Headers` / `Url` / `Method`, plus MoonFlare's optional `@router.Router` helper (not a Cloudflare runtime binding) for `:params`, `*wildcards`, middleware, 404/405 handling, and error hooks |
 | **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on both JS and WasmGC |
 | **WebSockets & DO Hibernation** | `WebSocketPair`, `WebSocket`, `WebSocketMessage`, `DurableObjectResponse::websocket_upgrade`, `ctx.accept_websocket` / `get_websockets` / `get_tags` / `set_websocket_auto_response`, and `web_socket_message` / `close` / `error` hooks |
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
@@ -222,7 +222,7 @@ moonflare/                          # moon.work workspace root
 │       ├── runtime/                # Target-agnostic CPS async runtime + native JS & WasmGC dispatch
 │       ├── host_ffi/               # WasmGC (wasm:js-string + bulk linear memory) host FFI
 │       ├── http/                   # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
-│       ├── router/                 # Async router with params, wildcards, middleware, errors
+│       ├── router/                 # Optional pure-MoonBit HTTP router helper (params, wildcards, middleware, errors)
 │       ├── bindings/               # Idiomatic Cloudflare bindings (KV, D1, R2, DO + sync SQLite/KV/transaction_sync + WS Hibernation, Service RPC, Queues, Cron, …)
 │       └── testing/                # Pure MoonBit in-memory TestEnv mocks for moon test (js + wasm-gc)
 ├── tools/cf-sys-gen/               # .d.ts -> IR -> MoonBit (js + wasm-gc) + ESM bridge generator

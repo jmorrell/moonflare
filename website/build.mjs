@@ -1114,10 +1114,10 @@ function architectureSvg() {
 const FEATURES = [
   {
     icon: "http",
-    title: "HTTP & Router",
-    tag: "@http · @router",
+    title: "HTTP & Optional Router",
+    tag: "@http · @router (MoonFlare helper)",
     href: "./bindings.html#http",
-    desc: "Typed Request, Response, Headers, Url and Method plus an async Router with :params, *wildcards, middleware, 404/405 and error hooks.",
+    desc: "Typed Request, Response, Headers, Url and Method, plus MoonFlare's optional pure-MoonBit Router helper (not a Cloudflare binding) for :params, *wildcards, middleware, 404/405 and error hooks.",
   },
   {
     icon: "stream",
@@ -1349,7 +1349,7 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
       <div class="stat-value">40+ <small>APIs &amp; bindings</small></div>
-      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
+      <p class="stat-desc">Fetch HTTP, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging — plus MoonFlare's optional <code>@router</code> helper and pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
         <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>WorkflowStep</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
       </div>

@@ -379,7 +379,9 @@ pub(all) enum WebSocketMessage {
 
 ---
 
-## Router
+## Router (Optional MoonFlare Helper)
+
+> **Note:** Cloudflare Workers does not provide a built-in router. `@router.Router` (`jmorrell/moonflare/router`) is an optional pure-MoonBit convenience helper bundled by MoonFlare (similar to `worker::Router` in Rust's `workers-rs`) for `:param` captures, `*wildcard` tails, middleware, 404/405 handling, and error hooks. You can equally pattern-match directly on `(req.http_method, req.url.pathname)` or bring any other MoonBit router.
 
 `@router.Router` is an async HTTP router with typed handlers, `:param` captures, `*wildcard` tails, middleware, 404/405 handling, and error hooks.
 
