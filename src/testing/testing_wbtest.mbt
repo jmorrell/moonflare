@@ -370,7 +370,10 @@ test "TestEnv R2 parity: sorted list + prefix + range + conditional reads" {
     }
     let a_nomatch = bucket.get("a.txt", only_if_etag="etag-999") catch { _ => None }
     match a_nomatch {
-      Some(_) => not_matched.val = true
+      Some(obj) =>
+        if !obj.precondition_failed {
+          not_matched.val = true
+        }
       None => ()
     }
     let a_range = bucket.get("a.txt", range_offset=1, range_length=3) catch { _ => None }

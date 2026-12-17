@@ -388,12 +388,11 @@ extern "js" fn js_build_test_env(
   #|         if (!entry) return null;
   #|         const head = headOf(key, entry);
   #|         const options = opts || {};
-  #|         if (
-  #|           options.onlyIf &&
-  #|           options.onlyIf.etag != null &&
-  #|           String(options.onlyIf.etag) !== head.etag
-  #|         ) {
-  #|           return null;
+  #|         const wantEtag = options.onlyIf
+  #|           ? (options.onlyIf.etagMatches != null ? options.onlyIf.etagMatches : options.onlyIf.etag)
+  #|           : null;
+  #|         if (wantEtag != null && String(wantEtag) !== head.etag) {
+  #|           return Object.assign({}, head);
   #|         }
   #|         let bytes = entry.body;
   #|         if (options.range) {
@@ -405,6 +404,7 @@ extern "js" fn js_build_test_env(
   #|           bytes = bytes.slice(from, from + length);
   #|         }
   #|         return Object.assign({}, head, {
+  #|           body: bytes,
   #|           arrayBuffer() {
   #|             return H.syncThen(
   #|               bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),

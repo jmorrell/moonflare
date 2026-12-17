@@ -280,17 +280,26 @@ fn TestEnv::handle_mock_op(
         }
         Some(stored) => {
           match obj.get("onlyIf") {
-            Some(Object(only_if)) =>
-              match only_if.get("etag") {
-                Some(String(want)) =>
+            Some(Object(only_if)) => {
+              let want_opt = match only_if.get("etagMatches") {
+                Some(String(w)) => Some(w)
+                _ =>
+                  match only_if.get("etag") {
+                    Some(String(w)) => Some(w)
+                    _ => None
+                  }
+              }
+              match want_opt {
+                Some(want) =>
                   if r2_etag(stored) != want {
-                    let out : Map[String, Json] = Map([])
-                    out.set("found", Json::boolean(false))
+                    let out = r2_head_meta(stored, key)
+                    out.set("found", Json::boolean(true))
                     out.set("preconditionFailed", Json::boolean(true))
                     return wasm_ok(out)
                   }
-                _ => ()
+                None => ()
               }
+            }
             _ => ()
           }
           let out_body = match obj.get("range") {
