@@ -1,27 +1,12 @@
 ///|
-priv struct R2Stored {
-  body : Bytes
-  http_metadata : Map[String, String]
-  custom_metadata : Map[String, String]
-}
-
-///|
 /// In-memory, target-agnostic test environment for MoonFlare Workers.
 pub struct TestEnv {
   priv vars : Map[String, String]
-  priv kv_stores : Map[String, Map[String, Bytes]]
-  priv r2_stores : Map[String, Map[String, R2Stored]]
-  priv queue_sent : Map[String, Array[Json]]
   priv do_storage : Map[String, Map[String, Json]]
   priv do_alarms : Map[String, Int64]
   priv mut fetch_mock : (
     (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)
   )?
-  priv d1_mocks : Map[String, (String, Array[Json]) -> Array[Json]]
-  priv cache_entries : Map[
-    String,
-    Map[String, (Int32, Array[(String, String)], Bytes)],
-  ]
   priv mut sql_handler : ((String, Array[Json]) -> Array[Json])?
   priv sql_rows : Array[(String, Array[Json])]
 }
@@ -30,14 +15,9 @@ pub struct TestEnv {
 pub fn TestEnv::new() -> TestEnv {
   {
     vars: Map([]),
-    kv_stores: Map([]),
-    r2_stores: Map([]),
-    queue_sent: Map([]),
     do_storage: Map([]),
     do_alarms: Map([]),
     fetch_mock: None,
-    d1_mocks: Map([]),
-    cache_entries: Map([]),
     sql_handler: None,
     sql_rows: [],
   }
@@ -47,106 +27,6 @@ pub fn TestEnv::new() -> TestEnv {
 pub fn TestEnv::with_var(self : TestEnv, key : String, value : String) -> TestEnv {
   self.vars.set(key, value)
   self
-}
-
-///|
-pub fn TestEnv::with_kv(self : TestEnv, binding : String) -> TestEnv {
-  if !self.kv_stores.contains(binding) {
-    self.kv_stores.set(binding, Map([]))
-  }
-  self
-}
-
-///|
-pub fn TestEnv::kv_put(
-  self : TestEnv,
-  binding : String,
-  key : String,
-  value : String,
-) -> Unit {
-  let _ = self.with_kv(binding)
-  match self.kv_stores.get(binding) {
-    Some(store) => store.set(key, @runtime.encode_utf8(value))
-    None => ()
-  }
-}
-
-///|
-pub fn TestEnv::kv_get(
-  self : TestEnv,
-  binding : String,
-  key : String,
-) -> String? {
-  match self.kv_stores.get(binding) {
-    Some(store) =>
-      match store.get(key) {
-        Some(bytes) => Some(@runtime.decode_utf8_lossy(bytes))
-        None => None
-      }
-    None => None
-  }
-}
-
-///|
-pub fn TestEnv::with_r2(self : TestEnv, binding : String) -> TestEnv {
-  if !self.r2_stores.contains(binding) {
-    self.r2_stores.set(binding, Map([]))
-  }
-  self
-}
-
-///|
-pub fn TestEnv::r2_put(
-  self : TestEnv,
-  binding : String,
-  key : String,
-  body : Bytes,
-) -> Unit {
-  let _ = self.with_r2(binding)
-  let stored : R2Stored = {
-    body,
-    http_metadata: Map([("contentType", "application/octet-stream")]),
-    custom_metadata: Map([]),
-  }
-  match self.r2_stores.get(binding) {
-    Some(store) => store.set(key, stored)
-    None => ()
-  }
-}
-
-///|
-pub fn TestEnv::r2_get(
-  self : TestEnv,
-  binding : String,
-  key : String,
-) -> Bytes? {
-  match self.r2_stores.get(binding) {
-    Some(store) =>
-      match store.get(key) {
-        Some(stored) => Some(stored.body)
-        None => None
-      }
-    None => None
-  }
-}
-
-///|
-pub fn TestEnv::with_queue(self : TestEnv, binding : String) -> TestEnv {
-  if !self.queue_sent.contains(binding) {
-    self.queue_sent.set(binding, [])
-  }
-  self
-}
-
-///|
-pub fn TestEnv::queue_messages(
-  self : TestEnv,
-  binding : String,
-) -> Array[Json] {
-  match self.queue_sent.get(binding) {
-    Some(messages) => messages.copy()
-    None => []
-  }
 }
 
 ///|
@@ -341,24 +221,6 @@ pub fn TestEnv::with_fetch_mock(
 }
 
 ///|
-pub fn TestEnv::with_d1_mock(
-  self : TestEnv,
-  binding : String,
-  handler : (String, Array[Json]) -> Array[Json],
-) -> TestEnv {
-  self.d1_mocks.set(binding, handler)
-  self
-}
-
-///|
-pub fn TestEnv::with_cache(self : TestEnv) -> TestEnv {
-  if !self.cache_entries.contains("__default__") {
-    self.cache_entries.set("__default__", Map([]))
-  }
-  self
-}
-
-///|
 /// Build a synthetic HTTP request for a Worker handler.
 pub fn test_request(
   url : String,
@@ -418,25 +280,6 @@ fn env_parse_object(raw : String) -> Map[String, Json] {
 }
 
 ///|
-fn env_json_string_or(
-  obj : Map[String, Json],
-  key : String,
-  default : String,
-) -> String {
-  match obj.get(key) {
-    Some(String(s)) => s
-    _ => default
-  }
-}
-
-///|
-fn env_json_opt_json(obj : Map[String, Json], key : String) -> Json {
-  match obj.get(key) {
-    Some(v) => v
-    _ => Json::null()
-  }
-}
-///|
 fn env_json_pairs(json : Json) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
   match json {
@@ -486,18 +329,5 @@ fn TestEnv::call_fetch_mock(
   match self.fetch_mock {
     Some(handler) => handler(url, http_method, headers, body)
     None => (404, [], b"")
-  }
-}
-
-///|
-fn TestEnv::call_d1_mock(
-  self : TestEnv,
-  binding : String,
-  sql : String,
-  params : Array[Json],
-) -> Array[Json] {
-  match self.d1_mocks.get(binding) {
-    Some(handler) => handler(sql, params)
-    None => []
   }
 }

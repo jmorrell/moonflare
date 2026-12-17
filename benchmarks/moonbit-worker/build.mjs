@@ -281,11 +281,14 @@ export async function buildWorkers({
         `import { createWasmEngineWith } from ${JSON.stringify(
           path.join(RUNTIME_JS, "wasm-engine.mjs"),
         )};`,
+        `import { createCfSysImports } from ${JSON.stringify(
+          path.join(RUNTIME_JS, "cf-sys-bridge.generated.mjs"),
+        )};`,
         ...dispatcherLines,
         `import { createWorker } from ${JSON.stringify(
           path.join(RUNTIME_JS, "shim.mjs"),
         )};`,
-        "const engine = createWasmEngineWith(wasmModule, __mf_hostDispatch);",
+        "const engine = createWasmEngineWith(wasmModule, __mf_hostDispatch, { cfSysFactory: createCfSysImports });",
         "export default createWorker({ engine, addServerTiming: true });",
       ].join("\n");
       script = await bundleSource(source, dir, { external: ["./worker.wasm"] });

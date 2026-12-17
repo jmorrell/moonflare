@@ -442,7 +442,7 @@ export function createWasmEngineWith(
           throw new Error("[moonflare] cannot convert nullish stream to handle");
         }
         return allocHandle(stream, {
-          kind: "readable_stream",
+          kind: "stream-readable",
           onRelease: (s) => {
             try {
               if (s && typeof s.cancel === "function") s.cancel().catch(() => {});

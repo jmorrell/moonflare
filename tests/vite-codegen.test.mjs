@@ -385,21 +385,21 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
       .split("\n")
       .filter((line) => /^pub\s+(?:async\s+)?fn\b/.test(line)).length;
     const parsed = parseMbti(text);
-    expect(expectedCount).toBeGreaterThanOrEqual(128);
+    expect(expectedCount).toBeGreaterThanOrEqual(80);
     expect(parsed.values.length + parsed.methods.length).toBe(expectedCount);
 
-    const putUrl = parsed.methods.find(
-      (m) => m.struct === "Cache" && m.name === "put_url",
+    const serviceFetch = parsed.methods.find(
+      (m) => m.struct === "ServiceFetcher" && m.name === "fetch",
     );
-    expect(putUrl).toBeTruthy();
-    expect(putUrl.params).toEqual([
+    expect(serviceFetch).toBeTruthy();
+    expect(serviceFetch.params).toEqual([
       "Self",
       "String",
-      "status? : Int32",
+      "http_method? : String",
       "headers? : Array[(String, String)]",
       "body? : Bytes",
     ]);
-    expect(putUrl.returnType).toBe("Unit");
+    expect(serviceFetch.returnType).toBe("FetchResponse");
 
     const stubFetch = parsed.methods.find(
       (m) => m.struct === "DurableObjectStub" && m.name === "fetch",
@@ -412,15 +412,11 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
       "body? : Bytes",
     ]);
 
-    const sendBatch = parsed.methods.find(
-      (m) => m.struct === "QueueProducer" && m.name === "send_batch",
+    const bodyAs = parsed.methods.find(
+      (m) => m.struct === "QueueMessage" && m.name === "body_as",
     );
-    expect(sendBatch.params).toEqual(["Self", "Array[(@json.Json, String, Int32?)]"]);
-    expect(sendBatch.returnType).toBe("Unit");
-
-    // Generic methods are marked generic (and thus excluded as RPC methods).
-    const firstAs = parsed.methods.find((m) => m.name === "first_as");
-    expect(firstAs.generic).toBe(true);
+    expect(bodyAs).toBeTruthy();
+    expect(bodyAs.generic).toBe(true);
   });
 });
 
@@ -1687,9 +1683,9 @@ describe("atomic wrapper dirs & generated-file marker", () => {
   });
 });
 
-describe("detectUsedBindings cache.open + independent fetch detection", () => {
-  function createCacheProbe() {
-    const name = `moonflare_w2_cache_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+describe("detectUsedBindings do.fetch + independent fetch detection", () => {
+  function createDoProbe() {
+    const name = `moonflare_w2_do_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
     const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
@@ -1706,8 +1702,11 @@ describe("detectUsedBindings cache.open + independent fetch detection", () => {
       path.join(dir, "worker.mbt"),
       [
         "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-        '  let _ = @bindings.cache_open("assets")',
-        "  let _ = (req, env, ctx)",
+        '  let stub = @bindings.durable_object(env, "COUNTER").get_by_name("x")',
+        "  let _ = stub.fetch(\"https://do/\") catch {",
+        '    _ => { status: 0, headers: [], body: b"" }',
+        "  }",
+        "  let _ = (req, ctx)",
         '  @http.Response::text("ok")',
         "}",
       ].join("\n"),
@@ -1715,8 +1714,8 @@ describe("detectUsedBindings cache.open + independent fetch detection", () => {
     return { dir };
   }
 
-  it("detects cache.open without falsely triggering outbound fetch (including release + wasm-opt)", () => {
-    const { dir } = createCacheProbe();
+  it("detects do.fetch without falsely triggering outbound fetch (including release + wasm-opt)", () => {
+    const { dir } = createDoProbe();
     try {
       for (const target of ["wasm-gc"]) {
         const result = compileMoonbitPackage({
@@ -1726,7 +1725,7 @@ describe("detectUsedBindings cache.open + independent fetch detection", () => {
           wasmOpt: true,
         });
         const groups = detectUsedBindings(result.artifact, { durableObjects: [] });
-        expect(groups).toContain("cache");
+        expect(groups).toContain("do");
         expect(groups).not.toContain("fetch");
       }
     } finally {
@@ -2288,7 +2287,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "demo"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
+        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "jmorrell/cf_sys",\n  "moonbitlang/core/json",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
@@ -2406,6 +2405,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       expect(content).toContain("pub fn AppEnv::remote_do_ident(self : AppEnv) -> @bindings.DurableObjectNamespace");
       expect(content).toContain("pub fn AppEnv::local_do_name(self : AppEnv) -> NotesNamespace");
       expect(content).toContain("pub fn AppEnv::local_do_omitted(self : AppEnv) -> NotesNamespace");
+      expect(content).toContain("pub fn AppEnv::nested_q(self : AppEnv) -> @cf_sys.Queue raise @cf_sys.CfError");
+      expect(content).toContain('@cf_sys.Queue::from_env(self.env, "NESTED_Q")');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4697,6 +4698,15 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
           "        IMAGES: bindings.images(),",
           '        WORKFLOW: bindings.workflow({ name: "wf", worker: name, exportName: "MyWorkflow" }),',
           "        BROWSER: bindings.browser(),",
+          "        KV: bindings.kv(),",
+          '        DB: bindings.d1({ name: "main-db" }),',
+          '        BUCKET: bindings.r2({ name: "files" }),',
+          '        JOBS: bindings.queue({ name: "jobs" }),',
+          "        AI: bindings.ai(),",
+          '        VEC: bindings.vectorize({ name: "idx" }),',
+          '        HD: bindings.hyperdrive({ id: "hd-1" }),',
+          '        AE: bindings.analyticsEngineDataset({ name: "metrics" }),',
+          '        RL: bindings.rateLimit({ namespace: "RL", simple: { limit: 10, period: 60 } }),',
           '        GREETER: bindings.worker({ worker: name, exportName: "Greeter" }),',
           "      },",
           "      exports: {",
@@ -4732,6 +4742,42 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         "pub fn AppEnv::browser(self : AppEnv) -> @cf_sys.Fetcher raise @cf_sys.CfError",
       );
       expect(prod.content).toContain('@cf_sys.Fetcher::from_env(self.env, "BROWSER")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::kv(self : AppEnv) -> @cf_sys.KVNamespace raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.KVNamespace::from_env(self.env, "KV")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::db(self : AppEnv) -> @cf_sys.D1Database raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.D1Database::from_env(self.env, "DB")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::bucket(self : AppEnv) -> @cf_sys.R2Bucket raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.R2Bucket::from_env(self.env, "BUCKET")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::jobs(self : AppEnv) -> @cf_sys.Queue raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Queue::from_env(self.env, "JOBS")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::ai(self : AppEnv) -> @cf_sys.Ai raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Ai::from_env(self.env, "AI")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::vec(self : AppEnv) -> @cf_sys.Vectorize raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Vectorize::from_env(self.env, "VEC")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::hd(self : AppEnv) -> @cf_sys.Hyperdrive raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Hyperdrive::from_env(self.env, "HD")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::ae(self : AppEnv) -> @cf_sys.AnalyticsEngineDataset raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.AnalyticsEngineDataset::from_env(self.env, "AE")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::rl(self : AppEnv) -> @cf_sys.RateLimit raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.RateLimit::from_env(self.env, "RL")');
       expect(prod.configExports).toContainEqual({
         key: "MyWorkflow",
         kind: "workflow",
@@ -4753,19 +4799,21 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       expect(preview.content).toContain("pub fn AppEnv::greeter(self : AppEnv) -> GreeterClient");
       expect(preview.workerName).toBe("preview-name");
 
-      // Without a cf_sys import, cf_sys-backed accessors are skipped cleanly.
+      // Without a cf_sys import, validation gives a clear error telling the
+      // user to add `"jmorrell/cf_sys" @cf_sys,` to moon.pkg.
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
         'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
       );
-      const withoutCfSys = await generateMoonflareTypes({
-        pkgDir: dir,
-        moduleRoot: dir,
-        moduleName: "probe",
-        target: "js",
-        write: false,
-      });
-      expect(withoutCfSys.content).not.toContain("@cf_sys.");
+      await expect(
+        generateMoonflareTypes({
+          pkgDir: dir,
+          moduleRoot: dir,
+          moduleName: "probe",
+          target: "js",
+          write: false,
+        }),
+      ).rejects.toThrow(/"jmorrell\/cf_sys" @cf_sys,/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

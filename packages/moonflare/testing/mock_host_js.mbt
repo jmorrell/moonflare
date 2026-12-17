@@ -371,14 +371,6 @@ extern "js" fn js_create_test_helpers_with(
   #|     if (input == null) return new Uint8Array(0);
   #|     return new Uint8Array(input);
   #|   };
-  #|   H.r2Etag = (bytes) => {
-  #|     let h = 0x811c9dc5 >>> 0;
-  #|     for (let i = 0; i < bytes.byteLength; i++) {
-  #|       h ^= bytes[i];
-  #|       h = Math.imul(h, 0x01000193) >>> 0;
-  #|     }
-  #|     return "etag-" + bytes.byteLength + "-" + h.toString(16).padStart(8, "0");
-  #|   };
   #|   H.makeHeadersObj = (pairs) => ({
   #|     _pairs: pairs || [],
   #|     forEach(cb) {
@@ -440,72 +432,6 @@ extern "js" fn js_create_test_helpers_with(
   #|     };
   #|     fn.__mf_mock = true;
   #|     return fn;
-  #|   };
-  #|   H.makeCachesMock = (state, scopeToken, alsToken) => {
-  #|     const defaultName = "__default__";
-  #|     const checkCancelled = () => H.checkScope(scopeToken, alsToken);
-  #|     const getMap = (name) => {
-  #|       const n = name == null ? defaultName : String(name);
-  #|       if (!state.cache.has(n)) state.cache.set(n, new Map());
-  #|       return state.cache.get(n);
-  #|     };
-  #|     const makeCache = (map) => ({
-  #|       match(url) {
-  #|         const cancelled = checkCancelled();
-  #|         if (cancelled) return cancelled;
-  #|         const entry = map.get(String(url));
-  #|         if (!entry) return Promise.resolve(null);
-  #|         const ab = entry.body.buffer.slice(
-  #|           entry.body.byteOffset,
-  #|           entry.body.byteOffset + entry.body.byteLength,
-  #|         );
-  #|         return Promise.resolve({
-  #|           status: entry.status,
-  #|           headers: H.makeHeadersObj(entry.headers),
-  #|           arrayBuffer() {
-  #|             const c = checkCancelled();
-  #|             if (c) return c;
-  #|             return Promise.resolve(ab.slice(0));
-  #|           },
-  #|         });
-  #|       },
-  #|       put(url, response) {
-  #|         const cancelled = checkCancelled();
-  #|         if (cancelled) return cancelled;
-  #|         const status = response && response.status != null ? response.status | 0 : 200;
-  #|         const headers = [];
-  #|         if (response && response.headers && typeof response.headers.forEach === "function") {
-  #|           response.headers.forEach((v, k) => headers.push([String(k), String(v)]));
-  #|         }
-  #|         const readBody = response && typeof response.arrayBuffer === "function"
-  #|           ? response.arrayBuffer()
-  #|           : Promise.resolve(new Uint8Array(0).buffer);
-  #|         return readBody.then((buf) => {
-  #|           H.assertScopeSync(scopeToken, alsToken);
-  #|           map.set(String(url), {
-  #|             status,
-  #|             headers,
-  #|             body: new Uint8Array(buf),
-  #|           });
-  #|           return undefined;
-  #|         });
-  #|       },
-  #|       delete(url) {
-  #|         const cancelled = checkCancelled();
-  #|         if (cancelled) return cancelled;
-  #|         return Promise.resolve(map.delete(String(url)));
-  #|       },
-  #|     });
-  #|     const caches = {
-  #|       default: makeCache(getMap(defaultName)),
-  #|       open(name) {
-  #|         const cancelled = checkCancelled();
-  #|         if (cancelled) return cancelled;
-  #|         return Promise.resolve(makeCache(getMap(name)));
-  #|       },
-  #|     };
-  #|     caches.__mf_mock = true;
-  #|     return caches;
   #|   };
   #|   H.makeSyncPromise = (scopeToken) => {
   #|     function SyncPromise(executor) {
@@ -951,41 +877,6 @@ extern "js" fn js_create_test_helpers_with(
   #|   };
   #|   H.extractEnvState = (env) => {
   #|     const state = env.__mf_test_state;
-  #|     const bytesOut = (bytes) => Array.from(bytes);
-  #|     const kv = {};
-  #|     for (const [binding, map] of state.kv) {
-  #|       const store = {};
-  #|       for (const [key, value] of map) store[key] = bytesOut(value);
-  #|       kv[binding] = store;
-  #|     }
-  #|     const r2 = {};
-  #|     for (const [binding, map] of state.r2) {
-  #|       const store = {};
-  #|       for (const [key, value] of map) {
-  #|         const hm = Object.assign({}, value.httpMetadata || {});
-  #|         if (typeof hm.contentType !== "string") hm.contentType = "application/octet-stream";
-  #|         store[key] = {
-  #|           body: bytesOut(value.body),
-  #|           httpMetadata: hm,
-  #|           customMetadata: value.customMetadata || {},
-  #|         };
-  #|       }
-  #|       r2[binding] = store;
-  #|     }
-  #|     const queues = {};
-  #|     for (const [binding, messages] of state.queues) queues[binding] = messages;
-  #|     const cache = {};
-  #|     for (const [name, map] of state.cache) {
-  #|       const store = {};
-  #|       for (const [url, entry] of map) {
-  #|         store[url] = {
-  #|           status: entry.status,
-  #|           headers: entry.headers,
-  #|           body: bytesOut(entry.body),
-  #|         };
-  #|       }
-  #|       cache[name] = store;
-  #|     }
   #|     const doStorage = {};
   #|     for (const [doId, map] of state.do_storage) {
   #|       const store = {};
@@ -994,16 +885,11 @@ extern "js" fn js_create_test_helpers_with(
   #|     }
   #|     const doAlarms = {};
   #|     for (const [doId, ms] of state.do_alarms) doAlarms[doId] = ms;
-  #|     return JSON.stringify({ kv, r2, queues, cache, doStorage, doAlarms });
+  #|     return JSON.stringify({ doStorage, doAlarms });
   #|   };
-  #|   H.buildEnv = (specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken) => {
+  #|   H.buildEnv = (specJson, sqlCb, fetchCb, scopeToken, alsToken) => {
   #|     const spec = JSON.parse(specJson);
-  #|     const decoder = new TextDecoder();
   #|     const state = {
-  #|       kv: new Map(),
-  #|       r2: new Map(),
-  #|       queues: new Map(),
-  #|       cache: new Map(),
   #|       do_storage: new Map(),
   #|       do_alarms: new Map(),
   #|     };
@@ -1012,341 +898,6 @@ extern "js" fn js_create_test_helpers_with(
   #|     for (const [key, value] of Object.entries(spec.vars || {})) {
   #|       env[key] = value;
   #|     }
-  #|     const makeKv = (map) => ({
-  #|       get(key, type) {
-  #|         const rej = checkCancelled();
-  #|         if (rej) return rej;
-  #|         if (!map.has(key)) return Promise.resolve(null);
-  #|         const bytes = map.get(key);
-  #|         if (type === "json") {
-  #|           try {
-  #|             return Promise.resolve(JSON.parse(decoder.decode(bytes)));
-  #|           } catch (e) {
-  #|             return Promise.reject(
-  #|               new Error(
-  #|                 "KV JSON decode failed for '" + key + "': " +
-  #|                 (e && e.message ? String(e.message) : String(e)),
-  #|               ),
-  #|             );
-  #|           }
-  #|         }
-  #|         if (type === "arrayBuffer") {
-  #|           return Promise.resolve(
-  #|             bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  #|           );
-  #|         }
-  #|         return Promise.resolve(decoder.decode(bytes));
-  #|       },
-  #|       put(key, value) {
-  #|         const rej = checkCancelled();
-  #|         if (rej) return rej;
-  #|         map.set(key, H.toBytes(value));
-  #|         return Promise.resolve(undefined);
-  #|       },
-  #|       delete(key) {
-  #|         const rej = checkCancelled();
-  #|         if (rej) return rej;
-  #|         map.delete(key);
-  #|         return Promise.resolve(undefined);
-  #|       },
-  #|       list(opts) {
-  #|         const rej = checkCancelled();
-  #|         if (rej) return rej;
-  #|         const options = opts || {};
-  #|         const prefix = options.prefix || "";
-  #|         const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|         if (limit < 0) {
-  #|           return Promise.reject(new Error("Invalid KV list limit: " + limit));
-  #|         }
-  #|         const cursor = options.cursor != null ? String(options.cursor) : null;
-  #|         const names = Array.from(map.keys())
-  #|           .filter((k) => k.startsWith(prefix))
-  #|           .sort();
-  #|         let start = 0;
-  #|         if (cursor != null) {
-  #|           while (start < names.length && names[start] <= cursor) start++;
-  #|         }
-  #|         const sliced = names.slice(start, start + limit);
-  #|         const listComplete = start + sliced.length >= names.length;
-  #|         return Promise.resolve({
-  #|           keys: sliced.map((name) => ({
-  #|             name,
-  #|             expiration: undefined,
-  #|             metadata: undefined,
-  #|           })),
-  #|           list_complete: listComplete,
-  #|           cursor: !listComplete && sliced.length > 0 ? sliced[sliced.length - 1] : undefined,
-  #|         });
-  #|       },
-  #|     });
-  #|     for (const [binding, entries] of Object.entries(spec.kv || {})) {
-  #|       const map = new Map();
-  #|       for (const [key, raw] of Object.entries(entries)) {
-  #|         map.set(key, H.toBytes(raw));
-  #|       }
-  #|       state.kv.set(binding, map);
-  #|       env[binding] = makeKv(map);
-  #|     }
-  #|     const makeR2 = (map) => {
-  #|       const normalizeHttpMeta = (hm) => {
-  #|         const out = {};
-  #|         if (hm && typeof hm === "object") {
-  #|           for (const [k, v] of Object.entries(hm)) {
-  #|             if (typeof v === "string") out[k] = v;
-  #|           }
-  #|         }
-  #|         if (typeof out.contentType !== "string") out.contentType = "application/octet-stream";
-  #|         return out;
-  #|       };
-  #|       const headOf = (key, entry) => ({
-  #|         key,
-  #|         size: entry.body.byteLength,
-  #|         etag: H.r2Etag(entry.body),
-  #|         httpMetadata: normalizeHttpMeta(entry.httpMetadata),
-  #|         customMetadata: Object.assign({}, entry.customMetadata || {}),
-  #|       });
-  #|       return {
-  #|         put(key, body, opts) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           const options = opts || {};
-  #|           const entry = {
-  #|             body: H.toBytes(body),
-  #|             httpMetadata: normalizeHttpMeta(options.httpMetadata),
-  #|             customMetadata: Object.assign({}, options.customMetadata || {}),
-  #|           };
-  #|           map.set(key, entry);
-  #|           return Promise.resolve(headOf(key, entry));
-  #|         },
-  #|         get(key, opts) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           const entry = map.get(key);
-  #|           if (!entry) return Promise.resolve(null);
-  #|           const head = headOf(key, entry);
-  #|           const options = opts || {};
-  #|           const wantEtag = options.onlyIf
-  #|             ? (options.onlyIf.etagMatches != null ? options.onlyIf.etagMatches : options.onlyIf.etag)
-  #|             : null;
-  #|           if (wantEtag != null && String(wantEtag) !== head.etag) {
-  #|             return Promise.resolve(Object.assign({}, head));
-  #|           }
-  #|           let bytes = entry.body;
-  #|           if (options.range) {
-  #|             const len = bytes.byteLength;
-  #|             let from = options.range.offset != null ? Number(options.range.offset) : 0;
-  #|             if (from < 0) from = 0;
-  #|             if (from > len) from = len;
-  #|             const rawLen = options.range.length != null ? Number(options.range.length) : -1;
-  #|             let end = rawLen < 0 ? len : from + rawLen;
-  #|             if (end > len) end = len;
-  #|             if (end < from) end = from;
-  #|             bytes = bytes.slice(from, end);
-  #|           }
-  #|           return Promise.resolve(Object.assign({}, head, {
-  #|             body: bytes,
-  #|             arrayBuffer() {
-  #|               const c = checkCancelled();
-  #|               if (c) return c;
-  #|               return Promise.resolve(
-  #|                 bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  #|               );
-  #|             },
-  #|             text() {
-  #|               const c = checkCancelled();
-  #|               if (c) return c;
-  #|               return Promise.resolve(decoder.decode(bytes));
-  #|             },
-  #|           }));
-  #|         },
-  #|         head(key) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           const entry = map.get(key);
-  #|           return Promise.resolve(entry ? headOf(key, entry) : null);
-  #|         },
-  #|         delete(keys) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           const list = Array.isArray(keys) ? keys : [keys];
-  #|           for (const key of list) map.delete(String(key));
-  #|           return Promise.resolve(undefined);
-  #|         },
-  #|         list(opts) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           const options = opts || {};
-  #|           const prefix = options.prefix || "";
-  #|           const delimiter = options.delimiter || "";
-  #|           const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|           if (limit < 0) {
-  #|             return Promise.reject(new Error("Invalid R2 list limit: " + limit));
-  #|           }
-  #|           const cursor = options.cursor != null ? String(options.cursor) : null;
-  #|           const names = Array.from(map.keys())
-  #|             .filter((k) => k.startsWith(prefix))
-  #|             .sort();
-  #|           let start = 0;
-  #|           if (cursor != null) {
-  #|             while (start < names.length && names[start] <= cursor) start++;
-  #|           }
-  #|           const objects = [];
-  #|           const delimitedPrefixes = [];
-  #|           let i = start;
-  #|           let lastKey = undefined;
-  #|           for (; i < names.length && objects.length < limit; i++) {
-  #|             const key = names[i];
-  #|             lastKey = key;
-  #|             const rest = key.slice(prefix.length);
-  #|             const idx = delimiter ? rest.indexOf(delimiter) : -1;
-  #|             if (idx >= 0) {
-  #|               const dp = prefix + rest.slice(0, idx) + delimiter;
-  #|               if (!delimitedPrefixes.includes(dp)) delimitedPrefixes.push(dp);
-  #|             } else {
-  #|               objects.push(headOf(key, map.get(key)));
-  #|             }
-  #|           }
-  #|           const truncated = i < names.length;
-  #|           return Promise.resolve({
-  #|             objects,
-  #|             truncated,
-  #|             cursor: truncated && lastKey !== undefined ? lastKey : undefined,
-  #|             delimitedPrefixes,
-  #|           });
-  #|         },
-  #|       };
-  #|     };
-  #|     for (const [binding, entries] of Object.entries(spec.r2 || {})) {
-  #|       const map = new Map();
-  #|       for (const [key, raw] of Object.entries(entries)) {
-  #|         const hm = raw && raw.httpMetadata && typeof raw.httpMetadata === "object"
-  #|           ? Object.assign({}, raw.httpMetadata)
-  #|           : {
-  #|               contentType:
-  #|                 raw && typeof raw.contentType === "string"
-  #|                   ? raw.contentType
-  #|                   : "application/octet-stream",
-  #|             };
-  #|         if (typeof hm.contentType !== "string") hm.contentType = "application/octet-stream";
-  #|         map.set(key, {
-  #|           body: H.toBytes((raw && raw.body) || []),
-  #|           httpMetadata: hm,
-  #|           customMetadata: Object.assign({}, (raw && raw.customMetadata) || {}),
-  #|         });
-  #|       }
-  #|       state.r2.set(binding, map);
-  #|       env[binding] = makeR2(map);
-  #|     }
-  #|     for (const binding of Object.keys(spec.queues || {})) {
-  #|       const messages = Array.isArray(spec.queues[binding]) ? spec.queues[binding].slice() : [];
-  #|       state.queues.set(binding, messages);
-  #|       env[binding] = {
-  #|         send(body) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           messages.push(body);
-  #|           return Promise.resolve(undefined);
-  #|         },
-  #|         sendBatch(items) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           for (const item of items || []) {
-  #|             messages.push(item && item.body !== undefined ? item.body : item);
-  #|           }
-  #|           return Promise.resolve(undefined);
-  #|         },
-  #|       };
-  #|     }
-  #|     const makeD1Result = (rows, changes) => ({
-  #|       results: Array.isArray(rows) ? rows : [],
-  #|       success: true,
-  #|       meta: { changes: changes | 0, last_row_id: 0, duration: 0 },
-  #|     });
-  #|     for (const binding of spec.d1 || []) {
-  #|       const makeStmt = (sql, params) => ({
-  #|         bind(...nextParams) {
-  #|           return makeStmt(sql, nextParams);
-  #|         },
-  #|         all() {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           try {
-  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|             return Promise.resolve(makeD1Result(rows, 0));
-  #|           } catch (e) {
-  #|             return Promise.reject(e);
-  #|           }
-  #|         },
-  #|         first(column) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           try {
-  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|             if (!Array.isArray(rows) || rows.length === 0) return Promise.resolve(null);
-  #|             const row = rows[0];
-  #|             if (row == null) return Promise.resolve(null);
-  #|             if (
-  #|               column != null &&
-  #|               typeof row === "object" &&
-  #|               !Array.isArray(row)
-  #|             ) {
-  #|               if (Object.prototype.hasOwnProperty.call(row, String(column))) {
-  #|                 const v = row[String(column)];
-  #|                 return Promise.resolve(v == null ? null : v);
-  #|               }
-  #|               return Promise.resolve(null);
-  #|             }
-  #|             return Promise.resolve(row);
-  #|           } catch (e) {
-  #|             return Promise.reject(e);
-  #|           }
-  #|         },
-  #|         run() {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           try {
-  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|             return Promise.resolve(makeD1Result(rows, Array.isArray(rows) ? rows.length : 0));
-  #|           } catch (e) {
-  #|             return Promise.reject(e);
-  #|           }
-  #|         },
-  #|         _sql: sql,
-  #|         _params: params,
-  #|       });
-  #|       env[binding] = {
-  #|         prepare(sql) {
-  #|           return makeStmt(String(sql), []);
-  #|         },
-  #|         exec(sql) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           try {
-  #|             const rows = d1Cb(binding, String(sql), "[]");
-  #|             return Promise.resolve({
-  #|               count: Array.isArray(rows) ? rows.length : 0,
-  #|               duration: 0,
-  #|             });
-  #|           } catch (e) {
-  #|             return Promise.reject(e);
-  #|           }
-  #|         },
-  #|         batch(stmts) {
-  #|           const rej = checkCancelled();
-  #|           if (rej) return rej;
-  #|           try {
-  #|             return Promise.resolve(
-  #|               (stmts || []).map((stmt) => {
-  #|                 const rows = d1Cb(binding, stmt._sql, JSON.stringify(stmt._params || []));
-  #|                 return makeD1Result(rows, 0);
-  #|               }),
-  #|             );
-  #|           } catch (e) {
-  #|             return Promise.reject(e);
-  #|           }
-  #|         },
-  #|       };
-  #|     }
   #|     for (const [doId, entries] of Object.entries(spec.doStorage || {})) {
   #|       const map = new Map();
   #|       for (const [key, value] of Object.entries(entries)) map.set(key, value);
@@ -1354,17 +905,6 @@ extern "js" fn js_create_test_helpers_with(
   #|     }
   #|     for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
   #|       state.do_alarms.set(doId, Number(ms));
-  #|     }
-  #|     for (const [name, entries] of Object.entries(spec.cache || {})) {
-  #|       const map = new Map();
-  #|       for (const [url, raw] of Object.entries(entries)) {
-  #|         map.set(url, {
-  #|           status: (raw && raw.status) | 0,
-  #|           headers: (raw && raw.headers) || [],
-  #|           body: H.toBytes((raw && raw.body) || []),
-  #|         });
-  #|       }
-  #|       state.cache.set(name, map);
   #|     }
   #|     const defHidden = (prop, value) => Object.defineProperty(env, prop, {
   #|       value,
@@ -1418,14 +958,13 @@ extern "js" fn js_check_can_start_async(h : @runtime.JsAny) -> String =
 extern "js" fn js_build_test_env(
   h : @runtime.JsAny,
   spec_json : String,
-  d1_cb : (String, String, String) -> @runtime.JsAny,
   sql_cb : (String, String) -> @runtime.JsAny,
   fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
   scope_token : @runtime.JsAny,
   als_token : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (H, specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken) =>
-  #|   H.buildEnv(specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken)
+  #| (H, specJson, sqlCb, fetchCb, scopeToken, alsToken) =>
+  #|   H.buildEnv(specJson, sqlCb, fetchCb, scopeToken, alsToken)
 
 ///|
 extern "js" fn js_make_test_ctx(
@@ -1468,7 +1007,6 @@ extern "js" fn js_run_sync_scope(
 ) -> Unit =
   #| (H, buildScope, work, onExtract, onError) => {
   #|   const savedFetch = H.saveGlobal("fetch");
-  #|   const savedCaches = H.saveGlobal("caches");
   #|   const savedPromise = H.saveGlobal("Promise");
   #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
@@ -1488,8 +1026,6 @@ extern "js" fn js_run_sync_scope(
   #|     ctx = built.ctx;
   #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
   #|     installed.push(["fetch", savedFetch]);
-  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
-  #|     installed.push(["caches", savedCaches]);
   #|     H.defineMockGlobal("Promise", H.makeSyncPromise(scopeToken), savedPromise);
   #|     installed.push(["Promise", savedPromise]);
   #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
@@ -1545,7 +1081,6 @@ extern "js" fn js_run_async_scope(
   #|   if (earlyErr) throw new Error(earlyErr);
   #|   const release = await H.acquireLock();
   #|   const savedFetch = H.saveGlobal("fetch");
-  #|   const savedCaches = H.saveGlobal("caches");
   #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
   #|   const installed = [];
@@ -1588,8 +1123,6 @@ extern "js" fn js_run_async_scope(
   #|       ctx = built.ctx;
   #|       H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
   #|       installed.push(["fetch", savedFetch]);
-  #|       H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
-  #|       installed.push(["caches", savedCaches]);
   #|       H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
   #|       installed.push(["__mf_do_incarnations", savedInc]);
   #|       H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
@@ -1893,92 +1426,11 @@ pub fn js_sync_promise_probe() -> String {
 }
 
 ///|
-fn env_bytes_to_json(bytes : Bytes) -> Json {
-  let arr : Array[Json] = []
-  for i in 0..<bytes.length() {
-    arr.push(Json::number(bytes[i].to_int().to_double()))
-  }
-  Json::array(arr)
-}
-
-///|
-fn env_bytes_from_json(json : Json) -> Bytes {
-  match json {
-    Array(arr) => {
-      let buf : FixedArray[Byte] = FixedArray::make(arr.length(), b'\x00')
-      for i = 0; i < arr.length(); i = i + 1 {
-        match arr[i] {
-          Number(n, ..) => buf[i] = n.to_int().to_byte()
-          _ => buf[i] = b'\x00'
-        }
-      }
-      Bytes::from_array(buf[:])
-    }
-    _ => b""
-  }
-}
-
-///|
 fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
   let root : Map[String, Json] = Map([])
   let vars_obj : Map[String, Json] = Map([])
   self.vars.each(fn(k, v) { vars_obj.set(k, Json::string(v)) })
   root.set("vars", Json::object(vars_obj))
-  let kv_obj : Map[String, Json] = Map([])
-  self.kv_stores.each(fn(binding, store) {
-    let store_obj : Map[String, Json] = Map([])
-    store.each(fn(k, v) { store_obj.set(k, env_bytes_to_json(v)) })
-    kv_obj.set(binding, Json::object(store_obj))
-  })
-  root.set("kv", Json::object(kv_obj))
-  let r2_obj : Map[String, Json] = Map([])
-  self.r2_stores.each(fn(binding, store) {
-    let store_obj : Map[String, Json] = Map([])
-    store.each(fn(k, stored) {
-      let entry : Map[String, Json] = Map([])
-      entry.set("body", env_bytes_to_json(stored.body))
-      let http_meta : Map[String, Json] = Map([])
-      if !stored.http_metadata.contains("contentType") {
-        http_meta.set("contentType", Json::string("application/octet-stream"))
-      }
-      stored.http_metadata.each(fn(hk, hv) {
-        http_meta.set(hk, Json::string(hv))
-      })
-      entry.set("httpMetadata", Json::object(http_meta))
-      let custom : Map[String, Json] = Map([])
-      stored.custom_metadata.each(fn(ck, cv) {
-        custom.set(ck, Json::string(cv))
-      })
-      entry.set("customMetadata", Json::object(custom))
-      store_obj.set(k, Json::object(entry))
-    })
-    r2_obj.set(binding, Json::object(store_obj))
-  })
-  root.set("r2", Json::object(r2_obj))
-  let queues_obj : Map[String, Json] = Map([])
-  self.queue_sent.each(fn(binding, messages) {
-    queues_obj.set(binding, Json::array(messages.copy()))
-  })
-  root.set("queues", Json::object(queues_obj))
-  let d1_names : Array[Json] = []
-  self.d1_mocks.each(fn(binding, _handler) {
-    d1_names.push(Json::string(binding))
-  })
-  root.set("d1", Json::array(d1_names))
-  let cache_obj : Map[String, Json] = Map([])
-  self.cache_entries.each(fn(name, store) {
-    let store_obj : Map[String, Json] = Map([])
-    store.each(fn(url, entry) {
-      let (status, headers, cbody) = entry
-      let e : Map[String, Json] = Map([])
-      e.set("status", Json::number(status.to_double()))
-      e.set("headers", env_pairs_json(headers))
-      e.set("body", env_bytes_to_json(cbody))
-      store_obj.set(url, Json::object(e))
-    })
-    cache_obj.set(name, Json::object(store_obj))
-  })
-  root.set("cache", Json::object(cache_obj))
   let do_storage_obj : Map[String, Json] = Map([])
   self.do_storage.each(fn(do_id, store) {
     let store_obj : Map[String, Json] = Map([])
@@ -1995,125 +1447,8 @@ fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
 }
 
 ///|
-fn env_json_int_or(obj : Map[String, Json], key : String, default : Int32) -> Int32 {
-  match obj.get(key) {
-    Some(Number(n, ..)) => n.to_int()
-    _ => default
-  }
-}
-
-///|
 fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
   let root = env_parse_object(raw)
-  match root.get("kv") {
-    Some(Object(kv_obj)) =>
-      kv_obj.each(fn(binding, binding_val) {
-        match binding_val {
-          Object(store_obj) => {
-            let store : Map[String, Bytes] = Map([])
-            store_obj.each(fn(k, bytes_json) {
-              store.set(k, env_bytes_from_json(bytes_json))
-            })
-            self.kv_stores.set(binding, store)
-          }
-          _ => ()
-        }
-      })
-    _ => ()
-  }
-  match root.get("r2") {
-    Some(Object(r2_obj)) =>
-      r2_obj.each(fn(binding, binding_val) {
-        match binding_val {
-          Object(store_obj) => {
-            let store : Map[String, R2Stored] = Map([])
-            store_obj.each(fn(k, entry_json) {
-              match entry_json {
-                Object(entry) => {
-                  let body = match entry.get("body") {
-                    Some(b) => env_bytes_from_json(b)
-                    None => b""
-                  }
-                  let http_metadata : Map[String, String] = Map([])
-                  match entry.get("httpMetadata") {
-                    Some(Object(hm_obj)) =>
-                      hm_obj.each(fn(hk, hv) {
-                        match hv {
-                          String(s) => http_metadata.set(hk, s)
-                          _ => ()
-                        }
-                      })
-                    _ =>
-                      http_metadata.set(
-                        "contentType",
-                        env_json_string_or(
-                          entry,
-                          "contentType",
-                          "application/octet-stream",
-                        ),
-                      )
-                  }
-                  if !http_metadata.contains("contentType") {
-                    http_metadata.set("contentType", "application/octet-stream")
-                  }
-                  let custom : Map[String, String] = Map([])
-                  match entry.get("customMetadata") {
-                    Some(Object(custom_obj)) =>
-                      custom_obj.each(fn(ck, cv) {
-                        match cv {
-                          String(s) => custom.set(ck, s)
-                          _ => ()
-                        }
-                      })
-                    _ => ()
-                  }
-                  store.set(k, {
-                    body,
-                    http_metadata,
-                    custom_metadata: custom,
-                  })
-                }
-                _ => ()
-              }
-            })
-            self.r2_stores.set(binding, store)
-          }
-          _ => ()
-        }
-      })
-    _ => ()
-  }
-  match root.get("queues") {
-    Some(Object(queues_obj)) =>
-      queues_obj.each(fn(binding, msgs_json) {
-        self.queue_sent.set(binding, env_json_array(msgs_json))
-      })
-    _ => ()
-  }
-  match root.get("cache") {
-    Some(Object(cache_obj)) =>
-      cache_obj.each(fn(name, name_val) {
-        match name_val {
-          Object(store_obj) => {
-            let store : Map[String, (Int32, Array[(String, String)], Bytes)] = Map([])
-            store_obj.each(fn(url, entry_json) {
-              match entry_json {
-                Object(entry) => {
-                  let status = env_json_int_or(entry, "status", 200)
-                  let headers = env_json_pairs(env_json_opt_json(entry, "headers"))
-                  let body = env_bytes_from_json(env_json_opt_json(entry, "body"))
-                  store.set(url, (status, headers, body))
-                }
-                _ => ()
-              }
-            })
-            self.cache_entries.set(name, store)
-          }
-          _ => ()
-        }
-      })
-    _ => ()
-  }
   match root.get("doStorage") {
     Some(Object(do_storage_obj)) =>
       do_storage_obj.each(fn(do_id, val) {
@@ -2156,12 +1491,6 @@ fn TestEnv::build_js_env_with(
   scope_token : @runtime.JsAny,
   als_token : @runtime.JsAny,
 ) -> @runtime.JsAny {
-  let d1_cb = fn(binding : String, sql : String, params_json : String) {
-    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
-    let params = env_json_array(parsed)
-    let rows = self.call_d1_mock(binding, sql, params)
-    @runtime.json_to_js_val(Json::array(rows))
-  }
   let sql_cb = fn(query : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
@@ -2195,7 +1524,6 @@ fn TestEnv::build_js_env_with(
   js_build_test_env(
     h,
     self.to_js_spec_json(),
-    d1_cb,
     sql_cb,
     fetch_cb,
     scope_token,

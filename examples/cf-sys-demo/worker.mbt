@@ -339,8 +339,49 @@ pub async fn fetch(
       out.set("deleted", Json::boolean(after_del))
       @http.Response::json(Json::object(out))
     }
+    "/r2-stream" => {
+      let bucket = @cf_sys.R2Bucket::from_env(env, "DEMO_R2")
+      let upload = @http.ReadableStream::from_bytes(
+        @runtime.encode_utf8("stream-body-preserved"),
+      )
+      let cf_upload = upload.to_cf_sys()
+      let cf_resp = @cf_sys.Response::new(
+        body=cf_upload.as_js_value(),
+      )
+      match cf_resp.body() {
+        Some(cf_body) => {
+          let roundtrip = @http.ReadableStream::from_cf_sys(cf_body)
+          let bytes = roundtrip.read_all()
+          let _ = bucket.put_bytes("stream.txt", bytes)
+          match bucket.get("stream.txt") {
+            Some(obj) => {
+              let stream = @http.ReadableStream::from_cf_sys(obj.body())
+              @http.Response::stream(stream, content_type="text/plain")
+            }
+            None => @http.Response::not_found()
+          }
+        }
+        None => @http.Response::not_found()
+      }
+    }
+    "/d1-e2e" => {
+      let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
+      let _ = db.exec("DROP TABLE IF EXISTS demo_e2e")
+      let _ = db.exec(
+        "CREATE TABLE demo_e2e (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
+      )
+      let _ = db
+        .prepare("INSERT INTO demo_e2e (name) VALUES (?)")
+        .bind_values([Json::string("ada")])
+        .run()
+      let all = db.prepare("SELECT id, name FROM demo_e2e ORDER BY id").all()
+      let out : Map[String, Json] = Map([])
+      out.set("rows", Json::array(all.results))
+      out.set("success", Json::boolean(all.success))
+      @http.Response::json(Json::object(out))
+    }
     "/d1" => {
-      let db = @cf_sys.D1Database::from_env(env, "DEMO_D1")
+      let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
       let prepared = db.prepare("SELECT id FROM users WHERE name = ?")
       let bound = prepared.bind(Json::array([Json::string("ada")]))
       let all = bound.all()

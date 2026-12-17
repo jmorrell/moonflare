@@ -4,6 +4,7 @@ import {
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/router",
   "jmorrell/moonflare/bindings",
+  "jmorrell/cf_sys",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
 }

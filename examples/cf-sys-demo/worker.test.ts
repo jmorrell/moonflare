@@ -368,7 +368,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       },
     };
 
-    const res = await fetchWithTestEnv("/d1", { DEMO_D1: mockD1 });
+    const res = await fetchWithTestEnv("/d1", { DEMO_DB: mockD1 });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       all: { results: [{ id: 1 }], success: true, meta: baseMeta },
@@ -387,6 +387,22 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       bound: ["ada"],
     });
     expect(batchSize).toBe(2);
+  });
+
+  it("streams R2 round-trip through real workerd R2 with @http.ReadableStream from_cf_sys/to_cf_sys", async () => {
+    const res = await SELF.fetch("http://example.com/r2-stream");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(await res.text()).toBe("stream-body-preserved");
+  });
+
+  it("exercises real workerd D1 binding execute/insert/query", async () => {
+    const res = await SELF.fetch("http://example.com/d1-e2e");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      rows: [{ id: 1, name: "ada" }],
+      success: true,
+    });
   });
 
   it("exercises ergonomic KV extensions (bytes, typed values, typed list)", async () => {

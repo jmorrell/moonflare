@@ -2,7 +2,7 @@ import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/host_ffi",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/bindings",
+  "jmorrell/cf_sys",
   "jmorrell/moonflare_benchmarks/workloads",
 }
 

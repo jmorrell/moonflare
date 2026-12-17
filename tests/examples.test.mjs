@@ -90,7 +90,8 @@ export const Counter = createNativeDurableObjectClass("Counter", getHandlers);`
     : `import wasmModule from "./worker.wasm";
 import { createWorker, createDurableObjectClass } from ${JSON.stringify(path.join(root, "runtime-js", "shim.mjs"))};
 import { createWasmEngine } from ${JSON.stringify(path.join(root, "runtime-js", "wasm-host.mjs"))};
-const engine = createWasmEngine(wasmModule);
+import { createCfSysImports } from ${JSON.stringify(path.join(root, "runtime-js", "cf-sys-bridge.generated.mjs"))};
+const engine = createWasmEngine(wasmModule, { cfSysFactory: createCfSysImports });
 const userWorker = createWorker({ engine });
 export const Counter = createDurableObjectClass("Counter", () => engine);`;
 

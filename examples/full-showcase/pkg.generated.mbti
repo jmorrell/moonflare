@@ -1,7 +1,15 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "jmorrell/moonflare_examples/full-showcase"
 
+import {
+  "jmorrell/cf_sys",
+}
+
 // Values
+pub fn mf_cf_sys_invoke_cb(Int32, @cf_sys.JsValue) -> @cf_sys.JsValue
+
+pub fn mf_cf_sys_resolve(Int32, Int32, @cf_sys.JsValue) -> Unit
+
 pub fn mf_dispatch(Int32, Int32) -> Unit
 
 pub fn mf_init() -> Unit

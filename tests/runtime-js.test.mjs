@@ -45,183 +45,6 @@ function decodeBody(result) {
 // Mock Cloudflare bindings
 // ---------------------------------------------------------------------------
 
-function makeKV() {
-  const store = new Map();
-  const calls = [];
-  return {
-    store,
-    calls,
-    async get(key, type = "text") {
-      calls.push(["get", key, type]);
-      if (!store.has(key)) return null;
-      const value = store.get(key);
-      const bytes =
-        value instanceof Uint8Array ? value : encoder.encode(String(value));
-      if (type === "arrayBuffer") {
-        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      }
-      if (type === "json") return JSON.parse(decoder.decode(bytes));
-      return decoder.decode(bytes);
-    },
-    async put(key, value, options = {}) {
-      calls.push(["put", key, value, options]);
-      const bytes =
-        value instanceof Uint8Array
-          ? new Uint8Array(value)
-          : encoder.encode(String(value));
-      store.set(key, bytes);
-    },
-    async delete(key) {
-      calls.push(["delete", key]);
-      store.delete(key);
-    },
-    async list(options = {}) {
-      calls.push(["list", options]);
-      const keys = [...store.keys()]
-        .filter((name) => !options.prefix || name.startsWith(options.prefix))
-        .map((name) => ({ name, expiration: null, metadata: null }));
-      return { keys, list_complete: true, cursor: null };
-    },
-  };
-}
-
-function makeD1() {
-  const calls = [];
-  function makeStmt(sql, params) {
-    return {
-      sql,
-      params,
-      bind(...nextParams) {
-        calls.push(["bind", sql, nextParams]);
-        return makeStmt(sql, nextParams);
-      },
-      async all() {
-        calls.push(["all", sql, params]);
-        return {
-          results: [{ sql, params }],
-          success: true,
-          meta: { duration: 0.5 },
-        };
-      },
-      async first(column) {
-        calls.push(["first", sql, params, column]);
-        if (sql.includes("missing")) return null;
-        return { id: 1, name: "row", column: column ?? null };
-      },
-      async run() {
-        calls.push(["run", sql, params]);
-        return {
-          success: true,
-          meta: { changes: 1, last_row_id: 7 },
-        };
-      },
-    };
-  }
-  return {
-    calls,
-    async exec(sql) {
-      calls.push(["exec", sql]);
-      return { count: 2, duration: 1.5 };
-    },
-    prepare(sql) {
-      calls.push(["prepare", sql]);
-      return makeStmt(sql, []);
-    },
-    async batch(statements) {
-      calls.push(["batch", statements.map((s) => [s.sql, s.params])]);
-      return statements.map((s, i) => ({
-        results: [{ sql: s.sql, params: s.params }],
-        success: true,
-        meta: { changes: i + 1 },
-      }));
-    },
-  };
-}
-
-function makeR2() {
-  const store = new Map();
-  const calls = [];
-  async function toBytes(body) {
-    if (body instanceof Uint8Array) return new Uint8Array(body);
-    if (body instanceof ArrayBuffer) return new Uint8Array(body);
-    if (ArrayBuffer.isView(body)) {
-      return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-    }
-    if (body && typeof body.getReader === "function") {
-      return new Uint8Array(await new Response(body).arrayBuffer());
-    }
-    return encoder.encode(String(body));
-  }
-  return {
-    store,
-    calls,
-    async put(key, body, options = {}) {
-      calls.push(["put", key, body, options]);
-      const bytes = await toBytes(body);
-      const object = {
-        key,
-        size: bytes.byteLength,
-        etag: `etag-${key}`,
-        uploaded: new Date("2024-01-02T03:04:05.000Z"),
-        httpMetadata: options.httpMetadata ?? {},
-        customMetadata: options.customMetadata ?? {},
-        bytes,
-      };
-      store.set(key, object);
-      return object;
-    },
-    async get(key, options = {}) {
-      calls.push(["get", key, options]);
-      const object = store.get(key);
-      if (!object) return null;
-      let bytes = object.bytes;
-      if (options.range && typeof options.range === "object") {
-        const offset = options.range.offset ?? 0;
-        const length = options.range.length ?? bytes.byteLength - offset;
-        bytes = bytes.slice(offset, offset + length);
-      }
-      const stream = new ReadableStream({
-        start(controller) {
-          if (bytes.byteLength > 0) controller.enqueue(bytes.slice());
-          controller.close();
-        },
-      });
-      return {
-        ...object,
-        size: bytes.byteLength,
-        body: stream,
-        async arrayBuffer() {
-          return bytes.buffer.slice(
-            bytes.byteOffset,
-            bytes.byteOffset + bytes.byteLength,
-          );
-        },
-      };
-    },
-    async head(key) {
-      calls.push(["head", key]);
-      return store.get(key) ?? null;
-    },
-    async delete(keyOrKeys) {
-      calls.push(["delete", keyOrKeys]);
-      const keys = Array.isArray(keyOrKeys) ? keyOrKeys : [keyOrKeys];
-      for (const key of keys) store.delete(key);
-    },
-    async list(options = {}) {
-      calls.push(["list", options]);
-      const objects = [...store.values()]
-        .filter((o) => !options.prefix || o.key.startsWith(options.prefix))
-        .map((o) => ({ ...o }));
-      return {
-        objects,
-        truncated: false,
-        cursor: null,
-        delimitedPrefixes: [],
-      };
-    },
-  };
-}
-
 function makeDoNamespace() {
   const fetched = [];
   const calls = [];
@@ -524,288 +347,6 @@ describe("cf-dispatch executeHostOp", () => {
     }
   });
 
-  it("kv.get / kv.put / kv.delete / kv.list delegate to KVNamespace", async () => {
-    const kv = makeKV();
-    const context = { env: { MY_KV: kv } };
-
-    let res = await executeHostOp(
-      "kv.put",
-      JSON.stringify({
-        binding: "MY_KV",
-        key: "greeting",
-        expirationTtl: 60,
-        expiration: null,
-        metadata: { origin: "test" },
-      }),
-      encoder.encode("hello"),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(kv.store.has("greeting")).toBe(true);
-    const putCall = kv.calls.find((c) => c[0] === "put");
-    expect(putCall[3]).toEqual({
-      expirationTtl: 60,
-      metadata: { origin: "test" },
-    });
-
-    res = await executeHostOp(
-      "kv.get",
-      JSON.stringify({ binding: "MY_KV", key: "greeting", type: "text" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: true, value: "hello" });
-
-    res = await executeHostOp(
-      "kv.get",
-      JSON.stringify({ binding: "MY_KV", key: "greeting", type: "bytes" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: true });
-    expect(decodeBody(res)).toBe("hello");
-
-    await executeHostOp(
-      "kv.put",
-      JSON.stringify({ binding: "MY_KV", key: "json-key" }),
-      encoder.encode('{"a":1}'),
-      context,
-    );
-    res = await executeHostOp(
-      "kv.get",
-      JSON.stringify({ binding: "MY_KV", key: "json-key", type: "json" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: true, value: { a: 1 } });
-
-    res = await executeHostOp(
-      "kv.get",
-      JSON.stringify({ binding: "MY_KV", key: "nope" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: false });
-
-    await executeHostOp(
-      "kv.put",
-      JSON.stringify({ binding: "MY_KV", key: "prefix:one" }),
-      encoder.encode("1"),
-      context,
-    );
-    res = await executeHostOp(
-      "kv.list",
-      JSON.stringify({
-        binding: "MY_KV",
-        prefix: "prefix:",
-        limit: 10,
-        cursor: null,
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    const listMeta = parseMeta(res);
-    expect(listMeta.keys.map((k) => k.name)).toContain("prefix:one");
-    expect(listMeta.list_complete).toBe(true);
-    expect(listMeta.cursor).toBeNull();
-
-    res = await executeHostOp(
-      "kv.delete",
-      JSON.stringify({ binding: "MY_KV", key: "greeting" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(kv.store.has("greeting")).toBe(false);
-  });
-
-  it("d1.exec / d1.all / d1.first / d1.run / d1.batch delegate to D1Database", async () => {
-    const db = makeD1();
-    const context = { env: { DB: db } };
-
-    let res = await executeHostOp(
-      "d1.exec",
-      JSON.stringify({ binding: "DB", sql: "CREATE TABLE t (id INT)" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ count: 2, duration: 1.5 });
-
-    res = await executeHostOp(
-      "d1.all",
-      JSON.stringify({
-        binding: "DB",
-        sql: "SELECT * FROM t WHERE id = ?",
-        params: [7],
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toMatchObject({
-      results: [{ sql: "SELECT * FROM t WHERE id = ?", params: [7] }],
-      success: true,
-    });
-
-    res = await executeHostOp(
-      "d1.first",
-      JSON.stringify({
-        binding: "DB",
-        sql: "SELECT * FROM t WHERE id = ?",
-        params: [7],
-        column: "name",
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({
-      found: true,
-      result: { id: 1, name: "row", column: "name" },
-    });
-
-    res = await executeHostOp(
-      "d1.first",
-      JSON.stringify({
-        binding: "DB",
-        sql: "SELECT * FROM missing",
-        params: [],
-        column: null,
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: false });
-
-    res = await executeHostOp(
-      "d1.run",
-      JSON.stringify({ binding: "DB", sql: "UPDATE t SET x = ?", params: ["x"] }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({
-      success: true,
-      meta: { changes: 1, last_row_id: 7 },
-    });
-
-    res = await executeHostOp(
-      "d1.batch",
-      JSON.stringify({
-        binding: "DB",
-        statements: [
-          { sql: "INSERT A", params: [1] },
-          { sql: "INSERT B", params: [2] },
-        ],
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    const batchMeta = parseMeta(res);
-    expect(batchMeta.results).toHaveLength(2);
-    expect(batchMeta.results[0]).toEqual({
-      results: [{ sql: "INSERT A", params: [1] }],
-      success: true,
-      meta: { changes: 1 },
-    });
-    expect(db.calls.find((c) => c[0] === "batch")[1]).toEqual([
-      ["INSERT A", [1]],
-      ["INSERT B", [2]],
-    ]);
-  });
-
-  it("r2.get / r2.put / r2.delete / r2.head / r2.list delegate to R2Bucket", async () => {
-    const bucket = makeR2();
-    const context = { env: { BUCKET: bucket } };
-    const body = encoder.encode("r2 content 🌐");
-
-    let res = await executeHostOp(
-      "r2.put",
-      JSON.stringify({
-        binding: "BUCKET",
-        key: "file.txt",
-        httpMetadata: { contentType: "text/plain" },
-        customMetadata: { owner: "me" },
-      }),
-      body,
-      context,
-    );
-    expect(parseMeta(res)).toEqual({
-      key: "file.txt",
-      size: body.byteLength,
-      etag: "etag-file.txt",
-    });
-
-    res = await executeHostOp(
-      "r2.get",
-      JSON.stringify({ binding: "BUCKET", key: "file.txt" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toMatchObject({
-      found: true,
-      key: "file.txt",
-      size: body.byteLength,
-      etag: "etag-file.txt",
-      httpMetadata: { contentType: "text/plain" },
-      customMetadata: { owner: "me" },
-    });
-    expect(res.body).toEqual(body);
-
-    res = await executeHostOp(
-      "r2.head",
-      JSON.stringify({ binding: "BUCKET", key: "file.txt" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toMatchObject({ found: true, key: "file.txt" });
-
-    res = await executeHostOp(
-      "r2.head",
-      JSON.stringify({ binding: "BUCKET", key: "missing.txt" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: false });
-
-    res = await executeHostOp(
-      "r2.list",
-      JSON.stringify({
-        binding: "BUCKET",
-        prefix: "file",
-        limit: 5,
-        cursor: null,
-        delimiter: null,
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    const listMeta = parseMeta(res);
-    expect(listMeta.objects).toHaveLength(1);
-    expect(listMeta.objects[0]).toMatchObject({
-      key: "file.txt",
-      size: body.byteLength,
-      etag: "etag-file.txt",
-      uploaded: "2024-01-02T03:04:05.000Z",
-    });
-    expect(listMeta.truncated).toBe(false);
-    expect(listMeta.delimitedPrefixes).toEqual([]);
-
-    res = await executeHostOp(
-      "r2.delete",
-      JSON.stringify({ binding: "BUCKET", keys: ["file.txt"] }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(bucket.store.has("file.txt")).toBe(false);
-
-    res = await executeHostOp(
-      "r2.get",
-      JSON.stringify({ binding: "BUCKET", key: "file.txt" }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ found: false });
-  });
-
   it("do.fetch resolves idFromName / idFromString and calls stub.fetch", async () => {
     const ns = makeDoNamespace();
     const context = { env: { COUNTER: ns } };
@@ -953,94 +494,33 @@ describe("cf-dispatch executeHostOp", () => {
     ).rejects.toThrow(/No Durable Object state registered/);
   });
 
-  it("queue.send and queue.send_batch forward messages and options", async () => {
-    const sent = [];
-    const batches = [];
-    const queue = {
-      async send(body, options) {
-        sent.push([body, options]);
-      },
-      async sendBatch(messages) {
-        batches.push(messages);
-      },
-    };
-    const context = { env: { MY_QUEUE: queue } };
-
-    let res = await executeHostOp(
-      "queue.send",
-      JSON.stringify({
-        binding: "MY_QUEUE",
-        body: { hello: "world" },
-        contentType: "json",
-        delaySeconds: 5,
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(sent[0][0]).toEqual({ hello: "world" });
-    expect(sent[0][1]).toEqual({ contentType: "json", delaySeconds: 5 });
-
-    res = await executeHostOp(
-      "queue.send",
-      JSON.stringify({
-        binding: "MY_QUEUE",
-        body: "plain",
-        contentType: "text",
-        delaySeconds: null,
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(sent[1][1]).toEqual({ contentType: "text" });
-
-    res = await executeHostOp(
-      "queue.send_batch",
-      JSON.stringify({
-        binding: "MY_QUEUE",
-        messages: [
-          { body: { a: 1 }, contentType: "json", delaySeconds: null },
-          { body: "text", contentType: "text", delaySeconds: 2 },
-        ],
-      }),
-      new Uint8Array(0),
-      context,
-    );
-    expect(parseMeta(res)).toEqual({ ok: true });
-    expect(batches[0]).toEqual([
-      { body: { a: 1 }, contentType: "json" },
-      { body: "text", contentType: "text", delaySeconds: 2 },
-    ]);
-  });
-
   it("throws descriptive errors for missing bindings and operation failures", async () => {
     await expect(
       executeHostOp(
-        "kv.get",
-        JSON.stringify({ binding: "NOPE", key: "k" }),
+        "service.fetch",
+        JSON.stringify({ binding: "NOPE", url: "https://x/", method: "GET", headers: [] }),
         new Uint8Array(0),
         { env: {} },
       ),
-    ).rejects.toThrow(/Missing binding "NOPE" for host op "kv\.get"/);
+    ).rejects.toThrow(/Missing binding "NOPE" for host op "service\.fetch"/);
 
     await expect(
       executeHostOp("does.not.exist", "{}", new Uint8Array(0), {}),
     ).rejects.toThrow(/Unknown host op "does\.not\.exist"/);
 
     const failing = {
-      async get() {
+      async fetch() {
         throw new Error("boom");
       },
     };
     await expect(
       executeHostOp(
-        "kv.get",
-        JSON.stringify({ binding: "KV", key: "k" }),
+        "service.fetch",
+        JSON.stringify({ binding: "SVC", url: "https://x/", method: "GET", headers: [] }),
         new Uint8Array(0),
-        { env: { KV: failing } },
+        { env: { SVC: failing } },
       ),
-    ).rejects.toThrow(/Host op "kv\.get" failed: boom/);
+    ).rejects.toThrow(/Host op "service\.fetch" failed: boom/);
 
     await expect(
       executeHostOp("env.var", "{not json", new Uint8Array(0), {}),
@@ -1471,36 +951,49 @@ describe("wasm-host createWasmEngine", () => {
     });
     expect(parseMeta(envResult)).toEqual({ value: "found 🌍" });
 
-    // out_body packing into kv.put.
+    // out_body packing into service.fetch.
     let captured;
-    const kv = {
-      async put(key, body, options) {
-        captured = { key, body: new Uint8Array(body), options };
-      },
-      async get(key, type) {
-        return new Uint8Array([0, 128, 255, 10, 13]).buffer;
+    const svc = {
+      async fetch(url, init) {
+        captured = {
+          url,
+          method: init.method,
+          body: init.body ? new Uint8Array(init.body) : new Uint8Array(0),
+        };
+        return new Response(new Uint8Array([0, 128, 255, 10, 13]), {
+          status: 200,
+        });
       },
     };
     writeChunksToHost(
       engine.imports,
       "out_meta",
-      encoder.encode('kv.put\n{"binding":"KV","key":"k","expirationTtl":null,"expiration":null,"metadata":null}'),
+      encoder.encode(
+        'service.fetch\n{"binding":"SVC","url":"https://svc/x","method":"POST","headers":[]}',
+      ),
     );
     const bodyBytes = encoder.encode("out body 😀 bytes");
     writeChunksToHost(engine.imports, "out_body", bodyBytes);
-    const putResult = await engine.dispatch(0, "", new Uint8Array(0), { env: { KV: kv } });
-    expect(parseMeta(putResult)).toEqual({ ok: true });
-    expect(captured.key).toBe("k");
+    const putResult = await engine.dispatch(0, "", new Uint8Array(0), {
+      env: { SVC: svc },
+    });
+    expect(parseMeta(putResult)).toMatchObject({ status: 200 });
+    expect(captured.url).toBe("https://svc/x");
+    expect(captured.method).toBe("POST");
     expect(captured.body).toEqual(bodyBytes);
 
-    // in_body packing from a binary kv.get response.
+    // in_body packing from a binary service.fetch response.
     writeChunksToHost(
       engine.imports,
       "out_meta",
-      encoder.encode('kv.get\n{"binding":"KV","key":"k","type":"bytes"}'),
+      encoder.encode(
+        'service.fetch\n{"binding":"SVC","url":"https://svc/y","method":"GET","headers":[]}',
+      ),
     );
-    const getResult = await engine.dispatch(0, "", new Uint8Array(0), { env: { KV: kv } });
-    expect(parseMeta(getResult)).toEqual({ found: true });
+    const getResult = await engine.dispatch(0, "", new Uint8Array(0), {
+      env: { SVC: svc },
+    });
+    expect(parseMeta(getResult)).toMatchObject({ status: 200 });
     expect(getResult.body).toEqual(new Uint8Array([0, 128, 255, 10, 13]));
   });
 
@@ -2838,182 +2331,6 @@ describe("Wave 1 Round 3 lifecycle regressions", () => {
 // ---------------------------------------------------------------------------
 // R2 streaming ops, fetch metadata/timeout/streaming, and core logging
 // ---------------------------------------------------------------------------
-
-describe("ops/r2.mjs streaming", () => {
-  it("r2.get_stream streams body via handle without buffering and preserves metadata", async () => {
-    const startCount = handleCount();
-    const scope = beginHandleScope();
-    const getCalls = [];
-    const bucket = {
-      async get(key, options) {
-        getCalls.push({ key, options });
-        if (key === "missing") return null;
-        return {
-          key,
-          size: 12,
-          etag: "etag-src",
-          httpMetadata: { contentType: "text/plain" },
-          customMetadata: { author: "jane" },
-          body: new ReadableStream({
-            start(controller) {
-              controller.enqueue(encoder.encode("hello stream"));
-              controller.close();
-            },
-          }),
-          async arrayBuffer() {
-            throw new Error("r2.get_stream must not buffer the object body");
-          },
-        };
-      },
-    };
-    try {
-      let res = await executeHostOp(
-        "r2.get_stream",
-        JSON.stringify({
-          binding: "BUCKET",
-          key: "src.txt",
-          rangeOffset: 2,
-          rangeLength: 5,
-          onlyIfEtag: "etag-src",
-        }),
-        new Uint8Array(0),
-        { env: { BUCKET: bucket }, handleScope: scope },
-      );
-      const meta = parseMeta(res);
-      expect(meta).toMatchObject({
-        found: true,
-        key: "src.txt",
-        size: 12,
-        etag: "etag-src",
-        contentType: "text/plain",
-        customMetadata: { author: "jane" },
-      });
-      expect(meta.streamHandle).toBeGreaterThan(0);
-      expect(getCalls[0].options).toEqual({
-        range: { offset: 2, length: 5 },
-        onlyIf: { etagMatches: "etag-src" },
-      });
-      const read = await dispatchStreamOp(
-        "stream.read_all",
-        { handle: meta.streamHandle },
-        new Uint8Array(0),
-        { handleScope: scope },
-      );
-      expect(decodeBody(read)).toBe("hello stream");
-
-      res = await executeHostOp(
-        "r2.get_stream",
-        JSON.stringify({ binding: "BUCKET", key: "missing" }),
-        new Uint8Array(0),
-        { env: { BUCKET: bucket }, handleScope: scope },
-      );
-      expect(parseMeta(res)).toEqual({ found: false });
-    } finally {
-      endHandleScope(scope);
-    }
-    expect(handleCount()).toBe(startCount);
-  });
-
-  it("r2.put_stream uploads from stream handle (releasing it) and from buffered body", async () => {
-    const startCount = handleCount();
-    const scope = beginHandleScope();
-    const uploads = [];
-    const bucket = {
-      async put(key, body, options) {
-        const bytes =
-          body && typeof body.getReader === "function"
-            ? new Uint8Array(await new Response(body).arrayBuffer())
-            : new Uint8Array(body);
-        uploads.push({ key, bytes, options });
-        return {
-          key,
-          size: bytes.byteLength,
-          etag: `etag-${key}`,
-          httpMetadata: options.httpMetadata ?? {},
-          customMetadata: options.customMetadata ?? {},
-        };
-      },
-    };
-    try {
-      const readable = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode("from stream"));
-          controller.close();
-        },
-      });
-      const handle = allocHandle(readable, {
-        kind: "stream-readable",
-        scope,
-      });
-      let res = await executeHostOp(
-        "r2.put_stream",
-        JSON.stringify({
-          binding: "BUCKET",
-          key: "streamed.txt",
-          httpMetadata: { contentType: "text/plain" },
-          customMetadata: { author: "me" },
-          streamHandle: handle,
-        }),
-        new Uint8Array(0),
-        { env: { BUCKET: bucket }, handleScope: scope },
-      );
-      let meta = parseMeta(res);
-      expect(meta).toMatchObject({
-        key: "streamed.txt",
-        size: 11,
-        etag: "etag-streamed.txt",
-        contentType: "text/plain",
-        customMetadata: { author: "me" },
-      });
-      expect(decoder.decode(uploads[0].bytes)).toBe("from stream");
-      expect(uploads[0].options).toEqual({
-        httpMetadata: { contentType: "text/plain" },
-        customMetadata: { author: "me" },
-      });
-      expect(hasHandle(handle)).toBe(false);
-
-      const body = encoder.encode("buffered upload");
-      res = await executeHostOp(
-        "r2.put_stream",
-        JSON.stringify({
-          binding: "BUCKET",
-          key: "buf.txt",
-          httpMetadata: null,
-          customMetadata: null,
-        }),
-        body,
-        { env: { BUCKET: bucket }, handleScope: scope },
-      );
-      meta = parseMeta(res);
-      expect(meta).toMatchObject({
-        key: "buf.txt",
-        size: body.byteLength,
-        etag: "etag-buf.txt",
-      });
-      expect(uploads[1].bytes).toEqual(body);
-      expect(uploads[1].options).toEqual({});
-    } finally {
-      endHandleScope(scope);
-    }
-    expect(handleCount()).toBe(startCount);
-  });
-
-  it("r2.put_stream rejects invalid stream handles", async () => {
-    const bucket = { async put() {} };
-    await expect(
-      executeHostOp(
-        "r2.put_stream",
-        JSON.stringify({
-          binding: "BUCKET",
-          key: "x",
-          streamHandle: 999999,
-        }),
-        new Uint8Array(0),
-        { env: { BUCKET: bucket } },
-      ),
-    ).rejects.toThrow(/invalid stream handle/);
-  });
-});
 
 describe("ops/fetch.mjs metadata, timeout, redirect, and streaming", () => {
   it("supports timeoutMs, redirect, and streamResponse without buffering", async () => {

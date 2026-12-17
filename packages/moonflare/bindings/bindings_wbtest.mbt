@@ -4,436 +4,6 @@ fn mock_host_response(meta : String, body : Bytes) -> @runtime.HostResponse {
 }
 
 ///|
-test "kv binding operations" {
-  @runtime.reset_runtime_for_test()
-  let ops : Ref[Array[String]] = { val: [], }
-  let metas : Ref[Array[String]] = { val: [], }
-  let bodies : Ref[Array[Bytes]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, body) {
-      ops.val.push(op)
-      metas.val.push(meta)
-      bodies.val.push(body)
-      let response : @runtime.HostResponse = match op {
-        "kv.get" =>
-          if meta.contains("\"key\":\"missing\"") {
-            { meta: "{\"found\":false}", body: b"", }
-          } else if meta.contains("\"type\":\"bytes\"") {
-            { meta: "{\"found\":true}", body: encode_utf8("raw-bytes"), }
-          } else if meta.contains("\"type\":\"json\"") {
-            { meta: "{\"found\":true,\"value\":\"{\\\"a\\\":1}\"}", body: b"", }
-          } else {
-            { meta: "{\"found\":true,\"value\":\"hello\"}", body: b"", }
-          }
-        "kv.put" | "kv.delete" => { meta: "{\"ok\":true}", body: b"", }
-        "kv.list" =>
-          {
-            meta: "{\"keys\":[{\"name\":\"user:1\",\"expiration\":1700000000,\"metadata\":{\"n\":1}},{\"name\":\"user:2\",\"expiration\":null,\"metadata\":null}],\"list_complete\":false,\"cursor\":\"next-cursor\"}",
-            body: b"",
-          }
-        _ => { meta: "{}", body: b"", }
-      }
-      Ok(response)
-    }),
-  )
-  let text : Ref[String?] = { val: None, }
-  let missing_ok : Ref[Bool] = { val: false, }
-  let bytes_text : Ref[String?] = { val: None, }
-  let json_str : Ref[String?] = { val: None, }
-  let listed : Ref[KvListResult] = {
-    val: { keys: [], list_complete: false, cursor: None, },
-  }
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let ns = kv(env, "MY_KV")
-    text.val = ns.get("present") catch { _ => None }
-    let m = ns.get("missing") catch { _ => Some("error") }
-    missing_ok.val = match m {
-      None => true
-      _ => false
-    }
-    let b = ns.get_bytes("bin") catch { _ => None }
-    bytes_text.val = match b {
-      Some(v) => Some(@runtime.decode_utf8_lossy(v))
-      None => None
-    }
-    let j = ns.get_json("doc") catch { _ => None }
-    json_str.val = match j {
-      Some(v) => Some(v.stringify())
-      None => None
-    }
-    ns.put(
-      "k1",
-      "v1",
-      expiration_ttl=60,
-      expiration=1700000000L,
-      metadata=Json::string("m"),
-    ) catch {
-      _ => ()
-    }
-    ns.put_bytes("k2", b"\x01\x02") catch {
-      _ => ()
-    }
-    ns.delete("k1") catch {
-      _ => ()
-    }
-    listed.val = ns.list(prefix="user:", limit=10, cursor="c0") catch {
-      _ => { keys: [], list_complete: false, cursor: None, }
-    }
-  })
-  assert_eq(ops.val.length(), 8)
-  assert_eq(ops.val[0], "kv.get")
-  assert_eq(ops.val[1], "kv.get")
-  assert_eq(ops.val[2], "kv.get")
-  assert_eq(ops.val[3], "kv.get")
-  assert_eq(ops.val[4], "kv.put")
-  assert_eq(ops.val[5], "kv.put")
-  assert_eq(ops.val[6], "kv.delete")
-  assert_eq(ops.val[7], "kv.list")
-  assert_eq(text.val, Some("hello"))
-  assert_eq(missing_ok.val, true)
-  assert_eq(bytes_text.val, Some("raw-bytes"))
-  assert_eq(json_str.val, Some("{\"a\":1}"))
-  assert_eq(metas.val[0].contains("\"binding\":\"MY_KV\""), true)
-  assert_eq(metas.val[0].contains("\"type\":\"text\""), true)
-  assert_eq(metas.val[3].contains("\"type\":\"json\""), true)
-  assert_eq(metas.val[4].contains("\"expirationTtl\":60"), true)
-  assert_eq(metas.val[4].contains("\"expiration\":1700000000"), true)
-  assert_eq(metas.val[4].contains("\"metadata\":\"m\""), true)
-  assert_eq(bodies.val[4].length(), 2)
-  assert_eq(bodies.val[5].length(), 2)
-  let list_result = listed.val
-  assert_eq(list_result.keys.length(), 2)
-  assert_eq(list_result.keys[0].name, "user:1")
-  assert_eq(list_result.keys[0].expiration, Some(1700000000L))
-  assert_eq(list_result.keys[0].metadata is Some(_), true)
-  assert_eq(list_result.keys[1].name, "user:2")
-  assert_eq(list_result.keys[1].expiration, None)
-  assert_eq(list_result.keys[1].metadata is None, true)
-  assert_eq(list_result.list_complete, false)
-  assert_eq(list_result.cursor, Some("next-cursor"))
-  assert_eq(metas.val[7].contains("\"prefix\":\"user:\""), true)
-  assert_eq(metas.val[7].contains("\"limit\":10"), true)
-  assert_eq(metas.val[7].contains("\"cursor\":\"c0\""), true)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
-test "d1 binding operations" {
-  @runtime.reset_runtime_for_test()
-  let ops : Ref[Array[String]] = { val: [], }
-  let metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, _body) {
-      ops.val.push(op)
-      metas.val.push(meta)
-      let response : @runtime.HostResponse = match op {
-        "d1.all" =>
-          {
-            meta: "{\"results\":[{\"id\":1,\"name\":\"a\"}],\"success\":true,\"meta\":{\"changes\":0,\"last_row_id\":0,\"duration\":0.5}}",
-            body: b"",
-          }
-        "d1.first" =>
-          if meta.contains("\"sql\":\"SELECT missing\"") {
-            { meta: "{\"found\":false}", body: b"", }
-          } else {
-            {
-              meta: "{\"found\":true,\"result\":{\"name\":\"alice\"}}",
-              body: b"",
-            }
-          }
-        "d1.run" =>
-          {
-            meta: "{\"success\":true,\"meta\":{\"changes\":2,\"last_row_id\":42,\"duration\":1.25}}",
-            body: b"",
-          }
-        "d1.exec" => { meta: "{\"count\":3,\"duration\":0.25}", body: b"", }
-        "d1.batch" =>
-          {
-            meta: "{\"results\":[{\"results\":[{\"x\":1}],\"success\":true,\"meta\":{\"changes\":1,\"last_row_id\":10,\"duration\":0.1}},{\"results\":[],\"success\":true,\"meta\":{\"changes\":1,\"last_row_id\":11,\"duration\":0.2}}]}",
-            body: b"",
-          }
-        _ => { meta: "{}", body: b"", }
-      }
-      Ok(response)
-    }),
-  )
-  let all_res : Ref[D1Result] = {
-    val: {
-      results: [],
-      success: false,
-      meta: { changes: 0, last_row_id: 0L, duration: 0.0, },
-    },
-  }
-  let first_val : Ref[Json?] = { val: None, }
-  let first_missing : Ref[Bool] = { val: false, }
-  let run_res : Ref[D1Result] = {
-    val: {
-      results: [],
-      success: false,
-      meta: { changes: 0, last_row_id: 0L, duration: 0.0, },
-    },
-  }
-  let exec_res : Ref[D1ExecResult] = { val: { count: 0, duration: 0.0, }, }
-  let batch_res : Ref[Array[D1Result]] = { val: [], }
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let db = d1(env, "DB")
-    let stmt = db
-      .prepare("SELECT * FROM users WHERE id = ?")
-      .bind_one(Json::number(1.0))
-    let stmt2 = db
-      .prepare("SELECT missing")
-      .bind([Json::string("a"), Json::number(2.0)])
-    all_res.val = stmt.all() catch {
-      _ =>
-        {
-          results: [],
-          success: false,
-          meta: { changes: 0, last_row_id: 0L, duration: 0.0, },
-        }
-    }
-    let f = stmt.first(column="name") catch { _ => None }
-    first_val.val = f
-    let fm = stmt2.first() catch { _ => Some(Json::string("error")) }
-    first_missing.val = match fm {
-      None => true
-      _ => false
-    }
-    run_res.val = stmt.run() catch {
-      _ =>
-        {
-          results: [],
-          success: false,
-          meta: { changes: 0, last_row_id: 0L, duration: 0.0, },
-        }
-    }
-    exec_res.val = db.exec("CREATE TABLE t (id int)") catch {
-      _ => { count: 0, duration: 0.0, }
-    }
-    batch_res.val = db.batch([stmt, stmt2]) catch { _ => [] }
-  })
-  assert_eq(ops.val.length(), 6)
-  assert_eq(ops.val[0], "d1.all")
-  assert_eq(ops.val[1], "d1.first")
-  assert_eq(ops.val[2], "d1.first")
-  assert_eq(ops.val[3], "d1.run")
-  assert_eq(ops.val[4], "d1.exec")
-  assert_eq(ops.val[5], "d1.batch")
-  let ar = all_res.val
-  assert_eq(ar.results.length(), 1)
-  assert_eq(ar.results[0].stringify(), "{\"id\":1,\"name\":\"a\"}")
-  assert_eq(ar.success, true)
-  assert_eq(ar.meta.changes, 0)
-  assert_eq(ar.meta.last_row_id, 0L)
-  assert_eq(ar.meta.duration, 0.5)
-  assert_eq(
-    first_val.val,
-    Some(Json::object(Map([("name", Json::string("alice"))]))),
-  )
-  assert_eq(first_missing.val, true)
-  assert_eq(run_res.val.success, true)
-  assert_eq(run_res.val.meta.changes, 2)
-  assert_eq(run_res.val.meta.last_row_id, 42L)
-  assert_eq(run_res.val.meta.duration, 1.25)
-  assert_eq(exec_res.val.count, 3)
-  assert_eq(exec_res.val.duration, 0.25)
-  assert_eq(batch_res.val.length(), 2)
-  assert_eq(batch_res.val[0].results[0].stringify(), "{\"x\":1}")
-  assert_eq(batch_res.val[1].meta.last_row_id, 11L)
-  assert_eq(metas.val[0].contains("\"binding\":\"DB\""), true)
-  assert_eq(metas.val[0].contains("\"params\":[1]"), true)
-  assert_eq(metas.val[1].contains("\"column\":\"name\""), true)
-  assert_eq(metas.val[5].contains("\"statements\":["), true)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
-test "r2 binding operations" {
-  @runtime.reset_runtime_for_test()
-  let ops : Ref[Array[String]] = { val: [], }
-  let metas : Ref[Array[String]] = { val: [], }
-  let bodies : Ref[Array[Bytes]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, body) {
-      ops.val.push(op)
-      metas.val.push(meta)
-      bodies.val.push(body)
-      let response : @runtime.HostResponse = match op {
-        "r2.get" =>
-          if meta.contains("\"key\":\"missing\"") {
-            { meta: "{\"found\":false}", body: b"", }
-          } else {
-            {
-              meta: "{\"found\":true,\"key\":\"hello.txt\",\"size\":5,\"etag\":\"abc\",\"httpMetadata\":{\"contentType\":\"text/plain\"},\"customMetadata\":{\"author\":\"jane\"}}",
-              body: encode_utf8("hello"),
-            }
-          }
-        "r2.put" =>
-          {
-            meta: "{\"key\":\"new.txt\",\"size\":4,\"etag\":\"etag2\"}",
-            body: b"",
-          }
-        "r2.head" =>
-          if meta.contains("\"key\":\"missing\"") {
-            { meta: "{\"found\":false}", body: b"", }
-          } else {
-            {
-              meta: "{\"found\":true,\"key\":\"hello.txt\",\"size\":5,\"etag\":\"abc\",\"httpMetadata\":{\"contentType\":\"text/plain\"},\"customMetadata\":{\"author\":\"jane\"}}",
-              body: b"",
-            }
-          }
-        "r2.delete" => { meta: "{\"ok\":true}", body: b"", }
-        "r2.list" =>
-          {
-            meta: "{\"objects\":[{\"key\":\"dir/a\",\"size\":2,\"etag\":\"e1\",\"httpMetadata\":{},\"customMetadata\":{}}],\"truncated\":true,\"cursor\":\"c2\",\"delimitedPrefixes\":[\"dir/\"]}",
-            body: b"",
-          }
-        _ => { meta: "{}", body: b"", }
-      }
-      Ok(response)
-    }),
-  )
-  let get_text : Ref[String?] = { val: None, }
-  let get_missing : Ref[Bool] = { val: false, }
-  let get_text_only : Ref[String?] = { val: None, }
-  let get_head_etag : Ref[String?] = { val: None, }
-  let get_http_ct : Ref[String?] = { val: None, }
-  let get_custom : Ref[String?] = { val: None, }
-  let put_result : Ref[R2ObjectHead] = {
-    val: {
-      key: "",
-      size: 0,
-      etag: "",
-      http_metadata: Map([]),
-      custom_metadata: Map([]),
-    },
-  }
-  let put_bytes_result : Ref[String?] = { val: None, }
-  let head_result : Ref[R2ObjectHead?] = { val: None, }
-  let head_missing : Ref[Bool] = { val: false, }
-  let list_result : Ref[R2ListResult] = {
-    val: {
-      objects: [],
-      truncated: false,
-      cursor: None,
-      delimited_prefixes: [],
-    },
-  }
-  let custom : Map[String, String] = Map([("author", "me")])
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let bucket = r2(env, "BUCKET")
-    let got = bucket.get("hello.txt") catch { _ => None }
-    match got {
-      Some(obj) => {
-        get_text.val = Some(obj.text())
-        get_head_etag.val = Some(obj.head.etag)
-        get_http_ct.val = obj.head.http_metadata.get("contentType")
-        get_custom.val = obj.head.custom_metadata.get("author")
-      }
-      None => ()
-    }
-    let got_missing = bucket.get("missing") catch { _ => None }
-    match got_missing {
-      None => get_missing.val = true
-      Some(_) => ()
-    }
-    get_text_only.val = bucket.get_text("hello.txt") catch { _ => None }
-    put_result.val = bucket.put_text(
-      "new.txt",
-      "data",
-      content_type="text/plain",
-      custom_metadata=custom,
-    ) catch {
-      _ =>
-        {
-          key: "",
-          size: 0,
-          etag: "",
-          http_metadata: Map([]),
-          custom_metadata: Map([]),
-        }
-    }
-    let b : R2ObjectHead = bucket.put("bin", b"\x00\x01") catch {
-      _ =>
-        {
-          key: "",
-          size: 0,
-          etag: "",
-          http_metadata: Map([]),
-          custom_metadata: Map([]),
-        }
-    }
-    put_bytes_result.val = Some(b.key)
-    head_result.val = bucket.head("hello.txt") catch { _ => None }
-    let hm = bucket.head("missing") catch {
-      _ =>
-        Some({
-          key: "",
-          size: 0,
-          etag: "",
-          http_metadata: Map([]),
-          custom_metadata: Map([]),
-        })
-    }
-    head_missing.val = match hm {
-      None => true
-      _ => false
-    }
-    bucket.delete("old.txt") catch {
-      _ => ()
-    }
-    bucket.delete_many(["a.txt", "b.txt"]) catch {
-      _ => ()
-    }
-    list_result.val = bucket.list(
-      prefix="dir/",
-      limit=5,
-      cursor="c1",
-      delimiter="/",
-    ) catch {
-      _ =>
-        { objects: [], truncated: false, cursor: None, delimited_prefixes: [], }
-    }
-  })
-  assert_eq(get_text.val, Some("hello"))
-  assert_eq(get_missing.val, true)
-  assert_eq(get_text_only.val, Some("hello"))
-  assert_eq(get_head_etag.val, Some("abc"))
-  assert_eq(get_http_ct.val, Some("text/plain"))
-  assert_eq(get_custom.val, Some("jane"))
-  assert_eq(put_result.val.key, "new.txt")
-  assert_eq(put_result.val.size, 4)
-  assert_eq(put_result.val.etag, "etag2")
-  assert_eq(put_bytes_result.val, Some("new.txt"))
-  assert_eq(head_result.val is Some(_), true)
-  assert_eq(head_missing.val, true)
-  let lr = list_result.val
-  assert_eq(lr.objects.length(), 1)
-  assert_eq(lr.objects[0].key, "dir/a")
-  assert_eq(lr.truncated, true)
-  assert_eq(lr.cursor, Some("c2"))
-  assert_eq(lr.delimited_prefixes.length(), 1)
-  assert_eq(lr.delimited_prefixes[0], "dir/")
-  assert_eq(ops.val[3], "r2.put")
-  assert_eq(metas.val[3].contains("\"contentType\":\"text/plain\""), true)
-  assert_eq(
-    metas.val[3].contains("\"customMetadata\":{\"author\":\"me\"}"),
-    true,
-  )
-  assert_eq(bodies.val[3].length(), 4)
-  assert_eq(ops.val[8], "r2.delete")
-  assert_eq(metas.val[8].contains("\"keys\":[\"a.txt\",\"b.txt\"]"), true)
-  assert_eq(ops.val[9], "r2.list")
-  assert_eq(metas.val[9].contains("\"prefix\":\"dir/\""), true)
-  assert_eq(metas.val[9].contains("\"limit\":5"), true)
-  assert_eq(metas.val[9].contains("\"cursor\":\"c1\""), true)
-  assert_eq(metas.val[9].contains("\"delimiter\":\"/\""), true)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
 test "durable object client and storage operations" {
   @runtime.reset_runtime_for_test()
   let ops : Ref[Array[String]] = { val: [], }
@@ -449,7 +19,7 @@ test "durable object client and storage operations" {
         "do.fetch" =>
           {
             meta: "{\"status\":201,\"headers\":[[\"x-test\",\"yes\"],[\"content-type\",\"text/plain\"]]}",
-            body: encode_utf8("created"),
+            body: @runtime.encode_utf8("created"),
           }
         "do.storage.get" =>
           if meta.contains("\"key\":\"missing\"") {
@@ -500,7 +70,7 @@ test "durable object client and storage operations" {
       "https://do/inc",
       http_method="POST",
       headers=[("x-a", "b")],
-      body=encode_utf8("payload"),
+      body=@runtime.encode_utf8("payload"),
     ) catch {
       _ => { status: 0, headers: [], body: b"", }
     }
@@ -608,7 +178,7 @@ test "durable object server registration and dispatch" {
     let out = meta_map()
     out.set("ok", Json::boolean(true))
     DurableObjectResponse::new(
-      encode_utf8(Json::object(out).stringify()),
+      @runtime.encode_utf8(Json::object(out).stringify()),
       status=200,
       headers=[("content-type", "application/json")],
     )
@@ -635,7 +205,7 @@ test "durable object server registration and dispatch" {
     },
   })
   in_meta.val = "{\"className\":\"Counter\",\"doId\":\"do-1\",\"doName\":\"room-1\",\"method\":\"POST\",\"url\":\"https://do/hello\",\"headers\":[[\"x-h\",\"v\"]]}"
-  in_body.val = encode_utf8("hi")
+  in_body.val = @runtime.encode_utf8("hi")
   @runtime.dispatch(1, @runtime.KIND_DO_FETCH)
   assert_eq(done_ok.val, 1)
   assert_eq(done_meta.val.contains("\"status\":200"), true)
@@ -663,51 +233,6 @@ test "durable object server registration and dispatch" {
   assert_eq(done_body.val.length(), 0)
   assert_eq(alarm_called.val, true)
   assert_eq(alarm_ctx_id.val, "do-1")
-  @runtime.reset_runtime_for_test()
-}
-
-///|
-test "queue producer operations" {
-  @runtime.reset_runtime_for_test()
-  let ops : Ref[Array[String]] = { val: [], }
-  let metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, _body) {
-      ops.val.push(op)
-      metas.val.push(meta)
-      Ok({ meta: "{\"ok\":true}", body: b"", })
-    }),
-  )
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let producer = queue(env, "MY_QUEUE")
-    let body = Json::object(Map([("event", Json::string("created"))]))
-    producer.send(body) catch {
-      _ => ()
-    }
-    producer.send(body, content_type="text", delay_seconds=30) catch {
-      _ => ()
-    }
-    producer.send_batch([
-      (body, "json", None),
-      (Json::string("x"), "text", Some(5)),
-    ]) catch {
-      _ => ()
-    }
-  })
-  assert_eq(ops.val.length(), 3)
-  assert_eq(ops.val[0], "queue.send")
-  assert_eq(ops.val[1], "queue.send")
-  assert_eq(ops.val[2], "queue.send_batch")
-  assert_eq(metas.val[0].contains("\"binding\":\"MY_QUEUE\""), true)
-  assert_eq(metas.val[0].contains("\"contentType\":\"json\""), true)
-  assert_eq(metas.val[0].contains("\"delaySeconds\":null"), true)
-  assert_eq(metas.val[0].contains("\"event\":\"created\""), true)
-  assert_eq(metas.val[1].contains("\"contentType\":\"text\""), true)
-  assert_eq(metas.val[1].contains("\"delaySeconds\":30"), true)
-  assert_eq(metas.val[2].contains("\"messages\":["), true)
-  assert_eq(metas.val[2].contains("\"delaySeconds\":null"), true)
-  assert_eq(metas.val[2].contains("\"delaySeconds\":5"), true)
   @runtime.reset_runtime_for_test()
 }
 
@@ -873,14 +398,14 @@ test "outbound fetch binding and error propagation" {
         Ok(
           mock_host_response(
             "{\"status\":200,\"headers\":[[\"content-type\",\"application/json\"],[\"X-Custom\",\"abc\"]]}",
-            encode_utf8("{\"hello\":\"world\"}"),
+            @runtime.encode_utf8("{\"hello\":\"world\"}"),
           ),
         )
       } else {
         Ok(
           mock_host_response(
             "{\"status\":404,\"headers\":[]}",
-            encode_utf8("nope"),
+            @runtime.encode_utf8("nope"),
           ),
         )
       }
@@ -915,7 +440,7 @@ test "outbound fetch binding and error propagation" {
       "https://example.com/post",
       http_method="POST",
       headers=[("authorization", "Bearer t")],
-      body=encode_utf8("abc"),
+      body=@runtime.encode_utf8("abc"),
     ) catch {
       _ => { status: 0, headers: [], body: b"", }
     }
@@ -1068,237 +593,6 @@ test "tcp socket close succeeds and is repeatable" {
 }
 
 ///|
-test "r2 onlyIf sends etagMatches and distinguishes precondition failure" {
-  @runtime.reset_runtime_for_test()
-  let metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, _body) {
-      match op {
-        "r2.get" => {
-          metas.val.push(meta)
-          Ok(
-            mock_host_response(
-              "{\"found\":true,\"key\":\"k\",\"size\":0,\"etag\":\"\",\"preconditionFailed\":true}",
-              b"",
-            ),
-          )
-        }
-        _ => Ok(mock_host_response("{}", b""))
-      }
-    }),
-  )
-  let precondition_failed : Ref[Bool] = { val: false, }
-  let body_len : Ref[Int32] = { val: -1, }
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let bucket = r2(env, "BUCKET")
-    let obj = bucket.get("k", only_if_etag="abc") catch { _ => None }
-    match obj {
-      Some(o) => {
-        precondition_failed.val = o.precondition_failed
-        body_len.val = o.body.length()
-      }
-      None => ()
-    }
-  })
-  assert_eq(metas.val[0].contains("\"etagMatches\":\"abc\""), true)
-  assert_eq(metas.val[0].contains("\"etag\":\"abc\""), false)
-  assert_eq(precondition_failed.val, true)
-  assert_eq(body_len.val, 0)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
-test "r2 streaming get_stream reads metadata and body handle on wasm" {
-  @runtime.reset_runtime_for_test()
-  let get_metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, _body) {
-      match op {
-        "r2.get_stream" => {
-          get_metas.val.push(meta)
-          if meta.contains("\"key\":\"missing\"") {
-            Ok(mock_host_response("{\"found\":false}", b""))
-          } else {
-            Ok(
-              mock_host_response(
-                "{\"found\":true,\"key\":\"hello.txt\",\"size\":13,\"etag\":\"abc\",\"contentType\":\"text/plain\",\"customMetadata\":{\"author\":\"jane\"},\"streamHandle\":77}",
-                b"",
-              ),
-            )
-          }
-        }
-        "stream.read_all" =>
-          Ok(
-            mock_host_response(
-              "{\"ok\":true}",
-              encode_utf8("streamed-body"),
-            ),
-          )
-        _ => Ok(mock_host_response("{}", b""))
-      }
-    }),
-  )
-  let found_key : Ref[String?] = { val: None, }
-  let found_size : Ref[Int64] = { val: 0L, }
-  let found_etag : Ref[String?] = { val: None, }
-  let found_ct : Ref[String?] = { val: None, }
-  let found_custom : Ref[String?] = { val: None, }
-  let body_text : Ref[String?] = { val: None, }
-  let missing_ok : Ref[Bool] = { val: false, }
-  let ranged_ok : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let bucket = r2(env, "BUCKET")
-    let got = bucket.get_stream("hello.txt") catch { _ => None }
-    match got {
-      Some(obj) => {
-        found_key.val = Some(obj.key)
-        found_size.val = obj.size
-        found_etag.val = Some(obj.etag)
-        found_ct.val = obj.content_type
-        if obj.custom_metadata.length() == 1 {
-          let (k, v) = obj.custom_metadata[0]
-          found_custom.val = Some(k + "=" + v)
-        }
-        let bytes = obj.body.read_all() catch { _ => b"" }
-        body_text.val = Some(@runtime.decode_utf8_lossy(bytes))
-      }
-      None => ()
-    }
-    let missing = bucket.get_stream("missing") catch { _ => Some(
-      {
-        key: "",
-        size: 0L,
-        etag: "",
-        content_type: None,
-        custom_metadata: [],
-        body: @http.ReadableStream::from_handle(0),
-      },
-    ) }
-    missing_ok.val = match missing {
-      None => true
-      Some(_) => false
-    }
-    let ranged = bucket.get_stream(
-      "hello.txt",
-      range_offset=5L,
-      range_length=10L,
-      only_if_etag="abc",
-    ) catch { _ => None }
-    ranged_ok.val = ranged is Some(_)
-  })
-  assert_eq(found_key.val, Some("hello.txt"))
-  assert_eq(found_size.val, 13L)
-  assert_eq(found_etag.val, Some("abc"))
-  assert_eq(found_ct.val, Some("text/plain"))
-  assert_eq(found_custom.val, Some("author=jane"))
-  assert_eq(body_text.val, Some("streamed-body"))
-  assert_eq(missing_ok.val, true)
-  assert_eq(ranged_ok.val, true)
-  assert_eq(get_metas.val.length(), 3)
-  assert_eq(get_metas.val[2].contains("\"rangeOffset\":5"), true)
-  assert_eq(get_metas.val[2].contains("\"rangeLength\":10"), true)
-  assert_eq(get_metas.val[2].contains("\"onlyIfEtag\":\"abc\""), true)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
-test "r2 put_stream supports buffered and handle-backed streams on wasm" {
-  @runtime.reset_runtime_for_test()
-  let metas : Ref[Array[String]] = { val: [], }
-  let bodies : Ref[Array[Bytes]] = { val: [], }
-  @runtime.set_mock_host(
-    Some(fn(op, meta, body) {
-      match op {
-        "r2.put_stream" => {
-          metas.val.push(meta)
-          bodies.val.push(body)
-          let key = if meta.contains("\"key\":\"new.txt\"") {
-            "new.txt"
-          } else {
-            "copy.txt"
-          }
-          Ok(
-            mock_host_response(
-              "{\"key\":\"" +
-              key +
-              "\",\"size\":5,\"etag\":\"etag-s\",\"contentType\":\"text/plain\",\"customMetadata\":{\"author\":\"me\"}}",
-              b"",
-            ),
-          )
-        }
-        _ => Ok(mock_host_response("{}", b""))
-      }
-    }),
-  )
-  let meta1_key : Ref[String?] = { val: None, }
-  let meta1_size : Ref[Int64] = { val: 0L, }
-  let meta1_etag : Ref[String?] = { val: None, }
-  let meta1_ct : Ref[String?] = { val: None, }
-  let meta1_custom : Ref[String?] = { val: None, }
-  let meta2_key : Ref[String?] = { val: None, }
-  @runtime.run_async_for_test(async fn() noraise {
-    let env = @runtime.Env::new()
-    let bucket = r2(env, "BUCKET")
-    let buffered = @http.ReadableStream::from_bytes(encode_utf8("hello"))
-    let meta1 = bucket.put_stream(
-      "new.txt",
-      buffered,
-      content_type="text/plain",
-      custom_metadata=[("author", "me")],
-    ) catch {
-      _ => {
-        key: "",
-        size: 0L,
-        etag: "",
-        content_type: None,
-        custom_metadata: [],
-      }
-    }
-    meta1_key.val = Some(meta1.key)
-    meta1_size.val = meta1.size
-    meta1_etag.val = Some(meta1.etag)
-    meta1_ct.val = meta1.content_type
-    if meta1.custom_metadata.length() == 1 {
-      let (k, v) = meta1.custom_metadata[0]
-      meta1_custom.val = Some(k + "=" + v)
-    }
-    let handle_stream = @http.ReadableStream::from_handle(42)
-    let meta2 = bucket.put_stream(
-      "copy.txt",
-      handle_stream,
-      content_type="text/plain",
-      custom_metadata=[("author", "me")],
-    ) catch {
-      _ => {
-        key: "",
-        size: 0L,
-        etag: "",
-        content_type: None,
-        custom_metadata: [],
-      }
-    }
-    meta2_key.val = Some(meta2.key)
-  })
-  assert_eq(meta1_key.val, Some("new.txt"))
-  assert_eq(meta1_size.val, 5L)
-  assert_eq(meta1_etag.val, Some("etag-s"))
-  assert_eq(meta1_ct.val, Some("text/plain"))
-  assert_eq(meta1_custom.val, Some("author=me"))
-  assert_eq(meta2_key.val, Some("copy.txt"))
-  assert_eq(metas.val.length(), 2)
-  assert_eq(metas.val[0].contains("\"contentType\":\"text/plain\""), true)
-  assert_eq(metas.val[0].contains("\"customMetadata\":{\"author\":\"me\"}"), true)
-  assert_eq(metas.val[0].contains("streamHandle"), false)
-  assert_eq(bodies.val[0].length(), 5)
-  assert_eq(@runtime.decode_utf8_lossy(bodies.val[0]), "hello")
-  assert_eq(metas.val[1].contains("\"streamHandle\":42"), true)
-  assert_eq(bodies.val[1].length(), 0)
-  @runtime.reset_runtime_for_test()
-}
-
-///|
 test "fetch_stream returns metadata and body handle on wasm" {
   @runtime.reset_runtime_for_test()
   let metas : Ref[Array[String]] = { val: [], }
@@ -1326,7 +620,7 @@ test "fetch_stream returns metadata and body handle on wasm" {
         }
         "stream.read_all" => {
           stream_ops.val.push(op)
-          Ok(mock_host_response("{\"ok\":true}", encode_utf8("streamed-fetch")))
+          Ok(mock_host_response("{\"ok\":true}", @runtime.encode_utf8("streamed-fetch")))
         }
         "stream.cancel" => {
           stream_ops.val.push(op)

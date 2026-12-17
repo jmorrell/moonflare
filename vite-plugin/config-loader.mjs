@@ -36,6 +36,13 @@ const ENV_BINDING_KINDS = {
   images: "images",
   workflow: "workflow",
   browser: "browser",
+  pipeline: "pipeline",
+  "secrets-store-secret": "secretsStore",
+  stream: "stream",
+  container: "container",
+  "dispatch-namespace": "dispatchNamespace",
+  "send-email": "sendEmail",
+  "worker-loader": "workerLoader",
 };
 
 const HISTORICAL_DURABLE_OBJECT_STATES = new Set([

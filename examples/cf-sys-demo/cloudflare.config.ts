@@ -8,6 +8,8 @@ export default defineConfig({
     compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       DEMO_KV: bindings.kv(),
+      DEMO_R2: bindings.r2(),
+      DEMO_DB: bindings.d1(),
     },
   },
 });

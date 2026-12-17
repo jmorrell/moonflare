@@ -20,14 +20,6 @@ fn opt_int_json(v : Int32?) -> Json {
 }
 
 ///|
-fn opt_int64_json(v : Int64?) -> Json {
-  match v {
-    Some(n) => Json::number(n.to_double())
-    None => Json::null()
-  }
-}
-
-///|
 fn opt_json(v : Json?) -> Json {
   match v {
     Some(j) => j
@@ -90,24 +82,6 @@ fn obj_get_int64_or(
     Some(Number(n, ..)) => n.to_int64()
     _ => default
   }
-}
-
-///|
-fn obj_get_double_or(
-  obj : Map[String, Json],
-  key : String,
-  default : Double,
-) -> Double {
-  match obj.get(key) {
-    Some(Number(n, ..)) => n
-    _ => default
-  }
-}
-
-///|
-fn parse_json_opt(raw : String) -> Json? {
-  let parsed = @runtime.parse_json(raw) catch { _ => return None }
-  Some(parsed)
 }
 
 ///|
@@ -184,35 +158,3 @@ fn pairs_from_json(j : Json) -> Array[(String, String)] {
   out
 }
 
-///|
-fn string_map_to_json(m : Map[String, String]) -> Json {
-  let obj : Map[String, Json] = Map([])
-  m.each(fn(k, v) { obj.set(k, Json::string(v)) })
-  Json::object(obj)
-}
-
-///|
-fn string_map_from_json(j : Json) -> Map[String, String] {
-  let out : Map[String, String] = Map([])
-  match j {
-    Object(obj) =>
-      obj.each(fn(k, v) {
-        match v {
-          String(s) => out.set(k, s)
-          _ => ()
-        }
-      })
-    _ => ()
-  }
-  out
-}
-
-///|
-fn encode_utf8(text : String) -> Bytes {
-  @runtime.encode_utf8(text)
-}
-
-///|
-fn decode_utf8(bytes : Bytes) -> String {
-  @runtime.decode_utf8_lossy(bytes)
-}

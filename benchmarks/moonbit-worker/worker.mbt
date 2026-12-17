@@ -51,15 +51,15 @@ async fn route_fetch(
     let key = @http.percent_decode(path[5:].to_owned())
     if verb == @http.Method::Put {
       let value = req.text()
-      let kv = @bindings.kv(env, "BENCH_KV")
-      kv.put(key, value) catch {
+      let kv = @cf_sys.KVNamespace::from_env(env, "BENCH_KV")
+      kv.put_text(key, value) catch {
         _ => return @http.Response::error("KV put failed", status=500)
       }
       return @http.Response::text("OK")
     }
     if verb == @http.Method::Get {
-      let kv = @bindings.kv(env, "BENCH_KV")
-      let value = kv.get(key) catch {
+      let kv = @cf_sys.KVNamespace::from_env(env, "BENCH_KV")
+      let value = kv.get_text(key) catch {
         _ => return @http.Response::error("KV get failed", status=500)
       }
       match value {
@@ -109,4 +109,14 @@ pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
 #export_name("mf_resolve")
 pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
   @runtime.resolve(call_id, ok)
+}
+
+///|
+#export_name("mf_cf_sys_resolve")
+pub fn mf_cf_sys_resolve(
+  call_id : Int32,
+  ok : Int32,
+  val : @cf_sys.JsValue,
+) -> Unit {
+  @cf_sys.resolve_promise(call_id, ok, val)
 }

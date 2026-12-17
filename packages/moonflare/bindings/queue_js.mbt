@@ -1,19 +1,4 @@
 ///|
-extern "js" fn js_queue_send(
-  q : @runtime.JsAny,
-  body : @runtime.JsAny,
-  opts : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (q, body, opts) => q.send(body, opts)
-
-///|
-extern "js" fn js_queue_send_batch(
-  q : @runtime.JsAny,
-  msgs : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (q, msgs) => q.sendBatch(msgs)
-
-///|
 extern "js" fn js_queue_timestamp_ms(msg : @runtime.JsAny) -> Double =
   #| (m) => {
   #|   const ts = m && m.timestamp;
@@ -54,59 +39,6 @@ extern "js" fn js_queue_retry_id(
   #|     }
   #|   }
   #| }
-
-///|
-pub struct QueueProducer {
-  binding : String
-  priv env : @runtime.Env
-}
-
-///|
-pub fn queue(env : @runtime.Env, binding : String) -> QueueProducer {
-  { binding, env, }
-}
-
-///|
-pub async fn QueueProducer::send(
-  self : QueueProducer,
-  body : Json,
-  content_type~ : String = "json",
-  delay_seconds? : Int32,
-) -> Unit raise @runtime.HostError {
-  let q = self.env.js_binding(self.binding)
-  let opts = js_obj_new()
-  js_obj_set(opts, "contentType", js_from_string(content_type))
-  match delay_seconds {
-    Some(d) => js_obj_set(opts, "delaySeconds", js_from_int(d))
-    None => ()
-  }
-  let _ = @runtime.await_js(
-    js_queue_send(q, @runtime.json_to_js_val(body), opts),
-  )
-  ()
-}
-
-///|
-pub async fn QueueProducer::send_batch(
-  self : QueueProducer,
-  messages : Array[(Json, String, Int32?)],
-) -> Unit raise @runtime.HostError {
-  let q = self.env.js_binding(self.binding)
-  let arr = js_array_new()
-  for message in messages {
-    let (body, content_type, delay_seconds) = message
-    let item = js_obj_new()
-    js_obj_set(item, "body", @runtime.json_to_js_val(body))
-    js_obj_set(item, "contentType", js_from_string(content_type))
-    match delay_seconds {
-      Some(d) => js_obj_set(item, "delaySeconds", js_from_int(d))
-      None => ()
-    }
-    js_array_push(arr, item)
-  }
-  let _ = @runtime.await_js(js_queue_send_batch(q, arr))
-  ()
-}
 
 ///|
 pub fn on_queue(

@@ -39,10 +39,6 @@ extern "js" fn js_from_int(n : Int32) -> @runtime.JsAny =
   #| (n) => n
 
 ///|
-extern "js" fn js_from_double(n : Double) -> @runtime.JsAny =
-  #| (n) => n
-
-///|
 extern "js" fn js_pairs_from_headers(
   headers : @runtime.JsAny,
   push : (String, String) -> Unit,
@@ -50,18 +46,6 @@ extern "js" fn js_pairs_from_headers(
   #| (headers, push) => {
   #|   if (!headers || typeof headers.forEach !== "function") return;
   #|   headers.forEach((v, k) => push(String(k), String(v)));
-  #| }
-
-///|
-extern "js" fn js_string_map_for_each(
-  obj : @runtime.JsAny,
-  push : (String, String) -> Unit,
-) -> Unit =
-  #| (obj, push) => {
-  #|   if (!obj || typeof obj !== "object") return;
-  #|   for (const [k, v] of Object.entries(obj)) {
-  #|     if (v != null) push(String(k), String(v));
-  #|   }
   #| }
 
 ///|
@@ -84,20 +68,6 @@ fn js_pairs_to_js_headers(pairs : Array[(String, String)]) -> @runtime.JsAny {
 }
 
 ///|
-fn js_obj_to_string_map(obj : @runtime.JsAny) -> Map[String, String] {
-  let out : Map[String, String] = Map([])
-  js_string_map_for_each(obj, fn(k, v) { out.set(k, v) })
-  out
-}
-
-///|
-fn js_string_map_to_obj(m : Map[String, String]) -> @runtime.JsAny {
-  let obj = js_obj_new()
-  m.each(fn(k, v) { js_obj_set(obj, k, js_from_string(v)) })
-  obj
-}
-
-///|
 fn js_prop_str_or(
   obj : @runtime.JsAny,
   key : String,
@@ -108,16 +78,6 @@ fn js_prop_str_or(
     default
   } else {
     @runtime.js_as_string(v)
-  }
-}
-
-///|
-fn js_prop_str_opt(obj : @runtime.JsAny, key : String) -> String? {
-  let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
-    None
-  } else {
-    Some(@runtime.js_as_string(v))
   }
 }
 
@@ -146,20 +106,6 @@ fn js_prop_int64_or(
     default
   } else {
     @runtime.js_as_double(v).to_int64()
-  }
-}
-
-///|
-fn js_prop_double_or(
-  obj : @runtime.JsAny,
-  key : String,
-  default : Double,
-) -> Double {
-  let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
-    default
-  } else {
-    @runtime.js_as_double(v)
   }
 }
 
