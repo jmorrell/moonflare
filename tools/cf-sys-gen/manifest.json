@@ -1,6 +1,22 @@
 {
-  "$comment": "Phase 1 allowlist & disambiguation manifest for the .d.ts -> cf_sys generator.",
+  "$comment": "Allowlist & disambiguation manifest for the .d.ts -> cf_sys generator.",
   "sourceDts": "node_modules/@cloudflare/workers-types/index.d.ts",
+  "enumNames": {
+    "ImageTransform.fit": "ImageFit",
+    "ImageTransform.flip": "ImageFlip",
+    "ImageTransform.segment": "ImageSegment",
+    "ImageTransform.rotate": "ImageRotate",
+    "ImageOutputOptions.format": "ImageOutputFormat",
+    "ImageInputOptions.encoding": "ImageInputEncoding"
+  },
+  "enumVariants": {
+    "ImageRotate": {
+      "0": "Deg0",
+      "90": "Deg90",
+      "180": "Deg180",
+      "270": "Deg270"
+    }
+  },
   "singletons": [
     {
       "module": "cloudflare:workers",
@@ -8,6 +24,13 @@
       "moonbitName": "tracing",
       "type": "Tracing",
       "doc": "Built-in Cloudflare Workers Tracing API (`import { tracing } from \"cloudflare:workers\"`)."
+    },
+    {
+      "module": "cloudflare:workers",
+      "exportName": "cache",
+      "moonbitName": "cache",
+      "type": "CacheContext",
+      "doc": "Built-in Cloudflare Workers cache API (`import { cache } from \"cloudflare:workers\"`)."
     }
   ],
   "envBindings": [
@@ -20,7 +43,52 @@
       "type": "ImagesBinding",
       "ctorName": "from_env",
       "doc": "Resolve an `ImagesBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Workflow",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Workflow` binding handle from `env[binding]`."
+    },
+    {
+      "type": "SecretsStoreSecret",
+      "ctorName": "from_env",
+      "doc": "Resolve a `SecretsStoreSecret` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Pipeline",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Pipeline` binding handle from `env[binding]`."
+    },
+    {
+      "type": "StreamBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve a `StreamBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "R2Bucket",
+      "ctorName": "from_env",
+      "doc": "Resolve an `R2Bucket` binding handle from `env[binding]`."
+    },
+    {
+      "type": "D1Database",
+      "ctorName": "from_env",
+      "doc": "Resolve a `D1Database` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Fetcher",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings)."
     }
+  ],
+  "optionStructs": [
+    "ImageTransform",
+    "ImageOutputOptions",
+    "ImageInputOptions",
+    "ImageTransformationResponseOptions",
+    "KVNamespacePutOptions",
+    "KVNamespaceListOptions",
+    "CachePurgeOptions",
+    "WorkflowInstanceCreateOptions"
   ],
   "interfaces": {
     "Tracing": {
@@ -39,7 +107,7 @@
         "spanContext": { "name": "span_context" },
         "setAttribute": {
           "name": "set_attribute",
-          "paramTypes": { "value": "json" }
+          "paramTypes": { "value": { "trait": "SpanAttrValue" } }
         },
         "setAttributes": {
           "name": "set_attributes",
@@ -66,12 +134,12 @@
       "methods": {
         "info": {
           "name": "info",
-          "paramTypes": { "stream": "js_value", "options": "json?" },
+          "paramTypes": { "stream": "js_value", "options": "ImageInputOptions?" },
           "returnType": "async:json"
         },
         "input": {
           "name": "input",
-          "paramTypes": { "stream": "js_value", "options": "json?" }
+          "paramTypes": { "stream": "js_value", "options": "ImageInputOptions?" }
         },
         "text": {
           "name": "text",
@@ -84,7 +152,7 @@
       "methods": {
         "transform": {
           "name": "transform",
-          "paramTypes": { "transform": "json" }
+          "paramTypes": { "transform": "ImageTransform" }
         },
         "draw": {
           "name": "draw",
@@ -92,7 +160,7 @@
         },
         "output": {
           "name": "output",
-          "paramTypes": { "options": "json" }
+          "paramTypes": { "options": "ImageOutputOptions" }
         }
       }
     },
@@ -100,7 +168,7 @@
       "methods": {
         "response": {
           "name": "response",
-          "paramTypes": { "options": "json?" },
+          "paramTypes": { "options": "ImageTransformationResponseOptions?" },
           "returnType": "js_value"
         },
         "contentType": { "name": "content_type" },
@@ -157,7 +225,7 @@
       "methods": {
         "put": {
           "name": "put_text",
-          "paramTypes": { "key": "string", "value": "string", "options": "json?" }
+          "paramTypes": { "key": "string", "value": "string", "options": "KVNamespacePutOptions?" }
         },
         "delete": {
           "name": "delete",
@@ -165,10 +233,262 @@
         },
         "list": {
           "name": "list",
+          "paramTypes": { "options": "KVNamespaceListOptions?" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "CacheContext": {
+      "methods": {
+        "purge": {
+          "name": "purge",
+          "paramTypes": { "options": "CachePurgeOptions" },
+          "returnType": "async:json"
+        },
+        "invalidate": {
+          "name": "invalidate",
+          "paramTypes": { "options": "CachePurgeOptions" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "Workflow": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": { "id": "string" },
+          "returnType": "async:WorkflowInstance"
+        },
+        "create": {
+          "name": "create",
+          "paramTypes": { "options": "WorkflowInstanceCreateOptions?" },
+          "returnType": "async:WorkflowInstance"
+        },
+        "createBatch": {
+          "name": "create_batch",
+          "paramTypes": { "options": "json" },
+          "returnType": "async:json"
+        },
+        "deleteBatch": {
+          "name": "delete_batch",
+          "paramTypes": { "instanceIds": "string[]" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "WorkflowInstance": {
+      "properties": {
+        "id": { "name": "id" }
+      },
+      "methods": {
+        "pause": { "name": "pause" },
+        "resume": { "name": "resume_" },
+        "terminate": {
+          "name": "terminate",
+          "paramTypes": { "options": "json?" }
+        },
+        "restart": {
+          "name": "restart",
+          "paramTypes": { "options": "json?" }
+        },
+        "delete": { "name": "delete" },
+        "status": {
+          "name": "status",
+          "returnType": "async:json"
+        },
+        "sendEvent": {
+          "name": "send_event",
+          "paramTypes": { "arg0": "json" }
+        }
+      },
+      "skipMethods": ["subscribe"]
+    },
+    "SecretsStoreSecret": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "returnType": "async:string"
+        }
+      }
+    },
+    "Pipeline": {
+      "methods": {
+        "send": {
+          "name": "send",
+          "paramTypes": { "records": "json" },
+          "returnType": "async:void"
+        }
+      }
+    },
+    "StreamBinding": {
+      "methods": {
+        "video": {
+          "name": "video",
+          "paramTypes": { "id": "string" }
+        },
+        "upload": {
+          "name": "upload",
+          "paramTypes": { "url": "string", "params": "json?" },
+          "returnType": "async:json"
+        },
+        "createDirectUpload": {
+          "name": "create_direct_upload",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:json"
+        },
+        "clip": {
+          "name": "clip",
+          "paramTypes": { "videoId": "string", "params": "json" },
+          "returnType": "async:json"
+        }
+      },
+      "skipProperties": ["videos", "watermarks"]
+    },
+    "StreamVideoHandle": {
+      "properties": {
+        "id": { "name": "id" }
+      },
+      "methods": {
+        "details": {
+          "name": "details",
+          "returnType": "async:json"
+        },
+        "update": {
+          "name": "update",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:json"
+        },
+        "delete": {
+          "name": "delete"
+        },
+        "generateToken": {
+          "name": "generate_token",
+          "paramTypes": { "options": "json?" },
+          "returnType": "async:string"
+        }
+      },
+      "skipProperties": ["downloads", "captions"]
+    },
+    "R2Bucket": {
+      "methods": {
+        "head": {
+          "name": "head",
+          "paramTypes": { "key": "string" }
+        },
+        "get": {
+          "name": "get",
+          "overloadIndex": 1,
+          "paramTypes": { "key": "string", "options": "json?" }
+        },
+        "put": {
+          "name": "put",
+          "overloadIndex": 1,
+          "paramTypes": { "key": "string", "value": "js_value", "options": "json?" }
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "keys": "string" }
+        },
+        "list": {
+          "name": "list",
+          "paramTypes": { "options": "json?" },
+          "returnType": "async:json"
+        }
+      },
+      "skipMethods": ["createMultipartUpload", "resumeMultipartUpload"]
+    },
+    "R2Object": {
+      "properties": {
+        "key": { "name": "key" },
+        "version": { "name": "version" },
+        "size": { "name": "size" },
+        "etag": { "name": "etag" },
+        "httpEtag": { "name": "http_etag" },
+        "storageClass": { "name": "storage_class" }
+      },
+      "skipProperties": [
+        "checksums",
+        "uploaded",
+        "httpMetadata",
+        "customMetadata",
+        "range",
+        "ssecKeyMd5"
+      ],
+      "skipMethods": ["writeHttpMetadata"]
+    },
+    "R2ObjectBody": {
+      "properties": {
+        "body": { "name": "body" },
+        "bodyUsed": { "name": "body_used" }
+      },
+      "methods": {
+        "text": { "name": "text" },
+        "json": { "name": "json", "returnType": "async:json" }
+      },
+      "skipProperties": [
+        "checksums",
+        "uploaded",
+        "httpMetadata",
+        "customMetadata",
+        "range",
+        "ssecKeyMd5"
+      ],
+      "skipMethods": ["writeHttpMetadata"]
+    },
+    "D1Database": {
+      "methods": {
+        "prepare": {
+          "name": "prepare",
+          "paramTypes": { "query": "string" }
+        },
+        "batch": {
+          "name": "batch",
+          "returnType": "async:json"
+        },
+        "exec": {
+          "name": "exec",
+          "paramTypes": { "query": "string" },
+          "returnType": "async:json"
+        }
+      },
+      "skipMethods": ["withSession", "dump"]
+    },
+    "D1PreparedStatement": {
+      "methods": {
+        "bind": {
+          "name": "bind",
+          "paramTypes": { "values": "json" }
+        },
+        "first": {
+          "name": "first",
+          "overloadIndex": 1,
+          "returnType": "async:json?"
+        },
+        "run": {
+          "name": "run",
+          "returnType": "async:json"
+        },
+        "all": {
+          "name": "all",
+          "returnType": "async:json"
+        },
+        "raw": {
+          "name": "raw",
+          "overloadIndex": 1,
           "paramTypes": { "options": "json?" },
           "returnType": "async:json"
         }
       }
+    },
+    "Fetcher": {
+      "methods": {
+        "fetch": {
+          "name": "fetch",
+          "paramTypes": { "input": "js_value", "init": "json?" },
+          "returnType": "async:js_value"
+        }
+      },
+      "skipMethods": ["connect"]
     }
   },
   "dataStructs": [

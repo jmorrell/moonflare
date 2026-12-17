@@ -20,6 +20,21 @@ fn wasm_as_int(v : JsValue) -> Int32 = "cf_sys" "as_int"
 fn wasm_from_string(s : String) -> JsValue = "cf_sys" "from_string"
 
 ///|
+fn wasm_from_bool(v : Int32) -> JsValue = "cf_sys" "from_bool"
+
+///|
+fn wasm_from_int(v : Int32) -> JsValue = "cf_sys" "from_int"
+
+///|
+fn wasm_from_double(v : Double) -> JsValue = "cf_sys" "from_double"
+
+///|
+fn wasm_array_new() -> JsValue = "cf_sys" "array_new"
+
+///|
+fn wasm_array_push(arr : JsValue, v : JsValue) -> Unit = "cf_sys" "array_push"
+
+///|
 fn wasm_json_parse(s : String) -> JsValue = "cf_sys" "json_parse"
 
 ///|
@@ -73,6 +88,31 @@ pub fn js_as_int(v : JsValue) -> Int32 {
 ///|
 pub fn js_from_string(s : String) -> JsValue {
   wasm_from_string(s)
+}
+
+///|
+pub fn js_from_bool(b : Bool) -> JsValue {
+  wasm_from_bool(if b { 1 } else { 0 })
+}
+
+///|
+pub fn js_from_int(i : Int32) -> JsValue {
+  wasm_from_int(i)
+}
+
+///|
+pub fn js_from_double(d : Double) -> JsValue {
+  wasm_from_double(d)
+}
+
+///|
+fn js_array_new() -> JsValue {
+  wasm_array_new()
+}
+
+///|
+fn js_array_push(arr : JsValue, v : JsValue) -> Unit {
+  wasm_array_push(arr, v)
 }
 
 ///|

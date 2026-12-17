@@ -22,6 +22,24 @@ pub extern "js" fn js_as_int(v : JsValue) -> Int32 = #| (v) => Number(v) | 0
 pub extern "js" fn js_from_string(s : String) -> JsValue = #| (s) => s
 
 ///|
+pub extern "js" fn js_from_bool(b : Bool) -> JsValue = #| (b) => b
+
+///|
+pub extern "js" fn js_from_int(i : Int32) -> JsValue = #| (i) => i
+
+///|
+pub extern "js" fn js_from_double(d : Double) -> JsValue = #| (d) => d
+
+///|
+extern "js" fn js_array_new() -> JsValue = #| () => []
+
+///|
+extern "js" fn js_array_push(arr : JsValue, v : JsValue) -> Unit =
+  #| (arr, v) => {
+  #|   arr.push(v)
+  #| }
+
+///|
 extern "js" fn js_env_val_to_js_val(v : @runtime.JsAny) -> JsValue =
   #| (v) => v
 

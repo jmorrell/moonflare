@@ -98,8 +98,8 @@ extern "js" fn js_span_set_attribute(self : Span, key : String, value : JsValue)
   #| }
 
 ///|
-pub fn Span::set_attribute(self : Span, key : String, value : Json) -> Span raise @runtime.HostError {
-  let raw = unwrap_sync_envelope(js_span_set_attribute(self, key, json_to_js(value)))
+pub fn[V : SpanAttrValue] Span::set_attribute(self : Span, key : String, value : V) -> Span raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_span_set_attribute(self, key, SpanAttrValue::to_js_attr(value)))
   Span::from_js_value(raw)
 }
 
@@ -221,8 +221,8 @@ extern "js" fn js_images_binding_info(self : ImagesBinding, stream : JsValue, op
 
 ///|
 /// Get image metadata (type, width and height)
-pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : Json) -> Json raise @runtime.HostError {
-  let raw = await_promise(js_images_binding_info(self, stream, json_opt_to_js(options)))
+pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_images_binding_info(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -235,8 +235,8 @@ extern "js" fn js_images_binding_input(self : ImagesBinding, stream : JsValue, o
 
 ///|
 /// Begin applying a series of transformations to an image
-pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : Json) -> ImageTransformer raise @runtime.HostError {
-  let raw = unwrap_sync_envelope(js_images_binding_input(self, stream, json_opt_to_js(options)))
+pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> ImageTransformer raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_images_binding_input(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -279,8 +279,8 @@ extern "js" fn js_image_transformer_transform(self : ImageTransformer, transform
 
 ///|
 /// Apply transform next, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.
-pub fn ImageTransformer::transform(self : ImageTransformer, transform : Json) -> ImageTransformer raise @runtime.HostError {
-  let raw = unwrap_sync_envelope(js_image_transformer_transform(self, json_to_js(transform)))
+pub fn ImageTransformer::transform(self : ImageTransformer, transform : ImageTransform) -> ImageTransformer raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_image_transformer_transform(self, json_to_js(ToJson::to_json(transform))))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -307,8 +307,8 @@ extern "js" fn js_image_transformer_output(self : ImageTransformer, options : Js
 
 ///|
 /// Retrieve the image that results from applying the transforms to the provided input
-pub async fn ImageTransformer::output(self : ImageTransformer, options : Json) -> ImageTransformationResult raise @runtime.HostError {
-  let raw = await_promise(js_image_transformer_output(self, json_to_js(options)))
+pub async fn ImageTransformer::output(self : ImageTransformer, options : ImageOutputOptions) -> ImageTransformationResult raise @runtime.HostError {
+  let raw = await_promise(js_image_transformer_output(self, json_to_js(ToJson::to_json(options))))
   ImageTransformationResult::from_js_value(raw)
 }
 
@@ -337,8 +337,8 @@ extern "js" fn js_image_transformation_result_response(self : ImageTransformatio
 
 ///|
 /// The image as a response, ready to store in cache or return to users
-pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : Json) -> JsValue raise @runtime.HostError {
-  let raw = unwrap_sync_envelope(js_image_transformation_result_response(self, json_opt_to_js(options)))
+pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : ImageTransformationResponseOptions) -> JsValue raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_image_transformation_result_response(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   raw
 }
 
@@ -466,8 +466,8 @@ extern "js" fn js_kv_namespace_list(self : KVNamespace, options : JsValue) -> Js
   #| }
 
 ///|
-pub async fn KVNamespace::list(self : KVNamespace, options? : Json) -> Json raise @runtime.HostError {
-  let raw = await_promise(js_kv_namespace_list(self, json_opt_to_js(options)))
+pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_kv_namespace_list(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -479,8 +479,8 @@ extern "js" fn js_kv_namespace_put_text(self : KVNamespace, key : String, value 
   #| }
 
 ///|
-pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : Json) -> Unit raise @runtime.HostError {
-  let raw = await_promise(js_kv_namespace_put_text(self, key, value, json_opt_to_js(options)))
+pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_kv_namespace_put_text(self, key, value, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -523,5 +523,1013 @@ pub async fn KVNamespace::delete(self : KVNamespace, key : String) -> Unit raise
   let raw = await_promise(js_kv_namespace_delete(self, key))
   let _ = raw
   ()
+}
+
+///|
+extern "js" fn js_cast_cache_context(v : JsValue) -> CacheContext = #| (v) => v
+
+///|
+pub fn CacheContext::from_js_value(v : JsValue) -> CacheContext {
+  js_cast_cache_context(v)
+}
+
+///|
+extern "js" fn js_as_val_cache_context(v : CacheContext) -> JsValue = #| (v) => v
+
+///|
+pub fn CacheContext::as_js_value(self : CacheContext) -> JsValue {
+  js_as_val_cache_context(self)
+}
+
+///|
+extern "js" fn js_cache_context_purge(self : CacheContext, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["purge"](options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn CacheContext::purge(self : CacheContext, options : CachePurgeOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_cache_context_purge(self, json_to_js(ToJson::to_json(options))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cache_context_invalidate(self : CacheContext, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["invalidate"](options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn CacheContext::invalidate(self : CacheContext, options : CachePurgeOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_cache_context_invalidate(self, json_to_js(ToJson::to_json(options))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_workflow(v : JsValue) -> Workflow = #| (v) => v
+
+///|
+pub fn Workflow::from_js_value(v : JsValue) -> Workflow {
+  js_cast_workflow(v)
+}
+
+///|
+extern "js" fn js_as_val_workflow(v : Workflow) -> JsValue = #| (v) => v
+
+///|
+pub fn Workflow::as_js_value(self : Workflow) -> JsValue {
+  js_as_val_workflow(self)
+}
+
+///|
+extern "js" fn js_workflow_get(self : Workflow, id : String) -> JsPromise =
+  #| (self, id) => {
+  #|   try { return Promise.resolve(self["get"](id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a handle to an existing instance of the Workflow.
+pub async fn Workflow::get(self : Workflow, id : String) -> WorkflowInstance raise @runtime.HostError {
+  let raw = await_promise(js_workflow_get(self, id))
+  WorkflowInstance::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_workflow_create(self : Workflow, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create a new instance and return a handle to it. If a provided id exists, an error will be thrown.
+pub async fn Workflow::create(self : Workflow, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @runtime.HostError {
+  let raw = await_promise(js_workflow_create(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  WorkflowInstance::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_workflow_create_batch(self : Workflow, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["createBatch"](options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.
+pub async fn Workflow::create_batch(self : Workflow, options : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_workflow_create_batch(self, json_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_workflow_delete_batch(self : Workflow, instance_ids : JsValue) -> JsPromise =
+  #| (self, instance_ids) => {
+  #|   try { return Promise.resolve(self["deleteBatch"](instance_ids)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.
+pub async fn Workflow::delete_batch(self : Workflow, instance_ids : Array[String]) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_workflow_delete_batch(self, json_to_js(ToJson::to_json(instance_ids))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_workflow_instance(v : JsValue) -> WorkflowInstance = #| (v) => v
+
+///|
+pub fn WorkflowInstance::from_js_value(v : JsValue) -> WorkflowInstance {
+  js_cast_workflow_instance(v)
+}
+
+///|
+extern "js" fn js_as_val_workflow_instance(v : WorkflowInstance) -> JsValue = #| (v) => v
+
+///|
+pub fn WorkflowInstance::as_js_value(self : WorkflowInstance) -> JsValue {
+  js_as_val_workflow_instance(self)
+}
+
+///|
+extern "js" fn js_workflow_instance_get_id(self : WorkflowInstance) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["id"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn WorkflowInstance::id(self : WorkflowInstance) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_workflow_instance_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_workflow_instance_pause(self : WorkflowInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["pause"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Pause the instance.
+pub async fn WorkflowInstance::pause(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_pause(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_workflow_instance_resume_(self : WorkflowInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["resume"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Resume the instance. If it is already running, an error will be thrown.
+pub async fn WorkflowInstance::resume_(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_resume_(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_workflow_instance_terminate(self : WorkflowInstance, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["terminate"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Terminate the instance. If it is errored, terminated or complete, an error will be thrown.
+pub async fn WorkflowInstance::terminate(self : WorkflowInstance, options? : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_terminate(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_workflow_instance_restart(self : WorkflowInstance, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["restart"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.
+pub async fn WorkflowInstance::restart(self : WorkflowInstance, options? : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_restart(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_workflow_instance_delete(self : WorkflowInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["delete"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete the instance and its stored state.
+pub async fn WorkflowInstance::delete(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_delete(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_workflow_instance_status(self : WorkflowInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["status"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Returns the current status of the instance.
+pub async fn WorkflowInstance::status(self : WorkflowInstance) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_status(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_workflow_instance_send_event(self : WorkflowInstance, arg0 : JsValue) -> JsPromise =
+  #| (self, arg0) => {
+  #|   try { return Promise.resolve(self["sendEvent"](arg0)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Send an event to this instance.
+pub async fn WorkflowInstance::send_event(self : WorkflowInstance, arg0 : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_workflow_instance_send_event(self, json_to_js(arg0)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_secrets_store_secret(v : JsValue) -> SecretsStoreSecret = #| (v) => v
+
+///|
+pub fn SecretsStoreSecret::from_js_value(v : JsValue) -> SecretsStoreSecret {
+  js_cast_secrets_store_secret(v)
+}
+
+///|
+extern "js" fn js_as_val_secrets_store_secret(v : SecretsStoreSecret) -> JsValue = #| (v) => v
+
+///|
+pub fn SecretsStoreSecret::as_js_value(self : SecretsStoreSecret) -> JsValue {
+  js_as_val_secrets_store_secret(self)
+}
+
+///|
+extern "js" fn js_secrets_store_secret_get(self : SecretsStoreSecret) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["get"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a secret from the Secrets Store, returning a string of the secret value if it exists, or throws an error if it does not exist
+pub async fn SecretsStoreSecret::get(self : SecretsStoreSecret) -> String raise @runtime.HostError {
+  let raw = await_promise(js_secrets_store_secret_get(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_pipeline(v : JsValue) -> Pipeline = #| (v) => v
+
+///|
+pub fn Pipeline::from_js_value(v : JsValue) -> Pipeline {
+  js_cast_pipeline(v)
+}
+
+///|
+extern "js" fn js_as_val_pipeline(v : Pipeline) -> JsValue = #| (v) => v
+
+///|
+pub fn Pipeline::as_js_value(self : Pipeline) -> JsValue {
+  js_as_val_pipeline(self)
+}
+
+///|
+extern "js" fn js_pipeline_send(self : Pipeline, records : JsValue) -> JsPromise =
+  #| (self, records) => {
+  #|   try { return Promise.resolve(self["send"](records)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// The Pipeline interface represents the type of a binding to a Pipeline
+pub async fn Pipeline::send(self : Pipeline, records : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_pipeline_send(self, json_to_js(records)))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_stream_binding(v : JsValue) -> StreamBinding = #| (v) => v
+
+///|
+pub fn StreamBinding::from_js_value(v : JsValue) -> StreamBinding {
+  js_cast_stream_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_stream_binding(v : StreamBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn StreamBinding::as_js_value(self : StreamBinding) -> JsValue {
+  js_as_val_stream_binding(self)
+}
+
+///|
+extern "js" fn js_stream_binding_video(self : StreamBinding, id : String) -> JsValue =
+  #| (self, id) => {
+  #|   try { return { ok: true, value: self["video"](id) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Returns a handle scoped to a single video for per-video operations.
+pub fn StreamBinding::video(self : StreamBinding, id : String) -> StreamVideoHandle raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_stream_binding_video(self, id))
+  StreamVideoHandle::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_stream_binding_upload(self : StreamBinding, url : String, params : JsValue) -> JsPromise =
+  #| (self, url, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [url, params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Uploads a new video from a provided URL.
+pub async fn StreamBinding::upload(self : StreamBinding, url : String, params? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_stream_binding_upload(self, url, json_opt_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_stream_binding_create_direct_upload(self : StreamBinding, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["createDirectUpload"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Creates a direct upload that allows video uploads without an API key.
+pub async fn StreamBinding::create_direct_upload(self : StreamBinding, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_stream_binding_create_direct_upload(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_stream_binding_clip(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise =
+  #| (self, video_id, params) => {
+  #|   try { return Promise.resolve(self["clip"](video_id, params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Creates a new video by clipping a time range from an existing video.
+pub async fn StreamBinding::clip(self : StreamBinding, video_id : String, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_stream_binding_clip(self, video_id, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_stream_video_handle(v : JsValue) -> StreamVideoHandle = #| (v) => v
+
+///|
+pub fn StreamVideoHandle::from_js_value(v : JsValue) -> StreamVideoHandle {
+  js_cast_stream_video_handle(v)
+}
+
+///|
+extern "js" fn js_as_val_stream_video_handle(v : StreamVideoHandle) -> JsValue = #| (v) => v
+
+///|
+pub fn StreamVideoHandle::as_js_value(self : StreamVideoHandle) -> JsValue {
+  js_as_val_stream_video_handle(self)
+}
+
+///|
+extern "js" fn js_stream_video_handle_get_id(self : StreamVideoHandle) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["id"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The unique identifier for the video.
+pub fn StreamVideoHandle::id(self : StreamVideoHandle) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_stream_video_handle_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_stream_video_handle_details(self : StreamVideoHandle) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["details"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a full videos details
+pub async fn StreamVideoHandle::details(self : StreamVideoHandle) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_stream_video_handle_details(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_stream_video_handle_update(self : StreamVideoHandle, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["update"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Update details for a single video.
+pub async fn StreamVideoHandle::update(self : StreamVideoHandle, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_stream_video_handle_update(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_stream_video_handle_delete(self : StreamVideoHandle) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["delete"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Deletes a video and its copies from Cloudflare Stream.
+pub async fn StreamVideoHandle::delete(self : StreamVideoHandle) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_stream_video_handle_delete(self))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_stream_video_handle_generate_token(self : StreamVideoHandle, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["generateToken"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Creates a signed URL token for a video.
+pub async fn StreamVideoHandle::generate_token(self : StreamVideoHandle, options? : Json) -> String raise @runtime.HostError {
+  let raw = await_promise(js_stream_video_handle_generate_token(self, json_opt_to_js(options)))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_r2_bucket(v : JsValue) -> R2Bucket = #| (v) => v
+
+///|
+pub fn R2Bucket::from_js_value(v : JsValue) -> R2Bucket {
+  js_cast_r2_bucket(v)
+}
+
+///|
+extern "js" fn js_as_val_r2_bucket(v : R2Bucket) -> JsValue = #| (v) => v
+
+///|
+pub fn R2Bucket::as_js_value(self : R2Bucket) -> JsValue {
+  js_as_val_r2_bucket(self)
+}
+
+///|
+extern "js" fn js_r2_bucket_head(self : R2Bucket, key : String) -> JsPromise =
+  #| (self, key) => {
+  #|   try { return Promise.resolve(self["head"](key)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::head(self : R2Bucket, key : String) -> R2Object? raise @runtime.HostError {
+  let raw = await_promise(js_r2_bucket_head(self, key))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(R2Object::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_r2_bucket_get(self : R2Bucket, key : String, options : JsValue) -> JsPromise =
+  #| (self, key, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::get(self : R2Bucket, key : String, options? : Json) -> R2ObjectBody? raise @runtime.HostError {
+  let raw = await_promise(js_r2_bucket_get(self, key, json_opt_to_js(options)))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(R2ObjectBody::from_js_value(v))
+  }
+}
+
+///|
+extern "js" fn js_r2_bucket_put(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise =
+  #| (self, key, value, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::put(self : R2Bucket, key : String, value : JsValue, options? : Json) -> R2Object raise @runtime.HostError {
+  let raw = await_promise(js_r2_bucket_put(self, key, value, json_opt_to_js(options)))
+  R2Object::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_r2_bucket_delete(self : R2Bucket, keys : String) -> JsPromise =
+  #| (self, keys) => {
+  #|   try { return Promise.resolve(self["delete"](keys)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::delete(self : R2Bucket, keys : String) -> Unit raise @runtime.HostError {
+  let raw = await_promise(js_r2_bucket_delete(self, keys))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::list(self : R2Bucket, options? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_r2_bucket_list(self, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_r2_object(v : JsValue) -> R2Object = #| (v) => v
+
+///|
+pub fn R2Object::from_js_value(v : JsValue) -> R2Object {
+  js_cast_r2_object(v)
+}
+
+///|
+extern "js" fn js_as_val_r2_object(v : R2Object) -> JsValue = #| (v) => v
+
+///|
+pub fn R2Object::as_js_value(self : R2Object) -> JsValue {
+  js_as_val_r2_object(self)
+}
+
+///|
+extern "js" fn js_r2_object_get_key(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["key"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::key(self : R2Object) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_key(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_version(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["version"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::version(self : R2Object) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_version(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_size(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["size"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::size(self : R2Object) -> Double raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_etag(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["etag"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::etag(self : R2Object) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_etag(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_http_etag(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["httpEtag"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::http_etag(self : R2Object) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_http_etag(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_storage_class(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["storageClass"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::storage_class(self : R2Object) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_storage_class(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_r2_object_body(v : JsValue) -> R2ObjectBody = #| (v) => v
+
+///|
+pub fn R2ObjectBody::from_js_value(v : JsValue) -> R2ObjectBody {
+  js_cast_r2_object_body(v)
+}
+
+///|
+extern "js" fn js_as_val_r2_object_body(v : R2ObjectBody) -> JsValue = #| (v) => v
+
+///|
+pub fn R2ObjectBody::as_js_value(self : R2ObjectBody) -> JsValue {
+  js_as_val_r2_object_body(self)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_key(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["key"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::key(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_key(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_version(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["version"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::version(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_version(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_size(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["size"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::size(self : R2ObjectBody) -> Double raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_etag(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["etag"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::etag(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_etag(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_http_etag(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["httpEtag"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_http_etag(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_storage_class(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["storageClass"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::storage_class(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_storage_class(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_body(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["body"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::body(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_body(self))
+  raw
+}
+
+///|
+extern "js" fn js_r2_object_body_get_body_used(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["bodyUsed"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::body_used(self : R2ObjectBody) -> Bool raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_body_used(self))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_array_buffer(self : R2ObjectBody) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["arrayBuffer"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2ObjectBody::array_buffer(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(js_r2_object_body_array_buffer(self))
+  raw
+}
+
+///|
+extern "js" fn js_r2_object_body_bytes(self : R2ObjectBody) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["bytes"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2ObjectBody::bytes(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(js_r2_object_body_bytes(self))
+  raw
+}
+
+///|
+extern "js" fn js_r2_object_body_text(self : R2ObjectBody) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["text"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2ObjectBody::text(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = await_promise(js_r2_object_body_text(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_json(self : R2ObjectBody) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["json"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2ObjectBody::json(self : R2ObjectBody) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_r2_object_body_json(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_blob(self : R2ObjectBody) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["blob"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2ObjectBody::blob(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(js_r2_object_body_blob(self))
+  raw
+}
+
+///|
+extern "js" fn js_cast_d1_database(v : JsValue) -> D1Database = #| (v) => v
+
+///|
+pub fn D1Database::from_js_value(v : JsValue) -> D1Database {
+  js_cast_d1_database(v)
+}
+
+///|
+extern "js" fn js_as_val_d1_database(v : D1Database) -> JsValue = #| (v) => v
+
+///|
+pub fn D1Database::as_js_value(self : D1Database) -> JsValue {
+  js_as_val_d1_database(self)
+}
+
+///|
+extern "js" fn js_d1_database_prepare(self : D1Database, query : String) -> JsValue =
+  #| (self, query) => {
+  #|   try { return { ok: true, value: self["prepare"](query) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn D1Database::prepare(self : D1Database, query : String) -> D1PreparedStatement raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_d1_database_prepare(self, query))
+  D1PreparedStatement::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_d1_database_batch(self : D1Database, statements : JsValue) -> JsPromise =
+  #| (self, statements) => {
+  #|   try { return Promise.resolve(self["batch"](statements)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_d1_database_batch(self, js_array_from_values(statements.map(fn(__v) { D1PreparedStatement::as_js_value(__v) }))))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_d1_database_exec(self : D1Database, query : String) -> JsPromise =
+  #| (self, query) => {
+  #|   try { return Promise.resolve(self["exec"](query)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1Database::exec(self : D1Database, query : String) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_d1_database_exec(self, query))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_d1_prepared_statement(v : JsValue) -> D1PreparedStatement = #| (v) => v
+
+///|
+pub fn D1PreparedStatement::from_js_value(v : JsValue) -> D1PreparedStatement {
+  js_cast_d1_prepared_statement(v)
+}
+
+///|
+extern "js" fn js_as_val_d1_prepared_statement(v : D1PreparedStatement) -> JsValue = #| (v) => v
+
+///|
+pub fn D1PreparedStatement::as_js_value(self : D1PreparedStatement) -> JsValue {
+  js_as_val_d1_prepared_statement(self)
+}
+
+///|
+extern "js" fn js_d1_prepared_statement_bind(self : D1PreparedStatement, values : JsValue) -> JsValue =
+  #| (self, values) => {
+  #|   try { return { ok: true, value: self["bind"](...values) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn D1PreparedStatement::bind(self : D1PreparedStatement, values : Json) -> D1PreparedStatement raise @runtime.HostError {
+  let raw = unwrap_sync_envelope(js_d1_prepared_statement_bind(self, json_to_js(values)))
+  D1PreparedStatement::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_d1_prepared_statement_first(self : D1PreparedStatement) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["first"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1PreparedStatement::first(self : D1PreparedStatement) -> Json? raise @runtime.HostError {
+  let raw = await_promise(js_d1_prepared_statement_first(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_d1_prepared_statement_run(self : D1PreparedStatement) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["run"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_d1_prepared_statement_run(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_d1_prepared_statement_all(self : D1PreparedStatement) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["all"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_d1_prepared_statement_all(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_d1_prepared_statement_raw(self : D1PreparedStatement, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["raw"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1PreparedStatement::raw(self : D1PreparedStatement, options? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(js_d1_prepared_statement_raw(self, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_fetcher(v : JsValue) -> Fetcher = #| (v) => v
+
+///|
+pub fn Fetcher::from_js_value(v : JsValue) -> Fetcher {
+  js_cast_fetcher(v)
+}
+
+///|
+extern "js" fn js_as_val_fetcher(v : Fetcher) -> JsValue = #| (v) => v
+
+///|
+pub fn Fetcher::as_js_value(self : Fetcher) -> JsValue {
+  js_as_val_fetcher(self)
+}
+
+///|
+extern "js" fn js_fetcher_fetch(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise =
+  #| (self, input, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn Fetcher::fetch(self : Fetcher, input : JsValue, init? : Json) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(js_fetcher_fetch(self, input, json_opt_to_js(init)))
+  raw
 }
 

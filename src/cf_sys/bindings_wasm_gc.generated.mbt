@@ -78,8 +78,8 @@ pub fn Span::span_context(self : Span) -> TracingSpanContext raise @runtime.Host
 fn wasm_span_set_attribute(self : Span, key : String, value : JsValue) -> JsValue = "cf_sys" "Span_set_attribute"
 
 ///|
-pub fn Span::set_attribute(self : Span, key : String, value : Json) -> Span raise @runtime.HostError {
-  let raw = check_sync_result(wasm_span_set_attribute(self, key, json_to_js(value)))
+pub fn[V : SpanAttrValue] Span::set_attribute(self : Span, key : String, value : V) -> Span raise @runtime.HostError {
+  let raw = check_sync_result(wasm_span_set_attribute(self, key, SpanAttrValue::to_js_attr(value)))
   Span::from_js_value(raw)
 }
 
@@ -169,8 +169,8 @@ fn wasm_images_binding_info(self : ImagesBinding, stream : JsValue, options : Js
 
 ///|
 /// Get image metadata (type, width and height)
-pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : Json) -> Json raise @runtime.HostError {
-  let raw = await_promise(wasm_images_binding_info(self, stream, json_opt_to_js(options)))
+pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_images_binding_info(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -179,8 +179,8 @@ fn wasm_images_binding_input(self : ImagesBinding, stream : JsValue, options : J
 
 ///|
 /// Begin applying a series of transformations to an image
-pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : Json) -> ImageTransformer raise @runtime.HostError {
-  let raw = check_sync_result(wasm_images_binding_input(self, stream, json_opt_to_js(options)))
+pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> ImageTransformer raise @runtime.HostError {
+  let raw = check_sync_result(wasm_images_binding_input(self, stream, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -215,8 +215,8 @@ fn wasm_image_transformer_transform(self : ImageTransformer, transform : JsValue
 
 ///|
 /// Apply transform next, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.
-pub fn ImageTransformer::transform(self : ImageTransformer, transform : Json) -> ImageTransformer raise @runtime.HostError {
-  let raw = check_sync_result(wasm_image_transformer_transform(self, json_to_js(transform)))
+pub fn ImageTransformer::transform(self : ImageTransformer, transform : ImageTransform) -> ImageTransformer raise @runtime.HostError {
+  let raw = check_sync_result(wasm_image_transformer_transform(self, json_to_js(ToJson::to_json(transform))))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -235,8 +235,8 @@ fn wasm_image_transformer_output(self : ImageTransformer, options : JsValue) -> 
 
 ///|
 /// Retrieve the image that results from applying the transforms to the provided input
-pub async fn ImageTransformer::output(self : ImageTransformer, options : Json) -> ImageTransformationResult raise @runtime.HostError {
-  let raw = await_promise(wasm_image_transformer_output(self, json_to_js(options)))
+pub async fn ImageTransformer::output(self : ImageTransformer, options : ImageOutputOptions) -> ImageTransformationResult raise @runtime.HostError {
+  let raw = await_promise(wasm_image_transformer_output(self, json_to_js(ToJson::to_json(options))))
   ImageTransformationResult::from_js_value(raw)
 }
 
@@ -261,8 +261,8 @@ fn wasm_image_transformation_result_response(self : ImageTransformationResult, o
 
 ///|
 /// The image as a response, ready to store in cache or return to users
-pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : Json) -> JsValue raise @runtime.HostError {
-  let raw = check_sync_result(wasm_image_transformation_result_response(self, json_opt_to_js(options)))
+pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : ImageTransformationResponseOptions) -> JsValue raise @runtime.HostError {
+  let raw = check_sync_result(wasm_image_transformation_result_response(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   raw
 }
 
@@ -362,8 +362,8 @@ pub async fn KVNamespace::get_stream(self : KVNamespace, key : String) -> JsValu
 fn wasm_kv_namespace_list(self : KVNamespace, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_list"
 
 ///|
-pub async fn KVNamespace::list(self : KVNamespace, options? : Json) -> Json raise @runtime.HostError {
-  let raw = await_promise(wasm_kv_namespace_list(self, json_opt_to_js(options)))
+pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_kv_namespace_list(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -371,8 +371,8 @@ pub async fn KVNamespace::list(self : KVNamespace, options? : Json) -> Json rais
 fn wasm_kv_namespace_put_text(self : KVNamespace, key : String, value : String, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_text"
 
 ///|
-pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : Json) -> Unit raise @runtime.HostError {
-  let raw = await_promise(wasm_kv_namespace_put_text(self, key, value, json_opt_to_js(options)))
+pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_kv_namespace_put_text(self, key, value, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -403,5 +403,781 @@ pub async fn KVNamespace::delete(self : KVNamespace, key : String) -> Unit raise
   let raw = await_promise(wasm_kv_namespace_delete(self, key))
   let _ = raw
   ()
+}
+
+///|
+fn wasm_cast_cache_context(v : JsValue) -> CacheContext = "cf_sys" "identity"
+
+///|
+pub fn CacheContext::from_js_value(v : JsValue) -> CacheContext {
+  wasm_cast_cache_context(v)
+}
+
+///|
+fn wasm_as_val_cache_context(v : CacheContext) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn CacheContext::as_js_value(self : CacheContext) -> JsValue {
+  wasm_as_val_cache_context(self)
+}
+
+///|
+fn wasm_cache_context_purge(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_purge"
+
+///|
+pub async fn CacheContext::purge(self : CacheContext, options : CachePurgeOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_cache_context_purge(self, json_to_js(ToJson::to_json(options))))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cache_context_invalidate(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_invalidate"
+
+///|
+pub async fn CacheContext::invalidate(self : CacheContext, options : CachePurgeOptions) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_cache_context_invalidate(self, json_to_js(ToJson::to_json(options))))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_workflow(v : JsValue) -> Workflow = "cf_sys" "identity"
+
+///|
+pub fn Workflow::from_js_value(v : JsValue) -> Workflow {
+  wasm_cast_workflow(v)
+}
+
+///|
+fn wasm_as_val_workflow(v : Workflow) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn Workflow::as_js_value(self : Workflow) -> JsValue {
+  wasm_as_val_workflow(self)
+}
+
+///|
+fn wasm_workflow_get(self : Workflow, id : String) -> JsPromise = "cf_sys" "Workflow_get"
+
+///|
+/// Get a handle to an existing instance of the Workflow.
+pub async fn Workflow::get(self : Workflow, id : String) -> WorkflowInstance raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_get(self, id))
+  WorkflowInstance::from_js_value(raw)
+}
+
+///|
+fn wasm_workflow_create(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create"
+
+///|
+/// Create a new instance and return a handle to it. If a provided id exists, an error will be thrown.
+pub async fn Workflow::create(self : Workflow, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_create(self, match options { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  WorkflowInstance::from_js_value(raw)
+}
+
+///|
+fn wasm_workflow_create_batch(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create_batch"
+
+///|
+/// Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.
+pub async fn Workflow::create_batch(self : Workflow, options : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_create_batch(self, json_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_workflow_delete_batch(self : Workflow, instance_ids : JsValue) -> JsPromise = "cf_sys" "Workflow_delete_batch"
+
+///|
+/// Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.
+pub async fn Workflow::delete_batch(self : Workflow, instance_ids : Array[String]) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_delete_batch(self, json_to_js(ToJson::to_json(instance_ids))))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_workflow_instance(v : JsValue) -> WorkflowInstance = "cf_sys" "identity"
+
+///|
+pub fn WorkflowInstance::from_js_value(v : JsValue) -> WorkflowInstance {
+  wasm_cast_workflow_instance(v)
+}
+
+///|
+fn wasm_as_val_workflow_instance(v : WorkflowInstance) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn WorkflowInstance::as_js_value(self : WorkflowInstance) -> JsValue {
+  wasm_as_val_workflow_instance(self)
+}
+
+///|
+fn wasm_workflow_instance_get_id(self : WorkflowInstance) -> JsValue = "cf_sys" "WorkflowInstance_get_id"
+
+///|
+pub fn WorkflowInstance::id(self : WorkflowInstance) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_workflow_instance_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_workflow_instance_pause(self : WorkflowInstance) -> JsPromise = "cf_sys" "WorkflowInstance_pause"
+
+///|
+/// Pause the instance.
+pub async fn WorkflowInstance::pause(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_pause(self))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_workflow_instance_resume_(self : WorkflowInstance) -> JsPromise = "cf_sys" "WorkflowInstance_resume_"
+
+///|
+/// Resume the instance. If it is already running, an error will be thrown.
+pub async fn WorkflowInstance::resume_(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_resume_(self))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_workflow_instance_terminate(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_terminate"
+
+///|
+/// Terminate the instance. If it is errored, terminated or complete, an error will be thrown.
+pub async fn WorkflowInstance::terminate(self : WorkflowInstance, options? : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_terminate(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_workflow_instance_restart(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_restart"
+
+///|
+/// Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.
+pub async fn WorkflowInstance::restart(self : WorkflowInstance, options? : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_restart(self, json_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_workflow_instance_delete(self : WorkflowInstance) -> JsPromise = "cf_sys" "WorkflowInstance_delete"
+
+///|
+/// Delete the instance and its stored state.
+pub async fn WorkflowInstance::delete(self : WorkflowInstance) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_delete(self))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_workflow_instance_status(self : WorkflowInstance) -> JsPromise = "cf_sys" "WorkflowInstance_status"
+
+///|
+/// Returns the current status of the instance.
+pub async fn WorkflowInstance::status(self : WorkflowInstance) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_status(self))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_workflow_instance_send_event(self : WorkflowInstance, arg0 : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_send_event"
+
+///|
+/// Send an event to this instance.
+pub async fn WorkflowInstance::send_event(self : WorkflowInstance, arg0 : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_workflow_instance_send_event(self, json_to_js(arg0)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_cast_secrets_store_secret(v : JsValue) -> SecretsStoreSecret = "cf_sys" "identity"
+
+///|
+pub fn SecretsStoreSecret::from_js_value(v : JsValue) -> SecretsStoreSecret {
+  wasm_cast_secrets_store_secret(v)
+}
+
+///|
+fn wasm_as_val_secrets_store_secret(v : SecretsStoreSecret) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn SecretsStoreSecret::as_js_value(self : SecretsStoreSecret) -> JsValue {
+  wasm_as_val_secrets_store_secret(self)
+}
+
+///|
+fn wasm_secrets_store_secret_get(self : SecretsStoreSecret) -> JsPromise = "cf_sys" "SecretsStoreSecret_get"
+
+///|
+/// Get a secret from the Secrets Store, returning a string of the secret value if it exists, or throws an error if it does not exist
+pub async fn SecretsStoreSecret::get(self : SecretsStoreSecret) -> String raise @runtime.HostError {
+  let raw = await_promise(wasm_secrets_store_secret_get(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_cast_pipeline(v : JsValue) -> Pipeline = "cf_sys" "identity"
+
+///|
+pub fn Pipeline::from_js_value(v : JsValue) -> Pipeline {
+  wasm_cast_pipeline(v)
+}
+
+///|
+fn wasm_as_val_pipeline(v : Pipeline) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn Pipeline::as_js_value(self : Pipeline) -> JsValue {
+  wasm_as_val_pipeline(self)
+}
+
+///|
+fn wasm_pipeline_send(self : Pipeline, records : JsValue) -> JsPromise = "cf_sys" "Pipeline_send"
+
+///|
+/// The Pipeline interface represents the type of a binding to a Pipeline
+pub async fn Pipeline::send(self : Pipeline, records : Json) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_pipeline_send(self, json_to_js(records)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_cast_stream_binding(v : JsValue) -> StreamBinding = "cf_sys" "identity"
+
+///|
+pub fn StreamBinding::from_js_value(v : JsValue) -> StreamBinding {
+  wasm_cast_stream_binding(v)
+}
+
+///|
+fn wasm_as_val_stream_binding(v : StreamBinding) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn StreamBinding::as_js_value(self : StreamBinding) -> JsValue {
+  wasm_as_val_stream_binding(self)
+}
+
+///|
+fn wasm_stream_binding_video(self : StreamBinding, id : String) -> JsValue = "cf_sys" "StreamBinding_video"
+
+///|
+/// Returns a handle scoped to a single video for per-video operations.
+pub fn StreamBinding::video(self : StreamBinding, id : String) -> StreamVideoHandle raise @runtime.HostError {
+  let raw = check_sync_result(wasm_stream_binding_video(self, id))
+  StreamVideoHandle::from_js_value(raw)
+}
+
+///|
+fn wasm_stream_binding_upload(self : StreamBinding, url : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_upload"
+
+///|
+/// Uploads a new video from a provided URL.
+pub async fn StreamBinding::upload(self : StreamBinding, url : String, params? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_binding_upload(self, url, json_opt_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_stream_binding_create_direct_upload(self : StreamBinding, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_create_direct_upload"
+
+///|
+/// Creates a direct upload that allows video uploads without an API key.
+pub async fn StreamBinding::create_direct_upload(self : StreamBinding, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_binding_create_direct_upload(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_stream_binding_clip(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_clip"
+
+///|
+/// Creates a new video by clipping a time range from an existing video.
+pub async fn StreamBinding::clip(self : StreamBinding, video_id : String, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_binding_clip(self, video_id, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_stream_video_handle(v : JsValue) -> StreamVideoHandle = "cf_sys" "identity"
+
+///|
+pub fn StreamVideoHandle::from_js_value(v : JsValue) -> StreamVideoHandle {
+  wasm_cast_stream_video_handle(v)
+}
+
+///|
+fn wasm_as_val_stream_video_handle(v : StreamVideoHandle) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn StreamVideoHandle::as_js_value(self : StreamVideoHandle) -> JsValue {
+  wasm_as_val_stream_video_handle(self)
+}
+
+///|
+fn wasm_stream_video_handle_get_id(self : StreamVideoHandle) -> JsValue = "cf_sys" "StreamVideoHandle_get_id"
+
+///|
+/// The unique identifier for the video.
+pub fn StreamVideoHandle::id(self : StreamVideoHandle) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_stream_video_handle_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_stream_video_handle_details(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_details"
+
+///|
+/// Get a full videos details
+pub async fn StreamVideoHandle::details(self : StreamVideoHandle) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_video_handle_details(self))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_stream_video_handle_update(self : StreamVideoHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_update"
+
+///|
+/// Update details for a single video.
+pub async fn StreamVideoHandle::update(self : StreamVideoHandle, params : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_video_handle_update(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_stream_video_handle_delete(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_delete"
+
+///|
+/// Deletes a video and its copies from Cloudflare Stream.
+pub async fn StreamVideoHandle::delete(self : StreamVideoHandle) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_video_handle_delete(self))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_stream_video_handle_generate_token(self : StreamVideoHandle, options : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_generate_token"
+
+///|
+/// Creates a signed URL token for a video.
+pub async fn StreamVideoHandle::generate_token(self : StreamVideoHandle, options? : Json) -> String raise @runtime.HostError {
+  let raw = await_promise(wasm_stream_video_handle_generate_token(self, json_opt_to_js(options)))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_cast_r2_bucket(v : JsValue) -> R2Bucket = "cf_sys" "identity"
+
+///|
+pub fn R2Bucket::from_js_value(v : JsValue) -> R2Bucket {
+  wasm_cast_r2_bucket(v)
+}
+
+///|
+fn wasm_as_val_r2_bucket(v : R2Bucket) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn R2Bucket::as_js_value(self : R2Bucket) -> JsValue {
+  wasm_as_val_r2_bucket(self)
+}
+
+///|
+fn wasm_r2_bucket_head(self : R2Bucket, key : String) -> JsPromise = "cf_sys" "R2Bucket_head"
+
+///|
+pub async fn R2Bucket::head(self : R2Bucket, key : String) -> R2Object? raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_bucket_head(self, key))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(R2Object::from_js_value(v))
+  }
+}
+
+///|
+fn wasm_r2_bucket_get(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_get"
+
+///|
+pub async fn R2Bucket::get(self : R2Bucket, key : String, options? : Json) -> R2ObjectBody? raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_bucket_get(self, key, json_opt_to_js(options)))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(R2ObjectBody::from_js_value(v))
+  }
+}
+
+///|
+fn wasm_r2_bucket_put(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_put"
+
+///|
+pub async fn R2Bucket::put(self : R2Bucket, key : String, value : JsValue, options? : Json) -> R2Object raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_bucket_put(self, key, value, json_opt_to_js(options)))
+  R2Object::from_js_value(raw)
+}
+
+///|
+fn wasm_r2_bucket_delete(self : R2Bucket, keys : String) -> JsPromise = "cf_sys" "R2Bucket_delete"
+
+///|
+pub async fn R2Bucket::delete(self : R2Bucket, keys : String) -> Unit raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_bucket_delete(self, keys))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list"
+
+///|
+pub async fn R2Bucket::list(self : R2Bucket, options? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_bucket_list(self, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_r2_object(v : JsValue) -> R2Object = "cf_sys" "identity"
+
+///|
+pub fn R2Object::from_js_value(v : JsValue) -> R2Object {
+  wasm_cast_r2_object(v)
+}
+
+///|
+fn wasm_as_val_r2_object(v : R2Object) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn R2Object::as_js_value(self : R2Object) -> JsValue {
+  wasm_as_val_r2_object(self)
+}
+
+///|
+fn wasm_r2_object_get_key(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_key"
+
+///|
+pub fn R2Object::key(self : R2Object) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_key(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_version(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_version"
+
+///|
+pub fn R2Object::version(self : R2Object) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_version(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_size(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_size"
+
+///|
+pub fn R2Object::size(self : R2Object) -> Double raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+fn wasm_r2_object_get_etag(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_etag"
+
+///|
+pub fn R2Object::etag(self : R2Object) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_etag(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_http_etag(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_httpEtag"
+
+///|
+pub fn R2Object::http_etag(self : R2Object) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_http_etag(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_storage_class(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_storageClass"
+
+///|
+pub fn R2Object::storage_class(self : R2Object) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_get_storage_class(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_cast_r2_object_body(v : JsValue) -> R2ObjectBody = "cf_sys" "identity"
+
+///|
+pub fn R2ObjectBody::from_js_value(v : JsValue) -> R2ObjectBody {
+  wasm_cast_r2_object_body(v)
+}
+
+///|
+fn wasm_as_val_r2_object_body(v : R2ObjectBody) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn R2ObjectBody::as_js_value(self : R2ObjectBody) -> JsValue {
+  wasm_as_val_r2_object_body(self)
+}
+
+///|
+fn wasm_r2_object_body_get_key(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_key"
+
+///|
+pub fn R2ObjectBody::key(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_key(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_version(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_version"
+
+///|
+pub fn R2ObjectBody::version(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_version(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_size(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_size"
+
+///|
+pub fn R2ObjectBody::size(self : R2ObjectBody) -> Double raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_etag(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_etag"
+
+///|
+pub fn R2ObjectBody::etag(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_etag(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_http_etag(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_httpEtag"
+
+///|
+pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_http_etag(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_storage_class(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_storageClass"
+
+///|
+pub fn R2ObjectBody::storage_class(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_storage_class(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_body(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_body"
+
+///|
+pub fn R2ObjectBody::body(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_body(self))
+  raw
+}
+
+///|
+fn wasm_r2_object_body_get_body_used(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_bodyUsed"
+
+///|
+pub fn R2ObjectBody::body_used(self : R2ObjectBody) -> Bool raise @runtime.HostError {
+  let raw = check_sync_result(wasm_r2_object_body_get_body_used(self))
+  js_as_bool(raw)
+}
+
+///|
+fn wasm_r2_object_body_array_buffer(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_array_buffer"
+
+///|
+pub async fn R2ObjectBody::array_buffer(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_object_body_array_buffer(self))
+  raw
+}
+
+///|
+fn wasm_r2_object_body_bytes(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_bytes"
+
+///|
+pub async fn R2ObjectBody::bytes(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_object_body_bytes(self))
+  raw
+}
+
+///|
+fn wasm_r2_object_body_text(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_text"
+
+///|
+pub async fn R2ObjectBody::text(self : R2ObjectBody) -> String raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_object_body_text(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_json(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_json"
+
+///|
+pub async fn R2ObjectBody::json(self : R2ObjectBody) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_object_body_json(self))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_r2_object_body_blob(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_blob"
+
+///|
+pub async fn R2ObjectBody::blob(self : R2ObjectBody) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(wasm_r2_object_body_blob(self))
+  raw
+}
+
+///|
+fn wasm_cast_d1_database(v : JsValue) -> D1Database = "cf_sys" "identity"
+
+///|
+pub fn D1Database::from_js_value(v : JsValue) -> D1Database {
+  wasm_cast_d1_database(v)
+}
+
+///|
+fn wasm_as_val_d1_database(v : D1Database) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn D1Database::as_js_value(self : D1Database) -> JsValue {
+  wasm_as_val_d1_database(self)
+}
+
+///|
+fn wasm_d1_database_prepare(self : D1Database, query : String) -> JsValue = "cf_sys" "D1Database_prepare"
+
+///|
+pub fn D1Database::prepare(self : D1Database, query : String) -> D1PreparedStatement raise @runtime.HostError {
+  let raw = check_sync_result(wasm_d1_database_prepare(self, query))
+  D1PreparedStatement::from_js_value(raw)
+}
+
+///|
+fn wasm_d1_database_batch(self : D1Database, statements : JsValue) -> JsPromise = "cf_sys" "D1Database_batch"
+
+///|
+pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_database_batch(self, js_array_from_values(statements.map(fn(__v) { D1PreparedStatement::as_js_value(__v) }))))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_d1_database_exec(self : D1Database, query : String) -> JsPromise = "cf_sys" "D1Database_exec"
+
+///|
+pub async fn D1Database::exec(self : D1Database, query : String) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_database_exec(self, query))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_d1_prepared_statement(v : JsValue) -> D1PreparedStatement = "cf_sys" "identity"
+
+///|
+pub fn D1PreparedStatement::from_js_value(v : JsValue) -> D1PreparedStatement {
+  wasm_cast_d1_prepared_statement(v)
+}
+
+///|
+fn wasm_as_val_d1_prepared_statement(v : D1PreparedStatement) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn D1PreparedStatement::as_js_value(self : D1PreparedStatement) -> JsValue {
+  wasm_as_val_d1_prepared_statement(self)
+}
+
+///|
+fn wasm_d1_prepared_statement_bind(self : D1PreparedStatement, values : JsValue) -> JsValue = "cf_sys" "D1PreparedStatement_bind"
+
+///|
+pub fn D1PreparedStatement::bind(self : D1PreparedStatement, values : Json) -> D1PreparedStatement raise @runtime.HostError {
+  let raw = check_sync_result(wasm_d1_prepared_statement_bind(self, json_to_js(values)))
+  D1PreparedStatement::from_js_value(raw)
+}
+
+///|
+fn wasm_d1_prepared_statement_first(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_first"
+
+///|
+pub async fn D1PreparedStatement::first(self : D1PreparedStatement) -> Json? raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_prepared_statement_first(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+fn wasm_d1_prepared_statement_run(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_run"
+
+///|
+pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_prepared_statement_run(self))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_d1_prepared_statement_all(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_all"
+
+///|
+pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_prepared_statement_all(self))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_d1_prepared_statement_raw(self : D1PreparedStatement, options : JsValue) -> JsPromise = "cf_sys" "D1PreparedStatement_raw"
+
+///|
+pub async fn D1PreparedStatement::raw(self : D1PreparedStatement, options? : Json) -> Json raise @runtime.HostError {
+  let raw = await_promise(wasm_d1_prepared_statement_raw(self, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+fn wasm_cast_fetcher(v : JsValue) -> Fetcher = "cf_sys" "identity"
+
+///|
+pub fn Fetcher::from_js_value(v : JsValue) -> Fetcher {
+  wasm_cast_fetcher(v)
+}
+
+///|
+fn wasm_as_val_fetcher(v : Fetcher) -> JsValue = "cf_sys" "identity"
+
+///|
+pub fn Fetcher::as_js_value(self : Fetcher) -> JsValue {
+  wasm_as_val_fetcher(self)
+}
+
+///|
+fn wasm_fetcher_fetch(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "Fetcher_fetch"
+
+///|
+pub async fn Fetcher::fetch(self : Fetcher, input : JsValue, init? : Json) -> JsValue raise @runtime.HostError {
+  let raw = await_promise(wasm_fetcher_fetch(self, input, json_opt_to_js(init)))
+  raw
 }
 
