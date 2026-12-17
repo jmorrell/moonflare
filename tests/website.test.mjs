@@ -104,17 +104,24 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain(">Benchmarks<");
     expect(html).toContain('href="./benchmarks.html"');
     expect(html).toContain('href="https://github.com/jmorrell/moonflare"');
-    expect(html).toContain("Single-File Worker");
-    expect(html).toContain("SQLite DO + RPC");
+    expect(html).toContain("worker.mbt");
+    expect(html).toContain("Typed AppEnv + SSE");
+    expect(html).toContain("chat_room.mbt");
+    expect(html).toContain("WS Hibernation DO");
+    expect(html).toContain("notes.mbt");
+    expect(html).toContain("SQLite DO + typed RPC");
+    expect(html).toContain("vite.config.ts");
     expect(html).toContain("@bindings.DurableObject");
-    expect(html).toContain("Build All 3 Targets");
+    expect(html).toContain("done : Int32");
+    expect(html).not.toContain("done : Bool");
     expect(html).toContain("cf build");
-    expect(html).toContain("Bundle Sizes");
+    expect(html).toContain("Smallest Wasm target");
     expect(html).toContain("data-tabs-root");
     expect(html).toContain("data-copy");
     expect(html).toContain("CPU Sieve 100k speedup vs TS");
     expect(html).toContain("1 ms");
     expect(html).toContain("Full Cloudflare bindings matrix");
+    expect(html).not.toContain("8 <small>surfaces</small>");
     expect(html).toContain("arch-svg");
   });
 
@@ -166,7 +173,9 @@ describe("MoonFlare documentation website", () => {
       expect(benchHtml).toContain(url);
       expect(benchHtml).toContain("jeremymorrell.workers.dev");
     }
-    expect(benchHtml).toContain("2 ms Worker startup time");
+    expect(benchHtml).toContain("1 ms MoonBit Worker startup time");
+    expect(benchHtml).not.toContain("2 ms Worker startup time");
+    expect(benchHtml).toContain("--mode live --urls");
   });
 
   it("renders valid, non-empty SVG charts on index.html and benchmarks.html", () => {
@@ -205,6 +214,8 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain('href="#workers-kv"');
     expect(html).toContain('href="#durable-objects"');
     expect(html).toContain('id="workers-kv"');
+    expect(html).toContain('id="typed-appenv-and-rpc-codegen"');
+    expect(html).toContain('href="#typed-appenv-and-rpc-codegen"');
     expect(html).toContain("KvNamespace::list");
     expect(html).toContain("D1PreparedStatement::bind");
     expect(html).toContain("on_durable_object_alarm");
@@ -212,6 +223,8 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain("on_scheduled");
     expect(html).toContain("data-copy");
     expect(html).toContain("<table>");
+    expect(html).not.toContain("/blob/main/examples/");
+    expect(html).toContain("/tree/main/examples/");
   });
 
   it("renders checksum verification and workload tabs on benchmarks.html", () => {

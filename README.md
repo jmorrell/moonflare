@@ -36,12 +36,14 @@ export default defineConfig({
     name: "my-worker",
     entrypoint: "./worker.mbt",
     compatibilityDate: "2026-03-01",
+    // Required when targeting WasmGC (--target wasm-gc):
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
   },
 });
 ```
 
 ```ts
-// vite.config.ts
+// vite.config.ts (fixed single-backend JS — recommended default)
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
@@ -54,13 +56,32 @@ export default defineConfig({
 });
 ```
 
-Prefer WasmGC / linear Wasm? Swap `moonflareJs` for `moonflareWasm` from `moonflare/vite/wasm`. The backwards-compatible `moonflare()` wrapper from `moonflare/vite` still routes to the right plugin.
+`moonflareJs()` is fixed to `--target js` (it ignores `MOONFLARE_TARGET`). To switch between `js`, `wasm-gc`, and `wasm` from the CLI, branch on `MOONFLARE_TARGET` in `vite.config.ts` (or use the `moonflare()` wrapper from `moonflare/vite`):
+
+```ts
+// vite.config.ts (env-selectable JS / WasmGC / Wasm)
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareJs } from "moonflare/vite/js";
+import { moonflareWasm } from "moonflare/vite/wasm";
+
+const target = process.env.MOONFLARE_TARGET || "js";
+const moonflarePlugin =
+  target === "wasm-gc" || target === "wasm"
+    ? moonflareWasm({ target, generateTypes: true })
+    : moonflareJs({ generateTypes: true });
+
+export default defineConfig({
+  plugins: [moonflarePlugin, cloudflare()],
+});
+```
 
 Then use Cloudflare's standard `cf` CLI directly:
 
 ```bash
 cf dev                                # local workerd + Local Explorer + .mbt hot reload
-cf build                              # native JS -> .cloudflare/output/v1/ (4.4 KB gz minimal)
+cf build                              # native JS -> .cloudflare/output/v1/ (4.38 KB gz minimal)
+# With the env-selectable vite.config.ts above:
 MOONFLARE_TARGET=wasm-gc cf build     # exact same .mbt compiled to WasmGC + wasm-opt -Oz
 MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memory Wasm
 cf deploy                             # build & deploy directly to Cloudflare Workers
@@ -89,7 +110,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`, `send_value`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`, `body_as`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch`** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) |
-| **Pure MoonBit testing** | `src/testing` → in-memory `TestEnv` mocks (`with_kv`, `with_d1`, `with_r2`, `with_queue`, `with_cache`, `with_do_storage`, `with_sql_rows`, `do_context`, `run`, `run_async`) running on JS, WasmGC, and Wasm |
+| **Pure MoonBit testing** | `src/testing` → in-memory `TestEnv` mocks (`with_kv`, `with_d1_mock`, `with_r2`, `with_queue`, `with_cache`, `with_do_storage`, `with_sql_rows`, `do_context`, `run`, `run_async`) running on JS, WasmGC, and Wasm |
 | **Env & background work** | `Env::var_opt` / `Env::var_required` for secrets and vars, `ExecutionContext::wait_until` for `ctx.waitUntil` work |
 | **Dual-target JS / WasmGC / Wasm** | One codebase, one async runtime: `--target js`, `--target wasm-gc`, `--target wasm` |
 
@@ -121,11 +142,11 @@ On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs wi
 
 ## Benchmarks
 
-Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `4.20260730.0`, 2 interleaved rounds, output-checksum verified) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
+Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `5.20261210.1` / `workerd 1.20261210.1`, 64-req JIT warmup, 3 interleaved rounds, SHA-256 output parity verified before timing) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
 
 ### Same-Machine Local `workerd` (7 Runtimes: `TypeScript` vs `MoonBit` vs `Rust` vs `SharpFlare`)
 
-Measured on `darwin-arm64` inside identical `workerd 1.20261210.1` (Miniflare `5.20261210.1`, **64-req JIT warmup**, 3 interleaved rounds, verified SHA-256 output parity across all 7 runtimes × 8 workloads):
+One isolated `workerd` instance per runtime (all on identical `workerd 1.20261210.1` via Miniflare `5.20261210.1`), 64 discarded warmup requests, 3 interleaved rounds, verified SHA-256 output parity across all 7 runtimes × 8 workloads:
 
 | Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC · `js-string`) | MoonBit (Wasm) | Rust (`workers-rs`) | SharpFlare (`net10.0-netwasm`) | SharpFlare (`net12.0-wasi`) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -191,7 +212,7 @@ moonflare/
 ├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + SQLite + WS Hibernation, Service RPC, Queues, Cron, Cache, AI, Vectorize, Sockets, …)
 ├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (all 3 targets)
 ├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
-├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + .mbti discovery + typed codegen
+├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
 ├── examples/         # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc
 ├── benchmarks/       # Workloads, reference snapshot, benchmark runner
 └── docs/             # Framework guides

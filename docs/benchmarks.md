@@ -42,7 +42,7 @@ Each runtime/workload combination performs unmeasured warmup requests first to i
 
 ### Output checksum verification
 
-Every measured response is verified against the expected canonical output (or checksum) for that workload. For `plaintext`, `compute100k`, `kv`, and `markdown`, responses are deterministic and checked directly; for `json`, canonical fields are verified (the `runtime` label differs per runtime by design). A runtime whose output mismatches is not silently ranked — the benchmark fails, so a faster wrong answer cannot win.
+Before timing begins, every runtime is verified against the expected canonical output (and SHA-256 checksum) for every workload. For `plaintext`, `kv`, `markdown`, and `echo`, responses are checked byte-for-byte; for `json` and `compute100k`, canonical payload fields are verified while each runtime's `runtime` tag is checked separately. A runtime whose output mismatches fails the benchmark immediately, so a faster wrong answer cannot win.
 
 ### Total gzipped upload size
 
@@ -56,7 +56,7 @@ For each workload the runner reports request counts, concurrency, requests per s
 
 ## Same-machine 7-runtime comparison (including SharpFlare)
 
-All 7 runtimes — TypeScript (V8 JS), MoonBit (JS, WasmGC, Wasm), Rust (`workers-rs`), and C# (SharpFlare `net10.0-netwasm` and `net12.0-wasi`) — are built locally and benchmarked interleaved in the same `workerd` process using **64 discarded warmup requests** per workload (ensuring V8 TurboFan reaches steady-state optimization on JS workloads) and **3 interleaved rounds**.
+All 7 runtimes — TypeScript (V8 JS), MoonBit (JS, WasmGC, Wasm), Rust (`workers-rs`), and C# (SharpFlare `net10.0-netwasm` and `net12.0-wasi`) — are built locally and benchmarked interleaved across isolated local Miniflare 5 / `workerd` instances (one `workerd` instance per runtime running the exact same engine version, accessed over its direct workerd socket with keep-alive HTTP) using **64 discarded warmup requests** per workload (ensuring V8 TurboFan reaches steady-state optimization on JS workloads) and **3 interleaved rounds**.
 
 See [`benchmarks/sharpflare-worker/README.md`](../benchmarks/sharpflare-worker/README.md) for reproducing the SharpFlare builds locally, and [`benchmarks/RESULTS.md`](../benchmarks/RESULTS.md) for the full 7-runtime report.
 
@@ -68,6 +68,8 @@ Run the benchmark runner from the repository root:
 
 ```bash
 node benchmarks/run-bench.mjs
+# Quick smoke run (fewer requests, 1 round):
+node benchmarks/run-bench.mjs --quick
 # Include locally built SharpFlare (net10.0-netwasm + net12.0-wasi) workers:
 SHARPFLARE_DIR=/path/to/SharpFlare node benchmarks/run-bench.mjs
 ```
@@ -78,7 +80,7 @@ or via npm:
 npm run bench:local
 ```
 
-This builds the MoonBit worker for `js`, `wasm-gc`, and `wasm`, bundles the TypeScript baseline, starts local `workerd` via Miniflare, runs the interleaved workloads with warmup discard and checksum verification, and writes fresh results to `benchmarks/RESULTS.md` (including bundle-size tables). `benchmarks/RESULTS.md` is generated — run the command above to populate current numbers on your machine rather than relying on stale figures.
+This builds the MoonBit worker for `js`, `wasm-gc`, and `wasm`, bundles the TypeScript (and Rust, plus SharpFlare when `SHARPFLARE_DIR` is set) baselines, starts one local Miniflare / `workerd` instance per runtime, verifies output parity before timing, runs the interleaved workloads with warmup discard, and writes fresh results to `benchmarks/results.json` and `benchmarks/RESULTS.md` (including bundle-size and cold-start tables). `benchmarks/RESULTS.md` is generated — run the command above to populate current numbers on your machine rather than relying on stale figures.
 
 Typical prerequisites:
 
@@ -91,16 +93,23 @@ npm install
 
 ## Reproducing on live Cloudflare Workers
 
-To measure real edge behavior instead of local `workerd`:
+Live mode benchmarks **already-deployed** Cloudflare Workers URLs over HTTP with the same pre-timing output verification and interleaved rounds. First emit deployable bundles, deploy them to your Cloudflare account (with a bound `BENCH_KV` namespace and identical `compatibility_date`), and then pass the deployed URLs via `--urls`:
 
 ```bash
-node benchmarks/run-bench.mjs --mode live
+# 1. Emit deployable Worker bundles under benchmarks/dist/
+node benchmarks/run-bench.mjs --emit-dist
+
+# 2. Deploy each worker from benchmarks/dist/<runtime>/ (e.g. with wrangler deploy),
+#    then run the live benchmark against the deployed URLs:
+node benchmarks/run-bench.mjs --mode live --urls '{
+  "typescript": "https://moonflare-bench-typescript.<subdomain>.workers.dev",
+  "moonbit-js": "https://moonflare-bench-moonbit-js.<subdomain>.workers.dev",
+  "moonbit-wasm-gc": "https://moonflare-bench-moonbit-wasm-gc.<subdomain>.workers.dev",
+  "moonbit-wasm": "https://moonflare-bench-moonbit-wasm.<subdomain>.workers.dev",
+  "rust": "https://moonflare-bench-rust.<subdomain>.workers.dev"
+}'
 ```
 
-Live mode deploys the benchmark Workers to your Cloudflare account (using Wrangler credentials) and measures requests against the deployed endpoints. Requirements:
+Optional flags: `--quick`, `--rounds N`, `--requests N`. Live mode writes `benchmarks/results-live.json` and updates `benchmarks/RESULTS.md` (measuring client latency plus `server-timing` handler latency; deterministic bundle sizes are recorded by local mode in `benchmarks/results.json`).
 
-- Authenticated Wrangler (`npx wrangler login`) or `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`.
-- A KV namespace binding for the `kv` workload.
-- The same `compatibility_date` across runtimes.
-
-Compare live numbers only with other live numbers collected in the same region, account, and time window — network distance and edge scheduling dominate latency differences. Live mode still reports bundle sizes separately, since upload size is deterministic and independent of request placement.
+Compare live numbers only with other live numbers collected in the same region, account, and time window — network distance and edge scheduling dominate latency differences.

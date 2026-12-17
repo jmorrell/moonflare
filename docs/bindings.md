@@ -1,6 +1,6 @@
 # Bindings Reference
 
-Complete API reference for MoonFlare's HTTP layer, Router, and Cloudflare bindings. All signatures below match the generated `.mbti` files for `src/http`, `src/router`, `src/bindings`, and `src/runtime`.
+Complete API reference for MoonFlare's HTTP layer, Router, Cloudflare bindings, and testing utilities. All signatures below match the generated `.mbti` files for `src/http`, `src/router`, `src/bindings`, `src/runtime`, and `src/testing`.
 
 MoonBit v1.0-rc2 reminders used throughout these examples:
 
@@ -40,56 +40,58 @@ pub fn on_fetch(
 
 Registers the Worker's HTTP handler. Errors raised from the handler (for example `HostError` from a binding) are caught by the runtime and returned to the host as a failure.
 
+> With `moonflare/vite`, you can export `pub async fn fetch(req, env, ctx) -> @http.Response` directly without calling `register()`. Use `pub fn register() -> Unit` when registering callbacks explicitly.
+
 ```moonbit
 ///|
-@http.on_fetch(async fn(req, _env, _ctx) {
-  match req.url.pathname {
-    "/" => @http.Response::text("Hello, MoonBit!")
-    "/echo" =>
-      @http.Response::json(
-        @json.Json::object(
-          Map([
-            ("method", @json.Json::string(req.http_method.to_string())),
-            ("body", @json.Json::string(req.text())),
-          ]),
-        ),
-        status=201,
-      )
-    _ => @http.Response::not_found()
-  }
-})
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, _env, _ctx) {
+    match req.url.pathname {
+      "/" => @http.Response::text("Hello, MoonBit!")
+      "/echo" =>
+        @http.Response::json(
+          @json.Json::object(
+            Map([
+              ("method", @json.Json::string(req.http_method.to_string())),
+              ("body", @json.Json::string(req.text())),
+            ]),
+          ),
+          status=201,
+        )
+      _ => @http.Response::not_found()
+    }
+  })
+}
 ```
 
 ### `Request`
 
-Fields:
+`Request` is an opaque `pub struct` with two public fields (`headers`, `body`, and `params` are private — use the accessor methods below):
 
 | Field | Type |
 | --- | --- |
 | `http_method` | `Method` |
 | `url` | `Url` |
-| `headers` | `Headers` |
-| `body` | `Bytes` |
-| `params` | `Map[String, String]` (mutable; populated by the Router) |
 
 Methods:
 
 | Method | Signature | Notes |
 | --- | --- | --- |
 | `Request::new` | `(Method, Url, headers? : Headers, body? : Bytes) -> Request` | Build a Request directly (handy in tests) |
-| `Request::from_event` | `(@runtime.EventPayload) -> Request raise HostError` | Builds a Request from the runtime's wire payload |
-| `Request::text` | `() -> String raise HostError` | Decodes the body as UTF-8 (empty string on malformed bytes) |
-| `Request::json` | `() -> @json.Json raise HostError` | Parses the body as JSON |
-| `Request::json_as` | `[T : FromJson] () -> T` | Parses the body straight into a `#derive(FromJson)` struct |
-| `Request::bytes` | `() -> Bytes raise HostError` | Raw request body |
-| `Request::body_stream` | `() -> ReadableStream? raise HostError` | The request body as a stream (see Streaming) |
-| `Request::header` | `(String) -> String?` | Case-insensitive header lookup |
-| `Request::param` | `(String) -> String?` | Route parameter captured by the Router |
-| `Request::query` | `(String) -> String?` | Decoded URL query parameter |
-| `Request::form_data` | `() -> FormData raise HostError` | Parse `multipart/form-data` / `application/x-www-form-urlencoded` |
-| `Request::cookie` | `(String) -> String?` | Single cookie by name |
-| `Request::cookies` | `() -> Map[String, String]` | All cookies |
-| `Request::cf` | `() -> CfProperties` | Cloudflare request metadata (`cf.colo`, `cf.country`, …) |
+| `Request::from_event` | `(@runtime.EventPayload) -> Request raise @runtime.HostError` | Builds a Request from the runtime's wire payload |
+| `Request::text` | `async (Self) -> String raise @runtime.HostError` | Decodes the body as UTF-8 (lossy on malformed bytes) |
+| `Request::json` | `async (Self) -> @json.Json raise @runtime.HostError` | Parses the body as JSON |
+| `Request::json_as` | `async [T : @json.FromJson] (Self) -> T` | Parses the body straight into a `#derive(FromJson)` struct |
+| `Request::bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Raw request body |
+| `Request::body_stream` | `(Self) -> ReadableStream? raise @runtime.HostError` | The request body as a stream (see Streaming) |
+| `Request::header` | `(Self, String) -> String?` | Case-insensitive header lookup |
+| `Request::param` | `(Self, String) -> String?` | Route parameter captured by the Router |
+| `Request::set_params` | `(Self, Map[String, String]) -> Unit` | Set route parameters (used by custom routers/tests) |
+| `Request::query` | `(Self, String) -> String?` | Decoded URL query parameter |
+| `Request::form_data` | `async (Self) -> FormData raise @runtime.HostError` | Parse `multipart/form-data` / `application/x-www-form-urlencoded` |
+| `Request::cookie` | `(Self, String) -> String?` | Single cookie by name |
+| `Request::cookies` | `(Self) -> Map[String, String]` | All cookies |
+| `Request::cf` | `(Self) -> CfProperties` | Cloudflare request metadata (`cf.colo`, `cf.country`, …) |
 
 ```moonbit
 let token = req.header("authorization")
@@ -101,7 +103,7 @@ let colo = req.cf().colo
 
 ### `Response`
 
-Fields: `status : Int32`, `headers : Headers`, `body : Bytes`.
+`Response` is a `pub struct` with one public field: `status : Int32`. Headers and body are private — inspect them via `header`, `headers_all`, `body_bytes`, and `body_text`.
 
 Constructors and helpers:
 
@@ -112,13 +114,17 @@ Constructors and helpers:
 | `Response::html` | `(String, status? : Int32) -> Response` | `status=200`, `text/html; charset=utf-8` |
 | `Response::json` | `(@json.Json, status? : Int32) -> Response` | `status=200`, `application/json; charset=utf-8` |
 | `Response::json_str` | `(String, status? : Int32) -> Response` | `status=200`, `application/json; charset=utf-8` |
-| `Response::json_value` | `[T : ToJson] (T, status? : Int32) -> Response` | Serializes a `#derive(ToJson)` struct |
+| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int32) -> Response` | Serializes a `#derive(ToJson)` struct |
 | `Response::bytes` | `(Bytes, status? : Int32, content_type? : String) -> Response` | `status=200`, `application/octet-stream` |
 | `Response::redirect` | `(String, status? : Int32) -> Response` | `status=302`, sets `location` |
 | `Response::not_found` | `(msg? : String) -> Response` | `msg="Not Found"`, `status=404` |
 | `Response::error` | `(String, status? : Int32) -> Response` | `status=500` |
 | `Response::stream` | `(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Response` | Streaming body (see Streaming) |
-| `Response::sse` | `(async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Response raise HostError` | Server-Sent Events (see Streaming) |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Response raise @runtime.HostError` | Server-Sent Events (see Streaming) |
+| `Response::body_bytes` | `(Self) -> Bytes` | Buffered body bytes |
+| `Response::body_text` | `(Self) -> String` | Buffered body decoded as UTF-8 |
+| `Response::header` | `(Self, String) -> String?` | Case-insensitive header lookup |
+| `Response::headers_all` | `(Self, String) -> Array[String]` | All values for a header name |
 | `Response::with_header` | `(Self, String, String) -> Self` | Returns a copy with the header set |
 | `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends an additional header value |
 | `Response::with_cookie` | `(Self, SetCookie) -> Self` | Sets a `Set-Cookie` header |
@@ -157,7 +163,7 @@ pub(all) struct Greeting { message : String }
 
 ### `Url` and `Method`
 
-`Url` fields: `raw`, `scheme`, `host`, `pathname`, `search`, `query : Map[String, String]`.
+`Url` public fields: `raw`, `scheme`, `host`, `pathname`, `search` (parsed query storage is private — use `query_get` / `query_int`).
 
 | Function | Signature |
 | --- | --- |
@@ -185,13 +191,16 @@ pub(all) enum FormField {
 ```
 
 ```moonbit
-@http.on_fetch(async fn(req, _env, _ctx) {
-  let form = req.form_data()
-  match form.get("username") {
-    Some(@http.FormField::Text(u)) => @http.Response::text("hi, \{u}")
-    _ => @http.Response::not_found()
-  }
-})
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, _env, _ctx) {
+    let form = req.form_data()
+    match form.get("username") {
+      Some(@http.FormField::Text(u)) => @http.Response::text("hi, \{u}")
+      _ => @http.Response::not_found()
+    }
+  })
+}
 ```
 
 `FormData::get_all("file")` returns every field with that name (useful for multi-file uploads); `FormData::get_text("field")` returns the text of the first match.
@@ -262,16 +271,19 @@ pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise HostError
 Attach a `ReadableStream` as the response body. The writer drives the stream from a background task:
 
 ```moonbit
-@http.on_fetch(async fn(_req, _env, _ctx) {
-  let (stream, writer) = @http.create_stream_pair()
-  @runtime.spawn_background(async fn() {
-    for i in 0..<10 {
-      writer.write_text("chunk \{i}\n")
-    }
-    writer.close()
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, _env, _ctx) {
+    let (stream, writer) = @http.create_stream_pair()
+    @runtime.spawn_background(async fn() {
+      for i in 0..<10 {
+        writer.write_text("chunk \{i}\n")
+      }
+      writer.close()
+    })
+    @http.Response::stream(stream, content_type="text/plain")
   })
-  @http.Response::stream(stream, content_type="text/plain")
-})
+}
 ```
 
 Reading the request body as a stream:
@@ -291,24 +303,27 @@ match req.body_stream() {
 `Response::sse` sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and runs the producer as a detached background task so it keeps emitting after `fetch` returns:
 
 ```moonbit
-@http.on_fetch(async fn(_req, _env, _ctx) {
-  @http.Response::sse(async fn(sse) {
-    sse.comment("connected")
-    for i in 0..<5 {
-      sse.send("tick \{i}", event="tick", id="\{i}", retry=1000)
-    }
-    sse.close()
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, _env, _ctx) {
+    @http.Response::sse(async fn(sse) {
+      sse.comment("connected")
+      for i in 0..<5 {
+        sse.send("tick \{i}", event="tick", id="\{i}", retry=1000)
+      }
+      sse.close()
+    })
   })
-})
+}
 ```
 
 `SseWriter` methods:
 
 | Method | Signature | Notes |
 | --- | --- | --- |
-| `SseWriter::send` | `(Self, data : String, event? : String, id? : String, retry? : Int32) -> Unit` | One SSE event; multi-line data becomes multiple `data:` fields |
-| `SseWriter::comment` | `(Self, text : String) -> Unit` | `: comment` line (keep-alive) |
-| `SseWriter::close` | `(Self) -> Unit` | Close the stream |
+| `SseWriter::send` | `async (Self, String, event? : String, id? : String, retry? : Int32) -> Unit raise @runtime.HostError` | One SSE event; multi-line data becomes multiple `data:` fields |
+| `SseWriter::comment` | `async (Self, String) -> Unit raise @runtime.HostError` | `: comment` line (keep-alive) |
+| `SseWriter::close` | `async (Self) -> Unit raise @runtime.HostError` | Close the stream |
 
 CR/LF are stripped from `event`/`id` field names to prevent injection, `id` must not contain NUL, and `retry` must be non-negative — violations raise `HostError`.
 
@@ -330,25 +345,26 @@ pub fn websocket_upgrade_response(WebSocket, headers? : @http.Headers) -> @http.
 `WebSocketPair::new()` returns `(client, server)`. Accept the server side and upgrade the response with the client side:
 
 ```moonbit
-@http.on_fetch(async fn(_req, _env, _ctx) {
-  let (client, server) = @bindings.WebSocketPair::new()
-  server.accept()
-  @http.Response::from_websocket_js(
-    @bindings.websocket_upgrade_response(client),
-  )
-})
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, _env, _ctx) {
+    let (client, server) = @bindings.WebSocketPair::new()
+    server.accept()
+    @bindings.websocket_upgrade_response(client)
+  })
+}
 ```
 
 ### `WebSocket`
 
 | Method | Signature |
 | --- | --- |
-| `WebSocket::accept` | `(Self) -> Unit` |
-| `WebSocket::send_text` | `(Self, String) -> Unit` |
-| `WebSocket::send_bytes` | `(Self, Bytes) -> Unit` |
-| `WebSocket::close` | `(Self, code? : Int32, reason? : String) -> Unit` (default `code=1000`) |
-| `WebSocket::serialize_attachment` | `(Self, @json.Json) -> Unit` |
-| `WebSocket::deserialize_attachment` | `(Self) -> @json.Json?` |
+| `WebSocket::accept` | `async (Self) -> Unit raise @runtime.HostError` |
+| `WebSocket::send_text` | `async (Self, String) -> Unit raise @runtime.HostError` |
+| `WebSocket::send_bytes` | `async (Self, Bytes) -> Unit raise @runtime.HostError` |
+| `WebSocket::close` | `async (Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError` (default `code=1000`) |
+| `WebSocket::serialize_attachment` | `async (Self, @json.Json) -> Unit raise @runtime.HostError` |
+| `WebSocket::deserialize_attachment` | `async (Self) -> @json.Json? raise @runtime.HostError` |
 
 `WebSocketMessage` (for DO hibernation hooks):
 
@@ -402,39 +418,42 @@ Middleware type: `async (@http.Request, @runtime.Env, @runtime.ExecutionContext,
 ### Example
 
 ```moonbit
-let router = @router.Router::new()
-  .use_middleware(async fn(req, env, ctx, next) {
-    let resp = next(req, env, ctx)
-    resp.with_header("x-powered-by", "moonflare")
-  })
-  .get("/users/:id", async fn(req, _env, _ctx) {
-    let id = match req.param("id") {
-      Some(v) => v
-      None => ""
-    }
-    @http.Response::json(
-      @json.Json::object(Map([("id", @json.Json::string(id))])),
-    )
-  })
-  .get("/files/*path", async fn(req, _env, _ctx) {
-    let path = match req.param("path") {
-      Some(v) => v
-      None => ""
-    }
-    @http.Response::text("path: " + path)
-  })
-  .post("/items", async fn(req, _env, _ctx) {
-    let body = req.text()
-    @http.Response::text("stored", status=201)
-  })
-  .not_found(async fn(_req, _env, _ctx) {
-    @http.Response::text("custom 404", status=404)
-  })
-  .on_error(async fn(_req, _env, _ctx) {
-    @http.Response::text("custom error", status=500)
-  })
+///|
+pub fn register() -> Unit {
+  let router = @router.Router::new()
+    .use_middleware(async fn(req, env, ctx, next) {
+      let resp = next(req, env, ctx)
+      resp.with_header("x-powered-by", "moonflare")
+    })
+    .get("/users/:id", async fn(req, _env, _ctx) {
+      let id = match req.param("id") {
+        Some(v) => v
+        None => ""
+      }
+      @http.Response::json(
+        @json.Json::object(Map([("id", @json.Json::string(id))])),
+      )
+    })
+    .get("/files/*path", async fn(req, _env, _ctx) {
+      let path = match req.param("path") {
+        Some(v) => v
+        None => ""
+      }
+      @http.Response::text("path: " + path)
+    })
+    .post("/items", async fn(req, _env, _ctx) {
+      let _body = req.text()
+      @http.Response::text("stored", status=201)
+    })
+    .not_found(async fn(_req, _env, _ctx) {
+      @http.Response::text("custom 404", status=404)
+    })
+    .on_error(async fn(_req, _env, _ctx) {
+      @http.Response::text("custom error", status=500)
+    })
 
-router.register()
+  router.register()
+}
 ```
 
 Behavior details:
@@ -454,8 +473,8 @@ Behavior details:
 | Function | Signature | Notes |
 | --- | --- | --- |
 | `Env::new` | `() -> Env` | Usually injected into handlers |
-| `Env::var_opt` | `(Self, String) -> String? raise HostError` | `None` when missing |
-| `Env::var_required` | `(Self, String) -> String raise HostError` | Raises `HostError` when missing |
+| `Env::var_opt` | `async (Self, String) -> String? raise @runtime.HostError` | `None` when missing |
+| `Env::var_required` | `async (Self, String) -> String raise @runtime.HostError` | Raises `HostError` when missing |
 
 `ExecutionContext` exposes `task_id : Int32`, background work, and pass-through:
 
@@ -471,20 +490,23 @@ pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 `wait_until` maps to Cloudflare's `ctx.waitUntil(...)`. Because the closure is `noraise`, catch binding errors inside it. `pass_through_on_exception` maps to `ctx.passThroughOnException()`, which falls back to origin on unhandled exceptions.
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, ctx) {
-  let api_key = env.var_required("API_KEY")
-  let debug = env.var_opt("DEBUG")
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, ctx) {
+    let _api_key = env.var_required("API_KEY")
+    let debug = env.var_opt("DEBUG")
 
-  ctx.wait_until(async fn() noraise {
-    let _ = @bindings.kv(env, "CACHE").put("last-seen", "now") catch {
-      _ => ()
-    }
+    ctx.wait_until(async fn() noraise {
+      let _ = @bindings.kv(env, "CACHE").put("last-seen", "now") catch {
+        _ => ()
+      }
+    })
+
+    @http.Response::text(
+      if debug is Some(_) { "debug enabled" } else { "ok" },
+    )
   })
-
-  @http.Response::text(
-    if debug is Some(_) { "debug enabled" } else { "ok" },
-  )
-})
+}
 ```
 
 With `generateTypes: true`, `moonflare/vite` generates a typed `AppEnv` wrapper so you never touch raw binding strings — see the [Vite guide](vite.md#generated-types) and [Typed AppEnv](#typed-appenv-and-rpc-codegen) below.
@@ -502,15 +524,15 @@ pub fn KvNamespace::new(binding : String) -> KvNamespace
 
 | Method | Signature |
 | --- | --- |
-| `KvNamespace::get` | `(Self, String) -> String? raise HostError` |
-| `KvNamespace::get_bytes` | `(Self, String) -> Bytes? raise HostError` |
-| `KvNamespace::get_json` | `(Self, String) -> @json.Json? raise HostError` |
-| `KvNamespace::get_as` | `[T : FromJson] (Self, String) -> T?` |
-| `KvNamespace::put` | `(Self, String, String, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise HostError` |
-| `KvNamespace::put_bytes` | `(Self, String, Bytes, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise HostError` |
-| `KvNamespace::put_value` | `[T : ToJson] (Self, String, T, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit` |
-| `KvNamespace::delete` | `(Self, String) -> Unit raise HostError` |
-| `KvNamespace::list` | `(Self, prefix? : String, limit? : Int32, cursor? : String) -> KvListResult raise HostError` |
+| `KvNamespace::get` | `async (Self, String) -> String? raise @runtime.HostError` |
+| `KvNamespace::get_bytes` | `async (Self, String) -> Bytes? raise @runtime.HostError` |
+| `KvNamespace::get_json` | `async (Self, String) -> @json.Json? raise @runtime.HostError` |
+| `KvNamespace::get_as` | `async [T : @json.FromJson] (Self, String) -> T?` |
+| `KvNamespace::put` | `async (Self, String, String, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise @runtime.HostError` |
+| `KvNamespace::put_bytes` | `async (Self, String, Bytes, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise @runtime.HostError` |
+| `KvNamespace::put_value` | `async [T : @json.ToJson] (Self, String, T, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit` |
+| `KvNamespace::delete` | `async (Self, String) -> Unit raise @runtime.HostError` |
+| `KvNamespace::list` | `async (Self, prefix? : String, limit? : Int32, cursor? : String) -> KvListResult raise @runtime.HostError` |
 
 Result types:
 
@@ -529,21 +551,24 @@ pub(all) struct KvListResult {
 ```
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let ns = @bindings.kv(env, "MY_KV")
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let ns = @bindings.kv(env, "MY_KV")
 
-  ns.put(
-    "user:1",
-    "{\"name\":\"Ada\"}",
-    expiration_ttl=3600,
-    metadata=@json.Json::string("profile"),
-  )
+    ns.put(
+      "user:1",
+      "{\"name\":\"Ada\"}",
+      expiration_ttl=3600,
+      metadata=@json.Json::string("profile"),
+    )
 
-  match ns.get("user:1") {
-    Some(value) => @http.Response::text(value)
-    None => @http.Response::not_found()
-  }
-})
+    match ns.get("user:1") {
+      Some(value) => @http.Response::text(value)
+      None => @http.Response::not_found()
+    }
+  })
+}
 ```
 
 Typed reads/writes with `#derive` structs:
@@ -556,11 +581,11 @@ ns.put_value("user:1", { name: "Ada" })
 let profile : Profile? = ns.get_as("user:1")
 ```
 
-For paginated listings, pass `cursor=result.cursor` when `result.list_complete` is `false`.
+For paginated listings, forward the optional `String?` cursor with `cursor?=result.cursor` when `result.list_complete` is `false`:
 
 ```moonbit
 let page = ns.list(prefix="user:", limit=50)
-let next_cursor = page.cursor
+let next_page = ns.list(prefix="user:", limit=50, cursor?=page.cursor)
 ```
 
 ---
@@ -576,8 +601,8 @@ pub fn d1(env : @runtime.Env, binding : String) -> D1Database
 | Method | Signature |
 | --- | --- |
 | `D1Database::prepare` | `(Self, String) -> D1PreparedStatement` |
-| `D1Database::exec` | `(Self, String) -> D1ExecResult raise HostError` |
-| `D1Database::batch` | `(Self, Array[D1PreparedStatement]) -> Array[D1Result] raise HostError` |
+| `D1Database::exec` | `async (Self, String) -> D1ExecResult raise @runtime.HostError` |
+| `D1Database::batch` | `async (Self, Array[D1PreparedStatement]) -> Array[D1Result] raise @runtime.HostError` |
 
 `D1PreparedStatement` fields: `binding`, `sql`, `params : Array[@json.Json]`.
 
@@ -585,10 +610,10 @@ pub fn d1(env : @runtime.Env, binding : String) -> D1Database
 | --- | --- |
 | `D1PreparedStatement::bind` | `(Self, Array[@json.Json]) -> Self` |
 | `D1PreparedStatement::bind_one` | `(Self, @json.Json) -> Self` |
-| `D1PreparedStatement::all` | `(Self) -> D1Result raise HostError` |
-| `D1PreparedStatement::first` | `(Self, column? : String) -> @json.Json? raise HostError` |
-| `D1PreparedStatement::first_as` | `[T : FromJson] (Self) -> T?` |
-| `D1PreparedStatement::run` | `(Self) -> D1Result raise HostError` |
+| `D1PreparedStatement::all` | `async (Self) -> D1Result raise @runtime.HostError` |
+| `D1PreparedStatement::first` | `async (Self, column? : String) -> @json.Json? raise @runtime.HostError` |
+| `D1PreparedStatement::first_as` | `async [T : @json.FromJson] (Self) -> T?` |
+| `D1PreparedStatement::run` | `async (Self) -> D1Result raise @runtime.HostError` |
 
 Result types:
 
@@ -611,40 +636,43 @@ pub(all) struct D1ExecResult {
 }
 ```
 
-`D1Result::rows_as[T : FromJson](Self) -> Array[T]` maps every result row into a typed struct.
+`D1Result::rows_as[T : @json.FromJson](Self) -> Array[T] raise` maps every result row into a typed struct.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
 pub(all) struct User {
-  id : Int
+  id : Int32
   name : String
 }
 
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let db = @bindings.d1(env, "DB")
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let db = @bindings.d1(env, "DB")
 
-  let _ = db.exec(
-    "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)",
-  )
+    let _ = db.exec(
+      "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)",
+    )
 
-  let inserted = db
-    .prepare("INSERT INTO users (name) VALUES (?)")
-    .bind([@json.Json::string("Ada")])
-    .run()
+    let _inserted = db
+      .prepare("INSERT INTO users (name) VALUES (?)")
+      .bind([@json.Json::string("Ada")])
+      .run()
 
-  let rows : Array[User] = db
-    .prepare("SELECT id, name FROM users WHERE id > ?")
-    .bind_one(@json.Json::number(0.0))
-    .all()
-    .rows_as()
+    let rows : Array[User] = db
+      .prepare("SELECT id, name FROM users WHERE id > ?")
+      .bind_one(@json.Json::number(0.0))
+      .all()
+      .rows_as()
 
-  let first : User? = db
-    .prepare("SELECT id, name FROM users WHERE id = ?")
-    .bind_one(@json.Json::number(1.0))
-    .first_as()
+    let _first : User? = db
+      .prepare("SELECT id, name FROM users WHERE id = ?")
+      .bind_one(@json.Json::number(1.0))
+      .first_as()
 
-  @http.Response::json_value(rows)
-})
+    @http.Response::json_value(rows)
+  })
+}
 ```
 
 `D1PreparedStatement::first` returns `None` when no row matches. `bind` replaces the statement's parameter array; `bind_one` appends one parameter to the existing array.
@@ -661,14 +689,14 @@ pub fn r2(env : @runtime.Env, binding : String) -> R2Bucket
 
 | Method | Signature |
 | --- | --- |
-| `R2Bucket::get` | `(Self, String, range_offset? : Int32, range_length? : Int32, only_if_etag? : String) -> R2Object? raise HostError` |
-| `R2Bucket::get_text` | `(Self, String) -> String? raise HostError` |
-| `R2Bucket::put` | `(Self, String, Bytes, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise HostError` |
-| `R2Bucket::put_text` | `(Self, String, String, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise HostError` |
-| `R2Bucket::head` | `(Self, String) -> R2ObjectHead? raise HostError` |
-| `R2Bucket::delete` | `(Self, String) -> Unit raise HostError` |
-| `R2Bucket::delete_many` | `(Self, Array[String]) -> Unit raise HostError` |
-| `R2Bucket::list` | `(Self, prefix? : String, limit? : Int32, cursor? : String, delimiter? : String) -> R2ListResult raise HostError` |
+| `R2Bucket::get` | `async (Self, String, range_offset? : Int32, range_length? : Int32, only_if_etag? : String) -> R2Object? raise @runtime.HostError` |
+| `R2Bucket::get_text` | `async (Self, String) -> String? raise @runtime.HostError` |
+| `R2Bucket::put` | `async (Self, String, Bytes, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError` |
+| `R2Bucket::put_text` | `async (Self, String, String, content_type? : String, custom_metadata? : Map[String, String]) -> R2ObjectHead raise @runtime.HostError` |
+| `R2Bucket::head` | `async (Self, String) -> R2ObjectHead? raise @runtime.HostError` |
+| `R2Bucket::delete` | `async (Self, String) -> Unit raise @runtime.HostError` |
+| `R2Bucket::delete_many` | `async (Self, Array[String]) -> Unit raise @runtime.HostError` |
+| `R2Bucket::list` | `async (Self, prefix? : String, limit? : Int32, cursor? : String, delimiter? : String) -> R2ListResult raise @runtime.HostError` |
 
 Result types:
 
@@ -697,29 +725,31 @@ pub(all) struct R2ListResult {
 
 Methods: `R2Object::text(Self) -> String` decodes `body` as UTF-8.
 
-Conditional reads via `only_if_etag` and byte ranges via `range_offset` / `range_length`:
+Conditional reads via `only_if_etag` and byte ranges via `range_offset` / `range_length` (can be used individually or combined in a single `get` call):
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let bucket = @bindings.r2(env, "BUCKET")
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let bucket = @bindings.r2(env, "BUCKET")
 
-  // Conditional read: only fetch if the etag matches (precondition).
-  match bucket.get("asset.bin", only_if_etag="\"abc123\"") {
-    Some(obj) =>
-      if obj.precondition_failed {
-        @http.Response::not_found()
-      } else {
-        @http.Response::bytes(obj.body)
-      }
-    None => @http.Response::not_found()
-  }
-
-  // Byte range: first 1024 bytes.
-  match bucket.get("asset.bin", range_offset=0, range_length=1024) {
-    Some(obj) => @http.Response::bytes(obj.body)
-    None => @http.Response::not_found()
-  }
-})
+    // Combined conditional + byte-range read: first 1024 bytes if ETag matches.
+    match bucket.get(
+      "asset.bin",
+      range_offset=0,
+      range_length=1024,
+      only_if_etag="\"abc123\"",
+    ) {
+      Some(obj) =>
+        if obj.precondition_failed {
+          @http.Response::text("precondition failed", status=412)
+        } else {
+          @http.Response::bytes(obj.body)
+        }
+      None => @http.Response::not_found()
+    }
+  })
+}
 ```
 
 When the precondition fails (`onlyIf.etagMatches`), the object is returned with `precondition_failed = true`; when no object matches, `get` returns `None`.
@@ -755,15 +785,15 @@ pub fn durable_object(
 | --- | --- |
 | `DurableObjectNamespace::get_by_name` | `(Self, String, location_hint? : String) -> DurableObjectStub` |
 | `DurableObjectNamespace::get_by_id` | `(Self, String, location_hint? : String) -> DurableObjectStub` |
-| `DurableObjectNamespace::new_unique_id` | `(Self, jurisdiction? : String) -> String raise HostError` |
+| `DurableObjectNamespace::new_unique_id` | `async (Self, jurisdiction? : String) -> String raise @runtime.HostError` |
 
 `DurableObjectStub` fields: `binding : String`, `name : String?`, `id : String?`, `location_hint : String?`.
 
 | Method | Signature |
 | --- | --- |
-| `DurableObjectStub::fetch` | `(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise HostError` |
-| `DurableObjectStub::fetch_http` | `(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise HostError` |
-| `DurableObjectStub::rpc` | `(Self, String, args? : Array[Json]) -> Json raise HostError` |
+| `DurableObjectStub::fetch` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError` |
+| `DurableObjectStub::fetch_http` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError` |
+| `DurableObjectStub::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
 
 Defaults for `fetch`/`fetch_http`: `http_method="GET"`, `headers=[]`, `body=b""`. `rpc` invokes a Workers RPC method on the Durable Object stub directly (for example `stub.rpc("increment", args=[Json::number(1.0)])`) across `js`, `wasm-gc`, and `wasm`. `fetch_http` returns a full `@http.Response` (status, headers, body) instead of the flattened `FetchResponse`.
 
@@ -777,17 +807,20 @@ Defaults for `fetch`/`fetch_http`: `http_method="GET"`, `headers=[]`, `body=b""`
 | `FetchResponse::ok` | `(Self) -> Bool` (2xx) |
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let ns = @bindings.durable_object(env, "COUNTER")
-  let stub = ns.get_by_name("room-1")
-  let resp = stub.fetch(
-    "https://do/inc",
-    http_method="POST",
-    headers=[("content-type", "application/json")],
-    body=@runtime.encode_utf8("{\"by\":1}"),
-  )
-  @http.Response::text(resp.text(), status=resp.status)
-})
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let ns = @bindings.durable_object(env, "COUNTER")
+    let stub = ns.get_by_name("room-1")
+    let resp = stub.fetch(
+      "https://do/inc",
+      http_method="POST",
+      headers=[("content-type", "application/json")],
+      body=@runtime.encode_utf8("{\"by\":1}"),
+    )
+    @http.Response::text(resp.text(), status=resp.status)
+  })
+}
 ```
 
 ### Server side (Trait-Based Durable Objects + Workers RPC)
@@ -864,35 +897,39 @@ pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise E
 
 ### Context and storage
 
+`DurableObjectContext` and `DurableObjectStorage` are `pub struct`s with private runtime fields (constructed by the runtime, or via `@testing.TestEnv::do_context` in tests):
+
 ```moonbit
-pub(all) struct DurableObjectContext {
+pub struct DurableObjectContext {
   class_name : String
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
   incarnation : Int32
+  // private fields
 }
 
-pub(all) struct DurableObjectStorage {
+pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
+  // private fields
 }
 ```
 
 | Storage method | Signature |
 | --- | --- |
-| `DurableObjectStorage::get` | `(Self, String) -> @json.Json? raise HostError` |
-| `DurableObjectStorage::get_as` | `[T : FromJson] (Self, String) -> T?` |
-| `DurableObjectStorage::put` | `(Self, String, @json.Json) -> Unit raise HostError` |
-| `DurableObjectStorage::put_value` | `[T : ToJson] (Self, String, T) -> Unit` |
-| `DurableObjectStorage::delete` | `(Self, String) -> Bool raise HostError` |
-| `DurableObjectStorage::list` | `(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise HostError` |
-| `DurableObjectStorage::set_alarm` | `(Self, Int64) -> Unit raise HostError` (epoch milliseconds) |
-| `DurableObjectStorage::get_alarm` | `(Self) -> Int64? raise HostError` |
-| `DurableObjectStorage::delete_alarm` | `(Self) -> Unit raise HostError` |
-| `DurableObjectStorage::transaction` | `[T] (Self, async (DurableObjectStorage) -> T) -> T` |
-| `SqlStorage::exec` | `(Self, String, params? : Array[Json]) -> SqlStorageResult raise HostError` (`ctx.storage.sql.exec(...)`) |
-| `SqlStorage::database_size` | `(Self) -> Int64 raise HostError` (`ctx.storage.sql.databaseSize()`) |
+| `DurableObjectStorage::get` | `async (Self, String) -> @json.Json? raise @runtime.HostError` |
+| `DurableObjectStorage::get_as` | `async [T : @json.FromJson] (Self, String) -> T?` |
+| `DurableObjectStorage::put` | `async (Self, String, @json.Json) -> Unit raise @runtime.HostError` |
+| `DurableObjectStorage::put_value` | `async [T : @json.ToJson] (Self, String, T) -> Unit` |
+| `DurableObjectStorage::delete` | `async (Self, String) -> Bool raise @runtime.HostError` |
+| `DurableObjectStorage::list` | `async (Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError` |
+| `DurableObjectStorage::set_alarm` | `async (Self, Int64) -> Unit raise @runtime.HostError` (epoch milliseconds) |
+| `DurableObjectStorage::get_alarm` | `async (Self) -> Int64? raise @runtime.HostError` |
+| `DurableObjectStorage::delete_alarm` | `async (Self) -> Unit raise @runtime.HostError` |
+| `DurableObjectStorage::transaction` | `async [T] (Self, async (DurableObjectStorage) -> T) -> T` |
+| `SqlStorage::exec` | `async (Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError` (`ctx.storage.sql.exec(...)`) |
+| `SqlStorage::database_size` | `async (Self) -> Int64 raise @runtime.HostError` (`ctx.storage.sql.databaseSize()`) |
 
 ### Transactions
 
@@ -951,20 +988,22 @@ pub(all) struct SqlStorageResult {
   rows_written : Int32
 }
 pub fn SqlStorageResult::one(Self) -> @json.Json?
-pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T?
-pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T]
+pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
+pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 ```
 
 Typed row mapping with `#derive`:
 
+> **SQLite boolean columns:** SQLite has no native boolean type and returns `INTEGER DEFAULT 0` columns as JSON numbers (`0` / `1`), not JSON booleans. Because `one_as()` and `rows_as()` decode rows via `@json.from_json`, declare boolean-flag columns as `Int32` in `#derive(FromJson)` structs (and check `note.done != 0` when you want a `Bool`).
+
 ```moonbit
-#derive(ToJson, FromJson, Eq, Debug)
+#derive(ToJson, FromJson, Eq)
 pub(all) struct Note {
-  id : Int
+  id : Int32
   title : String
   body : String
-  done : Bool
+  done : Int32
 }
 
 pub async fn Notes::create_note(
@@ -999,18 +1038,28 @@ pub fn on_durable_object_fetch(
   async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse,
 ) -> Unit
 
+pub fn on_durable_object_fetch_with_env(
+  String,
+  async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse,
+) -> Unit
+
 pub fn on_durable_object_alarm(
   String,
   async (DurableObjectContext) -> Unit,
 ) -> Unit
 
+pub fn on_durable_object_alarm_with_env(
+  String,
+  async (DurableObjectContext, @runtime.Env) -> Unit,
+) -> Unit
+
 pub fn on_durable_object_rpc(
   String,
-  async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
+  async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json,
 ) -> Unit
 ```
 
-Request/response types:
+Request/response types (`DurableObjectResponse` is a `pub struct` with private fields — always construct it via `DurableObjectResponse::new`, `from_http`, or `websocket_upgrade`, never a struct literal):
 
 ```moonbit
 pub(all) struct DurableObjectRequest {
@@ -1020,38 +1069,40 @@ pub(all) struct DurableObjectRequest {
   body : Bytes
 }
 
-pub(all) struct DurableObjectResponse {
+pub struct DurableObjectResponse {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+  // private fields
 }
 ```
 
-`DurableObjectResponse` helpers: `new(Bytes, status?, headers?)`, `from_http(@http.Response)`, `websocket_upgrade(WebSocket, headers?)`, and `websocket(Self) -> WebSocket?`.
+`DurableObjectResponse` helpers: `new(Bytes, status? : Int32, headers? : Array[(String, String)]) -> DurableObjectResponse`, `from_http(@http.Response) -> DurableObjectResponse`, `websocket_upgrade(WebSocket, headers? : @http.Headers) -> DurableObjectResponse`, and `websocket(Self) -> WebSocket?`.
 
 ```moonbit
 ///|
-@bindings.on_durable_object_fetch("Counter", async fn(ctx, _req) {
-  let count : Int32 = match ctx.storage.get("count") {
-    Some(@json.Json::Number(n, ..)) => n.to_int()
-    _ => 0
-  }
-  let next = count + 1
-  ctx.storage.put("count", @json.Json::number(next.to_double()))
-  ctx.storage.set_alarm(1700000000000L)
+pub fn register() -> Unit {
+  @bindings.on_durable_object_fetch("Counter", async fn(ctx, _req) {
+    let count : Int32 = match ctx.storage.get("count") {
+      Some(@json.Json::Number(n, ..)) => n.to_int()
+      _ => 0
+    }
+    let next = count + 1
+    ctx.storage.put("count", @json.Json::number(next.to_double()))
+    ctx.storage.set_alarm(1700000000000L)
 
-  {
-    status: 200,
-    headers: [("content-type", "application/json")],
-    body: @runtime.encode_utf8("{\"count\":" + next.to_string() + "}"),
-  }
-})
+    @bindings.DurableObjectResponse::new(
+      @runtime.encode_utf8("{\"count\":" + next.to_string() + "}"),
+      status=200,
+      headers=[("content-type", "application/json")],
+    )
+  })
 
-///|
-@bindings.on_durable_object_alarm("Counter", async fn(ctx) {
-  ctx.storage.put("count", @json.Json::number(0.0))
-  ctx.storage.delete_alarm()
-})
+  @bindings.on_durable_object_alarm("Counter", async fn(ctx) {
+    ctx.storage.put("count", @json.Json::number(0.0))
+    ctx.storage.delete_alarm()
+  })
+}
 ```
 
 Storage calls are bound to the current Durable Object instance; the host rejects cross-instance `doId` access.
@@ -1090,11 +1141,32 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, ws, 
   }
 }
 
-pub impl @bindings.DurableObject for ChatRoom with web_socket_close(self, _ws, code, reason, was_clean) {
-  let _ = (code, reason, was_clean)
+pub impl @bindings.DurableObject for ChatRoom with web_socket_close(
+  _self,
+  ws,
+  code,
+  reason,
+  _was_clean,
+) {
+  // Acknowledge the close frame so the WebSocket close handshake completes
+  // promptly and never hangs; fall back to 1000 for reserved close codes.
+  if code == 1004 ||
+    code == 1005 ||
+    code == 1006 ||
+    code == 1015 ||
+    code < 1000 ||
+    code >= 5000 {
+    ws.close(code=1000, reason="") catch {
+      _ => ()
+    }
+  } else {
+    ws.close(code~, reason~) catch {
+      _ => ws.close(code=1000, reason="") catch { _ => () }
+    }
+  }
 }
 
-pub impl @bindings.DurableObject for ChatRoom with web_socket_error(self, _ws, err) {
+pub impl @bindings.DurableObject for ChatRoom with web_socket_error(_self, _ws, err) {
   let _ = err
 }
 ```
@@ -1103,10 +1175,10 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_error(self, _ws, e
 
 | Method | Signature |
 | --- | --- |
-| `DurableObjectContext::accept_websocket` | `(Self, WebSocket, tags? : Array[String]) -> Unit` |
-| `DurableObjectContext::get_websockets` | `(Self, tag? : String) -> Array[WebSocket]` |
-| `DurableObjectContext::get_tags` | `(Self, WebSocket) -> Array[String]` |
-| `DurableObjectContext::set_websocket_auto_response` | `(Self, request : String, response : String) -> Unit` |
+| `DurableObjectContext::accept_websocket` | `async (Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError` |
+| `DurableObjectContext::get_websockets` | `async (Self, tag? : String) -> Array[WebSocket] raise @runtime.HostError` |
+| `DurableObjectContext::get_tags` | `async (Self, WebSocket) -> Array[String] raise @runtime.HostError` |
+| `DurableObjectContext::set_websocket_auto_response` | `async (Self, String, String) -> Unit raise @runtime.HostError` |
 
 `set_websocket_auto_response` configures `state.setWebSocketAutoResponse()` so the runtime answers pings/heartbeats automatically. You can also attach JSON state to a socket with `WebSocket::serialize_attachment` / `deserialize_attachment` (Cloudflare's `serializeAttachment` / `deserializeAttachment`).
 
@@ -1128,8 +1200,8 @@ pub(open) trait WorkerEntrypoint {
 
 ```moonbit
 // api/api.mbt
-#derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct Order { id : Int, total : Double }
+#derive(ToJson, FromJson, Eq)
+pub(all) struct Order { id : Int32, total : Double }
 
 pub struct Api {
   env : @runtime.Env
@@ -1140,11 +1212,12 @@ pub impl @bindings.WorkerEntrypoint for Api with init(_ctx, env) {
 }
 
 pub async fn Api::place_order(self : Api, amount : Double) -> Order raise Error {
+  let _ = self.env
   { id: 7, total: amount * 1.2 }
 }
 ```
 
-Export it from the worker package and declare the binding in `cloudflare.config.ts`:
+Export it from the worker package and declare the export in `cloudflare.config.ts`:
 
 ```moonbit
 // worker.mbt
@@ -1153,7 +1226,7 @@ pub using @api { type Api }
 
 ```ts
 // cloudflare.config.ts
-import { bindings, defineConfig, exports } from "cf/config";
+import { defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -1169,7 +1242,7 @@ export default defineConfig({
 
 ### Client side
 
-From another Worker, declare a service binding and call it through `ServiceFetcher`:
+From another Worker, declare a remote service binding (`bindings.worker({ worker, exportName })`) and call it through `ServiceFetcher`:
 
 ```moonbit
 pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher
@@ -1177,36 +1250,52 @@ pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher
 
 | Method | Signature |
 | --- | --- |
-| `ServiceFetcher::fetch` | `(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise HostError` |
-| `ServiceFetcher::rpc` | `(Self, String, args? : Array[@json.Json]) -> @json.Json raise HostError` |
+| `ServiceFetcher::fetch` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError` |
+| `ServiceFetcher::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
 
 ```ts
 // caller cloudflare.config.ts
-env: {
-  API: bindings.worker({ entrypoint: "Api" }),
-},
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "gateway-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      API: bindings.worker({ worker: "api-service", exportName: "Api" }),
+    },
+  },
+});
 ```
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let svc = @bindings.service(env, "API")
-  let raw = svc.rpc("place_order", args=[Json::number(10.0)])
-  let order : Order = (@json.from_json(raw) : Order)
-  @http.Response::json_value(order)
-})
+// Import the shared Order type (e.g. from a shared `@api` package) in moon.pkg.
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let svc = @bindings.service(env, "API")
+    let raw = svc.rpc("place_order", args=[@json.Json::number(10.0)])
+    let order : @api.Order = (@json.from_json(raw) : @api.Order)
+    @http.Response::json_value(order)
+  })
+}
 ```
 
-With `generateTypes: true`, `moonflare/vite` generates a typed `<Svc>Client` so `svc.place_order(10.0)` returns a typed `Order` directly — no manual JSON. See [examples/cf-service-rpc](../examples/cf-service-rpc) and the [Vite guide](vite.md#generated-types).
+With `generateTypes: true`:
+
+- **Remote service bindings** (`worker: "api-service"` pointing to another Worker) generate `AppEnv::api(self) -> @bindings.ServiceFetcher` because the remote Worker's MoonBit types are outside the current package; call `app.api().rpc("place_order", args=[...])` and decode with `@json.from_json` using a shared/imported `Order` struct.
+- **Same-worker / local service bindings** (`worker: "self"`, omitting `worker`, or matching the current Worker's `name`) discover the local `WorkerEntrypoint` struct and generate a strongly typed `<Name>Client` (e.g. `ApiClient`), so `app.api().place_order(10.0)` returns `Order` directly with zero manual JSON. See [examples/cf-service-rpc](../examples/cf-service-rpc) and the [Vite guide](vite.md#generated-types).
 
 ---
 
-## Typed `AppEnv` & RPC Codegen
+## Typed AppEnv and RPC Codegen
 
-When you set `generateTypes: true` on either plugin, `moonflare/vite` reads your `cloudflare.config.ts` `env` block and the discovered `DurableObject` / `WorkerEntrypoint` structs, then writes a `moonflare.generated.mbt` providing:
+When you set `generateTypes: true` on either plugin, `moonflare/vite` reads your `cloudflare.config.ts` `env` block and the discovered local `DurableObject` / `WorkerEntrypoint` structs, then writes a `moonflare.generated.mbt` providing:
 
-- **`AppEnv`** — one typed accessor per binding (snake_cased), so `env.var_required("MY_KV")` becomes `app_env.my_kv()`.
-- **`<Name>Namespace` + `<Name>Stub`** — per Durable Object, with strongly typed RPC methods.
-- **`<Svc>Client`** — per `WorkerEntrypoint`, with strongly typed RPC methods.
+- **`AppEnv`** — one typed accessor per binding (snake_cased), so `@bindings.kv(env, "MY_KV")` becomes `app_env.my_kv()` and `env.var_required("API_KEY")` becomes `app_env.api_key()`.
+- **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object, with strongly typed RPC methods.
+- **`<Svc>Client`** — per same-worker `WorkerEntrypoint`, with strongly typed RPC methods (remote service bindings return `@bindings.ServiceFetcher`).
 
 All RPC args and returns marshal through `ToJson` / `FromJson`, so structs carry `#derive(ToJson, FromJson)` and you never write stringly-typed binding names or manual JSON. The file only rewrites on disk when content changes (no Vite watch loop), and validates required `moon.pkg` imports before writing.
 
@@ -1226,30 +1315,33 @@ pub fn queue(env : @runtime.Env, binding : String) -> QueueProducer
 
 | Method | Signature |
 | --- | --- |
-| `QueueProducer::send` | `(Self, @json.Json, content_type? : String, delay_seconds? : Int32) -> Unit raise HostError` |
-| `QueueProducer::send_batch` | `(Self, Array[(@json.Json, String, Int32?)]) -> Unit raise HostError` |
-| `QueueProducer::send_value` | `[T : ToJson] (Self, T, delay_seconds? : Int32) -> Unit` |
+| `QueueProducer::send` | `async (Self, @json.Json, content_type? : String, delay_seconds? : Int32) -> Unit raise @runtime.HostError` |
+| `QueueProducer::send_batch` | `async (Self, Array[(@json.Json, String, Int32?)]) -> Unit raise @runtime.HostError` |
+| `QueueProducer::send_value` | `async [T : @json.ToJson] (Self, T, delay_seconds? : Int32) -> Unit` |
 
 `send` defaults `content_type="json"`. `send_batch` takes `(body, content_type, delay_seconds?)` tuples.
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let producer = @bindings.queue(env, "MY_QUEUE")
-  let body = @json.Json::object(
-    Map([
-      ("event", @json.Json::string("created")),
-      ("id", @json.Json::number(42.0)),
-    ]),
-  )
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let producer = @bindings.queue(env, "MY_QUEUE")
+    let body = @json.Json::object(
+      Map([
+        ("event", @json.Json::string("created")),
+        ("id", @json.Json::number(42.0)),
+      ]),
+    )
 
-  producer.send(body)
-  producer.send(body, content_type="json", delay_seconds=30)
-  producer.send_batch([
-    (body, "json", None),
-    (@json.Json::string("hello"), "text", Some(5)),
-  ])
-  @http.Response::text("queued", status=202)
-})
+    producer.send(body)
+    producer.send(body, content_type="json", delay_seconds=30)
+    producer.send_batch([
+      (body, "json", None),
+      (@json.Json::string("hello"), "text", Some(5)),
+    ])
+    @http.Response::text("queued", status=202)
+  })
+}
 ```
 
 ### Consumer
@@ -1284,21 +1376,23 @@ pub(all) struct QueueMessage {
 | `MessageBatch::ack_all` | `(Self) -> Unit` |
 | `MessageBatch::retry_all` | `(Self) -> Unit` |
 
-`QueueMessage::body_as[T : FromJson](Self) -> T` decodes a message body into a typed struct.
+`QueueMessage::body_as[T : @json.FromJson](Self) -> T raise` decodes a message body into a typed struct.
 
 ```moonbit
 ///|
-@bindings.on_queue(async fn(batch, _env, _ctx) {
-  for msg in batch.messages {
-    match msg.body {
-      @json.Json::Object(_) => {
-        // Process the message, then acknowledge it.
-        batch.ack(msg.id)
+pub fn register() -> Unit {
+  @bindings.on_queue(async fn(batch, _env, _ctx) {
+    for msg in batch.messages {
+      match msg.body {
+        @json.Json::Object(_) => {
+          // Process the message, then acknowledge it.
+          batch.ack(msg.id)
+        }
+        _ => batch.retry(msg.id, delay_seconds=10)
       }
-      _ => batch.retry(msg.id, delay_seconds=10)
     }
-  }
-})
+  })
+}
 ```
 
 Messages not explicitly acked/retried follow Cloudflare's default retry policy unless you call `ack_all` / `retry_all`.
@@ -1320,29 +1414,39 @@ pub(all) struct ScheduledEvent {
 
 ```moonbit
 ///|
-@bindings.on_scheduled(async fn(event, env, ctx) {
-  let db = @bindings.d1(env, "DB")
-  let _ = db
-    .prepare("INSERT INTO cron_runs (cron, scheduled_at) VALUES (?, ?)")
-    .bind([
-      @json.Json::string(event.cron),
-      @json.Json::number(event.scheduled_time_ms.to_double()),
-    ])
-    .run()
+pub fn register() -> Unit {
+  @bindings.on_scheduled(async fn(event, env, ctx) {
+    let db = @bindings.d1(env, "DB")
+    let _ = db
+      .prepare("INSERT INTO cron_runs (cron, scheduled_at) VALUES (?, ?)")
+      .bind([
+        @json.Json::string(event.cron),
+        @json.Json::number(event.scheduled_time_ms.to_double()),
+      ])
+      .run()
 
-  ctx.wait_until(async fn() noraise {
-    let _ = @bindings.kv(env, "CACHE").delete("warm") catch {
-      _ => ()
-    }
+    ctx.wait_until(async fn() noraise {
+      let _ = @bindings.kv(env, "CACHE").delete("warm") catch {
+        _ => ()
+      }
+    })
   })
-})
+}
 ```
 
-Configure triggers in `wrangler.toml`:
+Configure cron triggers in `cloudflare.config.ts` using `cf/config`:
 
-```toml
-[triggers]
-crons = ["*/5 * * * *"]
+```ts
+import { defineConfig, triggers } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-cron-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    triggers: [triggers.scheduled({ schedule: "*/5 * * * *" })],
+  },
+});
 ```
 
 ---
@@ -1350,38 +1454,41 @@ crons = ["*/5 * * * *"]
 ## Outbound `fetch`
 
 ```moonbit
-pub fn fetch(
+pub async fn fetch(
   String,
   http_method? : String,
   headers? : Array[(String, String)],
   body? : Bytes,
   cf? : @json.Json,
-) -> FetchResponse raise HostError
+) -> FetchResponse raise @runtime.HostError
 ```
 
 Defaults: `http_method="GET"`, `headers=[]`, `body=b""`. The response is the same `FetchResponse` type used by Durable Object stubs.
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let token = env.var_required("API_KEY")
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let token = env.var_required("API_KEY")
 
-  let resp = @bindings.fetch(
-    "https://api.example.com/items",
-    http_method="POST",
-    headers=[
-      ("content-type", "application/json"),
-      ("authorization", "Bearer " + token),
-    ],
-    body=@runtime.encode_utf8("{\"name\":\"Ada\"}"),
-  )
+    let resp = @bindings.fetch(
+      "https://api.example.com/items",
+      http_method="POST",
+      headers=[
+        ("content-type", "application/json"),
+        ("authorization", "Bearer " + token),
+      ],
+      body=@runtime.encode_utf8("{\"name\":\"Ada\"}"),
+    )
 
-  if resp.ok() {
-    let data = resp.json()
-    @http.Response::json(data, status=resp.status)
-  } else {
-    @http.Response::error("upstream failed: " + resp.text(), status=502)
-  }
-})
+    if resp.ok() {
+      let data = resp.json()
+      @http.Response::json(data, status=resp.status)
+    } else {
+      @http.Response::error("upstream failed: " + resp.text(), status=502)
+    }
+  })
+}
 ```
 
 `FetchResponse::json` raises `@runtime.HostError` on malformed JSON; HTTP-level non-2xx statuses are not errors — check `resp.ok()` or inspect `resp.status`.
@@ -1399,23 +1506,26 @@ pub async fn cache_open(String) -> Cache raise HostError
 
 | Method | Signature |
 | --- | --- |
-| `Cache::match_url` | `(Self, String) -> FetchResponse? raise HostError` |
-| `Cache::put_url` | `(Self, String, status? : Int32, headers? : Array[(String, String)], body? : Bytes) -> Unit raise HostError` |
-| `Cache::delete_url` | `(Self, String) -> Bool raise HostError` |
+| `Cache::match_url` | `async (Self, String) -> FetchResponse? raise @runtime.HostError` |
+| `Cache::put_url` | `async (Self, String, status? : Int32, headers? : Array[(String, String)], body? : Bytes) -> Unit raise @runtime.HostError` |
+| `Cache::delete_url` | `async (Self, String) -> Bool raise @runtime.HostError` |
 
 ```moonbit
-@http.on_fetch(async fn(req, _env, _ctx) {
-  let cache = @bindings.cache_default()
-  let url = req.url.raw
-  match cache.match_url(url) {
-    Some(hit) => @http.Response::bytes(hit.body, status=hit.status)
-    None => {
-      let resp = @http.Response::text("miss")
-      let _ = cache.put_url(url, status=resp.status, body=resp.body_bytes())
-      resp
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, _env, _ctx) {
+    let cache = @bindings.cache_default()
+    let url = req.url.raw
+    match cache.match_url(url) {
+      Some(hit) => @http.Response::bytes(hit.body, status=hit.status)
+      None => {
+        let resp = @http.Response::text("miss")
+        let _ = cache.put_url(url, status=resp.status, body=resp.body_bytes())
+        resp
+      }
     }
-  }
-})
+  })
+}
 ```
 
 ### Assets
@@ -1435,18 +1545,21 @@ let resp = assets.fetch("https://assets.example/index.html")
 
 ```moonbit
 pub fn ai(env : @runtime.Env, binding? : String) -> Ai
-pub async fn Ai::run(Self, model : String, input : @json.Json) -> @json.Json raise HostError
+pub async fn Ai::run(Self, String, @json.Json) -> @json.Json raise @runtime.HostError
 ```
 
 ```moonbit
-@http.on_fetch(async fn(_req, env, _ctx) {
-  let ai = @bindings.ai(env)
-  let input = @json.Json::object(
-    Map([("prompt", @json.Json::string("Write a haiku about Workers"))]),
-  )
-  let output = ai.run("@cf/meta/llama-3.1-8b-instruct", input)
-  @http.Response::json(output)
-})
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, env, _ctx) {
+    let ai = @bindings.ai(env)
+    let input = @json.Json::object(
+      Map([("prompt", @json.Json::string("Write a haiku about Workers"))]),
+    )
+    let output = ai.run("@cf/meta/llama-3.1-8b-instruct", input)
+    @http.Response::json(output)
+  })
+}
 ```
 
 ### Vectorize
@@ -1457,11 +1570,11 @@ pub fn vectorize(env : @runtime.Env, binding : String) -> VectorizeIndex
 
 | Method | Signature |
 | --- | --- |
-| `VectorizeIndex::insert` | `(Self, Array[VectorizeVector]) -> @json.Json raise HostError` |
-| `VectorizeIndex::upsert` | `(Self, Array[VectorizeVector]) -> @json.Json raise HostError` |
-| `VectorizeIndex::query` | `(Self, Array[Double], top_k? : Int32, return_values? : Bool, return_metadata? : String, filter? : @json.Json) -> Array[VectorizeMatch] raise HostError` |
-| `VectorizeIndex::get_by_ids` | `(Self, Array[String]) -> Array[VectorizeVector] raise HostError` |
-| `VectorizeIndex::delete_by_ids` | `(Self, Array[String]) -> @json.Json raise HostError` |
+| `VectorizeIndex::insert` | `async (Self, Array[VectorizeVector]) -> @json.Json raise @runtime.HostError` |
+| `VectorizeIndex::upsert` | `async (Self, Array[VectorizeVector]) -> @json.Json raise @runtime.HostError` |
+| `VectorizeIndex::query` | `async (Self, Array[Double], top_k? : Int32, return_values? : Bool, return_metadata? : String, filter? : @json.Json) -> Array[VectorizeMatch] raise @runtime.HostError` |
+| `VectorizeIndex::get_by_ids` | `async (Self, Array[String]) -> Array[VectorizeVector] raise @runtime.HostError` |
+| `VectorizeIndex::delete_by_ids` | `async (Self, Array[String]) -> @json.Json raise @runtime.HostError` |
 
 ```moonbit
 pub(all) struct VectorizeVector {
@@ -1491,7 +1604,7 @@ let matches = idx.query([0.1, 0.2, 0.3], top_k=3, return_values=true)
 
 ```moonbit
 pub fn hyperdrive(env : @runtime.Env, binding : String) -> Hyperdrive
-pub async fn Hyperdrive::config(Self) -> HyperdriveConfig raise HostError
+pub async fn Hyperdrive::config(Self) -> HyperdriveConfig raise @runtime.HostError
 ```
 
 ```moonbit
@@ -1511,35 +1624,40 @@ Use the returned `connection_string` with a TCP client or `cloudflare:sockets`-b
 
 ```moonbit
 pub async fn connect_tcp(
-  hostname : String,
-  port : Int32,
-  secure_transport~ : String = "off",
-  allow_half_open~ : Bool = false,
-) -> TcpSocket raise HostError
+  String,
+  Int32,
+  secure_transport? : String,
+  allow_half_open? : Bool,
+) -> TcpSocket raise @runtime.HostError
 ```
 
-`secure_transport` is `"off"`, `"on"`, or `"starttls"`. Methods:
+`secure_transport` defaults to `"off"` (`"off"`, `"on"`, or `"starttls"`). Methods:
 
 | Method | Signature |
 | --- | --- |
-| `TcpSocket::write` | `(Self, Bytes) -> Unit raise HostError` |
-| `TcpSocket::read` | `(Self) -> Bytes? raise HostError` (`None` at EOF) |
-| `TcpSocket::close` | `(Self) -> Unit raise HostError` |
+| `TcpSocket::write` | `async (Self, Bytes) -> Unit raise @runtime.HostError` |
+| `TcpSocket::read` | `async (Self) -> Bytes? raise @runtime.HostError` (`None` at EOF) |
+| `TcpSocket::close` | `async (Self) -> Unit raise @runtime.HostError` |
 
 ```moonbit
-@http.on_fetch(async fn(_req, _env, _ctx) {
-  let sock = @bindings.connect_tcp("example.com", 80)
-  sock.write(@runtime.encode_utf8("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"))
-  let buf = StringBuilder()
-  while true {
-    match sock.read() {
-      Some(chunk) => buf.write_string(@runtime.decode_utf8_lossy(chunk))
-      None => break
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(_req, _env, _ctx) {
+    let sock = @bindings.connect_tcp("example.com", 80)
+    sock.write(
+      @runtime.encode_utf8("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+    )
+    let buf = StringBuilder::new()
+    while true {
+      match sock.read() {
+        Some(chunk) => buf.write_string(@runtime.decode_utf8_lossy(chunk))
+        None => break
+      }
     }
-  }
-  sock.close()
-  @http.Response::text(buf.to_string())
-})
+    sock.close()
+    @http.Response::text(buf.to_string())
+  })
+}
 ```
 
 ### Analytics Engine
@@ -1551,7 +1669,7 @@ pub async fn AnalyticsEngine::write_data_point(
   blobs? : Array[String],
   doubles? : Array[Double],
   indexes? : Array[String],
-) -> Unit raise HostError
+) -> Unit raise @runtime.HostError
 ```
 
 ```moonbit
@@ -1567,19 +1685,22 @@ analytics.write_data_point(
 
 ```moonbit
 pub fn rate_limiter(env : @runtime.Env, binding : String) -> RateLimiter
-pub async fn RateLimiter::limit(Self, String) -> Bool raise HostError
+pub async fn RateLimiter::limit(Self, String) -> Bool raise @runtime.HostError
 ```
 
 ```moonbit
-@http.on_fetch(async fn(req, _env, env) {
-  let limiter = @bindings.rate_limiter(env, "RL")
-  let key = req.header("cf-connecting-ip").unwrap_or("anon")
-  if limiter.limit(key) {
-    @http.Response::text("ok")
-  } else {
-    @http.Response::text("rate limited", status=429)
-  }
-})
+///|
+pub fn register() -> Unit {
+  @http.on_fetch(async fn(req, env, _ctx) {
+    let limiter = @bindings.rate_limiter(env, "RL")
+    let key = req.header("cf-connecting-ip").unwrap_or("anon")
+    if limiter.limit(key) {
+      @http.Response::text("ok")
+    } else {
+      @http.Response::text("rate limited", status=429)
+    }
+  })
+}
 ```
 
 ### Tail Workers
@@ -1601,11 +1722,13 @@ pub(all) struct TailEvent {
 
 ```moonbit
 ///|
-@bindings.on_tail(async fn(events, _env, _ctx) {
-  for event in events {
-    let _ = event.outcome
-  }
-})
+pub fn register() -> Unit {
+  @bindings.on_tail(async fn(events, _env, _ctx) {
+    for event in events {
+      let _ = event.outcome
+    }
+  })
+}
 ```
 
 ### Email Routing
@@ -1621,6 +1744,7 @@ pub(all) struct EmailMessage {
   headers : Array[(String, String)]
   raw : Bytes
   raw_size : Int32
+  // private fields
 }
 ```
 
@@ -1631,9 +1755,11 @@ pub(all) struct EmailMessage {
 
 ```moonbit
 ///|
-@bindings.on_email(async fn(msg, _env, _ctx) {
-  msg.forward("inbox@example.com")
-})
+pub fn register() -> Unit {
+  @bindings.on_email(async fn(msg, _env, _ctx) {
+    msg.forward("inbox@example.com")
+  })
+}
 ```
 
 ---
@@ -1663,33 +1789,33 @@ Every `with_*` method returns `Self` so they chain:
 | `TestEnv::with_fetch_mock` | `(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> TestEnv` |
 | `TestEnv::with_d1_mock` | `(Self, String, (String, Array[@json.Json]) -> Array[@json.Json]) -> TestEnv` |
 
-Seed and inspect state with `kv_put` / `kv_get`, `r2_put` / `r2_get`, `queue_messages`, `do_storage_put` / `do_storage_get` / `do_storage_list` / `do_storage_delete`, `do_alarm_set` / `do_alarm_get` / `do_alarm_delete`, and `sql_exec`.
+Seed and inspect state with `kv_put` / `kv_get`, `r2_put` / `r2_get`, `queue_messages`, `do_context`, `do_storage_put` / `do_storage_get` / `do_storage_list` / `do_storage_delete` / `do_storage_delete_all`, `do_alarm_set` / `do_alarm_get` / `do_alarm_delete`, and `sql_exec`.
 
 ### Driving Worker code
 
 | Method | Signature |
 | --- | --- |
-| `TestEnv::run` | `(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error) -> Unit raise Error` |
-| `TestEnv::run_async` | `(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error) -> Unit raise Error` |
-| `TestEnv::dispatch_request` | `(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error, @http.Request) -> @http.Response raise Error` |
+| `TestEnv::run` | `(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit raise` |
+| `TestEnv::run_async` | `async (Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit` |
+| `TestEnv::dispatch_request` | `(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response, @http.Request) -> @http.Response raise` |
 
-`run` drives the async block to completion synchronously (and fails loudly if genuinely async work suspends); `run_async` awaits for real on the JS target. `dispatch_request` wraps a fetch handler and returns its `Response`.
+`run` drives the async block to completion synchronously (and fails loudly if genuinely async work suspends); `run_async` awaits for real inside `async test` blocks. `dispatch_request` wraps a fetch handler and returns its `Response`.
 
 ### Request builders
 
 ```moonbit
 pub fn test_request(
-  url : String,
-  http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
-  body~ : Bytes = b"",
+  String,
+  http_method? : String,
+  headers? : Array[(String, String)],
+  body? : Bytes,
 ) -> @http.Request
 
 pub fn test_json_request(
-  url : String,
-  body : @json.Json,
-  http_method~ : String = "POST",
-  headers~ : Array[(String, String)] = [],
+  String,
+  @json.Json,
+  http_method? : String,
+  headers? : Array[(String, String)],
 ) -> @http.Request
 ```
 
@@ -1704,7 +1830,7 @@ test "handler greets by name" {
     let name = req.query("name").unwrap_or("World")
     @http.Response::text(env.var_required("GREETING") + ", " + name)
   }, req)
-  inspect!(resp.body_text(), content="hello, Ada")
+  inspect(resp.body_text(), content="hello, Ada")
 }
 ```
 
@@ -1714,16 +1840,22 @@ This test runs unchanged under `moon test --target js`, `--target wasm-gc`, and 
 
 ## Low-level runtime helpers
 
-Useful when testing Workers or writing custom dispatch code:
+Useful when testing Workers or writing custom dispatch code. Note that MoonFlare's JS backend talks directly to V8 Promises and native bindings, while the Wasm / WasmGC backend uses the host-call bridge (`src/runtime/async_bridge.mbt` is gated to `["wasm", "wasm-gc"]`):
 
-| API | Signature | Purpose |
-| --- | --- | --- |
-| `@runtime.host_call` | `async (String, @json.Json, body? : Bytes) -> HostResponse raise HostError` | Invoke a host opcode with JSON metadata and raw body |
-| `@runtime.host_call_raw` | `async (String, String, Bytes) -> HostResponse raise HostError` | Same, with pre-serialized metadata |
-| `@runtime.set_mock_host` | `((String, String, Bytes) -> Result[HostResponse, String])? -> Unit` | In-process mock for cross-target tests |
-| `@runtime.run_async_for_test` | `(async () -> Unit noraise) -> Unit` | Drive async test code on all 3 targets |
-| `@runtime.reset_runtime_for_test` | `() -> Unit` | Clear pending calls and mock host |
-| `@runtime.pending_call_count` | `() -> Int32` | Assert no leaked suspended calls |
-| `@runtime.dispatch` | `(Int32, Int32) -> Unit` | Universal event dispatch entrypoint |
-| `@runtime.resolve` | `(Int32, Int32) -> Unit` | Resume a suspended host call |
-| `@runtime.HostError` | `HostError(String)` | Error type raised by host operations |
+| API | Signature | Targets | Purpose |
+| --- | --- | --- | --- |
+| `@runtime.run_async_for_test` | `(async () -> Unit noraise) -> Unit` | All (`js`, `wasm-gc`, `wasm`) | Drive async test code on all 3 targets |
+| `@runtime.spawn_background` | `(async () -> Unit) -> Unit` | All (`js`, `wasm-gc`, `wasm`) | Spawn a detached async task (used by streaming/SSE) |
+| `@runtime.encode_utf8` / `decode_utf8_lossy` | `(String) -> Bytes` / `(Bytes) -> String` | All (`js`, `wasm-gc`, `wasm`) | UTF-8 codecs (native `TextEncoder`/`TextDecoder` on JS) |
+| `@runtime.parse_json` / `stringify_json` | `(String) -> @json.Json raise HostError` / `(@json.Json) -> String` | All (`js`, `wasm-gc`, `wasm`) | JSON codecs (native V8 `JSON` on JS) |
+| `@runtime.parse_int` | `(String) -> Int32?` | All (`js`, `wasm-gc`, `wasm`) | Strict decimal `Int32` parser |
+| `@runtime.dispatch` | `(Int32, Int32) -> Unit` | All (no-op on `js`) | Universal event dispatch entrypoint (Wasm host bridge) |
+| `@runtime.resolve` | `(Int32, Int32) -> Unit` | All (no-op on `js`) | Resume a suspended host call (Wasm host bridge) |
+| `@runtime.HostError` | `HostError(String)` | All (`js`, `wasm-gc`, `wasm`) | Error type raised by host operations |
+| `@runtime.host_call` | `async (String, @json.Json, body? : Bytes) -> HostResponse raise HostError` | Wasm / WasmGC only | Invoke a host opcode with JSON metadata and raw body |
+| `@runtime.host_call_raw` | `async (String, String, Bytes) -> HostResponse raise HostError` | Wasm / WasmGC only | Same, with pre-serialized metadata |
+| `@runtime.set_mock_host` / `exchange_mock_host` | `((String, String, Bytes) -> Result[HostResponse, String])? -> ...` | Wasm / WasmGC only | Low-level mock host (prefer `@testing.TestEnv` for all-target tests) |
+| `@runtime.reset_runtime_for_test` | `() -> Unit` | Wasm / WasmGC only | Clear pending Wasm bridge calls and mock host |
+| `@runtime.pending_call_count` | `() -> Int32` | Wasm / WasmGC only | Assert no leaked suspended Wasm bridge calls |
+| `@runtime.await_js` / `run_js_promise` | `async (JsAny) -> JsAny raise HostError` / `(async () -> JsAny) -> JsAny` | JS only | Direct JS `Promise` interop on `--target js` |
+| `@runtime.Env::from_js` / `raw_js` / `js_binding` | `(JsAny) -> Env` / `(Self) -> JsAny` / `(Self, String) -> JsAny raise HostError` | JS only | Direct V8 `env` interop on `--target js` |
