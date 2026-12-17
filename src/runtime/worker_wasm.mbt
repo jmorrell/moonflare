@@ -37,82 +37,27 @@ pub async fn Env::var_required(
 }
 
 ///|
-async fn env_json_string_value(
-  m : Map[String, Json],
-  s : String,
-) -> Json? raise HostError {
-  let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }
-  match parsed_s {
-    Some(v) => Some(v)
-    None => {
-      let json_res : HostResponse? = Some(host_call("env.json", Json::object(m))) catch {
-        _ => None
-      }
-      match json_res {
-        None => Some(Json::string(s))
-        Some(jr) => {
-          let jp = parse_json(jr.meta) catch { _ => Json::null() }
-          match jp {
-            Object(jo) =>
-              match jo.get("value") {
-                None => Some(Json::string(s))
-                Some(Null) => Some(Json::string(s))
-                Some(v) => Some(v)
-              }
-            _ => Some(Json::string(s))
-          }
-        }
-      }
-    }
-  }
-}
-
-///|
-async fn env_json_host_value(m : Map[String, Json]) -> Json? raise HostError {
-  let json_res : HostResponse? = Some(host_call("env.json", Json::object(m))) catch {
-    _ => None
-  }
-  match json_res {
-    None => None
-    Some(jr) => {
-      let jp = parse_json(jr.meta) catch { _ => Json::null() }
-      match jp {
-        Object(jo) =>
-          match jo.get("value") {
-            None => None
-            Some(Null) => None
-            Some(v) => Some(v)
-          }
-        _ => None
-      }
-    }
-  }
-}
-
-///|
 /// Read a JSON environment variable / `bindings.json(...)` binding.
 pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
   let _ = self
   let m : Map[String, Json] = Map([])
   m.set("name", Json::string(name))
-  let var_res : HostResponse? = Some(host_call("env.var", Json::object(m))) catch {
-    _ => None
-  }
-  match var_res {
-    None => env_json_host_value(m)
-    Some(resp) => {
-      let parsed = parse_json(resp.meta) catch { _ => Json::null() }
-      match parsed {
-        Object(obj) =>
-          match obj.get("value") {
-            None => env_json_host_value(m)
-            Some(Null) => env_json_host_value(m)
-            Some(String(s)) => env_json_string_value(m, s)
+  let resp = host_call("env.json", Json::object(m))
+  let parsed = parse_json(resp.meta) catch { _ => return None }
+  match parsed {
+    Object(obj) =>
+      match obj.get("value") {
+        None | Some(Null) => None
+        Some(String(s)) => {
+          let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }
+          match parsed_s {
             Some(v) => Some(v)
+            None => Some(Json::string(s))
           }
-        _ => env_json_host_value(m)
+        }
+        Some(v) => Some(v)
       }
-    }
+    _ => None
   }
 }
 

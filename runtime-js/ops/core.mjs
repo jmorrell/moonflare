@@ -51,6 +51,12 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       if (value === undefined || value === null) return ok({ value: null });
       return ok({ value: typeof value === "string" ? value : String(value) });
     }
+    case "env.json": {
+      const env = (context && context.env) || {};
+      const value = env[meta.name];
+      if (value === undefined || value === null) return ok({ value: null });
+      return ok({ value });
+    }
     case "ctx.wait_until":
       return ok({ ok: true });
     case "ctx.wait_until_start": {

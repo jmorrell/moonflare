@@ -30,12 +30,6 @@ function getServiceTarget(context, meta, op) {
 
 export async function dispatchServiceOp(op, meta, body, context) {
   switch (op) {
-    case "env.json": {
-      const env = (context && context.env) || {};
-      const value = env[meta.name];
-      if (value === undefined || value === null) return ok({ value: null });
-      return ok({ value });
-    }
     case "service.fetch": {
       const svc = getServiceTarget(context, meta, op);
       if (!svc || typeof svc.fetch !== "function") {
