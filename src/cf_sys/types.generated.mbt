@@ -32,6 +32,71 @@ pub type ImageTransformationResult
 pub type KVNamespace
 
 ///|
+/// Cloudflare `CacheContext` handle.
+#external
+pub type CacheContext
+
+///|
+/// Cloudflare `Workflow` handle.
+#external
+pub type Workflow
+
+///|
+/// Cloudflare `WorkflowInstance` handle.
+#external
+pub type WorkflowInstance
+
+///|
+/// Cloudflare `SecretsStoreSecret` handle.
+#external
+pub type SecretsStoreSecret
+
+///|
+/// Cloudflare `Pipeline` handle.
+#external
+pub type Pipeline
+
+///|
+/// Binding entrypoint for Cloudflare Stream. Usage: - Binding-level operations: `await env.STREAM.videos.upload` `await env.STREAM.videos.createDirectUpload` `await env.STREAM.clip` `await env.STREAM.videos.*` `await env.STREAM.watermarks.*` - Per-video operations: `await env.STREAM.video(id).downloads.*` `await env.STREAM.video(id).captions.*` Example usage: ```ts await env.STREAM.video(id).downloads.generate(); const video = env.STREAM.video(id) const captions = video.captions.list(); const videoDetails = video.details() ```
+#external
+pub type StreamBinding
+
+///|
+/// Handle for operations scoped to a single Stream video.
+#external
+pub type StreamVideoHandle
+
+///|
+/// Cloudflare `R2Bucket` handle.
+#external
+pub type R2Bucket
+
+///|
+/// Cloudflare `R2Object` handle.
+#external
+pub type R2Object
+
+///|
+/// Cloudflare `R2ObjectBody` handle.
+#external
+pub type R2ObjectBody
+
+///|
+/// Cloudflare `D1Database` handle.
+#external
+pub type D1Database
+
+///|
+/// Cloudflare `D1PreparedStatement` handle.
+#external
+pub type D1PreparedStatement
+
+///|
+/// Cloudflare `Fetcher` handle.
+#external
+pub type Fetcher
+
+///|
 /// Cloudflare `TracingSpanContext` data structure.
 pub(all) struct TracingSpanContext {
   trace_id : String
@@ -125,8 +190,466 @@ pub fn ImagesBinding::from_env(
 }
 
 ///|
+/// Resolve a `Workflow` binding handle from `env[binding]`.
+pub fn Workflow::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> Workflow raise @runtime.HostError {
+  Workflow::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve a `SecretsStoreSecret` binding handle from `env[binding]`.
+pub fn SecretsStoreSecret::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> SecretsStoreSecret raise @runtime.HostError {
+  SecretsStoreSecret::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve a `Pipeline` binding handle from `env[binding]`.
+pub fn Pipeline::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> Pipeline raise @runtime.HostError {
+  Pipeline::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve a `StreamBinding` binding handle from `env[binding]`.
+pub fn StreamBinding::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> StreamBinding raise @runtime.HostError {
+  StreamBinding::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve an `R2Bucket` binding handle from `env[binding]`.
+pub fn R2Bucket::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> R2Bucket raise @runtime.HostError {
+  R2Bucket::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve a `D1Database` binding handle from `env[binding]`.
+pub fn D1Database::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> D1Database raise @runtime.HostError {
+  D1Database::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings).
+pub fn Fetcher::from_env(
+  env : @runtime.Env,
+  binding : String,
+) -> Fetcher raise @runtime.HostError {
+  Fetcher::from_js_value(env_binding(env, binding))
+}
+
+///|
+/// Cloudflare `ImageTransform` options struct.
+pub(all) struct ImageTransform {
+  width : Double?
+  height : Double?
+  background : String?
+  blur : Double?
+  border : Json?
+  brightness : Double?
+  contrast : Double?
+  fit : String?
+  flip : String?
+  gamma : Double?
+  segment : String?
+  gravity : Json?
+  rotate : Double?
+  saturation : Double?
+  sharpen : Double?
+  trim : Json?
+}
+
+///|
+pub fn ImageTransform::new(
+  width? : Double,
+  height? : Double,
+  background? : String,
+  blur? : Double,
+  border? : Json,
+  brightness? : Double,
+  contrast? : Double,
+  fit? : String,
+  flip? : String,
+  gamma? : Double,
+  segment? : String,
+  gravity? : Json,
+  rotate? : Double,
+  saturation? : Double,
+  sharpen? : Double,
+  trim? : Json,
+) -> ImageTransform {
+  {
+    width,
+    height,
+    background,
+    blur,
+    border,
+    brightness,
+    contrast,
+    fit,
+    flip,
+    gamma,
+    segment,
+    gravity,
+    rotate,
+    saturation,
+    sharpen,
+    trim,
+  }
+}
+
+///|
+pub impl ToJson for ImageTransform with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.width {
+    Some(v) => m.set("width", ToJson::to_json(v))
+    None => ()
+  }
+  match self.height {
+    Some(v) => m.set("height", ToJson::to_json(v))
+    None => ()
+  }
+  match self.background {
+    Some(v) => m.set("background", ToJson::to_json(v))
+    None => ()
+  }
+  match self.blur {
+    Some(v) => m.set("blur", ToJson::to_json(v))
+    None => ()
+  }
+  match self.border {
+    Some(v) => m.set("border", ToJson::to_json(v))
+    None => ()
+  }
+  match self.brightness {
+    Some(v) => m.set("brightness", ToJson::to_json(v))
+    None => ()
+  }
+  match self.contrast {
+    Some(v) => m.set("contrast", ToJson::to_json(v))
+    None => ()
+  }
+  match self.fit {
+    Some(v) => m.set("fit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.flip {
+    Some(v) => m.set("flip", ToJson::to_json(v))
+    None => ()
+  }
+  match self.gamma {
+    Some(v) => m.set("gamma", ToJson::to_json(v))
+    None => ()
+  }
+  match self.segment {
+    Some(v) => m.set("segment", ToJson::to_json(v))
+    None => ()
+  }
+  match self.gravity {
+    Some(v) => m.set("gravity", ToJson::to_json(v))
+    None => ()
+  }
+  match self.rotate {
+    Some(v) => m.set("rotate", ToJson::to_json(v))
+    None => ()
+  }
+  match self.saturation {
+    Some(v) => m.set("saturation", ToJson::to_json(v))
+    None => ()
+  }
+  match self.sharpen {
+    Some(v) => m.set("sharpen", ToJson::to_json(v))
+    None => ()
+  }
+  match self.trim {
+    Some(v) => m.set("trim", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `ImageOutputOptions` options struct.
+pub(all) struct ImageOutputOptions {
+  format : String?
+  quality : Double?
+  background : String?
+  anim : Bool?
+}
+
+///|
+pub fn ImageOutputOptions::new(
+  format? : String,
+  quality? : Double,
+  background? : String,
+  anim? : Bool,
+) -> ImageOutputOptions {
+  {
+    format,
+    quality,
+    background,
+    anim,
+  }
+}
+
+///|
+pub impl ToJson for ImageOutputOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.format {
+    Some(v) => m.set("format", ToJson::to_json(v))
+    None => ()
+  }
+  match self.quality {
+    Some(v) => m.set("quality", ToJson::to_json(v))
+    None => ()
+  }
+  match self.background {
+    Some(v) => m.set("background", ToJson::to_json(v))
+    None => ()
+  }
+  match self.anim {
+    Some(v) => m.set("anim", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `ImageInputOptions` options struct.
+pub(all) struct ImageInputOptions {
+  encoding : String?
+}
+
+///|
+pub fn ImageInputOptions::new(
+  encoding? : String,
+) -> ImageInputOptions {
+  {
+    encoding,
+  }
+}
+
+///|
+pub impl ToJson for ImageInputOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.encoding {
+    Some(v) => m.set("encoding", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `ImageTransformationResponseOptions` options struct.
+pub(all) struct ImageTransformationResponseOptions {
+  headers : Json?
+}
+
+///|
+pub fn ImageTransformationResponseOptions::new(
+  headers? : Json,
+) -> ImageTransformationResponseOptions {
+  {
+    headers,
+  }
+}
+
+///|
+pub impl ToJson for ImageTransformationResponseOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.headers {
+    Some(v) => m.set("headers", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `KVNamespacePutOptions` options struct.
+pub(all) struct KVNamespacePutOptions {
+  expiration : Double?
+  expiration_ttl : Double?
+  metadata : Json?
+}
+
+///|
+pub fn KVNamespacePutOptions::new(
+  expiration? : Double,
+  expiration_ttl? : Double,
+  metadata? : Json,
+) -> KVNamespacePutOptions {
+  {
+    expiration,
+    expiration_ttl,
+    metadata,
+  }
+}
+
+///|
+pub impl ToJson for KVNamespacePutOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.expiration {
+    Some(v) => m.set("expiration", ToJson::to_json(v))
+    None => ()
+  }
+  match self.expiration_ttl {
+    Some(v) => m.set("expirationTtl", ToJson::to_json(v))
+    None => ()
+  }
+  match self.metadata {
+    Some(v) => m.set("metadata", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `KVNamespaceListOptions` options struct.
+pub(all) struct KVNamespaceListOptions {
+  limit : Double?
+  prefix : String?
+  cursor : String?
+}
+
+///|
+pub fn KVNamespaceListOptions::new(
+  limit? : Double,
+  prefix? : String,
+  cursor? : String,
+) -> KVNamespaceListOptions {
+  {
+    limit,
+    prefix,
+    cursor,
+  }
+}
+
+///|
+pub impl ToJson for KVNamespaceListOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.prefix {
+    Some(v) => m.set("prefix", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `CachePurgeOptions` options struct.
+pub(all) struct CachePurgeOptions {
+  tags : Array[String]?
+  path_prefixes : Array[String]?
+  purge_everything : Bool?
+}
+
+///|
+pub fn CachePurgeOptions::new(
+  tags? : Array[String],
+  path_prefixes? : Array[String],
+  purge_everything? : Bool,
+) -> CachePurgeOptions {
+  {
+    tags,
+    path_prefixes,
+    purge_everything,
+  }
+}
+
+///|
+pub impl ToJson for CachePurgeOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.tags {
+    Some(v) => m.set("tags", ToJson::to_json(v))
+    None => ()
+  }
+  match self.path_prefixes {
+    Some(v) => m.set("pathPrefixes", ToJson::to_json(v))
+    None => ()
+  }
+  match self.purge_everything {
+    Some(v) => m.set("purgeEverything", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+/// Cloudflare `WorkflowInstanceCreateOptions` options struct.
+pub(all) struct WorkflowInstanceCreateOptions {
+  id : String?
+  params : Json?
+  retention : Json?
+  location_hint : String?
+}
+
+///|
+pub fn WorkflowInstanceCreateOptions::new(
+  id? : String,
+  params? : Json,
+  retention? : Json,
+  location_hint? : String,
+) -> WorkflowInstanceCreateOptions {
+  {
+    id,
+    params,
+    retention,
+    location_hint,
+  }
+}
+
+///|
+pub impl ToJson for WorkflowInstanceCreateOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.id {
+    Some(v) => m.set("id", ToJson::to_json(v))
+    None => ()
+  }
+  match self.params {
+    Some(v) => m.set("params", ToJson::to_json(v))
+    None => ()
+  }
+  match self.retention {
+    Some(v) => m.set("retention", ToJson::to_json(v))
+    None => ()
+  }
+  match self.location_hint {
+    Some(v) => m.set("locationHint", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
 /// Built-in Cloudflare Workers Tracing API (`import { tracing } from "cloudflare:workers"`).
 pub fn tracing() -> Tracing raise @runtime.HostError {
   Tracing::from_js_value(cf_workers_export("tracing"))
+}
+
+///|
+/// Built-in Cloudflare Workers cache API (`import { cache } from "cloudflare:workers"`).
+pub fn cache() -> CacheContext raise @runtime.HostError {
+  CacheContext::from_js_value(cf_workers_export("cache"))
 }
 

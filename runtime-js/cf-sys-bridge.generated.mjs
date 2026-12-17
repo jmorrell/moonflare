@@ -52,6 +52,21 @@ export function createCfSysImports({
     from_string(s) {
       return String(s);
     },
+    from_bool(v) {
+      return Boolean(v);
+    },
+    from_int(v) {
+      return Number(v) | 0;
+    },
+    from_double(v) {
+      return Number(v);
+    },
+    array_new() {
+      return [];
+    },
+    array_push(arr, v) {
+      arr.push(v);
+    },
     json_parse(s) {
       return runSync(() => JSON.parse(String(s)));
     },
@@ -81,7 +96,7 @@ export function createCfSysImports({
     },
     cf_workers_export(exportName) {
       return runSync(() => {
-        const mod = cfWorkers || (globalThis && globalThis.__mf_cf_workers);
+        const mod = (globalThis && globalThis.__mf_cf_workers) || cfWorkers;
         if (!mod || mod[exportName] === undefined || mod[exportName] === null) {
           throw new Error(
             `[moonflare/cf_sys] cloudflare:workers export "${String(exportName)}" is not available`,
@@ -191,6 +206,180 @@ export function createCfSysImports({
     },
     "KVNamespace_delete"(self, key) {
       try { return Promise.resolve(self["delete"](key)); } catch (err) { return Promise.reject(err); }
+    },
+    "CacheContext_purge"(self, options) {
+      try { return Promise.resolve(self["purge"](options)); } catch (err) { return Promise.reject(err); }
+    },
+    "CacheContext_invalidate"(self, options) {
+      try { return Promise.resolve(self["invalidate"](options)); } catch (err) { return Promise.reject(err); }
+    },
+    "Workflow_get"(self, id) {
+      try { return Promise.resolve(self["get"](id)); } catch (err) { return Promise.reject(err); }
+    },
+    "Workflow_create"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "Workflow_create_batch"(self, options) {
+      try { return Promise.resolve(self["createBatch"](options)); } catch (err) { return Promise.reject(err); }
+    },
+    "Workflow_delete_batch"(self, instance_ids) {
+      try { return Promise.resolve(self["deleteBatch"](instance_ids)); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_get_id"(self) {
+      return runSync(() => self["id"]);
+    },
+    "WorkflowInstance_pause"(self) {
+      try { return Promise.resolve(self["pause"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_resume_"(self) {
+      try { return Promise.resolve(self["resume"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_terminate"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["terminate"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_restart"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["restart"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_delete"(self) {
+      try { return Promise.resolve(self["delete"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_status"(self) {
+      try { return Promise.resolve(self["status"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_send_event"(self, arg0) {
+      try { return Promise.resolve(self["sendEvent"](arg0)); } catch (err) { return Promise.reject(err); }
+    },
+    "SecretsStoreSecret_get"(self) {
+      try { return Promise.resolve(self["get"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Pipeline_send"(self, records) {
+      try { return Promise.resolve(self["send"](records)); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamBinding_video"(self, id) {
+      return runSync(() => self["video"](id));
+    },
+    "StreamBinding_upload"(self, url, params) {
+      try { return Promise.resolve((() => { const __a = [url, params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamBinding_create_direct_upload"(self, params) {
+      try { return Promise.resolve(self["createDirectUpload"](params)); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamBinding_clip"(self, video_id, params) {
+      try { return Promise.resolve(self["clip"](video_id, params)); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamVideoHandle_get_id"(self) {
+      return runSync(() => self["id"]);
+    },
+    "StreamVideoHandle_details"(self) {
+      try { return Promise.resolve(self["details"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamVideoHandle_update"(self, params) {
+      try { return Promise.resolve(self["update"](params)); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamVideoHandle_delete"(self) {
+      try { return Promise.resolve(self["delete"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamVideoHandle_generate_token"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["generateToken"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_head"(self, key) {
+      try { return Promise.resolve(self["head"](key)); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_get"(self, key, options) {
+      try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_put"(self, key, value, options) {
+      try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_delete"(self, keys) {
+      try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_list"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Object_get_key"(self) {
+      return runSync(() => self["key"]);
+    },
+    "R2Object_get_version"(self) {
+      return runSync(() => self["version"]);
+    },
+    "R2Object_get_size"(self) {
+      return runSync(() => self["size"]);
+    },
+    "R2Object_get_etag"(self) {
+      return runSync(() => self["etag"]);
+    },
+    "R2Object_get_httpEtag"(self) {
+      return runSync(() => self["httpEtag"]);
+    },
+    "R2Object_get_storageClass"(self) {
+      return runSync(() => self["storageClass"]);
+    },
+    "R2ObjectBody_get_key"(self) {
+      return runSync(() => self["key"]);
+    },
+    "R2ObjectBody_get_version"(self) {
+      return runSync(() => self["version"]);
+    },
+    "R2ObjectBody_get_size"(self) {
+      return runSync(() => self["size"]);
+    },
+    "R2ObjectBody_get_etag"(self) {
+      return runSync(() => self["etag"]);
+    },
+    "R2ObjectBody_get_httpEtag"(self) {
+      return runSync(() => self["httpEtag"]);
+    },
+    "R2ObjectBody_get_storageClass"(self) {
+      return runSync(() => self["storageClass"]);
+    },
+    "R2ObjectBody_get_body"(self) {
+      return runSync(() => self["body"]);
+    },
+    "R2ObjectBody_get_bodyUsed"(self) {
+      return runSync(() => self["bodyUsed"]);
+    },
+    "R2ObjectBody_array_buffer"(self) {
+      try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2ObjectBody_bytes"(self) {
+      try { return Promise.resolve(self["bytes"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2ObjectBody_text"(self) {
+      try { return Promise.resolve(self["text"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2ObjectBody_json"(self) {
+      try { return Promise.resolve(self["json"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2ObjectBody_blob"(self) {
+      try { return Promise.resolve(self["blob"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "D1Database_prepare"(self, query) {
+      return runSync(() => self["prepare"](query));
+    },
+    "D1Database_batch"(self, statements) {
+      try { return Promise.resolve(self["batch"](statements)); } catch (err) { return Promise.reject(err); }
+    },
+    "D1Database_exec"(self, query) {
+      try { return Promise.resolve(self["exec"](query)); } catch (err) { return Promise.reject(err); }
+    },
+    "D1PreparedStatement_bind"(self, values) {
+      return runSync(() => self["bind"](...values));
+    },
+    "D1PreparedStatement_first"(self) {
+      try { return Promise.resolve(self["first"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "D1PreparedStatement_run"(self) {
+      try { return Promise.resolve(self["run"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "D1PreparedStatement_all"(self) {
+      try { return Promise.resolve(self["all"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "D1PreparedStatement_raw"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["raw"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "Fetcher_fetch"(self, input, init) {
+      try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
   };
 }

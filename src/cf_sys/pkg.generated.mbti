@@ -9,6 +9,10 @@ import {
 // Values
 pub async fn await_promise(JsPromise) -> JsValue raise @runtime.HostError
 
+pub fn cache() -> CacheContext raise @runtime.HostError
+
+pub fn js_array_from_values(Array[JsValue]) -> JsValue
+
 pub fn js_as_bool(JsValue) -> Bool
 
 pub fn js_as_double(JsValue) -> Double
@@ -16,6 +20,12 @@ pub fn js_as_double(JsValue) -> Double
 pub fn js_as_int(JsValue) -> Int32
 
 pub fn js_as_string(JsValue) -> String
+
+pub fn js_from_bool(Bool) -> JsValue
+
+pub fn js_from_double(Double) -> JsValue
+
+pub fn js_from_int(Int32) -> JsValue
 
 pub fn js_from_string(String) -> JsValue
 
@@ -35,34 +45,119 @@ pub fn resolve_promise(Int32, Int32, JsValue) -> Unit
 
 pub fn string_opt_to_js(String?) -> JsValue
 
+pub fn[T : @json.ToJson] to_json_opt_to_js(T?) -> JsValue raise @runtime.HostError
+
 pub fn tracing() -> Tracing raise @runtime.HostError
 
 // Errors
 
 // Types and methods
 #external
+pub type CacheContext
+pub fn CacheContext::as_js_value(Self) -> JsValue
+pub fn CacheContext::from_js_value(JsValue) -> Self
+pub async fn CacheContext::invalidate(Self, CachePurgeOptions) -> @json.Json raise @runtime.HostError
+pub async fn CacheContext::purge(Self, CachePurgeOptions) -> @json.Json raise @runtime.HostError
+
+pub(all) struct CachePurgeOptions {
+  tags : Array[String]?
+  path_prefixes : Array[String]?
+  purge_everything : Bool?
+}
+pub fn CachePurgeOptions::new(tags? : Array[String], path_prefixes? : Array[String], purge_everything? : Bool) -> Self
+pub impl @json.ToJson for CachePurgeOptions
+
+#external
+pub type D1Database
+pub fn D1Database::as_js_value(Self) -> JsValue
+pub async fn D1Database::batch(Self, Array[D1PreparedStatement]) -> @json.Json raise @runtime.HostError
+pub async fn D1Database::exec(Self, String) -> @json.Json raise @runtime.HostError
+pub fn D1Database::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn D1Database::from_js_value(JsValue) -> Self
+pub fn D1Database::prepare(Self, String) -> D1PreparedStatement raise @runtime.HostError
+
+#external
+pub type D1PreparedStatement
+pub async fn D1PreparedStatement::all(Self) -> @json.Json raise @runtime.HostError
+pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
+pub fn D1PreparedStatement::bind(Self, @json.Json) -> Self raise @runtime.HostError
+pub async fn D1PreparedStatement::first(Self) -> @json.Json? raise @runtime.HostError
+pub fn D1PreparedStatement::from_js_value(JsValue) -> Self
+pub async fn D1PreparedStatement::raw(Self, options? : @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn D1PreparedStatement::run(Self) -> @json.Json raise @runtime.HostError
+
+#external
+pub type Fetcher
+pub fn Fetcher::as_js_value(Self) -> JsValue
+pub async fn Fetcher::fetch(Self, JsValue, init? : @json.Json) -> JsValue raise @runtime.HostError
+pub fn Fetcher::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn Fetcher::from_js_value(JsValue) -> Self
+
+pub(all) struct ImageInputOptions {
+  encoding : String?
+}
+pub fn ImageInputOptions::new(encoding? : String) -> Self
+pub impl @json.ToJson for ImageInputOptions
+
+pub(all) struct ImageOutputOptions {
+  format : String?
+  quality : Double?
+  background : String?
+  anim : Bool?
+}
+pub fn ImageOutputOptions::new(format? : String, quality? : Double, background? : String, anim? : Bool) -> Self
+pub impl @json.ToJson for ImageOutputOptions
+
+pub(all) struct ImageTransform {
+  width : Double?
+  height : Double?
+  background : String?
+  blur : Double?
+  border : @json.Json?
+  brightness : Double?
+  contrast : Double?
+  fit : String?
+  flip : String?
+  gamma : Double?
+  segment : String?
+  gravity : @json.Json?
+  rotate : Double?
+  saturation : Double?
+  sharpen : Double?
+  trim : @json.Json?
+}
+pub fn ImageTransform::new(width? : Double, height? : Double, background? : String, blur? : Double, border? : @json.Json, brightness? : Double, contrast? : Double, fit? : String, flip? : String, gamma? : Double, segment? : String, gravity? : @json.Json, rotate? : Double, saturation? : Double, sharpen? : Double, trim? : @json.Json) -> Self
+pub impl @json.ToJson for ImageTransform
+
+pub(all) struct ImageTransformationResponseOptions {
+  headers : @json.Json?
+}
+pub fn ImageTransformationResponseOptions::new(headers? : @json.Json) -> Self
+pub impl @json.ToJson for ImageTransformationResponseOptions
+
+#external
 pub type ImageTransformationResult
 pub fn ImageTransformationResult::as_js_value(Self) -> JsValue
 pub fn ImageTransformationResult::content_type(Self) -> String raise @runtime.HostError
 pub fn ImageTransformationResult::from_js_value(JsValue) -> Self
 pub fn ImageTransformationResult::image(Self, options? : @json.Json) -> JsValue raise @runtime.HostError
-pub fn ImageTransformationResult::response(Self, options? : @json.Json) -> JsValue raise @runtime.HostError
+pub fn ImageTransformationResult::response(Self, options? : ImageTransformationResponseOptions) -> JsValue raise @runtime.HostError
 
 #external
 pub type ImageTransformer
 pub fn ImageTransformer::as_js_value(Self) -> JsValue
 pub fn ImageTransformer::draw(Self, JsValue, options? : @json.Json) -> Self raise @runtime.HostError
 pub fn ImageTransformer::from_js_value(JsValue) -> Self
-pub async fn ImageTransformer::output(Self, @json.Json) -> ImageTransformationResult raise @runtime.HostError
-pub fn ImageTransformer::transform(Self, @json.Json) -> Self raise @runtime.HostError
+pub async fn ImageTransformer::output(Self, ImageOutputOptions) -> ImageTransformationResult raise @runtime.HostError
+pub fn ImageTransformer::transform(Self, ImageTransform) -> Self raise @runtime.HostError
 
 #external
 pub type ImagesBinding
 pub fn ImagesBinding::as_js_value(Self) -> JsValue
 pub fn ImagesBinding::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
 pub fn ImagesBinding::from_js_value(JsValue) -> Self
-pub async fn ImagesBinding::info(Self, JsValue, options? : @json.Json) -> @json.Json raise @runtime.HostError
-pub fn ImagesBinding::input(Self, JsValue, options? : @json.Json) -> ImageTransformer raise @runtime.HostError
+pub async fn ImagesBinding::info(Self, JsValue, options? : ImageInputOptions) -> @json.Json raise @runtime.HostError
+pub fn ImagesBinding::input(Self, JsValue, options? : ImageInputOptions) -> ImageTransformer raise @runtime.HostError
 pub fn ImagesBinding::text(Self, String, @json.Json) -> ImageTransformer raise @runtime.HostError
 
 #external
@@ -83,8 +178,78 @@ pub async fn KVNamespace::get_stream(Self, String) -> JsValue? raise @runtime.Ho
 pub async fn KVNamespace::get_text(Self, String) -> String? raise @runtime.HostError
 pub async fn KVNamespace::get_with_metadata_json(Self, String) -> @json.Json raise @runtime.HostError
 pub async fn KVNamespace::get_with_metadata_text(Self, String) -> @json.Json raise @runtime.HostError
-pub async fn KVNamespace::list(Self, options? : @json.Json) -> @json.Json raise @runtime.HostError
-pub async fn KVNamespace::put_text(Self, String, String, options? : @json.Json) -> Unit raise @runtime.HostError
+pub async fn KVNamespace::list(Self, options? : KVNamespaceListOptions) -> @json.Json raise @runtime.HostError
+pub async fn KVNamespace::put_text(Self, String, String, options? : KVNamespacePutOptions) -> Unit raise @runtime.HostError
+
+pub(all) struct KVNamespaceListOptions {
+  limit : Double?
+  prefix : String?
+  cursor : String?
+}
+pub fn KVNamespaceListOptions::new(limit? : Double, prefix? : String, cursor? : String) -> Self
+pub impl @json.ToJson for KVNamespaceListOptions
+
+pub(all) struct KVNamespacePutOptions {
+  expiration : Double?
+  expiration_ttl : Double?
+  metadata : @json.Json?
+}
+pub fn KVNamespacePutOptions::new(expiration? : Double, expiration_ttl? : Double, metadata? : @json.Json) -> Self
+pub impl @json.ToJson for KVNamespacePutOptions
+
+#external
+pub type Pipeline
+pub fn Pipeline::as_js_value(Self) -> JsValue
+pub fn Pipeline::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn Pipeline::from_js_value(JsValue) -> Self
+pub async fn Pipeline::send(Self, @json.Json) -> Unit raise @runtime.HostError
+
+#external
+pub type R2Bucket
+pub fn R2Bucket::as_js_value(Self) -> JsValue
+pub async fn R2Bucket::delete(Self, String) -> Unit raise @runtime.HostError
+pub fn R2Bucket::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn R2Bucket::from_js_value(JsValue) -> Self
+pub async fn R2Bucket::get(Self, String, options? : @json.Json) -> R2ObjectBody? raise @runtime.HostError
+pub async fn R2Bucket::head(Self, String) -> R2Object? raise @runtime.HostError
+pub async fn R2Bucket::list(Self, options? : @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn R2Bucket::put(Self, String, JsValue, options? : @json.Json) -> R2Object raise @runtime.HostError
+
+#external
+pub type R2Object
+pub fn R2Object::as_js_value(Self) -> JsValue
+pub fn R2Object::etag(Self) -> String raise @runtime.HostError
+pub fn R2Object::from_js_value(JsValue) -> Self
+pub fn R2Object::http_etag(Self) -> String raise @runtime.HostError
+pub fn R2Object::key(Self) -> String raise @runtime.HostError
+pub fn R2Object::size(Self) -> Double raise @runtime.HostError
+pub fn R2Object::storage_class(Self) -> String raise @runtime.HostError
+pub fn R2Object::version(Self) -> String raise @runtime.HostError
+
+#external
+pub type R2ObjectBody
+pub async fn R2ObjectBody::array_buffer(Self) -> JsValue raise @runtime.HostError
+pub fn R2ObjectBody::as_js_value(Self) -> JsValue
+pub async fn R2ObjectBody::blob(Self) -> JsValue raise @runtime.HostError
+pub fn R2ObjectBody::body(Self) -> JsValue raise @runtime.HostError
+pub fn R2ObjectBody::body_used(Self) -> Bool raise @runtime.HostError
+pub async fn R2ObjectBody::bytes(Self) -> JsValue raise @runtime.HostError
+pub fn R2ObjectBody::etag(Self) -> String raise @runtime.HostError
+pub fn R2ObjectBody::from_js_value(JsValue) -> Self
+pub fn R2ObjectBody::http_etag(Self) -> String raise @runtime.HostError
+pub async fn R2ObjectBody::json(Self) -> @json.Json raise @runtime.HostError
+pub fn R2ObjectBody::key(Self) -> String raise @runtime.HostError
+pub fn R2ObjectBody::size(Self) -> Double raise @runtime.HostError
+pub fn R2ObjectBody::storage_class(Self) -> String raise @runtime.HostError
+pub async fn R2ObjectBody::text(Self) -> String raise @runtime.HostError
+pub fn R2ObjectBody::version(Self) -> String raise @runtime.HostError
+
+#external
+pub type SecretsStoreSecret
+pub fn SecretsStoreSecret::as_js_value(Self) -> JsValue
+pub fn SecretsStoreSecret::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn SecretsStoreSecret::from_js_value(JsValue) -> Self
+pub async fn SecretsStoreSecret::get(Self) -> String raise @runtime.HostError
 
 #external
 pub type Span
@@ -95,11 +260,31 @@ pub fn Span::end(Self) -> Unit raise @runtime.HostError
 pub fn Span::from_js_value(JsValue) -> Self
 pub fn Span::is_traced(Self) -> Bool raise @runtime.HostError
 pub fn Span::record_exception(Self, @json.Json) -> Unit raise @runtime.HostError
-pub fn Span::set_attribute(Self, String, @json.Json) -> Self raise @runtime.HostError
+pub fn[V : SpanAttrValue] Span::set_attribute(Self, String, V) -> Self raise @runtime.HostError
 pub fn Span::set_attributes(Self, @json.Json) -> Self raise @runtime.HostError
 pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise @runtime.HostError
 pub fn Span::span_context(Self) -> TracingSpanContext raise @runtime.HostError
 pub fn Span::update_name(Self, String) -> Self raise @runtime.HostError
+
+#external
+pub type StreamBinding
+pub fn StreamBinding::as_js_value(Self) -> JsValue
+pub async fn StreamBinding::clip(Self, String, @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn StreamBinding::create_direct_upload(Self, @json.Json) -> @json.Json raise @runtime.HostError
+pub fn StreamBinding::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn StreamBinding::from_js_value(JsValue) -> Self
+pub async fn StreamBinding::upload(Self, String, params? : @json.Json) -> @json.Json raise @runtime.HostError
+pub fn StreamBinding::video(Self, String) -> StreamVideoHandle raise @runtime.HostError
+
+#external
+pub type StreamVideoHandle
+pub fn StreamVideoHandle::as_js_value(Self) -> JsValue
+pub async fn StreamVideoHandle::delete(Self) -> Unit raise @runtime.HostError
+pub async fn StreamVideoHandle::details(Self) -> @json.Json raise @runtime.HostError
+pub fn StreamVideoHandle::from_js_value(JsValue) -> Self
+pub async fn StreamVideoHandle::generate_token(Self, options? : @json.Json) -> String raise @runtime.HostError
+pub fn StreamVideoHandle::id(Self) -> String raise @runtime.HostError
+pub async fn StreamVideoHandle::update(Self, @json.Json) -> @json.Json raise @runtime.HostError
 
 #external
 pub type Tracing
@@ -123,6 +308,48 @@ pub(all) struct TracingSpanStatus {
 pub impl @json.FromJson for TracingSpanStatus
 pub impl @json.ToJson for TracingSpanStatus
 
+#external
+pub type Workflow
+pub fn Workflow::as_js_value(Self) -> JsValue
+pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @runtime.HostError
+pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise @runtime.HostError
+pub fn Workflow::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
+pub fn Workflow::from_js_value(JsValue) -> Self
+pub async fn Workflow::get(Self, String) -> WorkflowInstance raise @runtime.HostError
+
+#external
+pub type WorkflowInstance
+pub fn WorkflowInstance::as_js_value(Self) -> JsValue
+pub async fn WorkflowInstance::delete(Self) -> Unit raise @runtime.HostError
+pub fn WorkflowInstance::from_js_value(JsValue) -> Self
+pub fn WorkflowInstance::id(Self) -> String raise @runtime.HostError
+pub async fn WorkflowInstance::pause(Self) -> Unit raise @runtime.HostError
+pub async fn WorkflowInstance::restart(Self, options? : @json.Json) -> Unit raise @runtime.HostError
+pub async fn WorkflowInstance::resume_(Self) -> Unit raise @runtime.HostError
+pub async fn WorkflowInstance::send_event(Self, @json.Json) -> Unit raise @runtime.HostError
+pub async fn WorkflowInstance::status(Self) -> @json.Json raise @runtime.HostError
+pub async fn WorkflowInstance::terminate(Self, options? : @json.Json) -> Unit raise @runtime.HostError
+
+pub(all) struct WorkflowInstanceCreateOptions {
+  id : String?
+  params : @json.Json?
+  retention : @json.Json?
+  location_hint : String?
+}
+pub fn WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : String) -> Self
+pub impl @json.ToJson for WorkflowInstanceCreateOptions
+
 // Type aliases
 
 // Traits
+pub(open) trait SpanAttrValue {
+  fn to_js_attr(Self) -> JsValue raise @runtime.HostError
+}
+pub impl SpanAttrValue for Bool
+pub impl SpanAttrValue for Int32
+pub impl SpanAttrValue for Int64
+pub impl SpanAttrValue for Double
+pub impl SpanAttrValue for String
+pub impl[T : @json.ToJson] SpanAttrValue for Array[T]
+pub impl SpanAttrValue for @json.Json

@@ -8,6 +8,13 @@
       "moonbitName": "tracing",
       "type": "Tracing",
       "doc": "Built-in Cloudflare Workers Tracing API (`import { tracing } from \"cloudflare:workers\"`)."
+    },
+    {
+      "module": "cloudflare:workers",
+      "exportName": "cache",
+      "moonbitName": "cache",
+      "type": "CacheContext",
+      "doc": "Built-in Cloudflare Workers cache API (`import { cache } from \"cloudflare:workers\"`)."
     }
   ],
   "envBindings": [
@@ -20,6 +27,41 @@
       "type": "ImagesBinding",
       "ctorName": "from_env",
       "doc": "Resolve an `ImagesBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Workflow",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Workflow` binding handle from `env[binding]`."
+    },
+    {
+      "type": "SecretsStoreSecret",
+      "ctorName": "from_env",
+      "doc": "Resolve a `SecretsStoreSecret` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Pipeline",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Pipeline` binding handle from `env[binding]`."
+    },
+    {
+      "type": "StreamBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve a `StreamBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "R2Bucket",
+      "ctorName": "from_env",
+      "doc": "Resolve an `R2Bucket` binding handle from `env[binding]`."
+    },
+    {
+      "type": "D1Database",
+      "ctorName": "from_env",
+      "doc": "Resolve a `D1Database` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Fetcher",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings)."
     }
   ],
   "dataStructs": [
@@ -79,6 +121,412 @@
       ]
     }
   ],
+  "optionStructs": [
+    {
+      "name": "ImageTransform",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "width",
+          "mbtName": "width",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "height",
+          "mbtName": "height",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "background",
+          "mbtName": "background",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "blur",
+          "mbtName": "blur",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "border",
+          "mbtName": "border",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "brightness",
+          "mbtName": "brightness",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "contrast",
+          "mbtName": "contrast",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "fit",
+          "mbtName": "fit",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "flip",
+          "mbtName": "flip",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "gamma",
+          "mbtName": "gamma",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "segment",
+          "mbtName": "segment",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "gravity",
+          "mbtName": "gravity",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "rotate",
+          "mbtName": "rotate",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "saturation",
+          "mbtName": "saturation",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "sharpen",
+          "mbtName": "sharpen",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "trim",
+          "mbtName": "trim",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ImageOutputOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "format",
+          "mbtName": "format",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "quality",
+          "mbtName": "quality",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "background",
+          "mbtName": "background",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "anim",
+          "mbtName": "anim",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ImageInputOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "encoding",
+          "mbtName": "encoding",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ImageTransformationResponseOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "KVNamespacePutOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "expiration",
+          "mbtName": "expiration",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "expirationTtl",
+          "mbtName": "expiration_ttl",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "metadata",
+          "mbtName": "metadata",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "KVNamespaceListOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "limit",
+          "mbtName": "limit",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "prefix",
+          "mbtName": "prefix",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cursor",
+          "mbtName": "cursor",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CachePurgeOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "tags",
+          "mbtName": "tags",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "pathPrefixes",
+          "mbtName": "path_prefixes",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "purgeEverything",
+          "mbtName": "purge_everything",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WorkflowInstanceCreateOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "params",
+          "mbtName": "params",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "retention",
+          "mbtName": "retention",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "locationHint",
+          "mbtName": "location_hint",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    }
+  ],
   "interfaces": [
     {
       "name": "Tracing",
@@ -94,12 +542,14 @@
               "jsName": "name",
               "mbtName": "name",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -112,6 +562,7 @@
           "mbtName": "get_active_span",
           "doc": "",
           "params": [],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
           "returnType": {
@@ -143,6 +594,7 @@
           "mbtName": "span_context",
           "doc": "",
           "params": [],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
           "returnType": {
@@ -159,6 +611,7 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
@@ -168,10 +621,19 @@
               "jsName": "value",
               "mbtName": "value",
               "optional": false,
+              "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "SpanAttrValue",
+                "symbol": "V"
               },
               "jsIndex": 1
+            }
+          ],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "SpanAttrValue"
             }
           ],
           "fixedArgs": {},
@@ -190,12 +652,14 @@
               "jsName": "attributes",
               "mbtName": "attributes",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "json"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -212,12 +676,14 @@
               "jsName": "exception",
               "mbtName": "exception",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "json"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -233,12 +699,14 @@
               "jsName": "name",
               "mbtName": "name",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -255,6 +723,7 @@
               "jsName": "status",
               "mbtName": "status",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "data",
                 "name": "TracingSpanStatus"
@@ -262,6 +731,7 @@
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -274,6 +744,7 @@
           "mbtName": "end",
           "doc": "",
           "params": [],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
           "returnType": {
@@ -289,12 +760,14 @@
               "jsName": "link",
               "mbtName": "link",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "json"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -311,12 +784,14 @@
               "jsName": "links",
               "mbtName": "links",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "json"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -340,6 +815,7 @@
               "jsName": "stream",
               "mbtName": "stream",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "js_value"
               },
@@ -349,15 +825,18 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "ImageInputOptions"
                 }
               },
               "jsIndex": 1
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -376,6 +855,7 @@
               "jsName": "stream",
               "mbtName": "stream",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "js_value"
               },
@@ -385,15 +865,18 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "ImageInputOptions"
                 }
               },
               "jsIndex": 1
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -410,6 +893,7 @@
               "jsName": "content",
               "mbtName": "content",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
@@ -419,12 +903,14 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "json"
               },
               "jsIndex": 1
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -448,12 +934,15 @@
               "jsName": "transform",
               "mbtName": "transform",
               "optional": false,
+              "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "option_struct",
+                "name": "ImageTransform"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -470,6 +959,7 @@
               "jsName": "image",
               "mbtName": "image",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "js_value"
               },
@@ -479,6 +969,7 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
@@ -488,6 +979,7 @@
               "jsIndex": 1
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -504,12 +996,15 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": false,
+              "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "option_struct",
+                "name": "ImageOutputOptions"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -536,15 +1031,18 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "ImageTransformationResponseOptions"
                 }
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -556,6 +1054,7 @@
           "mbtName": "content_type",
           "doc": "The content type of the returned image",
           "params": [],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
           "returnType": {
@@ -571,6 +1070,7 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
@@ -580,6 +1080,7 @@
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -602,12 +1103,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"text\""
           },
@@ -631,12 +1134,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"json\""
           },
@@ -660,12 +1165,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"arrayBuffer\""
           },
@@ -689,12 +1196,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"stream\""
           },
@@ -718,15 +1227,18 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "KVNamespaceListOptions"
                 }
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -745,6 +1257,7 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
@@ -754,6 +1267,7 @@
               "jsName": "value",
               "mbtName": "value",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
@@ -763,15 +1277,18 @@
               "jsName": "options",
               "mbtName": "options",
               "optional": true,
+              "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "KVNamespacePutOptions"
                 }
               },
               "jsIndex": 2
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -790,12 +1307,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"text\""
           },
@@ -816,12 +1335,14 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {
             "1": "\"json\""
           },
@@ -842,18 +1363,1277 @@
               "jsName": "key",
               "mbtName": "key",
               "optional": false,
+              "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
             }
           ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
             "kind": "async",
             "inner": {
               "kind": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "CacheContext",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "purge",
+          "mbtName": "purge",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option_struct",
+                "name": "CachePurgeOptions"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "invalidate",
+          "mbtName": "invalidate",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option_struct",
+                "name": "CachePurgeOptions"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Workflow",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "Get a handle to an existing instance of the Workflow.",
+          "params": [
+            {
+              "jsName": "id",
+              "mbtName": "id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "WorkflowInstance"
+            }
+          }
+        },
+        {
+          "jsName": "create",
+          "mbtName": "create",
+          "doc": "Create a new instance and return a handle to it. If a provided id exists, an error will be thrown.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "WorkflowInstanceCreateOptions"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "WorkflowInstance"
+            }
+          }
+        },
+        {
+          "jsName": "createBatch",
+          "mbtName": "create_batch",
+          "doc": "Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "deleteBatch",
+          "mbtName": "delete_batch",
+          "doc": "Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.",
+          "params": [
+            {
+              "jsName": "instanceIds",
+              "mbtName": "instance_ids",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WorkflowInstance",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "pause",
+          "mbtName": "pause",
+          "doc": "Pause the instance.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "resume",
+          "mbtName": "resume_",
+          "doc": "Resume the instance. If it is already running, an error will be thrown.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "terminate",
+          "mbtName": "terminate",
+          "doc": "Terminate the instance. If it is errored, terminated or complete, an error will be thrown.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "restart",
+          "mbtName": "restart",
+          "doc": "Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "doc": "Delete the instance and its stored state.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "status",
+          "mbtName": "status",
+          "doc": "Returns the current status of the instance.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "sendEvent",
+          "mbtName": "send_event",
+          "doc": "Send an event to this instance.",
+          "params": [
+            {
+              "jsName": "arg0",
+              "mbtName": "arg0",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SecretsStoreSecret",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "Get a secret from the Secrets Store, returning a string of the secret value if it exists, or throws an error if it does not exist",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pipeline",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "send",
+          "mbtName": "send",
+          "doc": "The Pipeline interface represents the type of a binding to a Pipeline",
+          "params": [
+            {
+              "jsName": "records",
+              "mbtName": "records",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "StreamBinding",
+      "doc": "Binding entrypoint for Cloudflare Stream. Usage: - Binding-level operations: `await env.STREAM.videos.upload` `await env.STREAM.videos.createDirectUpload` `await env.STREAM.clip` `await env.STREAM.videos.*` `await env.STREAM.watermarks.*` - Per-video operations: `await env.STREAM.video(id).downloads.*` `await env.STREAM.video(id).captions.*` Example usage: ```ts await env.STREAM.video(id).downloads.generate(); const video = env.STREAM.video(id) const captions = video.captions.list(); const videoDetails = video.details() ```",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "video",
+          "mbtName": "video",
+          "doc": "Returns a handle scoped to a single video for per-video operations.",
+          "params": [
+            {
+              "jsName": "id",
+              "mbtName": "id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "handle",
+            "name": "StreamVideoHandle"
+          }
+        },
+        {
+          "jsName": "upload",
+          "mbtName": "upload",
+          "doc": "Uploads a new video from a provided URL.",
+          "params": [
+            {
+              "jsName": "url",
+              "mbtName": "url",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "params",
+              "mbtName": "params",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "createDirectUpload",
+          "mbtName": "create_direct_upload",
+          "doc": "Creates a direct upload that allows video uploads without an API key.",
+          "params": [
+            {
+              "jsName": "params",
+              "mbtName": "params",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "clip",
+          "mbtName": "clip",
+          "doc": "Creates a new video by clipping a time range from an existing video.",
+          "params": [
+            {
+              "jsName": "videoId",
+              "mbtName": "video_id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "params",
+              "mbtName": "params",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "StreamVideoHandle",
+      "doc": "Handle for operations scoped to a single Stream video.",
+      "properties": [
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "doc": "The unique identifier for the video.",
+          "type": {
+            "kind": "string"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "details",
+          "mbtName": "details",
+          "doc": "Get a full videos details",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "update",
+          "mbtName": "update",
+          "doc": "Update details for a single video.",
+          "params": [
+            {
+              "jsName": "params",
+              "mbtName": "params",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "doc": "Deletes a video and its copies from Cloudflare Stream.",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "generateToken",
+          "mbtName": "generate_token",
+          "doc": "Creates a signed URL token for a video.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "R2Bucket",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "head",
+          "mbtName": "head",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "handle",
+                "name": "R2Object"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "handle",
+                "name": "R2ObjectBody"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "put",
+          "mbtName": "put",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "R2Object"
+            }
+          }
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "keys",
+              "mbtName": "keys",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "list",
+          "mbtName": "list",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "R2Object",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "key",
+          "mbtName": "key",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "version",
+          "mbtName": "version",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "size",
+          "mbtName": "size",
+          "doc": "",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "etag",
+          "mbtName": "etag",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "httpEtag",
+          "mbtName": "http_etag",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "storageClass",
+          "mbtName": "storage_class",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "R2ObjectBody",
+      "doc": "",
+      "properties": [
+        {
+          "jsName": "key",
+          "mbtName": "key",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "version",
+          "mbtName": "version",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "size",
+          "mbtName": "size",
+          "doc": "",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "etag",
+          "mbtName": "etag",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "httpEtag",
+          "mbtName": "http_etag",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "storageClass",
+          "mbtName": "storage_class",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "body",
+          "mbtName": "body",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "bodyUsed",
+          "mbtName": "body_used",
+          "doc": "",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "arrayBuffer",
+          "mbtName": "array_buffer",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "bytes",
+          "mbtName": "bytes",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "text",
+          "mbtName": "text",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "json",
+          "mbtName": "json",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "blob",
+          "mbtName": "blob",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "D1Database",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "prepare",
+          "mbtName": "prepare",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "query",
+              "mbtName": "query",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "handle",
+            "name": "D1PreparedStatement"
+          }
+        },
+        {
+          "jsName": "batch",
+          "mbtName": "batch",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "statements",
+              "mbtName": "statements",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "handle",
+                  "name": "D1PreparedStatement"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "exec",
+          "mbtName": "exec",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "query",
+              "mbtName": "query",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "D1PreparedStatement",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "bind",
+          "mbtName": "bind",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "values",
+              "mbtName": "values",
+              "optional": false,
+              "rest": true,
+              "type": {
+                "kind": "json"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "handle",
+            "name": "D1PreparedStatement"
+          }
+        },
+        {
+          "jsName": "first",
+          "mbtName": "first",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "json"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "run",
+          "mbtName": "run",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "all",
+          "mbtName": "all",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "raw",
+          "mbtName": "raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fetcher",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "fetch",
+          "mbtName": "fetch",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "input",
+              "mbtName": "input",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "json"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
             }
           }
         }
