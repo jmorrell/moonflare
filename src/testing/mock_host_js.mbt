@@ -1,33 +1,105 @@
 ///|
-/// Defines shared JS helpers once on `globalThis.__mf_test` so every other
-/// `extern "js"` snippet (which compiles into a separate JS function scope)
-/// can reuse them.
-extern "js" fn js_define_test_helpers() -> Unit =
+/// Creates the module-private JS helpers, scope mutex, and `AsyncLocalStorage`
+/// reentrancy tracker without touching `globalThis.__mf_test` or
+/// `globalThis.__mf_test_scope_lock`.
+extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #| () => {
-  #|   const H = globalThis.__mf_test || {};
+  #|   const NativePromise = globalThis.Promise;
+  #|   let als = null;
+  #|   try {
+  #|     if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
+  #|       const ah = process.getBuiltinModule("node:async_hooks");
+  #|       if (ah && typeof ah.AsyncLocalStorage === "function") {
+  #|         als = new ah.AsyncLocalStorage();
+  #|       }
+  #|     }
+  #|   } catch (_) {
+  #|     als = null;
+  #|   }
+  #|   const H = {
+  #|     NativePromise,
+  #|     als,
+  #|     syncDepth: 0,
+  #|     asyncDepth: 0,
+  #|     nextScopeId: 0,
+  #|     _lockTail: NativePromise.resolve(),
+  #|   };
+  #|   H.acquireLock = () => {
+  #|     const prev = H._lockTail;
+  #|     let releaseFn;
+  #|     H._lockTail = new NativePromise((r) => { releaseFn = r; });
+  #|     let released = false;
+  #|     return prev.then(() => () => {
+  #|       if (released) return;
+  #|       released = true;
+  #|       releaseFn();
+  #|     });
+  #|   };
+  #|   H.checkCanStartAsync = () => {
+  #|     if (H.syncDepth > 0) {
+  #|       return "TestEnv::run_async cannot start while a TestEnv::run scope is active";
+  #|     }
+  #|     if (H.als && H.als.getStore() != null) {
+  #|       return "TestEnv::run_async cannot be nested inside an active TestEnv scope";
+  #|     }
+  #|     return "";
+  #|   };
+  #|   H.checkCanStartSync = () => {
+  #|     const store = H.als ? H.als.getStore() : null;
+  #|     if (H.asyncDepth > 0 || (store != null && store.kind === "async")) {
+  #|       return "TestEnv::run cannot start while a TestEnv::run_async scope is active";
+  #|     }
+  #|     return "";
+  #|   };
+  #|   H.saveGlobal = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
+  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
+  #|     : { had: false, desc: null });
+  #|   H.defineMockGlobal = (name, value, saved) => {
+  #|     if (saved && saved.had && saved.desc && !saved.desc.configurable) {
+  #|       if (saved.desc.writable) {
+  #|         Object.defineProperty(globalThis, name, { value });
+  #|         return;
+  #|       }
+  #|       throw new TypeError("Cannot mock non-configurable global '" + name + "'");
+  #|     }
+  #|     Object.defineProperty(globalThis, name, {
+  #|       value,
+  #|       configurable: true,
+  #|       writable: true,
+  #|       enumerable: saved && saved.had && saved.desc ? Boolean(saved.desc.enumerable) : true,
+  #|     });
+  #|   };
+  #|   H.restoreGlobal = (name, saved) => {
+  #|     if (saved && saved.had) {
+  #|       if (saved.desc && !saved.desc.configurable) {
+  #|         if (saved.desc.writable) {
+  #|           Object.defineProperty(globalThis, name, { value: saved.desc.value });
+  #|         }
+  #|         return;
+  #|       }
+  #|       Object.defineProperty(globalThis, name, saved.desc);
+  #|     } else if (Object.prototype.hasOwnProperty.call(globalThis, name)) {
+  #|       delete globalThis[name];
+  #|     }
+  #|   };
   #|   H.toBytes = (input) => {
   #|     if (input instanceof Uint8Array) return input.slice();
   #|     if (input instanceof ArrayBuffer) return new Uint8Array(input).slice();
+  #|     if (ArrayBuffer.isView(input)) {
+  #|       return new Uint8Array(input.buffer, input.byteOffset, input.byteLength).slice();
+  #|     }
   #|     if (typeof input === "string") return new TextEncoder().encode(input);
   #|     if (input == null) return new Uint8Array(0);
   #|     return new Uint8Array(input);
   #|   };
-  #|   H.rejectSync = (msg) => ({
-  #|     then(_ok, err) {
-  #|       if (err) err(new Error(String(msg)));
-  #|       return undefined;
-  #|     },
-  #|   });
-  #|   H.resolved = (value) => ({
-  #|     then(ok, _err) {
-  #|       return H.resolved(ok ? ok(value) : value);
-  #|     },
-  #|   });
-  #|   H.syncThen = (value) => ({
-  #|     then(ok, _err) {
-  #|       return H.resolved(ok ? ok(value) : value);
-  #|     },
-  #|   });
+  #|   H.r2Etag = (bytes) => {
+  #|     let h = 0x811c9dc5 >>> 0;
+  #|     for (let i = 0; i < bytes.byteLength; i++) {
+  #|       h ^= bytes[i];
+  #|       h = Math.imul(h, 0x01000193) >>> 0;
+  #|     }
+  #|     return "etag-" + bytes.byteLength + "-" + h.toString(16).padStart(8, "0");
+  #|   };
   #|   H.makeHeadersObj = (pairs) => ({
   #|     _pairs: pairs || [],
   #|     forEach(cb) {
@@ -41,45 +113,66 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|       return null;
   #|     },
   #|   });
-  #|   H.makeFetchMock = (fetchCb) => {
+  #|   H.makeFetchMock = (fetchCb, scopeToken) => {
   #|     const decoder = new TextDecoder();
   #|     const fn = (url, init) => {
-  #|       const options = init || {};
-  #|       const method = String(options.method || "GET").toUpperCase();
-  #|       let headersArr = [];
-  #|       if (options.headers) {
-  #|         if (Array.isArray(options.headers)) {
-  #|           headersArr = options.headers.map((pair) => [String(pair[0]), String(pair[1])]);
-  #|         } else if (typeof options.headers.forEach === "function") {
-  #|           options.headers.forEach((v, k) => headersArr.push([String(k), String(v)]));
-  #|         } else if (typeof options.headers === "object") {
-  #|           for (const [k, v] of Object.entries(options.headers)) {
-  #|             headersArr.push([String(k), String(v)]);
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|       }
+  #|       try {
+  #|         const options = init || {};
+  #|         const method = String(options.method || "GET").toUpperCase();
+  #|         let headersArr = [];
+  #|         if (options.headers) {
+  #|           if (Array.isArray(options.headers)) {
+  #|             headersArr = options.headers.map((pair) => [String(pair[0]), String(pair[1])]);
+  #|           } else if (typeof options.headers.forEach === "function") {
+  #|             options.headers.forEach((v, k) => headersArr.push([String(k), String(v)]));
+  #|           } else if (typeof options.headers === "object") {
+  #|             for (const [k, v] of Object.entries(options.headers)) {
+  #|               headersArr.push([String(k), String(v)]);
+  #|             }
   #|           }
   #|         }
+  #|         const body = method === "GET" || method === "HEAD"
+  #|           ? new Uint8Array(0)
+  #|           : H.toBytes(options.body);
+  #|         const res = fetchCb(String(url), method, JSON.stringify(headersArr), body);
+  #|         const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
+  #|         const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
+  #|         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  #|         const headersObj = H.makeHeadersObj(responseHeaders);
+  #|         return Promise.resolve({
+  #|           status: res ? res.status | 0 : 404,
+  #|           headers: headersObj,
+  #|           arrayBuffer() {
+  #|             if (scopeToken && scopeToken.cancelled) {
+  #|               return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|             }
+  #|             return Promise.resolve(ab.slice(0));
+  #|           },
+  #|           text() {
+  #|             if (scopeToken && scopeToken.cancelled) {
+  #|               return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|             }
+  #|             return Promise.resolve(decoder.decode(bytes));
+  #|           },
+  #|         });
+  #|       } catch (e) {
+  #|         return Promise.reject(e);
   #|       }
-  #|       const body = H.toBytes(options.body);
-  #|       const res = fetchCb(String(url), method, JSON.stringify(headersArr), body);
-  #|       const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
-  #|       const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
-  #|       const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  #|       const headersObj = H.makeHeadersObj(responseHeaders);
-  #|       return {
-  #|         status: res ? res.status | 0 : 404,
-  #|         headers: headersObj,
-  #|         arrayBuffer() {
-  #|           return H.syncThen(ab);
-  #|         },
-  #|         text() {
-  #|           return H.syncThen(decoder.decode(bytes));
-  #|         },
-  #|       };
   #|     };
   #|     fn.__mf_mock = true;
   #|     return fn;
   #|   };
-  #|   H.makeCachesMock = (state) => {
+  #|   H.makeCachesMock = (state, scopeToken) => {
   #|     const defaultName = "__default__";
+  #|     const checkCancelled = () => {
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|       }
+  #|       return null;
+  #|     };
   #|     const getMap = (name) => {
   #|       const n = name == null ? defaultName : String(name);
   #|       if (!state.cache.has(n)) state.cache.set(n, new Map());
@@ -87,6 +180,8 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|     };
   #|     const makeCache = (map) => ({
   #|       match(url) {
+  #|         const cancelled = checkCancelled();
+  #|         if (cancelled) return cancelled;
   #|         const entry = map.get(String(url));
   #|         if (!entry) return Promise.resolve(null);
   #|         const ab = entry.body.buffer.slice(
@@ -97,11 +192,15 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|           status: entry.status,
   #|           headers: H.makeHeadersObj(entry.headers),
   #|           arrayBuffer() {
-  #|             return Promise.resolve(ab);
+  #|             const c = checkCancelled();
+  #|             if (c) return c;
+  #|             return Promise.resolve(ab.slice(0));
   #|           },
   #|         });
   #|       },
   #|       put(url, response) {
+  #|         const cancelled = checkCancelled();
+  #|         if (cancelled) return cancelled;
   #|         const status = response && response.status != null ? response.status | 0 : 200;
   #|         const headers = [];
   #|         if (response && response.headers && typeof response.headers.forEach === "function") {
@@ -111,6 +210,9 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|           ? response.arrayBuffer()
   #|           : Promise.resolve(new Uint8Array(0).buffer);
   #|         return readBody.then((buf) => {
+  #|           if (scopeToken && scopeToken.cancelled) {
+  #|             throw new Error("TestEnv scope has already ended");
+  #|           }
   #|           map.set(String(url), {
   #|             status,
   #|             headers,
@@ -120,25 +222,30 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|         });
   #|       },
   #|       delete(url) {
+  #|         const cancelled = checkCancelled();
+  #|         if (cancelled) return cancelled;
   #|         return Promise.resolve(map.delete(String(url)));
   #|       },
   #|     });
   #|     const caches = {
   #|       default: makeCache(getMap(defaultName)),
   #|       open(name) {
+  #|         const cancelled = checkCancelled();
+  #|         if (cancelled) return cancelled;
   #|         return Promise.resolve(makeCache(getMap(name)));
   #|       },
   #|     };
   #|     caches.__mf_mock = true;
   #|     return caches;
   #|   };
-  #|   H.makeSyncPromise = () => {
+  #|   H.makeSyncPromise = (scopeToken) => {
   #|     function SyncPromise(executor) {
   #|       this._settled = false;
   #|       this._ok = false;
   #|       this._val = undefined;
   #|       this._cbs = [];
   #|       const self = this;
+  #|       let finished = false;
   #|       const settle = (ok, value) => {
   #|         if (self._settled) return;
   #|         self._settled = true;
@@ -146,23 +253,77 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|         self._val = value;
   #|         const cbs = self._cbs;
   #|         self._cbs = [];
+  #|         if (scopeToken && scopeToken.cancelled) return;
   #|         for (const cb of cbs) cb();
   #|       };
-  #|       try {
-  #|         executor(
-  #|           (value) => settle(true, value),
-  #|           (msg) => settle(false, msg instanceof Error ? msg : new Error(String(msg))),
-  #|         );
-  #|       } catch (err) {
+  #|       const doResolve = (value) => {
+  #|         if (value === self) {
+  #|           settle(false, new TypeError("Chaining cycle detected for SyncPromise"));
+  #|           return;
+  #|         }
+  #|         if (value != null && (typeof value === "object" || typeof value === "function")) {
+  #|           let then;
+  #|           try {
+  #|             then = value.then;
+  #|           } catch (e) {
+  #|             settle(false, e);
+  #|             return;
+  #|           }
+  #|           if (typeof then === "function") {
+  #|             let called = false;
+  #|             try {
+  #|               then.call(
+  #|                 value,
+  #|                 (v) => {
+  #|                   if (called) return;
+  #|                   called = true;
+  #|                   doResolve(v);
+  #|                 },
+  #|                 (e) => {
+  #|                   if (called) return;
+  #|                   called = true;
+  #|                   settle(false, e);
+  #|                 },
+  #|               );
+  #|             } catch (e) {
+  #|               if (!called) {
+  #|                 called = true;
+  #|                 settle(false, e);
+  #|               }
+  #|             }
+  #|             return;
+  #|           }
+  #|         }
+  #|         settle(true, value);
+  #|       };
+  #|       const resolve = (value) => {
+  #|         if (finished) return;
+  #|         finished = true;
+  #|         doResolve(value);
+  #|       };
+  #|       const reject = (err) => {
+  #|         if (finished) return;
+  #|         finished = true;
   #|         settle(false, err);
+  #|       };
+  #|       try {
+  #|         executor(resolve, reject);
+  #|       } catch (err) {
+  #|         reject(err);
   #|       }
   #|     }
-  #|     const adopt = (value) => (value && typeof value.then === "function"
+  #|     const adopt = (value) => (value instanceof SyncPromise
   #|       ? value
   #|       : new SyncPromise((resolve) => resolve(value)));
   #|     SyncPromise.prototype.then = function (onOk, onErr) {
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         return new SyncPromise(() => {});
+  #|       }
   #|       const self = this;
   #|       const run = () => {
+  #|         if (scopeToken && scopeToken.cancelled) {
+  #|           return new SyncPromise(() => {});
+  #|         }
   #|         if (self._ok) {
   #|           if (typeof onOk === "function") {
   #|             try {
@@ -185,6 +346,7 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|       if (self._settled) return run();
   #|       return new SyncPromise((resolve, reject) => {
   #|         self._cbs.push(() => {
+  #|           if (scopeToken && scopeToken.cancelled) return;
   #|           let next;
   #|           try {
   #|             next = run();
@@ -192,13 +354,21 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|             reject(e);
   #|             return;
   #|           }
-  #|           if (next && typeof next.then === "function") {
-  #|             next.then(resolve, reject);
-  #|           } else {
-  #|             resolve(next);
-  #|           }
+  #|           resolve(next);
   #|         });
   #|       });
+  #|     };
+  #|     SyncPromise.prototype.catch = function (onErr) {
+  #|       return this.then(undefined, onErr);
+  #|     };
+  #|     SyncPromise.prototype.finally = function (onFinally) {
+  #|       if (typeof onFinally !== "function") {
+  #|         return this.then(onFinally, onFinally);
+  #|       }
+  #|       return this.then(
+  #|         (val) => adopt(onFinally()).then(() => val),
+  #|         (err) => adopt(onFinally()).then(() => SyncPromise.reject(err)),
+  #|       );
   #|     };
   #|     SyncPromise.resolve = function (value) {
   #|       return adopt(value);
@@ -206,74 +376,124 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|     SyncPromise.reject = function (err) {
   #|       return new SyncPromise((_resolve, reject) => reject(err));
   #|     };
-  #|     SyncPromise.all = function (values) {
+  #|     SyncPromise.all = function (iterable) {
   #|       return new SyncPromise((resolve, reject) => {
-  #|         const arr = Array.isArray(values) ? values : [];
+  #|         let arr;
+  #|         try {
+  #|           arr = Array.from(iterable);
+  #|         } catch (e) {
+  #|           reject(e);
+  #|           return;
+  #|         }
   #|         const out = new Array(arr.length);
   #|         let remaining = arr.length;
   #|         let failed = false;
-  #|         const done = () => {
-  #|           if (!failed && remaining === 0) resolve(out);
-  #|         };
   #|         if (remaining === 0) {
   #|           resolve(out);
   #|           return;
   #|         }
   #|         for (let i = 0; i < arr.length; i++) {
-  #|           const v = arr[i];
-  #|           const onOk = (val) => {
-  #|             if (failed) return;
-  #|             out[i] = val;
-  #|             remaining -= 1;
-  #|             done();
-  #|           };
-  #|           const onErr = (err) => {
-  #|             if (failed) return;
-  #|             failed = true;
-  #|             reject(err);
-  #|           };
-  #|           if (v && typeof v.then === "function") {
-  #|             v.then(onOk, onErr);
-  #|           } else {
-  #|             onOk(v);
-  #|           }
+  #|           adopt(arr[i]).then(
+  #|             (val) => {
+  #|               if (failed) return;
+  #|               out[i] = val;
+  #|               remaining -= 1;
+  #|               if (remaining === 0) resolve(out);
+  #|             },
+  #|             (err) => {
+  #|               if (failed) return;
+  #|               failed = true;
+  #|               reject(err);
+  #|             },
+  #|           );
+  #|         }
+  #|       });
+  #|     };
+  #|     SyncPromise.allSettled = function (iterable) {
+  #|       return new SyncPromise((resolve, reject) => {
+  #|         let arr;
+  #|         try {
+  #|           arr = Array.from(iterable);
+  #|         } catch (e) {
+  #|           reject(e);
+  #|           return;
+  #|         }
+  #|         const out = new Array(arr.length);
+  #|         let remaining = arr.length;
+  #|         if (remaining === 0) {
+  #|           resolve(out);
+  #|           return;
+  #|         }
+  #|         for (let i = 0; i < arr.length; i++) {
+  #|           adopt(arr[i]).then(
+  #|             (value) => {
+  #|               out[i] = { status: "fulfilled", value };
+  #|               remaining -= 1;
+  #|               if (remaining === 0) resolve(out);
+  #|             },
+  #|             (reason) => {
+  #|               out[i] = { status: "rejected", reason };
+  #|               remaining -= 1;
+  #|               if (remaining === 0) resolve(out);
+  #|             },
+  #|           );
   #|         }
   #|       });
   #|     };
   #|     SyncPromise.__mf_sync_mock = true;
   #|     return SyncPromise;
   #|   };
-  #|   H.makeDoStorage = (doId, state, sqlCb) => {
-  #|     const ensure = () => {
+  #|   H.makeDoStorage = (doId, state, sqlCb, scopeToken) => {
+  #|     const unconfiguredMsg =
+  #|       "No Durable Object storage '" + doId +
+  #|       "' configured in TestEnv (register it via TestEnv::with_do_storage first)";
+  #|     const checkAsync = () => {
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|       }
   #|       if (!state.do_storage.has(doId)) {
-  #|         throw new Error(
-  #|           "No Durable Object storage '" + doId +
-  #|           "' configured in TestEnv (register it via TestEnv::with_do_storage first)",
-  #|         );
+  #|         return Promise.reject(new Error(unconfiguredMsg));
+  #|       }
+  #|       return null;
+  #|     };
+  #|     const checkSync = () => {
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         throw new Error("TestEnv scope has already ended");
+  #|       }
+  #|       if (!state.do_storage.has(doId)) {
+  #|         throw new Error(unconfiguredMsg);
   #|       }
   #|       return state.do_storage.get(doId);
   #|     };
   #|     return {
   #|       get(key) {
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
   #|         const m = state.do_storage.get(doId);
-  #|         if (!m || !m.has(key)) return Promise.resolve(undefined);
-  #|         return Promise.resolve(m.get(key));
+  #|         const k = String(key);
+  #|         return Promise.resolve(m.has(k) ? m.get(k) : undefined);
   #|       },
   #|       put(key, value) {
-  #|         ensure().set(String(key), value);
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
+  #|         state.do_storage.get(doId).set(String(key), value);
   #|         return Promise.resolve();
   #|       },
   #|       delete(key) {
-  #|         const m = state.do_storage.get(doId);
-  #|         if (!m) return Promise.resolve(false);
-  #|         return Promise.resolve(m.delete(String(key)));
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
+  #|         return Promise.resolve(state.do_storage.get(doId).delete(String(key)));
   #|       },
   #|       list(opts) {
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
   #|         const options = opts || {};
   #|         const prefix = options.prefix || "";
   #|         const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|         if (limit < 0) {
+  #|           return Promise.reject(new Error("Invalid DO storage list limit: " + limit));
+  #|         }
   #|         const m = state.do_storage.get(doId);
-  #|         if (!m) return Promise.resolve(new Map());
   #|         const keys = Array.from(m.keys())
   #|           .filter((k) => k.startsWith(prefix))
   #|           .sort()
@@ -283,25 +503,33 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|         return Promise.resolve(out);
   #|       },
   #|       deleteAll() {
-  #|         const m = state.do_storage.get(doId);
-  #|         if (m) m.clear();
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
+  #|         state.do_storage.get(doId).clear();
   #|         return Promise.resolve();
   #|       },
   #|       setAlarm(ms) {
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
   #|         state.do_alarms.set(doId, Number(ms));
   #|         return Promise.resolve();
   #|       },
   #|       getAlarm() {
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
   #|         return Promise.resolve(
   #|           state.do_alarms.has(doId) ? state.do_alarms.get(doId) : null,
   #|         );
   #|       },
   #|       deleteAlarm() {
+  #|         const rej = checkAsync();
+  #|         if (rej) return rej;
   #|         state.do_alarms.delete(doId);
   #|         return Promise.resolve();
   #|       },
   #|       sql: {
   #|         exec(query, ...params) {
+  #|           checkSync();
   #|           const rows = sqlCb(String(query), JSON.stringify(params));
   #|           if (rows == null) {
   #|             throw new Error(
@@ -309,7 +537,9 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|               " (call TestEnv::with_sql_rows / with_sql_handler)",
   #|             );
   #|           }
-  #|           const columnNames = rows.length > 0 ? Object.keys(rows[0]) : [];
+  #|           const columnNames = rows.length > 0 && rows[0] && typeof rows[0] === "object"
+  #|             ? Object.keys(rows[0])
+  #|             : [];
   #|           return {
   #|             toArray() {
   #|               return rows;
@@ -319,162 +549,169 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|             rowsWritten: 0,
   #|           };
   #|         },
-  #|         databaseSize: 0,
+  #|         get databaseSize() {
+  #|           checkSync();
+  #|           return 0;
+  #|         },
   #|       },
   #|     };
   #|   };
-  #|   if (!H.__mf_scope_lock) H.__mf_scope_lock = Promise.resolve();
-  #|   globalThis.__mf_test = H;
-  #| }
-
-///|
-extern "js" fn js_build_test_env(
-  spec_json : String,
-  d1_cb : (String, String, String) -> @runtime.JsAny,
-  sql_cb : (String, String) -> @runtime.JsAny,
-  fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (specJson, d1Cb, sqlCb, fetchCb) => {
-  #|   const H = globalThis.__mf_test;
-  #|   const spec = JSON.parse(specJson);
-  #|   const encoder = new TextEncoder();
-  #|   const decoder = new TextDecoder();
-  #|   const state = {
-  #|     kv: new Map(),
-  #|     r2: new Map(),
-  #|     queues: new Map(),
-  #|     cache: new Map(),
-  #|     do_storage: new Map(),
-  #|     do_alarms: new Map(),
-  #|   };
-  #|   const env = {};
-  #|   for (const [key, value] of Object.entries(spec.vars || {})) {
-  #|     env[key] = value;
-  #|   }
-  #|   const makeKv = (binding, map) => ({
-  #|     get(key, type) {
-  #|       if (!map.has(key)) return null;
-  #|       const bytes = map.get(key);
-  #|       if (type === "json") {
-  #|         try {
-  #|           return JSON.parse(decoder.decode(bytes));
-  #|         } catch (e) {
-  #|           return H.rejectSync(
-  #|             "KV JSON decode failed for '" + key + "': " +
-  #|             (e && e.message ? String(e.message) : String(e)),
-  #|           );
-  #|         }
-  #|       }
-  #|       if (type === "arrayBuffer") {
-  #|         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  #|       }
-  #|       return decoder.decode(bytes);
-  #|     },
-  #|     put(key, value) {
-  #|       map.set(key, H.toBytes(value));
-  #|       return undefined;
-  #|     },
-  #|     delete(key) {
-  #|       map.delete(key);
-  #|       return undefined;
-  #|     },
-  #|     list(opts) {
-  #|       const options = opts || {};
-  #|       const prefix = options.prefix || "";
-  #|       const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|       const cursor = options.cursor != null ? String(options.cursor) : null;
-  #|       const names = Array.from(map.keys())
-  #|         .filter((k) => k.startsWith(prefix))
-  #|         .sort();
-  #|       let start = 0;
-  #|       if (cursor != null) {
-  #|         while (start < names.length && names[start] <= cursor) start++;
-  #|       }
-  #|       const sliced = names.slice(start, start + limit);
-  #|       return {
-  #|         keys: sliced.map((name) => ({
-  #|           name,
-  #|           expiration: undefined,
-  #|           metadata: undefined,
-  #|         })),
-  #|         list_complete: start + sliced.length >= names.length,
-  #|         cursor: start + sliced.length < names.length ? sliced[sliced.length - 1] : undefined,
-  #|       };
-  #|     },
-  #|   });
-  #|   for (const [binding, entries] of Object.entries(spec.kv || {})) {
-  #|     const map = new Map();
-  #|     for (const [key, raw] of Object.entries(entries)) {
-  #|       map.set(key, H.toBytes(raw));
-  #|     }
-  #|     state.kv.set(binding, map);
-  #|     env[binding] = makeKv(binding, map);
-  #|   }
-  #|   const makeR2 = (binding, map) => {
-  #|     const headOf = (key, entry) => ({
-  #|       key,
-  #|       size: entry.body.byteLength,
-  #|       etag: `etag-${entry.body.byteLength}`,
-  #|       httpMetadata: entry.httpMetadata || {},
-  #|       customMetadata: entry.customMetadata || {},
-  #|     });
+  #|   H.makeTestCtx = () => {
+  #|     const pending = [];
   #|     return {
-  #|       put(key, body, opts) {
-  #|         const options = opts || {};
-  #|         const entry = {
-  #|           body: H.toBytes(body),
-  #|           httpMetadata: Object.assign({}, options.httpMetadata || {}),
-  #|           customMetadata: Object.assign({}, options.customMetadata || {}),
-  #|         };
-  #|         map.set(key, entry);
-  #|         return headOf(key, entry);
-  #|       },
-  #|       get(key, opts) {
-  #|         const entry = map.get(key);
-  #|         if (!entry) return null;
-  #|         const head = headOf(key, entry);
-  #|         const options = opts || {};
-  #|         const wantEtag = options.onlyIf
-  #|           ? (options.onlyIf.etagMatches != null ? options.onlyIf.etagMatches : options.onlyIf.etag)
-  #|           : null;
-  #|         if (wantEtag != null && String(wantEtag) !== head.etag) {
-  #|           return Object.assign({}, head);
+  #|       __pending: pending,
+  #|       waitUntil(promise) {
+  #|         const entry = { done: false, ok: true, err: null, promise: null };
+  #|         if (promise && typeof promise.then === "function") {
+  #|           entry.promise = promise.then(
+  #|             () => {
+  #|               entry.done = true;
+  #|               entry.ok = true;
+  #|             },
+  #|             (e) => {
+  #|               entry.done = true;
+  #|               entry.ok = false;
+  #|               entry.err = e && e.message ? String(e.message) : String(e);
+  #|             },
+  #|           );
+  #|         } else {
+  #|           entry.done = true;
+  #|           entry.ok = true;
+  #|           entry.promise = Promise.resolve();
   #|         }
-  #|         let bytes = entry.body;
-  #|         if (options.range) {
-  #|           const offset = options.range.offset != null ? Number(options.range.offset) : 0;
-  #|           const length = options.range.length != null
-  #|             ? Number(options.range.length)
-  #|             : bytes.byteLength - offset;
-  #|           const from = Math.max(0, offset);
-  #|           bytes = bytes.slice(from, from + length);
-  #|         }
-  #|         return Object.assign({}, head, {
-  #|           body: bytes,
-  #|           arrayBuffer() {
-  #|             return H.syncThen(
-  #|               bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  #|             );
-  #|           },
-  #|           text() {
-  #|             return H.syncThen(decoder.decode(bytes));
-  #|           },
-  #|         });
-  #|       },
-  #|       head(key) {
-  #|         const entry = map.get(key);
-  #|         return entry ? headOf(key, entry) : null;
-  #|       },
-  #|       delete(keys) {
-  #|         const list = Array.isArray(keys) ? keys : [keys];
-  #|         for (const key of list) map.delete(String(key));
+  #|         pending.push(entry);
   #|         return undefined;
   #|       },
+  #|       passThroughOnException() {},
+  #|     };
+  #|   };
+  #|   H.drainWaitUntil = async (ctx) => {
+  #|     let firstErr = null;
+  #|     while (ctx && Array.isArray(ctx.__pending) && ctx.__pending.length > 0) {
+  #|       const batch = ctx.__pending.splice(0, ctx.__pending.length);
+  #|       await H.NativePromise.all(batch.map((entry) => entry.promise));
+  #|       for (const entry of batch) {
+  #|         if (!entry.ok && firstErr == null) {
+  #|           firstErr = entry.err || "wait_until task rejected";
+  #|         }
+  #|       }
+  #|     }
+  #|     if (firstErr != null) throw new Error(firstErr);
+  #|   };
+  #|   H.extractEnvState = (env) => {
+  #|     const state = env.__mf_test_state;
+  #|     const bytesOut = (bytes) => Array.from(bytes);
+  #|     const kv = {};
+  #|     for (const [binding, map] of state.kv) {
+  #|       const store = {};
+  #|       for (const [key, value] of map) store[key] = bytesOut(value);
+  #|       kv[binding] = store;
+  #|     }
+  #|     const r2 = {};
+  #|     for (const [binding, map] of state.r2) {
+  #|       const store = {};
+  #|       for (const [key, value] of map) {
+  #|         const hm = Object.assign({}, value.httpMetadata || {});
+  #|         if (!hm.contentType) hm.contentType = "application/octet-stream";
+  #|         store[key] = {
+  #|           body: bytesOut(value.body),
+  #|           httpMetadata: hm,
+  #|           customMetadata: value.customMetadata || {},
+  #|         };
+  #|       }
+  #|       r2[binding] = store;
+  #|     }
+  #|     const queues = {};
+  #|     for (const [binding, messages] of state.queues) queues[binding] = messages;
+  #|     const cache = {};
+  #|     for (const [name, map] of state.cache) {
+  #|       const store = {};
+  #|       for (const [url, entry] of map) {
+  #|         store[url] = {
+  #|           status: entry.status,
+  #|           headers: entry.headers,
+  #|           body: bytesOut(entry.body),
+  #|         };
+  #|       }
+  #|       cache[name] = store;
+  #|     }
+  #|     const doStorage = {};
+  #|     for (const [doId, map] of state.do_storage) {
+  #|       const store = {};
+  #|       for (const [key, value] of map) store[key] = value;
+  #|       doStorage[doId] = store;
+  #|     }
+  #|     const doAlarms = {};
+  #|     for (const [doId, ms] of state.do_alarms) doAlarms[doId] = ms;
+  #|     return JSON.stringify({ kv, r2, queues, cache, doStorage, doAlarms });
+  #|   };
+  #|   H.buildEnv = (specJson, d1Cb, sqlCb, fetchCb, scopeToken) => {
+  #|     const spec = JSON.parse(specJson);
+  #|     const decoder = new TextDecoder();
+  #|     const state = {
+  #|       kv: new Map(),
+  #|       r2: new Map(),
+  #|       queues: new Map(),
+  #|       cache: new Map(),
+  #|       do_storage: new Map(),
+  #|       do_alarms: new Map(),
+  #|     };
+  #|     const checkCancelled = () => {
+  #|       if (scopeToken && scopeToken.cancelled) {
+  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
+  #|       }
+  #|       return null;
+  #|     };
+  #|     const env = {};
+  #|     for (const [key, value] of Object.entries(spec.vars || {})) {
+  #|       env[key] = value;
+  #|     }
+  #|     const makeKv = (map) => ({
+  #|       get(key, type) {
+  #|         const rej = checkCancelled();
+  #|         if (rej) return rej;
+  #|         if (!map.has(key)) return Promise.resolve(null);
+  #|         const bytes = map.get(key);
+  #|         if (type === "json") {
+  #|           try {
+  #|             return Promise.resolve(JSON.parse(decoder.decode(bytes)));
+  #|           } catch (e) {
+  #|             return Promise.reject(
+  #|               new Error(
+  #|                 "KV JSON decode failed for '" + key + "': " +
+  #|                 (e && e.message ? String(e.message) : String(e)),
+  #|               ),
+  #|             );
+  #|           }
+  #|         }
+  #|         if (type === "arrayBuffer") {
+  #|           return Promise.resolve(
+  #|             bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  #|           );
+  #|         }
+  #|         return Promise.resolve(decoder.decode(bytes));
+  #|       },
+  #|       put(key, value) {
+  #|         const rej = checkCancelled();
+  #|         if (rej) return rej;
+  #|         map.set(key, H.toBytes(value));
+  #|         return Promise.resolve(undefined);
+  #|       },
+  #|       delete(key) {
+  #|         const rej = checkCancelled();
+  #|         if (rej) return rej;
+  #|         map.delete(key);
+  #|         return Promise.resolve(undefined);
+  #|       },
   #|       list(opts) {
+  #|         const rej = checkCancelled();
+  #|         if (rej) return rej;
   #|         const options = opts || {};
   #|         const prefix = options.prefix || "";
-  #|         const delimiter = options.delimiter || "";
   #|         const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|         if (limit < 0) {
+  #|           return Promise.reject(new Error("Invalid KV list limit: " + limit));
+  #|         }
   #|         const cursor = options.cursor != null ? String(options.cursor) : null;
   #|         const names = Array.from(map.keys())
   #|           .filter((k) => k.startsWith(prefix))
@@ -483,204 +720,344 @@ extern "js" fn js_build_test_env(
   #|         if (cursor != null) {
   #|           while (start < names.length && names[start] <= cursor) start++;
   #|         }
-  #|         const objects = [];
-  #|         const delimitedPrefixes = [];
-  #|         let i = start;
-  #|         for (; i < names.length && objects.length < limit; i++) {
-  #|           const key = names[i];
-  #|           const rest = key.slice(prefix.length);
-  #|           const idx = delimiter ? rest.indexOf(delimiter) : -1;
-  #|           if (idx >= 0) {
-  #|             const dp = prefix + rest.slice(0, idx) + delimiter;
-  #|             if (!delimitedPrefixes.includes(dp)) delimitedPrefixes.push(dp);
-  #|           } else {
-  #|             objects.push(headOf(key, map.get(key)));
-  #|           }
-  #|         }
-  #|         return {
-  #|           objects,
-  #|           truncated: i < names.length,
-  #|           cursor: i < names.length ? names[i - 1] : undefined,
-  #|           delimitedPrefixes,
-  #|         };
-  #|       },
-  #|     };
-  #|   };
-  #|   for (const [binding, entries] of Object.entries(spec.r2 || {})) {
-  #|     const map = new Map();
-  #|     for (const [key, raw] of Object.entries(entries)) {
-  #|       map.set(key, {
-  #|         body: H.toBytes(raw.body || []),
-  #|         httpMetadata: { contentType: raw.contentType || "application/octet-stream" },
-  #|         customMetadata: Object.assign({}, raw.customMetadata || {}),
-  #|       });
-  #|     }
-  #|     state.r2.set(binding, map);
-  #|     env[binding] = makeR2(binding, map);
-  #|   }
-  #|   for (const binding of Object.keys(spec.queues || {})) {
-  #|     const messages = Array.isArray(spec.queues[binding]) ? spec.queues[binding].slice() : [];
-  #|     state.queues.set(binding, messages);
-  #|     env[binding] = {
-  #|       send(body) {
-  #|         messages.push(body);
-  #|         return undefined;
-  #|       },
-  #|       sendBatch(items) {
-  #|         for (const item of items || []) {
-  #|           messages.push(item && item.body !== undefined ? item.body : item);
-  #|         }
-  #|         return undefined;
-  #|       },
-  #|     };
-  #|   }
-  #|   const makeD1Result = (rows, changes) => ({
-  #|     results: Array.isArray(rows) ? rows : [],
-  #|     success: true,
-  #|     meta: { changes: changes | 0, last_row_id: 0, duration: 0 },
-  #|   });
-  #|   for (const binding of spec.d1 || []) {
-  #|     const makeStmt = (sql, params) => ({
-  #|       bind(...nextParams) {
-  #|         return makeStmt(sql, nextParams);
-  #|       },
-  #|       all() {
-  #|         const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|         return makeD1Result(rows, 0);
-  #|       },
-  #|       first(column) {
-  #|         const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|         if (!Array.isArray(rows) || rows.length === 0) return null;
-  #|         const row = rows[0];
-  #|         if (
-  #|           column != null &&
-  #|           row &&
-  #|           typeof row === "object" &&
-  #|           !Array.isArray(row)
-  #|         ) {
-  #|           if (Object.prototype.hasOwnProperty.call(row, String(column))) {
-  #|             return row[String(column)];
-  #|           }
-  #|           return null;
-  #|         }
-  #|         return row;
-  #|       },
-  #|       run() {
-  #|         const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|         return makeD1Result(rows, Array.isArray(rows) ? rows.length : 0);
-  #|       },
-  #|       _sql: sql,
-  #|       _params: params,
-  #|     });
-  #|     env[binding] = {
-  #|       prepare(sql) {
-  #|         return makeStmt(String(sql), []);
-  #|       },
-  #|       exec(sql) {
-  #|         const rows = d1Cb(binding, String(sql), "[]");
-  #|         return {
-  #|           count: Array.isArray(rows) ? rows.length : 0,
-  #|           duration: 0,
-  #|         };
-  #|       },
-  #|       batch(stmts) {
-  #|         return (stmts || []).map((stmt) => {
-  #|           const rows = d1Cb(binding, stmt._sql, JSON.stringify(stmt._params || []));
-  #|           return makeD1Result(rows, 0);
+  #|         const sliced = names.slice(start, start + limit);
+  #|         const listComplete = start + sliced.length >= names.length;
+  #|         return Promise.resolve({
+  #|           keys: sliced.map((name) => ({
+  #|             name,
+  #|             expiration: undefined,
+  #|             metadata: undefined,
+  #|           })),
+  #|           list_complete: listComplete,
+  #|           cursor: !listComplete && sliced.length > 0 ? sliced[sliced.length - 1] : undefined,
   #|         });
   #|       },
-  #|     };
-  #|   }
-  #|   for (const [doId, entries] of Object.entries(spec.doStorage || {})) {
-  #|     const map = new Map();
-  #|     for (const [key, value] of Object.entries(entries)) map.set(key, value);
-  #|     state.do_storage.set(doId, map);
-  #|   }
-  #|   for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
-  #|     state.do_alarms.set(doId, Number(ms));
-  #|   }
-  #|   for (const [name, entries] of Object.entries(spec.cache || {})) {
-  #|     const map = new Map();
-  #|     for (const [url, raw] of Object.entries(entries)) {
-  #|       map.set(url, {
-  #|         status: (raw && raw.status) | 0,
-  #|         headers: (raw && raw.headers) || [],
-  #|         body: H.toBytes((raw && raw.body) || []),
+  #|     });
+  #|     for (const [binding, entries] of Object.entries(spec.kv || {})) {
+  #|       const map = new Map();
+  #|       for (const [key, raw] of Object.entries(entries)) {
+  #|         map.set(key, H.toBytes(raw));
+  #|       }
+  #|       state.kv.set(binding, map);
+  #|       env[binding] = makeKv(map);
+  #|     }
+  #|     const makeR2 = (map) => {
+  #|       const normalizeHttpMeta = (hm) => {
+  #|         const out = {};
+  #|         if (hm && typeof hm === "object") {
+  #|           for (const [k, v] of Object.entries(hm)) {
+  #|             if (typeof v === "string") out[k] = v;
+  #|           }
+  #|         }
+  #|         if (!out.contentType) out.contentType = "application/octet-stream";
+  #|         return out;
+  #|       };
+  #|       const headOf = (key, entry) => ({
+  #|         key,
+  #|         size: entry.body.byteLength,
+  #|         etag: H.r2Etag(entry.body),
+  #|         httpMetadata: normalizeHttpMeta(entry.httpMetadata),
+  #|         customMetadata: Object.assign({}, entry.customMetadata || {}),
   #|       });
+  #|       return {
+  #|         put(key, body, opts) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const options = opts || {};
+  #|           const entry = {
+  #|             body: H.toBytes(body),
+  #|             httpMetadata: normalizeHttpMeta(options.httpMetadata),
+  #|             customMetadata: Object.assign({}, options.customMetadata || {}),
+  #|           };
+  #|           map.set(key, entry);
+  #|           return Promise.resolve(headOf(key, entry));
+  #|         },
+  #|         get(key, opts) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const entry = map.get(key);
+  #|           if (!entry) return Promise.resolve(null);
+  #|           const head = headOf(key, entry);
+  #|           const options = opts || {};
+  #|           const wantEtag = options.onlyIf
+  #|             ? (options.onlyIf.etagMatches != null ? options.onlyIf.etagMatches : options.onlyIf.etag)
+  #|             : null;
+  #|           if (wantEtag != null && String(wantEtag) !== head.etag) {
+  #|             return Promise.resolve(Object.assign({}, head));
+  #|           }
+  #|           let bytes = entry.body;
+  #|           if (options.range) {
+  #|             const offset = options.range.offset != null ? Number(options.range.offset) : 0;
+  #|             const length = options.range.length != null
+  #|               ? Number(options.range.length)
+  #|               : bytes.byteLength - offset;
+  #|             const from = Math.max(0, offset);
+  #|             bytes = bytes.slice(from, from + Math.max(0, length));
+  #|           }
+  #|           return Promise.resolve(Object.assign({}, head, {
+  #|             body: bytes,
+  #|             arrayBuffer() {
+  #|               const c = checkCancelled();
+  #|               if (c) return c;
+  #|               return Promise.resolve(
+  #|                 bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  #|               );
+  #|             },
+  #|             text() {
+  #|               const c = checkCancelled();
+  #|               if (c) return c;
+  #|               return Promise.resolve(decoder.decode(bytes));
+  #|             },
+  #|           }));
+  #|         },
+  #|         head(key) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const entry = map.get(key);
+  #|           return Promise.resolve(entry ? headOf(key, entry) : null);
+  #|         },
+  #|         delete(keys) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const list = Array.isArray(keys) ? keys : [keys];
+  #|           for (const key of list) map.delete(String(key));
+  #|           return Promise.resolve(undefined);
+  #|         },
+  #|         list(opts) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const options = opts || {};
+  #|           const prefix = options.prefix || "";
+  #|           const delimiter = options.delimiter || "";
+  #|           const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|           if (limit < 0) {
+  #|             return Promise.reject(new Error("Invalid R2 list limit: " + limit));
+  #|           }
+  #|           const cursor = options.cursor != null ? String(options.cursor) : null;
+  #|           const names = Array.from(map.keys())
+  #|             .filter((k) => k.startsWith(prefix))
+  #|             .sort();
+  #|           let start = 0;
+  #|           if (cursor != null) {
+  #|             while (start < names.length && names[start] <= cursor) start++;
+  #|           }
+  #|           const objects = [];
+  #|           const delimitedPrefixes = [];
+  #|           let i = start;
+  #|           let lastKey = undefined;
+  #|           for (; i < names.length && objects.length < limit; i++) {
+  #|             const key = names[i];
+  #|             lastKey = key;
+  #|             const rest = key.slice(prefix.length);
+  #|             const idx = delimiter ? rest.indexOf(delimiter) : -1;
+  #|             if (idx >= 0) {
+  #|               const dp = prefix + rest.slice(0, idx) + delimiter;
+  #|               if (!delimitedPrefixes.includes(dp)) delimitedPrefixes.push(dp);
+  #|             } else {
+  #|               objects.push(headOf(key, map.get(key)));
+  #|             }
+  #|           }
+  #|           const truncated = i < names.length;
+  #|           return Promise.resolve({
+  #|             objects,
+  #|             truncated,
+  #|             cursor: truncated && lastKey !== undefined ? lastKey : undefined,
+  #|             delimitedPrefixes,
+  #|           });
+  #|         },
+  #|       };
+  #|     };
+  #|     for (const [binding, entries] of Object.entries(spec.r2 || {})) {
+  #|       const map = new Map();
+  #|       for (const [key, raw] of Object.entries(entries)) {
+  #|         const hm = raw && raw.httpMetadata && typeof raw.httpMetadata === "object"
+  #|           ? Object.assign({}, raw.httpMetadata)
+  #|           : { contentType: (raw && raw.contentType) || "application/octet-stream" };
+  #|         if (!hm.contentType) hm.contentType = "application/octet-stream";
+  #|         map.set(key, {
+  #|           body: H.toBytes((raw && raw.body) || []),
+  #|           httpMetadata: hm,
+  #|           customMetadata: Object.assign({}, (raw && raw.customMetadata) || {}),
+  #|         });
+  #|       }
+  #|       state.r2.set(binding, map);
+  #|       env[binding] = makeR2(map);
   #|     }
-  #|     state.cache.set(name, map);
-  #|   }
-  #|   Object.defineProperty(env, "__mf_test_state", {
-  #|     value: state,
-  #|     enumerable: false,
-  #|   });
-  #|   env.__mf_fetch_cb = fetchCb;
-  #|   env.__mf_sql_cb = sqlCb;
-  #|   env.__mf_make_do_storage = (doId) => H.makeDoStorage(String(doId), state, sqlCb);
-  #|   return env;
-  #| }
-
-///|
-extern "js" fn js_extract_env_state(env : @runtime.JsAny) -> String =
-  #| (env) => {
-  #|   const state = env.__mf_test_state;
-  #|   const bytesOut = (bytes) => Array.from(bytes);
-  #|   const kv = {};
-  #|   for (const [binding, map] of state.kv) {
-  #|     const store = {};
-  #|     for (const [key, value] of map) store[key] = bytesOut(value);
-  #|     kv[binding] = store;
-  #|   }
-  #|   const r2 = {};
-  #|   for (const [binding, map] of state.r2) {
-  #|     const store = {};
-  #|     for (const [key, value] of map) {
-  #|       store[key] = {
-  #|         body: bytesOut(value.body),
-  #|         contentType: (value.httpMetadata && value.httpMetadata.contentType) || "application/octet-stream",
-  #|         customMetadata: value.customMetadata || {},
+  #|     for (const binding of Object.keys(spec.queues || {})) {
+  #|       const messages = Array.isArray(spec.queues[binding]) ? spec.queues[binding].slice() : [];
+  #|       state.queues.set(binding, messages);
+  #|       env[binding] = {
+  #|         send(body) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           messages.push(body);
+  #|           return Promise.resolve(undefined);
+  #|         },
+  #|         sendBatch(items) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           for (const item of items || []) {
+  #|             messages.push(item && item.body !== undefined ? item.body : item);
+  #|           }
+  #|           return Promise.resolve(undefined);
+  #|         },
   #|       };
   #|     }
-  #|     r2[binding] = store;
-  #|   }
-  #|   const queues = {};
-  #|   for (const [binding, messages] of state.queues) queues[binding] = messages;
-  #|   const cache = {};
-  #|   for (const [name, map] of state.cache) {
-  #|     const store = {};
-  #|     for (const [url, entry] of map) {
-  #|       store[url] = {
-  #|         status: entry.status,
-  #|         headers: entry.headers,
-  #|         body: bytesOut(entry.body),
+  #|     const makeD1Result = (rows, changes) => ({
+  #|       results: Array.isArray(rows) ? rows : [],
+  #|       success: true,
+  #|       meta: { changes: changes | 0, last_row_id: 0, duration: 0 },
+  #|     });
+  #|     for (const binding of spec.d1 || []) {
+  #|       const makeStmt = (sql, params) => ({
+  #|         bind(...nextParams) {
+  #|           return makeStmt(sql, nextParams);
+  #|         },
+  #|         all() {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|           return Promise.resolve(makeD1Result(rows, 0));
+  #|         },
+  #|         first(column) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|           if (!Array.isArray(rows) || rows.length === 0) return Promise.resolve(null);
+  #|           const row = rows[0];
+  #|           if (row == null) return Promise.resolve(null);
+  #|           if (
+  #|             column != null &&
+  #|             typeof row === "object" &&
+  #|             !Array.isArray(row)
+  #|           ) {
+  #|             if (Object.prototype.hasOwnProperty.call(row, String(column))) {
+  #|               const v = row[String(column)];
+  #|               return Promise.resolve(v == null ? null : v);
+  #|             }
+  #|             return Promise.resolve(null);
+  #|           }
+  #|           return Promise.resolve(row);
+  #|         },
+  #|         run() {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|           return Promise.resolve(makeD1Result(rows, Array.isArray(rows) ? rows.length : 0));
+  #|         },
+  #|         _sql: sql,
+  #|         _params: params,
+  #|       });
+  #|       env[binding] = {
+  #|         prepare(sql) {
+  #|           return makeStmt(String(sql), []);
+  #|         },
+  #|         exec(sql) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           const rows = d1Cb(binding, String(sql), "[]");
+  #|           return Promise.resolve({
+  #|             count: Array.isArray(rows) ? rows.length : 0,
+  #|             duration: 0,
+  #|           });
+  #|         },
+  #|         batch(stmts) {
+  #|           const rej = checkCancelled();
+  #|           if (rej) return rej;
+  #|           return Promise.resolve(
+  #|             (stmts || []).map((stmt) => {
+  #|               const rows = d1Cb(binding, stmt._sql, JSON.stringify(stmt._params || []));
+  #|               return makeD1Result(rows, 0);
+  #|             }),
+  #|           );
+  #|         },
   #|       };
   #|     }
-  #|     cache[name] = store;
-  #|   }
-  #|   const doStorage = {};
-  #|   for (const [doId, map] of state.do_storage) {
-  #|     const store = {};
-  #|     for (const [key, value] of map) store[key] = value;
-  #|     doStorage[doId] = store;
-  #|   }
-  #|   const doAlarms = {};
-  #|   for (const [doId, ms] of state.do_alarms) doAlarms[doId] = ms;
-  #|   return JSON.stringify({ kv, r2, queues, cache, doStorage, doAlarms });
-  #| }
-
-///|
-extern "js" fn js_make_test_ctx() -> @runtime.JsAny =
-  #| () => {
-  #|   const pending = [];
-  #|   return {
-  #|     __pending: pending,
-  #|     waitUntil(promise) {
-  #|       pending.push(promise);
-  #|       return undefined;
-  #|     },
-  #|     passThroughOnException() {},
+  #|     for (const [doId, entries] of Object.entries(spec.doStorage || {})) {
+  #|       const map = new Map();
+  #|       for (const [key, value] of Object.entries(entries)) map.set(key, value);
+  #|       state.do_storage.set(doId, map);
+  #|     }
+  #|     for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
+  #|       state.do_alarms.set(doId, Number(ms));
+  #|     }
+  #|     for (const [name, entries] of Object.entries(spec.cache || {})) {
+  #|       const map = new Map();
+  #|       for (const [url, raw] of Object.entries(entries)) {
+  #|         map.set(url, {
+  #|           status: (raw && raw.status) | 0,
+  #|           headers: (raw && raw.headers) || [],
+  #|           body: H.toBytes((raw && raw.body) || []),
+  #|         });
+  #|       }
+  #|       state.cache.set(name, map);
+  #|     }
+  #|     const defHidden = (prop, value) => Object.defineProperty(env, prop, {
+  #|       value,
+  #|       enumerable: false,
+  #|       writable: true,
+  #|       configurable: true,
+  #|     });
+  #|     defHidden("__mf_test_state", state);
+  #|     defHidden("__mf_fetch_cb", fetchCb);
+  #|     defHidden("__mf_sql_cb", sqlCb);
+  #|     defHidden("__mf_scope_token", scopeToken);
+  #|     defHidden("__mf_active_ctx", null);
+  #|     defHidden("__mf_make_do_storage", (doId) => H.makeDoStorage(String(doId), state, sqlCb, scopeToken));
+  #|     return env;
   #|   };
+  #|   return H;
   #| }
+
+///|
+let js_helpers_ref : Ref[@runtime.JsAny?] = { val: None }
+
+///|
+fn js_helpers() -> @runtime.JsAny {
+  match js_helpers_ref.val {
+    Some(h) => h
+    None => {
+      let h = js_create_test_helpers()
+      js_helpers_ref.val = Some(h)
+      h
+    }
+  }
+}
+
+///|
+extern "js" fn js_new_scope_token() -> @runtime.JsAny =
+  #| () => ({ cancelled: false })
+
+///|
+extern "js" fn js_check_can_start_sync(h : @runtime.JsAny) -> String =
+  #| (H) => H.checkCanStartSync()
+
+///|
+extern "js" fn js_check_can_start_async(h : @runtime.JsAny) -> String =
+  #| (H) => H.checkCanStartAsync()
+
+///|
+extern "js" fn js_build_test_env(
+  h : @runtime.JsAny,
+  spec_json : String,
+  d1_cb : (String, String, String) -> @runtime.JsAny,
+  sql_cb : (String, String) -> @runtime.JsAny,
+  fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
+  scope_token : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H, specJson, d1Cb, sqlCb, fetchCb, scopeToken) =>
+  #|   H.buildEnv(specJson, d1Cb, sqlCb, fetchCb, scopeToken)
+
+///|
+extern "js" fn js_make_test_ctx(h : @runtime.JsAny) -> @runtime.JsAny =
+  #| (H) => H.makeTestCtx()
+
+///|
+extern "js" fn js_env_attach_ctx(
+  env : @runtime.JsAny,
+  ctx : @runtime.JsAny,
+) -> Unit =
+  #| (env, ctx) => { env.__mf_active_ctx = ctx; }
 
 ///|
 extern "js" fn js_make_fetch_result(
@@ -695,113 +1072,227 @@ extern "js" fn js_make_fetch_result(
   #| })
 
 ///|
-/// Install fetch / caches / (optionally) SyncPromise mocks and return a
-/// restore handle. Used by `run_async`, which manages the lifecycle itself.
-extern "js" fn js_begin_scope(env : @runtime.JsAny, use_sync : Bool) -> @runtime.JsAny =
-  #| (env, useSync) => {
-  #|   const H = globalThis.__mf_test;
-  #|   const save = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
-  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
-  #|     : { had: false, desc: null });
-  #|   const prev = {
-  #|     fetch: save("fetch"),
-  #|     caches: save("caches"),
-  #|     Promise: save("Promise"),
-  #|   };
-  #|   globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
-  #|   globalThis.caches = H.makeCachesMock(env.__mf_test_state);
-  #|   if (useSync) globalThis.Promise = H.makeSyncPromise();
-  #|   return prev;
-  #| }
-
-///|
-extern "js" fn js_end_scope(prev : @runtime.JsAny) -> Unit =
-  #| (prev) => {
-  #|   const restore = (name, saved) => {
-  #|     if (saved && saved.had) {
-  #|       Object.defineProperty(globalThis, name, saved.desc);
-  #|     } else {
-  #|       delete globalThis[name];
-  #|     }
-  #|   };
-  #|   restore("fetch", prev.fetch);
-  #|   restore("caches", prev.caches);
-  #|   restore("Promise", prev.Promise);
-  #| }
-
-///|
-/// Acquire the global TestEnv scope lock. `run_async` scopes serialize on this
-/// lock so two concurrent `run_async` calls (the MoonBit async test driver runs
-/// `async test` blocks concurrently) never clobber each other's `fetch` /
-/// `caches` globals. Resolves with a `release` function.
-extern "js" fn js_acquire_scope() -> @runtime.JsAny =
-  #| () => {
-  #|   const key = "__mf_test_scope_lock";
-  #|   if (!globalThis[key]) {
-  #|     Object.defineProperty(globalThis, key, {
-  #|       value: { tail: Promise.resolve(), pending: 0 },
-  #|       enumerable: false,
-  #|       configurable: true,
-  #|       writable: true,
-  #|     });
-  #|   }
-  #|   const holder = globalThis[key];
-  #|   holder.pending += 1;
-  #|   const prev = holder.tail;
-  #|   let release;
-  #|   holder.tail = new Promise((r) => { release = r; });
-  #|   return prev.then(() => () => {
-  #|     holder.pending -= 1;
-  #|     if (holder.pending === 0 && globalThis[key] === holder) {
-  #|       delete globalThis[key];
-  #|     }
-  #|     release();
-  #|   });
-  #| }
-
-///|
-extern "js" fn js_release_scope(release : @runtime.JsAny) -> Unit =
-  #| (release) => {
-  #|   if (typeof release === "function") release();
-  #| }
-
-///|
-/// Run `work` synchronously with fetch / caches / SyncPromise installed,
-/// guaranteeing the originals are restored in a JS-side `finally` block even
+/// Run `work` synchronously with fetch / caches / SyncPromise installed via
+/// `Object.defineProperty`, guaranteeing descriptor restoration, state
+/// extraction, and continuation cancellation in a JS-side `finally` block even
 /// if the MoonBit closure panics or a JS exception escapes.
 extern "js" fn js_run_sync_scope(
+  h : @runtime.JsAny,
   env : @runtime.JsAny,
+  scope_token : @runtime.JsAny,
   work : () -> Unit,
+  on_extract : (String) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit =
-  #| (env, work, onError) => {
-  #|   const H = globalThis.__mf_test;
-  #|   const save = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
-  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
-  #|     : { had: false, desc: null });
-  #|   const restore = (name, saved) => {
-  #|     if (saved.had) {
-  #|       Object.defineProperty(globalThis, name, saved.desc);
-  #|     } else {
-  #|       delete globalThis[name];
-  #|     }
-  #|   };
-  #|   const savedFetch = save("fetch");
-  #|   const savedCaches = save("caches");
-  #|   const savedPromise = save("Promise");
+  #| (H, env, scopeToken, work, onExtract, onError) => {
+  #|   const savedFetch = H.saveGlobal("fetch");
+  #|   const savedCaches = H.saveGlobal("caches");
+  #|   const savedPromise = H.saveGlobal("Promise");
+  #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
+  #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
+  #|   const installed = [];
+  #|   let depthEntered = false;
+  #|   const alsToken = { kind: "sync", id: ++H.nextScopeId };
   #|   try {
-  #|     globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
-  #|     globalThis.caches = H.makeCachesMock(env.__mf_test_state);
-  #|     globalThis.Promise = H.makeSyncPromise();
-  #|     work();
+  #|     const canErr = H.checkCanStartSync();
+  #|     if (canErr) throw new Error(canErr);
+  #|     H.syncDepth += 1;
+  #|     depthEntered = true;
+  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken), savedFetch);
+  #|     installed.push(["fetch", savedFetch]);
+  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken), savedCaches);
+  #|     installed.push(["caches", savedCaches]);
+  #|     H.defineMockGlobal("Promise", H.makeSyncPromise(scopeToken), savedPromise);
+  #|     installed.push(["Promise", savedPromise]);
+  #|     if (H.als) {
+  #|       H.als.run(alsToken, work);
+  #|     } else {
+  #|       work();
+  #|     }
   #|   } catch (e) {
   #|     onError(e && e.message ? String(e.message) : String(e));
   #|   } finally {
-  #|     restore("fetch", savedFetch);
-  #|     restore("caches", savedCaches);
-  #|     restore("Promise", savedPromise);
+  #|     scopeToken.cancelled = true;
+  #|     try {
+  #|       onExtract(H.extractEnvState(env));
+  #|     } catch (_) {}
+  #|     for (let i = installed.length - 1; i >= 0; i--) {
+  #|       const [name, saved] = installed[i];
+  #|       try { H.restoreGlobal(name, saved); } catch (_) {}
+  #|     }
+  #|     try { H.restoreGlobal("__mf_do_incarnations", savedInc); } catch (_) {}
+  #|     try { H.restoreGlobal("__mf_do_next_incarnation", savedNextInc); } catch (_) {}
+  #|     if (depthEntered) H.syncDepth -= 1;
   #|   }
   #| }
+
+///|
+/// Run the entire `run_async` lifecycle inside a native JS `async` `try/finally`:
+/// - Serializes independent concurrent `run_async` scopes on the private lock
+/// - Rejects reentrant / nested `run_async` via `AsyncLocalStorage` and `syncDepth`
+/// - Installs `fetch` / `caches` via `Object.defineProperty` (never invoking setters)
+/// - Catches BOTH synchronous and post-await raw JS throws scoped to `scopeToken`
+/// - Drains all `ctx.wait_until` & DO `state.wait_until` promises (including nested)
+/// - ALWAYS extracts mutated state, restores descriptors (including DO incarnation
+///   globals), cancels abandoned continuations, decrements depth, and releases lock.
+extern "js" fn js_run_async_scope(
+  h : @runtime.JsAny,
+  env : @runtime.JsAny,
+  ctx : @runtime.JsAny,
+  scope_token : @runtime.JsAny,
+  start_work : (() -> Unit) -> Unit,
+  on_extract : (String) -> Unit,
+) -> @runtime.JsAny =
+  #| (H, env, ctx, scopeToken, startWork, onExtract) => (async () => {
+  #|   const earlyErr = H.checkCanStartAsync();
+  #|   if (earlyErr) throw new Error(earlyErr);
+  #|   const release = await H.acquireLock();
+  #|   const savedFetch = H.saveGlobal("fetch");
+  #|   const savedCaches = H.saveGlobal("caches");
+  #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
+  #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
+  #|   const installed = [];
+  #|   let depthEntered = false;
+  #|   let hasWorkThrown = false;
+  #|   let workThrown = null;
+  #|   let hasDrainErr = false;
+  #|   let drainErr = null;
+  #|   const alsToken = { kind: "async", id: ++H.nextScopeId };
+  #|   try {
+  #|     if (H.syncDepth > 0) {
+  #|       throw new Error("TestEnv::run_async cannot start while a TestEnv::run scope is active");
+  #|     }
+  #|     H.asyncDepth += 1;
+  #|     depthEntered = true;
+  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken), savedFetch);
+  #|     installed.push(["fetch", savedFetch]);
+  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken), savedCaches);
+  #|     installed.push(["caches", savedCaches]);
+  #|     const runWork = () => new H.NativePromise((resolve, reject) => {
+  #|       let settled = false;
+  #|       const hasProcess = typeof process !== "undefined" && typeof process.on === "function";
+  #|       const onUnhandled = (reason) => {
+  #|         if (H.als && H.als.getStore() === alsToken) {
+  #|           finishErr(reason instanceof Error ? reason : new Error(String(reason)));
+  #|         } else if (
+  #|           hasProcess &&
+  #|           typeof process.listenerCount === "function" &&
+  #|           process.listenerCount("unhandledRejection") === 1
+  #|         ) {
+  #|           setImmediate(() => { throw reason; });
+  #|         }
+  #|       };
+  #|       const cleanup = () => {
+  #|         if (hasProcess) {
+  #|           if (typeof process.off === "function") {
+  #|             process.off("unhandledRejection", onUnhandled);
+  #|           } else if (typeof process.removeListener === "function") {
+  #|             process.removeListener("unhandledRejection", onUnhandled);
+  #|           }
+  #|         }
+  #|       };
+  #|       const finishOk = () => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         cleanup();
+  #|         resolve(undefined);
+  #|       };
+  #|       const finishErr = (err) => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         cleanup();
+  #|         reject(err instanceof Error ? err : new Error(String(err)));
+  #|       };
+  #|       if (hasProcess && H.als) {
+  #|         process.on("unhandledRejection", onUnhandled);
+  #|       }
+  #|       try {
+  #|         startWork(finishOk);
+  #|       } catch (e) {
+  #|         finishErr(e);
+  #|       }
+  #|     });
+  #|     try {
+  #|       if (H.als) {
+  #|         await H.als.run(alsToken, runWork);
+  #|       } else {
+  #|         await runWork();
+  #|       }
+  #|     } catch (e) {
+  #|       hasWorkThrown = true;
+  #|       workThrown = e instanceof Error ? e : new Error(String(e));
+  #|     }
+  #|     const drainWithGuard = () => new H.NativePromise((resolve, reject) => {
+  #|       let settled = false;
+  #|       const hasProcess = typeof process !== "undefined" && typeof process.on === "function";
+  #|       const onUnhandled = (reason) => {
+  #|         if (H.als && H.als.getStore() === alsToken) {
+  #|           finishErr(reason instanceof Error ? reason : new Error(String(reason)));
+  #|         } else if (
+  #|           hasProcess &&
+  #|           typeof process.listenerCount === "function" &&
+  #|           process.listenerCount("unhandledRejection") === 1
+  #|         ) {
+  #|           setImmediate(() => { throw reason; });
+  #|         }
+  #|       };
+  #|       const cleanup = () => {
+  #|         if (hasProcess) {
+  #|           if (typeof process.off === "function") {
+  #|             process.off("unhandledRejection", onUnhandled);
+  #|           } else if (typeof process.removeListener === "function") {
+  #|             process.removeListener("unhandledRejection", onUnhandled);
+  #|           }
+  #|         }
+  #|       };
+  #|       const finishOk = () => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         cleanup();
+  #|         resolve(undefined);
+  #|       };
+  #|       const finishErr = (err) => {
+  #|         if (settled) return;
+  #|         settled = true;
+  #|         cleanup();
+  #|         reject(err instanceof Error ? err : new Error(String(err)));
+  #|       };
+  #|       if (hasProcess && H.als) {
+  #|         process.on("unhandledRejection", onUnhandled);
+  #|       }
+  #|       H.drainWaitUntil(ctx).then(finishOk, finishErr);
+  #|     });
+  #|     try {
+  #|       if (H.als) {
+  #|         await H.als.run(alsToken, drainWithGuard);
+  #|       } else {
+  #|         await drainWithGuard();
+  #|       }
+  #|     } catch (e) {
+  #|       hasDrainErr = true;
+  #|       drainErr = e instanceof Error ? e : new Error(String(e));
+  #|     }
+  #|   } finally {
+  #|     scopeToken.cancelled = true;
+  #|     try {
+  #|       onExtract(H.extractEnvState(env));
+  #|     } catch (_) {}
+  #|     for (let i = installed.length - 1; i >= 0; i--) {
+  #|       const [name, saved] = installed[i];
+  #|       try { H.restoreGlobal(name, saved); } catch (_) {}
+  #|     }
+  #|     try { H.restoreGlobal("__mf_do_incarnations", savedInc); } catch (_) {}
+  #|     try { H.restoreGlobal("__mf_do_next_incarnation", savedNextInc); } catch (_) {}
+  #|     if (depthEntered) H.asyncDepth -= 1;
+  #|     // Release on the next microtask so the exiting caller's continuation
+  #|     // resumes and observes clean restored globals before the next queued
+  #|     // concurrent `run_async` caller installs its own mocks.
+  #|     H.NativePromise.resolve().then(release);
+  #|   }
+  #|   if (hasWorkThrown) throw workThrown;
+  #|   if (hasDrainErr) throw drainErr;
+  #|   return undefined;
+  #| })()
 
 ///|
 extern "js" fn js_globals_clean_raw() -> Bool =
@@ -809,62 +1300,50 @@ extern "js" fn js_globals_clean_raw() -> Bool =
   #|   return !(globalThis.Promise && globalThis.Promise.__mf_sync_mock) &&
   #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
   #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
-  #|     !("__mf_test" in globalThis);
+  #|     !("__mf_test" in globalThis) &&
+  #|     !("__mf_test_scope_lock" in globalThis) &&
+  #|     !("__mf_do_incarnations" in globalThis) &&
+  #|     !("__mf_do_next_incarnation" in globalThis);
   #| }
 
 ///|
-/// Returns `true` when the JS globals (`fetch` / `caches` / `Promise`) are NOT
-/// currently replaced by a test mock. Used by tests to assert globals are
-/// restored after a run (even one that raised). JS target only.
+/// Returns `true` when the JS globals (`fetch` / `caches` / `Promise` and
+/// MoonFlare internal keys) are NOT currently replaced or left behind by a
+/// test run. JS target only.
 pub fn js_globals_clean() -> Bool {
   js_globals_clean_raw()
 }
 
 ///|
-extern "js" fn js_delete_test_helpers() -> Unit =
-  #| () => {
-  #|   delete globalThis.__mf_test;
-  #| }
-
-///|
-/// Drain all `ctx.wait_until` promises registered on the JS test context,
-/// looping so `wait_until` calls made *during* draining are also awaited.
-/// Returns a native Promise; the first background rejection (if any) is
-/// re-thrown after the full drain so it surfaces cleanly.
-extern "js" fn js_drain_wait_until(ctx : @runtime.JsAny) -> @runtime.JsAny =
-  #| (ctx) => (async () => {
-  #|   let firstErr = null;
-  #|   while (ctx && Array.isArray(ctx.__pending) && ctx.__pending.length > 0) {
-  #|     const batch = ctx.__pending.splice(0, ctx.__pending.length);
-  #|     const results = await Promise.allSettled(batch);
-  #|     for (const r of results) {
-  #|       if (r.status === "rejected" && firstErr == null) {
-  #|         firstErr = r.reason && r.reason.message
-  #|           ? String(r.reason.message)
-  #|           : String(r.reason);
-  #|       }
-  #|     }
-  #|   }
-  #|   if (firstErr != null) throw new Error(firstErr);
-  #| })();
-
-///|
-/// Count unresolved promises still queued on the JS test context's
-/// `wait_until` list. On the synchronous (`run`) path these are `SyncPromise`
-/// instances, so an unresolved `wait_until` is detectable via `_settled`.
+/// Count unresolved `wait_until` entries still pending on the JS test context.
 extern "js" fn js_pending_unresolved(ctx : @runtime.JsAny) -> Int32 =
   #| (ctx) => {
   #|   if (!ctx || !Array.isArray(ctx.__pending)) return 0;
   #|   let n = 0;
-  #|   for (const p of ctx.__pending) {
-  #|     if (p && typeof p.then === "function" && p._settled !== true) n += 1;
+  #|   for (const entry of ctx.__pending) {
+  #|     if (entry && entry.done !== true) n += 1;
   #|   }
   #|   return n;
   #| }
 
 ///|
+/// Return the first rejected `wait_until` error message on the JS test context,
+/// or `""` when none rejected.
+extern "js" fn js_pending_first_error(ctx : @runtime.JsAny) -> String =
+  #| (ctx) => {
+  #|   if (!ctx || !Array.isArray(ctx.__pending)) return "";
+  #|   for (const entry of ctx.__pending) {
+  #|     if (entry && entry.done === true && entry.ok === false) {
+  #|       return entry.err || "wait_until task rejected";
+  #|     }
+  #|   }
+  #|   return "";
+  #| }
+
+///|
 /// Build a mock Durable Object `state` object backed by this TestEnv's storage
-/// so `@bindings.DurableObjectContext::from_js_state` can construct a real DO
+/// and wired into the active scope's `ctx.waitUntil` queue so
+/// `@bindings.DurableObjectContext::from_js_state` can construct a real DO
 /// context on the JS target.
 extern "js" fn js_make_do_state(
   env : @runtime.JsAny,
@@ -880,15 +1359,19 @@ extern "js" fn js_make_do_state(
   #|     },
   #|     storage,
   #|     blockConcurrencyWhile(fn) { return fn(); },
-  #|     waitUntil() {},
+  #|     waitUntil(promise) {
+  #|       if (env && env.__mf_active_ctx && typeof env.__mf_active_ctx.waitUntil === "function") {
+  #|         return env.__mf_active_ctx.waitUntil(promise);
+  #|       }
+  #|       return undefined;
+  #|     },
   #|   };
   #| }
 
 ///|
-extern "js" fn js_sync_promise_probe_raw() -> String =
-  #| () => {
-  #|   const H = globalThis.__mf_test;
-  #|   const SyncPromise = H.makeSyncPromise();
+extern "js" fn js_sync_promise_probe_raw(h : @runtime.JsAny) -> String =
+  #| (H) => {
+  #|   const SyncPromise = H.makeSyncPromise(null);
   #|   const out = {};
   #|   const chain = [];
   #|   SyncPromise.resolve(1)
@@ -902,12 +1385,42 @@ extern "js" fn js_sync_promise_probe_raw() -> String =
   #|     (e) => { thrown = e && e.message ? String(e.message) : String(e); },
   #|   );
   #|   out.thrown = thrown;
+  #|   let caught = null;
+  #|   SyncPromise.reject(new Error("caught-err")).catch((e) => {
+  #|     caught = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   out.caught = caught;
+  #|   let finallyRan = false;
+  #|   let finallyVal = null;
+  #|   SyncPromise.resolve(7)
+  #|     .finally(() => { finallyRan = true; })
+  #|     .then((v) => { finallyVal = v; });
+  #|   out.finallyRan = finallyRan;
+  #|   out.finallyVal = finallyVal;
   #|   let allRejected = null;
   #|   SyncPromise.all([SyncPromise.resolve(1), SyncPromise.reject(new Error("nope"))]).then(
   #|     () => {},
   #|     (e) => { allRejected = e && e.message ? String(e.message) : String(e); },
   #|   );
   #|   out.allRejected = allRejected;
+  #|   let nestedRejected = null;
+  #|   SyncPromise.all([
+  #|     new SyncPromise((r) => r(SyncPromise.reject(new Error("nested-rej")))),
+  #|   ]).catch((e) => {
+  #|     nestedRejected = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   out.nestedRejected = nestedRejected;
+  #|   let setValues = null;
+  #|   SyncPromise.all(new Set([SyncPromise.resolve(4), 5])).then((vals) => {
+  #|     setValues = vals;
+  #|   });
+  #|   out.setValues = setValues;
+  #|   let adoptedThenable = null;
+  #|   const foreignThenable = { then(ok) { ok(99); } };
+  #|   SyncPromise.resolve(foreignThenable)
+  #|     .catch(() => -1)
+  #|     .then((v) => { adoptedThenable = v; });
+  #|   out.adoptedThenable = adoptedThenable;
   #|   let allValues = null;
   #|   SyncPromise.all([SyncPromise.resolve(2), SyncPromise.resolve(3)]).then(
   #|     (vals) => { allValues = vals; },
@@ -925,12 +1438,10 @@ extern "js" fn js_sync_promise_probe_raw() -> String =
 
 ///|
 /// Exercise the synchronous `SyncPromise` shim and return a JSON summary of
-/// the chaining / throw / `all` behaviors. JS target only.
+/// the chaining / throw / `catch` / `finally` / thenable-adoption / `all`
+/// behaviors. JS target only.
 pub fn js_sync_promise_probe() -> String {
-  js_define_test_helpers()
-  let out = js_sync_promise_probe_raw()
-  js_delete_test_helpers()
-  out
+  js_sync_promise_probe_raw(js_helpers())
 }
 
 ///|
@@ -978,7 +1489,14 @@ fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
     store.each(fn(k, stored) {
       let entry : Map[String, Json] = Map([])
       entry.set("body", env_bytes_to_json(stored.body))
-      entry.set("contentType", Json::string(stored.content_type))
+      let http_meta : Map[String, Json] = Map([])
+      if !stored.http_metadata.contains("contentType") {
+        http_meta.set("contentType", Json::string("application/octet-stream"))
+      }
+      stored.http_metadata.each(fn(hk, hv) {
+        http_meta.set(hk, Json::string(hv))
+      })
+      entry.set("httpMetadata", Json::object(http_meta))
       let custom : Map[String, Json] = Map([])
       stored.custom_metadata.each(fn(ck, cv) {
         custom.set(ck, Json::string(cv))
@@ -1068,11 +1586,28 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
                     Some(b) => env_bytes_from_json(b)
                     None => b""
                   }
-                  let content_type = env_json_string_or(
-                    entry,
-                    "contentType",
-                    "application/octet-stream",
-                  )
+                  let http_metadata : Map[String, String] = Map([])
+                  match entry.get("httpMetadata") {
+                    Some(Object(hm_obj)) =>
+                      hm_obj.each(fn(hk, hv) {
+                        match hv {
+                          String(s) => http_metadata.set(hk, s)
+                          _ => ()
+                        }
+                      })
+                    _ =>
+                      http_metadata.set(
+                        "contentType",
+                        env_json_string_or(
+                          entry,
+                          "contentType",
+                          "application/octet-stream",
+                        ),
+                      )
+                  }
+                  if !http_metadata.contains("contentType") {
+                    http_metadata.set("contentType", "application/octet-stream")
+                  }
                   let custom : Map[String, String] = Map([])
                   match entry.get("customMetadata") {
                     Some(Object(custom_obj)) =>
@@ -1086,7 +1621,7 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
                   }
                   store.set(k, {
                     body,
-                    content_type,
+                    http_metadata,
                     custom_metadata: custom,
                   })
                 }
@@ -1165,19 +1700,12 @@ fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
 }
 
 ///|
-/// Active TestEnv scope depth (0 = none). Guards against overlapping /
-/// concurrent scopes that would clobber each other's global mocks.
-let js_scope_depth : Ref[Int32] = { val: 0 }
-
-///|
-/// Nonzero while a `run_async` scope is active. Async scopes must not overlap
-/// or nest (they interleave at `await` points and would clobber globals).
-let js_async_depth : Ref[Int32] = { val: 0 }
-
-///|
 /// Build the mock JS `env` object (with all configured bindings, state, and
 /// callbacks) for a TestEnv run on the JS target.
-fn TestEnv::build_js_env(self : TestEnv) -> @runtime.JsAny {
+fn TestEnv::build_js_env(
+  self : TestEnv,
+  scope_token : @runtime.JsAny,
+) -> @runtime.JsAny {
   let d1_cb = fn(binding : String, sql : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
@@ -1214,56 +1742,70 @@ fn TestEnv::build_js_env(self : TestEnv) -> @runtime.JsAny {
       resp_body,
     )
   }
-  js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
+  js_build_test_env(
+    js_helpers(),
+    self.to_js_spec_json(),
+    d1_cb,
+    sql_cb,
+    fetch_cb,
+    scope_token,
+  )
 }
 
 ///|
 /// Run async Worker code against this in-memory TestEnv on the JS target.
 /// Uses a synchronous Promise shim so all mocked host ops resolve inline, and
-/// FAILS LOUDLY if a native unresolved Promise suspends the task (a false-pass
-/// hazard). Globals are always restored via a JS-side `try/finally`.
+/// FAILS LOUDLY if a native unresolved Promise suspends the task or a
+/// `wait_until` task rejects. Globals are always restored via `Object.defineProperty`
+/// inside a JS-side `try/finally`, and abandoned continuations are gated.
 pub fn TestEnv::run(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
-  if js_async_depth.val > 0 {
-    raise @runtime.HostError(
-      "TestEnv::run cannot start while a TestEnv::run_async scope is active",
-    )
+  let h = js_helpers()
+  let start_err = js_check_can_start_sync(h)
+  if start_err.length() > 0 {
+    raise @runtime.HostError(start_err)
   }
-  js_scope_depth.val += 1
-  defer {
-    js_scope_depth.val -= 1
-    if js_scope_depth.val == 0 {
-      js_delete_test_helpers()
-    }
-  }
-  js_define_test_helpers()
-  let js_env = self.build_js_env()
+  let scope_token = js_new_scope_token()
+  let js_env = self.build_js_env(scope_token)
   let env = @runtime.Env::from_js(js_env)
-  let ctx_js = js_make_test_ctx()
+  let ctx_js = js_make_test_ctx(h)
+  js_env_attach_ctx(js_env, ctx_js)
   let ctx = @runtime.ExecutionContext::from_js(ctx_js)
   let completed : Ref[Bool] = { val: false }
+  let work_err : Ref[Error?] = { val: None }
   let err_msg : Ref[String?] = { val: None }
-  js_run_sync_scope(js_env, fn() {
-    @runtime.run_async_for_test(async fn() noraise {
-      try {
-        work(env, ctx)
-        completed.val = true
-      } catch {
-        err => err_msg.val = Some("\{err}")
-      }
-    })
-  }, fn(msg) {
-    err_msg.val = Some(msg)
-  })
-  let extracted = js_extract_env_state(js_env)
-  self.load_js_state_json(extracted)
-  let pending = js_pending_unresolved(ctx_js)
+  js_run_sync_scope(
+    h,
+    js_env,
+    scope_token,
+    fn() {
+      @runtime.run_async_for_test(async fn() noraise {
+        try {
+          work(env, ctx)
+          completed.val = true
+        } catch {
+          err => work_err.val = Some(err)
+        }
+      })
+    },
+    fn(extracted) { self.load_js_state_json(extracted) },
+    fn(msg) { err_msg.val = Some(msg) },
+  )
+  match work_err.val {
+    Some(err) => raise err
+    None => ()
+  }
   match err_msg.val {
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
   }
+  let bg_err = js_pending_first_error(ctx_js)
+  if bg_err.length() > 0 {
+    raise @runtime.HostError(bg_err)
+  }
+  let pending = js_pending_unresolved(ctx_js)
   if !completed.val || pending > 0 {
     raise @runtime.HostError(
       "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
@@ -1273,42 +1815,45 @@ pub fn TestEnv::run(
 
 ///|
 /// Run async Worker code with a genuinely awaited async block on the JS
-/// target (no `globalThis.Promise` replacement). `work` is awaited for real,
-/// any `ctx.wait_until` promises are drained (including nested ones), state is
-/// extracted on BOTH success and error paths, and globals are restored in a
-/// `finally` (via `defer`). Concurrent `run_async` scopes serialize on a JS
-/// lock so they never clobber each other's `fetch` / `caches` globals.
+/// target (no `globalThis.Promise` replacement). The entire lifecycle runs
+/// inside a native JS `async` `try/finally` so raw JS throws, panics, or
+/// rejection failures NEVER leak globals, lose pre-error mutations, or
+/// deadlock the scope lock. Concurrent sibling `run_async` scopes serialize
+/// cleanly while reentrant / nested scopes fail immediately.
 pub async fn TestEnv::run_async(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
-  let release = @runtime.await_js(js_acquire_scope())
-  defer js_release_scope(release)
-  js_scope_depth.val += 1
-  js_async_depth.val += 1
-  defer {
-    js_async_depth.val -= 1
-    js_scope_depth.val -= 1
-    if js_scope_depth.val == 0 {
-      js_delete_test_helpers()
-    }
+  let h = js_helpers()
+  let start_err = js_check_can_start_async(h)
+  if start_err.length() > 0 {
+    raise @runtime.HostError(start_err)
   }
-  js_define_test_helpers()
-  let js_env = self.build_js_env()
+  let scope_token = js_new_scope_token()
+  let js_env = self.build_js_env(scope_token)
   let env = @runtime.Env::from_js(js_env)
-  let ctx_js = js_make_test_ctx()
+  let ctx_js = js_make_test_ctx(h)
+  js_env_attach_ctx(js_env, ctx_js)
   let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-  let prev = js_begin_scope(js_env, false)
-  defer {
-    let extracted = js_extract_env_state(js_env)
-    self.load_js_state_json(extracted)
-    js_end_scope(prev)
-  }
   let work_err : Ref[Error?] = { val: None }
-  work(env, ctx) catch {
-    e => work_err.val = Some(e)
+  let start_work = fn(on_done : () -> Unit) {
+    @runtime.run_async_for_test(async fn() noraise {
+      work(env, ctx) catch {
+        e => work_err.val = Some(e)
+      }
+      on_done()
+    })
   }
-  let _ = @runtime.await_js(js_drain_wait_until(ctx_js))
+  let _ = @runtime.await_js(
+    js_run_async_scope(
+      h,
+      js_env,
+      ctx_js,
+      scope_token,
+      start_work,
+      fn(extracted) { self.load_js_state_json(extracted) },
+    ),
+  )
   match work_err.val {
     Some(e) => raise e
     None => ()
