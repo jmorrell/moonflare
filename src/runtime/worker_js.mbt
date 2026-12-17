@@ -368,12 +368,18 @@ pub fn ExecutionContext::from_js(raw : JsAny) -> ExecutionContext {
   { task_id: 0, raw, }
 }
 
+extern "js" fn js_ctx_is_stale(ctx : JsAny) -> Bool =
+  #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
+
 ///|
 /// Schedule background work directly via Cloudflare's `ctx.waitUntil(...)`.
 pub fn ExecutionContext::wait_until(
   self : ExecutionContext,
   work : async () -> Unit noraise,
 ) -> Unit {
+  if js_ctx_is_stale(self.raw) {
+    return
+  }
   let promise = run_js_promise(async fn() {
     work()
     js_undef()

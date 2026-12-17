@@ -65,9 +65,16 @@ export async function dispatchCoreOp(op, meta, _body, context) {
         retainHandleScope(context.handleScope);
         scope = context.handleScope;
       }
-      context.waitUntilMap.set(key, { resolve, promise, scope });
+      const entry = { resolve, promise, scope };
+      context.waitUntilMap.set(key, entry);
       if (context.ctx && typeof context.ctx.waitUntil === "function") {
-        context.ctx.waitUntil(promise);
+        try {
+          context.ctx.waitUntil(promise);
+        } catch (err) {
+          context.waitUntilMap.delete(key);
+          finishWaitUntilEntry(entry);
+          throw err;
+        }
       }
       return ok({ ok: true });
     }

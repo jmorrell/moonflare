@@ -415,12 +415,19 @@ ${items.map((item) => `///|\n${item}`).join("\n\n")}
 function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntrypoints }) {
   const imports = parseMoonPkgImports(pkgDir); // Map<alias, path>
 
+  const masked = maskMoonbitLiteralsAndComments(content);
+  const usesJsonFromJson = /@json\.from_json\b/.test(masked);
   const KNOWN = {
     runtime: "jmorrell/moonflare/src/runtime",
     bindings: "jmorrell/moonflare/src/bindings",
     http: "jmorrell/moonflare/src/http",
-    json: "moonbitlang/core/json",
   };
+  // Only treat `@json` as defaulting to `moonbitlang/core/json` when the root
+  // package has not explicitly bound `@json` to a different package, OR when
+  // the generated file actually calls `@json.from_json`.
+  if (!imports.has("json") || imports.get("json") === "moonbitlang/core/json" || usesJsonFromJson) {
+    KNOWN.json = "moonbitlang/core/json";
+  }
   const aliasSources = [KNOWN, Object.fromEntries(imports)];
   for (const spec of [...durableObjects, ...serviceEntrypoints]) {
     if (spec.pkgAlias && spec.importPath) {
@@ -433,7 +440,6 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   }
   const { aliasToPath, conflicts } = mergePackageAliases(aliasSources);
 
-  const masked = maskMoonbitLiteralsAndComments(content);
   const aliases = new Set();
   const re = /@([A-Za-z_][A-Za-z0-9_]*)\./g;
   let m;

@@ -93,6 +93,7 @@ function parseMoonPkgTargets(pkgDir) {
   while ((e = entryRe.exec(body)) !== null) {
     const openBracket = e.index + e[0].length - 1;
     const inner = extractBalancedBlock(body, openBracket, "[", "]");
+    if (inner === null) break;
     const jsonLike = `[${inner}]`.replace(/,\s*([\]}])/g, "$1");
     let parsed = null;
     try {

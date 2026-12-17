@@ -1111,8 +1111,11 @@ test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
   assert_eq(stale_do_ran.val, false)
   assert_eq(env_s2.do_storage_get("do-iso", "leaked"), None)
 
-  // 4. Reused DO bg_id after reset_runtime_for_test: resuming Scope 1's DO
-  //    continuation in Scope 2 must NOT clear Scope 2's pending DO task.
+  // 4. Reused DO bg_id after reset_runtime_for_test: reset immediately before
+  //    Scope 1 as well so Scope 1 and Scope 2 BOTH allocate bg_id = 0x40000000,
+  //    proving per-task monotonic tokens prevent Scope 1's resumed continuation
+  //    from clearing Scope 2's pending DO task.
+  @runtime.reset_runtime_for_test()
   let saved_do_resume : Ref[((Unit) -> Unit)?] = { val: None }
   let env_d1 = TestEnv::new().with_do_storage("do-reuse")
   let _ = env_d1.run(async fn(e, _ctx) {

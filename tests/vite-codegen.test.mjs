@@ -3382,6 +3382,123 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("Round 11 OXC AST parser regressions: multi-declarators, ASI, reassigned lets, partial logical returns, block-comment newlines, regex props, unterminated calls, and custom @json + @j", () => {
+    // P1-R10-01: uninitialized/reassigned `let cfg: Config` never falls into `preview`.
+    const reassignedLet = `
+      let cfg: Config
+      export const preview = () => defineConfig({
+        worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
+      });
+      cfg = getLive();
+      export default (cfg);
+    `;
+    expect(parseWorkerName(reassignedLet)).toBeNull();
+    expect(findWorkerScopedBlock(reassignedLet, "env")).toBeNull();
+
+    // P1-R10-02: multi-declarator `const x = 1, cfg = defineConfig(...)` & semicolonless ASI before `console.log(cfg)`.
+    const multiDeclAsi = `
+      const x = 1, cfg = defineConfig({
+        worker: { name: "multi-decl-live", env: { LIVE_KV: bindings.kv() } },
+      })
+      export default cfg
+      console.log(cfg)
+    `;
+    expect(parseWorkerName(multiDeclAsi)).toBe("multi-decl-live");
+    expect(findWorkerScopedBlock(multiDeclAsi, "env")).toContain("LIVE_KV");
+
+    // P1-R10-03: partial logical expression `return (defineConfig(previewLiteral) && getLive())` is dynamic.
+    const partialLogicalReturn = `
+      export default () => {
+        return (defineConfig({
+          worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
+        }) && getLive());
+      };
+    `;
+    expect(parseWorkerName(partialLogicalReturn)).toBeNull();
+    expect(findWorkerScopedBlock(partialLogicalReturn, "env")).toBeNull();
+
+    // P2-R10-01: block comment with newline preserves runtime comparison semantics.
+    expect(
+      parseCallObjectProps('{ worker: "self", exportName: "E" } as typeof opts /*\n*/ < 1 > [remote]')
+        .hasDynamicProps,
+    ).toBe(true);
+
+    // P2-R10-02: regex literals inside callbacks (`/{/`) and binding props (`/[/*]/.source`).
+    const regexCallback = `
+      export default () => {
+        const openBrace = /\\{/;
+        const rawBrace = /{/;
+        return { worker: { name: "rx-cb", env: { KV: bindings.kv() } } };
+      };
+    `;
+    expect(parseWorkerName(regexCallback)).toBe("rx-cb");
+    expect(findWorkerScopedBlock(regexCallback, "env")).toContain("KV");
+
+    const regexInProps = parseCallObjectProps(
+      '{ re: /[/*]/.source, worker: "remote", exportName: "E" }',
+    );
+    expect(regexInProps.hasDynamicProps).toBe(false);
+    expect(regexInProps.get("worker")?.stringValue).toBe("remote");
+
+    // P2-R10-03 & Pro R10 P1: unterminated `bindings.kv(` never throws TypeError.
+    const brokenCfg = 'export default { worker: { env: { KV: bindings.kv( } } }';
+    expect(() => parseEnvBindings(brokenCfg)).not.toThrow();
+
+    // P2-R10-04: both root & subpackage mapping `@json -> probe/custom` while core/json is `@j` validates cleanly.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-custom-json-j-"));
+    try {
+      const subDir = path.join(dir, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json" @j,',
+          '  "probe/custom" @json,',
+          '  "probe/sub" @sub,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "probe/custom" @json,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          'pub fn EchoSvc::echo(self : EchoSvc, body : @json.Json) -> String { let _ = (self, body); "ok" }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },
+            exports: { EchoSvc: exports.worker() },
+          },
+        });`,
+      );
+      const res = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
+      expect(res.content).toContain("body : @json.Json");
+      expect(res.content).toContain("@j.from_json");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

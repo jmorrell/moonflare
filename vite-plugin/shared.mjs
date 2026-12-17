@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync } from "rolldown/utils";
 import { discoverPackage, parseMoonPkgImports } from "./mbti.mjs";
 import {
   renderDurableObjectMoonbitCode,
@@ -1329,821 +1330,398 @@ export function parseTopLevelObjectProps(objBody) {
  * When the argument is a non-empty non-object expression (e.g. `bindings.worker(opts)`),
  * returns an empty Map with `hasDynamicProps = true`.
  */
-const PRIMITIVE_TS_TYPE_KEYWORDS = new Set([
-  "const",
-  "any",
-  "unknown",
-  "never",
-  "void",
-  "null",
-  "undefined",
-  "string",
-  "number",
-  "boolean",
-  "bigint",
-  "symbol",
-  "object",
-  "true",
-  "false",
-]);
-
-function skipWs(s, i) {
-  while (i < s.length && /\s/.test(s[i])) i++;
-  return i;
+/**
+ * Parse TypeScript/JavaScript source with Vite 8's built-in Rust OXC parser
+ * (`rolldown/utils` `parseSync`). Returns the ESTree/TSESTree `Program` node,
+ * or `null` when syntax errors are present.
+ */
+function parseTsProgram(source) {
+  try {
+    const res = parseSync("cloudflare.config.ts", String(source || ""), {
+      lang: "ts",
+    });
+    if (!res || (res.errors && res.errors.length > 0)) return null;
+    return res.program || null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Recursive-descent parser for a static TypeScript type expression starting at
- * `start` in `s`. Returns the index immediately after the parsed type, or `-1`
- * if `s` at `start` is not a valid static type expression.
+ * Unwrap parenthesized expressions and static TypeScript type assertions
+ * (`expr as T`, `expr satisfies T`, `<T>expr`) without unwrapping runtime
+ * operators (`&&`, `||`, `? :`, `!`, calls, binary expressions).
+ */
+function unwrapStaticTsExpr(node) {
+  let cur = node;
+  while (cur) {
+    if (
+      cur.type === "ParenthesizedExpression" ||
+      cur.type === "TSAsExpression" ||
+      cur.type === "TSSatisfiesExpression" ||
+      cur.type === "TSTypeAssertion"
+    ) {
+      cur = cur.expression;
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
+/**
+ * Extract a static string literal value from an AST expression node (handling
+ * `'...'`, `"..."`, interpolation-free `` `...` ``, and static TS assertions).
+ */
+function extractStaticStringFromAst(node) {
+  const n = unwrapStaticTsExpr(node);
+  if (!n) return null;
+  if (n.type === "Literal" && typeof n.value === "string") {
+    return n.value;
+  }
+  if (
+    n.type === "TemplateLiteral" &&
+    Array.isArray(n.expressions) &&
+    n.expressions.length === 0 &&
+    Array.isArray(n.quasis) &&
+    n.quasis.length === 1
+  ) {
+    return n.quasis[0]?.value?.cooked ?? null;
+  }
+  return null;
+}
+
+/**
+ * Extract a static property key name from an ESTree `Property` node, or `null`
+ * for dynamic computed keys (`[key]: ...`).
+ */
+function extractStaticPropKey(prop) {
+  if (!prop || prop.type !== "Property") return null;
+  if (prop.computed) {
+    return extractStaticStringFromAst(prop.key);
+  }
+  if (prop.key?.type === "Identifier") return prop.key.name;
+  if (prop.key?.type === "Literal" && (typeof prop.key.value === "string" || typeof prop.key.value === "number")) {
+    return String(prop.key.value);
+  }
+  return null;
+}
+
+/**
+ * Build a `Map<key, { raw, stringValue }>` (with `hasDynamicProps` boolean)
+ * from an AST `ObjectExpression` node and its original source string.
+ */
+function objectPropsFromAst(objNode, source) {
+  const props = new Map();
+  props.hasDynamicProps = false;
+  if (!objNode || objNode.type !== "ObjectExpression") {
+    props.hasDynamicProps = true;
+    return props;
+  }
+  for (const prop of objNode.properties || []) {
+    if (prop.type === "SpreadElement") {
+      props.hasDynamicProps = true;
+      continue;
+    }
+    const key = extractStaticPropKey(prop);
+    if (key === null) {
+      props.hasDynamicProps = true;
+      continue;
+    }
+    const raw =
+      typeof prop.value?.start === "number" && typeof prop.value?.end === "number"
+        ? source.slice(prop.value.start, prop.value.end).trim()
+        : "";
+    props.set(key, {
+      raw,
+      stringValue: extractStaticStringFromAst(prop.value),
+    });
+  }
+  return props;
+}
+
+/**
+ * Parse top-level properties from the first `{ ... }` object argument in a
+ * config helper call (e.g. `bindings.worker({ worker: remote, exportName: "G" })`).
+ * Uses the real OXC TypeScript AST parser so comments, regex literals,
+ * `as`/`satisfies` assertions (including `typeof fn<"deleted">`, function types,
+ * generic tuples), multiline comparisons (`as Foo\n < 1 > [remote]`), and
+ * unbalanced syntax are all handled with full TypeScript grammar fidelity.
  *
- * Crucially, primitive keywords (`any`, `const`, `string`, ...) do NOT accept
- * `<...>` generic arguments, and `<...>` on named types only accepts
- * comma-separated valid type expressions — rejecting runtime comparisons and
- * ternaries like `as any < 1 ? remote : (flag > 0 ? remote : fallback)`.
+ * When the first argument is not a statically-typed object literal (e.g.
+ * `bindings.worker(opts)`, `{ ... } as any < 1 ? a : b`, or syntax errors),
+ * returns an empty Map with `hasDynamicProps = true`.
  */
-function parseTsTypeExpr(s, start) {
-  let i = skipWs(s, start);
-  const n = s.length;
-  if (i >= n) return -1;
-  // Optional leading `|` or `&` for multiline union/intersection types.
-  if ((s[i] === "|" && s[i + 1] !== "|") || (s[i] === "&" && s[i + 1] !== "&")) {
-    i = skipWs(s, i + 1);
-  }
-  i = parseTsTypeTerm(s, i);
-  if (i < 0) return -1;
-  while (true) {
-    const next = skipWs(s, i);
-    if (next >= n) break;
-    const ch = s[next];
-    if ((ch === "|" && s[next + 1] !== "|") || (ch === "&" && s[next + 1] !== "&")) {
-      const rhs = parseTsTypeTerm(s, next + 1);
-      if (rhs < 0) return -1;
-      i = rhs;
-      continue;
-    }
-    break;
-  }
-  return i;
-}
-
-function parseTsGenericArgs(s, start) {
-  let maybeAngle = start;
-  // Require no line terminator between type/typeof name and `<` so multiline
-  // binary comparisons like `as Foo\n < 1 > [remote]` are never parsed as
-  // generic type arguments.
-  while (maybeAngle < s.length && (s[maybeAngle] === " " || s[maybeAngle] === "\t")) {
-    maybeAngle++;
-  }
-  if (s[maybeAngle] !== "<") return start;
-  let j = skipWs(s, maybeAngle + 1);
-  const n = s.length;
-  let argCount = 0;
-  while (j < n) {
-    const argEnd = parseTsTypeExpr(s, j);
-    if (argEnd < 0) return -1;
-    argCount++;
-    j = skipWs(s, argEnd);
-    if (s[j] === ",") {
-      j = skipWs(s, j + 1);
-      if (s[j] === ">") break;
-      continue;
-    }
-    break;
-  }
-  if (argCount === 0 || s[j] !== ">") return -1;
-  return j + 1;
-}
-
-function parseTsTypeTerm(s, start) {
-  let i = skipWs(s, start);
-  const n = s.length;
-  if (i >= n) return -1;
-
-  // Prefix type operators: `readonly T`, `keyof T`, `unique symbol`, `infer T`, `typeof a.b<T>`
-  const prefixMatch = s.slice(i).match(/^(readonly|keyof|unique|infer)\b/);
-  if (prefixMatch) {
-    const afterKw = i + prefixMatch[0].length;
-    if (afterKw < n && /\s/.test(s[afterKw])) {
-      return parseTsTypeTerm(s, afterKw);
-    }
-  }
-  if (/^typeof\b/.test(s.slice(i))) {
-    let j = skipWs(s, i + 6);
-    const qid = s.slice(j).match(/^[A-Za-z_$][A-Za-z0-9_$]*(?:\s*\.\s*[A-Za-z_$][A-Za-z0-9_$]*)*/);
-    if (!qid) return -1;
-    i = j + qid[0].length;
-    const afterGen = parseTsGenericArgs(s, i);
-    if (afterGen < 0) return -1;
-    i = afterGen;
-    return parseTsTypePostfixes(s, i);
-  }
-
-  const ch = s[i];
-  if (ch === '"' || ch === "'" || ch === "`") {
-    i = skipJsString(s, i);
-  } else if (ch === "-" && /[0-9]/.test(s[i + 1] || "")) {
-    const numMatch = s.slice(i).match(/^-[0-9]+(?:\.[0-9]+)?n?/);
-    if (!numMatch) return -1;
-    i += numMatch[0].length;
-  } else if (/[0-9]/.test(ch)) {
-    const numMatch = s.slice(i).match(/^[0-9]+(?:\.[0-9]+)?n?/);
-    if (!numMatch) return -1;
-    i += numMatch[0].length;
-  } else if (ch === "(") {
-    const close = scanBalancedJsParens(s, i);
-    if (close < 0) return -1;
-    const afterClose = skipWs(s, close + 1);
-    if (s[afterClose] === "=" && s[afterClose + 1] === ">") {
-      // Function type: `(...) => ReturnType`
-      const retEnd = parseTsTypeExpr(s, afterClose + 2);
-      if (retEnd < 0) return -1;
-      return retEnd;
-    }
-    // Parenthesized type `(T)` — inner must be a complete valid type expression.
-    const inner = s.slice(i + 1, close);
-    const innerEnd = parseTsTypeExpr(inner, 0);
-    if (innerEnd < 0 || skipWs(inner, innerEnd) !== inner.length) return -1;
-    i = close + 1;
-  } else if (ch === "{") {
-    const body = extractBalancedBlock(s, i, "{", "}");
-    if (body === null) return -1;
-    i = i + body.length + 2;
-  } else if (ch === "[") {
-    const body = extractBalancedBlock(s, i, "[", "]");
-    if (body === null) return -1;
-    // Parse tuple elements directly with `parseTsTypeExpr` so multi-argument
-    // generics inside tuples (e.g. `[Record<string, number>, boolean]`) work.
-    let k = skipWs(body, 0);
-    while (k < body.length) {
-      if (body.startsWith("...", k)) k = skipWs(body, k + 3);
-      const labelMatch = body.slice(k).match(/^[A-Za-z_$][A-Za-z0-9_$]*\??\s*:/);
-      if (labelMatch) k = skipWs(body, k + labelMatch[0].length);
-      const elemEnd = parseTsTypeExpr(body, k);
-      if (elemEnd < 0) return -1;
-      k = skipWs(body, elemEnd);
-      if (body[k] === "?") k = skipWs(body, k + 1);
-      if (k >= body.length) break;
-      if (body[k] !== ",") return -1;
-      k = skipWs(body, k + 1);
-    }
-    i = i + body.length + 2;
-  } else {
-    const qid = s.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*(?:\s*\.\s*[A-Za-z_$][A-Za-z0-9_$]*)*/);
-    if (!qid) return -1;
-    const name = qid[0];
-    if (name === "as" || name === "satisfies") return -1;
-    i += name.length;
-    // Named type references (not primitive keywords) may take `<T1, T2, ...>`.
-    if (!PRIMITIVE_TS_TYPE_KEYWORDS.has(name)) {
-      const afterGen = parseTsGenericArgs(s, i);
-      if (afterGen < 0) return -1;
-      i = afterGen;
-    }
-  }
-
-  return parseTsTypePostfixes(s, i);
-}
-
-function parseTsTypePostfixes(s, start) {
-  let i = start;
-  while (true) {
-    const next = skipWs(s, i);
-    if (s[next] === "[") {
-      const body = extractBalancedBlock(s, next, "[", "]");
-      if (body === null) return -1;
-      const trimmed = body.trim();
-      if (trimmed) {
-        const innerEnd = parseTsTypeExpr(trimmed, 0);
-        if (innerEnd < 0 || skipWs(trimmed, innerEnd) !== trimmed.length) return -1;
-      }
-      i = next + body.length + 2;
-      continue;
-    }
-    break;
-  }
-  return i;
-}
-
-/**
- * Return `true` only when `trailing` (the slice after `{ ... }` in a helper
- * call's first argument) consists purely of static TypeScript `as <Type>` /
- * `satisfies <Type>` assertions before the next top-level `,` or end of
- * argument — rejecting any runtime operators like `!==`, `<`, `?`, `||`, `&&`,
- * `??`, member access, or calls.
- */
-function isPureTrailingTsAssertion(trailing) {
-  const s = trailing.trim();
-  if (!s) return true;
-
-  let i = 0;
-  const n = s.length;
-  let seenAssertion = false;
-  while (i < n) {
-    i = skipWs(s, i);
-    if (i >= n || s[i] === ",") break;
-    const kwMatch = s.slice(i).match(/^(as|satisfies)\b/);
-    if (!kwMatch) return false;
-    seenAssertion = true;
-    i = skipWs(s, i + kwMatch[0].length);
-    if (i >= n) return false;
-    const end = parseTsTypeExpr(s, i);
-    if (end <= i) return false;
-    i = skipWs(s, end);
-    if (i < n && s[i] !== "," && !/^(?:as|satisfies)\b/.test(s.slice(i))) {
-      return false;
-    }
-  }
-  return seenAssertion;
-}
-
 export function parseCallObjectProps(args) {
-  const a = stripJsComments(String(args || "")).trim();
-  if (!a) {
+  const rawArgs = String(args || "");
+  if (!rawArgs.trim()) {
     const empty = new Map();
     empty.hasDynamicProps = false;
     return empty;
   }
-  if (!a.startsWith("{")) {
+  const prefix = "const __mf_call = __mf_fn(";
+  const wrapped = `${prefix}${rawArgs});`;
+  const program = parseTsProgram(wrapped);
+  if (!program) {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  const body = extractBalancedBlock(a, 0, "{", "}");
-  if (body === null) {
+  const decl = program.body?.[0]?.declarations?.[0];
+  const call = decl?.init;
+  if (!call || call.type !== "CallExpression" || !call.arguments?.length) {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  // Ensure the object literal is not followed by property access / runtime
-  // operators such as `{ ... }.remote` or `{ ... } as const !== null ? a : b`.
-  // Allow only complete static TypeScript assertions (`as const`, `as Type`,
-  // `satisfies Type`) or trailing argument separators (`,`).
-  const closeIdx = body.length + 1;
-  const trailing = a.slice(closeIdx + 1).trim();
-  if (trailing && !trailing.startsWith(",") && !isPureTrailingTsAssertion(trailing)) {
+  const firstArg = call.arguments[0];
+  if (firstArg.type === "SpreadElement") {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  return parseTopLevelObjectProps(body);
+  const unwrapped = unwrapStaticTsExpr(firstArg);
+  if (!unwrapped || unwrapped.type !== "ObjectExpression") {
+    const dyn = new Map();
+    dyn.hasDynamicProps = true;
+    return dyn;
+  }
+  return objectPropsFromAst(unwrapped, wrapped);
 }
 
 /**
- * Extract the `{ ... }` body of a DIRECT (depth-0) property `key` inside an
- * object literal body `objBody`, ignoring nested objects (e.g. a binding's
- * `props: { exports: {} }` will never shadow the worker's own `exports: {}`).
+ * Collect all `ReturnStatement` nodes belonging directly to `blockNode`
+ * (without descending into nested function/arrow/class bodies).
  */
-function findTopLevelObjectBlock(objBody, key) {
-  if (objBody === null || objBody === undefined) return null;
-  const props = parseTopLevelObjectProps(objBody);
-  const prop = props.get(key);
-  if (!prop) return null;
-  const raw = prop.raw.trim();
-  if (!raw.startsWith("{")) return null;
-  return extractBalancedBlock(raw, 0, "{", "}");
-}
-
-/**
- * Extract the `{ ... }` body of a top-level `return { ... }` or `return ({ ... })`
- * statement inside a function block body.
- */
-function extractReturnedObjectFromBlock(blockBody) {
-  const n = blockBody.length;
-  let depth = 0;
-  for (let i = 0; i < n; ) {
-    const ch = blockBody[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(blockBody, i);
-      continue;
-    }
-    if (ch === "{" || ch === "(" || ch === "[") {
-      depth++;
-      i++;
-      continue;
-    }
-    if (ch === "}" || ch === ")" || ch === "]") {
-      if (depth > 0) depth--;
-      i++;
-      continue;
-    }
-    if (depth === 0 && blockBody.startsWith("return", i)) {
-      const before = i === 0 ? "" : blockBody[i - 1];
-      const after = blockBody[i + 6] || "";
-      if (!/[A-Za-z0-9_$]/.test(before) && !/[A-Za-z0-9_$]/.test(after)) {
-        let j = i + 6;
-        while (j < n && /\s/.test(blockBody[j])) j++;
-        if (blockBody[j] === "(") {
-          const inner = extractBalancedBlock(blockBody, j, "(", ")");
-          if (inner !== null) {
-            const obj = extractConfigObjectFromExpr(inner);
-            if (obj !== null) return obj;
-          }
-        } else if (blockBody[j] === "{") {
-          const obj = extractBalancedBlock(blockBody, j, "{", "}");
-          if (obj !== null) return obj;
-        } else {
-          const obj = extractConfigObjectFromExpr(blockBody.slice(j));
-          if (obj !== null) return obj;
-        }
-      }
-    }
-    i++;
-  }
-  return null;
-}
-
-/**
- * JS string-aware balanced delimiter scanner for `(` / `)` (unlike MoonBit's
- * `scanBalancedParens`, skips `"..."`, `'...'`, and `` `...` `` literals so a
- * default parameter like `({ p = ")" }) => ...` does not close prematurely).
- */
-function scanBalancedJsParens(text, openIdx) {
-  let depth = 0;
-  for (let i = openIdx; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(text, i) - 1;
-      continue;
-    }
-    if (ch === "(") depth++;
-    else if (ch === ")") {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-
-/**
- * Starting at `:` of a TypeScript return type annotation, advance past the
- * return type until hitting `stopToken` (`"{"` for `function` bodies or `"=>"`
- * for arrow functions) at nesting depth 0. Stops cleanly at `;` or EOF so it
- * never scans into a subsequent statement. Returns the index of `stopToken` or
- * `-1`.
- */
-function skipTsReturnTypeUntil(s, colonIdx, stopToken) {
-  let i = colonIdx + 1;
-  const n = s.length;
-  let paren = 0;
-  let brace = 0;
-  let bracket = 0;
-  let angle = 0;
-  while (i < n) {
-    const c = s[i];
-    if (c === '"' || c === "'" || c === "`") {
-      i = skipJsString(s, i);
-      continue;
-    }
-    if (c === "=" && s[i + 1] === ">") {
-      if (paren === 0 && brace === 0 && bracket === 0 && angle === 0 && stopToken === "=>") {
-        return i;
-      }
-      // Do not let `>` inside `=>` (e.g. `Record<string, () => { a: number }>`)
-      // decrement `angle`.
-      i += 2;
-      continue;
-    }
-    if (paren === 0 && brace === 0 && bracket === 0 && angle === 0) {
-      if (c === ";") return -1;
-      if (stopToken === "{" && c === "{") {
-        // Distinguish an object return type `: { worker: ... } { return ... }`
-        // from the function body `{ ... }`: if after this `{ ... }` there is
-        // another `{` (possibly separated by `| ...` or `& ...`), this `{ ... }`
-        // is part of the return type annotation, NOT the function body!
-        const inner = extractBalancedBlock(s, i, "{", "}");
-        if (inner === null) return -1;
-        const afterBlock = i + inner.length + 2;
-        let k = afterBlock;
-        while (k < n && /\s/.test(s[k])) k++;
-        if (
-          s[k] === "{" ||
-          s[k] === "|" ||
-          s[k] === "&" ||
-          s[k] === "[" ||
-          s[k] === ":" ||
-          s[k] === "?" ||
-          /^(?:extends|is)\b/.test(s.slice(k))
-        ) {
-          i = afterBlock;
-          continue;
-        }
-        return i;
-      }
-    }
-    if (c === "(") paren++;
-    else if (c === ")" && paren > 0) paren--;
-    else if (c === "{") brace++;
-    else if (c === "}" && brace > 0) brace--;
-    else if (c === "[") bracket++;
-    else if (c === "]" && bracket > 0) bracket--;
-    else if (c === "<") angle++;
-    else if (c === ">" && angle > 0) angle--;
-    i++;
-  }
-  return -1;
-}
-
-/**
- * Extract the root config object literal `{ ... }` from an expression that may
- * be an object literal (`{ ... }`), a parenthesized object (`({ ... })`), an
- * arrow function (`({ mode }) => ({ ... })` or `async ({ mode }) => { return { ... }; }`),
- * or a `function(...) { return { ... }; }` expression.
- */
-function extractConfigObjectFromExpr(expr) {
-  let s = String(expr || "").trim();
-  if (!s) return null;
-
-  // Unwrap `defineConfig<...>(inner)` when wrapped directly around the config.
-  if (s.startsWith("defineConfig") && !/[A-Za-z0-9_$]/.test(s[12] || "")) {
-    let j = 12;
-    while (j < s.length && /\s/.test(s[j])) j++;
-    if (s[j] === "<") {
-      const gt = skipTsGenericArgs(s, j);
-      if (gt > j) j = gt;
-      while (j < s.length && /\s/.test(s[j])) j++;
-    }
-    if (s[j] === "(") {
-      const argBody = extractBalancedBlock(s, j, "(", ")");
-      if (argBody !== null) {
-        return extractConfigObjectFromExpr(argBody);
-      }
-    }
-  }
-
-  // Strip leading `async` keyword on callback configs.
-  if (/^async\b/.test(s)) {
-    const rest = s.slice(5).trim();
-    if (rest.startsWith("(") || rest.startsWith("function") || /^[A-Za-z_$]/.test(rest)) {
-      s = rest;
-    }
-  }
-
-  // `function [name][<...>](...) [: RetType] { ... return { ... }; }`
-  if (/^function\b/.test(s)) {
-    let j = 8;
-    while (j < s.length && /\s/.test(s[j])) j++;
-    const fnName = s.slice(j).match(/^[A-Za-z_$][A-Za-z0-9_$]*/);
-    if (fnName) {
-      j += fnName[0].length;
-      while (j < s.length && /\s/.test(s[j])) j++;
-    }
-    if (s[j] === "<") {
-      const gt = skipTsGenericArgs(s, j);
-      if (gt > j) j = gt;
-      while (j < s.length && /\s/.test(s[j])) j++;
-    }
-    if (s[j] !== "(") return null;
-    const closeParen = scanBalancedJsParens(s, j);
-    if (closeParen < 0) return null;
-    j = closeParen + 1;
-    while (j < s.length && /\s/.test(s[j])) j++;
-    let braceIdx = -1;
-    if (s[j] === ":") {
-      braceIdx = skipTsReturnTypeUntil(s, j, "{");
-    } else if (s[j] === "{") {
-      braceIdx = j;
-    }
-    if (braceIdx < 0) return null;
-    const body = extractBalancedBlock(s, braceIdx, "{", "}");
-    return body !== null ? extractReturnedObjectFromBlock(body) : null;
-  }
-
-  // Direct object literal `{ ... }`
-  if (s.startsWith("{")) {
-    return extractBalancedBlock(s, 0, "{", "}");
-  }
-
-  // Parenthesized expression `({ ... })` OR arrow function `(...) [: Ret] => ...`
-  if (s.startsWith("(")) {
-    const closeParen = scanBalancedJsParens(s, 0);
-    if (closeParen < 0) return null;
-    let j = closeParen + 1;
-    while (j < s.length && /\s/.test(s[j])) j++;
-    let arrowIdx = -1;
-    if (s[j] === "=" && s[j + 1] === ">") {
-      arrowIdx = j;
-    } else if (s[j] === ":") {
-      // Only scan for `=>` inside an explicit `: ReturnType` annotation;
-      // never scan past `;` or into a following `export const ... = () => ...`!
-      arrowIdx = skipTsReturnTypeUntil(s, j, "=>");
-    }
-    if (arrowIdx >= 0) {
-      const rhs = s.slice(arrowIdx + 2).trim();
-      if (rhs.startsWith("{")) {
-        const blockBody = extractBalancedBlock(rhs, 0, "{", "}");
-        return blockBody !== null ? extractReturnedObjectFromBlock(blockBody) : null;
-      }
-      return extractConfigObjectFromExpr(rhs);
-    }
-    // Not an arrow function — unwrap parenthesized expression `({ ... })`.
-    const inner = s.slice(1, closeParen).trim();
-    return extractConfigObjectFromExpr(inner);
-  }
-
-  // Single-identifier arrow function: `env => ({ ... })`, `env => defineConfig(...)`, or `env => { return { ... }; }`
-  const singleArrow = s.match(/^[A-Za-z_$][A-Za-z0-9_$]*\s*=>/);
-  if (singleArrow) {
-    const rhs = s.slice(singleArrow[0].length).trim();
-    if (rhs.startsWith("{")) {
-      const blockBody = extractBalancedBlock(rhs, 0, "{", "}");
-      return blockBody !== null ? extractReturnedObjectFromBlock(blockBody) : null;
-    }
-    return extractConfigObjectFromExpr(rhs);
-  }
-
-  return null;
-}
-
-const STATEMENT_START_KEYWORDS = new Set([
-  "export",
-  "import",
-  "const",
-  "let",
-  "var",
-  "function",
-  "class",
-  "type",
-  "interface",
-  "declare",
-  "async",
-]);
-
-/**
- * If `expr` (the slice after `export default `) is a standalone identifier
- * reference (optionally parenthesized, e.g. `cfg`, `(cfg)`, `cfg as Config`),
- * return that identifier name; otherwise return `null`.
- *
- * Rejects call expressions (`buildAlias()`), ternaries (`production\n ? a : b`),
- * member accesses (`mod.cfg`), and binary expressions.
- */
-function parseBareExportedIdent(expr) {
-  let s = String(expr || "").trim();
-  while (s.startsWith("(")) {
-    const close = scanBalancedJsParens(s, 0);
-    if (close < 0) return null;
-    const afterParen = s.slice(close + 1).trim();
-    if (
-      afterParen &&
-      !afterParen.startsWith(";") &&
-      !/^(?:as|satisfies)\b/.test(afterParen) &&
-      !STATEMENT_START_KEYWORDS.has(afterParen.match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "")
-    ) {
-      return null;
-    }
-    if (/^(?:as|satisfies)\b/.test(afterParen)) {
-      let i = 0;
-      while (i < afterParen.length) {
-        i = skipWs(afterParen, i);
-        if (i >= afterParen.length || afterParen[i] === ";") break;
-        const kw = afterParen.slice(i).match(/^(as|satisfies)\b/);
-        if (!kw) {
-          const nextWord = afterParen.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "";
-          if (STATEMENT_START_KEYWORDS.has(nextWord)) break;
-          return null;
-        }
-        const end = parseTsTypeExpr(afterParen, i + kw[0].length);
-        if (end < 0) return null;
-        i = end;
-      }
-    }
-    s = s.slice(1, close).trim();
-  }
-  const idMatch = s.match(/^([A-Za-z_$][A-Za-z0-9_$]*)/);
-  if (!idMatch) return null;
-  const ident = idMatch[1];
+function collectFunctionReturns(blockNode, out = []) {
+  if (!blockNode || typeof blockNode !== "object") return out;
   if (
-    ident === "function" ||
-    ident === "async" ||
-    ident === "class" ||
-    ident === "new"
+    blockNode.type === "FunctionDeclaration" ||
+    blockNode.type === "FunctionExpression" ||
+    blockNode.type === "ArrowFunctionExpression" ||
+    blockNode.type === "ClassDeclaration" ||
+    blockNode.type === "ClassExpression"
   ) {
-    return null;
+    return out;
   }
-  let i = skipWs(s, ident.length);
-  while (i < s.length) {
-    const kw = s.slice(i).match(/^(as|satisfies)\b/);
-    if (!kw) break;
-    const end = parseTsTypeExpr(s, i + kw[0].length);
-    if (end < 0) return null;
-    i = skipWs(s, end);
+  if (blockNode.type === "ReturnStatement") {
+    out.push(blockNode);
+    return out;
   }
-  if (i >= s.length || s[i] === ";") return ident;
-  // Require a line break before a new statement keyword (ASI boundary).
-  const between = s.slice(ident.length, i);
-  const nextWord = s.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "";
-  if (STATEMENT_START_KEYWORDS.has(nextWord) && /[\r\n]/.test(between)) {
-    return ident;
-  }
-  return null;
-}
-
-/**
- * Find the initializer expression of a top-level `const|let|var <ident> [: Type] = <expr>`
- * declaration in `clean` and extract its config object body.
- */
-function findDeclaredConfigObject(clean, ident) {
-  const n = clean.length;
-  let depth = 0;
-  let i = 0;
-  while (i < n) {
-    const ch = clean[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(clean, i);
-      continue;
-    }
-    if (ch === "/" && clean[i + 1] !== "/" && clean[i + 1] !== "*" && isRegexStart(clean, i)) {
-      i = skipJsRegexLiteral(clean, i);
-      continue;
-    }
-    if (ch === "{" || ch === "(" || ch === "[") {
-      depth++;
-      i++;
-      continue;
-    }
-    if (ch === "}" || ch === ")" || ch === "]") {
-      if (depth > 0) depth--;
-      i++;
-      continue;
-    }
-    if (depth === 0) {
-      const declMatch = clean.slice(i).match(/^(?:const|let|var)\b/);
-      if (declMatch && (i === 0 || !/[A-Za-z0-9_$]/.test(clean[i - 1]))) {
-        let j = skipWs(clean, i + declMatch[0].length);
-        if (
-          clean.startsWith(ident, j) &&
-          !/[A-Za-z0-9_$]/.test(clean[j + ident.length] || "")
-        ) {
-          j = skipWs(clean, j + ident.length);
-          if (clean[j] === ":") {
-            // Skip optional TS type annotation up to depth-0 `=`.
-            let k = j + 1;
-            let p = 0, b = 0, br = 0, a = 0;
-            while (k < n) {
-              const c = clean[k];
-              if (c === '"' || c === "'" || c === "`") {
-                k = skipJsString(clean, k);
-                continue;
-              }
-              if (c === "=" && clean[k + 1] === ">") {
-                k += 2;
-                continue;
-              }
-              if (p === 0 && b === 0 && br === 0 && a === 0) {
-                if (c === "=" && clean[k + 1] !== "=") {
-                  j = k;
-                  break;
-                }
-                if (c === ";") {
-                  j = -1;
-                  break;
-                }
-              }
-              if (c === "(") p++;
-              else if (c === ")" && p > 0) p--;
-              else if (c === "{") b++;
-              else if (c === "}" && b > 0) b--;
-              else if (c === "[") br++;
-              else if (c === "]" && br > 0) br--;
-              else if (c === "<") a++;
-              else if (c === ">" && a > 0) a--;
-              k++;
-            }
-          }
-          if (j >= 0 && clean[j] === "=" && clean[j + 1] !== "=") {
-            const rhs = clean.slice(j + 1).trim();
-            const obj = extractConfigObjectFromExpr(rhs);
-            if (obj !== null) return obj;
-          }
+  for (const key of Object.keys(blockNode)) {
+    if (key === "start" || key === "end" || key === "type") continue;
+    const val = blockNode[key];
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        if (item && typeof item === "object" && typeof item.type === "string") {
+          collectFunctionReturns(item, out);
         }
       }
+    } else if (val && typeof val === "object" && typeof val.type === "string") {
+      collectFunctionReturns(val, out);
     }
-    i++;
+  }
+  return out;
+}
+
+/**
+ * Collect all identifier names reassigned anywhere at top-level or inside
+ * statements (conservatively marking mutated `let`/`var` bindings as dynamic).
+ */
+function collectReassignedIdents(node, out = new Set()) {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "AssignmentExpression" && node.left?.type === "Identifier") {
+    out.add(node.left.name);
+  } else if (node.type === "UpdateExpression" && node.argument?.type === "Identifier") {
+    out.add(node.argument.name);
+  }
+  for (const key of Object.keys(node)) {
+    if (key === "start" || key === "end" || key === "type") continue;
+    const val = node[key];
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        if (item && typeof item === "object" && typeof item.type === "string") {
+          collectReassignedIdents(item, out);
+        }
+      }
+    } else if (val && typeof val === "object" && typeof val.type === "string") {
+      collectReassignedIdents(val, out);
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract the root config `ObjectExpression` AST node from an expression
+ * (`{ ... }`, `defineConfig(...)`, `(...) => ({ ... })`, `function() { return ... }`,
+ * or an immutable top-level identifier reference `cfg`).
+ */
+function extractConfigObjectNodeFromAst(node, declMap, visited = new Set()) {
+  const n = unwrapStaticTsExpr(node);
+  if (!n) return null;
+
+  if (n.type === "ObjectExpression") {
+    return n;
+  }
+  if (
+    n.type === "CallExpression" &&
+    n.callee?.type === "Identifier" &&
+    n.callee.name === "defineConfig" &&
+    Array.isArray(n.arguments) &&
+    n.arguments.length >= 1 &&
+    n.arguments[0].type !== "SpreadElement"
+  ) {
+    return extractConfigObjectNodeFromAst(n.arguments[0], declMap, visited);
+  }
+  if (n.type === "ArrowFunctionExpression") {
+    if (n.body?.type === "BlockStatement") {
+      const returns = collectFunctionReturns(n.body);
+      if (returns.length !== 1) return null;
+      return extractConfigObjectNodeFromAst(returns[0].argument, declMap, visited);
+    }
+    return extractConfigObjectNodeFromAst(n.body, declMap, visited);
+  }
+  if (n.type === "FunctionExpression" || n.type === "FunctionDeclaration") {
+    const returns = collectFunctionReturns(n.body);
+    if (returns.length !== 1) return null;
+    return extractConfigObjectNodeFromAst(returns[0].argument, declMap, visited);
+  }
+  if (n.type === "Identifier" && declMap && declMap.has(n.name)) {
+    if (visited.has(n.name)) return null;
+    const init = declMap.get(n.name);
+    if (!init) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(n.name);
+    return extractConfigObjectNodeFromAst(init, declMap, nextVisited);
   }
   return null;
 }
 
 /**
- * Locate the root config object literal `{ ... }` inside a Cloudflare config
- * file (supporting `defineConfig({ ... })`, `defineConfig(() => ({ ... }))`,
- * `defineConfig(({ mode }) => ({ ... }))`, block-bodied callbacks,
- * `export default { ... }`, `const cfg = defineConfig(...); export default cfg;`,
- * and plain `{ ... }` fragments).
+ * Locate the root config `ObjectExpression` and its matching source string
+ * from `cloudflare.config.{ts,mts,js,mjs,cjs}` (or a plain object / property
+ * fragment passed in unit tests).
  *
- * Returns `{ body, blockedByDefaultExport }`. When `export default` is present
- * and cannot be statically resolved, `blockedByDefaultExport` is `true` so
- * callers do NOT fall back to scanning an unrelated `defineConfig(...)` helper
- * like `export const preview = () => defineConfig(...)`.
+ * Returns `{ objNode, source, blockedByDefaultExport }`.
  */
-function findConfigRootObject(clean) {
-  const n = clean.length;
-  // 1. Prefer `export default ...` FIRST so a secondary exported helper like
-  //    `export const preview = () => defineConfig(...)` can never override
-  //    the actual default-exported configuration.
+function findConfigRootObjectAst(cfgText) {
+  const raw = String(cfgText || "");
+  let source = raw;
+  let program = parseTsProgram(source);
+  let parsedAsFragment = false;
+
+  if (!program) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("{")) {
+      source = `const __mf_cfg = (${raw});`;
+      program = parseTsProgram(source);
+      parsedAsFragment = Boolean(program);
+    } else if (trimmed) {
+      source = `const __mf_cfg = {\n${raw}\n};`;
+      program = parseTsProgram(source);
+      parsedAsFragment = Boolean(program);
+    }
+  }
+  if (!program) {
+    return { objNode: null, source: raw, blockedByDefaultExport: false };
+  }
+
+  if (parsedAsFragment) {
+    const init = program.body?.[0]?.declarations?.[0]?.init;
+    const objNode = extractConfigObjectNodeFromAst(init, new Map());
+    return { objNode, source, blockedByDefaultExport: false };
+  }
+
+  // Collect all top-level variable declarations (all declarators in multi-var
+  // statements like `const x = 1, cfg = defineConfig(...)`), marking any
+  // uninitialized or reassigned bindings as `null` (dynamic).
+  const reassigned = collectReassignedIdents(program);
+  const declMap = new Map();
+  for (const stmt of program.body || []) {
+    const inner =
+      stmt.type === "ExportNamedDeclaration" && stmt.declaration
+        ? stmt.declaration
+        : stmt;
+    if (inner.type === "VariableDeclaration") {
+      for (const d of inner.declarations || []) {
+        if (d.id?.type === "Identifier") {
+          const name = d.id.name;
+          if (reassigned.has(name) || !d.init || inner.declare) {
+            declMap.set(name, null);
+          } else {
+            declMap.set(name, d.init);
+          }
+        }
+      }
+    } else if (inner.type === "FunctionDeclaration" && inner.id?.type === "Identifier") {
+      declMap.set(inner.id.name, inner.declare ? null : inner);
+    }
+  }
+
+  // 1. Prefer `export default ...` FIRST. If `export default` is present and
+  //    cannot be statically resolved, do NOT fall back to any secondary helper
+  //    like `export const preview = () => defineConfig(...)`.
   let sawExportDefault = false;
-  let i = 0;
-  while (i < n) {
-    const ch = clean[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(clean, i);
-      continue;
-    }
-    if (ch === "/" && clean[i + 1] !== "/" && clean[i + 1] !== "*" && isRegexStart(clean, i)) {
-      i = skipJsRegexLiteral(clean, i);
-      continue;
-    }
-    if (clean.startsWith("export", i)) {
-      const before = i === 0 ? "" : clean[i - 1];
-      const after = clean[i + 6] || "";
-      if (!/[A-Za-z0-9_$]/.test(before) && /\s/.test(after)) {
-        let j = i + 6;
-        while (j < n && /\s/.test(clean[j])) j++;
-        if (clean.startsWith("default", j) && !/[A-Za-z0-9_$]/.test(clean[j + 7] || "")) {
-          sawExportDefault = true;
-          j += 7;
-          while (j < n && /\s/.test(clean[j])) j++;
-          const rest = clean.slice(j);
-          const obj = extractConfigObjectFromExpr(rest);
-          if (obj !== null) return { body: obj, blockedByDefaultExport: false };
-          const ident = parseBareExportedIdent(rest);
-          if (ident) {
-            const declObj = findDeclaredConfigObject(clean, ident);
-            if (declObj !== null) return { body: declObj, blockedByDefaultExport: false };
-          }
-        }
+  for (const stmt of program.body || []) {
+    if (stmt.type === "ExportDefaultDeclaration") {
+      sawExportDefault = true;
+      const objNode = extractConfigObjectNodeFromAst(stmt.declaration, declMap);
+      if (objNode) {
+        return { objNode, source, blockedByDefaultExport: false };
       }
     }
-    i++;
   }
-
-  // If `export default` was present and did not resolve statically, do NOT
-  // fall back to a secondary `defineConfig(...)` helper elsewhere in the file.
   if (sawExportDefault) {
-    return { body: null, blockedByDefaultExport: true };
+    return { objNode: null, source, blockedByDefaultExport: true };
   }
 
-  // 2. Fallback (files without `export default`): standalone `defineConfig(...)` call.
-  i = 0;
-  while (i < n) {
-    const ch = clean[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(clean, i);
-      continue;
-    }
-    if (ch === "/" && clean[i + 1] !== "/" && clean[i + 1] !== "*" && isRegexStart(clean, i)) {
-      i = skipJsRegexLiteral(clean, i);
-      continue;
-    }
-    if (clean.startsWith("defineConfig", i)) {
-      const before = i === 0 ? "" : clean[i - 1];
-      const after = clean[i + 12] || "";
-      if (!/[A-Za-z0-9_$]/.test(before) && !/[A-Za-z0-9_$]/.test(after)) {
-        let j = i + 12;
-        while (j < n && /\s/.test(clean[j])) j++;
-        if (clean[j] === "<") {
-          const gt = skipTsGenericArgs(clean, j);
-          if (gt > j) j = gt;
-          while (j < n && /\s/.test(clean[j])) j++;
-        }
-        if (clean[j] === "(") {
-          const argBody = extractBalancedBlock(clean, j, "(", ")");
-          if (argBody !== null) {
-            const obj = extractConfigObjectFromExpr(argBody);
-            if (obj !== null) return { body: obj, blockedByDefaultExport: false };
-          }
+  // 2. Fallback (files without `export default`): standalone `defineConfig(...)`
+  //    in top-level expression or variable declarations.
+  for (const stmt of program.body || []) {
+    const inner =
+      stmt.type === "ExportNamedDeclaration" && stmt.declaration
+        ? stmt.declaration
+        : stmt;
+    if (inner.type === "ExpressionStatement") {
+      const objNode = extractConfigObjectNodeFromAst(inner.expression, declMap);
+      if (objNode) return { objNode, source, blockedByDefaultExport: false };
+    } else if (inner.type === "VariableDeclaration") {
+      for (const d of inner.declarations || []) {
+        if (d.init) {
+          const objNode = extractConfigObjectNodeFromAst(d.init, declMap);
+          if (objNode) return { objNode, source, blockedByDefaultExport: false };
         }
       }
     }
-    i++;
   }
 
-  // 3. Fallback: plain object literal fragment `{ ... }`.
-  const trimmed = clean.trim();
-  if (trimmed.startsWith("{")) {
-    return { body: extractBalancedBlock(trimmed, 0, "{", "}"), blockedByDefaultExport: false };
+  return { objNode: null, source, blockedByDefaultExport: false };
+}
+
+/** Find a direct property on an AST `ObjectExpression` by static key name. */
+function findDirectAstProp(objNode, key) {
+  if (!objNode || objNode.type !== "ObjectExpression") return null;
+  let found = null;
+  for (const prop of objNode.properties || []) {
+    if (prop.type !== "Property") continue;
+    if (extractStaticPropKey(prop) === key) {
+      found = prop;
+    }
   }
-  return { body: null, blockedByDefaultExport: false };
+  return found;
 }
 
 /**
  * Parse the worker's own `name` string from `cloudflare.config.{ts,mts,js,mjs,cjs}`.
  */
 export function parseWorkerName(cfgText) {
-  const clean = stripJsComments(String(cfgText || ""));
-  const { body: rootBody, blockedByDefaultExport } = findConfigRootObject(clean);
-  if (blockedByDefaultExport) return null;
-  if (rootBody !== null) {
-    const workerBody = findTopLevelObjectBlock(rootBody, "worker");
-    if (workerBody !== null) {
-      return parseTopLevelObjectProps(workerBody).get("name")?.stringValue ?? null;
-    }
-    return parseTopLevelObjectProps(rootBody).get("name")?.stringValue ?? null;
-  }
-  const workerBody = findBlockAfterKeyAt(clean, "worker", 0);
-  if (workerBody !== null) {
-    return parseTopLevelObjectProps(workerBody).get("name")?.stringValue ?? null;
-  }
-  return null;
+  const { objNode, blockedByDefaultExport } = findConfigRootObjectAst(cfgText);
+  if (blockedByDefaultExport || !objNode) return null;
+  const workerProp = findDirectAstProp(objNode, "worker");
+  const workerObj = workerProp ? unwrapStaticTsExpr(workerProp.value) : null;
+  const targetObj = workerObj && workerObj.type === "ObjectExpression" ? workerObj : objNode;
+  const nameProp = findDirectAstProp(targetObj, "name");
+  return nameProp ? extractStaticStringFromAst(nameProp.value) : null;
 }
 
 /**
@@ -2163,21 +1741,17 @@ export function findBlockAfterKey(text, key) {
  * shadow the worker's own `exports` or `env` block.
  */
 export function findWorkerScopedBlock(text, key) {
-  const clean = stripJsComments(String(text || ""));
-  const { body: rootBody, blockedByDefaultExport } = findConfigRootObject(clean);
-  if (blockedByDefaultExport) return null;
-  if (rootBody !== null) {
-    const workerBody = findTopLevelObjectBlock(rootBody, "worker");
-    if (workerBody !== null) {
-      return findTopLevelObjectBlock(workerBody, key);
-    }
-    return findTopLevelObjectBlock(rootBody, key);
-  }
-  const workerBody = findBlockAfterKeyAt(clean, "worker", 0);
-  if (workerBody !== null) {
-    return findTopLevelObjectBlock(workerBody, key);
-  }
-  return findBlockAfterKeyAt(clean, key, 0);
+  const { objNode, source, blockedByDefaultExport } = findConfigRootObjectAst(text);
+  if (blockedByDefaultExport || !objNode) return null;
+  const workerProp = findDirectAstProp(objNode, "worker");
+  const workerObj = workerProp ? unwrapStaticTsExpr(workerProp.value) : null;
+  const targetObj = workerObj && workerObj.type === "ObjectExpression" ? workerObj : objNode;
+  const prop = findDirectAstProp(targetObj, key);
+  if (!prop) return null;
+  const valObj = unwrapStaticTsExpr(prop.value);
+  if (!valObj || valObj.type !== "ObjectExpression") return null;
+  if (typeof valObj.start !== "number" || typeof valObj.end !== "number") return null;
+  return source.slice(valObj.start + 1, valObj.end - 1);
 }
 
 /**

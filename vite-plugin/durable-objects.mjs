@@ -440,6 +440,7 @@ function scanConfigEntries(body, prefix) {
         : m[1];
     const kind = m[4];
     const args = extractCallArgs(body, j);
+    if (args === null) return null;
     const nextPos = Math.min(n, j + args.length + 2);
     return { entry: { key, kind, args: args.trim() }, nextPos };
   };

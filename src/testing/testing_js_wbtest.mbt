@@ -762,7 +762,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
           als_token : @runtime.JsAny,
         ) {
           let js_env = e.build_js_env_with(h2, scope_token, als_token)
-          let ctx_js = js_make_test_ctx(h2)
+          let ctx_js = js_make_test_ctx(h2, scope_token, als_token)
           js_env_attach_ctx(js_env, ctx_js)
           js_make_scope_pair(js_env, ctx_js)
         }
@@ -846,7 +846,7 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
             h2,
             fn(st, at) {
               let js_env = env.build_js_env_with(h2, st, at)
-              let ctx_js = js_make_test_ctx(h2)
+              let ctx_js = js_make_test_ctx(h2, st, at)
               js_env_attach_ctx(js_env, ctx_js)
               js_make_scope_pair(js_env, ctx_js)
             },
@@ -996,7 +996,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
         let probe = wb_js_install_fail_on_caches_define(h2)
         let build_scope = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
           let js_env = env.build_js_env_with(h2, st, at)
-          let ctx_js = js_make_test_ctx(h2)
+          let ctx_js = js_make_test_ctx(h2, st, at)
           js_env_attach_ctx(js_env, ctx_js)
           js_make_scope_pair(js_env, ctx_js)
         }
@@ -1264,7 +1264,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
             h2,
             fn(st, at) {
               let js_env = env.build_js_env_with(h2, st, at)
-              let ctx_js = js_make_test_ctx(h2)
+              let ctx_js = js_make_test_ctx(h2, st, at)
               js_env_attach_ctx(js_env, ctx_js)
               js_make_scope_pair(js_env, ctx_js)
             },
@@ -1323,7 +1323,6 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
   assert_eq(clean_after.val, true)
 }
 
-///|
 ///|
 extern "js" fn wb_js_queue_microtask_throw(msg : String) -> Unit =
   #| (msg) => { queueMicrotask(() => { throw new Error(msg); }); }
@@ -1438,6 +1437,19 @@ extern "js" fn wb_js_probe_sync_promise_iterator_strict(
   #|     () => { out.primSettledType = "fulfilled"; },
   #|     (e) => { out.primSettledType = e instanceof TypeError ? "TypeError" : String(e); },
   #|   );
+  #|   // 3. Callable `next` shadowing `.call`: must invoke via Reflect.apply.
+  #|   let callIdx = 0;
+  #|   const nextCallable = function () {
+  #|     if (callIdx++ === 0) return { value: 99, done: false };
+  #|     return { value: undefined, done: true };
+  #|   };
+  #|   nextCallable.call = () => { throw new Error("shadowed .call invoked"); };
+  #|   const shadowCallIter = { [Symbol.iterator]() { return { next: nextCallable }; } };
+  #|   out.shadowCallErr = "";
+  #|   SP.all(shadowCallIter).then(
+  #|     (v) => { out.shadowCallVals = v; },
+  #|     (e) => { out.shadowCallErr = String(e && e.message || e); },
+  #|   );
   #|   return JSON.stringify(out);
   #| }
 
@@ -1473,7 +1485,79 @@ test "TestEnv SyncPromise one-shot self-resolving thenable and strict iterator p
       assert_eq(obj.get("oneShotVals"), Some(Json::array([Json::number(42.0)])))
       assert_eq(obj.get("primAllType"), Some(Json::string("TypeError")))
       assert_eq(obj.get("primSettledType"), Some(Json::string("TypeError")))
+      assert_eq(obj.get("shadowCallErr"), Some(Json::string("")))
+      assert_eq(obj.get("shadowCallVals"), Some(Json::array([Json::number(99.0)])))
     }
     _ => assert_true(false)
   }
+}
+
+///|
+async test "TestEnv continuous exception guard covers foreground-success to drain transition (js)" {
+  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+  let base_uncaught = wb_js_process_listener_count("uncaughtException")
+  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
+  let env = TestEnv::new().with_kv("KV")
+  let err_msg : Ref[String] = { val: "" }
+  env.run_async(async fn(e, _ctx) {
+    let ns = @bindings.kv(e, "KV")
+    ns.put("k", "saved") catch { _ => () }
+    // Foreground succeeds synchronously while a queued microtask throws between
+    // foreground completion and wait_until drain: must NOT crash Node!
+    wb_js_queue_microtask_throw("successful-work-guard-gap")
+  }) catch {
+    @runtime.HostError(msg) => err_msg.val = msg
+    _ => ()
+  }
+  let clean = js_globals_clean()
+  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+  let after_uncaught = wb_js_process_listener_count("uncaughtException")
+  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
+  assert_true(err_msg.val.contains("successful-work-guard-gap"))
+  assert_eq(env.kv_get("KV", "k"), Some("saved"))
+  assert_eq(clean, true)
+  assert_eq(after_uncaught, base_uncaught)
+  assert_eq(after_unhandled, base_unhandled)
+}
+
+///|
+async test "TestEnv stale JS Worker and DO contexts do not run wait_until in a later scope (js)" {
+  let stale_ctx : Ref[@runtime.ExecutionContext?] = { val: None }
+  let stale_do : Ref[@bindings.DurableObjectContext?] = { val: None }
+  let env1 = TestEnv::new().with_kv("KV").with_do_storage("do-1")
+  env1.run_async(async fn(e1, ctx1) {
+    let _ = e1.var_opt("_") catch { _ => None }
+    stale_ctx.val = Some(ctx1)
+    stale_do.val = Some(env1.do_context(e1, "do-1"))
+  })
+
+  let stale_ran : Ref[Bool] = { val: false }
+  let env2 = TestEnv::new().with_kv("KV").with_do_storage("do-1")
+  env2.run_async(async fn(e2, _ctx2) {
+    match stale_ctx.val {
+      Some(old_ctx) =>
+        old_ctx.wait_until(async fn() noraise {
+          stale_ran.val = true
+          let ns = @bindings.kv(e2, "KV")
+          ns.put("leaked_worker", "bad") catch { _ => () }
+        })
+      None => assert_true(false)
+    }
+    match stale_do.val {
+      Some(old_do) =>
+        old_do.wait_until(async fn() noraise {
+          stale_ran.val = true
+          let ns = @bindings.kv(e2, "KV")
+          ns.put("leaked_do", "bad") catch { _ => () }
+        })
+      None => assert_true(false)
+    }
+    let ns = @bindings.kv(e2, "KV")
+    ns.put("ok", "scope2") catch { _ => () }
+  })
+  assert_eq(stale_ran.val, false)
+  assert_eq(env2.kv_get("KV", "leaked_worker"), None)
+  assert_eq(env2.kv_get("KV", "leaked_do"), None)
+  assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
+  assert_eq(js_globals_clean(), true)
 }

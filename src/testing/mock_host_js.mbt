@@ -106,10 +106,8 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     // available so unrelated promises outside the active scope are never
   #|     // affected or cancelled.
   #|     if (!H.als || alsToken == null) return false;
-  #|     H._scopedThenTokens.set(alsToken, scopeToken);
   #|     if (H._scopedThenSaved === null) {
   #|       const origDesc = Object.getOwnPropertyDescriptor(H.NativePromise.prototype, "then");
-  #|       H._scopedThenSaved = { existed: origDesc !== undefined, desc: origDesc };
   #|       const origThen = H.NativePromiseThen;
   #|       const scopedThen = function (onFulfilled, onRejected) {
   #|         const tok = H.als ? H.als.getStore() : null;
@@ -135,13 +133,18 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         return origThen.call(this, wrappedOnFulfilled, wrappedOnRejected);
   #|       };
   #|       scopedThen.__mf_scoped_then = true;
+  #|       // Install atomically BEFORE recording saved state or registering token
+  #|       // so a non-configurable `Promise.prototype.then` never leaves stale
+  #|       // state behind for subsequent scopes.
   #|       Object.defineProperty(H.NativePromise.prototype, "then", {
   #|         value: scopedThen,
   #|         writable: true,
   #|         enumerable: false,
   #|         configurable: true,
   #|       });
+  #|       H._scopedThenSaved = { existed: origDesc !== undefined, desc: origDesc };
   #|     }
+  #|     H._scopedThenTokens.set(alsToken, scopeToken);
   #|     return true;
   #|   };
   #|   H._unregisterScopedThen = (alsToken) => {
@@ -532,7 +535,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       if (typeof iterFn !== "function") {
   #|         throw new TypeError("Argument is not iterable");
   #|       }
-  #|       const it = iterFn.call(iterable);
+  #|       const it = Reflect.apply(iterFn, iterable, []);
   #|       if (it == null || (typeof it !== "object" && typeof it !== "function")) {
   #|         throw new TypeError("Iterator is not an object");
   #|       }
@@ -542,7 +545,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       }
   #|       const items = [];
   #|       for (;;) {
-  #|         const step = nextFn.call(it);
+  #|         const step = Reflect.apply(nextFn, it, []);
   #|         if (step == null || (typeof step !== "object" && typeof step !== "function")) {
   #|           throw new TypeError("Iterator result is not an object");
   #|         }
@@ -732,11 +735,18 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       },
   #|     };
   #|   };
-  #|   H.makeTestCtx = () => {
+  #|   H.makeTestCtx = (scopeToken, alsToken) => {
   #|     const pending = [];
+  #|     const isStale = () => {
+  #|       if (scopeToken && scopeToken.cancelled) return true;
+  #|       if (H.als && alsToken != null && H.als.getStore() !== alsToken) return true;
+  #|       return false;
+  #|     };
   #|     return {
   #|       __pending: pending,
+  #|       __mf_is_stale: isStale,
   #|       waitUntil(promise) {
+  #|         if (isStale()) return undefined;
   #|         const entry = { done: false, ok: true, err: null, promise: null };
   #|         if (promise && typeof promise.then === "function") {
   #|           const onFulfilled = () => {
@@ -759,7 +769,10 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         pending.push(entry);
   #|         return undefined;
   #|       },
-  #|       passThroughOnException() {},
+  #|       passThroughOnException() {
+  #|         if (isStale()) return undefined;
+  #|         return undefined;
+  #|       },
   #|     };
   #|   };
   #|   H.drainWaitUntil = async (ctx) => {
@@ -1256,8 +1269,12 @@ extern "js" fn js_build_test_env(
   #|   H.buildEnv(specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken)
 
 ///|
-extern "js" fn js_make_test_ctx(h : @runtime.JsAny) -> @runtime.JsAny =
-  #| (H) => H.makeTestCtx()
+extern "js" fn js_make_test_ctx(
+  h : @runtime.JsAny,
+  scope_token : @runtime.JsAny,
+  als_token : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H, scopeToken, alsToken) => H.makeTestCtx(scopeToken, alsToken)
 
 ///|
 extern "js" fn js_env_attach_ctx(
@@ -1402,89 +1419,111 @@ extern "js" fn js_run_async_scope(
   #|     installed.push(["__mf_do_incarnations", savedInc]);
   #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
   #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
-  #|     const runWithUnhandledGuard = (exec) => new H.NativePromise((resolve, reject) => {
-  #|       let settled = false;
-  #|       let deferredScheduled = false;
-  #|       const entry = {
-  #|         onError(err) {
-  #|           scopeToken.cancelled = true;
-  #|           if (!deferredScheduled) {
-  #|             deferredScheduled = true;
-  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
-  #|           }
-  #|           if (settled) return;
-  #|           settled = true;
-  #|           reject(err instanceof Error ? err : new Error(String(err)));
-  #|         },
-  #|       };
-  #|       const finishOk = (deferCleanup = false) => {
-  #|         if (settled) return;
-  #|         settled = true;
-  #|         if (deferCleanup) {
-  #|           if (!deferredScheduled) {
-  #|             deferredScheduled = true;
-  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
-  #|           }
-  #|         } else if (!deferredScheduled) {
-  #|           H._unregisterGuard(alsToken, entry);
-  #|         }
-  #|         resolve(undefined);
-  #|       };
-  #|       const finishErr = (err) => {
+  #|     let guardDeferred = false;
+  #|     let activeReject = null;
+  #|     let guardError = null;
+  #|     const guardEntry = {
+  #|       onError(err) {
   #|         scopeToken.cancelled = true;
-  #|         if (!deferredScheduled) {
-  #|           deferredScheduled = true;
-  #|           H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
+  #|         if (!guardDeferred) {
+  #|           guardDeferred = true;
+  #|           H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
   #|         }
-  #|         if (settled) return;
-  #|         settled = true;
-  #|         reject(err instanceof Error ? err : new Error(String(err)));
-  #|       };
+  #|         const wrapped = err instanceof Error ? err : new Error(String(err));
+  #|         if (guardError === null) guardError = wrapped;
+  #|         if (activeReject) {
+  #|           const rej = activeReject;
+  #|           activeReject = null;
+  #|           rej(wrapped);
+  #|         }
+  #|       },
+  #|     };
+  #|     const runScoped = async () => {
   #|       if (H._hasProcess() && H.als) {
-  #|         H._guardHandlers.set(alsToken, entry);
+  #|         H._guardHandlers.set(alsToken, guardEntry);
   #|         H._ensureGuardInstalled();
   #|       }
   #|       try {
-  #|         exec(finishOk, finishErr);
-  #|       } catch (e) {
-  #|         finishErr(e);
-  #|       }
-  #|     });
-  #|     const runWork = () => runWithUnhandledGuard((finishOk) => {
-  #|       startWork(env, ctx, (hasErr) => {
-  #|         if (hasErr) {
-  #|           hasMoonbitErr = true;
-  #|           scopeToken.cancelled = true;
-  #|           finishOk(true);
-  #|         } else {
-  #|           finishOk(false);
+  #|         try {
+  #|           await new H.NativePromise((resolve, reject) => {
+  #|             let settled = false;
+  #|             const done = () => {
+  #|               if (settled) return;
+  #|               settled = true;
+  #|               activeReject = null;
+  #|               resolve(undefined);
+  #|             };
+  #|             const fail = (e) => {
+  #|               if (settled) return;
+  #|               settled = true;
+  #|               activeReject = null;
+  #|               reject(e instanceof Error ? e : new Error(String(e)));
+  #|             };
+  #|             activeReject = fail;
+  #|             try {
+  #|               startWork(env, ctx, (hasErr) => {
+  #|                 if (hasErr) {
+  #|                   hasMoonbitErr = true;
+  #|                   scopeToken.cancelled = true;
+  #|                 }
+  #|                 done();
+  #|               });
+  #|             } catch (e) {
+  #|               scopeToken.cancelled = true;
+  #|               fail(e);
+  #|             }
+  #|           });
+  #|         } catch (e) {
+  #|           hasWorkThrown = true;
+  #|           workThrown = e instanceof Error ? e : new Error(String(e));
   #|         }
-  #|       });
-  #|     });
-  #|     try {
-  #|       if (H.als) {
-  #|         await H.als.run(alsToken, runWork);
-  #|       } else {
-  #|         await runWork();
-  #|       }
-  #|     } catch (e) {
-  #|       hasWorkThrown = true;
-  #|       workThrown = e instanceof Error ? e : new Error(String(e));
-  #|     }
-  #|     if (!hasWorkThrown && !hasMoonbitErr) {
-  #|       const drainWithGuard = () => runWithUnhandledGuard((finishOk, finishErr) => {
-  #|         H.NativePromiseThen.call(H.drainWaitUntil(ctx), () => finishOk(false), finishErr);
-  #|       });
-  #|       try {
-  #|         if (H.als) {
-  #|           await H.als.run(alsToken, drainWithGuard);
-  #|         } else {
-  #|           await drainWithGuard();
+  #|         if (!hasWorkThrown && !hasMoonbitErr && guardError === null) {
+  #|           try {
+  #|             await new H.NativePromise((resolve, reject) => {
+  #|               let settled = false;
+  #|               const done = () => {
+  #|                 if (settled) return;
+  #|                 settled = true;
+  #|                 activeReject = null;
+  #|                 resolve(undefined);
+  #|               };
+  #|               const fail = (e) => {
+  #|                 if (settled) return;
+  #|                 settled = true;
+  #|                 activeReject = null;
+  #|                 reject(e instanceof Error ? e : new Error(String(e)));
+  #|               };
+  #|               activeReject = fail;
+  #|               if (guardError !== null) {
+  #|                 fail(guardError);
+  #|                 return;
+  #|               }
+  #|               H.NativePromiseThen.call(H.drainWaitUntil(ctx), done, fail);
+  #|             });
+  #|           } catch (e) {
+  #|             hasDrainErr = true;
+  #|             drainErr = e instanceof Error ? e : new Error(String(e));
+  #|           }
+  #|         } else if (!hasWorkThrown && !hasMoonbitErr && guardError !== null) {
+  #|           hasWorkThrown = true;
+  #|           workThrown = guardError;
   #|         }
-  #|       } catch (e) {
-  #|         hasDrainErr = true;
-  #|         drainErr = e instanceof Error ? e : new Error(String(e));
+  #|       } finally {
+  #|         activeReject = null;
+  #|         if (hasWorkThrown || hasMoonbitErr || hasDrainErr || guardError !== null) {
+  #|           if (!guardDeferred) {
+  #|             guardDeferred = true;
+  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
+  #|           }
+  #|         } else if (!guardDeferred) {
+  #|           H._unregisterGuard(alsToken, guardEntry);
+  #|         }
   #|       }
+  #|     };
+  #|     if (H.als) {
+  #|       await H.als.run(alsToken, runScoped);
+  #|     } else {
+  #|       await runScoped();
   #|     }
   #|   } finally {
   #|     scopeToken.cancelled = true;
@@ -1577,6 +1616,13 @@ extern "js" fn js_make_do_state(
   #|     },
   #|     storage,
   #|     blockConcurrencyWhile(fn) { return fn(); },
+  #|     __mf_is_stale() {
+  #|       return Boolean(
+  #|         env && env.__mf_active_ctx &&
+  #|         typeof env.__mf_active_ctx.__mf_is_stale === "function" &&
+  #|         env.__mf_active_ctx.__mf_is_stale(),
+  #|       );
+  #|     },
   #|     waitUntil(promise) {
   #|       if (env && env.__mf_active_ctx && typeof env.__mf_active_ctx.waitUntil === "function") {
   #|         return env.__mf_active_ctx.waitUntil(promise);
@@ -2006,7 +2052,7 @@ pub fn TestEnv::run(
     als_token : @runtime.JsAny,
   ) -> @runtime.JsAny {
     let js_env = self.build_js_env(scope_token, als_token)
-    let ctx_js = js_make_test_ctx(h)
+    let ctx_js = js_make_test_ctx(h, scope_token, als_token)
     js_env_attach_ctx(js_env, ctx_js)
     ctx_ref.val = Some(ctx_js)
     js_make_scope_pair(js_env, ctx_js)
@@ -2073,8 +2119,11 @@ pub fn TestEnv::run(
 ///   MoonBit CPS / `.then()` continuations (including intrinsic promises such
 ///   as `node:timers/promises` awaited via `.then`/MoonBit `async`) are
 ///   dropped after teardown without affecting unrelated promises.
-/// - All mock bindings (`env`, `kv`, `d1`, `r2`, `do_context`, `caches`,
-///   `fetch`, `ctx.wait_until`) reject post-teardown access immediately.
+/// - Async/stateful mock bindings (`kv`, `d1`, `r2`, `queues`, `do_context`,
+///   `do_storage`, `caches`, `fetch`) reject or throw immediately after
+///   teardown; stale `ctx.wait_until` / `do_ctx.wait_until` /
+///   `ctx.pass_through_on_exception` calls are ignored without running `work()`
+///   (matching Wasm); plain text `env.var_opt` reads immutable snapshot vars.
 /// - Note: raw JavaScript `async function` continuations awaiting external
 ///   intrinsic promises bypass `Promise.prototype.then` per ECMAScript `Await`
 ///   semantics and cannot be aborted by JS userland after `globalThis.fetch`
@@ -2095,7 +2144,7 @@ pub async fn TestEnv::run_async(
     als_token : @runtime.JsAny,
   ) -> @runtime.JsAny {
     let js_env = self.build_js_env(scope_token, als_token)
-    let ctx_js = js_make_test_ctx(h)
+    let ctx_js = js_make_test_ctx(h, scope_token, als_token)
     js_env_attach_ctx(js_env, ctx_js)
     js_make_scope_pair(js_env, ctx_js)
   }

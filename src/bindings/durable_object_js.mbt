@@ -954,11 +954,18 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
 }
 
 ///|
+extern "js" fn js_do_state_is_stale(state : @runtime.JsAny) -> Bool =
+  #| (s) => Boolean(s && typeof s.__mf_is_stale === "function" && s.__mf_is_stale())
+
+///|
 pub fn DurableObjectContext::wait_until(
   self : DurableObjectContext,
   work : async () -> Unit noraise,
 ) -> Unit {
   let state = do_state_for(self)
+  if js_do_state_is_stale(state) {
+    return
+  }
   let promise = @runtime.run_js_promise(async fn() {
     work()
     @runtime.js_undefined()
