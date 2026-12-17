@@ -3,6 +3,7 @@ package "jmorrell/moonflare/src/cf_sys"
 
 import {
   "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -93,20 +94,78 @@ pub async fn Fetcher::fetch(Self, JsValue, init? : @json.Json) -> JsValue raise 
 pub fn Fetcher::from_env(@runtime.Env, String) -> Self raise @runtime.HostError
 pub fn Fetcher::from_js_value(JsValue) -> Self
 
-pub(all) struct ImageInputOptions {
-  encoding : String?
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageFit {
+  ScaleDown
+  Contain
+  Pad
+  Squeeze
+  Cover
+  Crop
 }
-pub fn ImageInputOptions::new(encoding? : String) -> Self
+pub impl @json.FromJson for ImageFit
+pub impl @json.ToJson for ImageFit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageFlip {
+  H
+  V
+  Hv
+}
+pub impl @json.FromJson for ImageFlip
+pub impl @json.ToJson for ImageFlip
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageInputEncoding {
+  Base64
+}
+pub impl @json.FromJson for ImageInputEncoding
+pub impl @json.ToJson for ImageInputEncoding
+
+pub(all) struct ImageInputOptions {
+  encoding : ImageInputEncoding?
+}
+pub fn ImageInputOptions::new(encoding? : ImageInputEncoding) -> Self
 pub impl @json.ToJson for ImageInputOptions
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageOutputFormat {
+  Jpeg
+  Png
+  Gif
+  Webp
+  Avif
+  Rgb
+  Rgba
+}
+pub impl @json.FromJson for ImageOutputFormat
+pub impl @json.ToJson for ImageOutputFormat
+
 pub(all) struct ImageOutputOptions {
-  format : String?
+  format : ImageOutputFormat
   quality : Double?
   background : String?
   anim : Bool?
 }
-pub fn ImageOutputOptions::new(format? : String, quality? : Double, background? : String, anim? : Bool) -> Self
+pub fn ImageOutputOptions::new(format~ : ImageOutputFormat, quality? : Double, background? : String, anim? : Bool) -> Self
 pub impl @json.ToJson for ImageOutputOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageRotate {
+  Deg0
+  Deg90
+  Deg180
+  Deg270
+}
+pub impl @json.FromJson for ImageRotate
+pub impl @json.ToJson for ImageRotate
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageSegment {
+  Foreground
+}
+pub impl @json.FromJson for ImageSegment
+pub impl @json.ToJson for ImageSegment
 
 pub(all) struct ImageTransform {
   width : Double?
@@ -116,17 +175,17 @@ pub(all) struct ImageTransform {
   border : @json.Json?
   brightness : Double?
   contrast : Double?
-  fit : String?
-  flip : String?
+  fit : ImageFit?
+  flip : ImageFlip?
   gamma : Double?
-  segment : String?
+  segment : ImageSegment?
   gravity : @json.Json?
-  rotate : Double?
+  rotate : ImageRotate?
   saturation : Double?
   sharpen : Double?
   trim : @json.Json?
 }
-pub fn ImageTransform::new(width? : Double, height? : Double, background? : String, blur? : Double, border? : @json.Json, brightness? : Double, contrast? : Double, fit? : String, flip? : String, gamma? : Double, segment? : String, gravity? : @json.Json, rotate? : Double, saturation? : Double, sharpen? : Double, trim? : @json.Json) -> Self
+pub fn ImageTransform::new(width? : Double, height? : Double, background? : String, blur? : Double, border? : @json.Json, brightness? : Double, contrast? : Double, fit? : ImageFit, flip? : ImageFlip, gamma? : Double, segment? : ImageSegment, gravity? : @json.Json, rotate? : ImageRotate, saturation? : Double, sharpen? : Double, trim? : @json.Json) -> Self
 pub impl @json.ToJson for ImageTransform
 
 pub(all) struct ImageTransformationResponseOptions {
@@ -302,11 +361,20 @@ pub impl @json.FromJson for TracingSpanContext
 pub impl @json.ToJson for TracingSpanContext
 
 pub(all) struct TracingSpanStatus {
-  code : String
+  code : TracingSpanStatusCode
   message : String?
 }
 pub impl @json.FromJson for TracingSpanStatus
 pub impl @json.ToJson for TracingSpanStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TracingSpanStatusCode {
+  Unset
+  Ok
+  Error
+}
+pub impl @json.FromJson for TracingSpanStatusCode
+pub impl @json.ToJson for TracingSpanStatusCode
 
 #external
 pub type Workflow
@@ -335,10 +403,27 @@ pub(all) struct WorkflowInstanceCreateOptions {
   id : String?
   params : @json.Json?
   retention : @json.Json?
-  location_hint : String?
+  location_hint : WorkflowInstanceLocationHint?
 }
-pub fn WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : String) -> Self
+pub fn WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint) -> Self
 pub impl @json.ToJson for WorkflowInstanceCreateOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowInstanceLocationHint {
+  Wnam
+  Enam
+  Sam
+  Weur
+  Eeur
+  Apac
+  ApacNe
+  ApacSe
+  Oc
+  Afr
+  Me
+}
+pub impl @json.FromJson for WorkflowInstanceLocationHint
+pub impl @json.ToJson for WorkflowInstanceLocationHint
 
 // Type aliases
 

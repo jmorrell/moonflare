@@ -122,6 +122,156 @@ function isArrayTypeNode(typeNode) {
   return false;
 }
 
+function unwrapTypeNode(typeNode) {
+  let t = typeNode;
+  while (t && (ts.isParenthesizedTypeNode(t) || ts.isTypeOperatorNode(t))) {
+    t = t.type;
+  }
+  return t;
+}
+
+function isNullishTypeNode(typeNode) {
+  const t = unwrapTypeNode(typeNode);
+  if (!t) return false;
+  return (
+    t.kind === ts.SyntaxKind.UndefinedKeyword ||
+    t.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword)
+  );
+}
+
+function splitNullableUnion(typeNode) {
+  const t = unwrapTypeNode(typeNode);
+  if (!t) return { nullish: false, members: [] };
+  if (ts.isUnionTypeNode(t)) {
+    const members = [];
+    let nullish = false;
+    for (const raw of t.types) {
+      if (isNullishTypeNode(raw)) {
+        nullish = true;
+      } else {
+        members.push(unwrapTypeNode(raw));
+      }
+    }
+    return { nullish, members };
+  }
+  if (isNullishTypeNode(t)) return { nullish: true, members: [] };
+  return { nullish: false, members: [t] };
+}
+
+function literalValueFromTypeNode(typeNode) {
+  const t = unwrapTypeNode(typeNode);
+  if (!t || !ts.isLiteralTypeNode(t)) return null;
+  const literal = t.literal;
+  if (ts.isStringLiteral(literal)) return { base: "string", value: literal.text };
+  if (ts.isNumericLiteral(literal)) return { base: "number", value: Number(literal.text) };
+  if (
+    ts.isPrefixUnaryExpression(literal) &&
+    literal.operator === ts.SyntaxKind.MinusToken &&
+    ts.isNumericLiteral(literal.operand)
+  ) {
+    return { base: "number", value: -Number(literal.operand.text) };
+  }
+  return null;
+}
+
+function extractLiteralUnionValues(typeNode) {
+  const { nullish, members } = splitNullableUnion(typeNode);
+  if (members.length === 0) return null;
+  let base = null;
+  const values = [];
+  for (const member of members) {
+    const lit = literalValueFromTypeNode(member);
+    if (!lit) return null;
+    if (base === null) base = lit.base;
+    else if (base !== lit.base) return null;
+    values.push(lit.value);
+  }
+  return { base, values, nullish };
+}
+
+function extractNamedLiteralUnion(name, typeAliasMap, visited) {
+  visited = visited || new Set();
+  if (visited.has(name)) return null;
+  const decl = typeAliasMap.get(name);
+  if (!decl) return null;
+  visited.add(name);
+  const direct = extractLiteralUnionValues(decl.type);
+  if (direct) return direct;
+  const t = unwrapTypeNode(decl.type);
+  const { nullish, members } = splitNullableUnion(t);
+  if (members.length === 1) {
+    const only = unwrapTypeNode(members[0]);
+    if (ts.isTypeReferenceNode(only) && ts.isIdentifier(only.typeName)) {
+      const inner = extractNamedLiteralUnion(only.typeName.text, typeAliasMap, visited);
+      if (inner) {
+        return { ...inner, nullish: inner.nullish || nullish };
+      }
+    }
+  }
+  return null;
+}
+
+function pascalCaseIdent(text) {
+  const tokens = String(text)
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  let out = tokens.map((tok) => tok.charAt(0).toUpperCase() + tok.slice(1)).join("");
+  if (!out) out = "Value";
+  if (/^[0-9]/.test(out)) out = `V${out}`;
+  return out;
+}
+
+function defaultEnumVariantName(value, base, fieldJsName) {
+  if (base === "number") {
+    const isAngle = /rotate|angle/i.test(fieldJsName || "");
+    const text = String(value);
+    const cleaned = text.startsWith("-")
+      ? `Neg${text.slice(1).replace(/[^A-Za-z0-9_]/g, "_")}`
+      : text.replace(/[^A-Za-z0-9_]/g, "_");
+    return `${isAngle ? "Deg" : "N"}${cleaned}`;
+  }
+  let text = String(value);
+  if (text.startsWith("image/")) text = text.slice("image/".length);
+  return pascalCaseIdent(text);
+}
+
+function formatMbtDouble(value) {
+  const n = Number(value);
+  const s = String(n);
+  return s.includes(".") || s.includes("e") || s.includes("E") ? s : `${s}.0`;
+}
+
+function registerLiteralEnum(enumMap, enumNames, enumVariants, union, opts) {
+  const name = enumNames[opts.key] || opts.defaultName;
+  if (enumMap.has(name)) return { kind: "enum", name };
+  const overrides = enumVariants[name] || enumVariants[opts.key] || {};
+  const used = new Set();
+  const members = union.values.map((value) => {
+    let variant =
+      overrides[String(value)] ||
+      defaultEnumVariantName(value, union.base, opts.fieldJsName);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variant)) {
+      variant = pascalCaseIdent(variant);
+    }
+    let unique = variant;
+    let suffix = 2;
+    while (used.has(unique)) {
+      unique = `${variant}${suffix}`;
+      suffix++;
+    }
+    used.add(unique);
+    return { name: unique, value };
+  });
+  enumMap.set(name, {
+    name,
+    base: union.base,
+    doc: opts.doc || `TypeScript literal union \`${name}\`.`,
+    members,
+  });
+  return { kind: "enum", name };
+}
+
 function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet) {
   optionStructSet = optionStructSet || new Set();
   if (spec && typeof spec === "object") {
@@ -418,6 +568,52 @@ function extractIr(manifest) {
     typeof entry === "string" ? entry : entry.name,
   );
   const optionStructSet = new Set(optionStructNames);
+  const enumMap = new Map();
+  const enumNames = manifest.enumNames || {};
+  const enumVariants = manifest.enumVariants || {};
+
+  function classifyStructFieldType(typeNode, ownerName, fieldJsName) {
+    const split = splitNullableUnion(typeNode);
+    if (split.members.length === 1) {
+      const only = unwrapTypeNode(split.members[0]);
+      if (ts.isTypeReferenceNode(only) && ts.isIdentifier(only.typeName)) {
+        const aliasName = only.typeName.text;
+        const aliasUnion = extractNamedLiteralUnion(aliasName, typeAliasMap);
+        if (aliasUnion) {
+          const aliasDecl = typeAliasMap.get(aliasName);
+          const doc = aliasDecl ? extractJsDoc(aliasDecl, sf) : "";
+          const enumType = registerLiteralEnum(enumMap, enumNames, enumVariants, aliasUnion, {
+            key: aliasName,
+            defaultName: aliasName,
+            fieldJsName,
+            doc,
+          });
+          const isOption = split.nullish || aliasUnion.nullish;
+          return isOption ? { kind: "option", inner: enumType } : enumType;
+        }
+      }
+    }
+    const inlineUnion = extractLiteralUnionValues(typeNode);
+    if (inlineUnion) {
+      const key = `${ownerName}.${fieldJsName}`;
+      const defaultName = `${ownerName}${pascalCaseIdent(fieldJsName)}`;
+      const enumType = registerLiteralEnum(enumMap, enumNames, enumVariants, inlineUnion, {
+        key,
+        defaultName,
+        fieldJsName,
+        doc: "",
+      });
+      return inlineUnion.nullish ? { kind: "option", inner: enumType } : enumType;
+    }
+    return mapTsTypeNode(
+      typeNode,
+      ownerName,
+      handleSet,
+      dataStructSet,
+      typeAliasMap,
+      optionStructSet,
+    );
+  }
 
   function assignTraitTypeParams(params) {
     const symbols = ["V", "W", "X", "Y", "Z"];
@@ -482,14 +678,7 @@ function extractIr(manifest) {
         if (!jsName || seen.has(jsName)) continue;
         seen.add(jsName);
         const optional = Boolean(member.questionToken);
-        const baseType = mapTsTypeNode(
-          member.type,
-          structName,
-          handleSet,
-          dataStructSet,
-          typeAliasMap,
-          optionStructSet,
-        );
+        const baseType = classifyStructFieldType(member.type, structName, jsName);
         fields.push({
           jsName,
           mbtName: safeMbtIdent(jsName),
@@ -526,24 +715,21 @@ function extractIr(manifest) {
       const jsName = getPropertyNameText(member.name);
       if (!jsName || seen.has(jsName)) continue;
       seen.add(jsName);
-      let baseType = mapTsTypeNode(
-        member.type,
-        structName,
-        handleSet,
-        dataStructSet,
-        typeAliasMap,
-        optionStructSet,
-      );
-      baseType = normalizeOptionStructFieldType(baseType);
-      if (baseType.kind !== "option") {
-        baseType = { kind: "option", inner: baseType };
-      } else if (baseType.inner.kind === "option") {
-        baseType = baseType.inner;
+      const optional = Boolean(member.questionToken);
+      let fieldType = classifyStructFieldType(member.type, structName, jsName);
+      fieldType = normalizeOptionStructFieldType(fieldType);
+      if (optional) {
+        if (fieldType.kind !== "option") {
+          fieldType = { kind: "option", inner: fieldType };
+        } else if (fieldType.inner.kind === "option") {
+          fieldType = fieldType.inner;
+        }
       }
       fields.push({
         jsName,
         mbtName: safeMbtIdent(jsName),
-        type: baseType,
+        required: !optional,
+        type: fieldType,
       });
     }
     optionStructs.push({
@@ -705,6 +891,7 @@ function extractIr(manifest) {
     sourceDts: manifest.sourceDts,
     singletons: manifest.singletons || [],
     envBindings: manifest.envBindings || [],
+    enums: Array.from(enumMap.values()),
     dataStructs,
     optionStructs,
     interfaces,
@@ -734,6 +921,8 @@ function mbtType(t) {
     case "handle":
       return t.name;
     case "data":
+      return t.name;
+    case "enum":
       return t.name;
     case "option_struct":
       return t.name;
@@ -777,6 +966,7 @@ function mbtFfiParamType(t) {
     case "js_value":
     case "json":
     case "data":
+    case "enum":
     case "option_struct":
     case "array":
     case "option":
@@ -799,6 +989,7 @@ function marshalArgToJsValue(expr, t) {
     case "json":
       return `json_to_js(${expr})`;
     case "data":
+    case "enum":
     case "option_struct":
       return `json_to_js(ToJson::to_json(${expr}))`;
     case "array":
@@ -817,7 +1008,7 @@ function marshalArgToJsValue(expr, t) {
       if (inner.kind === "json") return `json_opt_to_js(${expr})`;
       if (inner.kind === "string") return `string_opt_to_js(${expr})`;
       if (inner.kind === "js_value") return `js_opt_to_js(${expr})`;
-      if (inner.kind === "data" || inner.kind === "option_struct") {
+      if (inner.kind === "data" || inner.kind === "enum" || inner.kind === "option_struct") {
         return `match ${expr} { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }`;
       }
       if (inner.kind === "array") {
@@ -861,6 +1052,7 @@ function unmarshalJsValue(expr, t) {
     case "handle":
       return `${t.name}::from_js_value(${expr})`;
     case "data":
+    case "enum":
       return `decode_data_struct(js_to_json(${expr}))`;
     case "option_struct":
     case "array":
@@ -911,6 +1103,69 @@ function emitSharedTypes(ir) {
     out.push(...emitDocLines(iface.doc || `Cloudflare \`${iface.name}\` handle.`));
     out.push("#external");
     out.push(`pub type ${iface.name}`);
+    out.push("");
+  }
+
+  // Typed enums for TypeScript string / numeric literal unions
+  for (const en of ir.enums || []) {
+    out.push(...emitDocLines(en.doc || `TypeScript literal union \`${en.name}\`.`));
+    out.push("#derive(Eq, Debug)");
+    out.push(`pub(all) enum ${en.name} {`);
+    for (const m of en.members) {
+      out.push(`  ${m.name}`);
+    }
+    out.push("}");
+    out.push("");
+
+    out.push(`///|`);
+    out.push(`pub impl ToJson for ${en.name} with to_json(self) {`);
+    out.push(`  match self {`);
+    for (const m of en.members) {
+      const jsonExpr =
+        en.base === "string"
+          ? `Json::string(${JSON.stringify(m.value)})`
+          : `Json::number(${formatMbtDouble(m.value)})`;
+      out.push(`    ${en.name}::${m.name} => ${jsonExpr}`);
+    }
+    out.push(`  }`);
+    out.push(`}`);
+    out.push("");
+
+    out.push(`///|`);
+    out.push(`pub impl @json.FromJson for ${en.name} with from_json(json, path) {`);
+    out.push(`  match json {`);
+    const first = en.members[0];
+    if (en.base === "string") {
+      out.push(`    String(s) => {`);
+      out.push(`      if s == ${JSON.stringify(first.value)} {`);
+      out.push(`        ${en.name}::${first.name}`);
+      for (let i = 1; i < en.members.length; i++) {
+        const m = en.members[i];
+        out.push(`      } else if s == ${JSON.stringify(m.value)} {`);
+        out.push(`        ${en.name}::${m.name}`);
+      }
+      out.push(`      } else {`);
+      out.push(`        raise @json.JsonDecodeError((path, "Unknown ${en.name} value: \\{s}"))`);
+      out.push(`      }`);
+      out.push(`    }`);
+      out.push(`    _ => raise @json.JsonDecodeError((path, "Expected string for ${en.name}"))`);
+    } else {
+      out.push(`    Number(n, ..) => {`);
+      out.push(`      if n == ${formatMbtDouble(first.value)} {`);
+      out.push(`        ${en.name}::${first.name}`);
+      for (let i = 1; i < en.members.length; i++) {
+        const m = en.members[i];
+        out.push(`      } else if n == ${formatMbtDouble(m.value)} {`);
+        out.push(`        ${en.name}::${m.name}`);
+      }
+      out.push(`      } else {`);
+      out.push(`        raise @json.JsonDecodeError((path, "Unknown ${en.name} value: \\{n}"))`);
+      out.push(`      }`);
+      out.push(`    }`);
+      out.push(`    _ => raise @json.JsonDecodeError((path, "Expected number for ${en.name}"))`);
+    }
+    out.push(`  }`);
+    out.push(`}`);
     out.push("");
   }
 
@@ -997,8 +1252,12 @@ function emitSharedTypes(ir) {
     } else {
       out.push(`pub fn ${st.name}::new(`);
       for (const f of st.fields) {
-        const innerType = f.type.kind === "option" ? f.type.inner : f.type;
-        out.push(`  ${f.mbtName}? : ${mbtType(innerType)},`);
+        if (f.required) {
+          out.push(`  ${f.mbtName}~ : ${mbtType(f.type)},`);
+        } else {
+          const innerType = f.type.kind === "option" ? f.type.inner : f.type;
+          out.push(`  ${f.mbtName}? : ${mbtType(innerType)},`);
+        }
       }
       out.push(`) -> ${st.name} {`);
     }
@@ -1419,7 +1678,7 @@ function main() {
 
   const methodCount = ir.interfaces.reduce((sum, i) => sum + i.methods.length + i.properties.length, 0);
   console.log(
-    `[cf-sys-gen] Extracted ${ir.interfaces.length} interfaces (${methodCount} methods/getters), ${ir.dataStructs.length} data structs, ${(ir.optionStructs || []).length} option structs, ${ir.singletons.length} singleton(s) -> src/cf_sys/ + runtime-js/cf-sys-bridge.generated.mjs`,
+    `[cf-sys-gen] Extracted ${ir.interfaces.length} interfaces (${methodCount} methods/getters), ${(ir.enums || []).length} enum(s), ${ir.dataStructs.length} data structs, ${(ir.optionStructs || []).length} option structs, ${ir.singletons.length} singleton(s) -> src/cf_sys/ + runtime-js/cf-sys-bridge.generated.mjs`,
   );
 }
 

@@ -92,7 +92,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     expect(recorded).toEqual([
       { op: "info", arg: "fake-png-stream" },
       { op: "input", arg: "fake-png-stream" },
-      { op: "transform", arg: { width: 320, fit: "scale-down" } },
+      { op: "transform", arg: { width: 320, fit: "scale-down", rotate: 90 } },
       { op: "output", arg: { format: "image/webp", quality: 80 } },
     ]);
   });

@@ -29,7 +29,7 @@ pub async fn fetch(
           ),
         )
         .update_name("moonflare.cf_sys.traced")
-        .set_status({ code: "ok", message: Some("completed") })
+        .set_status({ code: @cf_sys.TracingSpanStatusCode::Ok, message: Some("completed") })
       let is_traced = span.is_traced()
       let span_ctx = span.span_context()
       span.end()
@@ -86,11 +86,15 @@ pub async fn fetch(
       let transformed = images
         .input(dummy_stream)
         .transform(
-          @cf_sys.ImageTransform::new(width=320.0, fit="scale-down"),
+          @cf_sys.ImageTransform::new(
+            width=320.0,
+            fit=ScaleDown,
+            rotate=Deg90,
+          ),
         )
         .output(
           @cf_sys.ImageOutputOptions::new(
-            format="image/webp",
+            format=Webp,
             quality=80.0,
           ),
         )

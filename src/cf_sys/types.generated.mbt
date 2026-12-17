@@ -97,6 +97,342 @@ pub type D1PreparedStatement
 pub type Fetcher
 
 ///|
+/// TypeScript literal union `TracingSpanStatusCode`.
+#derive(Eq, Debug)
+pub(all) enum TracingSpanStatusCode {
+  Unset
+  Ok
+  Error
+}
+
+///|
+pub impl ToJson for TracingSpanStatusCode with to_json(self) {
+  match self {
+    TracingSpanStatusCode::Unset => Json::string("unset")
+    TracingSpanStatusCode::Ok => Json::string("ok")
+    TracingSpanStatusCode::Error => Json::string("error")
+  }
+}
+
+///|
+pub impl @json.FromJson for TracingSpanStatusCode with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "unset" {
+        TracingSpanStatusCode::Unset
+      } else if s == "ok" {
+        TracingSpanStatusCode::Ok
+      } else if s == "error" {
+        TracingSpanStatusCode::Error
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown TracingSpanStatusCode value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for TracingSpanStatusCode"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageFit`.
+#derive(Eq, Debug)
+pub(all) enum ImageFit {
+  ScaleDown
+  Contain
+  Pad
+  Squeeze
+  Cover
+  Crop
+}
+
+///|
+pub impl ToJson for ImageFit with to_json(self) {
+  match self {
+    ImageFit::ScaleDown => Json::string("scale-down")
+    ImageFit::Contain => Json::string("contain")
+    ImageFit::Pad => Json::string("pad")
+    ImageFit::Squeeze => Json::string("squeeze")
+    ImageFit::Cover => Json::string("cover")
+    ImageFit::Crop => Json::string("crop")
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageFit with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "scale-down" {
+        ImageFit::ScaleDown
+      } else if s == "contain" {
+        ImageFit::Contain
+      } else if s == "pad" {
+        ImageFit::Pad
+      } else if s == "squeeze" {
+        ImageFit::Squeeze
+      } else if s == "cover" {
+        ImageFit::Cover
+      } else if s == "crop" {
+        ImageFit::Crop
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageFit value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ImageFit"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageFlip`.
+#derive(Eq, Debug)
+pub(all) enum ImageFlip {
+  H
+  V
+  Hv
+}
+
+///|
+pub impl ToJson for ImageFlip with to_json(self) {
+  match self {
+    ImageFlip::H => Json::string("h")
+    ImageFlip::V => Json::string("v")
+    ImageFlip::Hv => Json::string("hv")
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageFlip with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "h" {
+        ImageFlip::H
+      } else if s == "v" {
+        ImageFlip::V
+      } else if s == "hv" {
+        ImageFlip::Hv
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageFlip value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ImageFlip"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageSegment`.
+#derive(Eq, Debug)
+pub(all) enum ImageSegment {
+  Foreground
+}
+
+///|
+pub impl ToJson for ImageSegment with to_json(self) {
+  match self {
+    ImageSegment::Foreground => Json::string("foreground")
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageSegment with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "foreground" {
+        ImageSegment::Foreground
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageSegment value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ImageSegment"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageRotate`.
+#derive(Eq, Debug)
+pub(all) enum ImageRotate {
+  Deg0
+  Deg90
+  Deg180
+  Deg270
+}
+
+///|
+pub impl ToJson for ImageRotate with to_json(self) {
+  match self {
+    ImageRotate::Deg0 => Json::number(0.0)
+    ImageRotate::Deg90 => Json::number(90.0)
+    ImageRotate::Deg180 => Json::number(180.0)
+    ImageRotate::Deg270 => Json::number(270.0)
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageRotate with from_json(json, path) {
+  match json {
+    Number(n, ..) => {
+      if n == 0.0 {
+        ImageRotate::Deg0
+      } else if n == 90.0 {
+        ImageRotate::Deg90
+      } else if n == 180.0 {
+        ImageRotate::Deg180
+      } else if n == 270.0 {
+        ImageRotate::Deg270
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageRotate value: \{n}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected number for ImageRotate"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageOutputFormat`.
+#derive(Eq, Debug)
+pub(all) enum ImageOutputFormat {
+  Jpeg
+  Png
+  Gif
+  Webp
+  Avif
+  Rgb
+  Rgba
+}
+
+///|
+pub impl ToJson for ImageOutputFormat with to_json(self) {
+  match self {
+    ImageOutputFormat::Jpeg => Json::string("image/jpeg")
+    ImageOutputFormat::Png => Json::string("image/png")
+    ImageOutputFormat::Gif => Json::string("image/gif")
+    ImageOutputFormat::Webp => Json::string("image/webp")
+    ImageOutputFormat::Avif => Json::string("image/avif")
+    ImageOutputFormat::Rgb => Json::string("rgb")
+    ImageOutputFormat::Rgba => Json::string("rgba")
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageOutputFormat with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "image/jpeg" {
+        ImageOutputFormat::Jpeg
+      } else if s == "image/png" {
+        ImageOutputFormat::Png
+      } else if s == "image/gif" {
+        ImageOutputFormat::Gif
+      } else if s == "image/webp" {
+        ImageOutputFormat::Webp
+      } else if s == "image/avif" {
+        ImageOutputFormat::Avif
+      } else if s == "rgb" {
+        ImageOutputFormat::Rgb
+      } else if s == "rgba" {
+        ImageOutputFormat::Rgba
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageOutputFormat value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ImageOutputFormat"))
+  }
+}
+
+///|
+/// TypeScript literal union `ImageInputEncoding`.
+#derive(Eq, Debug)
+pub(all) enum ImageInputEncoding {
+  Base64
+}
+
+///|
+pub impl ToJson for ImageInputEncoding with to_json(self) {
+  match self {
+    ImageInputEncoding::Base64 => Json::string("base64")
+  }
+}
+
+///|
+pub impl @json.FromJson for ImageInputEncoding with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "base64" {
+        ImageInputEncoding::Base64
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ImageInputEncoding value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ImageInputEncoding"))
+  }
+}
+
+///|
+/// Geographic regions supported when creating a Workflow instance. Location hints are best-effort placement preferences.
+#derive(Eq, Debug)
+pub(all) enum WorkflowInstanceLocationHint {
+  Wnam
+  Enam
+  Sam
+  Weur
+  Eeur
+  Apac
+  ApacNe
+  ApacSe
+  Oc
+  Afr
+  Me
+}
+
+///|
+pub impl ToJson for WorkflowInstanceLocationHint with to_json(self) {
+  match self {
+    WorkflowInstanceLocationHint::Wnam => Json::string("wnam")
+    WorkflowInstanceLocationHint::Enam => Json::string("enam")
+    WorkflowInstanceLocationHint::Sam => Json::string("sam")
+    WorkflowInstanceLocationHint::Weur => Json::string("weur")
+    WorkflowInstanceLocationHint::Eeur => Json::string("eeur")
+    WorkflowInstanceLocationHint::Apac => Json::string("apac")
+    WorkflowInstanceLocationHint::ApacNe => Json::string("apac-ne")
+    WorkflowInstanceLocationHint::ApacSe => Json::string("apac-se")
+    WorkflowInstanceLocationHint::Oc => Json::string("oc")
+    WorkflowInstanceLocationHint::Afr => Json::string("afr")
+    WorkflowInstanceLocationHint::Me => Json::string("me")
+  }
+}
+
+///|
+pub impl @json.FromJson for WorkflowInstanceLocationHint with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "wnam" {
+        WorkflowInstanceLocationHint::Wnam
+      } else if s == "enam" {
+        WorkflowInstanceLocationHint::Enam
+      } else if s == "sam" {
+        WorkflowInstanceLocationHint::Sam
+      } else if s == "weur" {
+        WorkflowInstanceLocationHint::Weur
+      } else if s == "eeur" {
+        WorkflowInstanceLocationHint::Eeur
+      } else if s == "apac" {
+        WorkflowInstanceLocationHint::Apac
+      } else if s == "apac-ne" {
+        WorkflowInstanceLocationHint::ApacNe
+      } else if s == "apac-se" {
+        WorkflowInstanceLocationHint::ApacSe
+      } else if s == "oc" {
+        WorkflowInstanceLocationHint::Oc
+      } else if s == "afr" {
+        WorkflowInstanceLocationHint::Afr
+      } else if s == "me" {
+        WorkflowInstanceLocationHint::Me
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown WorkflowInstanceLocationHint value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for WorkflowInstanceLocationHint"))
+  }
+}
+
+///|
 /// Cloudflare `TracingSpanContext` data structure.
 pub(all) struct TracingSpanContext {
   trace_id : String
@@ -138,7 +474,7 @@ pub impl @json.FromJson for TracingSpanContext with from_json(json, path) {
 ///|
 /// Cloudflare `TracingSpanStatus` data structure.
 pub(all) struct TracingSpanStatus {
-  code : String
+  code : TracingSpanStatusCode
   message : String?
 }
 
@@ -157,7 +493,7 @@ pub impl ToJson for TracingSpanStatus with to_json(self) {
 pub impl @json.FromJson for TracingSpanStatus with from_json(json, path) {
   match json {
     Object(m) => {
-      let code : String = match m.get("code") {
+      let code : TracingSpanStatusCode = match m.get("code") {
         Some(v) => @json.from_json(v, path=path.add_key("code"))
         None => raise @json.JsonDecodeError((path, "Missing field 'code' on TracingSpanStatus"))
       }
@@ -262,12 +598,12 @@ pub(all) struct ImageTransform {
   border : Json?
   brightness : Double?
   contrast : Double?
-  fit : String?
-  flip : String?
+  fit : ImageFit?
+  flip : ImageFlip?
   gamma : Double?
-  segment : String?
+  segment : ImageSegment?
   gravity : Json?
-  rotate : Double?
+  rotate : ImageRotate?
   saturation : Double?
   sharpen : Double?
   trim : Json?
@@ -282,12 +618,12 @@ pub fn ImageTransform::new(
   border? : Json,
   brightness? : Double,
   contrast? : Double,
-  fit? : String,
-  flip? : String,
+  fit? : ImageFit,
+  flip? : ImageFlip,
   gamma? : Double,
-  segment? : String,
+  segment? : ImageSegment,
   gravity? : Json,
-  rotate? : Double,
+  rotate? : ImageRotate,
   saturation? : Double,
   sharpen? : Double,
   trim? : Json,
@@ -385,7 +721,7 @@ pub impl ToJson for ImageTransform with to_json(self) {
 ///|
 /// Cloudflare `ImageOutputOptions` options struct.
 pub(all) struct ImageOutputOptions {
-  format : String?
+  format : ImageOutputFormat
   quality : Double?
   background : String?
   anim : Bool?
@@ -393,7 +729,7 @@ pub(all) struct ImageOutputOptions {
 
 ///|
 pub fn ImageOutputOptions::new(
-  format? : String,
+  format~ : ImageOutputFormat,
   quality? : Double,
   background? : String,
   anim? : Bool,
@@ -409,10 +745,7 @@ pub fn ImageOutputOptions::new(
 ///|
 pub impl ToJson for ImageOutputOptions with to_json(self) {
   let m : Map[String, Json] = Map([])
-  match self.format {
-    Some(v) => m.set("format", ToJson::to_json(v))
-    None => ()
-  }
+  m.set("format", ToJson::to_json(self.format))
   match self.quality {
     Some(v) => m.set("quality", ToJson::to_json(v))
     None => ()
@@ -431,12 +764,12 @@ pub impl ToJson for ImageOutputOptions with to_json(self) {
 ///|
 /// Cloudflare `ImageInputOptions` options struct.
 pub(all) struct ImageInputOptions {
-  encoding : String?
+  encoding : ImageInputEncoding?
 }
 
 ///|
 pub fn ImageInputOptions::new(
-  encoding? : String,
+  encoding? : ImageInputEncoding,
 ) -> ImageInputOptions {
   {
     encoding,
@@ -601,7 +934,7 @@ pub(all) struct WorkflowInstanceCreateOptions {
   id : String?
   params : Json?
   retention : Json?
-  location_hint : String?
+  location_hint : WorkflowInstanceLocationHint?
 }
 
 ///|
@@ -609,7 +942,7 @@ pub fn WorkflowInstanceCreateOptions::new(
   id? : String,
   params? : Json,
   retention? : Json,
-  location_hint? : String,
+  location_hint? : WorkflowInstanceLocationHint,
 ) -> WorkflowInstanceCreateOptions {
   {
     id,

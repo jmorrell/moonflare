@@ -1,6 +1,22 @@
 {
   "$comment": "Allowlist & disambiguation manifest for the .d.ts -> cf_sys generator.",
   "sourceDts": "node_modules/@cloudflare/workers-types/index.d.ts",
+  "enumNames": {
+    "ImageTransform.fit": "ImageFit",
+    "ImageTransform.flip": "ImageFlip",
+    "ImageTransform.segment": "ImageSegment",
+    "ImageTransform.rotate": "ImageRotate",
+    "ImageOutputOptions.format": "ImageOutputFormat",
+    "ImageInputOptions.encoding": "ImageInputEncoding"
+  },
+  "enumVariants": {
+    "ImageRotate": {
+      "0": "Deg0",
+      "90": "Deg90",
+      "180": "Deg180",
+      "270": "Deg270"
+    }
+  },
   "singletons": [
     {
       "module": "cloudflare:workers",

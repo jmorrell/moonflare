@@ -64,6 +64,208 @@
       "doc": "Resolve a `Fetcher` binding handle from `env[binding]` (Browser Rendering, Assets, Service bindings)."
     }
   ],
+  "enums": [
+    {
+      "name": "TracingSpanStatusCode",
+      "base": "string",
+      "doc": "TypeScript literal union `TracingSpanStatusCode`.",
+      "members": [
+        {
+          "name": "Unset",
+          "value": "unset"
+        },
+        {
+          "name": "Ok",
+          "value": "ok"
+        },
+        {
+          "name": "Error",
+          "value": "error"
+        }
+      ]
+    },
+    {
+      "name": "ImageFit",
+      "base": "string",
+      "doc": "TypeScript literal union `ImageFit`.",
+      "members": [
+        {
+          "name": "ScaleDown",
+          "value": "scale-down"
+        },
+        {
+          "name": "Contain",
+          "value": "contain"
+        },
+        {
+          "name": "Pad",
+          "value": "pad"
+        },
+        {
+          "name": "Squeeze",
+          "value": "squeeze"
+        },
+        {
+          "name": "Cover",
+          "value": "cover"
+        },
+        {
+          "name": "Crop",
+          "value": "crop"
+        }
+      ]
+    },
+    {
+      "name": "ImageFlip",
+      "base": "string",
+      "doc": "TypeScript literal union `ImageFlip`.",
+      "members": [
+        {
+          "name": "H",
+          "value": "h"
+        },
+        {
+          "name": "V",
+          "value": "v"
+        },
+        {
+          "name": "Hv",
+          "value": "hv"
+        }
+      ]
+    },
+    {
+      "name": "ImageSegment",
+      "base": "string",
+      "doc": "TypeScript literal union `ImageSegment`.",
+      "members": [
+        {
+          "name": "Foreground",
+          "value": "foreground"
+        }
+      ]
+    },
+    {
+      "name": "ImageRotate",
+      "base": "number",
+      "doc": "TypeScript literal union `ImageRotate`.",
+      "members": [
+        {
+          "name": "Deg0",
+          "value": 0
+        },
+        {
+          "name": "Deg90",
+          "value": 90
+        },
+        {
+          "name": "Deg180",
+          "value": 180
+        },
+        {
+          "name": "Deg270",
+          "value": 270
+        }
+      ]
+    },
+    {
+      "name": "ImageOutputFormat",
+      "base": "string",
+      "doc": "TypeScript literal union `ImageOutputFormat`.",
+      "members": [
+        {
+          "name": "Jpeg",
+          "value": "image/jpeg"
+        },
+        {
+          "name": "Png",
+          "value": "image/png"
+        },
+        {
+          "name": "Gif",
+          "value": "image/gif"
+        },
+        {
+          "name": "Webp",
+          "value": "image/webp"
+        },
+        {
+          "name": "Avif",
+          "value": "image/avif"
+        },
+        {
+          "name": "Rgb",
+          "value": "rgb"
+        },
+        {
+          "name": "Rgba",
+          "value": "rgba"
+        }
+      ]
+    },
+    {
+      "name": "ImageInputEncoding",
+      "base": "string",
+      "doc": "TypeScript literal union `ImageInputEncoding`.",
+      "members": [
+        {
+          "name": "Base64",
+          "value": "base64"
+        }
+      ]
+    },
+    {
+      "name": "WorkflowInstanceLocationHint",
+      "base": "string",
+      "doc": "Geographic regions supported when creating a Workflow instance. Location hints are best-effort placement preferences.",
+      "members": [
+        {
+          "name": "Wnam",
+          "value": "wnam"
+        },
+        {
+          "name": "Enam",
+          "value": "enam"
+        },
+        {
+          "name": "Sam",
+          "value": "sam"
+        },
+        {
+          "name": "Weur",
+          "value": "weur"
+        },
+        {
+          "name": "Eeur",
+          "value": "eeur"
+        },
+        {
+          "name": "Apac",
+          "value": "apac"
+        },
+        {
+          "name": "ApacNe",
+          "value": "apac-ne"
+        },
+        {
+          "name": "ApacSe",
+          "value": "apac-se"
+        },
+        {
+          "name": "Oc",
+          "value": "oc"
+        },
+        {
+          "name": "Afr",
+          "value": "afr"
+        },
+        {
+          "name": "Me",
+          "value": "me"
+        }
+      ]
+    }
+  ],
   "dataStructs": [
     {
       "name": "TracingSpanContext",
@@ -104,7 +306,8 @@
           "mbtName": "code",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "enum",
+            "name": "TracingSpanStatusCode"
           }
         },
         {
@@ -129,6 +332,7 @@
         {
           "jsName": "width",
           "mbtName": "width",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -139,6 +343,7 @@
         {
           "jsName": "height",
           "mbtName": "height",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -149,6 +354,7 @@
         {
           "jsName": "background",
           "mbtName": "background",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -159,6 +365,7 @@
         {
           "jsName": "blur",
           "mbtName": "blur",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -169,6 +376,7 @@
         {
           "jsName": "border",
           "mbtName": "border",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -179,6 +387,7 @@
         {
           "jsName": "brightness",
           "mbtName": "brightness",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -189,6 +398,7 @@
         {
           "jsName": "contrast",
           "mbtName": "contrast",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -199,26 +409,31 @@
         {
           "jsName": "fit",
           "mbtName": "fit",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "enum",
+              "name": "ImageFit"
             }
           }
         },
         {
           "jsName": "flip",
           "mbtName": "flip",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "enum",
+              "name": "ImageFlip"
             }
           }
         },
         {
           "jsName": "gamma",
           "mbtName": "gamma",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -229,16 +444,19 @@
         {
           "jsName": "segment",
           "mbtName": "segment",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "enum",
+              "name": "ImageSegment"
             }
           }
         },
         {
           "jsName": "gravity",
           "mbtName": "gravity",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -249,16 +467,19 @@
         {
           "jsName": "rotate",
           "mbtName": "rotate",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "double"
+              "kind": "enum",
+              "name": "ImageRotate"
             }
           }
         },
         {
           "jsName": "saturation",
           "mbtName": "saturation",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -269,6 +490,7 @@
         {
           "jsName": "sharpen",
           "mbtName": "sharpen",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -279,6 +501,7 @@
         {
           "jsName": "trim",
           "mbtName": "trim",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -295,16 +518,16 @@
         {
           "jsName": "format",
           "mbtName": "format",
+          "required": true,
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
+            "kind": "enum",
+            "name": "ImageOutputFormat"
           }
         },
         {
           "jsName": "quality",
           "mbtName": "quality",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -315,6 +538,7 @@
         {
           "jsName": "background",
           "mbtName": "background",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -325,6 +549,7 @@
         {
           "jsName": "anim",
           "mbtName": "anim",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -341,10 +566,12 @@
         {
           "jsName": "encoding",
           "mbtName": "encoding",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "enum",
+              "name": "ImageInputEncoding"
             }
           }
         }
@@ -357,6 +584,7 @@
         {
           "jsName": "headers",
           "mbtName": "headers",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -373,6 +601,7 @@
         {
           "jsName": "expiration",
           "mbtName": "expiration",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -383,6 +612,7 @@
         {
           "jsName": "expirationTtl",
           "mbtName": "expiration_ttl",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -393,6 +623,7 @@
         {
           "jsName": "metadata",
           "mbtName": "metadata",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -409,6 +640,7 @@
         {
           "jsName": "limit",
           "mbtName": "limit",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -419,6 +651,7 @@
         {
           "jsName": "prefix",
           "mbtName": "prefix",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -429,6 +662,7 @@
         {
           "jsName": "cursor",
           "mbtName": "cursor",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -445,6 +679,7 @@
         {
           "jsName": "tags",
           "mbtName": "tags",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -458,6 +693,7 @@
         {
           "jsName": "pathPrefixes",
           "mbtName": "path_prefixes",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -471,6 +707,7 @@
         {
           "jsName": "purgeEverything",
           "mbtName": "purge_everything",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -487,6 +724,7 @@
         {
           "jsName": "id",
           "mbtName": "id",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -497,6 +735,7 @@
         {
           "jsName": "params",
           "mbtName": "params",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -507,6 +746,7 @@
         {
           "jsName": "retention",
           "mbtName": "retention",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
@@ -517,10 +757,12 @@
         {
           "jsName": "locationHint",
           "mbtName": "location_hint",
+          "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "enum",
+              "name": "WorkflowInstanceLocationHint"
             }
           }
         }
