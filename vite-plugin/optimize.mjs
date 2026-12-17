@@ -90,26 +90,35 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
     ["kv", ["kv.get", "kv.put", "kv.delete", "kv.list"]],
     ["d1", ["d1.exec", "d1.all", "d1.first", "d1.run", "d1.batch"]],
     ["r2", ["r2.get", "r2.put", "r2.delete", "r2.head", "r2.list"]],
-    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size"]],
+    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
     ["queue", ["queue.send", "queue.send_batch"]],
     ["service", ["service.fetch", "service.rpc"]],
     ["cache", ["cache.match", "cache.put", "cache.delete"]],
     ["ai", ["ai.run"]],
     ["vectorize", ["vectorize.query", "vectorize.insert", "vectorize.upsert", "vectorize.get_by_ids", "vectorize.delete_by_ids"]],
     ["hyperdrive", ["hyperdrive.config"]],
-    ["sockets", ["socket.connect", "socket.write", "socket.read", "socket.close"]],
+    ["sockets", ["sockets.connect", "sockets.read", "sockets.write", "sockets.close"]],
     ["analytics", ["analytics.write_data_point"]],
     ["rate_limit", ["rate_limit.limit"]],
-    ["fetch", ['"fetch"', "fetch\0", "host_call"]],
+    ["fetch", ["fetch"]],
   ];
 
   for (const [group, needles] of checks) {
     if (group === "fetch") {
-      // Only include outbound fetch op if the literal `"fetch"` opcode or `@bindings.fetch` markers appear.
+      // The outbound `fetch` opcode string is literally `"fetch"`. On the JS
+      // target it appears quoted; in linear-memory Wasm it is a `fetch\0` data
+      // segment; in WasmGC with `wasm:js-string` it is stored as raw bytes in
+      // the `wasm:js/string-constants` import section (no quotes). Also accept
+      // the host transport markers. Default to including `fetch` whenever
+      // detection is not 100% certain so it is never tree-shaken away.
       if (
         containsAsciiOrUtf16LE(buf, '"fetch"') ||
+        containsAsciiOrUtf16LE(buf, "fetch\0") ||
         containsAsciiOrUtf16LE(buf, "src/bindings/fetch") ||
-        containsAsciiOrUtf16LE(buf, "bindings5fetch")
+        containsAsciiOrUtf16LE(buf, "bindings5fetch") ||
+        containsAsciiOrUtf16LE(buf, "host_call") ||
+        containsAsciiOrUtf16LE(buf, "mf_host") ||
+        containsAsciiOrUtf16LE(buf, "fetch")
       ) {
         used.add("fetch");
       }

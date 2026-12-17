@@ -8,104 +8,101 @@
  *  - single-flight per-`do_id` instance cache (`block_concurrency_while`)
  *  - generic `@json.from_json` / `ToJson::to_json` RPC marshaling for ANY type
  *    implementing `FromJson` / `ToJson` (not just hardcoded primitives)
- *  - WebSocket Hibernation wiring (`web_socket_message`/`close`/`error`)
- *  - `cloudflare.config.{ts,mts,js,mjs}` export cross-validation
+ *  - checked integer decoding (rejects fractional `Int`/`Int32`)
+ *  - WebSocket Hibernation wiring (all three hooks when any is present)
+ *  - per-invocation `WorkerEntrypoint` lifecycle (no global singleton)
+ *  - `cloudflare.config.{ts,mts,js,mjs}` env/exports cross-validation
  */
 
 import fs from "node:fs";
 import path from "node:path";
-
-function stripComments(source) {
-  return source
-    .replace(/\/\/[^\n]*/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-function splitTopLevelCommas(text) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "(" || ch === "[" || ch === "{") depth++;
-    else if (ch === ")" || ch === "]" || ch === "}") depth--;
-    else if (ch === "," && depth === 0) {
-      const seg = text.slice(start, i).trim();
-      if (seg) parts.push(seg);
-      start = i + 1;
-    }
-  }
-  const tail = text.slice(start).trim();
-  if (tail) parts.push(tail);
-  return parts;
-}
-
-const CORE_TYPES = new Set([
-  "String",
-  "StringView",
-  "Int",
-  "Int32",
-  "Int64",
-  "UInt",
-  "UInt32",
-  "UInt64",
-  "Double",
-  "Float",
-  "Bool",
-  "Unit",
-  "Bytes",
-  "BytesView",
-  "Char",
-  "Byte",
-  "Json",
-  "Array",
-  "Map",
-  "FixedArray",
-  "ReadOnlyArray",
-  "Iter",
-  "Option",
-  "Result",
-  "Ref",
-  "Self",
-  "JsonDecodeError",
-]);
+import {
+  MOONBIT_PRIMITIVES,
+  extractCallArgs,
+  findBlockAfterKey,
+  splitTopLevelCommas,
+  stripJsComments,
+} from "./shared.mjs";
 
 /**
- * Qualify a MoonBit type expression for the generated wrapper scope.
+ * Qualify a MoonBit type expression for a generated package's scope.
  *
- * Core types (`String`, `Int32`, `Json`, …) and already-qualified types
- * (`@json.Json`, `@runtime.Env`, …) are left untouched; custom type names are
- * qualified as `@<userAlias>.<Name>` (assumes the worker package re-exports
- * them under the same name via `pub using @pkg { type Name }`).
- *
- * @param {string} type
- * @param {string|null} userAlias When null/empty, custom types stay unqualified.
+ * @param {string} type The type string to qualify.
+ * @param {object} [opts]
+ * @param {string} [opts.ownerAlias] Alias of the package that DEFINES the type
+ *   (custom bare names qualify as `@<ownerAlias>.<Name>`).
+ * @param {string} [opts.userAlias] Fallback alias when `ownerAlias` is unset.
+ * @param {Set<string>} [opts.primitives] Built-in type names to leave bare.
  */
-export function qualifyType(type, userAlias) {
+export function qualifyType(type, opts = {}) {
+  const o = typeof opts === "string" ? { userAlias: opts } : opts || {};
   const t = String(type || "").trim();
   if (!t) return t;
+  const primitives = o.primitives || MOONBIT_PRIMITIVES;
+  const ownerAlias = o.ownerAlias || o.userAlias || null;
+
   if (t.endsWith("?")) {
-    return `${qualifyType(t.slice(0, -1).trim(), userAlias)}?`;
+    return `${qualifyType(t.slice(0, -1).trim(), o)}?`;
   }
+
+  // Function types (`async () -> T`) are not valid RPC wire types; leave intact.
+  if (/^(?:async\s+)?\(/.test(t) && /->/.test(t)) return t;
+
+  // Tuple.
   if (t.startsWith("(")) {
-    const close = t.lastIndexOf(")");
-    const inner = t.slice(1, close).trim();
-    if (!inner) return t;
-    const parts = splitTopLevelCommas(inner);
-    return `(${parts.map((p) => qualifyType(p, userAlias)).join(", ")})`;
+    let depth = 1;
+    let closeIdx = -1;
+    for (let i = 1; i < t.length; i++) {
+      if (t[i] === "(") depth++;
+      else if (t[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          closeIdx = i;
+          break;
+        }
+      }
+    }
+    if (closeIdx === t.length - 1) {
+      const inner = t.slice(1, closeIdx).trim();
+      if (!inner) return t;
+      const parts = splitTopLevelCommas(inner);
+      return `(${parts.map((p) => qualifyType(p, o)).join(", ")})`;
+    }
+    return t;
   }
-  const genMatch = t.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\[(.*)\]$/);
+
+  // Generic `Head[Args...]`.
+  const genMatch = t.match(
+    /^([A-Za-z_][A-Za-z0-9_.]*|@[A-Za-z_][A-Za-z0-9_.]*)\s*\[([\s\S]*)\]$/,
+  );
   if (genMatch) {
     const head = genMatch[1];
     const args = splitTopLevelCommas(genMatch[2]);
-    return `${head}[${args.map((a) => qualifyType(a, userAlias)).join(", ")}]`;
+    const qualifiedHead = head.startsWith("@")
+      ? head
+      : primitives.has(head)
+        ? head
+        : ownerAlias
+          ? `@${ownerAlias}.${head}`
+          : head;
+    return `${qualifiedHead}[${args.map((a) => qualifyType(a, o)).join(", ")}]`;
   }
+
   if (t.startsWith("@")) return t;
-  if (CORE_TYPES.has(t)) return t;
-  return userAlias ? `@${userAlias}.${t}` : t;
+  if (primitives.has(t)) return t;
+  return ownerAlias ? `@${ownerAlias}.${t}` : t;
 }
 
-function argAtExpr(index) {
+function normOpts(opts) {
+  if (!opts) return {};
+  if (typeof opts === "string") return { userAlias: opts };
+  return opts;
+}
+
+function argAtExpr(index, optional) {
+  if (optional) {
+    return `(if ${index} < args.length() { args[${index}] } else { Json::null() })`;
+  }
   return `(if ${index} < args.length() { args[${index}] } else { fail("Missing RPC argument ${index}") })`;
 }
 
@@ -113,46 +110,60 @@ function argAtExpr(index) {
  * Decode a JSON `Json` value into a MoonBit typed value (RPC argument decoding
  * and typed-stub return decoding share this).
  */
-export function decodeArgExpr(type, jsonExpr, userAlias) {
+export function decodeArgExpr(type, jsonExpr, opts) {
+  const o = normOpts(opts);
   const t = String(type || "").trim();
   if (t === "Unit") return "()";
   if (t === "Json" || t === "@json.Json") return jsonExpr;
   if (t.endsWith("?")) {
     const inner = t.slice(0, -1).trim();
-    return `(match ${jsonExpr} { Null => None; _ => Some(${decodeArgExpr(inner, jsonExpr, userAlias)}) })`;
+    return `(match ${jsonExpr} { Null => None; _ => Some(${decodeArgExpr(inner, jsonExpr, o)}) })`;
   }
   if (t === "Int" || t === "Int32") {
-    return `(match ${jsonExpr} { Number(n, ..) => n.to_int(); _ => fail("RPC argument must be an Int") })`;
+    // Checked: reject fractional numbers instead of silently truncating.
+    return `(match ${jsonExpr} { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })`;
   }
-  return `(@json.from_json(${jsonExpr}) : ${qualifyType(t, userAlias)})`;
+  return `(@json.from_json(${jsonExpr}) : ${qualifyType(t, o)})`;
 }
 
 /**
  * Encode a MoonBit typed value into a JSON `Json` value (RPC return encoding
  * and typed-stub argument encoding share this).
  */
-export function encodeReturnExpr(type, valueExpr, userAlias) {
+export function encodeReturnExpr(type, valueExpr, opts) {
+  const o = normOpts(opts);
   const t = String(type || "").trim();
   if (t === "Unit") return `{ let _ = ${valueExpr}; Json::null() }`;
   if (t === "Json" || t === "@json.Json") return valueExpr;
   if (t.endsWith("?")) {
     const inner = t.slice(0, -1).trim();
-    return `(match ${valueExpr} { Some(v) => ${encodeReturnExpr(inner, "v", userAlias)}; None => Json::null() })`;
+    return `(match ${valueExpr} { Some(v) => ${encodeReturnExpr(inner, "v", o)}; None => Json::null() })`;
   }
   return `ToJson::to_json(${valueExpr})`;
 }
 
-function renderRpcArms(methods, userAlias) {
+function renderRpcArms(methods, userAlias, typeOpts) {
   const arms = [];
   for (const method of methods) {
     const rpcParams = method.params.slice(1);
+    // Reject labelled arguments: they have no positional JSON wire mapping.
+    for (const p of rpcParams) {
+      if (p.label) {
+        throw new Error(
+          `[moonflare/vite] RPC method "${method.name}" has a labelled parameter ` +
+            `"${p.name}~" which cannot be marshalled over Workers RPC. ` +
+            `Use a positional parameter instead.`,
+        );
+      }
+    }
     const argBindings = rpcParams.map((p, idx) => {
-      const expr = decodeArgExpr(p.type, argAtExpr(idx), userAlias);
+      const optional = Boolean(p.optional) || String(p.type || "").endsWith("?");
+      const expr = decodeArgExpr(p.type, argAtExpr(idx, optional), typeOpts);
       return `        let arg_${idx} = ${expr}`;
     });
     const callArgs = rpcParams.map((_, idx) => `arg_${idx}`).join(", ");
     const callExpr = `inst.${method.name}(${callArgs})`;
-    const encoded = encodeReturnExpr(method.returnType, "res", userAlias);
+    const encoded = encodeReturnExpr(method.returnType, "res", typeOpts);
     arms.push(
       `      ${JSON.stringify(method.name)} => {\n${
         argBindings.length > 0 ? `${argBindings.join("\n")}\n` : ""
@@ -166,14 +177,34 @@ function renderRpcArms(methods, userAlias) {
  * Emit MoonBit helper functions + `mf_init` registrations for discovered
  * trait-based Durable Objects.
  */
-export function renderDurableObjectMoonbitCode({ durableObjects, userAlias }) {
+export function renderDurableObjectMoonbitCode({
+  durableObjects,
+  userAlias,
+  importedAliases = {},
+}) {
   const helperBlocks = [];
   const initLines = [];
 
   for (const spec of durableObjects) {
     const cls = spec.name;
+    const hasAnyHook =
+      spec.hasFetch ||
+      spec.hasAlarm ||
+      spec.hasWebSocket ||
+      (spec.rpcMethods && spec.rpcMethods.length > 0);
+    if (!hasAnyHook) continue;
+
+    const typeOpts = {
+      ownerAlias: spec.pkgAlias || userAlias,
+      userAlias,
+      importedAliases,
+    };
+
     const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
+    const initEnv = spec.initUsesAppEnv
+      ? `@${userAlias}.AppEnv::from(env)`
+      : "env";
 
     helperBlocks.push(`///|
 let ${mapName} : Map[String, @${userAlias}.${cls}] = Map([])
@@ -190,7 +221,7 @@ async fn ${getterName}(
         match ${mapName}.get(ctx.do_id) {
           Some(inst) => inst
           None => {
-            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
+            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, ${initEnv})
             ${mapName}.set(ctx.do_id, inst)
             inst
           }
@@ -214,21 +245,18 @@ async fn ${getterName}(
   })`);
     }
 
-    if (spec.hasWsMessage) {
+    if (spec.hasWebSocket) {
+      // `@bindings.DurableObject` provides default no-op trait impls for the
+      // omitted hooks, so register ALL THREE to avoid unregistered-handler
+      // errors when only a subset is overridden.
       initLines.push(`  @bindings.on_durable_object_ws_message(${JSON.stringify(cls)}, async fn(ctx, env, ws, message) {
     let inst = ${getterName}(ctx, env)
     @bindings.DurableObject::web_socket_message(inst, ws, message)
   })`);
-    }
-
-    if (spec.hasWsClose) {
       initLines.push(`  @bindings.on_durable_object_ws_close(${JSON.stringify(cls)}, async fn(ctx, env, ws, code, reason, was_clean) {
     let inst = ${getterName}(ctx, env)
     @bindings.DurableObject::web_socket_close(inst, ws, code, reason, was_clean)
   })`);
-    }
-
-    if (spec.hasWsError) {
       initLines.push(`  @bindings.on_durable_object_ws_error(${JSON.stringify(cls)}, async fn(ctx, env, ws, error) {
     let inst = ${getterName}(ctx, env)
     @bindings.DurableObject::web_socket_error(inst, ws, error)
@@ -236,7 +264,7 @@ async fn ${getterName}(
     }
 
     if (spec.rpcMethods.length > 0) {
-      const arms = renderRpcArms(spec.rpcMethods, userAlias);
+      const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
       initLines.push(`  @bindings.on_durable_object_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
     let inst = ${getterName}(ctx, env)
@@ -254,59 +282,129 @@ ${arms.join("\n")}
 /**
  * Emit MoonBit helper functions + `mf_init` registrations for discovered
  * trait-based WorkerEntrypoints.
+ *
+ * `WorkerEntrypoint` uses a per-invocation lifecycle: `init(ctx, env)` is called
+ * for every RPC so each request gets its own fresh `ExecutionContext`.
  */
 export function renderServiceEntrypointMoonbitCode({
   serviceEntrypoints,
   userAlias,
+  importedAliases = {},
 }) {
   const helperBlocks = [];
   const initLines = [];
 
   for (const spec of serviceEntrypoints) {
     const cls = spec.name;
-    const instName = `mf_svc_${cls}_inst`;
-    const getterName = `mf_svc_${cls}_get`;
+    if (!spec.rpcMethods || spec.rpcMethods.length === 0) continue;
 
-    helperBlocks.push(`///|
-let ${instName} : Ref[Option[@${userAlias}.${cls}]] = { val: None }
+    const typeOpts = {
+      ownerAlias: spec.pkgAlias || userAlias,
+      userAlias,
+      importedAliases,
+    };
 
-///|
-fn ${getterName}(
-  ctx : @runtime.ExecutionContext,
-  env : @runtime.Env,
-) -> @${userAlias}.${cls} {
-  match ${instName}.val {
-    Some(inst) => inst
-    None => {
-      let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
-      ${instName}.val = Some(inst)
-      inst
-    }
-  }
-}`);
-
-    if (spec.rpcMethods.length > 0) {
-      const arms = renderRpcArms(spec.rpcMethods, userAlias);
-      initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
+    const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
+    const initEnv = spec.initUsesAppEnv
+      ? `@${userAlias}.AppEnv::from(env)`
+      : "env";
+    initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
-    let inst = ${getterName}(ctx, env)
+    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, ${initEnv})
     match method_name {
 ${arms.join("\n")}
       _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
     }
   })`);
-    }
   }
 
   return { helperBlocks, initLines };
 }
 
+// ---------------------------------------------------------------------------
+// cloudflare.config.{ts,mts,js,mjs} parsing + cross-validation
+// ---------------------------------------------------------------------------
+
+function normalizeBindingKind(kind) {
+  switch (kind) {
+    case "worker":
+    case "service":
+      return "service";
+    case "analyticsEngineDataset":
+    case "analyticsEngine":
+      return "analyticsEngine";
+    default:
+      return kind;
+  }
+}
+
+function extractStringArg(args, key) {
+  const m = String(args || "").match(
+    new RegExp(`\\b${key}\\s*:\\s*["']([^"']+)["']`),
+  );
+  return m ? m[1] : null;
+}
+
+/** Parse `env: { KEY: bindings.<kind>(...) }` entries (multi-line safe). */
+export function parseEnvBindings(cfgText) {
+  const clean = stripJsComments(cfgText);
+  const envBody = findBlockAfterKey(clean, "env");
+  if (envBody === null) return [];
+  const entries = [];
+  const re = /([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*bindings\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+  let m;
+  while ((m = re.exec(envBody)) !== null) {
+    const args = extractCallArgs(envBody, m.index + m[0].length - 1);
+    entries.push({
+      key: m[1],
+      kind: normalizeBindingKind(m[2]),
+      args: args.trim(),
+    });
+  }
+  return entries;
+}
+
+/** Is a `exports.durableObject({...})` entry a historical migration entry? */
+function isMigrationEntry(args) {
+  const a = String(args || "");
+  return (
+    /\bdeleted\s*:\s*true\b/.test(a) ||
+    /\brenamedFrom\b/.test(a) ||
+    /\brenamedTo\b/.test(a) ||
+    /\btransferredTo\b/.test(a) ||
+    /\btransferFrom\b/.test(a) ||
+    /\bstate\s*:\s*"(deleted|renamed|transferred|expecting-transfer)"/.test(a)
+  );
+}
+
+/**
+ * Parse `exports: { Name: exports.<kind>(...) }` entries (quoted keys and
+ * multi-line arguments supported; migration entries skipped).
+ */
+export function parseConfigExports(cfgText) {
+  const clean = stripJsComments(cfgText);
+  const exportsBody = findBlockAfterKey(clean, "exports");
+  if (exportsBody === null) return [];
+
+  const result = [];
+  const re =
+    /([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\s*:\s*exports\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
+  let m;
+  while ((m = re.exec(exportsBody)) !== null) {
+    const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
+    const kind = m[4];
+    const args = extractCallArgs(exportsBody, m.index + m[0].length - 1);
+    result.push({ key, kind, args: args.trim() });
+  }
+  return result;
+}
+
 /**
  * Cross-check Durable Object / WorkerEntrypoint exports declared in
  * `cloudflare.config.{ts,mts,js,mjs}` against the structs actually exported by
- * the MoonBit worker package.
+ * the MoonBit worker package. Only live (non-migration) exports are validated.
  */
-export function validateCloudflareDurableObjectExports({
+export function validateCloudflareConfigExports({
   pkgDir,
   allDoNames,
   serviceEntrypointNames = [],
@@ -327,35 +425,45 @@ export function validateCloudflareDurableObjectExports({
   }
   if (!cfgPath) return;
 
-  const text = stripComments(fs.readFileSync(cfgPath, "utf8"));
-  const exported = new Set(allDoNames);
+  const text = fs.readFileSync(cfgPath, "utf8");
+  const exportedDo = new Set(allDoNames);
+  const exportedSvc = new Set(serviceEntrypointNames);
 
-  const doDeclared = new Set();
-  const doRe = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.durableObject\s*\(/g;
-  let m;
-  while ((m = doRe.exec(text)) !== null) doDeclared.add(m[1]);
-  for (const name of doDeclared) {
-    if (!exported.has(name)) {
-      throw new Error(
-        `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${name}", ` +
-          `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
-          `Add \`pub impl @bindings.DurableObject for ${name} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${name} }\`).`,
-      );
+  for (const entry of parseConfigExports(text)) {
+    if (entry.key === "default") continue;
+    if (entry.kind === "durableObject") {
+      if (isMigrationEntry(entry.args)) continue;
+      if (!exportedDo.has(entry.key)) {
+        throw new Error(
+          `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${entry.key}", ` +
+            `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
+            `Add \`pub impl @bindings.DurableObject for ${entry.key} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
+        );
+      }
+    } else if (entry.kind === "worker" || entry.kind === "entrypoint") {
+      if (!exportedSvc.has(entry.key)) {
+        throw new Error(
+          `[moonflare/vite] ${path.basename(cfgPath)} declares WorkerEntrypoint export "${entry.key}", ` +
+            `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
+            `Add \`pub impl @bindings.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
+        );
+      }
     }
   }
+}
 
-  const svcExported = new Set(serviceEntrypointNames);
-  const svcDeclared = new Set();
-  const svcRe =
-    /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*exports\.entrypoint\s*\(/g;
-  while ((m = svcRe.exec(text)) !== null) svcDeclared.add(m[1]);
-  for (const name of svcDeclared) {
-    if (!svcExported.has(name)) {
-      throw new Error(
-        `[moonflare/vite] ${path.basename(cfgPath)} declares WorkerEntrypoint export "${name}", ` +
-          `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
-          `Add \`pub impl @bindings.WorkerEntrypoint for ${name} with init(ctx, env)\` and export it from your worker package.`,
-      );
-    }
-  }
+/**
+ * Backward-compatible alias: validate Durable Object (and WorkerEntrypoint)
+ * exports declared in `cloudflare.config.*` against discovered classes.
+ */
+export function validateCloudflareDurableObjectExports({
+  pkgDir,
+  allDoNames,
+  serviceEntrypointNames = [],
+}) {
+  return validateCloudflareConfigExports({
+    pkgDir,
+    allDoNames,
+    serviceEntrypointNames,
+  });
 }

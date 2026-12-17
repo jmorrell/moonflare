@@ -8,17 +8,20 @@
  *    plus their RPC methods and trait lifecycle hooks (`fetch`/`alarm`/`web_socket_*`)
  *  - struct-based `WorkerEntrypoint`s plus their RPC methods
  *
- * Falls back to `.mbt` source parsing when `pkg.generated.mbti` is not present yet.
+ * Falls back to `.mbt` source parsing when `pkg.generated.mbti` is not present
+ * yet. **The `.mbt` source is authoritative**: a stale `.mbti` never resurrects
+ * deleted methods or overrides parameter/return types; it only enriches the
+ * resolution of type names (e.g. bare `Json` → `@json.Json`) for methods that
+ * are still present in source.
  */
 
 import fs from "node:fs";
 import path from "node:path";
-
-function stripComments(source) {
-  return source
-    .replace(/\/\/[^\n]*/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "");
-}
+import {
+  scanBalancedParens,
+  splitTopLevelCommas,
+  stripMoonbitComments,
+} from "./shared.mjs";
 
 function listMbtFiles(dir) {
   try {
@@ -37,37 +40,6 @@ function listMbtFiles(dir) {
   }
 }
 
-function splitTopLevelCommas(text) {
-  const parts = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === "(" || ch === "[" || ch === "{") depth++;
-    else if (ch === ")" || ch === "]" || ch === "}") depth--;
-    else if (ch === "," && depth === 0) {
-      const seg = text.slice(start, i).trim();
-      if (seg) parts.push(seg);
-      start = i + 1;
-    }
-  }
-  const tail = text.slice(start).trim();
-  if (tail) parts.push(tail);
-  return parts;
-}
-
-function parseParam(raw) {
-  const eqIdx = raw.indexOf("=");
-  const noDefault = eqIdx >= 0 ? raw.slice(0, eqIdx).trim() : raw.trim();
-  const colonIdx = noDefault.indexOf(":");
-  if (colonIdx < 0) return { name: noDefault, type: "Json", optional: false };
-  const rawName = noDefault.slice(0, colonIdx).trim();
-  const type = noDefault.slice(colonIdx + 1).trim();
-  const optional = rawName.endsWith("?") || type.endsWith("?");
-  const name = rawName.replace(/[?~]$/, "");
-  return { name, type, optional };
-}
-
 function cleanReturnType(raw) {
   if (!raw) return "Unit";
   return raw
@@ -76,39 +48,76 @@ function cleanReturnType(raw) {
     .trim();
 }
 
+function countChar(text, ch) {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) if (text[i] === ch) n++;
+  return n;
+}
+
+/**
+ * Parse a single `.mbti` `pub [async] fn ...` declaration line (which is always
+ * single-line) into structured fields, using a balanced-paren scanner so tuple
+ * (`(String, Int32)`) and function (`async () -> T`) parameter types parse
+ * cleanly.
+ */
+function parseFnDecl(line) {
+  const m = line.match(
+    /^pub\s+(async\s+)?fn(?:\[([^\]]*)\])?\s+([A-Za-z_][A-Za-z0-9_]*)(?:::([A-Za-z_][A-Za-z0-9_]*))?\s*\(/,
+  );
+  if (!m) return null;
+  const async = Boolean(m[1]);
+  const generic = Boolean(m[2]);
+  const typeName = m[3];
+  const methodName = m[4] || null;
+  const openIdx = m.index + m[0].length - 1;
+  const closeIdx = scanBalancedParens(line, openIdx);
+  if (closeIdx < 0) return null;
+  const paramsRaw = line.slice(openIdx + 1, closeIdx);
+  const params = splitTopLevelCommas(paramsRaw)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const tail = line.slice(closeIdx + 1).trim();
+  let returnType = "Unit";
+  const arrowIdx = tail.indexOf("->");
+  if (arrowIdx >= 0) returnType = tail.slice(arrowIdx + 2);
+  returnType = cleanReturnType(returnType);
+  return { async, generic, struct: typeName, name: methodName, params, returnType };
+}
+
 /**
  * Parse a `pkg.generated.mbti` file into a structured object.
  */
 export function parseMbti(text) {
   const result = {
     package: null,
-    values: [], // { name, async, params: [typeStr], returnType }
-    methods: [], // { struct, name, async, params: [typeStr], returnType }
+    values: [], // { name, async, generic, params: [typeStr], returnType }
+    methods: [], // { struct, name, async, generic, params: [typeStr], returnType }
     impls: [], // { trait, struct }
     structs: [], // [name]
+    enums: [], // [name]
     using: [], // { alias, types: [name] }
   };
 
   const lines = text.split(/\r?\n/);
-  let inStruct = false;
-  let inTrait = false;
+  let inBody = false; // inside a struct/trait/enum body
+  let braceDepth = 0;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line || line.startsWith("//")) continue;
 
-    const pkgMatch = line.match(/^package\s+"([^"]+)"/);
-    if (pkgMatch) {
-      result.package = pkgMatch[1];
+    if (inBody) {
+      braceDepth += countChar(line, "{") - countChar(line, "}");
+      if (braceDepth <= 0) {
+        inBody = false;
+        braceDepth = 0;
+      }
       continue;
     }
 
-    if (inStruct) {
-      if (/\}/.test(line)) inStruct = false;
-      continue;
-    }
-    if (inTrait) {
-      if (/\}/.test(line)) inTrait = false;
+    const pkgMatch = line.match(/^package\s+"([^"]+)"/);
+    if (pkgMatch) {
+      result.package = pkgMatch[1];
       continue;
     }
 
@@ -117,9 +126,18 @@ export function parseMbti(text) {
     );
     if (structMatch) {
       result.structs.push(structMatch[1]);
-      const opens = (line.match(/\{/g) || []).length;
-      const closes = (line.match(/\}/g) || []).length;
-      if (opens > closes) inStruct = true;
+      braceDepth = countChar(line, "{") - countChar(line, "}");
+      if (braceDepth > 0) inBody = true;
+      continue;
+    }
+
+    const enumMatch = line.match(
+      /^pub(?:\([^)]*\))?\s+enum\s+([A-Z][A-Za-z0-9_]*)\b/,
+    );
+    if (enumMatch) {
+      result.enums.push(enumMatch[1]);
+      braceDepth = countChar(line, "{") - countChar(line, "}");
+      if (braceDepth > 0) inBody = true;
       continue;
     }
 
@@ -127,9 +145,8 @@ export function parseMbti(text) {
       /^pub(?:\([^)]*\))?\s+trait\s+([A-Z][A-Za-z0-9_]*)\b/,
     );
     if (traitMatch) {
-      const opens = (line.match(/\{/g) || []).length;
-      const closes = (line.match(/\}/g) || []).length;
-      if (opens > closes) inTrait = true;
+      braceDepth = countChar(line, "{") - countChar(line, "}");
+      if (braceDepth > 0) inBody = true;
       continue;
     }
 
@@ -152,46 +169,43 @@ export function parseMbti(text) {
       continue;
     }
 
-    const methodMatch = line.match(
-      /^pub\s+(async\s+)?fn(?:\[[^\]]*\])?\s+([A-Z][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*(.+?))?(?:\s+(?:raise|noraise)\b.*)?$/,
-    );
-    if (methodMatch) {
-      result.methods.push({
-        struct: methodMatch[2],
-        name: methodMatch[3],
-        async: Boolean(methodMatch[1]),
-        params: splitTopLevelCommas(methodMatch[4])
-          .map((p) => p.trim())
-          .filter(Boolean),
-        returnType: cleanReturnType(methodMatch[5]),
-      });
-      continue;
-    }
-
-    const valueMatch = line.match(
-      /^pub\s+(async\s+)?fn(?:\[[^\]]*\])?\s+([a-zA-Z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*(.+?))?(?:\s+(?:raise|noraise)\b.*)?$/,
-    );
-    if (valueMatch) {
-      result.values.push({
-        name: valueMatch[2],
-        async: Boolean(valueMatch[1]),
-        params: splitTopLevelCommas(valueMatch[3])
-          .map((p) => p.trim())
-          .filter(Boolean),
-        returnType: cleanReturnType(valueMatch[4]),
-      });
+    const fn = parseFnDecl(line);
+    if (fn) {
+      if (fn.name) {
+        result.methods.push({
+          struct: fn.struct,
+          name: fn.name,
+          async: fn.async,
+          generic: fn.generic,
+          params: fn.params,
+          returnType: fn.returnType,
+        });
+      } else {
+        result.values.push({
+          name: fn.struct,
+          async: fn.async,
+          generic: fn.generic,
+          params: fn.params,
+          returnType: fn.returnType,
+        });
+      }
     }
   }
 
   return result;
 }
 
-function parseMoonPkgImports(pkgDir) {
+/**
+ * Parse the `import { ... }` block of a `moon.pkg` into a `Map<alias, path>`.
+ * Each entry is `"pkg/path"` or `"pkg/path" as @alias`; the alias defaults to
+ * the last path segment.
+ */
+export function parseMoonPkgImports(pkgDir) {
   const pkgFile = path.join(pkgDir, "moon.pkg");
   const imports = new Map();
   if (!fs.existsSync(pkgFile)) return imports;
 
-  const text = fs.readFileSync(pkgFile, "utf8");
+  const text = stripMoonbitComments(fs.readFileSync(pkgFile, "utf8"));
   const blockMatch = text.match(/import\s*\{([\s\S]*?)\}/);
   if (!blockMatch) return imports;
 
@@ -216,35 +230,120 @@ function resolveSubpackageDir({ moduleRoot, moduleName, importPath }) {
   return null;
 }
 
+/** Structured parameter metadata from a `.mbt` source parameter. */
+function parseParam(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return { name: "", label: false, optional: false, hasDefault: false, type: "" };
+  let body = s;
+  let hasDefault = false;
+  const eqIdx = body.indexOf("=");
+  if (eqIdx >= 0) {
+    hasDefault = true;
+    body = body.slice(0, eqIdx).trim();
+  }
+  const colonIdx = body.indexOf(":");
+  if (colonIdx < 0) {
+    return {
+      name: body.replace(/[?~]$/, ""),
+      label: body.endsWith("~"),
+      optional: body.endsWith("?"),
+      hasDefault,
+      type: "",
+    };
+  }
+  const rawName = body.slice(0, colonIdx).trim();
+  const type = body.slice(colonIdx + 1).trim();
+  return {
+    name: rawName.replace(/[?~]$/, ""),
+    label: rawName.endsWith("~"),
+    optional: rawName.endsWith("?"),
+    hasDefault,
+    type,
+  };
+}
+
+/** Extract the type portion of a raw `.mbti` parameter string (`limit? : Int32` → `Int32`). */
+function mbtiParamType(paramStr) {
+  const s = String(paramStr || "").trim();
+  const colon = s.indexOf(":");
+  return colon < 0 ? s : s.slice(colon + 1).trim();
+}
+
+/** The head identifier of a type string (`@json.Json` → `Json`, `Note?` → `Note`). */
+function baseTypeName(t) {
+  let s = String(t || "").trim();
+  s = s.replace(/^@[A-Za-z_][A-Za-z0-9_.]*\./, "");
+  s = s.replace(/\?+$/, "");
+  const b = s.indexOf("[");
+  if (b >= 0) s = s.slice(0, b);
+  s = s.replace(/^\(/, "").replace(/\)$/, "");
+  return s.trim();
+}
+
+function sameBaseName(a, b) {
+  const sa = baseTypeName(a);
+  const sb = baseTypeName(b);
+  return Boolean(sa) && Boolean(sb) && sa === sb;
+}
+
+/**
+ * Reconcile a source type string with the (possibly stale) `.mbti` type. The
+ * source wins unless the `.mbti` type is merely a more-qualified spelling of
+ * the same base type (e.g. `Json` → `@json.Json`), in which case the qualified
+ * form is adopted.
+ */
+function enrichType(srcType, mbtiType) {
+  const s = String(srcType || "").trim();
+  const m = String(mbtiType || "").trim();
+  if (!m) return s;
+  if (!s) return m;
+  return sameBaseName(s, m) ? m : s;
+}
+
+/** Is a source method parameter an instance receiver (`self` / `Self` / the type)? */
+function isReceiverParam(p, structName) {
+  const name = String(p.name || "").toLowerCase();
+  if (name === "self") return true;
+  const t = baseTypeName(p.type);
+  return t === "Self" || t === structName;
+}
+
+/**
+ * Extract RPC methods from `.mbt` source for a struct, filtering out static
+ * constructors/helpers (no instance receiver) and unconstrained generic methods.
+ */
 function extractMethodsForStruct(sourceText, structName) {
-  const clean = stripComments(sourceText);
-  const fnRe = new RegExp(
+  const clean = stripMoonbitComments(sourceText);
+  const methods = [];
+  const re = new RegExp(
     `\\bpub\\s+(?:(async)\\s+)?fn\\s+${structName}::([A-Za-z_][A-Za-z0-9_]*)\\s*\\(`,
     "g",
   );
-  const methods = [];
   let m;
-  while ((m = fnRe.exec(clean)) !== null) {
+  while ((m = re.exec(clean)) !== null) {
     const isAsync = Boolean(m[1]);
     const methodName = m[2];
-    let idx = fnRe.lastIndex;
-    let depth = 1;
-    while (idx < clean.length && depth > 0) {
-      if (clean[idx] === "(") depth++;
-      else if (clean[idx] === ")") depth--;
-      idx++;
+    const openIdx = re.lastIndex - 1; // index of '('
+    const closeIdx = scanBalancedParens(clean, openIdx);
+    if (closeIdx < 0) {
+      re.lastIndex = openIdx + 1;
+      continue;
     }
-    const paramsRaw = clean.slice(fnRe.lastIndex, idx - 1).trim();
-    const rest = clean.slice(idx);
+    const paramsRaw = clean.slice(openIdx + 1, closeIdx);
+    const params = splitTopLevelCommas(paramsRaw)
+      .map(parseParam)
+      .filter((p) => p.name);
+
+    const rest = clean.slice(closeIdx + 1);
     const braceIdx = rest.indexOf("{");
     const sigTail = (braceIdx >= 0 ? rest.slice(0, braceIdx) : rest).trim();
     let returnType = "Unit";
-    const arrowMatch = sigTail.match(
-      /^->\s*([^\n]+?)(?:\s+(?:raise|noraise)\b|$)/,
-    );
-    if (arrowMatch) returnType = arrowMatch[1].trim();
-    const params = splitTopLevelCommas(paramsRaw).map(parseParam);
+    const arrowIdx = sigTail.indexOf("->");
+    if (arrowIdx >= 0) {
+      returnType = cleanReturnType(sigTail.slice(arrowIdx + 2));
+    }
     methods.push({ name: methodName, isAsync, params, returnType });
+    re.lastIndex = closeIdx + 1;
   }
   return methods;
 }
@@ -285,6 +384,21 @@ function detectDurableObjectLifecycle(cleanCombined, name) {
   return found;
 }
 
+/** Detect whether a DO/Service `init`'s `env` parameter is typed `AppEnv`. */
+function detectInitAppEnv(cleanCombined, name, trait) {
+  const traitName = trait === "DurableObject" ? "DurableObject" : "WorkerEntrypoint";
+  const re = new RegExp(
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?${traitName}\\s+for\\s+${name}\\s+with\\s+init\\s*\\(`,
+  );
+  const m = re.exec(cleanCombined);
+  if (!m) return false;
+  const openIdx = m.index + m[0].length - 1;
+  const closeIdx = scanBalancedParens(cleanCombined, openIdx);
+  if (closeIdx < 0) return false;
+  const params = splitTopLevelCommas(cleanCombined.slice(openIdx + 1, closeIdx));
+  return isAppEnvType(paramTypeOf(params[1]));
+}
+
 const DO_LIFECYCLE = new Set([
   "init",
   "fetch",
@@ -297,55 +411,45 @@ const DO_LIFECYCLE = new Set([
 const SVC_LIFECYCLE = new Set(["init", "new"]);
 
 function extractRpcMethods({ mbti, source, name, trait }) {
-  const srcMethods = extractMethodsForStruct(source, name);
-  const mbtiMethods = mbti ? mbti.methods.filter((mm) => mm.struct === name) : [];
+  const srcMethods = extractMethodsForStruct(source, name)
+    .filter((m) => m.params.length > 0 && isReceiverParam(m.params[0], name));
 
-  const merged = srcMethods.map((sm) => {
+  const mbtiMethods = mbti
+    ? mbti.methods.filter((mm) => mm.struct === name && !mm.generic)
+    : [];
+
+  // Source is authoritative: only methods still present in `.mbt` source are
+  // returned. The `.mbti` only enriches (qualifies) their type spellings.
+  const methods = srcMethods.map((sm) => {
     const mm = mbtiMethods.find((x) => x.name === sm.name);
-    if (!mm) return sm;
     const params = sm.params.map((p, i) => {
-      const mbtiType = i < mm.params.length ? mm.params[i] : undefined;
-      if (mbtiType && mbtiType !== "Self" && mbtiType.trim() !== "") {
-        return { ...p, type: mbtiType.trim() };
-      }
-      return p;
+      const mbtiType = mm && i < mm.params.length ? mbtiParamType(mm.params[i]) : "";
+      return { ...p, type: enrichType(p.type, mbtiType) };
     });
     return {
       ...sm,
       params,
-      returnType: mm.returnType || sm.returnType,
+      returnType: enrichType(sm.returnType, mm ? mm.returnType : ""),
     };
   });
 
-  const seen = new Set(merged.map((x) => x.name));
-  for (const mm of mbtiMethods) {
-    if (seen.has(mm.name)) continue;
-    const argTypes = mm.params.slice(1);
-    const params = [
-      { name: "self", type: "Self", optional: false },
-      ...argTypes.map((t, i) => ({
-        name: `arg_${i}`,
-        type: t.trim(),
-        optional: false,
-      })),
-    ];
-    merged.push({
-      name: mm.name,
-      isAsync: mm.async,
-      params,
-      returnType: mm.returnType,
-    });
-  }
-
   const lifecycle = trait === "DurableObject" ? DO_LIFECYCLE : SVC_LIFECYCLE;
-  return merged.filter((m) => !lifecycle.has(m.name));
+  return methods.filter((m) => !lifecycle.has(m.name));
 }
 
-function discoverStructsInDir(pkgDir) {
+/**
+ * Discover trait-based structs in a single package directory.
+ *
+ * @param {string} pkgDir The package directory to scan.
+ * @param {object|null} owner Cross-package ownership info for re-exported types.
+ *   `null` means the struct is defined in the worker package itself.
+ */
+function discoverStructsInDir(pkgDir, owner) {
   const watchFiles = [];
   const files = listMbtFiles(pkgDir);
   watchFiles.push(...files);
   const combined = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  const cleanCombined = stripMoonbitComments(combined);
 
   const mbtiPath = path.join(pkgDir, "pkg.generated.mbti");
   let mbti = null;
@@ -356,7 +460,6 @@ function discoverStructsInDir(pkgDir) {
 
   const names = new Set();
   if (mbti) for (const n of mbti.structs) names.add(n);
-  const cleanCombined = stripComments(combined);
   const structRe = /\bpub(?:\([^)]*\))?\s+struct\s+([A-Z][A-Za-z0-9_]*)\b/g;
   let sm;
   while ((sm = structRe.exec(cleanCombined)) !== null) names.add(sm[1]);
@@ -369,8 +472,12 @@ function discoverStructsInDir(pkgDir) {
     const spec = {
       name,
       trait,
+      pkgPath: owner ? owner.pkgPath : null,
+      pkgAlias: owner ? owner.pkgAlias : null,
+      importPath: owner ? owner.importPath : null,
       rpcMethods: extractRpcMethods({ mbti, source: combined, name, trait }),
     };
+    spec.initUsesAppEnv = detectInitAppEnv(cleanCombined, name, trait);
     if (trait === "DurableObject") {
       const lifecycle = detectDurableObjectLifecycle(cleanCombined, name);
       spec.hasFetch = lifecycle.has("fetch");
@@ -387,81 +494,68 @@ function discoverStructsInDir(pkgDir) {
   return { structs, watchFiles };
 }
 
-function detectAppEnvParam(params) {
-  const env = (params[1] || "").trim();
-  return Boolean(env) && env !== "@runtime.Env";
+/** Positively identify an `AppEnv` env type (bare `AppEnv` or `@pkg.AppEnv`). */
+export function isAppEnvType(t) {
+  const s = String(t || "").trim().replace(/\?+$/, "");
+  if (s === "AppEnv") return true;
+  const lastDot = s.lastIndexOf(".");
+  return lastDot >= 0 && s.slice(lastDot + 1) === "AppEnv";
 }
 
-function detectHandlers({ pkgCombined, mbti, handlers }) {
-  if (/#export_name\s*\(\s*"mf_init"\s*\)/.test(pkgCombined)) {
+function paramTypeOf(param) {
+  const s = String(param || "").trim();
+  const colon = s.indexOf(":");
+  return colon >= 0 ? s.slice(colon + 1).trim() : "";
+}
+
+/** Find the balanced parameter-list body of a `pub [async] fn <name>(...)`. */
+function findFnSignature(source, name, { async } = {}) {
+  const re = async
+    ? new RegExp(`\\bpub\\s+async\\s+fn\\s+${name}\\s*\\(`)
+    : new RegExp(`\\bpub\\s+fn\\s+${name}\\s*\\(`);
+  const m = re.exec(source);
+  if (!m) return null;
+  const openIdx = m.index + m[0].length - 1;
+  const closeIdx = scanBalancedParens(source, openIdx);
+  if (closeIdx < 0) return null;
+  return source.slice(openIdx + 1, closeIdx);
+}
+
+function detectHandlers({ cleanCombined, handlers }) {
+  if (/#export_name\s*\(\s*"mf_init"\s*\)/.test(cleanCombined)) {
     handlers.explicit = true;
   }
 
-  if (mbti) {
-    for (const v of mbti.values) {
-      switch (v.name) {
-        case "fetch":
-          handlers.fetch = true;
-          handlers.fetchUsesAppEnv = detectAppEnvParam(v.params);
-          break;
-        case "scheduled":
-          handlers.scheduled = true;
-          break;
-        case "queue":
-          handlers.queue = true;
-          break;
-        case "tail":
-          handlers.tail = true;
-          break;
-        case "email":
-          handlers.email = true;
-          break;
-        case "register":
-          handlers.register = true;
-          break;
-        default:
-          break;
-      }
-    }
+  const fnHandlers = [
+    ["fetch", true],
+    ["scheduled", true],
+    ["queue", true],
+    ["tail", true],
+    ["email", true],
+    ["register", false],
+  ];
+  for (const [key, isAsync] of fnHandlers) {
+    if (handlers[key]) continue;
+    const re = isAsync
+      ? new RegExp(`\\bpub\\s+async\\s+fn\\s+${key}\\b`)
+      : new RegExp(`\\bpub\\s+fn\\s+${key}\\s*\\(`);
+    handlers[key] = re.test(cleanCombined);
   }
 
-  if (!handlers.fetch && /\bpub\s+async\s+fn\s+fetch\b/.test(pkgCombined)) {
-    handlers.fetch = true;
-  }
-  if (!handlers.scheduled && /\bpub\s+async\s+fn\s+scheduled\b/.test(pkgCombined)) {
-    handlers.scheduled = true;
-  }
-  if (!handlers.queue && /\bpub\s+async\s+fn\s+queue\b/.test(pkgCombined)) {
-    handlers.queue = true;
-  }
-  if (!handlers.tail && /\bpub\s+async\s+fn\s+tail\b/.test(pkgCombined)) {
-    handlers.tail = true;
-  }
-  if (!handlers.email && /\bpub\s+async\s+fn\s+email\b/.test(pkgCombined)) {
-    handlers.email = true;
-  }
-  if (!handlers.register && /\bpub\s+fn\s+register\s*\(/.test(pkgCombined)) {
-    handlers.register = true;
-  }
-
-  // `AppEnv` detection from the `.mbt` source is authoritative (the `.mbti`
-  // may be stale relative to a freshly generated `moonflare.generated.mbt`).
-  if (handlers.fetch) {
-    const fetchSig = pkgCombined.match(/\bpub\s+async\s+fn\s+fetch\s*\(([^)]*)\)/);
-    if (fetchSig) {
-      const parts = splitTopLevelCommas(fetchSig[1]);
-      const envParam = (parts[1] || "").trim();
-      const colon = envParam.indexOf(":");
-      const t = colon >= 0 ? envParam.slice(colon + 1).trim() : "";
-      handlers.fetchUsesAppEnv = Boolean(t) && t !== "@runtime.Env";
-    }
+  // AppEnv detection from `.mbt` source is authoritative.
+  for (const key of ["fetch", "scheduled", "queue", "tail", "email"]) {
+    if (!handlers[key]) continue;
+    const sig = findFnSignature(cleanCombined, key, { async: true });
+    const parts = sig ? splitTopLevelCommas(sig) : [];
+    const envType = paramTypeOf(parts[1]);
+    handlers[`${key}UsesAppEnv`] = isAppEnvType(envType);
   }
 }
 
 /**
  * Discover handlers, Durable Objects, and WorkerEntrypoints for a worker package.
  *
- * @returns {{ handlers, durableObjects, serviceEntrypoints, watchFiles }}
+ * @returns {{ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases }}
  */
 export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
   const watchFiles = [];
@@ -470,9 +564,13 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
     fetch: false,
     fetchUsesAppEnv: false,
     scheduled: false,
+    scheduledUsesAppEnv: false,
     queue: false,
+    queueUsesAppEnv: false,
     tail: false,
+    tailUsesAppEnv: false,
     email: false,
+    emailUsesAppEnv: false,
     register: false,
   };
   const durableObjects = [];
@@ -481,17 +579,11 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
   const pkgFiles = listMbtFiles(pkgDir);
   watchFiles.push(...pkgFiles);
   const pkgCombined = pkgFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  const cleanPkg = stripMoonbitComments(pkgCombined);
 
-  const mbtiPath = path.join(pkgDir, "pkg.generated.mbti");
-  let mbti = null;
-  if (fs.existsSync(mbtiPath)) {
-    mbti = parseMbti(fs.readFileSync(mbtiPath, "utf8"));
-    watchFiles.push(mbtiPath);
-  }
+  detectHandlers({ cleanCombined: cleanPkg, handlers });
 
-  detectHandlers({ pkgCombined, mbti, handlers });
-
-  const local = discoverStructsInDir(pkgDir);
+  const local = discoverStructsInDir(pkgDir, null);
   watchFiles.push(...local.watchFiles);
   const seen = new Set();
   for (const spec of local.structs) {
@@ -501,7 +593,6 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
   }
 
   const pkgImports = parseMoonPkgImports(pkgDir);
-  const cleanPkg = stripComments(pkgCombined);
   const usingRe = /\bpub\s+using\s+@([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]+)\}/g;
   let um;
   while ((um = usingRe.exec(cleanPkg)) !== null) {
@@ -511,7 +602,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
     const subDir = resolveSubpackageDir({ moduleRoot, moduleName, importPath });
     if (!subDir) continue;
 
-    const sub = discoverStructsInDir(subDir);
+    const sub = discoverStructsInDir(subDir, { pkgPath: importPath, pkgAlias: alias, importPath });
     watchFiles.push(...sub.watchFiles);
 
     const typeRe = /\btype\s+([A-Z][A-Za-z0-9_]*)\b/g;
@@ -527,5 +618,11 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
     }
   }
 
-  return { handlers, durableObjects, serviceEntrypoints, watchFiles };
+  return {
+    handlers,
+    durableObjects,
+    serviceEntrypoints,
+    watchFiles,
+    importedAliases: Object.fromEntries(pkgImports),
+  };
 }

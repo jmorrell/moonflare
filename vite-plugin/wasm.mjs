@@ -14,8 +14,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   RUNTIME_JS_DIR,
+  WATCH_IGNORE_PATTERNS,
   buildClassSpecs,
   compileMoonbitPackage,
+  isWrapperGeneratedPath,
   listMoonbitSources,
   resolveWasmTarget,
   validateJsIdentifiers,
@@ -24,25 +26,58 @@ import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
 import { detectUsedBindings, generateDispatcherCode } from "./optimize.mjs";
 
-function readWasmExports(wasmPath) {
-  try {
-    const mod = new WebAssembly.Module(fs.readFileSync(wasmPath));
-    return WebAssembly.Module.exports(mod).map((e) => e.name);
-  } catch {
-    return [];
-  }
+function readWasmModuleInfo(wasmPath) {
+  const mod = new WebAssembly.Module(fs.readFileSync(wasmPath));
+  return {
+    exports: WebAssembly.Module.exports(mod).map((e) => e.name),
+    imports: WebAssembly.Module.imports(mod),
+  };
 }
 
+const RESERVED_JS_EXPORTS = new Set([
+  "default", "class", "function", "var", "let", "const", "import", "export",
+  "return", "if", "else", "for", "while", "switch", "case", "break",
+  "continue", "new", "delete", "typeof", "instanceof", "in", "of", "this",
+  "super", "null", "undefined", "true", "false", "void", "yield", "await",
+  "async", "static", "get", "set", "do", "try", "catch", "finally", "throw",
+  "with", "debugger", "enum", "implements", "interface", "package", "private",
+  "protected", "public",
+]);
+
 function renderStandaloneWasmModule(artifact) {
-  const exportNames = readWasmExports(artifact);
+  let info;
+  try {
+    info = readWasmModuleInfo(artifact);
+  } catch (err) {
+    throw new Error(
+      `[moonflare/vite/wasm] Unable to parse compiled Wasm module "${artifact}": ${err.message}`,
+    );
+  }
+  const importNamespaces = new Set(info.imports.map((i) => i.module));
+  // Only the MoonFlare host namespace `mf` is auto-wired by the shim. Any other
+  // import namespace (e.g. `wasm:js/string-constants`) requires the package's
+  // own link config; surface a clear diagnostic instead of failing silently.
+  const unsupported = [...importNamespaces].filter((ns) => ns !== "mf");
+  if (unsupported.length > 0) {
+    throw new Error(
+      `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
+        `namespaces: ${unsupported.join(", ")}. Ensure the package's moon.pkg declares the ` +
+        `required wasm-gc link options (e.g. options(link: { "wasm-gc": { ` +
+        `"use-js-builtin-string": true, "imported-string-constants": "wasm:js/string-constants" } })).`,
+    );
+  }
+
   const lines = [
     `import wasmModule from ${JSON.stringify(`${artifact}?module`)};`,
     `const __mf = { mf: {} };`,
     `const __instance = new WebAssembly.Instance(wasmModule, __mf);`,
     `const __exports = __instance.exports;`,
   ];
-  for (const name of exportNames) {
-    if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) {
+  for (const name of info.exports) {
+    if (
+      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) &&
+      !RESERVED_JS_EXPORTS.has(name)
+    ) {
       lines.push(`export const ${name} = __exports.${name};`);
     }
   }
@@ -67,24 +102,33 @@ export function moonflareWasm(options = {}) {
     name: "moonflare:wasm",
     enforce: "pre",
 
-    config(_userConfig, { command }) {
+    config(userConfig, { command }) {
+      const result = {};
       if (command === "build" && minify) {
-        return {
-          environments: {
-            ssr: {
-              build: {
-                minify: true,
-              },
+        result.environments = {
+          ssr: {
+            build: {
+              minify: true,
             },
           },
         };
       }
-      return undefined;
+      const existing = Array.isArray(userConfig?.server?.watch?.ignored)
+        ? userConfig.server.watch.ignored
+        : [];
+      result.server = {
+        watch: {
+          ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
+        },
+      };
+      return result;
     },
 
     load(id) {
-      const query = (id.split("?")[1] || "").toLowerCase();
-      const cleanId = id.split("?")[0];
+      const qIdx = id.indexOf("?");
+      const cleanId = qIdx >= 0 ? id.slice(0, qIdx) : id;
+      const query = qIdx >= 0 ? id.slice(qIdx + 1) : "";
+      const params = new URLSearchParams(query);
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
 
       const pkgDir = path.dirname(cleanId);
@@ -97,15 +141,11 @@ export function moonflareWasm(options = {}) {
         if (fs.existsSync(p)) this.addWatchFile(p);
       }
 
-      if (generateTypes) {
-        generateMoonflareTypes({ pkgDir });
-      }
-
       // Standalone `?wasm` compute import: compile the package directly and
-      // re-export its Wasm exports, no worker wrapper.
-      if (query.includes("wasm")) {
-        const computeTarget =
-          target === "wasm" ? "wasm" : "wasm-gc";
+      // re-export its Wasm exports, no worker wrapper. Handled BEFORE Worker
+      // discovery / wrapper generation / type generation.
+      if (params.has("wasm")) {
+        const computeTarget = target === "wasm" ? "wasm" : "wasm-gc";
         const result = compileMoonbitPackage({
           pkgDir,
           target: computeTarget,
@@ -113,6 +153,7 @@ export function moonflareWasm(options = {}) {
           wasmOpt,
           allowCompute: true,
         });
+        entryIds.add(id); // track the full resolved id (with query)
         for (const extraFile of result.watchFiles) {
           this.addWatchFile(extraFile);
         }
@@ -120,6 +161,10 @@ export function moonflareWasm(options = {}) {
       }
 
       entryIds.add(cleanId);
+
+      if (generateTypes) {
+        generateMoonflareTypes({ pkgDir });
+      }
 
       const result = compileMoonbitPackage({
         pkgDir,
@@ -199,6 +244,7 @@ export function moonflareWasm(options = {}) {
     },
 
     handleHotUpdate({ file, server }) {
+      if (isWrapperGeneratedPath(file)) return [];
       if (
         !file.endsWith(".mbt") &&
         path.basename(file) !== "moon.pkg" &&
