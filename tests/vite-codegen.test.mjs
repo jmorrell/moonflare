@@ -4622,6 +4622,234 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirPrivJ, { recursive: true, force: true });
     }
   });
+
+  it("Round 17 root/alias/chain mutation tracking, callback inCallback propagation, TS enum/declare-global/interface, scalar shorthands, reserved JSON aliases, spaced @models .Item, and MoonBit U+2028 comments", () => {
+    // Codex P1-1 + Pro P1-1: mutated root config (`cfg.worker.env.DB = ...`, `cfg.worker.name = ...`).
+    const mutatedRoot = `
+      const env = { DB: bindings.kv() };
+      const cfg = { worker: { name: "preview", env } };
+      cfg.worker.env.DB = bindings.d1();
+      export default cfg;
+    `;
+    expect(parseWorkerName(mutatedRoot)).toBeNull();
+    expect(parseEnvBindings(mutatedRoot)).toEqual([]);
+
+    // Codex P1-2 + Pro P1-1 secondary: alias mutation & optional-chain delete invalidate spread opts.
+    const dirMut = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-mut-"));
+    try {
+      fs.writeFileSync(
+        path.join(dirMut, "cloudflare.config.ts"),
+        `const opts = { state: "deleted" };
+        const alias = opts;
+        alias.state = "created";
+        export default { worker: { exports: { Live: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "Live"/);
+
+      fs.writeFileSync(
+        path.join(dirMut, "cloudflare.config.ts"),
+        `const opts = { state: "deleted" };
+        delete opts?.state;
+        export default { worker: { exports: { LiveChain: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "LiveChain"/);
+
+      // Codex P1-3 + Pro P1-2: callback referencing module-level object with forward `var` spread preserves `inCallback: false`.
+      fs.writeFileSync(
+        path.join(dirMut, "cloudflare.config.ts"),
+        `const opts = { state: "created", storage: "sqlite", ...late };
+        var late = { state: "deleted" };
+        export default defineConfig(() => ({ worker: { exports: { LiveLate: exports.durableObject(opts) } } }));`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "LiveLate"/);
+
+      const cbLateOuter = `
+        const outer = { ...lateVar };
+        export default () => ({ ...outer });
+        var lateVar = { worker: { name: "stale" } };
+      `;
+      expect(parseWorkerName(cbLateOuter)).toBeNull();
+
+      // Codex P1-4: TypeScript `enum Options` shadows outer `const Options`.
+      fs.writeFileSync(
+        path.join(dirMut, "cloudflare.config.ts"),
+        `const Options = { state: "deleted" };
+        export default defineConfig(() => {
+          enum Options { state = "created" }
+          return { worker: { exports: { LiveEnum: exports.durableObject({ ...Options, storage: "sqlite" }) } } };
+        });`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "LiveEnum"/);
+
+      // Codex P2-4: immutable scalar shorthands (`const state = "deleted"`, `const exportName = "Svc"`).
+      fs.writeFileSync(
+        path.join(dirMut, "cloudflare.config.ts"),
+        `const state = "deleted";
+        export default { worker: { exports: { OldScalar: exports.durableObject({ state }) } } };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
+      ).not.toThrow();
+    } finally {
+      fs.rmSync(dirMut, { recursive: true, force: true });
+    }
+
+    // Codex P2-1: shadowed `function clean(env) { delete env.DB }` and `Object.assign({}, env)` do NOT mark outer `env` mutated.
+    const cleanShadowFn = `
+      const env = { DB: bindings.kv() };
+      function clean(env) { delete env.DB; }
+      export default { worker: { env: { ...env } } };
+    `;
+    expect(parseEnvBindings(cleanShadowFn).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+
+    const assignSourceReadOnly = `
+      const env = { DB: bindings.kv() };
+      const copy = Object.assign({}, env);
+      export default { worker: { env: { ...env } } };
+    `;
+    expect(parseEnvBindings(assignSourceReadOnly).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+
+    // Codex P2-2: forward ESM live binding `export { cfg as default }; var cfg = ...`.
+    const forwardLiveExport = `
+      export { cfg as default };
+      var cfg = { worker: { name: "live" } };
+    `;
+    expect(parseWorkerName(forwardLiveExport)).toBe("live");
+
+    // Codex P2-3 + Pro P1-4: `declare global { var module }`, `declare namespace`, and `export default interface` do NOT suppress CJS exports.
+    for (const prefix of [
+      `declare global { var module: { exports: unknown }; }`,
+      `declare namespace Types { var module: unknown }`,
+      `export default interface Settings { name: string }`,
+    ]) {
+      expect(parseWorkerName(`${prefix}\nmodule.exports = { worker: { name: "live-cjs" } };`)).toBe("live-cjs");
+    }
+
+    // Codex P2-7: MoonBit `///|` comment does NOT terminate on U+2028 / U+2029.
+    const maskedU2028 = maskMoonbitLiteralsAndComments("///| Example\u2028pub fn register() { () }\n");
+    expect(maskedU2028).not.toContain("register");
+
+    // Codex P2-5 + P2-6 + Pro P1-3:
+    // (a) reserved wrapper alias `@http` is NOT selected as fallback JSON alias (picks `@codec` instead);
+    // (b) spaced `@models .Item` keeps `models` import;
+    // (c) root `core/json @j` + subpackage `probe/custom @j` (`@j.Item`) cleanly emits `@json.from_json` + `@j.Item` in wrapper.
+    const dirJson = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-json-"));
+    try {
+      const s1 = path.join(dirJson, "sub1");
+      const s2 = path.join(dirJson, "sub2");
+      fs.mkdirSync(s1, { recursive: true });
+      fs.mkdirSync(s2, { recursive: true });
+      fs.writeFileSync(path.join(dirJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dirJson, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+      );
+      fs.writeFileSync(
+        path.join(s1, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @http }\n',
+      );
+      fs.writeFileSync(
+        path.join(s1, "s1.mbt"),
+        [
+          "pub struct Svc1 { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc1::echo(self : Svc1, v : @http.Json) -> @http.Json { let _ = self; v }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(s2, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
+      );
+      fs.writeFileSync(
+        path.join(s2, "s2.mbt"),
+        [
+          "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); \"ok\" }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dirJson, "worker.mbt"),
+        "pub using @json { type Svc1 }\npub using @sub2 { type Svc2 }\n",
+      );
+      const disc = discoverPackage({ moduleRoot: dirJson, moduleName: "probe", pkgDir: dirJson, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dirJson,
+        moduleName: "probe",
+        pkgDir: dirJson,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkgMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entryMbt).toContain("@codec.from_json");
+        expect(entryMbt).not.toContain("@http.from_json");
+        expect(pkgMbt).toContain('"probe/models"');
+      } finally {
+        wrapper.cleanup();
+      }
+
+      // Pro P1-3: root maps `core/json @j`, subpackage maps `probe/custom @j` and uses `@j.Item` in RPC.
+      const dirPro = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-pro-p13-"));
+      try {
+        const subDir = path.join(dirPro, "sub");
+        fs.mkdirSync(subDir, { recursive: true });
+        fs.writeFileSync(path.join(dirPro, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+        fs.writeFileSync(
+          path.join(dirPro, "moon.pkg"),
+          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+        );
+        fs.writeFileSync(
+          path.join(subDir, "moon.pkg"),
+          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/custom" @j }\n',
+        );
+        fs.writeFileSync(
+          path.join(subDir, "svc.mbt"),
+          [
+            "pub struct Svc { ctx : @runtime.ExecutionContext }",
+            "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+            "pub fn Svc::echo(self : Svc, item : @j.Item) -> String { let _ = (self, item); \"ok\" }",
+          ].join("\n") + "\n",
+        );
+        fs.writeFileSync(path.join(dirPro, "worker.mbt"), "pub using @sub { type Svc }\n");
+        const discPro = discoverPackage({ moduleRoot: dirPro, moduleName: "probe", pkgDir: dirPro, target: "js" });
+        const wrapPro = createZeroBoilerplateWrapper({
+          moduleRoot: dirPro,
+          moduleName: "probe",
+          pkgDir: dirPro,
+          target: "js",
+          handlers: discPro.handlers,
+          durableObjects: discPro.durableObjects,
+          serviceEntrypoints: discPro.serviceEntrypoints,
+          importedAliases: discPro.importedAliases,
+        });
+        try {
+          const entryPro = fs.readFileSync(path.join(wrapPro.wrapperDir, "entry.mbt"), "utf8");
+          expect(entryPro).toContain("@json.from_json");
+          expect(entryPro).toContain("@j.Item");
+          expect(entryPro).not.toContain("@j.from_json");
+        } finally {
+          wrapPro.cleanup();
+        }
+      } finally {
+        fs.rmSync(dirPro, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(dirJson, { recursive: true, force: true });
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

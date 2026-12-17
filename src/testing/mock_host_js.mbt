@@ -124,7 +124,12 @@ extern "js" fn js_create_test_helpers_with(
   #|   H._ensureGuardInstalled = () => {
   #|     if (!H._guardInstalled && H._hasProcess() && H.als) {
   #|       process.on("unhandledRejection", H._onUnhandled);
-  #|       process.on("uncaughtException", H._onUncaught);
+  #|       try {
+  #|         process.on("uncaughtException", H._onUncaught);
+  #|       } catch (err) {
+  #|         try { H._removeProcessListener("unhandledRejection", H._onUnhandled); } catch (_) {}
+  #|         throw err;
+  #|       }
   #|       H._guardInstalled = true;
   #|     }
   #|   };
@@ -133,9 +138,9 @@ extern "js" fn js_create_test_helpers_with(
   #|       H._guardHandlers.delete(alsToken);
   #|     }
   #|     if (H._guardHandlers.size === 0 && H._guardInstalled) {
-  #|       H._removeProcessListener("uncaughtException", H._onUncaught);
-  #|       H._removeProcessListener("unhandledRejection", H._onUnhandled);
   #|       H._guardInstalled = false;
+  #|       try { H._removeProcessListener("uncaughtException", H._onUncaught); } catch (_) {}
+  #|       try { H._removeProcessListener("unhandledRejection", H._onUnhandled); } catch (_) {}
   #|     }
   #|   };
   #|   H._scheduleDeferred = (fn) => {
@@ -167,7 +172,13 @@ extern "js" fn js_create_test_helpers_with(
   #|     // inside queued microtasks are captured directly inside the originating
   #|     // AsyncLocalStorage context (Node 22 drops ALS before emitting
   #|     // uncaughtException for queueMicrotask throws).
-  #|     if (!H.als || !H.NativeQueueMicrotask || alsToken == null) return false;
+  #|     if (
+  #|       !H.als ||
+  #|       (!H.NativeQueueMicrotask && typeof globalThis.queueMicrotask !== "function") ||
+  #|       alsToken == null
+  #|     ) {
+  #|       return false;
+  #|     }
   #|     if (H._scopedQmSaved === null) {
   #|       const origDesc = Object.getOwnPropertyDescriptor(globalThis, "queueMicrotask");
   #|       const prevQm = typeof globalThis.queueMicrotask === "function"
@@ -1548,7 +1559,12 @@ extern "js" fn js_run_async_scope(
   #|       const runScoped = async () => {
   #|         if (H._hasProcess() && H.als) {
   #|           H._guardHandlers.set(alsToken, guardEntry);
-  #|           H._ensureGuardInstalled();
+  #|           try {
+  #|             H._ensureGuardInstalled();
+  #|           } catch (err) {
+  #|             H._guardHandlers.delete(alsToken);
+  #|             throw err;
+  #|           }
   #|           guardRegistered = true;
   #|         }
   #|         try {
@@ -1653,7 +1669,7 @@ extern "js" fn js_run_async_scope(
   #|       try { H._unregisterScopedQm(alsToken); } catch (_) {}
   #|     }
   #|     if (guardRegistered) {
-  #|       H._unregisterGuard(alsToken, guardEntry);
+  #|       try { H._unregisterGuard(alsToken, guardEntry); } catch (_) {}
   #|     }
   #|     if (depthEntered) H.asyncDepth -= 1;
   #|     // Release the FIFO scope lock ONLY after globals, guards, and asyncDepth

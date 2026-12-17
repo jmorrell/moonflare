@@ -283,7 +283,6 @@ export function renderDurableObjectMoonbitCode({
   const initLines = [];
   const resolvedNonJson = nonJsonAliases || collectNonJsonAliases(importedAliases, durableObjects);
   const preferredJsonAlias =
-    preferredJsonAliasFromMap(importedAliases) ||
     sharedJsonAlias ||
     selectSharedJsonAlias(importedAliases, durableObjects, resolvedNonJson);
 
@@ -400,7 +399,6 @@ export function renderServiceEntrypointMoonbitCode({
   const resolvedNonJson =
     nonJsonAliases || collectNonJsonAliases(importedAliases, serviceEntrypoints);
   const preferredJsonAlias =
-    preferredJsonAliasFromMap(importedAliases) ||
     sharedJsonAlias ||
     selectSharedJsonAlias(importedAliases, serviceEntrypoints, resolvedNonJson);
 
