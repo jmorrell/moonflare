@@ -2064,9 +2064,11 @@ function collectMutatedObjectNames(
 ) {
   const shallowMutated = new Set();
   const deepEscaped = new Set();
-  const maybeProtoObjects = new Set(); // Objects with top-level dynamic computed keys or opaque/unsafe direct initializers
-  const accessorOrHookObjects = new Set(); // Objects with accessors, non-null `__proto__`, or coercion hooks (spreading inherits them!)
-  const knownPureObjDecls = new Set(); // Top-level non-reassigned `const` bindings initialized via a whitelisted pure expression
+  const maybeProtoObjects = new Set(); // Objects with dynamic computed keys, non-null `__proto__`, or opaque/escaped sources (risk for `Object.assign`)
+  const maybeHookObjects = new Set(); // Objects with explicit hooks OR opaque/escaped sources (risk when reaching `console.*`)
+  const accessorOrHookObjects = new Set(); // Objects with explicit accessors, non-null `__proto__`, or callable coercion hooks
+  const consoleArgNodes = new Set(); // Nodes passed directly to `console.*(...)`
+  const knownPureObjDecls = new Set(); // Non-reassigned single-decl bindings or pure literal synthetic nodes
   const spreadContainsRev = new Map(); // Top-level SpreadChild -> Set<Container> (`const merged = { ...child }`)
   const assignTargetsBySource = new Map(); // SourceIdent -> Set<TargetOwner> for single-source `Object.assign({}, src)`
   const directAlias = new Map(); // A <-> B (shallow or deep mutation propagates both ways)
@@ -2179,6 +2181,23 @@ function collectMutatedObjectNames(
   };
   const GLOBAL_PROCESS_KEY = Symbol("mf_global_process");
   const GLOBAL_CONSOLE_KEY = Symbol("mf_global_console");
+  const GLOBAL_OBJECT_PROTO_KEY = Symbol("mf_global_object_proto");
+  const COERCION_HOOK_KEYS = new Set(["toString", "valueOf", "toJSON"]);
+  const BLOCKED_HELPER_PROPS = new Set([
+    "constructor",
+    "__proto__",
+    "prototype",
+    "toString",
+    "valueOf",
+    "toJSON",
+  ]);
+  const PROCESS_MODULE_LOADER_PROPS = new Set([
+    "getBuiltinModule",
+    "binding",
+    "_linkedBinding",
+    "dlopen",
+    "mainModule",
+  ]);
   const registerNodeProcessAlias = (localName) => {
     if (!localName) return;
     nodeProcessNames.add(localName);
@@ -2191,6 +2210,13 @@ function collectMutatedObjectNames(
   };
   if (!topDeclaredNames.has("process")) addDirectAlias("process", GLOBAL_PROCESS_KEY);
   if (!topDeclaredNames.has("console")) addDirectAlias("console", GLOBAL_CONSOLE_KEY);
+  // Any non-readonly escape of `process` (e.g. `const p = process; p.getBuiltinModule("node:console")`,
+  // `const { getBuiltinModule } = process`, `({ ...process })`) can reach `node:console` without
+  // falsely escaping `Object` for unrelated `Object.keys(worker.env)`.
+  addDirected(directAlias, GLOBAL_PROCESS_KEY, GLOBAL_CONSOLE_KEY);
+  // Intrinsic `Object.prototype` mutations (e.g. `({}).__proto__.toString = ...`, even when a
+  // local `const Object = {}` shadows the `Object` identifier) can run coercion hooks in `console.*`.
+  addDirected(directAlias, GLOBAL_OBJECT_PROTO_KEY, GLOBAL_CONSOLE_KEY);
   for (const stmt of program.body || []) {
     if (!stmt || stmt.type !== "ImportDeclaration" || stmt.importKind === "type") continue;
     const rawSource = typeof stmt.source?.value === "string" ? stmt.source.value : "";
@@ -2272,6 +2298,7 @@ function collectMutatedObjectNames(
     if (!topDeclaredNames.has(g)) {
       addDirected(directAlias, g, GLOBAL_CONSOLE_KEY);
       addDirected(directAlias, g, GLOBAL_PROCESS_KEY);
+      addDirected(directAlias, g, GLOBAL_OBJECT_PROTO_KEY);
       if (!topDeclaredNames.has("Object")) addDirected(directAlias, g, "Object");
       if (!topDeclaredNames.has("Reflect")) addDirected(directAlias, g, "Reflect");
       if (!topDeclaredNames.has("defineConfig")) addDirected(directAlias, g, "defineConfig");
@@ -2279,19 +2306,19 @@ function collectMutatedObjectNames(
       if (!topDeclaredNames.has("exports")) addDirected(directAlias, g, "exports");
     }
   }
-  // Mutating `Object.prototype` (e.g. `Object.prototype.toString` or
-  // `Object.getPrototypeOf({}).toString`) can run coercion hooks during `console.*`.
+  // Unshadowed `Object` escapes can mutate `Object.prototype` (triggering coercion hooks in `console.*`).
   if (!topDeclaredNames.has("Object")) {
-    addDirected(directAlias, "Object", GLOBAL_CONSOLE_KEY);
+    addDirected(directAlias, "Object", GLOBAL_OBJECT_PROTO_KEY);
   }
   // Pure key/flag `Reflect` introspection methods that never return object values.
   const SAFE_REFLECT_KEY_METHODS = new Set(["ownKeys", "has", "isExtensible"]);
   // Any other unshadowed reference to `Reflect` (`Reflect.get`, `Reflect["get"]`,
   // `const r = Reflect`, `const { get } = Reflect`, `(0, Reflect.get)`) can
-  // reach `Object` / `Function` without writing `.constructor`.
+  // reach `Object` / `Function` / `Object.prototype` without writing `.constructor`.
   if (!topDeclaredNames.has("Reflect")) {
     addDirected(directAlias, "Reflect", "Object");
     addDirected(directAlias, "Reflect", "Function");
+    addDirected(directAlias, "Reflect", GLOBAL_OBJECT_PROTO_KEY);
   }
 
   const isGlobalUnshadowed = (name, shadowed) =>
@@ -2307,6 +2334,7 @@ function collectMutatedObjectNames(
     if (obj?.type !== "Identifier") return false;
     if (shadowed.has(obj.name) || localNonImportNames.has(obj.name)) return false;
     if (callee.property?.type !== "Identifier") return false;
+    if (BLOCKED_HELPER_PROPS.has(callee.property.name)) return false;
     if (obj.name === "bindings") return true;
     // Never treat CommonJS `exports.default(...)` as a Cloudflare `exports.*` helper.
     if (obj.name === "exports") return callee.property.name !== "default";
@@ -2557,11 +2585,15 @@ function collectMutatedObjectNames(
       // from any value without writing `.constructor`.
       if (
         objMethod === "getPrototypeOf" ||
+        objMethod === "setPrototypeOf" ||
+        objMethod === "defineProperty" ||
+        objMethod === "defineProperties" ||
         objMethod === "getOwnPropertyDescriptor" ||
         objMethod === "getOwnPropertyDescriptors"
       ) {
         deepEscaped.add("Object");
         deepEscaped.add("Function");
+        deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
       }
       const isSafeTargetArg = (u) => {
         const cur = unwrapMemberExpr(u);
@@ -2651,6 +2683,7 @@ function collectMutatedObjectNames(
         // `process.binding(...)`) can return mutable built-in module singletons.
         deepEscaped.add(GLOBAL_PROCESS_KEY);
         deepEscaped.add(GLOBAL_CONSOLE_KEY);
+        deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
         deepEscaped.add("Object");
         deepEscaped.add("Function");
         deepEscaped.add("Reflect");
@@ -2728,25 +2761,38 @@ function collectMutatedObjectNames(
         })();
         // Accessing `.constructor`, `.__proto__`, `.prototype`, OR a dynamic
         // computed property (`obj[k]`, `Math["con" + "structor"]`) can reach
-        // `Object` / `Function` on any value; conservatively escape both builtins.
-        if (
+        // `Object` / `Function` / intrinsic `Object.prototype` on any value;
+        // accessing Node built-in loaders (`getBuiltinModule`/`binding`/`mainModule`)
+        // can reach `node:console` / `node:vm` even when extracted or spread off `process`.
+        if (staticProp && PROCESS_MODULE_LOADER_PROPS.has(staticProp)) {
+          deepEscaped.add(GLOBAL_PROCESS_KEY);
+          deepEscaped.add(GLOBAL_CONSOLE_KEY);
+          deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
+          deepEscaped.add("Object");
+          deepEscaped.add("Function");
+          deepEscaped.add("Reflect");
+        } else if (
           staticProp === "constructor" ||
           staticProp === "__proto__" ||
           staticProp === "prototype"
         ) {
           deepEscaped.add("Object");
           deepEscaped.add("Function");
+          deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
         } else if (node.computed && staticProp === null) {
           if (processEnvRef) {
             addDirected(helperArgRefs, processEnvRef.procKey, "Object");
             addDirected(helperArgRefs, processEnvRef.procKey, "Function");
+            addDirected(helperArgRefs, processEnvRef.procKey, GLOBAL_OBJECT_PROTO_KEY);
             if (processEnvRef.globalIdent) {
               addDirected(helperArgRefs, processEnvRef.globalIdent, "Object");
               addDirected(helperArgRefs, processEnvRef.globalIdent, "Function");
+              addDirected(helperArgRefs, processEnvRef.globalIdent, GLOBAL_OBJECT_PROTO_KEY);
             }
           } else {
             deepEscaped.add("Object");
             deepEscaped.add("Function");
+            deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
           }
         }
       }
@@ -2959,7 +3005,14 @@ function collectMutatedObjectNames(
                 : p.key?.type === "Literal"
                   ? String(p.key.value)
                   : null;
-            if (
+            if (pKey && PROCESS_MODULE_LOADER_PROPS.has(pKey)) {
+              deepEscaped.add(GLOBAL_PROCESS_KEY);
+              deepEscaped.add(GLOBAL_CONSOLE_KEY);
+              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
+              deepEscaped.add("Object");
+              deepEscaped.add("Function");
+              deepEscaped.add("Reflect");
+            } else if (
               pKey === "constructor" ||
               pKey === "__proto__" ||
               pKey === "prototype" ||
@@ -2967,6 +3020,7 @@ function collectMutatedObjectNames(
             ) {
               deepEscaped.add("Object");
               deepEscaped.add("Function");
+              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
             }
           }
           if (p.computed) {
@@ -3034,7 +3088,14 @@ function collectMutatedObjectNames(
                 : p.key?.type === "Literal"
                   ? String(p.key.value)
                   : null;
-            if (
+            if (pKey && PROCESS_MODULE_LOADER_PROPS.has(pKey)) {
+              deepEscaped.add(GLOBAL_PROCESS_KEY);
+              deepEscaped.add(GLOBAL_CONSOLE_KEY);
+              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
+              deepEscaped.add("Object");
+              deepEscaped.add("Function");
+              deepEscaped.add("Reflect");
+            } else if (
               pKey === "constructor" ||
               pKey === "__proto__" ||
               pKey === "prototype" ||
@@ -3042,6 +3103,7 @@ function collectMutatedObjectNames(
             ) {
               deepEscaped.add("Object");
               deepEscaped.add("Function");
+              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
             }
           }
           if (p.computed) {
@@ -3072,6 +3134,42 @@ function collectMutatedObjectNames(
     );
   };
 
+  // Return true if `expr` is guaranteed to evaluate to a non-callable value
+  // (primitive, plain object literal, array literal, or unpatched Cloudflare helper
+  // descriptor) so it cannot act as a callable `toString`/`valueOf`/`toJSON`/
+  // `[Symbol.toPrimitive]` coercion hook. Nested properties/elements are still
+  // walked recursively by `walkSafeExpr`.
+  const isGuaranteedNonCallableValue = (expr, shadowed) => {
+    const val = unwrapStaticTsExpr(expr);
+    if (!val) return false;
+    if (
+      val.type === "Literal" ||
+      val.type === "TemplateLiteral" ||
+      val.type === "ObjectExpression" ||
+      val.type === "ArrayExpression"
+    ) {
+      return true;
+    }
+    if (
+      val.type === "UnaryExpression" &&
+      (val.operator === "!" ||
+        val.operator === "+" ||
+        val.operator === "-" ||
+        val.operator === "~" ||
+        val.operator === "typeof" ||
+        val.operator === "void")
+    ) {
+      return true;
+    }
+    if (
+      val.type === "CallExpression" &&
+      isSafeHelperCallee(unwrapMemberExpr(val.callee), shadowed)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   // Walk a pure declarative config expression (`ownerName` is the top-level
   // variable being initialized, or `null` when inside an export/callback).
   // `isDirectValue` is true at the direct RHS of `const ownerName = <expr>`
@@ -3084,8 +3182,37 @@ function collectMutatedObjectNames(
       for (const e of n.expressions || []) walkUnsafe(e, shadowed, false);
       return;
     }
+    if (
+      n.type === "UnaryExpression" &&
+      (n.operator === "!" ||
+        n.operator === "+" ||
+        n.operator === "-" ||
+        n.operator === "~" ||
+        n.operator === "void") &&
+      unwrapStaticTsExpr(n.argument)?.type === "Literal"
+    ) {
+      return;
+    }
+    if (n.type === "ArrayExpression") {
+      for (const el of n.elements || []) {
+        if (!el) continue;
+        if (el.type === "SpreadElement") walkUnsafe(el.argument, shadowed, false);
+        else walkSafeExpr(el, shadowed, ownerName, false);
+      }
+      return;
+    }
     if (n.type === "Identifier") {
       if (!shadowed.has(n.name) && ownerName) {
+        if (
+          isDirectValue &&
+          !reassigned.has(ownerName) &&
+          declNameCounts.get(ownerName) === 1 &&
+          ((n.name === "process" &&
+            (isGlobalUnshadowed("process", shadowed) || nodeProcessNames.has("process"))) ||
+            nodeProcessNames.has(n.name))
+        ) {
+          registerNodeProcessAlias(ownerName);
+        }
         if (isDirectValue) addDirectAlias(ownerName, n.name);
         else addContains(ownerName, n.name);
       }
@@ -3114,13 +3241,19 @@ function collectMutatedObjectNames(
       }
     }
     if (n.type === "ObjectExpression") {
-      const COERCION_HOOK_KEYS = new Set(["toString", "valueOf", "toJSON"]);
+      const objKey =
+        isDirectValue && ownerName
+          ? ownerName
+          : (() => {
+              const k = Symbol(`mf_anon_obj_${anonAssignSeq++}`);
+              knownPureObjDecls.add(k);
+              if (ownerName) addContains(ownerName, k);
+              return k;
+            })();
       const hasAccessorOrProto = (n.properties || []).some((prop) => {
         if (prop.type !== "Property") return false;
         if (prop.kind !== "init" || isNonNullProtoProp(prop, { includeComputed: true })) return true;
-        const val = unwrapStaticTsExpr(prop.value);
-        // Primitive literal values (`{ toJSON: "data" }`) are never callable hooks.
-        if (val?.type === "Literal") return false;
+        if (isGuaranteedNonCallableValue(prop.value, shadowed)) return false;
         const k = prop.computed
           ? extractStaticKeyName(prop.key)
           : prop.key?.type === "Identifier"
@@ -3130,24 +3263,17 @@ function collectMutatedObjectNames(
               : null;
         if (k && COERCION_HOOK_KEYS.has(k)) return true;
         // Dynamic/symbol computed keys (`[Symbol.toPrimitive]: fn`, `[k]: fn`,
-        // `[Symbol.toPrimitive]: (fn) as any`) can define coercion hooks; exempt
-        // only benign Cloudflare helper calls (`env: { [key]: bindings.kv() }`).
-        if (prop.computed && k === null) {
-          const isCfHelperCall =
-            val?.type === "CallExpression" &&
-            isSafeHelperCallee(unwrapMemberExpr(val.callee), shadowed);
-          if (!isCfHelperCall) return true;
-        }
+        // `[Symbol.toPrimitive]: (fn) as any`) with potentially callable values.
+        if (prop.computed && k === null) return true;
         return false;
       });
       if (hasAccessorOrProto) {
         // Accessor getters/setters, coercion hooks (`toString`/`valueOf`/symbol hooks),
         // and non-null `__proto__` properties conservatively escape owner and refs.
-        if (ownerName) {
-          deepEscaped.add(ownerName);
-          maybeProtoObjects.add(ownerName);
-          accessorOrHookObjects.add(ownerName);
-        }
+        deepEscaped.add(objKey);
+        maybeProtoObjects.add(objKey);
+        maybeHookObjects.add(objKey);
+        accessorOrHookObjects.add(objKey);
         walkUnsafe(n, shadowed, false);
         return;
       }
@@ -3155,31 +3281,32 @@ function collectMutatedObjectNames(
         (prop) =>
           prop.type === "Property" && prop.computed && extractStaticKeyName(prop.key) === null,
       );
-      if (hasDynamicComputedKey && ownerName && isDirectValue) {
-        // Track top-level dynamic computed keys (`const p = { [k]: v }`) ONLY as
-        // potential `"__proto__"` carriers if passed to `Object.assign`, WITHOUT
-        // affecting nested `env: { [key]: bindings.kv(), DB: bindings.kv() }`.
-        maybeProtoObjects.add(ownerName);
+      if (hasDynamicComputedKey) {
+        // Track dynamic computed keys (`{ [k]: v }`) ONLY as potential `"__proto__"`
+        // carriers if passed to `Object.assign`, WITHOUT affecting `bindings.json({ [stage]: ... })`.
+        maybeProtoObjects.add(objKey);
       }
       for (const prop of n.properties || []) {
         if (prop.type === "SpreadElement") {
-          if (isDirectValue && ownerName) {
-            const spreadArg = unwrapStaticTsExpr(prop.argument);
-            if (spreadArg?.type === "Identifier") {
-              if (!shadowed.has(spreadArg.name)) {
-                addDirected(spreadContainsRev, spreadArg.name, ownerName);
-              }
-            } else {
-              // Top-level spread of a non-Identifier expression (`{ ...Object.fromEntries(...) }`)
-              // can copy an own `"__proto__"` data property onto `ownerName`; nested spreads
-              // like `env: { ...{ CACHE: bindings.kv() } }` do NOT affect `ownerName`'s own keys.
-              maybeProtoObjects.add(ownerName);
+          const spreadArg = unwrapStaticTsExpr(prop.argument);
+          if (spreadArg?.type === "Identifier") {
+            if (!shadowed.has(spreadArg.name)) {
+              addDirected(spreadContainsRev, spreadArg.name, objKey);
+              addContains(objKey, spreadArg.name);
             }
+          } else {
+            // Propagate hooks/`__proto__` across inline/nested/wrapped spreads
+            // (`{ ...{ worker, ...hooks } }`, `{ ...defineConfig(hooks), worker }`,
+            // `{ ...Object.assign({}, hooks), worker }`, `{ ...makeHooks(), worker }`).
+            const spreadKey = Symbol(`mf_spread_${anonAssignSeq++}`);
+            knownPureObjDecls.add(spreadKey);
+            addDirected(spreadContainsRev, spreadKey, objKey);
+            addContains(objKey, spreadKey);
+            walkSafeExpr(prop.argument, shadowed, spreadKey, true);
           }
-          walkSafeExpr(prop.argument, shadowed, ownerName, false);
         } else if (prop.type === "Property") {
           if (prop.computed) walkUnsafe(prop.key, shadowed, false);
-          walkSafeExpr(prop.value, shadowed, ownerName, false);
+          walkSafeExpr(prop.value, shadowed, objKey, false);
         }
       }
       return;
@@ -3191,10 +3318,14 @@ function collectMutatedObjectNames(
         for (let idx = 0; idx < args.length; idx++) {
           const arg = args[idx];
           if (arg.type === "SpreadElement") {
-            if (ownerName && isDirectValue) maybeProtoObjects.add(ownerName);
+            if (ownerName && isDirectValue) {
+              maybeProtoObjects.add(ownerName);
+              maybeHookObjects.add(ownerName);
+            }
             walkUnsafe(arg.argument, shadowed, false);
           } else if (idx === 0) {
             recordHelperArgRefs("defineConfig", arg, shadowed);
+            if (ownerName) addDirected(helperArgRefs, "defineConfig", ownerName);
             walkSafeExpr(arg, shadowed, ownerName, isDirectValue);
           } else {
             // `defineConfig` only returns its first argument; any extra ignored
@@ -3206,7 +3337,9 @@ function collectMutatedObjectNames(
       }
       if (isSafeHelperCallee(callee, shadowed)) {
         const helperObj = unwrapMemberExpr(callee.object).name;
-        if (ownerName && isDirectValue) maybeProtoObjects.add(ownerName);
+        // Link helper mutations (e.g. `(exports as any).worker = ...`) directly
+        // to the owning container (`ownerName`) so patched helpers escape siblings!
+        if (ownerName) addDirected(helperArgRefs, helperObj, ownerName);
         for (const arg of n.arguments || []) {
           if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
           else {
@@ -3240,17 +3373,30 @@ function collectMutatedObjectNames(
                   (!p.computed || extractStaticKeyName(p.key) !== null),
               ));
           if (isSafeSingleSource) {
-            const assignOwner = ownerName || Symbol(`mf_anon_assign_${anonAssignSeq++}`);
+            const assignOwner =
+              ownerName ||
+              (() => {
+                const k = Symbol(`mf_anon_assign_${anonAssignSeq++}`);
+                knownPureObjDecls.add(k);
+                return k;
+              })();
             recordHelperArgRefs("Object", srcArg, shadowed);
+            addDirected(helperArgRefs, "Object", assignOwner);
             if (u.type === "Identifier") {
               addDirected(assignTargetsBySource, u.name, assignOwner);
+              walkSafeExpr(srcArg, shadowed, assignOwner, false);
+            } else {
+              // Inline `Object.assign({}, { ... })` copies properties directly onto `assignOwner`.
+              walkSafeExpr(srcArg, shadowed, assignOwner, true);
             }
-            walkSafeExpr(srcArg, shadowed, assignOwner, false);
             return;
           }
         }
       }
-      if (ownerName && isDirectValue) maybeProtoObjects.add(ownerName);
+      if (ownerName && isDirectValue) {
+        maybeProtoObjects.add(ownerName);
+        maybeHookObjects.add(ownerName);
+      }
       walkUnsafe(n, shadowed, false);
       return;
     }
@@ -3282,29 +3428,65 @@ function collectMutatedObjectNames(
       }
       return;
     }
-    if (ownerName && isDirectValue) maybeProtoObjects.add(ownerName);
+    if (ownerName && isDirectValue) {
+      maybeProtoObjects.add(ownerName);
+      maybeHookObjects.add(ownerName);
+    }
     walkUnsafe(n, shadowed, false);
   };
 
   // Safe read-only expression for `console.*(...)` arguments (allows pure
-  // property reads like `console.log(worker.name)` in addition to `console.log(cfg)`).
+  // property/indexed reads like `console.log(names[stage], worker.name)` in
+  // addition to `console.log(cfg)` while recording `consoleArgNodes` so any
+  // coercion hook or opaque spread reaching `console.*` escapes sibling refs).
   const walkSafeConsoleArg = (expr, shadowed) => {
     const n = unwrapMemberExpr(expr);
     if (!n || typeof n !== "object") return;
-    if (n.type === "MemberExpression" && !n.computed) {
-      if (
-        n.property?.type === "Identifier" &&
-        (n.property.name === "constructor" ||
-          n.property.name === "__proto__" ||
-          n.property.name === "prototype")
-      ) {
-        // Reading `.constructor`/`.__proto__`/`.prototype` inside `console.log(...)`
-        // only exposes `Object`/`Function` if `console` itself is monkey-patched;
-        // benign `console.log(process.constructor.name)` stays valid.
-        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
-        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
+    if (n.type === "Identifier") {
+      if (!shadowed.has(n.name)) consoleArgNodes.add(n.name);
+      return;
+    }
+    if (n.type === "MemberExpression") {
+      if (!n.computed) {
+        if (n.property?.type === "Identifier") {
+          if (PROCESS_MODULE_LOADER_PROPS.has(n.property.name)) {
+            deepEscaped.add(GLOBAL_PROCESS_KEY);
+            deepEscaped.add(GLOBAL_CONSOLE_KEY);
+            deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
+            deepEscaped.add("Object");
+            deepEscaped.add("Function");
+            deepEscaped.add("Reflect");
+          } else if (
+            n.property.name === "constructor" ||
+            n.property.name === "__proto__" ||
+            n.property.name === "prototype"
+          ) {
+            // Reading `.constructor`/`.__proto__`/`.prototype` inside `console.log(...)`
+            // only exposes `Object`/`Function`/`Object.prototype` if `console` is patched;
+            // benign `console.log(process.constructor.name)` stays valid.
+            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
+            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
+            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, GLOBAL_OBJECT_PROTO_KEY);
+          }
+        }
+        walkSafeConsoleArg(n.object, shadowed);
+        return;
       }
+      // Computed property read directly inside `console.*(...)` (e.g. `console.log(names[stage], worker.name)`):
+      // reading `names[stage]` cannot mutate `Object`/`Object.prototype` unless `console` is patched
+      // or `names`/`stage` carries a getter/coercion hook.
+      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
+      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
+      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, GLOBAL_OBJECT_PROTO_KEY);
       walkSafeConsoleArg(n.object, shadowed);
+      walkSafeConsoleArg(n.property, shadowed);
+      return;
+    }
+    if (n.type === "ObjectExpression" || n.type === "CallExpression") {
+      const consoleKey = Symbol(`mf_console_arg_${anonAssignSeq++}`);
+      knownPureObjDecls.add(consoleKey);
+      consoleArgNodes.add(consoleKey);
+      walkSafeExpr(n, shadowed, consoleKey, true);
       return;
     }
     walkSafeExpr(n, shadowed, null, false);
@@ -3326,9 +3508,15 @@ function collectMutatedObjectNames(
           : lhs.property?.type === "Identifier"
             ? lhs.property.name
             : null;
-        // Reject `__proto__` (which mutates `[[Prototype]]` and can attach setters)
-        // and dynamic computed keys (which could evaluate to `"__proto__"`).
-        if (obj?.type === "Identifier" && propName !== null && propName !== "__proto__") {
+        // Reject `__proto__` (mutates `[[Prototype]]`), coercion hook properties
+        // (`toString`/`valueOf`/`toJSON` can invoke `this.worker` mutations during
+        // `console.*`), and dynamic computed keys (could evaluate to any of those).
+        if (
+          obj?.type === "Identifier" &&
+          propName !== null &&
+          propName !== "__proto__" &&
+          !COERCION_HOOK_KEYS.has(propName)
+        ) {
           shallowMutated.add(obj.name);
           if (lhs.computed) walkUnsafe(lhs.property, new Set(), false);
           walkUnsafe(e.right, new Set(), false);
@@ -3427,6 +3615,13 @@ function collectMutatedObjectNames(
       ) {
         const init = unwrapStaticTsExpr(d.init);
         if (
+          init?.type === "Identifier" &&
+          ((init.name === "process" &&
+            (!topDeclaredNames.has("process") || nodeProcessNames.has("process"))) ||
+            nodeProcessNames.has(init.name))
+        ) {
+          registerNodeProcessAlias(d.id.name);
+        } else if (
           init?.type === "MemberExpression" &&
           !init.computed &&
           init.property?.type === "Identifier" &&
@@ -3547,13 +3742,14 @@ function collectMutatedObjectNames(
     walkUnsafe(stmt, new Set(), false);
   }
 
-  // Any binding passed to `Object.assign`, spread at top-level, or directly
+  // Any binding passed to `Object.assign`, spread into an object, or directly
   // aliased that was NOT initialized as a single non-reassigned top-level `const`
-  // could carry an own `"__proto__"` data property -> seed into `maybeProtoObjects`.
+  // (or pure literal node) could carry an own `"__proto__"` or coercion hook.
   const RESERVED_NON_PROTO_BUILTINS = new Set([
     ...GLOBAL_ALIAS_NAMES,
     GLOBAL_PROCESS_KEY,
     GLOBAL_CONSOLE_KEY,
+    GLOBAL_OBJECT_PROTO_KEY,
     "console",
     "Object",
     "Function",
@@ -3562,147 +3758,170 @@ function collectMutatedObjectNames(
     "process",
   ]);
   const CLOUDFLARE_BUILTIN_HELPERS = new Set(["defineConfig", "bindings", "exports"]);
+  const isUnshadowedBuiltinKey = (srcName) =>
+    srcName === GLOBAL_PROCESS_KEY ||
+    srcName === GLOBAL_CONSOLE_KEY ||
+    srcName === GLOBAL_OBJECT_PROTO_KEY ||
+    (RESERVED_NON_PROTO_BUILTINS.has(srcName) && !topDeclaredNames.has(srcName)) ||
+    (CLOUDFLARE_BUILTIN_HELPERS.has(srcName) && !localNonImportNames.has(srcName)) ||
+    nodeProcessNames.has(srcName) ||
+    nodeConsoleNames.has(srcName);
+
   for (const srcName of [
     ...assignTargetsBySource.keys(),
     ...spreadContainsRev.keys(),
     ...directAlias.keys(),
   ]) {
-    const isUnshadowedBuiltin =
-      srcName === GLOBAL_PROCESS_KEY ||
-      srcName === GLOBAL_CONSOLE_KEY ||
-      (RESERVED_NON_PROTO_BUILTINS.has(srcName) && !topDeclaredNames.has(srcName)) ||
-      (CLOUDFLARE_BUILTIN_HELPERS.has(srcName) && !localNonImportNames.has(srcName)) ||
-      nodeProcessNames.has(srcName) ||
-      nodeConsoleNames.has(srcName);
-    if (!knownPureObjDecls.has(srcName) && !isUnshadowedBuiltin) {
+    if (!knownPureObjDecls.has(srcName) && !isUnshadowedBuiltinKey(srcName)) {
       maybeProtoObjects.add(srcName);
+      maybeHookObjects.add(srcName);
     }
   }
 
-  // Propagate `accessorOrHookObjects` (objects with accessors, non-null `__proto__`,
-  // or coercion hooks) across direct aliases and top-level `{ ...spread }` containers
-  // into `deepEscaped` so `{ worker, ...hooks }` inherits the hook escape onto `worker`.
-  const hookQueue = [...accessorOrHookObjects];
-  while (hookQueue.length > 0) {
-    const cur = hookQueue.pop();
-    deepEscaped.add(cur);
+  // Compute `consoleReachable`: every node reachable from `consoleArgNodes`
+  // via `directAlias` or `containsFwd` (since `console.*` can coerce arguments
+  // and their nested properties).
+  const consoleReachable = new Set(consoleArgNodes);
+  const consoleQueue = [...consoleArgNodes];
+  while (consoleQueue.length > 0) {
+    const cur = consoleQueue.pop();
     for (const next of directAlias.get(cur) || []) {
-      if (!accessorOrHookObjects.has(next)) {
-        accessorOrHookObjects.add(next);
-        hookQueue.push(next);
+      if (!consoleReachable.has(next)) {
+        consoleReachable.add(next);
+        consoleQueue.push(next);
       }
     }
-    for (const spreadParent of spreadContainsRev.get(cur) || []) {
-      if (!accessorOrHookObjects.has(spreadParent)) {
-        accessorOrHookObjects.add(spreadParent);
-        hookQueue.push(spreadParent);
-      }
-    }
-  }
-
-  // Propagate `maybeProtoObjects` (dynamic computed keys, non-null `__proto__`,
-  // or opaque direct initializers like `Object.fromEntries`) across direct aliases
-  // and `{ ...spread }` containers ONLY (not property-value containers like
-  // `{ compatibilityFlags: flags }`). Any such object passed as an `Object.assign`
-  // source deep-escapes the `Object.assign` target (which then escapes sibling sources).
-  const protoQueue = [...maybeProtoObjects];
-  while (protoQueue.length > 0) {
-    const cur = protoQueue.pop();
-    for (const target of assignTargetsBySource.get(cur) || []) {
-      deepEscaped.add(target);
-    }
-    for (const next of directAlias.get(cur) || []) {
-      if (!maybeProtoObjects.has(next)) {
-        maybeProtoObjects.add(next);
-        protoQueue.push(next);
-      }
-    }
-    for (const spreadParent of spreadContainsRev.get(cur) || []) {
-      if (!maybeProtoObjects.has(spreadParent)) {
-        maybeProtoObjects.add(spreadParent);
-        protoQueue.push(spreadParent);
+    for (const child of containsFwd.get(cur) || []) {
+      if (!consoleReachable.has(child)) {
+        consoleReachable.add(child);
+        consoleQueue.push(child);
       }
     }
   }
 
-  // Fixed-point propagation:
-  // 1. `deepEscaped` propagates across `directAlias` (both ways), `containsFwd`
-  //    (Container -> Child), `assignTargetsBySource`, and `containsRev` (Child -> Container).
-  // 2. `shallowMutated` propagates across `directAlias` (both ways) and
-  //    `containsRev` (Child -> Container), but NOT `containsFwd` (so
-  //    `const copy = { ...cfg }; copy.worker = {};` invalidates `copy` only!).
-  // 3. Whenever any whitelisted helper (`console`, `Object`, `defineConfig`,
-  //    `bindings`, `exports`) becomes invalidated — directly, through an alias
-  //    (`const c = console; c.log = ...`), through a container
-  //    (`const c = { ref: console }; c.ref.log = ...`), or via `globalThis` —
-  //    every binding passed to it is conservatively deep-escaped INSIDE the
-  //    fixed-point loop.
+  // Unified fixed-point propagation across:
+  // 1. `accessorOrHookObjects`: explicit accessors/hooks propagate across
+  //    `directAlias`, `spreadContainsRev`, and `assignTargetsBySource` into `deepEscaped`.
+  // 2. `maybeProtoObjects`: objects that could carry own `"__proto__"` propagate across
+  //    `directAlias`, `spreadContainsRev`, and `assignTargetsBySource` and deep-escape
+  //    any `Object.assign` target (`assignTargetsBySource`).
+  // 3. `maybeHookObjects`: opaque/escaped/hook objects propagate across `directAlias`,
+  //    `spreadContainsRev`, and `assignTargetsBySource` and deep-escape whenever they
+  //    reach `consoleReachable`.
+  // 4. `deepEscaped`: propagates across `directAlias`, `containsFwd`, `assignTargetsBySource`,
+  //    and `containsRev` (as shallow on parents), and seeds non-builtin nodes into
+  //    `maybeProtoObjects` / `maybeHookObjects` (catching mutations before spread).
+  // 5. `shallowMutated`: propagates across `directAlias`, `assignTargetsBySource` (deep),
+  //    and `containsRev`, but NOT `containsFwd`.
+  // 6. `helperArgRefs`: invalidating any whitelisted helper deep-escapes its args/owners.
   const invalidated = new Set([...shallowMutated, ...deepEscaped]);
   const deepQueue = [...deepEscaped];
   const shallowQueue = [...shallowMutated];
-  const propagateHelperArgs = (helperName) => {
-    for (const argName of helperArgRefs.get(helperName) || []) {
-      if (!deepEscaped.has(argName)) {
-        deepEscaped.add(argName);
-        invalidated.add(argName);
-        deepQueue.push(argName);
-      }
+  const hookQueue = [...accessorOrHookObjects];
+  const protoQueue = [...maybeProtoObjects];
+  const maybeHookQueue = [...maybeHookObjects];
+
+  const markMaybeProto = (x) => {
+    if (!maybeProtoObjects.has(x)) {
+      maybeProtoObjects.add(x);
+      protoQueue.push(x);
     }
   };
-  while (deepQueue.length > 0 || shallowQueue.length > 0) {
-    while (deepQueue.length > 0) {
-      const cur = deepQueue.pop();
-      propagateHelperArgs(cur);
+  const markMaybeHook = (x) => {
+    if (!maybeHookObjects.has(x)) {
+      maybeHookObjects.add(x);
+      maybeHookQueue.push(x);
+    }
+  };
+  const markDeep = (x) => {
+    if (!deepEscaped.has(x)) {
+      deepEscaped.add(x);
+      invalidated.add(x);
+      deepQueue.push(x);
+    }
+    if (!isUnshadowedBuiltinKey(x)) {
+      markMaybeProto(x);
+      markMaybeHook(x);
+    }
+  };
+  const markShallow = (x) => {
+    if (!invalidated.has(x)) {
+      invalidated.add(x);
+      shallowQueue.push(x);
+    }
+  };
+  const propagateHelperArgs = (helperName) => {
+    for (const argName of helperArgRefs.get(helperName) || []) {
+      markDeep(argName);
+    }
+  };
+  // Seed initial `deepEscaped` non-builtins into `maybeProtoObjects`/`maybeHookObjects`.
+  for (const x of deepEscaped) {
+    if (!isUnshadowedBuiltinKey(x)) {
+      markMaybeProto(x);
+      markMaybeHook(x);
+    }
+  }
+
+  while (
+    hookQueue.length > 0 ||
+    protoQueue.length > 0 ||
+    maybeHookQueue.length > 0 ||
+    deepQueue.length > 0 ||
+    shallowQueue.length > 0
+  ) {
+    while (hookQueue.length > 0) {
+      const cur = hookQueue.pop();
+      markDeep(cur);
       for (const next of directAlias.get(cur) || []) {
-        if (!deepEscaped.has(next)) {
-          deepEscaped.add(next);
-          invalidated.add(next);
-          deepQueue.push(next);
+        if (!accessorOrHookObjects.has(next)) {
+          accessorOrHookObjects.add(next);
+          hookQueue.push(next);
+        }
+      }
+      for (const spreadParent of spreadContainsRev.get(cur) || []) {
+        if (!accessorOrHookObjects.has(spreadParent)) {
+          accessorOrHookObjects.add(spreadParent);
+          hookQueue.push(spreadParent);
         }
       }
       for (const target of assignTargetsBySource.get(cur) || []) {
-        if (!deepEscaped.has(target)) {
-          deepEscaped.add(target);
-          invalidated.add(target);
-          deepQueue.push(target);
+        if (!accessorOrHookObjects.has(target)) {
+          accessorOrHookObjects.add(target);
+          hookQueue.push(target);
         }
       }
-      for (const child of containsFwd.get(cur) || []) {
-        if (!deepEscaped.has(child)) {
-          deepEscaped.add(child);
-          invalidated.add(child);
-          deepQueue.push(child);
-        }
+    }
+    while (protoQueue.length > 0) {
+      const cur = protoQueue.pop();
+      for (const target of assignTargetsBySource.get(cur) || []) {
+        markDeep(target);
+        markMaybeProto(target);
       }
-      for (const parent of containsRev.get(cur) || []) {
-        if (!invalidated.has(parent)) {
-          invalidated.add(parent);
-          shallowQueue.push(parent);
-        }
-      }
+      for (const next of directAlias.get(cur) || []) markMaybeProto(next);
+      for (const spreadParent of spreadContainsRev.get(cur) || []) markMaybeProto(spreadParent);
+    }
+    while (maybeHookQueue.length > 0) {
+      const cur = maybeHookQueue.pop();
+      if (consoleReachable.has(cur)) markDeep(cur);
+      for (const next of directAlias.get(cur) || []) markMaybeHook(next);
+      for (const spreadParent of spreadContainsRev.get(cur) || []) markMaybeHook(spreadParent);
+      for (const target of assignTargetsBySource.get(cur) || []) markMaybeHook(target);
+    }
+    while (deepQueue.length > 0) {
+      const cur = deepQueue.pop();
+      propagateHelperArgs(cur);
+      for (const next of directAlias.get(cur) || []) markDeep(next);
+      for (const target of assignTargetsBySource.get(cur) || []) markDeep(target);
+      for (const child of containsFwd.get(cur) || []) markDeep(child);
+      for (const parent of containsRev.get(cur) || []) markShallow(parent);
     }
     while (shallowQueue.length > 0) {
       const cur = shallowQueue.pop();
       propagateHelperArgs(cur);
-      for (const target of assignTargetsBySource.get(cur) || []) {
-        if (!deepEscaped.has(target)) {
-          deepEscaped.add(target);
-          invalidated.add(target);
-          deepQueue.push(target);
-        }
-      }
-      for (const next of directAlias.get(cur) || []) {
-        if (!invalidated.has(next)) {
-          invalidated.add(next);
-          shallowQueue.push(next);
-        }
-      }
-      for (const parent of containsRev.get(cur) || []) {
-        if (!invalidated.has(parent)) {
-          invalidated.add(parent);
-          shallowQueue.push(parent);
-        }
-      }
+      for (const target of assignTargetsBySource.get(cur) || []) markDeep(target);
+      for (const next of directAlias.get(cur) || []) markShallow(next);
+      for (const parent of containsRev.get(cur) || []) markShallow(parent);
     }
   }
   return invalidated;

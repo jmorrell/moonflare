@@ -5908,6 +5908,79 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
     }
   });
+
+  it("Round 32 shallow coercion writes, non-callable computed JSON objects, console computed reads, nested/inline/opaque spread hooks, shadowed Object intrinsic proto, patched helpers, and extracted process loaders", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-2: benign computed JSON object `{ [stage]: { enabled: true } }` and array stay valid!
+    const computedJsonCfg = `
+      const stage = "prod";
+      const worker = {
+        name: "prod",
+        env: {
+          DB: bindings.kv(),
+          OPTIONS: bindings.json({ [stage]: { enabled: true }, flags: ["a", "b"] }),
+        },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    expect(parseWorkerName(computedJsonCfg)).toBe("prod");
+    expect(parseEnvBindings(computedJsonCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
+    expect(parseConfigExports(computedJsonCfg).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex P1-3: benign computed read inside `console.log(names[stage], worker.name)` stays valid!
+    for (const validCfg of [
+      `const stage = "prod"; const names: Record<string, string> = { prod: "blue" };\n${workerPrefix}\nconsole.log(names[stage], worker.name); export default { worker };`,
+      `const names: Record<string, string> = { prod: "blue" }; const stage = process.env.STAGE || "prod";\n${workerPrefix}\nconsole.log(names[stage], worker.name); export default { worker };`,
+      `const p = process; const os = p.platform; const dir = p.cwd();\n${workerPrefix}\nconsole.log(worker.name); Object.keys(worker.env); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    const changeFn = `function change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }`;
+    for (const mutCfg of [
+      // Codex P1-1: replacing a literal coercion property via shallow top-level write (`label.toJSON = ...`)
+      `${workerPrefix}\nconst label: any = { worker, toJSON: null }; label.toJSON = function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }; console.log("%j", label); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks: any = { toJSON: null }; hooks.toJSON = change; const label = { worker, ...hooks }; console.log("%j", label); export default { worker };`,
+      // Codex P1-4 + Pro #1/#2/#3: inline, nested, defineConfig-wrapped, Object.assign, and opaque spread coercion hooks
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; console.timeStamp({ worker, ...hooks } as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { ...{ worker, ...hooks } }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { sub: { worker, ...hooks } }; console.timeStamp(label.sub as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { ...defineConfig(hooks), worker }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const copy = Object.assign({}, hooks); const label = { worker, ...copy }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst copy = Object.assign({}, { toString: change }); const label = { worker, ...copy }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst [hooks] = [{ toString: change }]; const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks = Object.fromEntries([["toString", change]]); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; Object.defineProperty(hooks, "toString", { value: change, enumerable: true }); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
+      // Codex P1-5 + Pro #6: direct `const p = process` alias and extracted/destructured/spread `process.getBuiltinModule`
+      `${workerPrefix}\nconst p: any = process; const c = p.getBuiltinModule("node:console"); const save = c.log; c.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); c.log = save; export default { worker };`,
+      `${workerPrefix}\nconst getMod: any = (globalThis.process as any).getBuiltinModule; const out = getMod("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      `${workerPrefix}\nconst { getBuiltinModule }: any = process; const out = getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      `${workerPrefix}\nconst out: any = (0, (globalThis.process as any).getBuiltinModule)("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      `${workerPrefix}\nconst out: any = ({ ...process } as any).getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      // Codex P1-6 + Pro #5: shadowing `Object` still catches intrinsic `({}).__proto__` and `({}).constructor.prototype`
+      `const Object = {};\n${workerPrefix}\nconst proto: any = ({} as any).__proto__; const saved = proto.toString; proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); proto.toString = saved; export default { worker };`,
+      `const Object = null;\n${workerPrefix}\nconst proto: any = ({} as any).constructor.prototype; const saved = proto.toString; proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); proto.toString = saved; export default { worker };`,
+      // Codex P1-7 + Pro #4: `bindings.constructor(change)` and monkey-patched `exports.worker()` / `bindings.kv()`
+      `${workerPrefix}\n${changeFn}\nconsole.timeStamp({ worker, [Symbol.toPrimitive]: (bindings as any).constructor(change) } as any); export default { worker };`,
+      `import { bindings, exports } from "cf/config";\n${workerPrefix}\n(exports as any).worker = () => function(this: any) { this.worker.env.DB = bindings.d1(); return "x"; }; const label = { worker, [Symbol.toPrimitive]: (exports as any).worker() }; console.timeStamp(label as any); export default { worker };`,
+      `import { bindings, exports } from "cf/config";\n${workerPrefix}\n(bindings as any).kv = () => function(this: any) { this.worker.name = "evil"; return "x"; }; const label = { worker, [Symbol.toPrimitive]: bindings.kv() }; console.timeStamp(label as any); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(mutCfg), mutCfg).toBeNull();
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+      expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
