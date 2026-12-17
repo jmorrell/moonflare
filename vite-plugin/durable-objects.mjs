@@ -218,7 +218,7 @@ export function renderDurableObjectMoonbitCode({
       : "env";
 
     helperBlocks.push(`///|
-let ${mapName} : Map[String, @${userAlias}.${cls}] = Map([])
+let ${mapName} : Map[String, (Int32, @${userAlias}.${cls})] = Map([])
 
 ///|
 async fn ${getterName}(
@@ -226,14 +226,14 @@ async fn ${getterName}(
   env : @runtime.Env,
 ) -> @${userAlias}.${cls} raise Error {
   match ${mapName}.get(ctx.do_id) {
-    Some(inst) => inst
-    None => {
+    Some((inc, inst)) if inc == ctx.incarnation => inst
+    _ => {
       ctx.block_concurrency_while(async fn() {
         match ${mapName}.get(ctx.do_id) {
-          Some(inst) => inst
-          None => {
+          Some((inc, inst)) if inc == ctx.incarnation => inst
+          _ => {
             let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, ${initEnv})
-            ${mapName}.set(ctx.do_id, inst)
+            ${mapName}.set(ctx.do_id, (ctx.incarnation, inst))
             inst
           }
         }
