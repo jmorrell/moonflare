@@ -1,16 +1,54 @@
 ///|
-/// Creates the module-private JS helpers, scope mutex, and `AsyncLocalStorage`
-/// reentrancy tracker without touching `globalThis.__mf_test` or
-/// `globalThis.__mf_test_scope_lock`.
-extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
+/// Captures native Promise, microtask, and macrotask timer functions eagerly at
+/// module load (preferring `node:timers` when available) so user tests that
+/// stub `globalThis.setImmediate`, `setTimeout`, or `queueMicrotask` before or
+/// during a `TestEnv` scope can never poison or deadlock internal scheduling.
+extern "js" fn js_capture_native_timers() -> @runtime.JsAny =
   #| () => {
   #|   const NativePromise = globalThis.Promise;
   #|   const NativePromiseThen = NativePromise.prototype.then;
   #|   const NativeQueueMicrotask = typeof globalThis.queueMicrotask === "function"
   #|     ? globalThis.queueMicrotask
   #|     : null;
-  #|   const NativeSetImmediate = typeof setImmediate === "function" ? setImmediate : null;
-  #|   const NativeSetTimeout = typeof setTimeout === "function" ? setTimeout : null;
+  #|   let timersMod = null;
+  #|   try {
+  #|     if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
+  #|       timersMod = process.getBuiltinModule("node:timers");
+  #|     }
+  #|   } catch (_) {
+  #|     timersMod = null;
+  #|   }
+  #|   const NativeSetImmediate = (timersMod && typeof timersMod.setImmediate === "function")
+  #|     ? timersMod.setImmediate
+  #|     : (typeof setImmediate === "function" ? setImmediate : null);
+  #|   const NativeSetTimeout = (timersMod && typeof timersMod.setTimeout === "function")
+  #|     ? timersMod.setTimeout
+  #|     : (typeof setTimeout === "function" ? setTimeout : null);
+  #|   return {
+  #|     NativePromise,
+  #|     NativePromiseThen,
+  #|     NativeQueueMicrotask,
+  #|     NativeSetImmediate,
+  #|     NativeSetTimeout,
+  #|   };
+  #| }
+
+///|
+let js_native_timers : @runtime.JsAny = js_capture_native_timers()
+
+///|
+/// Creates the module-private JS helpers, scope mutex, and `AsyncLocalStorage`
+/// reentrancy tracker without touching `globalThis.__mf_test` or
+/// `globalThis.__mf_test_scope_lock`.
+extern "js" fn js_create_test_helpers_with(
+  timers : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (timers) => {
+  #|   const NativePromise = timers.NativePromise;
+  #|   const NativePromiseThen = timers.NativePromiseThen;
+  #|   const NativeQueueMicrotask = timers.NativeQueueMicrotask;
+  #|   const NativeSetImmediate = timers.NativeSetImmediate;
+  #|   const NativeSetTimeout = timers.NativeSetTimeout;
   #|   let als = null;
   #|   try {
   #|     if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
@@ -60,7 +98,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       typeof process.listenerCount === "function" &&
   #|       process.listenerCount("unhandledRejection") === 1
   #|     ) {
-  #|       setImmediate(() => { throw reason; });
+  #|       H._scheduleRefMacrotask(() => { throw reason; });
   #|     }
   #|   };
   #|   H._onUncaught = (err, _origin) => {
@@ -80,7 +118,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       H._removeProcessListener("uncaughtException", H._onUncaught);
   #|       H._removeProcessListener("unhandledRejection", H._onUnhandled);
   #|       H._guardInstalled = false;
-  #|       setImmediate(() => { throw err; });
+  #|       H._scheduleRefMacrotask(() => { throw err; });
   #|     }
   #|   };
   #|   H._ensureGuardInstalled = () => {
@@ -102,24 +140,24 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|   };
   #|   H._scheduleDeferred = (fn) => {
   #|     if (H.NativeSetImmediate) {
-  #|       const t = H.NativeSetImmediate(fn);
+  #|       const t = H.NativeSetImmediate.call(globalThis, fn);
   #|       if (t && typeof t.unref === "function") t.unref();
   #|     } else if (H.NativeSetTimeout) {
-  #|       const t = H.NativeSetTimeout(fn, 0);
+  #|       const t = H.NativeSetTimeout.call(globalThis, fn, 0);
   #|       if (t && typeof t.unref === "function") t.unref();
   #|     } else if (H.NativeQueueMicrotask) {
-  #|       H.NativeQueueMicrotask(fn);
+  #|       H.NativeQueueMicrotask.call(globalThis, fn);
   #|     } else {
   #|       H.NativePromiseThen.call(H.NativePromise.resolve(), fn);
   #|     }
   #|   };
   #|   H._scheduleRefMacrotask = (fn) => {
   #|     if (H.NativeSetImmediate) {
-  #|       H.NativeSetImmediate(fn);
+  #|       H.NativeSetImmediate.call(globalThis, fn);
   #|     } else if (H.NativeSetTimeout) {
-  #|       H.NativeSetTimeout(fn, 0);
+  #|       H.NativeSetTimeout.call(globalThis, fn, 0);
   #|     } else if (H.NativeQueueMicrotask) {
-  #|       H.NativeQueueMicrotask(fn);
+  #|       H.NativeQueueMicrotask.call(globalThis, fn);
   #|     } else {
   #|       H.NativePromiseThen.call(H.NativePromise.resolve(), fn);
   #|     }
@@ -132,14 +170,17 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     if (!H.als || !H.NativeQueueMicrotask || alsToken == null) return false;
   #|     if (H._scopedQmSaved === null) {
   #|       const origDesc = Object.getOwnPropertyDescriptor(globalThis, "queueMicrotask");
-  #|       const origQm = H.NativeQueueMicrotask;
+  #|       const prevQm = typeof globalThis.queueMicrotask === "function"
+  #|         ? globalThis.queueMicrotask
+  #|         : H.NativeQueueMicrotask;
+  #|       const nativeQm = H.NativeQueueMicrotask;
   #|       const scopedQm = function (fn) {
   #|         const tok = H.als ? H.als.getStore() : null;
   #|         const entry = tok != null ? H._guardHandlers.get(tok) : null;
   #|         if (!entry || typeof fn !== "function") {
-  #|           return origQm.call(globalThis, fn);
+  #|           return Reflect.apply(prevQm, globalThis, arguments);
   #|         }
-  #|         return origQm.call(globalThis, () => {
+  #|         return nativeQm.call(globalThis, () => {
   #|           try {
   #|             fn();
   #|           } catch (err) {
@@ -1296,18 +1337,16 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #| }
 
 ///|
-let js_helpers_ref : Ref[@runtime.JsAny?] = { val: None }
+fn js_create_test_helpers() -> @runtime.JsAny {
+  js_create_test_helpers_with(js_native_timers)
+}
+
+///|
+let js_helpers_singleton : @runtime.JsAny = js_create_test_helpers()
 
 ///|
 fn js_helpers() -> @runtime.JsAny {
-  match js_helpers_ref.val {
-    Some(h) => h
-    None => {
-      let h = js_create_test_helpers()
-      js_helpers_ref.val = Some(h)
-      h
-    }
-  }
+  js_helpers_singleton
 }
 
 ///|
@@ -1473,16 +1512,11 @@ extern "js" fn js_run_async_scope(
   #|   let env = null;
   #|   let ctx = null;
   #|   let guardRegistered = false;
-  #|   let guardDeferred = false;
   #|   let activeReject = null;
   #|   let guardError = null;
   #|   const guardEntry = {
   #|     onError(err) {
   #|       scopeToken.cancelled = true;
-  #|       if (!guardDeferred) {
-  #|         guardDeferred = true;
-  #|         H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
-  #|       }
   #|       const wrapped = err instanceof Error ? err : new Error(String(err));
   #|       if (guardError === null) guardError = wrapped;
   #|       if (activeReject) {
@@ -1597,9 +1631,6 @@ extern "js" fn js_run_async_scope(
   #|       if (scopedThenInstalled) {
   #|         try { H._unregisterScopedThen(alsToken); } catch (_) {}
   #|       }
-  #|       if (scopedQmInstalled) {
-  #|         try { H._unregisterScopedQm(alsToken); } catch (_) {}
-  #|       }
   #|       if (env != null) {
   #|         try {
   #|           onExtract(H.extractEnvState(env));
@@ -1610,33 +1641,22 @@ extern "js" fn js_run_async_scope(
   #|         try { H.restoreGlobal(name, saved); } catch (_) {}
   #|       }
   #|       if (depthEntered) H.asyncDepth -= 1;
-  #|       // On error paths, defer guard removal via setImmediate so remaining
-  #|       // same-checkpoint panics/rejections are absorbed cleanly. On clean paths,
-  #|       // keep the guard registered until the deferred macrotask flush below so
-  #|       // late depth>=5 throws and end-of-tick unhandledRejection events surface
-  #|       // as errors instead of being swallowed.
-  #|       if (
-  #|         guardRegistered &&
-  #|         !guardDeferred &&
-  #|         (hasWorkThrown || hasMoonbitErr || hasDrainErr || guardError !== null)
-  #|       ) {
-  #|         guardDeferred = true;
-  #|         H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
-  #|       }
   #|     }
-  #|     if (
-  #|       guardRegistered &&
-  #|       !guardDeferred &&
-  #|       !hasWorkThrown &&
-  #|       !hasMoonbitErr &&
-  #|       !hasDrainErr &&
-  #|       guardError === null
-  #|     ) {
+  #|     // Keep BOTH the scoped `queueMicrotask` wrapper and process exception
+  #|     // guards active across one ref'd native macrotask flush (on BOTH clean
+  #|     // and error paths) so arbitrarily deep nested microtask chains and
+  #|     // end-of-tick floating rejections are captured inside ALS on Node 22/24/26
+  #|     // and all globals + listeners are cleanly restored before returning or throwing.
+  #|     if (guardRegistered || scopedQmInstalled) {
   #|       try {
   #|         await new H.NativePromise((r) => H._scheduleRefMacrotask(r));
   #|       } finally {
-  #|         guardDeferred = true;
-  #|         H._unregisterGuard(alsToken, guardEntry);
+  #|         if (scopedQmInstalled) {
+  #|           try { H._unregisterScopedQm(alsToken); } catch (_) {}
+  #|         }
+  #|         if (guardRegistered) {
+  #|           H._unregisterGuard(alsToken, guardEntry);
+  #|         }
   #|       }
   #|     }
   #|   } finally {

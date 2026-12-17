@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   MOONBIT_PRIMITIVES,
+  collectNonJsonAliases,
   extractConfigHelperEntries,
   findCloudflareConfig,
   parseCallObjectProps,
@@ -131,16 +132,24 @@ function jsonDecodePrefix(o) {
   if (o.preferredJsonAlias) return `@${o.preferredJsonAlias}`;
   const importedAliases = o.importedAliases;
   const rootAliases = o.rootAliases;
-  const compatibleWithRoot = (alias) =>
-    !rootAliases ||
-    !Object.prototype.hasOwnProperty.call(rootAliases, alias) ||
-    rootAliases[alias] === "moonbitlang/core/json";
+  const nonJsonAliases = o.nonJsonAliases;
+  const compatible = (alias) => {
+    if (nonJsonAliases && nonJsonAliases.has(alias)) return false;
+    if (
+      rootAliases &&
+      Object.prototype.hasOwnProperty.call(rootAliases, alias) &&
+      rootAliases[alias] !== "moonbitlang/core/json"
+    ) {
+      return false;
+    }
+    return true;
+  };
   if (importedAliases) {
-    if (importedAliases.json === "moonbitlang/core/json" && compatibleWithRoot("json")) {
+    if (importedAliases.json === "moonbitlang/core/json" && compatible("json")) {
       return "@json";
     }
     for (const [alias, pkgPath] of Object.entries(importedAliases)) {
-      if (pkgPath === "moonbitlang/core/json" && compatibleWithRoot(alias)) {
+      if (pkgPath === "moonbitlang/core/json" && compatible(alias)) {
         return `@${alias}`;
       }
     }
@@ -266,10 +275,12 @@ export function renderDurableObjectMoonbitCode({
   durableObjects,
   userAlias,
   importedAliases = {},
+  nonJsonAliases = null,
 }) {
   const helperBlocks = [];
   const initLines = [];
   const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
+  const resolvedNonJson = nonJsonAliases || collectNonJsonAliases(importedAliases, durableObjects);
 
   for (const spec of durableObjects) {
     const cls = spec.name;
@@ -285,6 +296,7 @@ export function renderDurableObjectMoonbitCode({
       userAlias,
       importedAliases: spec.importMap || importedAliases || {},
       rootAliases: importedAliases,
+      nonJsonAliases: resolvedNonJson,
       preferredJsonAlias,
     };
 
@@ -375,10 +387,13 @@ export function renderServiceEntrypointMoonbitCode({
   serviceEntrypoints,
   userAlias,
   importedAliases = {},
+  nonJsonAliases = null,
 }) {
   const helperBlocks = [];
   const initLines = [];
   const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
+  const resolvedNonJson =
+    nonJsonAliases || collectNonJsonAliases(importedAliases, serviceEntrypoints);
 
   for (const spec of serviceEntrypoints) {
     const cls = spec.name;
@@ -389,6 +404,7 @@ export function renderServiceEntrypointMoonbitCode({
       userAlias,
       importedAliases: spec.importMap || importedAliases || {},
       rootAliases: importedAliases,
+      nonJsonAliases: resolvedNonJson,
       preferredJsonAlias,
     };
 

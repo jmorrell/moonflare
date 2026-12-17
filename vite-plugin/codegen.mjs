@@ -18,6 +18,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { discoverPackage, parseMoonPkgImports } from "./mbti.mjs";
 import {
+  collectNonJsonAliases,
+  filterSubpackageImportMap,
   findCloudflareConfig,
   findDirUp,
   maskMoonbitLiteralsAndComments,
@@ -219,6 +221,7 @@ function renderTypedRpcMethod({
   ownerAlias,
   importedAliases,
   rootAliases,
+  nonJsonAliases,
   preferredJsonAlias,
 }) {
   const rpcParams = validateRpcMethodParams(method, importedAliases);
@@ -227,6 +230,7 @@ function renderTypedRpcMethod({
     userAlias: null,
     importedAliases,
     rootAliases,
+    nonJsonAliases,
     preferredJsonAlias,
   };
   const decls = rpcParams.map((p) => {
@@ -266,7 +270,7 @@ function renderTypedRpcMethod({
 }`;
 }
 
-function renderStub(spec, importedAliases) {
+function renderStub(spec, importedAliases, nonJsonAliases) {
   const name = spec.name;
   const stubName = `${name}Stub`;
   const ownerAlias = spec.pkgAlias;
@@ -312,6 +316,7 @@ function renderStub(spec, importedAliases) {
         ownerAlias,
         importedAliases: ownerAliases,
         rootAliases: importedAliases,
+        nonJsonAliases,
         preferredJsonAlias,
       }),
     );
@@ -319,7 +324,7 @@ function renderStub(spec, importedAliases) {
   return items;
 }
 
-function renderClient(spec, importedAliases) {
+function renderClient(spec, importedAliases, nonJsonAliases) {
   const name = spec.name;
   const clientName = `${name}Client`;
   const ownerAlias = spec.pkgAlias;
@@ -349,6 +354,7 @@ function renderClient(spec, importedAliases) {
         ownerAlias,
         importedAliases: ownerAliases,
         rootAliases: importedAliases,
+        nonJsonAliases,
         preferredJsonAlias,
       }),
     );
@@ -397,12 +403,16 @@ function assembleContent({
     if (accessor) items.push(accessor);
   }
 
+  const nonJsonAliases = collectNonJsonAliases(importedAliases, [
+    ...durableObjects,
+    ...serviceEntrypoints,
+  ]);
   for (const spec of durableObjects) {
     items.push(...renderNamespace(spec));
-    items.push(...renderStub(spec, importedAliases));
+    items.push(...renderStub(spec, importedAliases, nonJsonAliases));
   }
   for (const spec of serviceEntrypoints) {
-    items.push(...renderClient(spec, importedAliases));
+    items.push(...renderClient(spec, importedAliases, nonJsonAliases));
   }
 
   return `${GENERATED_HEADER}
@@ -432,15 +442,20 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   if (usesJsonFromJson) {
     KNOWN.json = "moonbitlang/core/json";
   }
-  const aliasSources = [KNOWN, Object.fromEntries(imports)];
-  for (const spec of [...durableObjects, ...serviceEntrypoints]) {
+  const allSpecs = [...durableObjects, ...serviceEntrypoints];
+  const rootImportObj = Object.fromEntries(imports);
+  const nonJsonAliases = collectNonJsonAliases(rootImportObj, allSpecs);
+  const aliasSources = [KNOWN, rootImportObj];
+  for (const spec of allSpecs) {
     if (spec.pkgAlias && spec.importPath) {
       aliasSources.push({ [spec.pkgAlias]: spec.importPath });
     }
     // Include each subpackage's own imports with conflict detection so
     // two subpackages binding the same alias to different packages never
-    // silently overwrite each other.
-    if (spec.importMap) aliasSources.push(spec.importMap);
+    // silently overwrite each other, while ignoring unused subpackage
+    // `core/json` aliases shadowed by a non-JSON alias.
+    const filtered = filterSubpackageImportMap(spec, nonJsonAliases, masked);
+    if (filtered) aliasSources.push(filtered);
   }
   const { aliasToPath, conflicts } = mergePackageAliases(aliasSources);
 

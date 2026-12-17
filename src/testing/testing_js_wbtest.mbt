@@ -1525,22 +1525,79 @@ extern "js" fn wb_js_guard_installed(h : @runtime.JsAny) -> Bool =
 ///|
 extern "js" fn wb_js_stub_set_immediate() -> @runtime.JsAny =
   #| () => {
-  #|   const orig = globalThis.setImmediate;
-  #|   globalThis.setImmediate = () => ({ unref() {} });
-  #|   return orig;
+  #|   const had = Object.prototype.hasOwnProperty.call(globalThis, "setImmediate");
+  #|   const desc = had ? Object.getOwnPropertyDescriptor(globalThis, "setImmediate") : undefined;
+  #|   Object.defineProperty(globalThis, "setImmediate", {
+  #|     value: () => ({ unref() {} }),
+  #|     writable: true,
+  #|     enumerable: desc ? desc.enumerable : true,
+  #|     configurable: true,
+  #|   });
+  #|   return { had, desc };
   #| }
 
 ///|
-extern "js" fn wb_js_restore_set_immediate(orig : @runtime.JsAny) -> Unit =
-  #| (orig) => { globalThis.setImmediate = orig; }
+extern "js" fn wb_js_restore_set_immediate(saved : @runtime.JsAny) -> Unit =
+  #| (saved) => {
+  #|   if (saved && saved.had && saved.desc) {
+  #|     Object.defineProperty(globalThis, "setImmediate", saved.desc);
+  #|   } else {
+  #|     delete globalThis.setImmediate;
+  #|   }
+  #| }
+
+///|
+///|
+extern "js" fn wb_js_promise_finally_run(
+  p : @runtime.JsAny,
+  cleanup : () -> Unit,
+) -> @runtime.JsAny =
+  #| (p, cleanup) => p.finally(cleanup)
+
+///|
+extern "js" fn wb_js_promise_then_str(
+  p : @runtime.JsAny,
+  on_val : (String) -> Unit,
+) -> @runtime.JsAny =
+  #| (p, onVal) => p.then((s) => { onVal(String(s)); })
+
+///|
+extern "js" fn wb_js_probe_unscoped_qm_and_rethrow(
+  h : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H) => (async () => {
+  #|   // 1. Verify unscoped queueMicrotask preserves a caller's pre-existing mock
+  #|   //    while a scoped run_async wrapper is installed.
+  #|   const hadQm = Object.prototype.hasOwnProperty.call(globalThis, "queueMicrotask");
+  #|   const qmDesc = hadQm ? Object.getOwnPropertyDescriptor(globalThis, "queueMicrotask") : undefined;
+  #|   let mockCalls = 0;
+  #|   const queued = [];
+  #|   Object.defineProperty(globalThis, "queueMicrotask", {
+  #|     value: (fn) => { mockCalls++; queued.push(fn); },
+  #|     writable: true,
+  #|     enumerable: qmDesc ? qmDesc.enumerable : true,
+  #|     configurable: true,
+  #|   });
+  #|   const tok = { kind: "probe", id: 999999 };
+  #|   let unscopedRan = false;
+  #|   try {
+  #|     H._registerScopedQm(tok);
+  #|     // Called outside ALS -> must delegate to the caller's mock, NOT native queueMicrotask.
+  #|     globalThis.queueMicrotask(() => { unscopedRan = true; });
+  #|   } finally {
+  #|     H._unregisterScopedQm(tok);
+  #|     if (hadQm && qmDesc) Object.defineProperty(globalThis, "queueMicrotask", qmDesc);
+  #|     else delete globalThis.queueMicrotask;
+  #|   }
+  #|   return JSON.stringify({ mockCalls, queuedLen: queued.length, unscopedRan });
+  #| })()
 
 ///|
 async test "TestEnv continuous exception guard covers nested microtask throws and floating rejections across teardown (js)" {
-  // 1-deep, 3-deep (drain completion window), 4-deep (teardown window), and
-  // 5-deep (post-return checkpoint window) nested queueMicrotask throws must
-  // never crash Node (including Node 22) under --unhandled-rejections=strict
-  // and must all surface as errors.
-  for depth in [1, 3, 4, 5] {
+  // 1-deep through 8-deep nested queueMicrotask throws must never crash Node
+  // (including Node 22.23.3) under --unhandled-rejections=strict and must all
+  // surface as errors with clean globals upon return.
+  for depth in [1, 3, 4, 5, 6, 8] {
     let env = TestEnv::new().with_kv("KV")
     let err_msg : Ref[String] = { val: "" }
     env.run_async(async fn(e, _ctx) {
@@ -1556,6 +1613,23 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
     assert_eq(clean, true)
     assert_true(err_msg.val.contains("nested-guard-gap-\{depth}"))
   }
+
+  // Foreground HostError combined with a 4-deep nested queueMicrotask throw
+  // must preserve the foreground error without crashing Node 22.23.3.
+  let env_fg_deep = TestEnv::new().with_kv("KV")
+  let fg_deep_msg : Ref[String] = { val: "" }
+  env_fg_deep.run_async(async fn(e, _ctx) {
+    let ns = @bindings.kv(e, "KV")
+    ns.put("k", "saved-fg-deep") catch { _ => () }
+    wb_js_queue_nested_microtask_throw(4, "fg-deep-nested-boom")
+    raise @runtime.HostError("fg_deep_primary")
+  }) catch {
+    @runtime.HostError(msg) => fg_deep_msg.val = msg
+    _ => ()
+  }
+  assert_eq(fg_deep_msg.val, "fg_deep_primary")
+  assert_eq(env_fg_deep.kv_get("KV", "k"), Some("saved-fg-deep"))
+  assert_eq(js_globals_clean(), true)
 
   // A floating unawaited Promise.reject() during otherwise successful work
   // must surface as an error instead of being silently swallowed.
@@ -1574,47 +1648,70 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
   assert_eq(clean_rej, true)
   assert_true(rej_msg.val.contains("floating-unhandled-boom"))
 
-  // Verify guard cleanup on a private isolated helper (immune to concurrent
-  // sibling async tests sharing `js_helpers()`), AND verify mocked global
-  // `setImmediate` cannot deadlock the clean-path macrotask flush.
-  let h_iso = js_create_test_helpers()
-  let orig_si = wb_js_stub_set_immediate()
+  // Acquire exclusive lock on `js_helpers()` before mutating `globalThis` or
+  // running a private isolated helper so concurrent sibling async tests never
+  // race on shared globals or stubbed `setImmediate`.
   let iso_env = TestEnv::new().with_kv("KV")
   let iso_ran : Ref[Bool] = { val: false }
-  let build_iso = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
-    let js_env = iso_env.build_js_env_with(h_iso, st, at)
-    let ctx_js = js_make_test_ctx(h_iso, st, at)
-    js_env_attach_ctx(js_env, ctx_js)
-    js_make_scope_pair(js_env, ctx_js)
-  }
-  let start_iso = fn(
-    js_env : @runtime.JsAny,
-    _ctx_js : @runtime.JsAny,
-    on_done : (Bool) -> Unit,
-  ) {
-    let e = @runtime.Env::from_js(js_env)
-    @runtime.run_async_for_test(async fn() noraise {
-      let ns = @bindings.kv(e, "KV")
-      ns.put("iso", "ok") catch { _ => () }
-      iso_ran.val = true
-      on_done(false)
-    })
-  }
+  let iso_guard_count : Ref[Int32] = { val: -1 }
+  let iso_guard_installed : Ref[Bool] = { val: true }
+  let iso_clean_after : Ref[Bool] = { val: false }
+  let iso_unscoped_qm_json : Ref[String] = { val: "" }
   let _ = @runtime.await_js(
-    js_run_async_scope(
-      h_iso,
-      build_iso,
-      start_iso,
-      fn(extracted) { iso_env.load_js_state_json(extracted) },
-    ),
-  ) catch {
-    _ => @runtime.js_undefined()
-  }
-  wb_js_restore_set_immediate(orig_si)
+    wb_js_with_exclusive_lock(js_helpers(), fn() -> @runtime.JsAny {
+      // Stub `setImmediate` BEFORE creating `h_iso` to verify eager module-load
+      // timer capture prevents pre-init stubs from poisoning or deadlocking
+      // `_scheduleRefMacrotask` / `_scheduleDeferred`.
+      let orig_si = wb_js_stub_set_immediate()
+      let h_iso = js_create_test_helpers()
+      let build_iso = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+        let js_env = iso_env.build_js_env_with(h_iso, st, at)
+        let ctx_js = js_make_test_ctx(h_iso, st, at)
+        js_env_attach_ctx(js_env, ctx_js)
+        js_make_scope_pair(js_env, ctx_js)
+      }
+      let start_iso = fn(
+        js_env : @runtime.JsAny,
+        _ctx_js : @runtime.JsAny,
+        on_done : (Bool) -> Unit,
+      ) {
+        let e = @runtime.Env::from_js(js_env)
+        @runtime.run_async_for_test(async fn() noraise {
+          let ns = @bindings.kv(e, "KV")
+          ns.put("iso", "ok") catch { _ => () }
+          iso_ran.val = true
+          on_done(false)
+        })
+      }
+      let p = js_run_async_scope(
+        h_iso,
+        build_iso,
+        start_iso,
+        fn(extracted) { iso_env.load_js_state_json(extracted) },
+      )
+      wb_js_promise_finally_run(p, fn() {
+        wb_js_restore_set_immediate(orig_si)
+        iso_guard_count.val = wb_js_guard_handler_count(h_iso)
+        iso_guard_installed.val = wb_js_guard_installed(h_iso)
+        iso_clean_after.val = js_globals_clean()
+      })
+    }),
+  )
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() -> @runtime.JsAny {
+      let h_iso2 = js_create_test_helpers()
+      let p2 = wb_js_probe_unscoped_qm_and_rethrow(h_iso2)
+      wb_js_promise_then_str(p2, fn(s) { iso_unscoped_qm_json.val = s })
+    }),
+  )
   assert_eq(iso_ran.val, true)
   assert_eq(iso_env.kv_get("KV", "iso"), Some("ok"))
-  assert_eq(wb_js_guard_handler_count(h_iso), 0)
-  assert_eq(wb_js_guard_installed(h_iso), false)
+  assert_eq(iso_guard_count.val, 0)
+  assert_eq(iso_guard_installed.val, false)
+  assert_eq(iso_clean_after.val, true)
+  assert_eq(js_globals_clean(), true)
+  assert_true(iso_unscoped_qm_json.val.contains("\"mockCalls\":1"))
+  assert_true(iso_unscoped_qm_json.val.contains("\"unscopedRan\":false"))
 }
 
 ///|
