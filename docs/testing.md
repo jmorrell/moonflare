@@ -3,7 +3,7 @@
 MoonFlare supports **two complementary testing layers** on both `js` and `wasm-gc`:
 
 1. **Fast pure-MoonBit unit tests (`moon test`)** using in-memory `TestEnv` doubles in `jmorrell/moonflare/testing` (`packages/moonflare/testing`) — zero Node/Vite/Miniflare startup.
-2. **Real `workerd` integration, E2E, and Durable Object tests (`vitest` + `@cloudflare/vitest-plugin`)** using Cloudflare's `cloudflare:test` runtime (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `listDurableObjectIds`, `reset`, and `WorkerEntrypoint` service RPC).
+2. **Real `workerd` integration, E2E, and Durable Object tests (`vitest` + `@cloudflare/vitest-plugin`)** using Cloudflare's `cloudflare:test` runtime (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `listDurableObjectIds`, `reset`, `WorkerEntrypoint` service RPC, and `introspectWorkflowInstance` for Cloudflare Workflows).
 
 ---
 
@@ -150,6 +150,53 @@ it("invokes MathService WorkerEntrypoint RPC and standalone .mbt?wasm", async ()
 });
 ```
 
+### Testing Cloudflare Workflows (`introspectWorkflowInstance`)
+
+`@cloudflare/vitest-plugin` exposes `introspectWorkflowInstance` from `cloudflare:test`, which wraps a workflow binding so you can disable sleeps, mock events, wait for individual durable step results, wait for completion, and inspect the final output:
+
+```ts
+import {
+  SELF,
+  env,
+  introspectWorkflowInstance,
+} from "cloudflare:test";
+import { expect, it } from "vitest";
+
+it("runs OrderWorkflow across do_step, sleep, waitForEvent, and retries", async () => {
+  const instanceId = "order-workflow-test-1";
+  await using instance = await introspectWorkflowInstance(
+    env.ORDER_WORKFLOW,
+    instanceId,
+  );
+  await instance.modify(async (m) => {
+    await m.disableSleeps();
+    await m.mockEvent({
+      type: "order-approved",
+      payload: { approvedBy: "qa" },
+    });
+  });
+
+  const res = await SELF.fetch("http://example.com/orders", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: instanceId, orderId: "ord-42", amount: 125 }),
+  });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ id: instanceId });
+
+  const validated = await instance.waitForStepResult({ name: "validate-order" });
+  expect(validated).toEqual({ orderId: "ord-42", amount: 125, attempt: 1 });
+
+  await instance.waitForStatus("complete");
+  expect(await instance.getOutput()).toEqual({
+    orderId: "ord-42",
+    approvedBy: "qa",
+    status: "completed",
+    attempt: 1,
+  });
+});
+```
+
 Run the same test suite against either target:
 
 ```bash
@@ -163,6 +210,7 @@ See the runnable suites in:
 - [examples/cf-service-rpc/worker.test.ts](../examples/cf-service-rpc/worker.test.ts)
 - [examples/cf-exports-props/worker.test.ts](../examples/cf-exports-props/worker.test.ts) — loopback `ctx.exports` / `AppExports`, `WorkerEntrypoint::fetch` + `ctx.props()`, and `bindings.json(...)` via `Env::var_json`
 - [examples/cf-sys-demo/worker.test.ts](../examples/cf-sys-demo/worker.test.ts) — real `workerd` tests for generated `@cf_sys` bindings (Tracing, KV, Images, Cache, Workflow, Secrets Store, Pipeline, R2, D1, Fetcher) on JS and WasmGC
+- [examples/cf-workflows/worker.test.ts](../examples/cf-workflows/worker.test.ts) — Cloudflare Workflows (`WorkflowEntrypoint` + `WorkflowStep`) with `introspectWorkflowInstance` (`disableSleeps`, `waitForStepResult`, `waitForStatus`, `getOutput`) on JS and WasmGC
 
 > **Note on `.mbt` entrypoints and `vpw:warn`:** When `entrypoint` in `cloudflare.config.ts` points directly at `./worker.mbt`, `@cloudflare/vitest-plugin` logs a harmless `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning because its pre-flight export scanner uses esbuild without Vite plugins. Durable Objects declared in `cloudflare.config.ts` (`exports: { Notes: exports.durableObject(...) }`) still work automatically. If you want zero warnings or expose named `WorkerEntrypoint` classes on loopback `exports.*`, use a thin `entry.mjs` re-exporting `./worker.mbt` (as in [examples/cf-service-rpc](../examples/cf-service-rpc/entry.mjs)).
 

@@ -59,6 +59,20 @@ export default defineConfig({
 });
 ```
 
+`moonflare/vite` evaluates `cloudflare.config.ts` directly through `@cloudflare/config` (`loadAndParseConfig`) — the same loader used by the `cf` CLI and `@cloudflare/vite-plugin` — rather than regex-parsing the file. Imports, spreads, helper functions, and conditional configs such as `defineConfig(({ isPreview }) => ...)` work out of the box (with a raw `loadConfig` fallback when a partial config fails schema validation):
+
+```ts
+import { defineConfig } from "cf/config";
+
+export default defineConfig(({ isPreview }) => ({
+  worker: {
+    name: isPreview ? "my-worker-preview" : "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+  },
+}));
+```
+
 ---
 
 ## `vite.config.ts`
@@ -153,9 +167,9 @@ Handlers discovered automatically (mirroring JS's `export default { fetch, sched
 - `pub async fn tail(events, env, ctx) -> Unit`
 - `pub async fn email(message, env, ctx) -> Unit`
 
-Struct-based **Durable Objects** (either in the worker package or re-exported via `pub using @counter { type Counter }`) are discovered when they implement the compiler-checked `@bindings.DurableObject` trait. **WorkerEntrypoints** are discovered when they implement `@bindings.WorkerEntrypoint`; both their `pub [async] fn Name::fetch(self, req)` HTTP handlers and public RPC methods are exported. Plain structs without those `impl`s are never accidentally exported.
+Struct-based **Durable Objects** (either in the worker package or re-exported via `pub using @counter { type Counter }`) are discovered when they implement the compiler-checked `@bindings.DurableObject` trait. **WorkerEntrypoints** are discovered when they implement `@bindings.WorkerEntrypoint`; both their `pub [async] fn Name::fetch(self, req)` HTTP handlers and public RPC methods are exported. **WorkflowEntrypoints** are discovered when they implement `@bindings.WorkflowEntrypoint` and define `pub async fn <Name>::run(self, event, step)`. Plain structs without those `impl`s are never accidentally exported.
 
-`moonflare/vite` also cross-checks `exports.<Name>: exports.durableObject(...)` / `exports.worker(...)` in `cloudflare.config.ts` and fails loudly at build time if a declared export is missing its trait impl or re-export.
+`moonflare/vite` also cross-checks `exports.<Name>: exports.durableObject(...)` / `exports.worker(...)` / `exports.workflow(...)` in `cloudflare.config.ts` and fails loudly at build time if a declared export is missing its trait impl or re-export.
 
 ---
 
@@ -163,7 +177,7 @@ Struct-based **Durable Objects** (either in the worker package or re-exported vi
 
 With `generateTypes: true`, the plugin parses your `cloudflare.config.ts` `env` and `exports` blocks plus the discovered local DO / WorkerEntrypoint structs, then writes **`moonflare.generated.mbt`** next to your worker. It provides:
 
-- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; `bindings.json(...)` becomes `AppEnv::feature_flags() -> Json?` via `Env::var_json`; local Durable Object bindings return a typed `<Name>Namespace`.
+- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; `bindings.json(...)` becomes `AppEnv::feature_flags() -> Json?` via `Env::var_json`; local Durable Object bindings return a typed `<Name>Namespace`. When `jmorrell/cf_sys` is imported in your package, `bindings.images()`, `bindings.workflow()`, and `bindings.browser()` generate typed `@cf_sys` accessors — `AppEnv::images() -> @cf_sys.ImagesBinding`, `AppEnv::workflow() -> @cf_sys.Workflow`, and `AppEnv::browser() -> @cf_sys.Fetcher`, each raising `@cf_sys.CfError`.
 - **`AppExports`** — generated from the `exports` block: `AppExports::from(ctx)` exposes loopback `ctx.exports` handles via `DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports` — no `env` self-binding duplication.
 - **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object: `get_by_name`, `get_by_id`, `new_unique_id`, `fetch`, `fetch_http`, and strongly typed RPC methods.
 - **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (loopback export or `worker` binding matching the current Worker's `name`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`. When the entrypoint defines `Name::fetch`, the generated `Client::fetch` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`.
@@ -476,7 +490,65 @@ pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.Execu
 
 Every `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (non-`pub` methods stay private), working identically across **`js` and `wasm-gc`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
 
-See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example, [examples/cf-do-sqlite](../examples/cf-do-sqlite) for embedded SQLite, [examples/cf-service-rpc](../examples/cf-service-rpc) for WorkerEntrypoint service RPC, and [examples/cf-exports-props](../examples/cf-exports-props) for loopback `ctx.exports` + `WorkerEntrypoint::fetch` + `ctx.props()`.
+See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example, [examples/cf-do-sqlite](../examples/cf-do-sqlite) for embedded SQLite, [examples/cf-service-rpc](../examples/cf-service-rpc) for WorkerEntrypoint service RPC, [examples/cf-exports-props](../examples/cf-exports-props) for loopback `ctx.exports` + `WorkerEntrypoint::fetch` + `ctx.props()`, and [examples/cf-workflows](../examples/cf-workflows) for Cloudflare Workflows.
+
+### WorkflowEntrypoint discovery
+
+Implement the compiler-checked `@bindings.WorkflowEntrypoint` trait on a `pub struct` (in the worker package or in a separate package re-exported with `pub using @order_workflow { type OrderWorkflow }`) and define `pub async fn <Name>::run(self, event, step)`:
+
+```moonbit
+// order_workflow/order_workflow.mbt
+pub struct OrderWorkflow {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+
+pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
+  { ctx, env }
+}
+
+pub async fn OrderWorkflow::run(
+  self : OrderWorkflow,
+  event : @bindings.WorkflowEvent,
+  step : @bindings.WorkflowStep,
+) -> Json raise Error {
+  // step.do_step / step.sleep / step.wait_for_event ...
+  Json::object(Map([]))
+}
+```
+
+```moonbit
+// worker.mbt — re-export for auto-discovery and exported classes
+pub using @order_workflow { type OrderWorkflow }
+```
+
+Declare both the binding and the export in `cloudflare.config.ts`; `exports.workflow({ name })` is cross-checked against discovered `WorkflowEntrypoint` structs:
+
+```ts
+// cloudflare.config.ts
+import { bindings, defineConfig, exports } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "moonflare-cf-workflows",
+    entrypoint: "./entry.mjs", // re-exports OrderWorkflow from ./worker.mbt
+    compatibilityDate: "2026-03-01",
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
+    env: {
+      ORDER_WORKFLOW: bindings.workflow({
+        name: "order-workflow",
+        worker: "moonflare-cf-workflows",
+        exportName: "OrderWorkflow",
+      }),
+    },
+    exports: {
+      OrderWorkflow: exports.workflow({ name: "order-workflow" }),
+    },
+  },
+});
+```
+
+`moonflare/vite` emits a real `extends WorkflowEntrypoint` class export on **both** `js` and `wasm-gc`: the JS backend generates `export const OrderWorkflow = __mf_createNativeWorkflowEntrypointClass(...)` using Cloudflare's `WorkflowEntrypoint` from `cloudflare:workers`, and the Wasm/WasmGC backend generates the equivalent `createWorkflowEntrypointClass(...)` shim backed by the shared Wasm engine. In both cases the class name matches `exports.<Name>` and Cloudflare's `workflows`/`exports` runtime can invoke `OrderWorkflow::run(event, step)` across durable steps identically.
 
 ---
 

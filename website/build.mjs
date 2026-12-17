@@ -65,7 +65,7 @@ const PAGES = [
     title: "Bindings Reference",
     navTitle: "Bindings",
     description:
-      "Complete API reference for HTTP, Router, Env/context, KV, D1, R2 streaming, Durable Objects, loopback ctx.exports + WorkerEntrypoint RPC/fetch, auto-generated @cf_sys, Queues, Cron, outbound fetch/fetch_stream, and structured logging.",
+      "Complete API reference for HTTP, Router, Env/context, KV, D1, R2 streaming, Durable Objects, loopback ctx.exports + WorkerEntrypoint RPC/fetch, Cloudflare Workflows (WorkflowEntrypoint + WorkflowStep), auto-generated @cf_sys, Queues, Cron, outbound fetch/fetch_stream, and structured logging.",
   },
   {
     id: "testing",
@@ -997,6 +997,53 @@ pub fn Notes::all_notes(
   res.rows_as()
 }`;
 
+const HERO_WORKFLOW_CODE = String.raw`///|
+/// Cloudflare Workflows — durable steps from one WorkflowEntrypoint struct
+/// (examples/cf-workflows/worker.mbt; re-exported via pub using).
+pub struct OrderWorkflow {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+
+pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
+  { ctx, env }
+}
+
+pub async fn OrderWorkflow::run(
+  self : OrderWorkflow,
+  event : @bindings.WorkflowEvent,
+  step : @bindings.WorkflowStep,
+) -> Json raise Error {
+  let _ = self
+  let validated = step.do_step("validate-order", async fn(step_ctx) {
+    // Validate event.payload; step_ctx.attempt is the current attempt.
+    let out : Map[String, Json] = Map([])
+    out.set("payload", event.payload)
+    out.set("attempt", Json::number(step_ctx.attempt.to_double()))
+    Json::object(out)
+  })
+  step.sleep("cooldown", "1 second")
+  let approval = step.wait_for_event(
+    "await-approval",
+    "order-approved",
+    timeout="1 minute",
+  )
+  step.do_step(
+    "finalize-order",
+    config=@bindings.WorkflowStepConfig::new(
+      retries_limit=2,
+      retries_delay="1 second",
+    ),
+    async fn(_step_ctx) {
+      Json::object(Map([
+        ("validated", validated),
+        ("approvedBy", approval.payload),
+        ("status", Json::string("completed")),
+      ]))
+    },
+  )
+}`;
+
 const HERO_VITE_CODE = `// vite.config.ts — env-selectable JS / WasmGC, plus standalone
 // ./compute/compute.mbt?wasm kernels alongside a native JS worker.
 import { defineConfig } from "vite";
@@ -1099,6 +1146,13 @@ const FEATURES = [
     tag: "@bindings.WorkerEntrypoint",
     href: "./bindings.html#workers-rpc-and-workerentrypoint",
     desc: "Service Bindings RPC and fetch() handlers via the WorkerEntrypoint trait, ctx.props() metadata, loopback ctx.exports (DurableObjectNamespace/ServiceFetcher::from_exports), and ServiceFetcher — zero manual JSON.",
+  },
+  {
+    icon: "clock",
+    title: "Cloudflare Workflows",
+    tag: "@bindings.WorkflowEntrypoint · WorkflowStep",
+    href: "./bindings.html#cloudflare-workflows-workflowentrypoint",
+    desc: "WorkflowEntrypoint trait with durable WorkflowStep do_step / do_step_as / sleep / sleep_until / wait_for_event, WorkflowStepConfig retries & timeout, WorkflowEvent and WorkflowStepEvent payload_as, plus @cf_sys.Workflow triggering and instance management across JS and WasmGC.",
   },
   {
     icon: "code",
@@ -1205,7 +1259,7 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, streaming &amp; SSE, Queues, Cron, structured logging, and standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, zero MoonFlare dependency) — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), streaming &amp; SSE, Queues, Cron, structured logging, and standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, zero MoonFlare dependency) — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1228,6 +1282,7 @@ function renderHomePage() {
           <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="hero-worker"><span class="tab-title">worker.mbt</span><span class="tab-sub">Typed AppEnv + SSE</span></button>
           <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-chat"><span class="tab-title">chat_room.mbt</span><span class="tab-sub">WS Hibernation DO</span></button>
           <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-do"><span class="tab-title">notes.mbt</span><span class="tab-sub">SQLite DO + typed RPC</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-workflow"><span class="tab-title">order_workflow.mbt</span><span class="tab-sub">WorkflowEntrypoint + steps</span></button>
           <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-vite"><span class="tab-title">vite.config.ts</span><span class="tab-sub">JS + Wasm + .mbt?wasm</span></button>
         </div>
         <div class="tab-content showcase-content">
@@ -1239,6 +1294,9 @@ function renderHomePage() {
           </div>
           <div class="tab-panel" data-tab-panel="hero-do" role="tabpanel" hidden>
             ${codeBlock(HERO_DO_SQLITE_CODE, "moonbit")}
+          </div>
+          <div class="tab-panel" data-tab-panel="hero-workflow" role="tabpanel" hidden>
+            ${codeBlock(HERO_WORKFLOW_CODE, "moonbit")}
           </div>
           <div class="tab-panel" data-tab-panel="hero-vite" role="tabpanel" hidden>
             ${codeBlock(HERO_VITE_CODE, "ts")}
@@ -1291,9 +1349,9 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
       <div class="stat-value">40+ <small>APIs &amp; bindings</small></div>
-      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
+      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
-        <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
+        <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>WorkflowStep</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
       </div>
       <div class="stat-foot"><a href="./bindings.html">Browse the bindings reference ${iconSvg("arrow", "icon icon-xs")}</a></div>
     </article>
