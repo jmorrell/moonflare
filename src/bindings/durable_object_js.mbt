@@ -784,12 +784,46 @@ pub async fn[T] DurableObjectStorage::transaction(
 }
 
 ///|
+extern "js" fn js_do_state_incarnation(state : @runtime.JsAny) -> Int32 =
+  #| (state) => {
+  #|   if (state && typeof state === "object") {
+  #|     let map = globalThis.__mf_do_incarnations;
+  #|     if (!map) {
+  #|       map = new WeakMap();
+  #|       Object.defineProperty(globalThis, "__mf_do_incarnations", {
+  #|         value: map,
+  #|         enumerable: false,
+  #|         configurable: true,
+  #|       });
+  #|     }
+  #|     let id = map.get(state);
+  #|     if (id === undefined) {
+  #|       const next = ((globalThis.__mf_do_next_incarnation || 0) + 1) | 0;
+  #|       globalThis.__mf_do_next_incarnation = next === 0 ? 1 : next;
+  #|       id = globalThis.__mf_do_next_incarnation;
+  #|       map.set(state, id);
+  #|     }
+  #|     return id | 0;
+  #|   }
+  #|   return 0;
+  #| }
+
+///|
 pub struct DurableObjectContext {
   class_name : String
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
+  incarnation : Int32
   priv raw_state : @runtime.JsAny
+}
+
+///|
+pub fn DurableObjectContext::from_js_state(
+  class_name : String,
+  state : @runtime.JsAny,
+) -> DurableObjectContext {
+  do_context_from_js(class_name, state)
 }
 
 ///|
@@ -807,7 +841,8 @@ fn do_context_from_js(
   let raw_storage = js_do_state_storage(state)
   let sql : SqlStorage = { do_id, raw_storage }
   let storage : DurableObjectStorage = { do_id, sql, raw_storage }
-  { class_name, do_id, do_name, storage, raw_state: state }
+  let incarnation = js_do_state_incarnation(state)
+  { class_name, do_id, do_name, storage, incarnation, raw_state: state }
 }
 
 ///|

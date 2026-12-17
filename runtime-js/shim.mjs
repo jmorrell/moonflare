@@ -434,6 +434,8 @@ function durableObjectBase() {
   return Object;
 }
 
+let nextDoIncarnation = 1;
+
 export function createDurableObjectClass(
   className,
   getEngine,
@@ -456,6 +458,9 @@ export function createDurableObjectClass(
       this.state = state;
       this.env = env;
       this.ctx = state;
+      const inc = nextDoIncarnation;
+      nextDoIncarnation = inc >= 0x7ffffff0 ? 1 : inc + 1;
+      this.__moonflareIncarnation = inc;
     }
 
     get __moonflareDoId() {
@@ -480,6 +485,7 @@ export function createDurableObjectClass(
           className,
           doId,
           doName,
+          incarnation: this.__moonflareIncarnation,
           method: request.method,
           url: request.url,
           headers: headersToArray(request.headers),
@@ -509,6 +515,7 @@ export function createDurableObjectClass(
           className,
           doId,
           doName,
+          incarnation: this.__moonflareIncarnation,
         });
         const result = await engine.dispatch(
           4,
@@ -540,6 +547,7 @@ export function createDurableObjectClass(
           className,
           doId,
           doName,
+          incarnation: this.__moonflareIncarnation,
           method: methodName,
           args,
         });
@@ -585,6 +593,7 @@ export function createDurableObjectClass(
           className,
           doId: this.__moonflareDoId,
           doName: this.__moonflareDoName,
+          incarnation: this.__moonflareIncarnation,
           wsHandle,
           isBinary,
         });
@@ -621,6 +630,7 @@ export function createDurableObjectClass(
           className,
           doId: this.__moonflareDoId,
           doName: this.__moonflareDoName,
+          incarnation: this.__moonflareIncarnation,
           wsHandle,
           code: code | 0,
           reason: String(reason ?? ""),
@@ -658,6 +668,7 @@ export function createDurableObjectClass(
           className,
           doId: this.__moonflareDoId,
           doName: this.__moonflareDoName,
+          incarnation: this.__moonflareIncarnation,
           wsHandle,
           error: error && error.message ? String(error.message) : String(error ?? ""),
         });

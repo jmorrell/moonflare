@@ -134,10 +134,12 @@ pub struct DurableObjectContext {
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
+  incarnation : Int32
   // private fields
 }
 pub async fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
+pub fn DurableObjectContext::from_js_state(String, @runtime.JsAny) -> Self
 pub async fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @runtime.HostError
 pub async fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @runtime.HostError
 pub async fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @runtime.HostError

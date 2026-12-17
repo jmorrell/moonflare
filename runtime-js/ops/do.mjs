@@ -313,9 +313,10 @@ export async function dispatchDoOp(op, meta, body, context) {
         if (context && typeof context.deferResolve === "function") {
           context.deferResolve((resolveBegin) => {
             const blockPromise = state.blockConcurrencyWhile(async () => {
-              // Inside Cloudflare's real blockConcurrencyWhile IoContext!
-              // Resuming beginCall synchronously here ensures all of MoonBit's
-              // `work()` async host calls inherit this callback's IoContext.
+              // Yield one microtask inside Cloudflare's blockConcurrencyWhile
+              // IoContext so we never synchronously re-enter Wasm while still
+              // inheriting the callback's real input-gate IoContext.
+              await Promise.resolve();
               resolveBegin(true, JSON.stringify({ gateId }), new Uint8Array(0));
               await gate.promise;
             });

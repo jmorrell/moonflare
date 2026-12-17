@@ -1870,6 +1870,7 @@ describe("shim createDurableObjectClass", () => {
       className: "Counter",
       doId: "do-123",
       doName: "room-1",
+      incarnation: expect.any(Number),
     });
     expect(seenContext.doState).toBe(state);
   });
@@ -2147,6 +2148,117 @@ describe("Miniflare integration", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("x-do-name")).toBe("room-1");
       expect(await response.text()).toBe("room-1:durable-hello");
+    } finally {
+      await mf.dispose();
+    }
+  }, 20000);
+
+  it("runs do.block_concurrency_while_begin/end with async delay and storage inside workerd without deadlocking", async () => {
+    const source = [
+      'import { createWorker, createDurableObjectClass } from "./runtime-js/shim.mjs";',
+      'import { executeHostOp } from "./runtime-js/cf-dispatch.mjs";',
+      "const encoder = new TextEncoder();",
+      "const timeline = [];",
+      "function runDeferredBegin(meta, context) {",
+      "  return new Promise((resolve, reject) => {",
+      "    let deferred = false;",
+      "    const callContext = {",
+      "      ...context,",
+      "      deferResolve(fn) {",
+      "        deferred = true;",
+      "        fn((okFlag, resMeta) => {",
+      "          if (okFlag) resolve({ meta: resMeta });",
+      "          else reject(new Error(resMeta));",
+      "        });",
+      "      },",
+      "    };",
+      "    Promise.resolve(executeHostOp('do.block_concurrency_while_begin', JSON.stringify(meta), new Uint8Array(0), callContext)).then(",
+      "      (res) => { if (!deferred && (!res || res.__moonflareDeferred !== true)) resolve(res); },",
+      "      (err) => { if (!deferred) reject(err); },",
+      "    );",
+      "  });",
+      "}",
+      "const engine = {",
+      "  async dispatch(kind, metaStr, body, context) {",
+      "    const meta = JSON.parse(metaStr);",
+      "    if (kind === 0) {",
+      "      const u = new URL(meta.url);",
+      "      const res = await executeHostOp(",
+      '        "do.fetch",',
+      "        JSON.stringify({ binding: 'GATE', name: 'room-gate', id: null, method: 'GET', url: 'https://do' + u.pathname, headers: [] }),",
+      "        new Uint8Array(0),",
+      "        context,",
+      "      );",
+      "      return { meta: res.meta, body: res.body };",
+      "    }",
+      "    if (kind === 3) {",
+      "      const u = new URL(meta.url);",
+      "      if (u.pathname === '/hold') {",
+      "        const began = await runDeferredBegin({ doId: meta.doId }, context);",
+      "        const gateId = JSON.parse(began.meta).gateId;",
+      "        timeline.push('hold-enter');",
+      "        await new Promise((r) => setTimeout(r, 30));",
+      "        await executeHostOp('do.storage.put', JSON.stringify({ doId: meta.doId, key: 'phase', value: 'ready' }), new Uint8Array(0), context);",
+      "        timeline.push('hold-exit');",
+      "        await executeHostOp('do.block_concurrency_while_end', JSON.stringify({ doId: meta.doId, gateId }), new Uint8Array(0), context);",
+      "        return { meta: JSON.stringify({ status: 200, headers: [] }), body: encoder.encode('held') };",
+      "      }",
+      "      timeline.push('read');",
+      "      const stored = await executeHostOp('do.storage.get', JSON.stringify({ doId: meta.doId, key: 'phase' }), new Uint8Array(0), context);",
+      "      const val = JSON.parse(stored.meta).value || 'missing';",
+      "      return { meta: JSON.stringify({ status: 200, headers: [] }), body: encoder.encode(val + '|' + timeline.join(',')) };",
+      "    }",
+      "    return { meta: JSON.stringify({ ok: true }), body: new Uint8Array(0) };",
+      "  },",
+      "};",
+      'export class Gate extends createDurableObjectClass("Gate", () => engine) {}',
+      "export default createWorker({ engine });",
+    ].join("\n");
+
+    const bundled = await build({
+      stdin: { contents: source, resolveDir: process.cwd(), loader: "js" },
+      bundle: true,
+      format: "esm",
+      platform: "browser",
+      target: "es2022",
+      write: false,
+    });
+
+    const mf = new Miniflare({
+      workers: [
+        {
+          config: {
+            name: "runtime-js-do-gate-test",
+            compatibilityDate: "2026-03-01",
+            env: {
+              GATE: {
+                type: "durable-object",
+                worker: "runtime-js-do-gate-test",
+                exportName: "Gate",
+              },
+            },
+            exports: {
+              Gate: { type: "durable-object", storage: "sqlite" },
+            },
+            manifest: {
+              mainModule: "worker.mjs",
+              modules: {
+                "worker.mjs": { type: "esm", contents: bundled.outputFiles[0].text },
+              },
+            },
+          },
+        },
+      ],
+    });
+    try {
+      const holdPromise = mf.dispatchFetch("https://example.com/hold");
+      await new Promise((r) => setTimeout(r, 5));
+      const readPromise = mf.dispatchFetch("https://example.com/read");
+      const [holdRes, readRes] = await Promise.all([holdPromise, readPromise]);
+      expect(holdRes.status).toBe(200);
+      expect(await holdRes.text()).toBe("held");
+      expect(readRes.status).toBe(200);
+      expect(await readRes.text()).toBe("ready|hold-enter,hold-exit,read");
     } finally {
       await mf.dispose();
     }

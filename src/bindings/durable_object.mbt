@@ -384,11 +384,23 @@ pub async fn[T] DurableObjectStorage::transaction(
 }
 
 ///|
-pub(all) struct DurableObjectContext {
+pub struct DurableObjectContext {
   class_name : String
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
+  incarnation : Int32
+}
+
+///|
+pub fn DurableObjectContext::from_id(
+  class_name : String,
+  do_id : String,
+  do_name~ : String? = None,
+) -> DurableObjectContext {
+  let sql : SqlStorage = { do_id, }
+  let storage : DurableObjectStorage = { do_id, sql, }
+  { class_name, do_id, do_name, storage, incarnation: 0 }
 }
 
 ///|
@@ -405,9 +417,10 @@ fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
   let class_name = obj_get_string_or(obj, "className", "")
   let do_id = obj_get_string_or(obj, "doId", "")
   let do_name = obj_get_string(obj, "doName")
+  let incarnation = obj_get_int_or(obj, "incarnation", 0)
   let sql : SqlStorage = { do_id, }
   let storage : DurableObjectStorage = { do_id, sql, }
-  { class_name, do_id, do_name, storage, }
+  { class_name, do_id, do_name, storage, incarnation }
 }
 
 ///|
