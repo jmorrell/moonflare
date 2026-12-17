@@ -236,6 +236,18 @@ extern "js" fn js_set_sink_service_fetch(
   #| }
 
 ///|
+extern "js" fn js_set_sink_workflow_run(
+  class_name : String,
+  handler : (JsAny, JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.workflowRun ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
 pub fn js_undefined() -> JsAny {
   js_undef()
 }
@@ -646,6 +658,19 @@ pub fn register_js_service_fetch(
   js_set_sink_service_fetch(class_name, fn(raw_req, env, ctx) {
     run_js_promise(async fn() {
       handler(raw_req, Env::from_js(env), ExecutionContext::from_js(ctx))
+    })
+  })
+}
+
+///|
+/// Register a native JS WorkflowEntrypoint run handler by class name.
+pub fn register_js_workflow_run(
+  class_name : String,
+  handler : async (JsAny, JsAny, Env, ExecutionContext) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_workflow_run(class_name, fn(event, step, env, ctx) {
+    run_js_promise(async fn() {
+      handler(event, step, Env::from_js(env), ExecutionContext::from_js(ctx))
     })
   })
 }

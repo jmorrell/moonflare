@@ -38,6 +38,12 @@ pub const KIND_SERVICE_RPC : Int32 = 11
 pub const KIND_SERVICE_FETCH : Int32 = 12
 
 ///|
+pub const KIND_WORKFLOW_RUN : Int32 = 13
+
+///|
+pub const KIND_WORKFLOW_STEP_CALLBACK : Int32 = 14
+
+///|
 pub(all) struct EventPayload {
   meta : String
   body : Bytes

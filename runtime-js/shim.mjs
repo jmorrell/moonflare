@@ -472,6 +472,79 @@ export function createWorkerEntrypointClass(
   return MoonFlareWorkerEntrypoint;
 }
 
+export function createWorkflowEntrypointClass(
+  className,
+  getEngine,
+  { baseClass } = {},
+) {
+  if (typeof getEngine !== "function") {
+    throw new Error(
+      "[moonflare] createWorkflowEntrypointClass requires a getEngine() function",
+    );
+  }
+  const Base =
+    typeof baseClass === "function"
+      ? baseClass
+      : class {
+          constructor(ctx, env) {
+            this.ctx = ctx;
+            this.env = env;
+          }
+        };
+
+  class MoonFlareWorkflowEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+
+    async run(event, step) {
+      const engine = getEngine();
+      const scope = beginHandleScope();
+      try {
+        const ev = event || {};
+        const payload = ev.payload === undefined ? null : ev.payload;
+        const timestamp =
+          ev.timestamp instanceof Date
+            ? ev.timestamp.toISOString()
+            : ev.timestamp !== undefined && ev.timestamp !== null
+              ? String(ev.timestamp)
+              : "";
+        const instanceId =
+          ev.instanceId !== undefined && ev.instanceId !== null
+            ? String(ev.instanceId)
+            : "";
+        const workflowName =
+          ev.workflowName !== undefined && ev.workflowName !== null
+            ? String(ev.workflowName)
+            : "";
+        const meta = JSON.stringify({
+          className,
+          event: { payload, timestamp, instanceId, workflowName },
+        });
+        const result = await engine.dispatch(
+          13,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.ctx, {
+            handleScope: scope,
+            workflowStep: step,
+          }),
+        );
+        const parsed = parseResultMeta(result);
+        return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
+          ? parsed.result
+          : null;
+      } finally {
+        endHandleScope(scope);
+      }
+    }
+  }
+
+  return MoonFlareWorkflowEntrypoint;
+}
+
 function durableObjectBase() {
   if (typeof globalThis !== "undefined" && typeof globalThis.DurableObject === "function") {
     return globalThis.DurableObject;

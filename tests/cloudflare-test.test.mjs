@@ -54,6 +54,10 @@ describe("@cloudflare/vitest-plugin (cloudflare:test) Worker & Durable Object E2
       name: "examples/cf-exports-props (loopback ctx.exports DO + WorkerEntrypoint fetch/RPC + ctx.props + bindings.json)",
       dir: "examples/cf-exports-props",
     },
+    {
+      name: "examples/cf-workflows (WorkflowEntrypoint + WorkflowStep + introspectWorkflowInstance E2E)",
+      dir: "examples/cf-workflows",
+    },
   ];
 
   for (const suite of suites) {

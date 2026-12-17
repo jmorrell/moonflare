@@ -33,6 +33,10 @@ pub const KIND_SERVICE_RPC : Int32 = 11
 
 pub const KIND_TAIL : Int32 = 9
 
+pub const KIND_WORKFLOW_RUN : Int32 = 13
+
+pub const KIND_WORKFLOW_STEP_CALLBACK : Int32 = 14
+
 pub async fn await_js(JsAny) -> JsAny raise HostError
 
 pub fn decode_utf8_lossy(Bytes) -> String
@@ -94,6 +98,8 @@ pub fn register_js_service_fetch(String, async (JsAny, Env, ExecutionContext) ->
 pub fn register_js_service_rpc(String, async (String, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
 pub fn register_js_tail(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_workflow_run(String, async (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
 pub fn resolve(Int32, Int32) -> Unit
 

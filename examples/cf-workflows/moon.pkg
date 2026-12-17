@@ -1,0 +1,9 @@
+import {
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/cf_sys",
+  "moonbitlang/core/json",
+}
+
+warnings = "-67"

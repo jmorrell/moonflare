@@ -7,6 +7,7 @@
  *  - struct-based `DurableObject`s (local and re-exported via `pub using @pkg { type Name }`)
  *    plus their RPC methods and trait lifecycle hooks (`fetch`/`alarm`/`web_socket_*`)
  *  - struct-based `WorkerEntrypoint`s plus their RPC methods
+ *  - struct-based `WorkflowEntrypoint`s plus validation of their `run` method
  *
  * Falls back to `.mbt` source parsing when `pkg.generated.mbti` is not present
  * yet. **The `.mbt` source is authoritative**: a stale `.mbti` never resurrects
@@ -580,6 +581,13 @@ function detectTrait({ cleanCombined, name }) {
   ) {
     return "WorkerEntrypoint";
   }
+  if (
+    new RegExp(
+      `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?WorkflowEntrypoint\\s+for\\s+${name}\\b`,
+    ).test(cleanCombined)
+  ) {
+    return "WorkflowEntrypoint";
+  }
   return null;
 }
 
@@ -700,6 +708,28 @@ function discoverStructsInDir(pkgDir, owner, target) {
       if (spec.hasFetch) {
         spec.rpcMethods = spec.rpcMethods.filter((m) => m.name !== "fetch");
       }
+    } else if (trait === "WorkflowEntrypoint") {
+      const instanceMethods = extractMethodsForStruct(cleanCombined, name).filter(
+        (m) => m.params.length > 0 && isReceiverParam(m.params[0], name),
+      );
+      const runMethod = instanceMethods.find((m) => m.name === "run");
+      if (!runMethod || runMethod.params.length < 3) {
+        throw new Error(
+          `[moonflare/vite] WorkflowEntrypoint "${name}" must define ` +
+            `\`pub async fn ${name}::run(self, event : @bindings.WorkflowEvent, ` +
+            `step : @bindings.WorkflowStep) -> Json raise Error\`.`,
+        );
+      }
+      const mbtiMethods = mbti
+        ? mbti.methods.filter((mm) => mm.struct === name && !mm.generic)
+        : [];
+      const mbtiRun = mbtiMethods.find((mm) => mm.name === "run");
+      spec.runReturnType = enrichType(
+        runMethod.returnType,
+        mbtiRun ? mbtiRun.returnType : "",
+      );
+      spec.hasRun = true;
+      spec.rpcMethods = [];
     }
     structs.push(spec);
   }
@@ -781,12 +811,13 @@ function detectHandlers({ cleanCombined, handlers }) {
 }
 
 /**
- * Discover handlers, Durable Objects, and WorkerEntrypoints for a worker package.
+ * Discover handlers, Durable Objects, WorkerEntrypoints, and Workflows for a
+ * worker package.
  *
  * @param {string} [target] Compilation target (`js`, `wasm-gc`, `wasm`). When
  *   set, target-gated files/items (via `moon.pkg` `options(targets:)` and
  *   `#cfg(...)`) are excluded.
- * @returns {{ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases }}
+ * @returns {{ handlers, durableObjects, serviceEntrypoints, workflows, watchFiles, importedAliases }}
  */
 export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
   const watchFiles = [];
@@ -811,6 +842,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
   };
   const durableObjects = [];
   const serviceEntrypoints = [];
+  const workflows = [];
 
   const pkgFiles = listMbtFiles(pkgDir, target);
   watchFiles.push(...pkgFiles);
@@ -833,6 +865,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
     seen.add(spec.name);
     if (spec.trait === "DurableObject") durableObjects.push(spec);
     else if (spec.trait === "WorkerEntrypoint") serviceEntrypoints.push(spec);
+    else if (spec.trait === "WorkflowEntrypoint") workflows.push(spec);
   }
 
   const pkgImports = parseMoonPkgImports(pkgDir);
@@ -884,6 +917,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
       seen.add(name);
       if (spec.trait === "DurableObject") durableObjects.push(spec);
       else if (spec.trait === "WorkerEntrypoint") serviceEntrypoints.push(spec);
+      else if (spec.trait === "WorkflowEntrypoint") workflows.push(spec);
     }
   }
 
@@ -891,6 +925,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
     handlers,
     durableObjects,
     serviceEntrypoints,
+    workflows,
     watchFiles: [...new Set(watchFiles)],
     importedAliases: Object.fromEntries(pkgImports),
   };

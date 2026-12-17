@@ -20,6 +20,7 @@ import {
   qualifyType,
   renderDurableObjectMoonbitCode,
   renderServiceEntrypointMoonbitCode,
+  renderWorkflowEntrypointMoonbitCode,
   validateCloudflareConfigExports,
 } from "../vite-plugin/durable-objects.mjs";
 import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
@@ -4475,6 +4476,183 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         "pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {",
       );
       expect(gen.content).toContain('self.env.var_json("FEATURE_FLAGS")');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers WorkflowEntrypoints, validates run(), renders registration code, and validates workflow exports", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-workflows-codegen-")),
+    );
+    try {
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "moonbitlang/core/json",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct OrderWorkflow {",
+          "  ctx : @runtime.ExecutionContext",
+          "}",
+          "pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, _env) {",
+          "  { ctx, }",
+          "}",
+          "pub async fn OrderWorkflow::run(",
+          "  self : OrderWorkflow,",
+          "  event : @bindings.WorkflowEvent,",
+          "  step : @bindings.WorkflowStep,",
+          ") -> Json raise Error {",
+          "  let _ = (self, event)",
+          "  step.do_step(\"done\", async fn(_ctx) { Json::null() })",
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          "    env: {",
+          '      ORDER_WORKFLOW: bindings.workflow({ name: "order-workflow", worker: "probe", exportName: "OrderWorkflow" }),',
+          "    },",
+          "    exports: {",
+          '      OrderWorkflow: exports.workflow({ name: "order-workflow" }),',
+          "    },",
+          "  },",
+          "});",
+        ].join("\n") + "\n",
+      );
+
+      const disc = discoverPackage({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+      });
+      const wf = disc.workflows.find((w) => w.name === "OrderWorkflow");
+      expect(wf).toBeTruthy();
+      expect(wf.trait).toBe("WorkflowEntrypoint");
+      expect(wf.hasRun).toBe(true);
+      expect(wf.runReturnType).toBe("Json");
+
+      const specs = buildClassSpecs({
+        workflows: disc.workflows,
+      });
+      expect(specs.workflowSpecs.has("OrderWorkflow")).toBe(true);
+      expect([...specs.workflowSpecs.keys()]).toEqual(["OrderWorkflow"]);
+
+      const rendered = renderWorkflowEntrypointMoonbitCode({
+        workflows: disc.workflows,
+        userAlias: "mf_user",
+      });
+      const init = rendered.initLines.join("\n");
+      expect(init).toContain('@bindings.on_workflow_run("OrderWorkflow"');
+      expect(init).toContain(
+        "let inst : @mf_user.OrderWorkflow = @bindings.WorkflowEntrypoint::init(ctx, env)",
+      );
+      expect(init).toContain(
+        "let res = @mf_user.OrderWorkflow::run(inst, event, step)",
+      );
+
+      // Missing workflow export must fail loudly unless discovered.
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          allDoNames: [],
+          serviceEntrypointNames: [],
+          workflowNames: [],
+        }),
+      ).rejects.toThrow(/declares Workflow export "OrderWorkflow"/);
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          allDoNames: [],
+          serviceEntrypointNames: [],
+          workflowNames: ["OrderWorkflow"],
+        }),
+      ).resolves.toBeUndefined();
+
+      // A WorkflowEntrypoint struct without a run method is rejected at discovery.
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct BrokenWorkflow {}",
+          "pub impl @bindings.WorkflowEntrypoint for BrokenWorkflow with init(_ctx, _env) {",
+          "  BrokenWorkflow::{ }",
+          "}",
+        ].join("\n") + "\n",
+      );
+      expect(() =>
+        discoverPackage({
+          moduleRoot: dir,
+          moduleName: "probe",
+          pkgDir: dir,
+          target: "js",
+        }),
+      ).toThrow(/WorkflowEntrypoint "BrokenWorkflow" must define/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers cross-package WorkflowEntrypoints re-exported via pub using", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-workflow-using-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "probe/workflows",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @workflows { type RemoteWorkflow }\n");
+      fs.mkdirSync(path.join(dir, "workflows"));
+      fs.writeFileSync(
+        path.join(dir, "workflows", "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "workflows", "workflow.mbt"),
+        [
+          "pub struct RemoteWorkflow {}",
+          "pub impl @bindings.WorkflowEntrypoint for RemoteWorkflow with init(_ctx, _env) {",
+          "  RemoteWorkflow::{ }",
+          "}",
+          "pub async fn RemoteWorkflow::run(self : RemoteWorkflow, _event : @bindings.WorkflowEvent, _step : @bindings.WorkflowStep) -> Json raise Error {",
+          "  let _ = self",
+          "  Json::null()",
+          "}",
+        ].join("\n"),
+      );
+      const disc = discoverPackage({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+      });
+      const wf = disc.workflows.find((w) => w.name === "RemoteWorkflow");
+      expect(wf).toBeTruthy();
+      expect(wf.pkgAlias).toBe("workflows");
+      expect(wf.hasRun).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

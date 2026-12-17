@@ -154,6 +154,43 @@ export function createNativeWorkerEntrypointClass(
   return MoonFlareNativeWorkerEntrypoint;
 }
 
+export function createNativeWorkflowEntrypointClass(
+  className,
+  getHandlers,
+  { baseClass } = {},
+) {
+  const Base =
+    typeof baseClass === "function"
+      ? baseClass
+      : class {
+          constructor(ctx, env) {
+            this.ctx = ctx;
+            this.env = env;
+          }
+        };
+
+  class MoonFlareNativeWorkflowEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+
+    async run(event, step) {
+      const h = getHandlers();
+      const fn = h.workflowRun && h.workflowRun[className];
+      if (!fn) {
+        throw new Error(
+          `No WorkflowEntrypoint run handler registered for ${className}`,
+        );
+      }
+      return await fn(event, step, this.env, this.ctx);
+    }
+  }
+
+  return MoonFlareNativeWorkflowEntrypoint;
+}
+
 export function createNativeDurableObjectClass(
   className,
   getHandlers,

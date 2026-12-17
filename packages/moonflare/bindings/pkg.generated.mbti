@@ -60,6 +60,8 @@ pub fn on_service_rpc(String, async (@runtime.ExecutionContext, @runtime.Env, St
 
 pub fn on_tail(async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
+pub fn on_workflow_run(String, async (@runtime.ExecutionContext, @runtime.Env, WorkflowEvent, WorkflowStep) -> @json.Json) -> Unit
+
 pub fn queue(@runtime.Env, String) -> QueueProducer
 
 pub fn r2(@runtime.Env, String) -> R2Bucket
@@ -471,6 +473,44 @@ pub struct WebSocketPair {
 }
 pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError
 
+pub(all) struct WorkflowEvent {
+  payload : @json.Json
+  timestamp : String
+  instance_id : String
+  workflow_name : String
+}
+pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise
+
+pub struct WorkflowStep {
+  // private fields
+}
+pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
+pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError
+pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @runtime.HostError
+pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : String) -> WorkflowStepEvent raise @runtime.HostError
+
+pub(all) struct WorkflowStepConfig {
+  retries_limit : Int32?
+  retries_delay : String?
+  retries_backoff : String?
+  timeout : String?
+}
+pub fn WorkflowStepConfig::new(retries_limit? : Int32, retries_delay? : String, retries_backoff? : String, timeout? : String) -> Self
+
+pub(all) struct WorkflowStepContext {
+  step_name : String
+  step_count : Int32
+  attempt : Int32
+}
+
+pub(all) struct WorkflowStepEvent {
+  payload : @json.Json
+  timestamp : String
+  event_type : String
+}
+pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise
+
 // Type aliases
 
 // Traits
@@ -484,5 +524,9 @@ pub(open) trait DurableObject {
 }
 
 pub(open) trait WorkerEntrypoint {
+  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+}
+
+pub(open) trait WorkflowEntrypoint {
   fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
 }

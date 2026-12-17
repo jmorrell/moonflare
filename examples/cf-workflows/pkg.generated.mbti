@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare_examples/cf-workflows"
+
+import {
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+
+// Errors
+
+// Types and methods
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::order_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
+
+pub struct OrderWorkflow {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+pub async fn OrderWorkflow::run(Self, @bindings.WorkflowEvent, @bindings.WorkflowStep) -> @json.Json
+pub impl @bindings.WorkflowEntrypoint for OrderWorkflow
+
+// Type aliases
+
+// Traits

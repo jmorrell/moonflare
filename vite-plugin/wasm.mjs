@@ -698,22 +698,26 @@ export function moonflareWasm(options = {}) {
         }
       }
 
-      const { doSpecs, svcSpecs } = buildClassSpecs({
+      const { doSpecs, svcSpecs, workflowSpecs } = buildClassSpecs({
         durableObjects: result.durableObjects,
         serviceEntrypoints: result.serviceEntrypoints,
+        workflows: result.workflows,
         explicitDurableObjects,
       });
       validateJsIdentifiers(doSpecs, "Durable Object");
       validateJsIdentifiers(svcSpecs, "WorkerEntrypoint");
+      validateJsIdentifiers(workflowSpecs, "WorkflowEntrypoint");
 
       const allDoNames = Array.from(doSpecs.keys());
       const allSvcNames = Array.from(svcSpecs.keys());
+      const allWorkflowNames = Array.from(workflowSpecs.keys());
       await validateCloudflareDurableObjectExports({
         pkgDir,
         config: workerConfig,
         configPath: cfgPath,
         allDoNames,
         serviceEntrypointNames: allSvcNames,
+        workflowNames: allWorkflowNames,
       });
 
       const bindingGroups = detectUsedBindings(result.artifact, {
@@ -739,6 +743,9 @@ export function moonflareWasm(options = {}) {
       if (allSvcNames.length > 0) {
         lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
+      if (allWorkflowNames.length > 0) {
+        lines.push(`import { WorkflowEntrypoint as __mf_WorkflowEntrypoint } from "cloudflare:workers";`);
+      }
       lines.push(`import __mf_wasmMod from ${JSON.stringify(`${result.artifact}?module`)};`);
       lines.push(
         `import { createWasmEngineWith as __mf_createWasmEngineWith } from ${JSON.stringify(
@@ -747,7 +754,7 @@ export function moonflareWasm(options = {}) {
       );
       lines.push(...generateDispatcherCode(RUNTIME_JS_DIR, bindingGroups));
       lines.push(
-        `import { createWorker as __mf_createWorker, createDurableObjectClass as __mf_createDurableObjectClass, createWorkerEntrypointClass as __mf_createWorkerEntrypointClass } from ${JSON.stringify(
+        `import { createWorker as __mf_createWorker, createDurableObjectClass as __mf_createDurableObjectClass, createWorkerEntrypointClass as __mf_createWorkerEntrypointClass, createWorkflowEntrypointClass as __mf_createWorkflowEntrypointClass } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "shim.mjs"),
         )};`,
       );
@@ -777,6 +784,13 @@ export function moonflareWasm(options = {}) {
           )}, () => __mf_engine, { baseClass: __mf_WorkerEntrypoint, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )}, hasFetch: ${spec.hasFetch ? "true" : "false"} });`,
+        );
+      }
+      for (const [name] of workflowSpecs.entries()) {
+        lines.push(
+          `export const ${name} = __mf_createWorkflowEntrypointClass(${JSON.stringify(
+            name,
+          )}, () => __mf_engine, { baseClass: __mf_WorkflowEntrypoint });`,
         );
       }
       return `${lines.join("\n")}\n`;

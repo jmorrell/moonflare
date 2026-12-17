@@ -209,6 +209,51 @@ let service_fetch_handlers : Map[
 ] = Map([])
 
 ///|
+let workflow_run_handlers : Map[
+  String,
+  async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+] = Map([])
+
+///|
+let workflow_step_callbacks : Map[
+  Int32,
+  async (String, Int32, Int32) -> Json raise Error,
+] = Map([])
+
+///|
+let next_workflow_step_callback_id : Ref[Int32] = { val: 1, }
+
+///|
+fn alloc_workflow_step_callback_id() -> Int32 {
+  let mut id = next_workflow_step_callback_id.val
+  if id <= 0 {
+    id = 1
+  }
+  while workflow_step_callbacks.contains(id) {
+    id = if id >= 2147483647 { 1 } else { id + 1 }
+  }
+  next_workflow_step_callback_id.val =
+    if id >= 2147483647 { 1 } else { id + 1 }
+  id
+}
+
+///|
+/// Register a workflow step callback and return its callback ID.
+pub fn register_workflow_step_callback(
+  callback : async (String, Int32, Int32) -> Json raise Error,
+) -> Int32 {
+  let id = alloc_workflow_step_callback_id()
+  workflow_step_callbacks.set(id, callback)
+  id
+}
+
+///|
+/// Release a workflow step callback after its `step.do` host call settles.
+pub fn unregister_workflow_step_callback(callback_id : Int32) -> Unit {
+  workflow_step_callbacks.remove(callback_id)
+}
+
+///|
 /// Register the low-level HTTP fetch handler.
 pub fn register_raw_fetch(
   handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
@@ -318,6 +363,40 @@ pub fn register_raw_service_fetch(
   handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
 ) -> Unit {
   service_fetch_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a WorkflowEntrypoint run handler by class name.
+pub fn register_raw_workflow_run(
+  class_name : String,
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  workflow_run_handlers.set(class_name, handler)
+}
+
+///|
+fn parse_meta_object(meta : String) -> Map[String, Json] {
+  let parsed = Some(parse_json(meta)) catch { _ => None }
+  match parsed {
+    Some(Object(obj)) => obj
+    _ => Map([])
+  }
+}
+
+///|
+fn meta_get_i32(obj : Map[String, Json], key : String, default : Int32) -> Int32 {
+  match obj.get(key) {
+    Some(Number(n, ..)) => n.to_int()
+    _ => default
+  }
+}
+
+///|
+fn meta_get_string(obj : Map[String, Json], key : String, default : String) -> String {
+  match obj.get(key) {
+    Some(String(s)) => s
+    _ => default
+  }
 }
 
 ///|
@@ -444,6 +523,35 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
           match service_fetch_handlers.get(cls) {
             Some(h) => Ok(h(payload, env, ctx))
             None => Err("No WorkerEntrypoint fetch handler registered for \{cls}")
+          }
+        }
+        13 => {
+          let cls = extract_class_name(meta)
+          match workflow_run_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env, ctx))
+            None => Err("No WorkflowEntrypoint run handler registered for \{cls}")
+          }
+        }
+        14 => {
+          let obj = parse_meta_object(meta)
+          let callback_id = meta_get_i32(obj, "callbackId", 0)
+          let step_name = meta_get_string(obj, "stepName", "")
+          let step_count = meta_get_i32(obj, "stepCount", 0)
+          let attempt = meta_get_i32(obj, "attempt", 1)
+          match workflow_step_callbacks.get(callback_id) {
+            Some(cb) => {
+              let result = cb(step_name, step_count, attempt)
+              let out : Map[String, Json] = Map([])
+              out.set("result", result)
+              Ok({
+                meta: stringify_json(Json::object(out)),
+                body: b"",
+              })
+            }
+            None =>
+              Err(
+                "No WorkflowStep callback registered for id \{callback_id}",
+              )
           }
         }
         _ => Err("Unknown dispatch kind: \{kind}")

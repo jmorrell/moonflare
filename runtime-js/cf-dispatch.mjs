@@ -25,6 +25,7 @@ import { dispatchSocketsOp } from "./ops/sockets.mjs";
 import { dispatchStreamOp } from "./ops/stream.mjs";
 import { dispatchVectorizeOp } from "./ops/vectorize.mjs";
 import { dispatchWebSocketOp } from "./ops/websocket.mjs";
+import { dispatchWorkflowOp } from "./ops/workflow.mjs";
 
 export {
   createHostDispatcher,
@@ -46,6 +47,7 @@ export {
   dispatchStreamOp,
   dispatchVectorizeOp,
   dispatchWebSocketOp,
+  dispatchWorkflowOp,
 };
 
 export const executeHostOp = createHostDispatcher([
@@ -66,4 +68,5 @@ export const executeHostOp = createHostDispatcher([
   dispatchSocketsOp,
   dispatchAnalyticsOp,
   dispatchRateLimitOp,
+  dispatchWorkflowOp,
 ], [dispatchDoSyncOp]);

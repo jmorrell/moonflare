@@ -19,6 +19,7 @@ import { discoverPackage, parseMoonPkgImports } from "./mbti.mjs";
 import {
   renderDurableObjectMoonbitCode,
   renderServiceEntrypointMoonbitCode,
+  renderWorkflowEntrypointMoonbitCode,
 } from "./durable-objects.mjs";
 import { optimizeWasm } from "./optimize.mjs";
 
@@ -1079,6 +1080,7 @@ export function resolveTarget(options = {}) {
 export function buildClassSpecs({
   durableObjects = [],
   serviceEntrypoints = [],
+  workflows = [],
   explicitDurableObjects = [],
 } = {}) {
   const doSpecs = new Map();
@@ -1100,7 +1102,14 @@ export function buildClassSpecs({
       hasFetch: Boolean(spec.hasFetch),
     });
   }
-  return { doSpecs, svcSpecs };
+  const workflowSpecs = new Map();
+  for (const spec of workflows) {
+    workflowSpecs.set(spec.name, {
+      hasRun: Boolean(spec.hasRun ?? true),
+      runReturnType: spec.runReturnType || "Json",
+    });
+  }
+  return { doSpecs, svcSpecs, workflowSpecs };
 }
 
 export const JS_RESERVED_WORDS = new Set([
@@ -1233,6 +1242,7 @@ export function createZeroBoilerplateWrapper({
   handlers,
   durableObjects,
   serviceEntrypoints,
+  workflows = [],
   importedAliases = {},
 }) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
@@ -1246,7 +1256,11 @@ export function createZeroBoilerplateWrapper({
     if (alias && p !== userImport) takenAliases.add(alias);
   };
   for (const [a, p] of Object.entries(importedAliases || {})) addTaken(a, p);
-  for (const spec of [...(durableObjects || []), ...(serviceEntrypoints || [])]) {
+  for (const spec of [
+    ...(durableObjects || []),
+    ...(serviceEntrypoints || []),
+    ...(workflows || []),
+  ]) {
     if (spec.pkgAlias && spec.importPath) addTaken(spec.pkgAlias, spec.importPath);
     for (const [a, p] of Object.entries(spec.importMap || {})) addTaken(a, p);
   }
@@ -1259,7 +1273,11 @@ export function createZeroBoilerplateWrapper({
     return owner ? `@${owner}.AppEnv::from` : `@${userAlias}.AppEnv::from`;
   };
 
-  const allSpecs = [...(durableObjects || []), ...(serviceEntrypoints || [])];
+  const allSpecs = [
+    ...(durableObjects || []),
+    ...(serviceEntrypoints || []),
+    ...(workflows || []),
+  ];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
     extraBlocked: [...Object.keys(WRAPPER_KNOWN_IMPORTS), userAlias],
   });
@@ -1276,6 +1294,13 @@ export function createZeroBoilerplateWrapper({
   });
   const svcCode = renderServiceEntrypointMoonbitCode({
     serviceEntrypoints,
+    userAlias,
+    importedAliases,
+    nonJsonAliases,
+    sharedJsonAlias,
+  });
+  const wfCode = renderWorkflowEntrypointMoonbitCode({
+    workflows,
     userAlias,
     importedAliases,
     nonJsonAliases,
@@ -1310,8 +1335,13 @@ export function createZeroBoilerplateWrapper({
   }
   initLines.push(...doCode.initLines);
   initLines.push(...svcCode.initLines);
+  initLines.push(...wfCode.initLines);
 
-  const helperBlocks = [...doCode.helperBlocks, ...svcCode.helperBlocks];
+  const helperBlocks = [
+    ...doCode.helperBlocks,
+    ...svcCode.helperBlocks,
+    ...wfCode.helperBlocks,
+  ];
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
 
@@ -1367,6 +1397,7 @@ pub fn mf_cf_sys_resolve(call_id : Int32, ok : Int32, val : @mf_cf_sys.JsValue) 
     importedAliases,
     durableObjects,
     serviceEntrypoints,
+    workflows,
   });
 
   // Exclusive, atomic wrapper directory creation. `mkdtempSync` guarantees
@@ -1441,11 +1472,13 @@ export function collectNonJsonAliases(importedAliases, specs = [], { extraBlocke
       if (!pkgPath || pkgPath === "moonbitlang/core/json") continue;
       if (filterSpec) {
         const refRe = new RegExp(`@${alias}\\s*\\.`);
-        const used = (filterSpec.rpcMethods || []).some(
-          (mt) =>
-            refRe.test(String(mt.returnType || "")) ||
-            (mt.params || []).some((p) => refRe.test(String(p.type || ""))),
-        );
+        const used =
+          refRe.test(String(filterSpec.runReturnType || "")) ||
+          (filterSpec.rpcMethods || []).some(
+            (mt) =>
+              refRe.test(String(mt.returnType || "")) ||
+              (mt.params || []).some((p) => refRe.test(String(p.type || ""))),
+          );
         if (!used) continue;
       }
       nonJson.add(alias);
@@ -1517,21 +1550,25 @@ export function filterSubpackageImportMap(spec, nonJsonAliases, maskedCode) {
       // Require identifier start after `\s*` so `\s*` cannot backtrack over spaces
       // and misclassify `@http . Json` as a non-Json member reference.
       const nonJsonMemberRe = new RegExp(`@${alias}\\s*\\.\\s*(?!Json\\b)[A-Za-z_]`);
-      const usedInSpecTypes = (spec.rpcMethods || []).some(
-        (m) =>
-          nonJsonMemberRe.test(String(m.returnType || "")) ||
-          (m.params || []).some((p) => nonJsonMemberRe.test(String(p.type || ""))),
-      );
+      const usedInSpecTypes =
+        nonJsonMemberRe.test(String(spec.runReturnType || "")) ||
+        (spec.rpcMethods || []).some(
+          (m) =>
+            nonJsonMemberRe.test(String(m.returnType || "")) ||
+            (m.params || []).some((p) => nonJsonMemberRe.test(String(p.type || ""))),
+        );
       if (nonJsonAliases.has(alias) && !fromJsonRe.test(maskedCode) && !usedInSpecTypes) {
         continue;
       }
     } else {
       const refRe = new RegExp(`@${alias}\\s*\\.`);
-      const usedInSpecTypes = (spec.rpcMethods || []).some(
-        (m) =>
-          refRe.test(String(m.returnType || "")) ||
-          (m.params || []).some((p) => refRe.test(String(p.type || ""))),
-      );
+      const usedInSpecTypes =
+        refRe.test(String(spec.runReturnType || "")) ||
+        (spec.rpcMethods || []).some(
+          (m) =>
+            refRe.test(String(m.returnType || "")) ||
+            (m.params || []).some((p) => refRe.test(String(p.type || ""))),
+        );
       if (!usedInSpecTypes) continue;
     }
     out[alias] = pkgPath;
@@ -1548,6 +1585,7 @@ function resolveWrapperImports(
     importedAliases = {},
     durableObjects = [],
     serviceEntrypoints = [],
+    workflows = [],
   },
 ) {
   const masked = maskMoonbitLiteralsAndComments(entryText);
@@ -1565,7 +1603,7 @@ function resolveWrapperImports(
   while ((sm = synJsonRe.exec(masked))) {
     known[sm[1]] = "moonbitlang/core/json";
   }
-  const allSpecs = [...durableObjects, ...serviceEntrypoints];
+  const allSpecs = [...durableObjects, ...serviceEntrypoints, ...workflows];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
     extraBlocked: Object.keys(WRAPPER_KNOWN_IMPORTS),
   });
@@ -1916,6 +1954,7 @@ export function compileMoonbitPackage({
     let handlers;
     let durableObjects;
     let serviceEntrypoints;
+    let workflows;
     let watchFiles;
     let importedAliases;
     if (computeMode) {
@@ -1924,6 +1963,7 @@ export function compileMoonbitPackage({
       handlers = { explicit: false };
       durableObjects = [];
       serviceEntrypoints = [];
+      workflows = [];
       watchFiles = [...listMoonbitSources(pkgDir)];
       const pkgManifest = path.join(pkgDir, "moon.pkg");
       if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
@@ -1953,7 +1993,7 @@ export function compileMoonbitPackage({
       walkLocalDeps(pkgDir);
       importedAliases = {};
     } else {
-      ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
+      ({ handlers, durableObjects, serviceEntrypoints, workflows, watchFiles, importedAliases } =
         discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
     }
     const workManifest = path.join(buildRoot, "moon.work");
@@ -1972,12 +2012,13 @@ export function compileMoonbitPackage({
           handlers.email ||
           handlers.register ||
           durableObjects.length > 0 ||
-          serviceEntrypoints.length > 0;
+          serviceEntrypoints.length > 0 ||
+          workflows.length > 0;
         if (!hasEntry) {
           if (!allowCompute) {
             throw new Error(
               `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
-                "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint struct), " +
+                "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint/WorkflowEntrypoint struct), " +
                 'or declare explicit #export_name("mf_init").',
             );
           }
@@ -1990,6 +2031,7 @@ export function compileMoonbitPackage({
             handlers,
             durableObjects,
             serviceEntrypoints,
+            workflows,
             importedAliases,
           });
           buildPkgDir = wrapper.wrapperDir;
@@ -2047,6 +2089,7 @@ export function compileMoonbitPackage({
         handlers,
         durableObjects,
         serviceEntrypoints,
+        workflows,
         watchFiles,
       };
     } finally {

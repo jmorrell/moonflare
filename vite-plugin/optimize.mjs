@@ -28,6 +28,7 @@ export const ALL_BINDING_GROUPS = [
   "sockets",
   "analytics",
   "rate_limit",
+  "workflow",
 ];
 
 const BINDING_IMPORT_SPEC = {
@@ -48,6 +49,7 @@ const BINDING_IMPORT_SPEC = {
   sockets: { fn: "dispatchSocketsOp", file: "ops/sockets.mjs" },
   analytics: { fn: "dispatchAnalyticsOp", file: "ops/analytics.mjs" },
   rate_limit: { fn: "dispatchRateLimitOp", file: "ops/rate_limit.mjs" },
+  workflow: { fn: "dispatchWorkflowOp", file: "ops/workflow.mjs" },
 };
 
 const WASM_OPT_FLAGS = [
@@ -117,6 +119,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
     ["sockets", ["sockets.connect", "sockets.read", "sockets.write", "sockets.close"]],
     ["analytics", ["analytics.write_data_point"]],
     ["rate_limit", ["rate_limit.limit"]],
+    ["workflow", ["workflow.step_do", "workflow.step_sleep", "workflow.step_sleep_until", "workflow.step_wait_for_event"]],
     ["fetch", ["fetch"]],
   ];
 

@@ -428,12 +428,57 @@ ${arms.join("\n")}
   return { helperBlocks, initLines };
 }
 
+/**
+ * Emit MoonBit helper functions + `mf_init` registrations for discovered
+ * trait-based WorkflowEntrypoints.
+ */
+export function renderWorkflowEntrypointMoonbitCode({
+  workflows,
+  userAlias,
+  importedAliases = {},
+  nonJsonAliases = null,
+  sharedJsonAlias = null,
+}) {
+  const helperBlocks = [];
+  const initLines = [];
+  const list = workflows || [];
+  const resolvedNonJson =
+    nonJsonAliases || collectNonJsonAliases(importedAliases, list);
+  const preferredJsonAlias =
+    sharedJsonAlias ||
+    selectSharedJsonAlias(importedAliases, list, resolvedNonJson);
+
+  for (const spec of list) {
+    const cls = spec.name;
+    const typeOpts = {
+      ownerAlias: spec.pkgAlias || userAlias,
+      userAlias,
+      importedAliases: spec.importMap || importedAliases || {},
+      rootAliases: importedAliases,
+      nonJsonAliases: resolvedNonJson,
+      preferredJsonAlias,
+    };
+    const encoded = encodeReturnExpr(
+      spec.runReturnType || "Json",
+      "res",
+      typeOpts,
+    );
+    initLines.push(`  @bindings.on_workflow_run(${JSON.stringify(cls)}, async fn(ctx, env, event, step) {
+    let inst : @${userAlias}.${cls} = @bindings.WorkflowEntrypoint::init(ctx, env)
+    let res = @${userAlias}.${cls}::run(inst, event, step)
+    ${encoded}
+  })`);
+  }
+
+  return { helperBlocks, initLines };
+}
+
 // ---------------------------------------------------------------------------
 // cloudflare.config cross-validation
 // ---------------------------------------------------------------------------
 
 /**
- * Cross-check Durable Object / WorkerEntrypoint exports declared in
+ * Cross-check Durable Object / WorkerEntrypoint / Workflow exports declared in
  * `cloudflare.config.{ts,mts,js,mjs,cjs}` against the structs actually exported
  * by the MoonBit worker package.
  *
@@ -446,6 +491,9 @@ export async function validateCloudflareConfigExports({
   configPath,
   allDoNames,
   serviceEntrypointNames = [],
+  workflowNames = [],
+  workflowEntrypointNames = [],
+  workflows = [],
 }) {
   let loaded = config;
   let cfgPath = configPath || (pkgDir ? findCloudflareConfig(pkgDir) : null);
@@ -460,6 +508,11 @@ export async function validateCloudflareConfigExports({
   const cfgName = cfgPath ? path.basename(cfgPath) : "cloudflare.config.ts";
   const exportedDo = new Set(allDoNames || []);
   const exportedSvc = new Set(serviceEntrypointNames || []);
+  const exportedWorkflows = new Set([
+    ...(workflowNames || []),
+    ...(workflowEntrypointNames || []),
+    ...(workflows || []).map((w) => (typeof w === "string" ? w : w?.name)).filter(Boolean),
+  ]);
 
   for (const entry of loaded.worker?.exports || []) {
     if (entry.key === "default") continue;
@@ -477,6 +530,14 @@ export async function validateCloudflareConfigExports({
           `[moonflare/vite] ${cfgName} declares WorkerEntrypoint export "${entry.key}", ` +
             `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
             `Add \`pub impl @bindings.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
+        );
+      }
+    } else if (entry.kind === "workflow") {
+      if (!exportedWorkflows.has(entry.key)) {
+        throw new Error(
+          `[moonflare/vite] ${cfgName} declares Workflow export "${entry.key}", ` +
+            `but no struct implementing @bindings.WorkflowEntrypoint was found in "${pkgDir}". ` +
+            `Add \`pub impl @bindings.WorkflowEntrypoint for ${entry.key} with init(ctx, env)\` and define \`pub async fn ${entry.key}::run(self, event, step)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
       }
     }

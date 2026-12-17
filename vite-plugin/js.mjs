@@ -121,22 +121,26 @@ export function moonflareJs(options = {}) {
         }
       }
 
-      const { doSpecs, svcSpecs } = buildClassSpecs({
+      const { doSpecs, svcSpecs, workflowSpecs } = buildClassSpecs({
         durableObjects: result.durableObjects,
         serviceEntrypoints: result.serviceEntrypoints,
+        workflows: result.workflows,
         explicitDurableObjects,
       });
       validateJsIdentifiers(doSpecs, "Durable Object");
       validateJsIdentifiers(svcSpecs, "WorkerEntrypoint");
+      validateJsIdentifiers(workflowSpecs, "WorkflowEntrypoint");
 
       const allDoNames = Array.from(doSpecs.keys());
       const allSvcNames = Array.from(svcSpecs.keys());
+      const allWorkflowNames = Array.from(workflowSpecs.keys());
       await validateCloudflareDurableObjectExports({
         pkgDir,
         config: workerConfig,
         configPath: cfgPath,
         allDoNames,
         serviceEntrypointNames: allSvcNames,
+        workflowNames: allWorkflowNames,
       });
 
       const artifactSrc = fs.readFileSync(result.artifact, "utf8");
@@ -153,9 +157,12 @@ export function moonflareJs(options = {}) {
       if (allSvcNames.length > 0) {
         lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
+      if (allWorkflowNames.length > 0) {
+        lines.push(`import { WorkflowEntrypoint as __mf_WorkflowEntrypoint } from "cloudflare:workers";`);
+      }
       lines.push(`import { mf_init as __mf_init } from ${JSON.stringify(result.artifact)};`);
       lines.push(
-        `import { initNativeJsHandlers as __mf_initNativeJsHandlers, createNativeJsWorker as __mf_createNativeJsWorker, createNativeDurableObjectClass as __mf_createNativeDurableObjectClass, createNativeWorkerEntrypointClass as __mf_createNativeWorkerEntrypointClass } from ${JSON.stringify(
+        `import { initNativeJsHandlers as __mf_initNativeJsHandlers, createNativeJsWorker as __mf_createNativeJsWorker, createNativeDurableObjectClass as __mf_createNativeDurableObjectClass, createNativeWorkerEntrypointClass as __mf_createNativeWorkerEntrypointClass, createNativeWorkflowEntrypointClass as __mf_createNativeWorkflowEntrypointClass } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "native-js-worker.mjs"),
         )};`,
       );
@@ -181,6 +188,13 @@ export function moonflareJs(options = {}) {
           )}, __mf_getHandlers, { baseClass: __mf_WorkerEntrypoint, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )}, hasFetch: ${spec.hasFetch ? "true" : "false"} });`,
+        );
+      }
+      for (const [name] of workflowSpecs.entries()) {
+        lines.push(
+          `export const ${name} = __mf_createNativeWorkflowEntrypointClass(${JSON.stringify(
+            name,
+          )}, __mf_getHandlers, { baseClass: __mf_WorkflowEntrypoint });`,
         );
       }
       return `${lines.join("\n")}\n`;
