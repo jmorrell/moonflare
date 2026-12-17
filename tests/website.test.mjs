@@ -97,7 +97,7 @@ describe("MoonFlare documentation website", () => {
   it("renders the required hero copy, CTAs, and showcase tabs on index.html", () => {
     const html = htmlByPage["index.html"];
     expect(html).toContain(
-      "Cloudflare Workers in MoonBit. Compile to JS, WasmGC, or Wasm from one codebase.",
+      "Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.",
     );
     expect(html).toContain(">Get Started");
     expect(html).toContain('href="./getting-started.html"');
@@ -136,7 +136,6 @@ describe("MoonFlare documentation website", () => {
       "typescript",
       "moonbit-js",
       "moonbit-wasm-gc",
-      "moonbit-wasm",
       ...(results.runtimes.rust ? ["rust"] : []),
       ...(results.runtimes["sharpflare-netwasm"] ? ["sharpflare-netwasm"] : []),
       ...(results.runtimes["sharpflare-wasi"] ? ["sharpflare-wasi"] : []),

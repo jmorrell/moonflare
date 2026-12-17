@@ -7,12 +7,12 @@ warnings = "-29-67-24"
 
 options(
   targets: {
-    "async_bridge.mbt": [ "wasm", "wasm-gc" ],
+    "async_bridge.mbt": [ "wasm-gc" ],
     "codecs_js.mbt": [ "js" ],
-    "codecs_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "codecs_wasm.mbt": [ "wasm-gc" ],
     "worker_js.mbt": [ "js" ],
-    "worker_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "worker_wasm.mbt": [ "wasm-gc" ],
     "runtime_js_wbtest.mbt": [ "js" ],
-    "runtime_wbtest.mbt": [ "wasm", "wasm-gc" ],
+    "runtime_wbtest.mbt": [ "wasm-gc" ],
   },
 )

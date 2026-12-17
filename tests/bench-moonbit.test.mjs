@@ -55,7 +55,7 @@ async function requestAll(pathname, init = {}) {
 }
 
 function assertExactParity(responses, expectedStatus = 200) {
-  expect(responses).toHaveLength(4);
+  expect(responses).toHaveLength(3);
   const baseline = responses[0];
   for (const response of responses) {
     expect(response.serverTiming, `${response.name} server-timing`).toMatch(
@@ -79,7 +79,6 @@ beforeAll(async () => {
     "typescript",
     "moonbit-js",
     "moonbit-wasm-gc",
-    "moonbit-wasm",
   ]);
   miniflares = {};
   for (const worker of workers) {
@@ -268,7 +267,6 @@ describe("benchmark runner CLI", () => {
       "typescript",
       "moonbit-js",
       "moonbit-wasm-gc",
-      "moonbit-wasm",
     ]);
     const workloadNames = [
       "plaintext",

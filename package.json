@@ -1,20 +1,19 @@
 {
   "name": "moonflare",
   "version": "0.1.0",
-  "description": "Write Cloudflare Workers in MoonBit — compile to JS, WasmGC, or Wasm from one codebase",
+  "description": "Write Cloudflare Workers in MoonBit — compile to JS or WasmGC from one codebase",
   "type": "module",
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
     "./wasm": "./runtime-js/wasm-host.mjs",
     "./shim": "./runtime-js/shim.mjs",
-    "./vite": "./vite-plugin/index.mjs",
     "./vite/js": "./vite-plugin/js.mjs",
     "./vite/wasm": "./vite-plugin/wasm.mjs"
   },
   "scripts": {
     "test": "vitest run",
-    "test:moon": "moon test --target js && moon test --target wasm-gc && moon test --target wasm",
-    "check:moon": "moon check --target js && moon check --target wasm-gc && moon check --target wasm",
+    "test:moon": "moon test --target js && moon test --target wasm-gc",
+    "check:moon": "moon check --target js && moon check --target wasm-gc",
     "bench:local": "node benchmarks/run-bench.mjs"
   },
   "peerDependencies": {

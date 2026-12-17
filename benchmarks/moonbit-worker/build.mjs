@@ -226,16 +226,6 @@ export async function buildWorkers({
           "_build/wasm-gc/release/build/benchmarks/moonbit-worker/moonbit-worker.wasm",
         ),
     },
-    {
-      name: "moonbit-wasm",
-      label: "MoonBit (Wasm)",
-      target: "wasm",
-      artifact: (root) =>
-        path.join(
-          root,
-          "_build/wasm/release/build/benchmarks/moonbit-worker/moonbit-worker.wasm",
-        ),
-    },
   ];
 
   for (const spec of specs) {

@@ -119,4 +119,4 @@ moonflare/
     },
   )
   ```
-- **Cross-target safety:** Never use `extern "js"` outside files explicitly gated to `["js"]` in `moon.pkg`. Always keep `moon check` across all 3 targets at **0 warnings, 0 errors**.
+- **Cross-target safety:** Never use `extern "js"` outside files explicitly gated to `["js"]` in `moon.pkg`. Always keep `moon check` across both targets (`js` and `wasm-gc`) at **0 warnings, 0 errors**.

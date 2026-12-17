@@ -572,9 +572,7 @@ export function moonflareWasm(options = {}) {
   const computeTarget =
     options.computeTarget !== undefined && options.computeTarget !== null
       ? resolveWasmTarget({ target: options.computeTarget })
-      : target === "wasm"
-        ? "wasm"
-        : "wasm-gc";
+      : "wasm-gc";
   const explicitDurableObjects = Array.isArray(options.durableObjects)
     ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
     : [];

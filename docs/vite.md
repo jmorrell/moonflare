@@ -80,7 +80,7 @@ export default defineConfig({
 
 `moonflareJs` is **fixed to `--target js`** (setting `MOONFLARE_TARGET=wasm-gc` does **not** switch `moonflareJs()`): no Wasm toolchain, no `wasm-opt`, emitting the zero-overhead native V8 interop entrypoint (`runtime-js/native-js-worker.mjs`). This is the fastest build and the smallest bundle.
 
-### Fixed WasmGC / linear Wasm: `moonflare/vite/wasm`
+### Fixed WasmGC: `moonflare/vite/wasm`
 
 ```ts
 import { defineConfig } from "vite";
@@ -90,7 +90,6 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 export default defineConfig({
   plugins: [
     moonflareWasm({
-      target: "wasm-gc", // or "wasm"
       generateTypes: true,
     }),
     cloudflare(),
@@ -98,11 +97,11 @@ export default defineConfig({
 });
 ```
 
-`moonflareWasm` compiles to `--target wasm-gc` (default) or `--target wasm`, optimizes with Binaryen `wasm-opt -Oz` (V8-safe WasmGC flags), tree-shakes the host dispatchers (`runtime-js/ops/*`), and emits the Wasm engine + shim entrypoint. Remember to include `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts` when targeting `wasm-gc`.
+`moonflareWasm` compiles to `--target wasm-gc`, optimizes with Binaryen `wasm-opt -Oz` (V8-safe WasmGC flags), tree-shakes the host dispatchers (`runtime-js/ops/*`), and emits the WasmGC engine + shim entrypoint. Remember to include `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`.
 
 ### Env-selectable dual-target config (`MOONFLARE_TARGET`)
 
-To switch between `js`, `wasm-gc`, and `wasm` from the CLI via `MOONFLARE_TARGET`, branch between `moonflareJs` and `moonflareWasm` in `vite.config.ts` (as in [examples/cf-do-rpc](../examples/cf-do-rpc) and [examples/cf-do-sqlite](../examples/cf-do-sqlite)):
+To switch between `js` and `wasm-gc` from the CLI via `MOONFLARE_TARGET`, branch between `moonflareJs` and `moonflareWasm` in `vite.config.ts` (as in [examples/cf-do-rpc](../examples/cf-do-rpc) and [examples/cf-do-sqlite](../examples/cf-do-sqlite)):
 
 ```ts
 import { defineConfig } from "vite";
@@ -112,30 +111,12 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
-  target === "wasm-gc" || target === "wasm"
-    ? moonflareWasm({ target, generateTypes: true })
+  target === "wasm-gc"
+    ? moonflareWasm({ generateTypes: true })
     : moonflareJs({ generateTypes: true });
 
 export default defineConfig({
   plugins: [moonflarePlugin, cloudflare()],
-});
-```
-
-Equivalently, the backwards-compatible `moonflare()` wrapper from `moonflare/vite` routes to `moonflareJs` or `moonflareWasm` automatically from `target` (defaulting to `process.env.MOONFLARE_TARGET || "js"`):
-
-```ts
-import { defineConfig } from "vite";
-import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflare } from "moonflare/vite";
-
-export default defineConfig({
-  plugins: [
-    moonflare({
-      target: (process.env.MOONFLARE_TARGET as "js" | "wasm-gc" | "wasm") || "js",
-      generateTypes: true,
-    }),
-    cloudflare(),
-  ],
 });
 ```
 
@@ -145,8 +126,7 @@ export default defineConfig({
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `target` | `"js" \| "wasm-gc" \| "wasm"` | `"wasm"` if `MOONFLARE_TARGET === "wasm"`, else `"wasm-gc"` (`moonflareWasm`) / `process.env.MOONFLARE_TARGET \|\| "js"` (`moonflare`) | MoonBit compilation backend (`moonflareJs` is fixed to `"js"` and ignores `MOONFLARE_TARGET`). |
-| `computeTarget` | `"wasm-gc" \| "wasm"` | same as `target` (`"wasm-gc"` when `target` is `"wasm-gc"`) | Override the compilation target used for standalone `.mbt?wasm` compute imports (e.g. `computeTarget: "wasm-gc"` keeps `wasm:js-string` compute modules working alongside a linear `wasm` Worker). |
+| `target` | `"wasm-gc"` | `"wasm-gc"` (`moonflareWasm`) | MoonBit compilation backend (`moonflareJs` is fixed to `"js"`; `moonflareWasm` targets `"wasm-gc"`). |
 | `generateTypes` | `boolean` | `false` | Generate `moonflare.generated.mbt` with a typed `AppEnv`, `<DO>Namespace`/`<DO>Stub`, and `<Svc>Client`. |
 | `durableObjects` | `string[]` | `[]` | Legacy override for callback-style DOs. Struct-based DOs (`pub struct Name` / `pub using @pkg { type Name }`) are **auto-discovered** with zero config. |
 | `addServerTiming` | `boolean` | `false` | Emit `Server-Timing: handler;dur=...` on HTTP responses. |
@@ -406,7 +386,7 @@ pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.Execu
 }
 ```
 
-Every `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (non-`pub` methods stay private), working identically across **`js`, `wasm-gc`, and `wasm`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
+Every `pub [async] fn Name::<method>(self, ...)` becomes a real Cloudflare Workers RPC method (non-`pub` methods stay private), working identically across **`js` and `wasm-gc`** (including embedded SQLite via `ctx.storage.sql.exec(...)`).
 
 See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package example, [examples/cf-do-sqlite](../examples/cf-do-sqlite) for embedded SQLite, and [examples/cf-service-rpc](../examples/cf-service-rpc) for WorkerEntrypoint service RPC.
 
@@ -414,7 +394,7 @@ See [examples/cf-do-rpc](../examples/cf-do-rpc) for the full multi-package examp
 
 ## `cf` Workflow
 
-With an env-selectable `vite.config.ts` (branching on `process.env.MOONFLARE_TARGET` or using `moonflare()` from `moonflare/vite`) and `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`:
+With an env-selectable `vite.config.ts` (branching on `process.env.MOONFLARE_TARGET`) and `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`:
 
 ```bash
 # Local development on workerd with Local Explorer (/cdn-cgi/local/explorer) and .mbt watch/reload
@@ -423,7 +403,6 @@ cf dev
 # Build to Cloudflare Build Output Specification (.cloudflare/output/v1/)
 cf build                              # Native JS backend (moonflareJs)
 MOONFLARE_TARGET=wasm-gc cf build     # WasmGC with wasm:js-string builtins + wasm-opt -Oz
-MOONFLARE_TARGET=wasm cf build        # Linear-memory Wasm + wasm-opt -Oz
 
 # Validate or deploy directly
 cf deploy --dry-run

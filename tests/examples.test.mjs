@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
-const TARGETS = ["js", "wasm-gc", "wasm"];
+const TARGETS = ["js", "wasm-gc"];
 const EXAMPLES = ["hello", "full-showcase"];
 
 const bundles = {

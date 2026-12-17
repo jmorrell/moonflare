@@ -12,14 +12,14 @@ warnings = "-29-67-24"
 options(
   targets: {
     "url_js.mbt": [ "js" ],
-    "url_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "url_wasm.mbt": [ "wasm-gc" ],
     "request_js.mbt": [ "js" ],
-    "request_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "request_wasm.mbt": [ "wasm-gc" ],
     "response_js.mbt": [ "js" ],
-    "response_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "response_wasm.mbt": [ "wasm-gc" ],
     "fetch_js.mbt": [ "js" ],
-    "fetch_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "fetch_wasm.mbt": [ "wasm-gc" ],
     "stream_js.mbt": [ "js" ],
-    "stream_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "stream_wasm.mbt": [ "wasm-gc" ],
   },
 )

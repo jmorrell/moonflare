@@ -18,6 +18,5 @@ options(
       "use-js-builtin-string": true,
       "imported-string-constants": "wasm:js/string-constants",
     },
-    "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },
   },
 )

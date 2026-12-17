@@ -105,7 +105,6 @@ node benchmarks/run-bench.mjs --mode live --urls '{
   "typescript": "https://moonflare-bench-typescript.<subdomain>.workers.dev",
   "moonbit-js": "https://moonflare-bench-moonbit-js.<subdomain>.workers.dev",
   "moonbit-wasm-gc": "https://moonflare-bench-moonbit-wasm-gc.<subdomain>.workers.dev",
-  "moonbit-wasm": "https://moonflare-bench-moonbit-wasm.<subdomain>.workers.dev",
   "rust": "https://moonflare-bench-rust.<subdomain>.workers.dev"
 }'
 ```

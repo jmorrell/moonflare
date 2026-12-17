@@ -416,7 +416,7 @@ test "Request::form_data parses multipart text and file fields" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "ReadableStream from_bytes read, read_all, and cancel on wasm" {
   let first_out : Ref[Bytes?] = { val: None, }
   let eof_out : Ref[Bool] = { val: false, }
@@ -470,7 +470,7 @@ async test "ReadableStream from_bytes read, read_all, and cancel on js" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "stream pair and SseWriter operate via host stream ops on wasm" {
   @runtime.reset_runtime_for_test()
   let next_id : Ref[Int32] = { val: 100, }
@@ -604,7 +604,7 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "Response::sse sets SSE headers and streams producer output on wasm" {
   @runtime.reset_runtime_for_test()
   let next_id : Ref[Int32] = { val: 200, }
@@ -693,7 +693,7 @@ test "Response::sse sets SSE headers and streams producer output on wasm" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
   @runtime.reset_runtime_for_test()
   @runtime.set_mock_host(
@@ -736,7 +736,7 @@ test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "buffered Response::stream preserves bytes on wasm" {
   let bytes = @runtime.encode_utf8("hello buffered")
   let resp = Response::stream(ReadableStream::from_bytes(bytes))
@@ -802,7 +802,7 @@ async test "SseWriter normalizes CR/LF and rejects injection on js" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "SseWriter normalizes CR/LF and rejects injection on wasm" {
   @runtime.reset_runtime_for_test()
   let next_id : Ref[Int32] = { val: 400, }
@@ -1075,7 +1075,7 @@ async test "Request bytes then body_stream replays buffered body on js" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "Request bytes then body_stream replays buffered body on wasm" {
   let replayed : Ref[String] = { val: "", }
   @runtime.run_async_for_test(async fn() noraise {

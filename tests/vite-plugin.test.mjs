@@ -86,7 +86,7 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
     cleanupCloudflareOutput(STARTER_DIR, hadCfDir);
   });
 
-  for (const target of ["js", "wasm-gc", "wasm"]) {
+  for (const target of ["js", "wasm-gc"]) {
     it(
       `builds examples/cf-vite-starter via \`cf build\` for ${target} and runs the Build Output in workerd`,
       async () => {
@@ -213,7 +213,7 @@ describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () =
     cleanupCloudflareOutput(DO_RPC_DIR, hadCfDir);
   });
 
-  for (const target of ["js", "wasm-gc", "wasm"]) {
+  for (const target of ["js", "wasm-gc"]) {
     it(
       `builds examples/cf-do-rpc via \`cf build\` for ${target} and runs DO RPC + storage + in-memory state in workerd`,
       async () => {
@@ -376,7 +376,7 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
     cleanupCloudflareOutput(DO_SQLITE_DIR, hadCfDir);
   });
 
-  for (const target of ["js", "wasm-gc", "wasm"]) {
+  for (const target of ["js", "wasm-gc"]) {
     it(
       `builds examples/cf-do-sqlite via \`cf build\` for ${target} and executes SQLite queries in workerd`,
       async () => {

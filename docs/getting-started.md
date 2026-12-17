@@ -138,16 +138,14 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
-  target === "wasm-gc" || target === "wasm"
-    ? moonflareWasm({ target, generateTypes: true })
+  target === "wasm-gc"
+    ? moonflareWasm({ generateTypes: true })
     : moonflareJs({ generateTypes: true });
 
 export default defineConfig({
   plugins: [moonflarePlugin, cloudflare()],
 });
 ```
-
-You can also use the `moonflare({ target: ... })` wrapper from `moonflare/vite` (see [examples/cf-vite-starter](../examples/cf-vite-starter) and the [Vite guide](vite.md)).
 
 ---
 
@@ -160,9 +158,8 @@ cf dev
 # Production builds into .cloudflare/output/v1/
 cf build                              # Native JS (default)
 
-# With the env-selectable vite.config.ts (or moonflare() wrapper) above:
+# With the env-selectable vite.config.ts above:
 MOONFLARE_TARGET=wasm-gc cf build     # WasmGC with zero-copy wasm:js-string builtins
-MOONFLARE_TARGET=wasm cf build        # Linear-memory Wasm
 
 # Validate or deploy directly
 cf deploy --dry-run
@@ -173,11 +170,11 @@ cf deploy
 
 ## 3. Testing with `moon test`
 
-Check and test your pure MoonBit logic across all three targets directly, including the in-memory `TestEnv` mocks from `src/testing`:
+Check and test your pure MoonBit logic across both targets directly, including the in-memory `TestEnv` mocks from `src/testing`:
 
 ```bash
-moon check --target js && moon check --target wasm-gc && moon check --target wasm
-moon test --target js && moon test --target wasm-gc && moon test --target wasm
+moon check --target js && moon check --target wasm-gc
+moon test --target js && moon test --target wasm-gc
 ```
 
 ---

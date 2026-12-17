@@ -863,7 +863,7 @@ test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "TestEnv run preserves external mock host (wasm)" {
   let env = TestEnv::new().with_kv("KV")
   let external_handler = fn(op, meta, body) -> Result[@runtime.HostResponse, String] {
@@ -888,7 +888,7 @@ test "TestEnv run preserves external mock host (wasm)" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "TestEnv cache match/put/delete and persistence via run (wasm)" {
   let env = TestEnv::new().with_cache()
   env.run(async fn(_env, _ctx) {
@@ -923,13 +923,13 @@ test "TestEnv cache match/put/delete and persistence via run (wasm)" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 async fn wb_suspend_wasm(
   f : ((Unit) -> Unit, (Error) -> Unit) -> Unit,
 ) -> Unit raise Error = "%async.suspend"
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "TestEnv run detects suspended wait_until and isolates stale continuations on Wasm/WasmGC" {
   let env = TestEnv::new().with_kv("KV")
   let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
@@ -1040,7 +1040,7 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
   // 1. Synchronous do_ctx.wait_until completes cleanly and mutates DO storage.
   let env_ok = TestEnv::new().with_do_storage("do-ok")
@@ -1152,7 +1152,7 @@ test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "TestEnv wait_until tracking remains accurate after reset_runtime_for_test on Wasm/WasmGC" {
   // Scope 1: suspend a wait_until task so its bg_id (e.g. 0x40000000) is recorded
   // as cancelled when Scope 1 exits.
@@ -1209,7 +1209,7 @@ test "TestEnv wait_until tracking remains accurate after reset_runtime_for_test 
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 async test "TestEnv run_async detects suspended wait_until and isolates stale continuations on Wasm" {
   let env = TestEnv::new()
   let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }

@@ -702,7 +702,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
 describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt?wasm)", () => {
   setupExampleNodeModules(SERVICE_RPC_DIR);
 
-  for (const target of ["js", "wasm-gc", "wasm"]) {
+  for (const target of ["js", "wasm-gc"]) {
     it(
       `builds & runs MathService WorkerEntrypoint RPC, error guards, and standalone compute.mbt?wasm on ${target}`,
       async () => {
@@ -711,7 +711,7 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
           loadBuildOutputModules(SERVICE_RPC_DIR);
         // Even on the `js` target, `./compute/compute.mbt?wasm` emits a standalone `.wasm` asset.
         expect(wasmFiles.length).toBeGreaterThan(0);
-        if (target === "wasm-gc" || target === "wasm") {
+        if (target === "wasm-gc") {
           expect(wasmFiles.length).toBeGreaterThanOrEqual(2);
         }
 

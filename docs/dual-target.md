@@ -12,16 +12,15 @@ MoonFlare compiles the **exact same MoonBit Worker source** to three backends wi
 
 ## JS first, Wasm when it pays
 
-- **Default to `--target js`** (`moonflare/vite/js`) for I/O-heavy APIs, JSON, KV, D1, streaming/SSE, WebSockets, and the smallest overall bundle sizes (`4.38 KB` gz minimal, `14.15 KB` gz full 8-workload worker) — it matches TypeScript on echo/KV and stays within ~10% on plaintext/JSON/markdown with the fastest builds and zero Wasm toolchain.
-- **Pick `--target wasm-gc`** for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — at `56.34 KB` gz full (`3.3× smaller` than Rust's `185.80 KB`), it beats both TypeScript and Rust `workers-rs` on CPU Sieve 100k (`1,627` vs `1,337` / `1,524` RPS locally; `478.6` vs `375.9` / `450.7` RPS live) with **1 ms** Wrangler-reported edge startup vs **3 ms** for Rust.
-- **Pick `--target wasm`** if you need pure linear-memory Wasm without `wasm_esm_integration_builtins` — at `52.57 KB` gz full, it is the **smallest Wasm target** (`3.5× smaller` than Rust).
-- **Mix them**: import a pure MoonBit compute package as a standalone `.mbt?wasm` module from inside a JS/TS worker (`import { fib } from "./compute/compute.mbt?wasm"`) — Wasm compute where it matters, native JS for everything else. See the [Vite guide](vite.md#standalone-mbtwasm-compute-modules).
+- **Default to `--target js`** (`moonflare/vite/js`) for I/O-heavy APIs, JSON, KV, D1, streaming/SSE, WebSockets, and the smallest overall bundle sizes (`4.38 KB` gz minimal, `14.15 KB` gz full 8-workload worker) — it matches TypeScript on plaintext/echo/KV with the fastest builds and zero Wasm toolchain.
+- **Pick `--target wasm-gc`** (`moonflare/vite/wasm`) for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — at `56.34 KB` gz full (`3.3× smaller` than Rust's `185.80 KB`), it uses Cloudflare's `wasm_esm_integration_builtins` (`wasm:js-string` + `wasm:js/string-constants`) for zero-copy JS strings and **1 ms** Wrangler-reported edge startup vs **3 ms** for Rust.
+- **Mix them**: import a pure MoonBit compute package as a standalone `.mbt?wasm` module from inside a JS/TS worker (`import { fib } from "./compute/compute.mbt?wasm"`) — WasmGC compute where it matters, native JS for everything else. See the [Vite guide](vite.md#standalone-mbtwasm-compute-modules).
 
 ---
 
 ## What works identically on both
 
-The MoonBit API surface is identical across `js`, `wasm-gc`, and `wasm`, including:
+The MoonBit API surface is identical across `js` and `wasm-gc`, including:
 
 - `fetch`, `scheduled`, `queue`, `tail`, `email` handlers.
 - HTTP, Router, Headers, Cookies, FormData, `Request::cf()`.
@@ -30,11 +29,11 @@ The MoonBit API surface is identical across `js`, `wasm-gc`, and `wasm`, includi
 - KV, D1, R2 (byte ranges + `onlyIf.etagMatches`), Queues, Cache, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email.
 - Durable Objects (trait-based + Workers RPC), embedded SQLite (`ctx.storage.sql`), alarms, `block_concurrency_while`, and `incarnation`-safe caching.
 - `WorkerEntrypoint` Service Bindings RPC.
-- The pure-MoonBit `TestEnv` mocks in `src/testing` (your `moon test` suite runs on all three targets unchanged).
+- The pure-MoonBit `TestEnv` mocks in `src/testing` (your `moon test` suite runs on both `js` and `wasm-gc` unchanged).
 
 ## JS-only features
 
-- **`DurableObjectStorage::transaction`** is fully supported on the **JS** target (backed by Cloudflare's `storage.transaction`). On **Wasm / WasmGC** it raises an explicit `HostError` — use the JS target, or a single atomic SQL statement via `ctx.storage.sql.exec(...)`.
+- **`DurableObjectStorage::transaction`** is fully supported on the **JS** target (backed by Cloudflare's `storage.transaction`). On **WasmGC** it raises an explicit `HostError` — use the JS target, or a single atomic SQL statement via `ctx.storage.sql.exec(...)`.
 
 ---
 

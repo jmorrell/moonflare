@@ -56,10 +56,10 @@ export default defineConfig({
 });
 ```
 
-`moonflareJs()` is fixed to `--target js` (it ignores `MOONFLARE_TARGET`). To switch between `js`, `wasm-gc`, and `wasm` from the CLI, branch on `MOONFLARE_TARGET` in `vite.config.ts` (or use the `moonflare()` wrapper from `moonflare/vite`):
+`moonflareJs()` is fixed to `--target js` (it ignores `MOONFLARE_TARGET`). To switch between `js` and `wasm-gc` from the CLI, branch on `MOONFLARE_TARGET` in `vite.config.ts`:
 
 ```ts
-// vite.config.ts (env-selectable JS / WasmGC / Wasm)
+// vite.config.ts (env-selectable JS / WasmGC)
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
@@ -67,8 +67,8 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
-  target === "wasm-gc" || target === "wasm"
-    ? moonflareWasm({ target, generateTypes: true })
+  target === "wasm-gc"
+    ? moonflareWasm({ generateTypes: true })
     : moonflareJs({ generateTypes: true });
 
 export default defineConfig({
@@ -83,13 +83,12 @@ cf dev                                # local workerd + Local Explorer + .mbt ho
 cf build                              # native JS -> .cloudflare/output/v1/ (4.38 KB gz minimal)
 # With the env-selectable vite.config.ts above:
 MOONFLARE_TARGET=wasm-gc cf build     # exact same .mbt compiled to WasmGC + wasm-opt -Oz
-MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memory Wasm
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
 See the [runnable examples](#examples) below and the [Vite + `cf` guide](docs/vite.md) for all plugin options (including `.mbt?wasm` compute modules and `generateTypes`).
 
-In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on all three backends.
+In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on both JS and WasmGC.
 
 ---
 
@@ -98,7 +97,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | Feature | What you get |
 | --- | --- |
 | **HTTP & Router** | `@http.on_fetch`, typed `Request` / `Response` / `Headers` / `Url` / `Method`, and `@router.Router` with `:params`, `*wildcards`, middleware, 404/405 handling, and error hooks |
-| **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on all three targets |
+| **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on both JS and WasmGC |
 | **WebSockets & DO Hibernation** | `WebSocketPair`, `WebSocket`, `WebSocketMessage`, `DurableObjectResponse::websocket_upgrade`, `ctx.accept_websocket` / `get_websockets` / `get_tags` / `set_websocket_auto_response`, and `web_socket_message` / `close` / `error` hooks |
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
 | **`WorkerEntrypoint` Service RPC** | `@bindings.WorkerEntrypoint` trait + `ServiceFetcher` + typed RPC stubs via `#derive(ToJson, FromJson)` |
@@ -124,7 +123,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
                           │
            ┌──────────────┴──────────────┐
            ▼ (moonflare/vite/js)         ▼ (moonflare/vite/wasm)
-   Native JS Backend             WasmGC (wasm:js-string) / Linear Wasm
+   Native JS Backend             WasmGC (wasm:js-string)
    Direct V8 Request/Response    Zero-copy externref JS strings (wasm-gc)
    Direct %async.suspend ↔       + 1-call bulk Uint8Array.set() for Bytes
    JS Promise & env[binding]     runtime-js/wasm-engine + tree-shaken ops/*
@@ -144,38 +143,38 @@ On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs wi
 
 Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `5.20261210.1` / `workerd 1.20261210.1`, 64-req JIT warmup, 3 interleaved rounds, SHA-256 output parity verified before timing) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
 
-### Same-Machine Local `workerd` (7 Runtimes: `TypeScript` vs `MoonBit` vs `Rust` vs `SharpFlare`)
+### Same-Machine Local `workerd` (6 Runtimes: `TypeScript` vs `MoonBit` vs `Rust` vs `SharpFlare`)
 
-One isolated `workerd` instance per runtime (all on identical `workerd 1.20261210.1` via Miniflare `5.20261210.1`), 64 discarded warmup requests, 3 interleaved rounds, verified SHA-256 output parity across all 7 runtimes × 8 workloads:
+One isolated `workerd` instance per runtime (all on identical `workerd 1.20261210.1` via Miniflare `5.20261210.1`), 64 discarded warmup requests, 3 interleaved rounds, verified SHA-256 output parity across all 6 runtimes × 8 workloads:
 
-| Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC · `js-string`) | MoonBit (Wasm) | Rust (`workers-rs`) | SharpFlare (`net10.0-netwasm`) | SharpFlare (`net12.0-wasi`) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Total bundle (gzip)** *(3 MB Free)* | 1.60 KB | **14.15 KB** *(4.38 KB min)* | **56.34 KB** *(6.30 + 50.03)* | **52.57 KB** *(6.30 + 46.27)* | 185.80 KB *(5.67 + 180.12)* | 303.54 KB *(43.70 + 259.84)* | 728.00 KB *(8.10 + 719.90)* |
-| **Cold start p50** (ms) | **107.9** | 113.0 | 114.6 | 111.3 | 113.1 | 136.8 | 115.5 |
-| **Plaintext** (RPS) | **2,539** | 2,283 *(0.90×)* | 2,291 *(0.90×)* | 2,191 *(0.86×)* | 2,259 *(0.89×)* | 1,883 *(0.74×)* | 2,131 *(0.84×)* |
-| **JSON POST** (RPS) | **2,474** | 2,133 *(0.86×)* | 2,334 *(0.94×)* | 2,221 *(0.90×)* | 2,399 *(0.97×)* | 2,183 *(0.88×)* | 2,428 *(0.98×)* |
-| **CPU Sieve 100k** (RPS) | 1,337 | 1,297 *(0.97×)* | 1,627 *(1.22×)* | 1,511 *(1.13×)* | 1,524 *(1.14×)* | 1,704 *(1.27×)* | **1,718** *(1.28×)* |
-| **KV Read** (RPS) | 1,223 | 1,367 *(1.12×)* | 1,403 *(1.15×)* | 1,505 *(1.23×)* | **1,556** *(1.27×)* | 1,361 *(1.11×)* | 1,092 *(0.89×)* |
-| **Markdown 2 KB** (RPS) | 1,531 | 1,406 *(0.92×)* | 1,407 *(0.92×)* | **1,584** *(1.03×)* | 1,450 *(0.95×)* | 1,369 *(0.89×)* | 1,438 *(0.94×)* |
-| **Echo 0 B / 1 KB / 64 KB** (RPS) | **2,868** / **2,777** / 2,255 | 2,806 / 2,721 / **2,256** | 2,717 / 2,659 / 1,975 | 2,634 / 2,489 / 1,895 | 2,739 / 2,650 / 1,951 | 2,525 / 2,339 / 1,953 | 2,861 / 2,756 / 1,915 |
+| Metric | TypeScript (V8 JS) | MoonBit (JS · Native) | MoonBit (WasmGC · `js-string`) | Rust (`workers-rs`) | SharpFlare (`net10.0-netwasm`) | SharpFlare (`net12.0-wasi`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Total bundle (gzip)** *(3 MB Free)* | 1.60 KB | **14.15 KB** *(4.38 KB min)* | **56.34 KB** *(6.30 + 50.03)* | 185.80 KB *(5.67 + 180.12)* | 303.54 KB *(43.70 + 259.84)* | 728.00 KB *(8.10 + 719.90)* |
+| **Cold start p50** (ms) | **102.9** | 108.7 | 110.8 | 109.2 | 133.6 | 115.8 |
+| **Plaintext** (RPS) | 2,497 | **2,572** *(1.03×)* | 2,435 *(0.98×)* | 2,558 *(1.02×)* | 2,501 *(1.00×)* | 2,551 *(1.02×)* |
+| **JSON POST** (RPS) | 2,413 | 2,381 *(0.99×)* | 2,283 *(0.95×)* | 2,391 *(0.99×)* | 2,108 *(0.87×)* | **2,427** *(1.01×)* |
+| **CPU Sieve 100k** (RPS) | 1,688 | 1,311 *(0.78×)* | 1,574 *(0.93×)* | 1,557 *(0.92×)* | **1,746** *(1.03×)* | 1,702 *(1.01×)* |
+| **KV Read** (RPS) | **1,908** | 1,875 *(0.98×)* | 1,771 *(0.93×)* | 1,835 *(0.96×)* | 1,699 *(0.89×)* | 1,872 *(0.98×)* |
+| **Markdown 2 KB** (RPS) | **1,841** | 1,789 *(0.97×)* | 1,686 *(0.92×)* | 1,752 *(0.95×)* | 1,645 *(0.89×)* | 1,807 *(0.98×)* |
+| **Echo 0 B / 1 KB / 64 KB** (RPS) | 2,942 / 2,747 / **2,000** | **2,960** / **2,755** / 1,546 | 2,633 / 2,581 / 1,874 | 2,709 / 2,684 / 1,993 | 2,481 / 2,416 / 1,940 | 2,933 / 1,849 / 1,885 |
 
 ### Live Cloudflare Workers (`*.workers.dev`, **1 ms** MoonBit Startup vs **3 ms** Rust)
 
-| Workload (Live RPS / p50) | TypeScript (`2.02 KiB` gz) | MoonBit JS (`23.51 KiB` gz) | MoonBit WasmGC (`52.72 KiB` gz) | MoonBit Wasm (`48.19 KiB` gz) | Rust (`188.08 KiB` gz) |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **Worker Startup Time** | — | **1 ms** | **1 ms** | **1 ms** | 3 ms |
-| **Plaintext** | 412.7 · 18.7 ms | 491.3 · 19.5 ms | **540.0 · 16.2 ms** | 494.4 · 20.2 ms | 497.1 · 17.6 ms |
-| **JSON POST** | 683.6 · 17.9 ms | 622.5 · 20.0 ms | **760.5 · 16.5 ms** | 538.6 · 20.3 ms | 702.0 · 18.2 ms |
-| **CPU Sieve 100k** | 375.9 · 17.7 ms | 394.7 · 18.5 ms | **478.6 · 14.4 ms** | 400.6 · 18.7 ms | 450.7 · 14.3 ms |
-| **KV Read** | 600.9 · 19.4 ms | 550.5 · 23.4 ms | **607.3 · 21.1 ms** | 473.7 · 24.4 ms | 560.7 · 23.6 ms |
-| **Markdown 2 KB** | 373.0 · 18.9 ms | 393.1 · 19.6 ms | **457.4 · 15.1 ms** | 326.7 · 20.3 ms | 435.7 · 15.8 ms |
-| **Echo 64 KB** | 342.4 · 29.9 ms | 432.8 · 28.4 ms | **493.2 · 23.6 ms** | 309.8 · 34.5 ms | 432.5 · 29.8 ms |
+| Workload (Live RPS / p50) | TypeScript (`2.02 KiB` gz) | MoonBit JS (`23.51 KiB` gz) | MoonBit WasmGC (`52.72 KiB` gz) | Rust (`188.08 KiB` gz) |
+| :--- | ---: | ---: | ---: | ---: |
+| **Worker Startup Time** | — | **1 ms** | **1 ms** | 3 ms |
+| **Plaintext** | 412.7 · 18.7 ms | 491.3 · 19.5 ms | **540.0 · 16.2 ms** | 497.1 · 17.6 ms |
+| **JSON POST** | 683.6 · 17.9 ms | 622.5 · 20.0 ms | **760.5 · 16.5 ms** | 702.0 · 18.2 ms |
+| **CPU Sieve 100k** | 375.9 · 17.7 ms | 394.7 · 18.5 ms | **478.6 · 14.4 ms** | 450.7 · 14.3 ms |
+| **KV Read** | 600.9 · 19.4 ms | 550.5 · 23.4 ms | **607.3 · 21.1 ms** | 560.7 · 23.6 ms |
+| **Markdown 2 KB** | 373.0 · 18.9 ms | 393.1 · 19.6 ms | **457.4 · 15.1 ms** | 435.7 · 15.8 ms |
+| **Echo 64 KB** | 342.4 · 29.9 ms | 432.8 · 28.4 ms | **493.2 · 23.6 ms** | 432.5 · 29.8 ms |
 
 Reproduce locally or against live Workers:
 
 ```bash
 node benchmarks/run-bench.mjs
-node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-js":"...","moonbit-wasm-gc":"...","moonbit-wasm":"..."}'
+node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-js":"...","moonbit-wasm-gc":"..."}'
 ```
 
 ---
@@ -193,10 +192,10 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ## Documentation
 
-- [Getting Started](docs/getting-started.md) — prerequisites, project setup, building all three targets, local dev, and deploy.
+- [Getting Started](docs/getting-started.md) — prerequisites, project setup, building JS and WasmGC targets, local dev, and deploy.
 - [Vite Plugins & `cf` CLI](docs/vite.md) — `moonflare/vite/js`, `moonflare/vite/wasm`, `.mbt?wasm` compute modules, generated types, and package exports.
 - [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Streaming/SSE, WebSockets, Router, Env/context, KV, D1, R2, Durable Objects + SQLite + Hibernation, `WorkerEntrypoint` RPC, Queues, Cron, platform bindings, and outbound `fetch`.
-- [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across all three targets.
+- [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across both targets.
 - [Benchmark Methodology](docs/benchmarks.md) — workloads, interleaved runs, checksum verification, bundle-size accounting, and local/live reproduction.
 
 ---
@@ -205,12 +204,12 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ```text
 moonflare/
-├── src/runtime/      # Target-agnostic CPS async runtime + native JS & Wasm dispatch
-├── src/host_ffi/     # WasmGC (wasm:js-string) and Wasm (bulk linear memory) host FFI
+├── src/runtime/      # Target-agnostic CPS async runtime + native JS & WasmGC dispatch
+├── src/host_ffi/     # WasmGC (wasm:js-string + bulk linear memory) host FFI
 ├── src/http/         # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
 ├── src/router/       # Async router with params, wildcards, middleware, errors
 ├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + SQLite + WS Hibernation, Service RPC, Queues, Cron, Cache, AI, Vectorize, Sockets, …)
-├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (all 3 targets)
+├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (js + wasm-gc)
 ├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
 ├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
 ├── examples/         # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc

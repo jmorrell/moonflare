@@ -248,7 +248,7 @@ pub(all) struct CfProperties {
 
 ## Streaming & SSE
 
-MoonFlare supports streaming response bodies and Server-Sent Events on **all three targets** (`js`, `wasm-gc`, `wasm`) with backpressure and cancellation.
+MoonFlare supports streaming response bodies and Server-Sent Events on **both targets** (`js` and `wasm-gc`) with backpressure and cancellation.
 
 ### `ReadableStream`, `StreamWriter`, and `create_stream_pair`
 
@@ -1848,7 +1848,7 @@ Useful when testing Workers or writing custom dispatch code. Note that MoonFlare
 
 | API | Signature | Targets | Purpose |
 | --- | --- | --- | --- |
-| `@runtime.run_async_for_test` | `(async () -> Unit noraise) -> Unit` | All (`js`, `wasm-gc`, `wasm`) | Drive async test code on all 3 targets |
+| `@runtime.run_async_for_test` | `(async () -> Unit noraise) -> Unit` | Both (`js`, `wasm-gc`) | Drive async test code on both targets |
 | `@runtime.spawn_background` | `(async () -> Unit) -> Unit` | All (`js`, `wasm-gc`, `wasm`) | Spawn a detached async task (used by streaming/SSE) |
 | `@runtime.encode_utf8` / `decode_utf8_lossy` | `(String) -> Bytes` / `(Bytes) -> String` | All (`js`, `wasm-gc`, `wasm`) | UTF-8 codecs (native `TextEncoder`/`TextDecoder` on JS) |
 | `@runtime.parse_json` / `stringify_json` | `(String) -> @json.Json raise HostError` / `(@json.Json) -> String` | All (`js`, `wasm-gc`, `wasm`) | JSON codecs (native V8 `JSON` on JS) |

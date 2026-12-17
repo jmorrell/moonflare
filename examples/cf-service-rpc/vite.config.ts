@@ -5,22 +5,17 @@ import { moonflareWasm } from "../../vite-plugin/wasm.mjs";
 
 const target = process.env.MOONFLARE_TARGET || "js";
 // On JS, `moonflareJs` compiles `./worker.mbt` and passes `./compute/compute.mbt?wasm`
-// through to `moonflareWasm({ target: "wasm-gc" })`. On Wasm/WasmGC, `computeTarget: "wasm-gc"`
-// keeps the standalone compute module on `wasm-gc` (`wasm:js-string`) so exported functions
-// accepting `String` (like `checksum`) receive JS strings directly on all 3 worker targets.
+// through to `moonflareWasm()`. On WasmGC, `moonflareWasm()` handles both the worker
+// and the standalone WasmGC (`wasm:js-string`) compute module.
 const plugins =
-  target === "wasm-gc" || target === "wasm"
+  target === "wasm-gc"
     ? [
-        moonflareWasm({
-          target,
-          computeTarget: "wasm-gc",
-          generateTypes: true,
-        }),
+        moonflareWasm({ generateTypes: true }),
         cloudflare(),
       ]
     : [
         moonflareJs({ generateTypes: true }),
-        moonflareWasm({ target: "wasm-gc" }),
+        moonflareWasm(),
         cloudflare(),
       ];
 

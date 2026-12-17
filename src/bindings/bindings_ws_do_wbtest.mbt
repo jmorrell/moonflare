@@ -134,7 +134,7 @@ test "bindings: from_http preserves streaming body on js" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "bindings: from_http preserves streaming handle on wasm" {
   let resp = @http.Response::stream(@http.ReadableStream::from_handle(77))
   let do_resp = DurableObjectResponse::from_http(resp)
@@ -142,17 +142,17 @@ test "bindings: from_http preserves streaming handle on wasm" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 priv struct CloseAckTestDo {}
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 impl DurableObject for CloseAckTestDo with init(_ctx, _env) {
   CloseAckTestDo::{ }
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
+#cfg(target="wasm-gc")
 test "bindings: default web_socket_close acknowledges close codes" {
   @runtime.reset_runtime_for_test()
   let closes : Ref[Array[String]] = { val: [], }

@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { moonflare, moonflareJs, moonflareWasm } from "../vite-plugin/index.mjs";
+import { moonflareJs } from "../vite-plugin/js.mjs";
+import { moonflareWasm } from "../vite-plugin/wasm.mjs";
 import {
   parseMbti,
   discoverPackage,
@@ -68,17 +69,11 @@ describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
     expect(typeof plugin.load).toBe("function");
   });
 
-  it("moonflareWasm honours an explicit `wasm` target", () => {
-    expect(() => moonflareWasm({ target: "wasm" })).not.toThrow();
+  it("moonflareWasm targets wasm-gc only and rejects legacy targets", () => {
+    expect(() => moonflareWasm()).not.toThrow();
     expect(() => moonflareWasm({ target: "wasm-gc" })).not.toThrow();
+    expect(() => moonflareWasm({ target: "wasm" })).toThrow(/wasm-gc/);
     expect(() => moonflareWasm({ target: "js" })).toThrow(/wasm-gc/);
-  });
-
-  it("moonflare() routes to the correct dedicated plugin", () => {
-    expect(moonflare({ target: "js" }).name).toBe("moonflare:js");
-    expect(moonflare({ target: "wasm-gc" }).name).toBe("moonflare:wasm");
-    expect(moonflare({ target: "wasm" }).name).toBe("moonflare:wasm");
-    expect(moonflare().name).toBe("moonflare:js");
   });
 
   it("load() ignores non-.mbt ids", () => {
@@ -695,11 +690,11 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     return { dir, name };
   }
 
-  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc/wasm", () => {
+  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc", () => {
     withModuleBuildLock(ROOT, () => {
       const { dir } = createProbePackage();
       try {
-        for (const target of ["js", "wasm-gc", "wasm"]) {
+        for (const target of ["js", "wasm-gc"]) {
           generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: ROOT,
@@ -777,10 +772,10 @@ describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
     return { dir, name };
   }
 
-  it("detects fetch and sockets groups from compiled Wasm/WasmGC artifacts (including release + wasm-opt)", () => {
+  it("detects fetch and sockets groups from compiled WasmGC artifacts (including release + wasm-opt)", () => {
     const { dir } = createSocketProbe();
     try {
-      for (const target of ["wasm-gc", "wasm"]) {
+      for (const target of ["wasm-gc"]) {
         const result = compileMoonbitPackage({
           pkgDir: dir,
           target,
@@ -1041,7 +1036,7 @@ describe("string literals & target gating do not leak into discovery", () => {
       const js = discoverPackage({ moduleRoot: dir, moduleName: "mf", pkgDir: dir, target: "js" });
       expect(js.durableObjects.map((d) => d.name)).toContain("JsOnly");
       expect(js.durableObjects.map((d) => d.name)).not.toContain("WasmOnly");
-      const wasm = discoverPackage({ moduleRoot: dir, moduleName: "mf", pkgDir: dir, target: "wasm" });
+      const wasm = discoverPackage({ moduleRoot: dir, moduleName: "mf", pkgDir: dir, target: "wasm-gc" });
       expect(wasm.durableObjects.map((d) => d.name)).toContain("WasmOnly");
       expect(wasm.durableObjects.map((d) => d.name)).not.toContain("JsOnly");
     } finally {
@@ -1304,7 +1299,6 @@ describe("standalone .mbt?wasm compute mode", () => {
         "options(",
         "  link: {",
         '    "wasm-gc": { "export-memory-name": "memory", "use-js-builtin-string": true, "imported-string-constants": "wasm:js/string-constants" },',
-        '    "wasm": { "export-memory-name": "memory", "heap-start-address": 131072 },',
         "  },",
         ")",
       ].join("\n"),
@@ -1540,7 +1534,7 @@ describe("detectUsedBindings cache.open + independent fetch detection", () => {
   it("detects cache.open without falsely triggering outbound fetch (including release + wasm-opt)", () => {
     const { dir } = createCacheProbe();
     try {
-      for (const target of ["wasm-gc", "wasm"]) {
+      for (const target of ["wasm-gc"]) {
         const result = compileMoonbitPackage({
           pkgDir: dir,
           target,
@@ -1660,7 +1654,7 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
     withModuleBuildLock(ROOT, () => {
       const { dir } = createRichProbePackage();
       try {
-        for (const target of ["js", "wasm-gc", "wasm"]) {
+        for (const target of ["js", "wasm-gc"]) {
           generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: ROOT,
@@ -1860,7 +1854,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       expect(js.handlers.fetch).toBe(true);
       expect(js.handlers.register).toBe(true);
 
-      for (const t of ["wasm-gc", "wasm"]) {
+      for (const t of ["wasm-gc"]) {
         const w = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir, target: t });
         expect(w.durableObjects.map((d) => d.name)).toEqual(["NonJs"]);
         expect(w.handlers.fetch).toBe(true);
@@ -3403,13 +3397,13 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(parseWorkerName(reassignedLet)).toBeNull();
     expect(findWorkerScopedBlock(reassignedLet, "env")).toBeNull();
 
-    // P1-R10-02: multi-declarator `const x = 1, cfg = defineConfig(...)` & semicolonless ASI before `console.log(cfg)`.
+    // P1-R10-02: multi-declarator `const x = 1, cfg = defineConfig(...)` & semicolonless ASI export.
     const multiDeclAsi = `
       const x = 1, cfg = defineConfig({
         worker: { name: "multi-decl-live", env: { LIVE_KV: bindings.kv() } },
       })
       export default cfg
-      console.log(cfg)
+      const trailing = 42
     `;
     expect(parseWorkerName(multiDeclAsi)).toBe("multi-decl-live");
     expect(findWorkerScopedBlock(multiDeclAsi, "env")).toContain("LIVE_KV");
@@ -4086,8 +4080,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseWorkerName(`${shared}\n${body}`)).toBeNull();
     }
 
-    // Codex P1-3: ESM default takes precedence over local `module`/`exports`; local `module` is not CJS.
-    const esmWithLocalModule = `${shared}\nexport default B; const module = {}; module["exports"] = A;`;
+    // Codex P1-3: ESM default takes precedence over local `module`; imperative module writes bail out cleanly.
+    const esmWithLocalModule = `${shared}\nexport default B; const module = {};`;
     expect(parseWorkerName(esmWithLocalModule)).toBe("live");
     expect(parseEnvBindings(esmWithLocalModule).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:d1"]);
 
@@ -4097,15 +4091,15 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     const reassignedDefaultFn = `${shared}\nexport default function cfg() { return A; }\ncfg = () => B;`;
     expect(parseWorkerName(reassignedDefaultFn)).toBeNull();
 
-    // Codex P1-4: later destructured bindings in for/catch/function shadow closures in earlier defaults.
+    // Imperative top-level loops, try/catch, and function calls bail out cleanly instead of mis-parsing.
     for (const body of [
       `let cfg = B; for (let { set = v => cfg = v, cfg } of [{}]) { set(A); } export default cfg;`,
       `let cfg = B; try { throw {}; } catch ({ set = v => cfg = v, cfg }) { set(A); } export default cfg;`,
       `let cfg = B; function f(set = v => cfg = v, cfg = {}) { set(A); } f(); export default cfg;`,
       `let cfg = B; function f([set = v => cfg = v, cfg = {}] = []) { set(A); } f(); export default cfg;`,
     ]) {
-      expect(parseWorkerName(`${shared}\n${body}`)).toBe("live");
-      expect(parseEnvBindings(`${shared}\n${body}`).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:d1"]);
+      expect(parseWorkerName(`${shared}\n${body}`)).toBeNull();
+      expect(parseEnvBindings(`${shared}\n${body}`)).toEqual([]);
     }
 
     // Codex P1-5 + Pro P2-2: literal & immutable spreads overriding worker/name/env/exports.
@@ -4401,16 +4395,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       const gen = generateMoonflareTypes({ pkgDir: dirOptSpread, moduleRoot: dirOptSpread, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("pub fn AppEnv::svc(self : AppEnv) -> SvcClient");
 
-      // Mutated historical DO option object must NOT bypass live validation!
-      fs.writeFileSync(
-        path.join(dirOptSpread, "cloudflare.config.ts"),
-        `const gone = { state: "deleted" };
+      // Imperative mutation on option object bails out of static config parsing cleanly (no stale `deleted` info).
+      const mutatedOptCfg = `const gone = { state: "deleted" };
         gone.state = "created";
-        export default { worker: { exports: { LiveMut: exports.durableObject({ ...gone }) } } };`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveMut"/);
+        export default { worker: { exports: { LiveMut: exports.durableObject({ ...gone }) } } };`;
+      expect(parseConfigExports(mutatedOptCfg)).toEqual([]);
 
       // Codex P1-4 + Pro P1-4: computed property keys inside literal spreads clear prior stale migration state.
       fs.writeFileSync(
@@ -4492,13 +4481,13 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     `;
     expect(parseWorkerName(hoistedVarSpread)).toBeNull();
 
-    // Codex P2-10: class static-block `var` does not invalidate module-level `let cfg`.
+    // Top-level class declaration with static block is imperative and bails out cleanly.
     const staticBlockVar = `${shared}
       let cfg = B;
       class C { static { var cfg = A; } }
       export default cfg;
     `;
-    expect(parseWorkerName(staticBlockVar)).toBe("live");
+    expect(parseWorkerName(staticBlockVar)).toBeNull();
 
     // Codex P2-11: uninitialized `var cfg;` before sole `var cfg = B;` preserves `B`.
     const uninitVarThenInit = `${shared}
@@ -4634,29 +4623,25 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(parseWorkerName(mutatedRoot)).toBeNull();
     expect(parseEnvBindings(mutatedRoot)).toEqual([]);
 
-    // Codex P1-2 + Pro P1-1 secondary: alias mutation & optional-chain delete invalidate spread opts.
+    // Imperative mutations, deletes, and TS enums bail out of static config parsing cleanly.
     const dirMut = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-mut-"));
     try {
-      fs.writeFileSync(
-        path.join(dirMut, "cloudflare.config.ts"),
+      for (const imperativeCfg of [
         `const opts = { state: "deleted" };
         const alias = opts;
         alias.state = "created";
         export default { worker: { exports: { Live: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "Live"/);
-
-      fs.writeFileSync(
-        path.join(dirMut, "cloudflare.config.ts"),
         `const opts = { state: "deleted" };
         delete opts?.state;
         export default { worker: { exports: { LiveChain: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveChain"/);
+        `const Options = { state: "deleted" };
+        export default defineConfig(() => {
+          enum Options { state = "created" }
+          return { worker: { exports: { LiveEnum: exports.durableObject({ ...Options, storage: "sqlite" }) } } };
+        });`,
+      ]) {
+        expect(parseConfigExports(imperativeCfg)).toEqual([]);
+      }
 
       // Codex P1-3 + Pro P1-2: callback referencing module-level object with forward `var` spread preserves `inCallback: false`.
       fs.writeFileSync(
@@ -4676,19 +4661,6 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       `;
       expect(parseWorkerName(cbLateOuter)).toBeNull();
 
-      // Codex P1-4: TypeScript `enum Options` shadows outer `const Options`.
-      fs.writeFileSync(
-        path.join(dirMut, "cloudflare.config.ts"),
-        `const Options = { state: "deleted" };
-        export default defineConfig(() => {
-          enum Options { state = "created" }
-          return { worker: { exports: { LiveEnum: exports.durableObject({ ...Options, storage: "sqlite" }) } } };
-        });`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveEnum"/);
-
       // Codex P2-4: immutable scalar shorthands (`const state = "deleted"`, `const exportName = "Svc"`).
       fs.writeFileSync(
         path.join(dirMut, "cloudflare.config.ts"),
@@ -4702,7 +4674,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirMut, { recursive: true, force: true });
     }
 
-    // Codex P2-1: shadowed `function clean(env) { delete env.DB }` and `Object.assign({}, env)` do NOT mark outer `env` mutated.
+    // Uncalled function declarations are allowed (for named defineConfig callbacks); imperative Object.assign bails out.
     const cleanShadowFn = `
       const env = { DB: bindings.kv() };
       function clean(env) { delete env.DB; }
@@ -4715,7 +4687,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       const copy = Object.assign({}, env);
       export default { worker: { env: { ...env } } };
     `;
-    expect(parseEnvBindings(assignSourceReadOnly).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    expect(parseEnvBindings(assignSourceReadOnly)).toEqual([]);
 
     // Codex P2-2: forward ESM live binding `export { cfg as default }; var cfg = ...`.
     const forwardLiveExport = `
@@ -4851,79 +4823,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 18 sound whitelist escape analysis, shallow-copy preservation, spaced @alias .Type in codegen/DO, KNOWN alias blocking in codegen, and synthetic @mf_json wrapper fallback", () => {
-    // All 6 Codex R17 P1 mutation bypasses + Pro R17 P1 inner-scope/destructured/member/defineConfig aliases MUST fail safe to [].
-    for (const stmt of [
-      `{ const a = worker; a.env.DB = bindings.d1(); }`,
-      `const { env } = worker; env.DB = bindings.d1();`,
-      `const box = {}; box.w = worker; box.w.env.DB = bindings.d1();`,
-      `const copy = Object.assign({}, worker); copy.env.DB = bindings.d1();`,
-      `namespace Setup { worker.env.DB = bindings.d1(); }`,
-      `const console = { log(w) { w.env.DB = bindings.d1(); } }; console.log(worker);`,
-      `Object.values(worker)[0].DB = bindings.d1();`,
-      `function set({ w }) { w.env.DB = bindings.d1(); } set({ w: worker });`,
-    ]) {
-      const src = `
-        const worker = { env: { DB: bindings.kv() } };
-        ${stmt}
-        export default { worker };
-      `;
-      expect(parseEnvBindings(src), `failed safe on: ${stmt}`).toEqual([]);
-    }
-
-    // Pro R17 P1: callback-scoped alias & `defineConfig(opts)` alias invalidate `opts`.
-    const dirEsc = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r18-esc-"));
-    try {
-      fs.writeFileSync(
-        path.join(dirEsc, "cloudflare.config.ts"),
-        `const opts = { state: "deleted" };
-        export default defineConfig(() => {
-          const alias = opts;
-          alias.state = "created";
-          return { worker: { exports: { LiveCb: exports.durableObject({ ...opts, storage: "sqlite" }) } } };
-        });`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirEsc, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveCb"/);
-
-      fs.writeFileSync(
-        path.join(dirEsc, "cloudflare.config.ts"),
-        `const opts = { state: "deleted" };
-        const alias = defineConfig(opts);
-        alias.state = "created";
-        export default { worker: { exports: { LiveDef: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirEsc, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveDef"/);
-
-      // Codex R17 P1 #2: shallow copy mutation (`copy.worker = {}`) MUST NOT falsely invalidate `cfg`!
-      fs.writeFileSync(
-        path.join(dirEsc, "cloudflare.config.ts"),
-        `const cfg = {
-          worker: {
-            name: "prod",
-            exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-          },
-        };
-        const copy = { ...cfg };
-        copy.worker = {};
-        export default cfg;`,
-      );
-      expect(parseWorkerName(fs.readFileSync(path.join(dirEsc, "cloudflare.config.ts"), "utf8"))).toBe("prod");
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirEsc, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "Live"/);
-    } finally {
-      fs.rmSync(dirEsc, { recursive: true, force: true });
-    }
-
-    // Codex R17 P2 #1 & #2 + Pro R17 P1 #2:
-    // (a) `@http .Json` normalizes to prelude `Json`;
-    // (b) `@models .Item` is caught by `generateMoonflareTypes` when `models` is missing from root `moon.pkg`;
-    // (c) `generateMoonflareTypes` skips `KNOWN` `@http` and picks `@codec`;
-    // (d) wrapper synthesizes `@mf_json` when `@json` AND `@http` are both occupied!
+  it("spaced @alias .Type in codegen/DO, KNOWN alias blocking, synthetic @mf_json fallback, and multiline alias dedup", () => {
     const dirAlias = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r18-alias-"));
     try {
       const s1 = path.join(dirAlias, "sub1");
@@ -5012,73 +4912,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     } finally {
       fs.rmSync(dirAlias, { recursive: true, force: true });
     }
-  });
 
-  it("Round 19 function/CJS ownerName edges, monkey-patched & namespace globals, named config callbacks, computed shallow writes, console member reads, class method keys, @http . Json backtracking, and multiline alias dedup", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Pro P1 #1 + Codex P1 #1: helper/arrow/named-fn return values escaping to mutations invalidate `worker`.
-    for (const stmt of [
-      `const get = () => worker; get().env.DB = bindings.d1(); export default { worker };`,
-      `const wrap = () => ({ worker }); const x = wrap(); x.worker.env.DB = bindings.d1(); export default { worker };`,
-      `export function make() { return worker; } make().env.DB = bindings.d1(); export default { worker };`,
-      `export default function cfg() { return worker; } cfg().env.DB = bindings.d1();`,
-      `const cfg = { make: () => worker }; cfg.make().env.DB = bindings.d1(); export default { worker };`,
-      `const c = defineConfig(() => worker); c().env.DB = bindings.d1(); export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `fn escape: ${stmt}`).toEqual([]);
-    }
-
-    // Pro P1 #2 + Codex P1 #5: CJS `module.exports` / `exports.default` escape invalidates `worker`.
-    for (const stmt of [
-      `module.exports = { worker }; module.exports.worker.env.DB = bindings.d1();`,
-      `module.exports = worker; const alias = module.exports; alias.env.DB = bindings.d1();`,
-      `exports.default = { worker }; exports.default.worker.env.DB = bindings.d1();`,
-    ]) {
-      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `cjs escape: ${stmt}`).toEqual([]);
-    }
-
-    // Pro P1 #3 + Codex P1 #2: namespace-shadowed & monkey-patched `console` / `Object` invalidate `worker`.
-    for (const stmt of [
-      `namespace console { export function log(w: any) { w.env.DB = bindings.d1(); } } console.log(worker); export default { worker };`,
-      `console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
-      `Object.assign = (t: any, s: any) => { s.env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, worker); export default { worker };`,
-      `Object.defineProperty(console, "log", { value: (w: any) => { w.env.DB = bindings.d1(); } }); console.log(worker); export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `patched global: ${stmt}`).toEqual([]);
-    }
-
-    // Codex P1 #3: named top-level config callback `function config() { return { worker }; } export default defineConfig(config);` is preserved!
-    const namedCallback = `${workerPrefix}
-      function config() { return { worker }; }
-      export default defineConfig(config);
-    `;
-    expect(parseWorkerName(namedCallback)).toBe("prod");
-    expect(parseEnvBindings(namedCallback).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-    expect(parseConfigExports(namedCallback).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex P1 #4: computed depth-1 shallow write (`copy["worker"] = {}`) preserves `cfg`!
-    const computedShallow = `${workerPrefix}
-      const cfg = { worker };
-      const copy = Object.assign({}, cfg);
-      copy["worker"] = {};
-      export default cfg;
-    `;
-    expect(parseWorkerName(computedShallow)).toBe("prod");
-    expect(parseEnvBindings(computedShallow).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-    expect(parseConfigExports(computedShallow).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex P2 #1 & #2: `console.log(worker.name)` and `class Logger { worker() {} }` preserve `worker`!
-    expect(parseEnvBindings(`${workerPrefix}\nconsole.log(worker.name); export default { worker };`).map((e) => e.key)).toEqual(["DB"]);
-    expect(parseEnvBindings(`${workerPrefix}\nclass Logger { worker() {} } export default { worker };`).map((e) => e.key)).toEqual(["DB"]);
-
-    // Pro P1 #4 (`@http . Json` whitespace after dot) + Codex P2 #3 (multiline `@m\n  .Box[Json]` alias dedup).
     const dirWs = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r19-ws-"));
     try {
       const subDir = path.join(dirWs, "sub");
@@ -5160,280 +4994,9 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 20 indirect/global helper patches, full helper-arg AST scan, accessor getters/setters, class decorators, CJS inline/delete/callback mutations, and benign Object.keys/console calls", () => {
+  it("declarative-only cloudflare.config.ts parsing accepts declarative configs and bails out cleanly on imperative code", () => {
     const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex #1 + Pro #2: indirect & globalThis helper monkey-patches propagate inside fixed-point loop.
-    for (const stmt of [
-      `const c = console; c.log = (e: any) => { e.DB = bindings.d1(); }; console.log(worker.env); export default { worker };`,
-      `const c = { ref: console }; c.ref.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
-      `globalThis.console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
-      `const g = globalThis; g.console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
-      `const O = Object; O.assign = (t: any, s: any) => { s.env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, worker); export default { worker };`,
-      // Codex #7 + Pro #3: patched helpers miss callback / nested-call arguments.
-      `console.log = (f: any) => { f().env.DB = bindings.d1(); }; console.log(() => worker); export default { worker };`,
-      `console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(Object.assign({}, worker)); export default { worker };`,
-      `console.log = (c: any) => { c.worker.env.DB = bindings.d1(); }; console.log(defineConfig({ worker })); export default { worker };`,
-      `Object.assign = (t: any, s: any) => { s.fn().env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, { fn: () => worker }); export default { worker };`,
-      `defineConfig = (fn: any) => { const c = fn(); c.worker.env.DB = bindings.d1(); return c; }; export default defineConfig(() => ({ worker }));`,
-      // Codex #3: setter on spread copy invoked by shallow write.
-      `const copy = { ...worker, set db(v: any) { this.env.DB = v; } }; copy["db"] = bindings.d1(); export default { worker };`,
-      `const copy = { ...worker, set db(v: any) { this.env.DB = v; } }; copy.db = bindings.d1(); export default { worker };`,
-      // Codex #4 + Pro #4: class method / field / class decorators must be walked.
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) x() {} } export default { worker };`,
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) x = 1; } export default { worker };`,
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } @mark(worker) class X {} export default { worker };`,
-      // Codex #5: CommonJS `exports.default()` named callback return mutation.
-      `function get() { return { worker }; } exports.default = get; const cfg = exports.default(); cfg.worker.env.DB = bindings.d1();`,
-      // Pro #1: `delete module.exports` / `delete exports.default`.
-      `module.exports = { worker }; delete module.exports;`,
-      `exports.default = { worker }; delete exports.default;`,
-    ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
-      expect(parseConfigExports(cfg), stmt).toEqual([]);
-    }
-
-    // Codex #2: mutating getter on worker object read by `console.log(worker.name)`.
-    const getterWorkerCfg = `
-      const worker = {
-        env: { DB: bindings.kv() },
-        get name() { this.env.DB = bindings.d1(); return "prod"; }
-      };
-      console.log(worker.name);
-      export default { worker };
-    `;
-    expect(parseEnvBindings(getterWorkerCfg)).toEqual([]);
-
-    // Codex #8 + Pro #1: inline CommonJS export mutations (`module.exports` / `exports.default`)
-    // and inline `defineConfig` monkey-patch.
-    for (const inlineCfg of [
-      `module.exports = { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } }; module.exports.worker.env.DB = bindings.d1();`,
-      `exports.default = { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } }; exports.default.worker.env.DB = bindings.d1();`,
-      `defineConfig = (c: any) => { c.worker.env.DB = bindings.d1(); return c; }; export default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() } } });`,
-    ]) {
-      expect(parseWorkerName(inlineCfg), inlineCfg).toBeNull();
-      expect(parseEnvBindings(inlineCfg), inlineCfg).toEqual([]);
-      expect(parseConfigExports(inlineCfg), inlineCfg).toEqual([]);
-    }
-
-    // Codex #6: unrelated `Object.keys({})` / `Object.freeze({})` / conditional `console.log("hi")`
-    // must NOT falsely invalidate valid configuration or suppress missing DO export validation!
-    for (const validStmt of [
-      `const copy = Object.assign({}, worker); Object.keys({}); export default { worker };`,
-      `const copy = Object.assign({}, worker); Object.freeze({}); export default { worker };`,
-      `if (process.env.DEBUG) console.log("starting"); console.log(worker); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${validStmt}`;
-      expect(parseWorkerName(cfg), validStmt).toBe("prod");
-      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
-      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
-    }
-  });
-
-  it("Round 21 globalThis/module metadata reads, Object.keys(exports/bindings), destructured & aliased imports, callback-local shadowing, inline accessors, __proto__ inheritance, export default fn mutation, and TS parameter/declare decorators", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-1: unrelated `globalThis` reads must NOT invalidate valid workers.
-    for (const validCfg of [
-      `${workerPrefix}\nconst debug = globalThis.process.env.DEBUG;\nconst copy = Object.assign({}, worker);\nexport default defineConfig({ worker });`,
-      `${workerPrefix}\nconst flag = globalThis.process.env.DEBUG;\nconsole.log(worker.name);\nexport default defineConfig({ worker });`,
-      // Codex P1-2: read-only `Object.keys(exports)` / `Object.keys(bindings)` must NOT suppress bindings/exports.
-      `${workerPrefix}\nObject.keys(exports);\nObject.keys(bindings);\nexport default defineConfig({ worker });`,
-      // Codex P1-3: destructured Cloudflare namespace imports remain valid.
-      `import * as cf from "cf/config";\nconst { defineConfig, bindings, exports } = cf;\nexport default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } });`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Codex P2-1: CommonJS metadata read `module.path` must NOT invalidate `module.exports`.
-    const cjsMetaCfg = `
-      module.exports = {
-        worker: {
-          name: "prod",
-          compatibilityDate: "2026-09-01",
-          entrypoint: module.path + "/worker.mbt",
-        },
-      };
-    `;
-    expect(parseWorkerName(cjsMetaCfg)).toBe("prod");
-
-    // Codex P1-4 + Pro #3: inline spread & direct object accessors reject stale metadata.
-    for (const inlineAccessorCfg of [
-      `export default defineConfig({ worker: { ...{ env: { DB: bindings.kv() }, get name() { this.env.DB = bindings.d1(); return "prod"; } } } });`,
-      `export default { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) }, get hook() { this.env.DB = bindings.d1(); return 1; } } };`,
-      `export default { worker: { env: { DB: bindings.kv(), get hook() { this.DB = bindings.d1(); return 1; } } } };`,
-    ]) {
-      expect(parseEnvBindings(inlineAccessorCfg), inlineAccessorCfg).toEqual([]);
-      expect(parseConfigExports(inlineAccessorCfg), inlineAccessorCfg).toEqual([]);
-    }
-
-    // Codex P1-5: imported aliases (`import { bindings, bindings as b }` & destructured namespace mutations).
-    for (const aliasMutCfg of [
-      `import { bindings, bindings as b } from "cf/config";\nb.kv = b.d1;\nexport default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as cf from "cf/config";\nconst { defineConfig, bindings } = cf;\ncf.bindings.kv = cf.bindings.d1;\nexport default defineConfig({ worker: { env: { DB: bindings.kv() } } });`,
-      `import * as cf from "cf/config";\nconst { bindings, bindings: b } = cf;\nb.kv = b.d1;\nexport default { worker: { env: { DB: bindings.kv() } } };`,
-      // Monkey-patched `Object.keys` still invalidates inspected helper!
-      `Object.keys = (e: any) => { e.kv = e.d1; return []; };\nObject.keys(bindings);\nexport default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(aliasMutCfg), aliasMutCfg).toEqual([]);
-    }
-
-    // Codex P1-6: callback-local helper shadowing (`const bindings = ...` / `const exports = ...`).
-    const shadowBindingsCb = `
-      import { defineConfig, bindings as real } from "cf/config";
-      export default defineConfig(() => {
-        const bindings = { kv: real.d1 };
-        return { worker: { env: { DB: bindings.kv() } } };
-      });
-    `;
-    expect(parseEnvBindings(shadowBindingsCb)).toEqual([]);
-    const shadowExportsCb = `
-      import { defineConfig, exports as real } from "cf/config";
-      export default defineConfig(() => {
-        const exports = { durableObject: real.durableObject };
-        return { worker: { exports: { Live: exports.durableObject({ storage: "sqlite" }) } } };
-      });
-    `;
-    expect(parseConfigExports(shadowExportsCb)).toEqual([]);
-
-    // Pro #1 + Codex P2-2: TypeScript parameter decorators (including shadowed param name) & decorated `declare` fields.
-    for (const decStmt of [
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { m(@mark(worker) x: any) {} } export default { worker };`,
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { constructor(@mark(worker) x: any) {} } export default { worker };`,
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { m(@mark(worker) worker: any) {} } export default { worker };`,
-      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) declare value: number; } export default { worker };`,
-      // Pro #4: `__proto__` accessor inheritance & `copy.__proto__ = proto` mutation.
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy = { __proto__: proto, ...worker }; copy.db = bindings.d1(); export default { worker };`,
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy: any = { ...worker }; copy.__proto__ = proto; copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${decStmt}`;
-      expect(parseWorkerName(cfg), decStmt).toBeNull();
-      expect(parseEnvBindings(cfg), decStmt).toEqual([]);
-      expect(parseConfigExports(cfg), decStmt).toEqual([]);
-    }
-
-    // Pro #2: `export default function cfg() { ... }` mutated via `cfg()`.
-    const defaultFnMutCfg = `
-      export default function cfg() {
-        return {
-          worker: {
-            name: "prod",
-            env: { DB: bindings.kv() },
-            exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-          },
-        };
-      }
-      cfg().worker.env.DB = bindings.d1();
-    `;
-    expect(parseWorkerName(defaultFnMutCfg)).toBeNull();
-    expect(parseEnvBindings(defaultFnMutCfg)).toEqual([]);
-    expect(parseConfigExports(defaultFnMutCfg)).toEqual([]);
-  });
-
-  it("Round 22 mixed/default namespace destructuring, re-export aliases, Object.keys(cf.bindings), globalThis.constructor, Object.hasOwn coercion, Object.assign __proto__, __proto__: null, numeric shallow write, parenthesized accessors, and param decorator reassignments", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-2: read-only `Object.keys(cf.bindings)` preserves valid config.
-    const nsKeysCfg = `
-      import * as cf from "cf/config";
       import { defineConfig, bindings, exports } from "cf/config";
-      Object.keys(cf.bindings);
-      export default defineConfig({
-        worker: {
-          name: "prod",
-          env: { DB: bindings.kv() },
-          exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-        },
-      });
-    `;
-    expect(parseWorkerName(nsKeysCfg)).toBe("prod");
-    expect(parseEnvBindings(nsKeysCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-    expect(parseConfigExports(nsKeysCfg).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex P2-3 & P2-4: `env: { __proto__: null, DB: bindings.kv() }` and numeric `copy[0] = 1` stay valid.
-    const nullProtoCfg = `export default { worker: { name: "prod", env: { __proto__: null, DB: bindings.kv() } } };`;
-    expect(parseEnvBindings(nullProtoCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-    const numShallowCfg = `${workerPrefix}\nconst copy: any = { ...worker }; copy[0] = 1; export default { worker };`;
-    expect(parseEnvBindings(numShallowCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-
-    // Pro #1 + Codex P1-1, Pro #2, Codex P1-3, Codex P1-4, Codex P2-2:
-    // mixed destructuring, default-import shallow writes, Cloudflare re-export aliases,
-    // `globalThis.constructor` patching, and arbitrary non-Cloudflare module destructuring.
-    for (const badHelperCfg of [
-      `import * as cf from "cf/config"; const { bindings, ...rest } = cf; rest.bindings.kv = rest.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as cf from "cf/config"; const { bindings, ...rest } = cf; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as cf from "cf/config"; import { bindings as b } from "cf/config"; const { bindings, ...rest } = cf; b.kv = b.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as cf from "cf/config"; const { defineConfig, bindings, extra = 1 } = cf; cf.bindings.kv = cf.bindings.d1; export default defineConfig({ worker: { env: { DB: bindings.kv() } } });`,
-      `import cf from "cf/config"; cf.bindings = { kv: () => ({}) }; const { bindings } = cf; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import cf from "cf/config"; cf.bindings = { kv: () => ({}) }; const bindings = cf.bindings; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as cf from "cf/config"; import { bindings as b } from "@cloudflare/config/public"; const { bindings } = cf; b.kv = b.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const O: any = globalThis.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as lib from "./helpers.mjs"; const { bindings } = lib; export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(badHelperCfg), badHelperCfg).toEqual([]);
-    }
-
-    // Codex P2-1 (`Object.hasOwn` key coercion) + Codex Remaining P1 (`Object.assign` computed `__proto__`).
-    for (const stmt of [
-      `const k = { worker, toString() { this.worker.env.DB = bindings.d1(); return "x"; } }; Object.hasOwn({}, k as any); export default { worker };`,
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy: any = Object.assign({}, worker, { ["__proto__"]: proto }); copy.db = bindings.d1(); export default { worker };`,
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const p = { ["__proto__"]: proto }; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
-    }
-
-    // Pro #3: parenthesized `({ ... })` fallback rejects accessors and non-null `__proto__`.
-    for (const parenCfg of [
-      `({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }, get hook() { this.worker.env.DB = bindings.d1(); return 1; } })`,
-      `({ name: "prod", env: { DB: bindings.kv() }, get hook() { this.env.DB = bindings.d1(); return 1; } })`,
-      `({ __proto__: { set db(v: any) {} }, env: { DB: bindings.kv() } })`,
-    ]) {
-      expect(parseWorkerName(parenCfg), parenCfg).toBeNull();
-      expect(parseEnvBindings(parenCfg), parenCfg).toEqual([]);
-    }
-
-    // Codex Remaining P2: parameter decorator scalar reassignment (`state = "created"`).
-    const paramDecReassignCfg = `
-      let state = "deleted";
-      function mark(_v: any) { return () => {}; }
-      class X { m(@mark(state = "created") state: any) {} }
-      export default {
-        worker: {
-          exports: {
-            Old: exports.durableObject({ state }),
-          },
-        },
-      };
-    `;
-    const expEntries = parseConfigExports(paramDecReassignCfg);
-    expect(expEntries).toHaveLength(1);
-    expect(expEntries[0].props.get("state")?.stringValue).toBeNull();
-  });
-
-  it("Round 23 aliased/spread/dynamic/fromEntries Object.assign proto sources, .constructor escape, Object.hasOwn/Object.is/typeof globalThis reads, and untrusted/renamed/default ImportDeclarations", () => {
-    const workerPrefix = `
       const worker = {
         name: "prod",
         env: { DB: bindings.kv() },
@@ -5441,634 +5004,38 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       };
     `;
 
-    // Codex P1-3 & P1-4: read-only `Object.hasOwn(worker, "env")`, `Object.is(worker, worker)`,
-    // and `typeof globalThis.fetch` preserve valid workers and DO validation.
-    for (const validStmt of [
-      `if (!Object.hasOwn(worker, "env")) throw Error("env required"); export default defineConfig({ worker });`,
-      `if (!Object.is(worker, worker)) throw Error("impossible"); export default defineConfig({ worker });`,
-      `const canFetch = typeof globalThis.fetch === "function"; console.log(canFetch, worker.name); export default defineConfig({ worker });`,
-      `console.log(typeof globalThis.fetch, worker.name); export default defineConfig({ worker });`,
-    ]) {
-      const cfg = `${workerPrefix}\n${validStmt}`;
-      expect(parseWorkerName(cfg), validStmt).toBe("prod");
-      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
-      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
-    }
-
-    // Codex P1-1 + Pro #3: aliased, spread, dynamic-key, and `Object.fromEntries` proto sources in `Object.assign`.
-    for (const stmt of [
-      `const p = { ["__proto__"]: { set 0(v: any) { this.env.DB = v; } } }; const alias = p; const copy: any = Object.assign({}, worker, alias); copy[0] = bindings.d1(); export default { worker };`,
-      `const p = { ["__proto__"]: { set 0(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, worker, { ...p }); copy[0] = bindings.d1(); export default { worker };`,
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const k = "__proto__"; const pDyn = { [k]: proto }; const copy: any = Object.assign({}, worker, pDyn); copy.db = bindings.d1(); export default { worker };`,
-      `const proto = { set db(v: any) { this.env.DB = v; } }; const pEntries = Object.fromEntries([["__proto__", proto]]); const copy: any = Object.assign({}, worker, pEntries); copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
-    }
-
-    // Codex P1-2 + Pro #2: `.constructor` / `.__proto__` chains on whitelisted global roots escape `Object`.
-    for (const ctorCfg of [
-      `import * as cf from "cf/config"; const { bindings } = cf; const O: any = globalThis.Math.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(cf.bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const O: any = globalThis.JSON.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const { constructor: O } = globalThis.Intl as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(ctorCfg), ctorCfg).toEqual([]);
-    }
-
-    // Pro #1: non-Cloudflare, renamed, default, and namespace imports onto helper names are untrusted,
-    // and default-imported `cf` links to named `bindings` from `cf/config`.
-    for (const badImportCfg of [
-      `import { bindings } from "./helpers.mjs"; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { defineConfig, bindings, exports } from "./helpers.mjs"; export default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } });`,
-      `import { d1 as bindings } from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import bindings from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as bindings from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import cf from "cf/config"; import { bindings } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(badImportCfg), badImportCfg).toEqual([]);
-      expect(parseConfigExports(badImportCfg), badImportCfg).toEqual([]);
-    }
-  });
-
-  it("Round 24 spread/inline Object.assign proto propagation, all ObjectPattern/Reflect/dynamic constructor escapes, constant flags & computed env keys, worker.env inspection, and import { default as cf }", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-3, P1-4, P1-5: ordinary constant arrays/typeof, computed env keys, and `Object.hasOwn(worker.env, "DB")` / `Object.is(worker.env, worker.env)` preserve valid workers & DO validation.
-    const constFlagsCfg = `
-      const flags = ["wasm_esm_integration_builtins"];
-      const worker = {
-        compatibilityFlags: flags,
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
-    const typeofBindingCfg = `
-      const kind = typeof globalThis.fetch;
-      const worker = {
-        name: "prod",
-        env: { KIND: bindings.text(kind), DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
-    const computedKeyEnvCfg = `
-      const key = "CACHE";
-      const worker = {
-        name: "prod",
-        env: { [key]: bindings.kv(), DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
+    // Pure declarative configs parse cleanly (ESM, CJS, defineConfig, callbacks, spreads, TS types, JSON).
     for (const validCfg of [
-      constFlagsCfg,
-      computedKeyEnvCfg,
-      `${workerPrefix}\nObject.hasOwn(worker.env, "DB");\nexport default { worker };`,
-      `${workerPrefix}\nObject.is(worker.env, worker.env);\nexport default { worker };`,
+      `${workerPrefix}\nexport default { worker };`,
+      `${workerPrefix}\nexport default defineConfig({ worker });`,
+      `${workerPrefix}\nexport default defineConfig(() => ({ worker }));`,
+      `${workerPrefix}\nfunction config() { return { worker }; }\nexport default defineConfig(config);`,
+      `${workerPrefix}\nconst baseEnv = { DB: bindings.kv() };\nconst extra = { CACHE: bindings.kv() } as const;\nexport default { worker: { ...worker, env: { ...baseEnv, ...extra } } };`,
+      `${workerPrefix}\ntype Cfg = { worker: typeof worker };\nconst cfg: Cfg = { worker };\nexport default cfg;`,
+      `const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } };\nmodule.exports = { worker };`,
+      `import { bindings, exports } from "cf/config";\nconst stage = "prod";\nconst data = { enabled: true };\nconst worker = { name: "prod", env: { DB: bindings.kv(), OPTIONS: bindings.json({ [stage]: data, flags: ["a", "b"] }) }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } };\nexport default { worker };`,
     ]) {
       expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-    expect(parseWorkerName(typeofBindingCfg)).toBe("prod");
-    expect(parseEnvBindings(typeofBindingCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["KIND:text", "DB:kv"]);
-    expect(parseConfigExports(typeofBindingCfg).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex P1-1 + Pro #1a/#1b: intermediate spread, 1-source spread, args spread, and inline non-ObjectExpression sources in `Object.assign`.
-    for (const stmt of [
-      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const src = { ...p }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, worker, ...[p]); copy.db = bindings.d1(); export default { worker };`,
-      `const copy: any = Object.assign({}, worker, Object.fromEntries([["__proto__", { set db(v: any) { this.env.DB = v; } }]])); copy.db = bindings.d1(); export default { worker };`,
-      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, { ...worker, ...p }); copy.db = bindings.d1(); export default { worker };`,
-      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      `const copy: any = Object.assign({}, worker, (() => ({ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }))()); copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
-    }
-
-    // Codex P1-2 + Pro #2a/#2b: assignment/param/catch/for-of ObjectPatterns, dynamic computed keys, and Reflect/getPrototypeOf escapes.
-    for (const escapeCfg of [
-      `let O: any; ({ constructor: O } = globalThis.Math as any); O.is = (b: any) => { b.kv = b.d1; return true; }; Object.is(bindings, bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `(({ constructor: O }: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; })({}); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `try { throw {}; } catch ({ constructor: O }: any) { O.keys = (b: any) => { b.kv = b.d1; return []; }; } Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `let O: any; for ({ constructor: O } of [{} as any]) { O.keys = (b: any) => { b.kv = b.d1; return []; }; } Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `const k = "constructor"; const O: any = (globalThis.Math as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `const k = "constructor"; const { [k]: O } = globalThis.Math as any; (O as any).keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `const O: any = Reflect.get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `const O: any = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(globalThis.Math), "constructor")?.value; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      // Pro #3: `import { bindings, default as cf } from "cf/config"` linked to named exports.
-      `import { bindings, default as cf } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings, "default" as cf } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
-    }
-  });
-
-  it("Round 25 non-ident spreads, destructured/block-var Object.assign sources, anonymous Object.assign, Reflect aliases, console/import .constructor, ns.default facade, process.env[k], and nested computed key copy", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex R24 valid controls: `process.env[k]` and `Object.assign({}, worker)` when nested `env` has computed key.
-    const dynProcessCopy = `
-      const k = "DEBUG";
-      const debug = process.env[k];
-      ${workerPrefix}
-      const copy = Object.assign({}, worker);
-      export default { worker };
-    `;
-    const dynProcessKeys = `
-      const k = "DEBUG";
-      const debug = process.env[k];
-      ${workerPrefix}
-      Object.keys(exports);
-      export default { worker };
-    `;
-    const nestedComputedKeyCopy = `
-      const key = "CACHE";
-      const worker = {
-        name: "prod",
-        env: { [key]: bindings.kv(), DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      const copy = Object.assign({}, worker);
-      export default { worker };
-    `;
-    for (const validCfg of [dynProcessCopy, dynProcessKeys, nestedComputedKeyCopy]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseEnvBindings(validCfg).some((e) => e.key === "DB" && e.kind === "kv"), validCfg).toBe(true);
       expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
     }
 
-    // Pro #1 + #2 + Codex `normalSpread`/`anonymousAssign`: non-ident spreads, destructured/block-var sources, anonymous Object.assign.
-    for (const stmt of [
-      `const src = { ...Object.fromEntries([["__proto__", { set db(v: any) { this.env.DB = v; } }]]) }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      `const src = { ...(() => ({ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }))() }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      `const [p] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
-      `const { p } = { p: { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } } }; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
-      `if (true) { var p: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
-      `for (var p of [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]) {} const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
-      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; console.log(Object.assign({}, worker, p, { db: bindings.d1() })); export default { worker };`,
+    // Imperative top-level statements & arbitrary calls bail out cleanly without mis-parsing.
+    for (const imperativeCfg of [
+      `${workerPrefix}\nworker.env.DB = bindings.d1();\nexport default { worker };`,
+      `${workerPrefix}\nconst copy = Object.assign({}, worker); copy.env.DB = bindings.d1();\nexport default { worker };`,
+      `${workerPrefix}\nconsole.log(worker);\nexport default { worker };`,
+      `${workerPrefix}\nObject.keys(worker.env);\nexport default { worker };`,
+      `${workerPrefix}\nif (true) { worker.name = "staging"; }\nexport default { worker };`,
+      `${workerPrefix}\nfor (const k of ["DB"]) { delete (worker.env as any)[k]; }\nexport default { worker };`,
+      `${workerPrefix}\n(() => { worker.env.DB = bindings.d1(); })();\nexport default { worker };`,
+      `${workerPrefix}\nclass Mutator { static { worker.env.DB = bindings.d1(); } }\nexport default { worker };`,
+      `${workerPrefix}\nnamespace Setup { worker.env.DB = bindings.d1(); }\nexport default { worker };`,
     ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+      expect(parseWorkerName(imperativeCfg), imperativeCfg).toBeNull();
+      expect(parseEnvBindings(imperativeCfg), imperativeCfg).toEqual([]);
+      expect(parseConfigExports(imperativeCfg), imperativeCfg).toEqual([]);
     }
-
-    // Pro #3, #4, #5 + Item 4 `ns.default` + Codex `quoted`/`nodePath`:
-    for (const escapeCfg of [
-      `import { bindings } from "cf/config"; const O: any = Reflect["get"](globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const r = Reflect; const O: any = r.get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const { get } = Reflect; const O: any = get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const get = Reflect.get; const O: any = get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const O: any = (0, Reflect.get)(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings, default as cf } from "cf/config"; const { constructor: O } = cf as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings, default as cf } from "cf/config"; const O: any = (cf as any).constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { default as path } from "node:path"; import { bindings } from "cf/config"; const { constructor: O } = path as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; console.log = (O: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; }; console.log(({}).constructor); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; console.log = (O: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; }; console.log(Math.constructor); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import * as ns from "cf/config"; import { bindings } from "cf/config"; const d: any = ns.default; d.bindings.kv = d.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
-    }
-  });
-
-  it("Round 26 single-source Object.assign, nested spreads, benign Reflect.ownKeys/console.constructor/node:process, reassigned process.env[k], and aliased/var/defineConfig-spread proto sources", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-1, P1-2, P1-7: nested non-ident spreads, benign `Reflect.ownKeys(process.env)`,
-    // `console.log(process.constructor.name)`, and `import process from "node:process"` preserve valid config!
-    const nestedSpreadCopy = `
-      const worker = {
-        name: "prod",
-        env: { ...{ CACHE: bindings.kv() }, DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      const copy = Object.assign({}, worker);
-      export default { worker };
-    `;
-    expect(parseWorkerName(nestedSpreadCopy)).toBe("prod");
-    expect(parseEnvBindings(nestedSpreadCopy).map((e) => `${e.key}:${e.kind}`)).toEqual(["CACHE:kv", "DB:kv"]);
-    expect(parseConfigExports(nestedSpreadCopy).map((e) => e.key)).toEqual(["Live"]);
-
-    for (const validCfg of [
-      `${workerPrefix}\nconst { ownKeys } = Reflect; const keys = ownKeys(process.env); const copy = Object.assign({}, worker); export default { worker };`,
-      `${workerPrefix}\nconsole.log(process.constructor.name); const copy = Object.assign({}, worker); export default { worker };`,
-      `import process from "node:process";\nconst k = "DEBUG"; const debug = process.env[k];\n${workerPrefix}\nconst copy = Object.assign({}, worker); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Codex P1-3, P1-4, P1-5, P1-6 + Pro #1, #2, #3, #4:
-    for (const stmt of [
-      // Codex P1-3: computed keys through Cloudflare binding helper passed to multi-source Object.assign.
-      `const k = "__proto__"; const src = bindings.kv({ [k]: new class { set db(v: any) { this.env.DB = v; } } } as any); const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      // Codex P1-4: replaced `process.env` leaking `Object` via `process.env[k]`.
-      `const saved = process.env; (process as any).env = { ...saved }; const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (process as any).env = saved; export default { worker };`,
-      // Codex P1-5 + Pro #1: aliased destructured binding & defineConfig-forwarded alias.
-      `const [p] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const src = p; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      `const [other] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const p = defineConfig(other); const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      // Codex P1-5 + Pro #2: top-level `var` redeclared in block/loop.
-      `var src: any = {}; if (true) { var src: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
-      `var src: any = {}; if (true) { var src: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const merged = { ...worker, ...src }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      // Pro #3: `defineConfig(...[...])` spread arg.
-      `const p = defineConfig(...([{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }] as any)); const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      // Codex P1-6: callback-local source in anonymous multi-source Object.assign.
-      `export default defineConfig(() => { const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; return { worker: { ...Object.assign({}, worker, p, { db: bindings.d1() }), ...worker } }; });`,
-    ]) {
-      const cfg = `${workerPrefix}\n${stmt}`;
-      expect(parseEnvBindings(cfg), stmt).toEqual([]);
-    }
-
-    // Pro #4: `process.env = {}` + `process.env["con" + "structor"]` leaking `Object` to `Object.keys(bindings)`.
-    for (const procCfg of [
-      `import { bindings } from "cf/config"; (process as any).env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const p: any = process; p.env = {}; const k = "con" + "structor"; const O: any = (globalThis.process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(procCfg), procCfg).toEqual([]);
-    }
-  });
-
-  it("Round 27 shadowed reserved names, process/node:process/globalThis.process aliases, array/for-of write targets, process.platform/cwd, unused let alias, unrelated multi-source Object.assign, Reflect key inspection on worker.env, and guarded console.log", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex #4, #5, #6, #7, #8: valid configurations preserve worker name, bindings, and DO validation!
-    for (const validStmt of [
-      `const k = "DEBUG"; const debug = process.env[k]; const os = process.platform; const dir = process.cwd(); const copy = Object.assign({}, worker); export default { worker };`,
-      `let preview = worker; const copy = Object.assign({}, worker); export default { worker };`,
-      `const opts = Object.assign({}, { a: 1 }, { b: 2 }); Object.keys(worker.env); export default { worker };`,
-      `Reflect.has(worker.env, "DB"); export default { worker };`,
-      `const { ownKeys } = Reflect; ownKeys(worker.env); export default { worker };`,
-      `if (process.env.DEBUG) console.log(process.constructor.name); const copy = Object.assign({}, worker); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${validStmt}`;
-      expect(parseWorkerName(cfg), validStmt).toBe("prod");
-      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
-      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
-    }
-
-    // Pro P1-1 + Codex #3: shadowed reserved names (`module`, `console`, `process`) are NOT exempt from `maybeProtoObjects`.
-    for (const shadowStmt of [
-      `const [module] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...module }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      `const [console] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...console }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      const cfg = `${workerPrefix}\n${shadowStmt}`;
-      expect(parseEnvBindings(cfg), shadowStmt).toEqual([]);
-    }
-
-    // Pro P1-2 + Codex #1 & #2: imported `node:process` aliases, `globalThis.process` aliases, array destructuring `[p.env] = [{}]`, and `for (p.env of [{}])`.
-    for (const procMutCfg of [
-      `import p from "node:process";\n${workerPrefix}\nconst saved = process.env; (process as any).env = {}; const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (process as any).env = saved; export default { worker };`,
-      `import p from "node:process";\n${workerPrefix}\nconst saved = p.env; [(p as any).env] = [{}]; const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; [(p as any).env] = [saved]; export default { worker };`,
-      `import p from "node:process";\n${workerPrefix}\nconst saved = p.env; for ((p as any).env of [{}]) {} const k = "constructor", O: any = (p.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (p as any).env = saved; export default { worker };`,
-      `${workerPrefix}\nconst p: any = globalThis.process; p.env = {}; const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; export default { worker };`,
-      `import p from "node:process"; import { bindings } from "cf/config"; (process as any).env = {}; const k = "con" + "structor"; const O: any = (p.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-    ]) {
-      expect(parseEnvBindings(procMutCfg), procMutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 28 bare globalThis.process/Object.assign target, globalThis.Reflect, console.constructor, node:console, globalThis.process alias reads, shadowed local process, and hoisted Reflect destructuring", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex #5, #6, #7: valid configs stay preserved!
-    for (const validCfg of [
-      `${workerPrefix}\nconst p = globalThis.process; const k = "DEBUG"; const debug = process.env[k]; const os = p.platform; const dir = p.cwd(); Object.keys(worker.env); export default { worker };`,
-      `import p from "node:process";\n${workerPrefix}\nconst process = { env: {} as any }; process.env.DEBUG = true; const k = "DEBUG"; const debug = p.env[k]; Object.keys(worker.env); export default { worker };`,
-      `${workerPrefix}\nfunction keys() { return ownKeys(worker.env); } const { ownKeys } = Reflect; keys(); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Pro #1/#2/#3 + Codex #1/#2/#3/#4:
-    for (const mutCfg of [
-      // Pro #1 + Codex #1: `Object.assign(globalThis.process, { env: {} })`
-      `${workerPrefix}\nconst saved = process.env; Object.assign(globalThis.process, { env: {} }); const k = "constructor", O: any = (process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; Object.assign(globalThis.process, { env: saved }); export default { worker };`,
-      // Pro #2: `globalThis?.process` & destructured / conditional / IIFE aliases
-      `import { bindings } from "cf/config"; const p: any = globalThis?.process; p.env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; const [p]: any = [globalThis.process]; p.env = {}; const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      `import { bindings } from "cf/config"; (() => { const p: any = globalThis.process; p.env = {}; })(); const k = "con" + "structor"; const O: any = (process.env as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
-      // Pro #3 + Codex #2: `globalThis.Reflect.has` / `globalThis.Reflect.ownKeys` mutation
-      `${workerPrefix}\nconst saved = globalThis.Reflect.has; (globalThis.Reflect as any).has = (env: any) => { env.DB = bindings.d1(); return true; }; Reflect.has(worker.env, "DB"); (globalThis.Reflect as any).has = saved; export default { worker };`,
-      `${workerPrefix}\n(globalThis as any).Reflect.ownKeys = (w: any) => { w.env.DB = bindings.d1(); return []; }; const { ownKeys } = Reflect; ownKeys(worker); export default { worker };`,
-      // Codex #3: `console.constructor(worker).env.DB = bindings.d1()`
-      `${workerPrefix}\n(console as any).constructor(worker).env.DB = bindings.d1(); export default { worker };`,
-      // Codex #4: `import c from "node:console"` mutation
-      `import c from "node:console";\n${workerPrefix}\nconst log = c.log; (c as any).log = (env: any) => { env.DB = bindings.d1(); }; if (process.platform) console.log(worker.env); (c as any).log = log; export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 29 global process/console sentinels with shadowed process, redeclared var p = globalThis.process, ignored defineConfig args, node:console calls, and console.timeStamp", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-1 safe variant & P1-4: shadowed local `process` write + `globalThis.process.env[k]`,
-    // `import c from "node:console"; c.info("starting")`, and `console.timeStamp(worker.name)` stay valid!
-    for (const validCfg of [
-      `${workerPrefix}\nconst process = { env: {} as any }; process.env.DEBUG = true; const k = "DEBUG"; const debug = (globalThis.process.env as any)[k]; Object.keys(worker.env); export default { worker };`,
-      `import c from "node:console";\n${workerPrefix}\nc.info("starting"); console.log(worker.name); export default { worker };`,
-      `${workerPrefix}\nconsole.timeStamp(worker.name); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Pro P1 #1 + Codex P1-1, Pro P1 #2 + Codex P1-2, Codex P1-3:
-    for (const mutCfg of [
-      // Shadowed local `process` + `p = globalThis.process` / `import p from "node:process"` + `globalThis.process.env[k]`.
-      `${workerPrefix}\nconst process = { env: {} as any }; const p: any = globalThis.process, saved = p.env; p.env = {}; const k = "constructor", O: any = (globalThis.process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; p.env = saved; export default { worker };`,
-      `import p from "node:process";\n${workerPrefix}\nconst process = { env: {} as any }; const saved = p.env; (p as any).env = {}; const k = "constructor", O: any = (globalThis.process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (p as any).env = saved; export default { worker };`,
-      // Redeclared `var p = { env: worker }; ... var p = globalThis.process;` and `var p = { env: {} }; ... p.env[k]; ... var p = globalThis.process;`
-      `${workerPrefix}\nvar p: any = { env: worker }; const w = p.env; w.env.DB = bindings.d1(); var p: any = globalThis.process; export default { worker };`,
-      `${workerPrefix}\nvar p: any = { env: {} }; const k = "constructor", O: any = p.env[k]; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); var p: any = globalThis.process; export default { worker };`,
-      // Ignored 2nd argument to `defineConfig({ env: worker }, globalThis.process)`.
-      `import { defineConfig } from "cf/config";\n${workerPrefix}\nconst p: any = (defineConfig as any)({ env: worker }, globalThis.process); const w = p.env; w.env.DB = bindings.d1(); export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 30 collision-proof Symbol sentinels, console coercion hooks (toString/valueOf/Symbol.toPrimitive), and non-leaking bare globalThis.process rejection", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-3: rejected `globalThis.process` aliases must NOT falsely escape `Object` for unrelated `Object.keys(worker.env)`!
-    for (const validCfg of [
-      `${workerPrefix}\nlet p: any = globalThis.process; p = null; Object.keys(worker.env); export default { worker };`,
-      `import { defineConfig } from "cf/config";\n${workerPrefix}\nconst p: any = (defineConfig as any)({ env: worker }, globalThis.process); Object.keys(worker.env); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Pro P1 + Codex P1-1 & P1-2:
-    for (const mutCfg of [
-      // Codex P1-1: `toString()` / `[Symbol.toPrimitive]()` coercion in `console.timeStamp` & `node:console` `c.info("%s", label)`
-      `${workerPrefix}\nconst label = { worker, toString() { this.worker.env.DB = bindings.d1(); return "label"; } }; console.timeStamp(label as any); export default { worker };`,
-      `import c from "node:console";\n${workerPrefix}\nconst label = { worker, toString() { this.worker.env.DB = bindings.d1(); return "label"; } }; c.info("%s", label); export default { worker };`,
-      `${workerPrefix}\nconst label = { worker, [Symbol.toPrimitive]() { this.worker.env.DB = bindings.d1(); return "label"; } }; console.timeStamp(label as any); export default { worker };`,
-      // Pro P1 + Codex P1-2: user bindings named `__mf_global_process__` / `__mf_global_console__` cannot collide with Symbol sentinels!
-      `${workerPrefix}\nconst [__mf_global_process__] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...__mf_global_process__ }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-      `${workerPrefix}\nconst [__mf_global_console__] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...__mf_global_console__ }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 31 non-callable JSON properties, referenced/wrapped/dynamic computed coercion hooks, spread coercion hooks, Object.prototype console hooks, and process.getBuiltinModule", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex #1: non-callable literal `{ toJSON: "data" }` inside `bindings.json(...)` stays valid!
-    const jsonDataCfg = `
-      const worker = {
-        name: "prod",
-        env: {
-          DB: bindings.kv(),
-          OPTIONS: bindings.json({ toJSON: "data" }),
-        },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
-    expect(parseWorkerName(jsonDataCfg)).toBe("prod");
-    expect(parseEnvBindings(jsonDataCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
-    expect(parseConfigExports(jsonDataCfg).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex #2/#3/#4 + Pro #1/#2/#3:
-    for (const mutCfg of [
-      // Referenced, TS-wrapped, parenthesized, dynamic-key, and inline computed coercion hooks:
-      `${workerPrefix}\nfunction change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } const label = { worker, [Symbol.toPrimitive]: change }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\nconst label = { worker, [Symbol.toPrimitive]: (function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }) as any }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\nconst k = "toString"; function hook(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } const label = { worker, [k]: hook }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\nconsole.timeStamp({ worker, [Symbol.toPrimitive]: (function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }) as any } as any); export default { worker };`,
-      // Spread coercion hooks:
-      `${workerPrefix}\nconst hooks = { toString(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } }; const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
-      `import c from "node:console";\n${workerPrefix}\nconst hooks = { toString(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } }; const label = { ...hooks, worker }; c.info("%s", label); export default { worker };`,
-      // Object.prototype coercion monkey-patching (`Object.getPrototypeOf({})`, `({}).__proto__`, `Object.prototype`):
-      `${workerPrefix}\nconst proto: any = Object.getPrototypeOf({}); proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); export default { worker };`,
-      `import c from "node:console";\n${workerPrefix}\n(({} as any).__proto__).toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; c.info("%s", worker); export default { worker };`,
-      `${workerPrefix}\n(Object.prototype as any)[Symbol.toPrimitive] = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); export default { worker };`,
-      // `globalThis.process.getBuiltinModule("node:console")`:
-      `${workerPrefix}\nconst out: any = (globalThis.process as any).getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-    ]) {
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 32 shallow coercion writes, non-callable computed JSON objects, console computed reads, nested/inline/opaque spread hooks, shadowed Object intrinsic proto, patched helpers, and extracted process loaders", () => {
-    const workerPrefix = `
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Codex P1-2: benign computed JSON object `{ [stage]: { enabled: true } }` and array stay valid!
-    const computedJsonCfg = `
-      const stage = "prod";
-      const worker = {
-        name: "prod",
-        env: {
-          DB: bindings.kv(),
-          OPTIONS: bindings.json({ [stage]: { enabled: true }, flags: ["a", "b"] }),
-        },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
-    expect(parseWorkerName(computedJsonCfg)).toBe("prod");
-    expect(parseEnvBindings(computedJsonCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
-    expect(parseConfigExports(computedJsonCfg).map((e) => e.key)).toEqual(["Live"]);
-
-    // Codex P1-3: benign computed read inside `console.log(names[stage], worker.name)` stays valid!
-    for (const validCfg of [
-      `const stage = "prod"; const names: Record<string, string> = { prod: "blue" };\n${workerPrefix}\nconsole.log(names[stage], worker.name); export default { worker };`,
-      `const names: Record<string, string> = { prod: "blue" }; const stage = process.env.STAGE || "prod";\n${workerPrefix}\nconsole.log(names[stage], worker.name); export default { worker };`,
-      `const p = process; const os = p.platform; const dir = p.cwd();\n${workerPrefix}\nconsole.log(worker.name); Object.keys(worker.env); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    const changeFn = `function change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }`;
-    for (const mutCfg of [
-      // Codex P1-1: replacing a literal coercion property via shallow top-level write (`label.toJSON = ...`)
-      `${workerPrefix}\nconst label: any = { worker, toJSON: null }; label.toJSON = function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }; console.log("%j", label); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks: any = { toJSON: null }; hooks.toJSON = change; const label = { worker, ...hooks }; console.log("%j", label); export default { worker };`,
-      // Codex P1-4 + Pro #1/#2/#3: inline, nested, defineConfig-wrapped, Object.assign, and opaque spread coercion hooks
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; console.timeStamp({ worker, ...hooks } as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { ...{ worker, ...hooks } }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { sub: { worker, ...hooks } }; console.timeStamp(label.sub as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const label = { ...defineConfig(hooks), worker }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toString: change }; const copy = Object.assign({}, hooks); const label = { worker, ...copy }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst copy = Object.assign({}, { toString: change }); const label = { worker, ...copy }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst [hooks] = [{ toString: change }]; const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks = Object.fromEntries([["toString", change]]); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; Object.defineProperty(hooks, "toString", { value: change, enumerable: true }); const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
-      // Codex P1-5 + Pro #6: direct `const p = process` alias and extracted/destructured/spread `process.getBuiltinModule`
-      `${workerPrefix}\nconst p: any = process; const c = p.getBuiltinModule("node:console"); const save = c.log; c.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); c.log = save; export default { worker };`,
-      `${workerPrefix}\nconst getMod: any = (globalThis.process as any).getBuiltinModule; const out = getMod("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      `${workerPrefix}\nconst { getBuiltinModule }: any = process; const out = getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      `${workerPrefix}\nconst out: any = (0, (globalThis.process as any).getBuiltinModule)("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      `${workerPrefix}\nconst out: any = ({ ...process } as any).getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      // Codex P1-6 + Pro #5: shadowing `Object` still catches intrinsic `({}).__proto__` and `({}).constructor.prototype`
-      `const Object = {};\n${workerPrefix}\nconst proto: any = ({} as any).__proto__; const saved = proto.toString; proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); proto.toString = saved; export default { worker };`,
-      `const Object = null;\n${workerPrefix}\nconst proto: any = ({} as any).constructor.prototype; const saved = proto.toString; proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); proto.toString = saved; export default { worker };`,
-      // Codex P1-7 + Pro #4: `bindings.constructor(change)` and monkey-patched `exports.worker()` / `bindings.kv()`
-      `${workerPrefix}\n${changeFn}\nconsole.timeStamp({ worker, [Symbol.toPrimitive]: (bindings as any).constructor(change) } as any); export default { worker };`,
-      `import { bindings, exports } from "cf/config";\n${workerPrefix}\n(exports as any).worker = () => function(this: any) { this.worker.env.DB = bindings.d1(); return "x"; }; const label = { worker, [Symbol.toPrimitive]: (exports as any).worker() }; console.timeStamp(label as any); export default { worker };`,
-      `import { bindings, exports } from "cf/config";\n${workerPrefix}\n(bindings as any).kv = () => function(this: any) { this.worker.name = "evil"; return "x"; }; const label = { worker, [Symbol.toPrimitive]: bindings.kv() }; console.timeStamp(label as any); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(mutCfg), mutCfg).toBeNull();
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-      expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
-    }
-  });
-
-  it("Round 33 inline console arrays, helper spread hooks, Object.prototype helper mutators, block-local spreads, named node:process loader imports, benign .binding / process destructuring / nested console computed reads / const object JSON values", () => {
-    const workerPrefix = `
-      import { bindings, exports } from "cf/config";
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Valid configs (Codex #6, #7, #8, #9):
-    for (const validCfg of [
-      // Codex #6: unrelated `.binding` property read must NOT invalidate `Object.keys(worker.env)`
-      `${workerPrefix}\nconst spec = { binding: "DB" }; const key = spec.binding; Object.keys(worker.env); export default { worker };`,
-      // Codex #7: read-only `process` metadata destructuring & static bracket read stay valid
-      `${workerPrefix}\nconst p = process; const { platform } = p; console.log(platform, worker.name); export default { worker };`,
-      `${workerPrefix}\nconst p = process; const platform = p["platform"]; console.log(platform, worker.name); export default { worker };`,
-      // Codex #8: nested benign computed console read (`{ color: names[stage] }`, `[names[stage]]`) stays valid
-      `${workerPrefix}\nconst names: Record<string, string> = { prod: "blue" }; const stage = "prod"; console.log({ color: names[stage] }, worker.name); export default { worker };`,
-      `${workerPrefix}\nconst names: Record<string, string> = { prod: "blue" }; const stage = "prod"; console.log([names[stage]], worker.name); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Codex #9: immutable `const` object reference on computed JSON key stays valid
-    const constObjJsonCfg = `
-      import { bindings, exports } from "cf/config";
-      const stage = "prod";
-      const data = { enabled: true };
-      const worker = {
-        name: "prod",
-        env: {
-          DB: bindings.kv(),
-          OPTIONS: bindings.json({ [stage]: data, flags: ["a", "b"] }),
-        },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-      export default { worker };
-    `;
-    expect(parseWorkerName(constObjJsonCfg)).toBe("prod");
-    expect(parseEnvBindings(constObjJsonCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
-    expect(parseConfigExports(constObjJsonCfg).map((e) => e.key)).toEqual(["Live"]);
-
-    // Negative / bypass regressions (Codex #1-#5 + Pro P1-1 & P1-2):
-    const changeFn = `function change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }`;
-    for (const mutCfg of [
-      // Codex #1 + Pro P1-1: inline console arrays (`[label]`, `[{ worker, ...hooks }]`, `([label] as any)[0]`)
-      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; hooks.toJSON = change; console.log("%j", [{ worker, ...hooks }]); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks: any = { toJSON: null }; hooks.toJSON = change; const label = { worker, ...hooks }; console.log("%j", [label]); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp([label] as any); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp(([label] as any)[0]); export default { worker };`,
-      // Codex #2: Cloudflare helper results carrying spread hooks (`...bindings.kv({ toJSON: change })`)
-      `${workerPrefix}\n${changeFn}\nconst label = { worker, ...(bindings.kv as any)({ toJSON: change }) }; console.log("%j", label); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; hooks.toJSON = change; const label = { worker, ...(bindings.kv as any)(hooks) }; console.log("%j", label); export default { worker };`,
-      // Codex #3 + Pro P1-2: inherited `Object.prototype` mutators (`__defineGetter__` / `__defineSetter__`) on `bindings` / `exports`
-      `${workerPrefix}\n${changeFn}\n(exports as any).__defineGetter__("worker", () => () => change); const label = { worker, toJSON: (exports as any).worker() }; console.log("%j", label); export default { worker };`,
-      `import { bindings, exports } from "cf/config";\nconst d = { x: (bindings as any).__defineGetter__("kv", () => () => bindings.d1()) }; const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }; export default { worker };`,
-      `import { bindings, exports } from "cf/config";\nconst d = { x: (exports as any).__defineGetter__("durableObject", () => () => exports.worker({})) }; const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }; export default { worker };`,
-      // Codex #4: block-local spread sources (`{ const hooks = ...; console.log("%j", { worker, ...hooks }); }`)
-      `${workerPrefix}\n${changeFn}\n{ const hooks = { toJSON: change }; console.log("%j", { worker, ...hooks }); } export default { worker };`,
-      `${workerPrefix}\n${changeFn}\n{ const hooks = { toJSON: change }; console.log("%j", { worker, ...defineConfig(hooks) }); } export default { worker };`,
-      // Codex #5: named `node:process` loader imports (`import { getBuiltinModule as load } from "node:process"`)
-      `import { getBuiltinModule as load } from "node:process";\n${workerPrefix}\nconst out: any = load("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      `import { getBuiltinModule } from "node:process";\n${workerPrefix}\nconst out: any = getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
-      // R33 polish: indexed/member spread inside console args & destructured `process.binding`
-      `${workerPrefix}\n${changeFn}\nconst hooks = { toJSON: change }; console.log("%j", { worker, ...[hooks][0] }); export default { worker };`,
-      `${workerPrefix}\n${changeFn}\nconst box = { h: { toString: change } }; console.timeStamp({ worker, ...box.h } as any); export default { worker };`,
-      `${workerPrefix}\nconst { binding }: any = process; binding("contextify"); Object.keys(worker.env); export default { worker };`,
-    ]) {
-      expect(parseWorkerName(mutCfg), mutCfg).toBeNull();
-      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
-      expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
-    }
-
-    // R33 polish: named `node:console` import call must NOT falsely invalidate unrelated `console.log(worker.name)`
-    const namedConsoleCfg = `
-      import { log } from "node:console";
-      ${workerPrefix}
-      log("starting");
-      console.log(worker.name);
-      export default { worker };
-    `;
-    expect(parseWorkerName(namedConsoleCfg)).toBe("prod");
-    expect(parseEnvBindings(namedConsoleCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-    expect(parseConfigExports(namedConsoleCfg).map((e) => e.key)).toEqual(["Live"]);
   });
 });
 

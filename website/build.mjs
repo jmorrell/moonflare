@@ -29,7 +29,6 @@ const RUNTIME_KEYS = [
   "typescript",
   "moonbit-js",
   "moonbit-wasm-gc",
-  "moonbit-wasm",
   ...(results.runtimes && results.runtimes.rust ? ["rust"] : []),
   ...(results.runtimes && results.runtimes["sharpflare-netwasm"] ? ["sharpflare-netwasm"] : []),
   ...(results.runtimes && results.runtimes["sharpflare-wasi"] ? ["sharpflare-wasi"] : []),
@@ -42,7 +41,7 @@ const PAGES = [
     title: "Overview",
     navTitle: "Overview",
     description:
-      "Write Cloudflare Workers in idiomatic MoonBit and compile the exact same Worker to JS, WasmGC, or Wasm.",
+      "Write Cloudflare Workers in idiomatic MoonBit and compile the exact same Worker to native JS or WasmGC.",
   },
   {
     id: "getting-started",
@@ -50,7 +49,7 @@ const PAGES = [
     title: "Getting Started",
     navTitle: "Getting Started",
     description:
-      "Install the toolchain, scaffold a project, build all three targets, run locally on workerd, and deploy to Cloudflare.",
+      "Install the toolchain, scaffold a project, build for JS and WasmGC, run locally on workerd, and deploy to Cloudflare.",
   },
   {
     id: "dual-target",
@@ -58,7 +57,7 @@ const PAGES = [
     title: "Dual-Target Compilation",
     navTitle: "Dual Target",
     description:
-      "How MoonBit's native CPS async transform and the JS / Wasm host transports run the same Worker on three backends.",
+      "How MoonBit's native CPS async transform and the JS / WasmGC host transports run the same Worker on both backends.",
   },
   {
     id: "bindings",
@@ -786,10 +785,9 @@ const localRuntimes = results.runtimes;
 const ts = localRuntimes.typescript;
 const moonbitJs = localRuntimes["moonbit-js"];
 const moonbitGc = localRuntimes["moonbit-wasm-gc"];
-const moonbitWasm = localRuntimes["moonbit-wasm"];
-const moonbitList = [moonbitJs, moonbitGc, moonbitWasm].filter(Boolean);
+const moonbitList = [moonbitJs, moonbitGc].filter(Boolean);
 const tsGzipKb = bundleTotalKb(ts);
-const wasmGzipKb = bundleTotalKb(moonbitWasm || moonbitGc);
+const wasmGzipKb = bundleTotalKb(moonbitGc);
 const jsGzipKb = bundleTotalKb(moonbitJs);
 const gcGzipKb = bundleTotalKb(moonbitGc);
 
@@ -1071,7 +1069,7 @@ const FEATURES = [
     title: "Streaming & SSE",
     tag: "@http.Response::sse",
     href: "./bindings.html#streaming-and-sse",
-    desc: "ReadableStream, StreamWriter, create_stream_pair, Response::stream and Response::sse with backpressure and cancellation on all three targets.",
+    desc: "ReadableStream, StreamWriter, create_stream_pair, Response::stream and Response::sse with backpressure and cancellation on both JS and WasmGC.",
   },
   {
     icon: "socket",
@@ -1106,7 +1104,7 @@ const FEATURES = [
     title: "Workers KV",
     tag: "@bindings.kv",
     href: "./bindings.html#workers-kv",
-    desc: "KvNamespace with get, get_bytes, get_json, get_as, put, put_bytes, put_value, delete and cursor-paginated list across all three targets.",
+    desc: "KvNamespace with get, get_bytes, get_json, get_as, put, put_bytes, put_value, delete and cursor-paginated list across JS and WasmGC.",
   },
   {
     icon: "db",
@@ -1155,7 +1153,7 @@ const FEATURES = [
     title: "Pure MoonBit TestEnv Mocks",
     tag: "@testing.TestEnv",
     href: "./bindings.html#testing-with-testenv",
-    desc: "In-memory TestEnv doubles (with_kv, with_d1_mock, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on JS, WasmGC, and Wasm.",
+    desc: "In-memory TestEnv doubles (with_kv, with_d1_mock, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on both JS and WasmGC.",
   },
 ];
 
@@ -1184,8 +1182,8 @@ function renderHomePage() {
   const content = `<section class="hero" id="overview">
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
-    <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS, WasmGC, or Wasm from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, and Workers RPC, streaming &amp; SSE, Queues, and Cron — then compile to native JS, WasmGC (<code>wasm:js-string</code>), or linear Wasm via <code>cf</code> + <code>moonflare/vite</code>.</p>
+    <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.</h1>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, and Workers RPC, streaming &amp; SSE, Queues, and Cron — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1195,7 +1193,7 @@ function renderHomePage() {
       <div><strong>${num(jsGzipKb, 2)} KB</strong><span>JS total gzip</span></div>
       <div><strong>${speedupDisplay}</strong><span>Sieve 100k vs TS</span></div>
       <div><strong>1 ms</strong><span>Live startup time</span></div>
-      <div><strong>3 targets</strong><span>One codebase</span></div>
+      <div><strong>2 targets</strong><span>JS + WasmGC</span></div>
     </div>
   </div>
   <div class="hero-showcase">
@@ -1333,7 +1331,7 @@ function renderHomePage() {
     <div class="start-steps">
       <div class="start-step"><span class="step-num">1</span><div><strong>Write <code>worker.mbt</code></strong><p>Export <code>pub async fn fetch(req, env, ctx)</code> and point <code>cloudflare.config.ts</code> directly at <code>./worker.mbt</code>.</p></div></div>
       <div class="start-step"><span class="step-num">2</span><div><strong>Develop with <code>cf dev</code></strong><p><code>moonflare/vite</code> + <code>@cloudflare/vite-plugin</code> v2 runs local <code>workerd</code>, Local Explorer, and live <code>.mbt</code> reloads.</p></div></div>
-      <div class="start-step"><span class="step-num">3</span><div><strong>Build or deploy with <code>cf</code></strong><p>Switch <code>MOONFLARE_TARGET</code> between <code>js</code>, <code>wasm-gc</code>, and <code>wasm</code> — zero custom CLI required.</p></div></div>
+      <div class="start-step"><span class="step-num">3</span><div><strong>Build or deploy with <code>cf</code></strong><p>Switch <code>MOONFLARE_TARGET</code> between <code>js</code> and <code>wasm-gc</code> — zero custom CLI required.</p></div></div>
       <div class="start-links">
         <a class="btn btn-secondary" href="./getting-started.html">Getting Started</a>
         <a class="btn btn-ghost" href="./vite.html">Vite + cf Guide</a>
@@ -1414,7 +1412,7 @@ function sameRunItemsForWorkload(runtimeMap, workloadId, keys = RUNTIME_KEYS) {
 
 function renderBenchmarksPage() {
   const bundleItems = [];
-  const sameRunOrder = ["typescript", "moonbit-js", "moonbit-wasm", "moonbit-wasm-gc"];
+  const sameRunOrder = ["typescript", "moonbit-js", "moonbit-wasm-gc"];
   for (const key of sameRunOrder) {
     const rt = localRuntimes[key];
     if (!rt) continue;
@@ -1818,8 +1816,8 @@ function renderBenchmarksPage() {
 
   <div class="repro-card">
     <h3>Reproduce</h3>
-    ${codeBlock(`# Local workerd benchmark (builds, verifies parity, runs interleaved rounds)\nnode benchmarks/run-bench.mjs\n\n# Emit deployable bundles, deploy them, then benchmark live URLs\nnode benchmarks/run-bench.mjs --emit-dist\nnode benchmarks/run-bench.mjs --mode live --urls '{"typescript":"https://...","moonbit-js":"https://...","moonbit-wasm-gc":"https://...","moonbit-wasm":"https://..."}'\n\n# or via npm\nnpm run bench:local`, "bash")}
-    <p class="chart-note">See <a href="./dual-target.html">Dual-Target Compilation</a> for how the same source runs on all three backends, and <a href="${GITHUB_URL}/blob/main/docs/benchmarks.md" target="_blank" rel="noopener noreferrer">docs/benchmarks.md</a> for the full methodology.</p>
+    ${codeBlock(`# Local workerd benchmark (builds, verifies parity, runs interleaved rounds)\nnode benchmarks/run-bench.mjs\n\n# Emit deployable bundles, deploy them, then benchmark live URLs\nnode benchmarks/run-bench.mjs --emit-dist\nnode benchmarks/run-bench.mjs --mode live --urls '{"typescript":"https://...","moonbit-js":"https://...","moonbit-wasm-gc":"https://..."}'\n\n# or via npm\nnpm run bench:local`, "bash")}
+    <p class="chart-note">See <a href="./dual-target.html">Dual-Target Compilation</a> for how the same source runs on both JS and WasmGC, and <a href="${GITHUB_URL}/blob/main/docs/benchmarks.md" target="_blank" rel="noopener noreferrer">docs/benchmarks.md</a> for the full methodology.</p>
   </div>
 </section>`;
 

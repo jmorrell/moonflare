@@ -12,7 +12,7 @@ import {
 options(
   targets: {
     "mock_host_js.mbt": [ "js" ],
-    "mock_host_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "mock_host_wasm.mbt": [ "wasm-gc" ],
     "testing_js_wbtest.mbt": [ "js" ],
   },
 )

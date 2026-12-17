@@ -19,4 +19,4 @@ keywords = [
 
 preferred_target = "js"
 
-description = "Write Cloudflare Workers in MoonBit and compile to JS, WasmGC, or Wasm from one codebase"
+description = "Write Cloudflare Workers in MoonBit and compile to JS or WasmGC from one codebase"

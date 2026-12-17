@@ -34,17 +34,15 @@ jobs:
       - name: Ensure esbuild and workerd native binaries
         run: npm rebuild esbuild workerd --foreground-scripts
 
-      - name: MoonBit check (js, wasm-gc, wasm)
+      - name: MoonBit check (js, wasm-gc)
         run: |
           moon check --target js
           moon check --target wasm-gc
-          moon check --target wasm
 
-      - name: MoonBit test (js, wasm-gc, wasm)
+      - name: MoonBit test (js, wasm-gc)
         run: |
           moon test --target js
           moon test --target wasm-gc
-          moon test --target wasm
 
       - name: CLI and Miniflare tests
         run: npx vitest run
