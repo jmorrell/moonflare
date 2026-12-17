@@ -1774,18 +1774,6 @@ html[data-theme="light"] .chart-highlight strong {
 .legend-swatch.bar-rust { background: #38bdf8; }
 .legend-swatch.bar-nf { background: #2dd4bf; }
 .legend-swatch.bar-wasi { background: #f472b6; }
-.legend-swatch.external {
-  opacity: 0.62;
-  outline: 1px dashed var(--text-muted);
-  outline-offset: 1px;
-}
-
-.legend-ext {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  opacity: 0.8;
-}
 
 .bar-chart {
   display: block;
@@ -1825,29 +1813,9 @@ html[data-theme="light"] .chart-highlight strong {
 .chart-bar.bar-rust { fill: #38bdf8; }
 .chart-bar.bar-nf { fill: #2dd4bf; }
 .chart-bar.bar-wasi { fill: #f472b6; }
-.chart-bar.bar-external {
-  opacity: 0.68;
-  stroke-dasharray: 5 3;
-  stroke: var(--text-muted);
-  stroke-width: 1;
-}
 
 .chart-row:hover .chart-bar {
   opacity: 1;
-}
-
-.chart-badge rect {
-  fill: rgba(148, 163, 184, 0.16);
-  stroke: var(--border-strong);
-  stroke-width: 1;
-}
-
-.chart-badge text {
-  fill: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
 }
 
 .chart-note {
@@ -1855,19 +1823,6 @@ html[data-theme="light"] .chart-highlight strong {
   color: var(--text-muted);
   font-size: 0.75rem;
   line-height: 1.5;
-}
-
-.ext-tag {
-  display: inline-block;
-  padding: 1px 5px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: rgba(148, 163, 184, 0.12);
-  color: var(--text-soft);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
 }
 
 .runtime-dot {
@@ -1905,11 +1860,6 @@ html[data-theme="light"] .chart-highlight strong {
 
 html[data-theme="light"] .source-pill.same {
   color: #157f3b;
-}
-
-.source-pill.ext {
-  color: var(--text-muted);
-  background: rgba(148, 163, 184, 0.08);
 }
 
 .endpoint-grid {
