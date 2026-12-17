@@ -7,7 +7,9 @@
     "./js": "./runtime-js/native-js-worker.mjs",
     "./wasm": "./runtime-js/wasm-host.mjs",
     "./shim": "./runtime-js/shim.mjs",
-    "./vite": "./vite-plugin/index.mjs"
+    "./vite": "./vite-plugin/index.mjs",
+    "./vite/js": "./vite-plugin/js.mjs",
+    "./vite/wasm": "./vite-plugin/wasm.mjs"
   },
   "scripts": {
     "test": "vitest run",
