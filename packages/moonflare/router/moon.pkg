@@ -2,3 +2,21 @@ import {
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
 }
+
+#cfg(target="js")
+import {
+  "jmorrell/cf_sys",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/json",
+} for "wbtest"
+
+options(
+  targets: {
+    "router_trace_js.mbt": [ "js" ],
+    "router_trace_wasm.mbt": [ "wasm-gc" ],
+    "router_js_wbtest.mbt": [ "js" ],
+  },
+)

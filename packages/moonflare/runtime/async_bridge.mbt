@@ -51,6 +51,12 @@ pub fn set_platform_transport(transport : PlatformTransport) -> Unit {
 }
 
 ///|
+/// Whether a real Wasm/WasmGC host transport has been installed (false under pure `moon test`).
+pub fn has_platform_transport() -> Bool {
+  platform_transport.val is Some(_)
+}
+
+///|
 /// Set an in-process mock host handler (primarily for unit tests).
 pub fn set_mock_host(
   handler : ((String, String, Bytes) -> Result[HostResponse, String])?,

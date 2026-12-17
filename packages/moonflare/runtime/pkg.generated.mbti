@@ -45,6 +45,8 @@ pub fn dispatch(Int32, Int32) -> Unit
 
 pub fn encode_utf8(String) -> Bytes
 
+pub fn has_platform_transport() -> Bool
+
 pub fn js_as_bool(JsAny) -> Bool
 
 pub fn js_as_bytes(JsAny) -> Bytes

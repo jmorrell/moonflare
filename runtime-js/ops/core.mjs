@@ -114,6 +114,41 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       }
       return ok({ ok: true });
     }
+    case "core.trace_route": {
+      const tracing =
+        (context && context.cfWorkers && context.cfWorkers.tracing) ||
+        (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.tracing);
+      if (tracing && typeof tracing.getActiveSpan === "function") {
+        try {
+          const span = tracing.getActiveSpan();
+          if (span) {
+            if (meta.action === "route" && typeof meta.route === "string") {
+              if (typeof span.setAttribute === "function") {
+                span.setAttribute("http.route", meta.route);
+              }
+              if (typeof span.updateName === "function" && typeof meta.method === "string") {
+                span.updateName(`${meta.method} ${meta.route}`);
+              }
+            } else if (meta.action === "error") {
+              const message = meta.message != null ? String(meta.message) : "Error";
+              if (typeof span.recordException === "function") {
+                span.recordException({ name: "Error", message });
+              }
+              if (typeof span.setStatus === "function") {
+                span.setStatus({ code: "error", message });
+              }
+            } else if (meta.action === "status_error") {
+              if (typeof span.setStatus === "function") {
+                span.setStatus({ code: "error" });
+              }
+            }
+          }
+        } catch {
+          // Tracing annotation is best-effort and must never break request handling.
+        }
+      }
+      return ok({ ok: true });
+    }
     default:
       return undefined;
   }

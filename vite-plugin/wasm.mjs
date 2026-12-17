@@ -727,10 +727,20 @@ export function moonflareWasm(options = {}) {
 
       const wasmInfo = readWasmModuleInfo(result.artifact);
       const usesCfSys = wasmInfo.imports.some((imp) => imp.module === "cf_sys");
+      const usesCoreTrace =
+        !usesCfSys &&
+        wasmInfo.imports.some(
+          (imp) =>
+            imp.module === "wasm:js/string-constants" &&
+            imp.name === "core.trace_route",
+        );
 
       const lines = [];
-      if (usesCfSys) {
+      if (usesCfSys || usesCoreTrace) {
         lines.push(`import * as __mf_cf_workers from "cloudflare:workers";`);
+        lines.push(`globalThis.__mf_cf_workers = __mf_cf_workers;`);
+      }
+      if (usesCfSys) {
         lines.push(
           `import { createCfSysImports as __mf_createCfSysImports } from ${JSON.stringify(
             path.join(RUNTIME_JS_DIR, "cf-sys-bridge.generated.mjs"),

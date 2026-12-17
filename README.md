@@ -96,7 +96,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 
 | Feature | What you get |
 | --- | --- |
-| **HTTP & Optional Router** | `@http.on_fetch` and typed `Request` / `Response` / `Headers` / `Url` / `Method`, plus MoonFlare's optional `@router.Router` helper (not a Cloudflare runtime binding) for `:params`, `*wildcards`, middleware, 404/405 handling, and error hooks |
+| **HTTP & Optional Router** | `@http.on_fetch` and typed `Request` / `Response` / `Headers` / `Url` / `Method`, plus MoonFlare's optional `@router.Router` helper (not a Cloudflare runtime binding) with `:params`, `*wildcards`, middleware, 404/405 handling, error hooks, and automatic OTel root-span `http.route` / `"{METHOD} {ROUTE}"` / error tracing via `cloudflare:workers` `tracing` |
 | **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on both JS and WasmGC |
 | **WebSockets & DO Hibernation** | `WebSocketPair`, `WebSocket`, `WebSocketMessage`, `DurableObjectResponse::websocket_upgrade`, `ctx.accept_websocket` / `get_websockets` / `get_tags` / `set_websocket_auto_response`, and `web_socket_message` / `close` / `error` hooks |
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |

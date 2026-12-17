@@ -1117,7 +1117,7 @@ const FEATURES = [
     title: "HTTP & Optional Router",
     tag: "@http · @router (MoonFlare helper)",
     href: "./bindings.html#http",
-    desc: "Typed Request, Response, Headers, Url and Method, plus MoonFlare's optional pure-MoonBit Router helper (not a Cloudflare binding) for :params, *wildcards, middleware, 404/405 and error hooks.",
+    desc: "Typed Request, Response, Headers, Url and Method, plus MoonFlare's optional pure-MoonBit Router helper (not a Cloudflare binding) with :params, *wildcards, middleware, 404/405, error hooks, and automatic OTel http.route / span naming via Cloudflare Tracing.",
   },
   {
     icon: "stream",

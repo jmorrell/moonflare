@@ -676,6 +676,12 @@ pub fn register_js_workflow_run(
 }
 
 ///|
+/// Whether the native JS host environment is active (always `true` on `--target js`).
+pub fn has_platform_transport() -> Bool {
+  true
+}
+
+///|
 /// No-op on the native JS target (allows explicit `mf_resolve` exports to DCE cleanly).
 pub fn resolve(call_id : Int32, ok : Int32) -> Unit {
   let _ = (call_id, ok)

@@ -467,6 +467,10 @@ Behavior details:
 - **405 Method Not Allowed**: if the path matches a route but no route matches the method, the router returns 405 with an `allow` header listing allowed methods.
 - **Middleware**: runs outside-in before the handler and can mutate the response or short-circuit by not calling `next`.
 - **Errors**: raised errors invoke the `on_error` handler (or a default 500 response). `Router::handle` itself never raises (`noraise`).
+- **Automatic OpenTelemetry tracing (`cloudflare:workers` `tracing`)**: when a route matches in Cloudflare Workers, `Router` automatically reads `@cf_sys.tracing().get_active_span()` and annotates the invocation root span per OTel HTTP server semantic conventions:
+  - Sets `http.route` to the matched route template (e.g. `"/users/:id"` — never set on 404/405 to avoid high-cardinality paths).
+  - Renames the root span to `"{METHOD} {ROUTE}"` (e.g. `"GET /users/:id"`).
+  - Records unhandled exceptions via `span.record_exception(...)` + sets span status to `Error` on raised errors or `5xx` responses.
 
 ---
 

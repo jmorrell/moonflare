@@ -259,9 +259,10 @@ async fn Router::dispatch(
     }
   }
   if best_index >= 0 {
+    let matched = self.routes[best_index]
+    trace_matched_route(req.http_method, matched.pattern)
     req.set_params(best_params)
-    let handler = self.routes[best_index].handler
-    handler(req, env, ctx)
+    (matched.handler)(req, env, ctx)
   } else if path_matched {
     let resp = @http.Response::text("Method Not Allowed", status=405)
     if allowed.length() > 0 {
@@ -305,21 +306,27 @@ pub async fn Router::handle(
   env : @runtime.Env,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response noraise {
-  self.run_middleware(0, req, env, ctx) catch {
-    err =>
-      match self.error_handler {
+  let resp = self.run_middleware(0, req, env, ctx) catch {
+    err => {
+      trace_route_error(err)
+      return match self.error_handler {
         Some(handler) =>
           handler(req, env, ctx) catch {
-            err2 =>
+            err2 => {
+              trace_route_error(err2)
               @http.Response::error(
                 "Internal Server Error: \{err2}",
                 status=500,
               )
+            }
           }
         None =>
           @http.Response::error("Internal Server Error: \{err}", status=500)
       }
+    }
   }
+  trace_5xx_status(resp.status)
+  resp
 }
 
 ///|
