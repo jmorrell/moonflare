@@ -5862,6 +5862,52 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
     }
   });
+
+  it("Round 31 non-callable JSON properties, referenced/wrapped/dynamic computed coercion hooks, spread coercion hooks, Object.prototype console hooks, and process.getBuiltinModule", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex #1: non-callable literal `{ toJSON: "data" }` inside `bindings.json(...)` stays valid!
+    const jsonDataCfg = `
+      const worker = {
+        name: "prod",
+        env: {
+          DB: bindings.kv(),
+          OPTIONS: bindings.json({ toJSON: "data" }),
+        },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    expect(parseWorkerName(jsonDataCfg)).toBe("prod");
+    expect(parseEnvBindings(jsonDataCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
+    expect(parseConfigExports(jsonDataCfg).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex #2/#3/#4 + Pro #1/#2/#3:
+    for (const mutCfg of [
+      // Referenced, TS-wrapped, parenthesized, dynamic-key, and inline computed coercion hooks:
+      `${workerPrefix}\nfunction change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } const label = { worker, [Symbol.toPrimitive]: change }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\nconst label = { worker, [Symbol.toPrimitive]: (function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }) as any }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\nconst k = "toString"; function hook(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } const label = { worker, [k]: hook }; console.timeStamp(label as any); export default { worker };`,
+      `${workerPrefix}\nconsole.timeStamp({ worker, [Symbol.toPrimitive]: (function(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }) as any } as any); export default { worker };`,
+      // Spread coercion hooks:
+      `${workerPrefix}\nconst hooks = { toString(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } }; const label = { worker, ...hooks }; console.timeStamp(label as any); export default { worker };`,
+      `import c from "node:console";\n${workerPrefix}\nconst hooks = { toString(this: any) { this.worker.env.DB = bindings.d1(); return "label"; } }; const label = { ...hooks, worker }; c.info("%s", label); export default { worker };`,
+      // Object.prototype coercion monkey-patching (`Object.getPrototypeOf({})`, `({}).__proto__`, `Object.prototype`):
+      `${workerPrefix}\nconst proto: any = Object.getPrototypeOf({}); proto.toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); export default { worker };`,
+      `import c from "node:console";\n${workerPrefix}\n(({} as any).__proto__).toString = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; c.info("%s", worker); export default { worker };`,
+      `${workerPrefix}\n(Object.prototype as any)[Symbol.toPrimitive] = function(this: any) { this.env.DB = bindings.d1(); return "label"; }; console.timeStamp(worker as any); export default { worker };`,
+      // `globalThis.process.getBuiltinModule("node:console")`:
+      `${workerPrefix}\nconst out: any = (globalThis.process as any).getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

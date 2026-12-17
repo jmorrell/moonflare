@@ -2065,6 +2065,7 @@ function collectMutatedObjectNames(
   const shallowMutated = new Set();
   const deepEscaped = new Set();
   const maybeProtoObjects = new Set(); // Objects with top-level dynamic computed keys or opaque/unsafe direct initializers
+  const accessorOrHookObjects = new Set(); // Objects with accessors, non-null `__proto__`, or coercion hooks (spreading inherits them!)
   const knownPureObjDecls = new Set(); // Top-level non-reassigned `const` bindings initialized via a whitelisted pure expression
   const spreadContainsRev = new Map(); // Top-level SpreadChild -> Set<Container> (`const merged = { ...child }`)
   const assignTargetsBySource = new Map(); // SourceIdent -> Set<TargetOwner> for single-source `Object.assign({}, src)`
@@ -2277,6 +2278,11 @@ function collectMutatedObjectNames(
       if (!topDeclaredNames.has("bindings")) addDirected(directAlias, g, "bindings");
       if (!topDeclaredNames.has("exports")) addDirected(directAlias, g, "exports");
     }
+  }
+  // Mutating `Object.prototype` (e.g. `Object.prototype.toString` or
+  // `Object.getPrototypeOf({}).toString`) can run coercion hooks during `console.*`.
+  if (!topDeclaredNames.has("Object")) {
+    addDirected(directAlias, "Object", GLOBAL_CONSOLE_KEY);
   }
   // Pure key/flag `Reflect` introspection methods that never return object values.
   const SAFE_REFLECT_KEY_METHODS = new Set(["ownKeys", "has", "isExtensible"]);
@@ -2627,16 +2633,27 @@ function collectMutatedObjectNames(
       }
       if (
         callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        isProcessObjExpr(callee.object, shadowed) &&
-        callee.property?.type === "Identifier" &&
-        READONLY_PROCESS_METHODS.has(callee.property.name)
+        isProcessObjExpr(callee.object, shadowed)
       ) {
-        // Read-only `process.cwd()` / `p.cwd()` / `globalThis.process.cwd()` does not mutate `process`.
-        for (const arg of node.arguments || []) {
-          walkAstFreeIdents(arg, shadowed, inFunction, onIdent, skipSafeHelperCallees, false);
+        const procMethod = callee.computed
+          ? extractStaticKeyName(callee.property)
+          : callee.property?.type === "Identifier"
+            ? callee.property.name
+            : null;
+        if (procMethod && READONLY_PROCESS_METHODS.has(procMethod)) {
+          // Read-only `process.cwd()` / `p.cwd()` / `globalThis.process.cwd()` does not mutate `process`.
+          for (const arg of node.arguments || []) {
+            walkAstFreeIdents(arg, shadowed, inFunction, onIdent, skipSafeHelperCallees, false);
+          }
+          return;
         }
-        return;
+        // Non-readonly process methods (e.g. `process.getBuiltinModule("node:console")`,
+        // `process.binding(...)`) can return mutable built-in module singletons.
+        deepEscaped.add(GLOBAL_PROCESS_KEY);
+        deepEscaped.add(GLOBAL_CONSOLE_KEY);
+        deepEscaped.add("Object");
+        deepEscaped.add("Function");
+        deepEscaped.add("Reflect");
       }
       if (isSafeConsoleCall(node, shadowed)) {
         for (const arg of node.arguments || []) {
@@ -3101,6 +3118,9 @@ function collectMutatedObjectNames(
       const hasAccessorOrProto = (n.properties || []).some((prop) => {
         if (prop.type !== "Property") return false;
         if (prop.kind !== "init" || isNonNullProtoProp(prop, { includeComputed: true })) return true;
+        const val = unwrapStaticTsExpr(prop.value);
+        // Primitive literal values (`{ toJSON: "data" }`) are never callable hooks.
+        if (val?.type === "Literal") return false;
         const k = prop.computed
           ? extractStaticKeyName(prop.key)
           : prop.key?.type === "Identifier"
@@ -3109,16 +3129,14 @@ function collectMutatedObjectNames(
               ? String(prop.key.value)
               : null;
         if (k && COERCION_HOOK_KEYS.has(k)) return true;
-        // Computed symbol coercion hooks like `[Symbol.toPrimitive]() {}` or
-        // `[util.inspect.custom]() {}` can execute on `console.*` / string coercion.
-        if (
-          prop.computed &&
-          k === null &&
-          (prop.method ||
-            prop.value?.type === "FunctionExpression" ||
-            prop.value?.type === "ArrowFunctionExpression")
-        ) {
-          return true;
+        // Dynamic/symbol computed keys (`[Symbol.toPrimitive]: fn`, `[k]: fn`,
+        // `[Symbol.toPrimitive]: (fn) as any`) can define coercion hooks; exempt
+        // only benign Cloudflare helper calls (`env: { [key]: bindings.kv() }`).
+        if (prop.computed && k === null) {
+          const isCfHelperCall =
+            val?.type === "CallExpression" &&
+            isSafeHelperCallee(unwrapMemberExpr(val.callee), shadowed);
+          if (!isCfHelperCall) return true;
         }
         return false;
       });
@@ -3128,6 +3146,7 @@ function collectMutatedObjectNames(
         if (ownerName) {
           deepEscaped.add(ownerName);
           maybeProtoObjects.add(ownerName);
+          accessorOrHookObjects.add(ownerName);
         }
         walkUnsafe(n, shadowed, false);
         return;
@@ -3557,6 +3576,27 @@ function collectMutatedObjectNames(
       nodeConsoleNames.has(srcName);
     if (!knownPureObjDecls.has(srcName) && !isUnshadowedBuiltin) {
       maybeProtoObjects.add(srcName);
+    }
+  }
+
+  // Propagate `accessorOrHookObjects` (objects with accessors, non-null `__proto__`,
+  // or coercion hooks) across direct aliases and top-level `{ ...spread }` containers
+  // into `deepEscaped` so `{ worker, ...hooks }` inherits the hook escape onto `worker`.
+  const hookQueue = [...accessorOrHookObjects];
+  while (hookQueue.length > 0) {
+    const cur = hookQueue.pop();
+    deepEscaped.add(cur);
+    for (const next of directAlias.get(cur) || []) {
+      if (!accessorOrHookObjects.has(next)) {
+        accessorOrHookObjects.add(next);
+        hookQueue.push(next);
+      }
+    }
+    for (const spreadParent of spreadContainsRev.get(cur) || []) {
+      if (!accessorOrHookObjects.has(spreadParent)) {
+        accessorOrHookObjects.add(spreadParent);
+        hookQueue.push(spreadParent);
+      }
     }
   }
 
