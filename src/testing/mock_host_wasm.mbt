@@ -53,13 +53,8 @@ fn bytes_slice(bytes : Bytes, start : Int32, length : Int32) -> Bytes {
   if s > len {
     s = len
   }
-  let mut end = if length < 0 { len } else { s + length }
-  if end > len {
-    end = len
-  }
-  if end < s {
-    end = s
-  }
+  let remaining = len - s
+  let end = if length < 0 || length >= remaining { len } else { s + length }
   let buf : FixedArray[Byte] = FixedArray::make(end - s, b'\x00')
   for i = s; i < end; i = i + 1 {
     buf[i - s] = bytes[i]
@@ -171,7 +166,13 @@ fn TestEnv::handle_mock_op(
   body : Bytes,
   scope_id : Int32,
   pending_wait_until : Map[String, Int32],
+  stale_wait_until_depth : Ref[Int32],
 ) -> Result[@runtime.HostResponse, String] {
+  if op != "ctx.wait_until_start" &&
+    op != "ctx.wait_until_end" &&
+    stale_wait_until_depth.val > 0 {
+    return Err("Stale TestEnv context cannot mutate an active scope")
+  }
   let obj = env_parse_object(meta)
   match op {
     "env.var" => {
@@ -983,15 +984,14 @@ fn TestEnv::handle_mock_op(
     }
     "ctx.wait_until_start" => {
       let (task_id, bg_id, key) = wait_until_key(obj)
-      if task_id != scope_id {
+      if (task_id != 0 && task_id != scope_id) || stale_wait_until_depth.val > 0 {
+        stale_wait_until_depth.val += 1
         return Err(
           "Stale ctx.wait_until_start from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
         )
       }
-      if bg_id != 0 && wasm_cancelled_bg_ids.contains(bg_id) {
-        return Err(
-          "Stale ctx.wait_until_start for cancelled background task (bgId=\{bg_id})",
-        )
+      if bg_id != 0 {
+        wasm_cancelled_bg_ids.remove(bg_id)
       }
       pending_wait_until.set(key, bg_id)
       let out : Map[String, Json] = Map([])
@@ -1000,7 +1000,11 @@ fn TestEnv::handle_mock_op(
     }
     "ctx.wait_until_end" => {
       let (task_id, bg_id, key) = wait_until_key(obj)
-      if task_id != scope_id {
+      if (task_id != 0 && task_id != scope_id) ||
+        (stale_wait_until_depth.val > 0 && !pending_wait_until.contains(key)) {
+        if stale_wait_until_depth.val > 0 {
+          stale_wait_until_depth.val -= 1
+        }
         return Err(
           "Stale ctx.wait_until_end from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
         )
@@ -1092,8 +1096,16 @@ pub fn TestEnv::run(
   }
   let scope_id = alloc_wasm_scope_id()
   let pending_wait_until : Map[String, Int32] = Map([])
+  let stale_wait_until_depth : Ref[Int32] = { val: 0 }
   let handler = fn(op, meta, body) {
-    self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
+    self.handle_mock_op(
+      op,
+      meta,
+      body,
+      scope_id,
+      pending_wait_until,
+      stale_wait_until_depth,
+    )
   }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
@@ -1149,8 +1161,16 @@ pub async fn TestEnv::run_async(
   }
   let scope_id = alloc_wasm_scope_id()
   let pending_wait_until : Map[String, Int32] = Map([])
+  let stale_wait_until_depth : Ref[Int32] = { val: 0 }
   let handler = fn(op, meta, body) {
-    self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
+    self.handle_mock_op(
+      op,
+      meta,
+      body,
+      scope_id,
+      pending_wait_until,
+      stale_wait_until_depth,
+    )
   }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
