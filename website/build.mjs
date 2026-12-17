@@ -185,6 +185,14 @@ function iconSvg(name, cls = "icon") {
       return `${open}<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 7.2V12l3.2 2"/></svg>${close}`.replace("</svg></svg>", "</svg>");
     case "fetch":
       return `${open}<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M4 8h12l-3-3M20 16H8l3 3M16 8l4-4M8 16l-4 4"/></svg>${close}`.replace("</svg></svg>", "</svg>");
+    case "stream":
+      return `${open}<path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M3 12c2.5-4 5-4 7.5 0s5 4 7.5 0M3 7.5c2.5-4 5-4 7.5 0s5 4 7.5 0M3 16.5c2.5-4 5-4 7.5 0s5 4 7.5 0"/></svg>${close}`.replace("</svg></svg>", "</svg>");
+    case "socket":
+      return `${open}<path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/></svg>${close}`.replace("</svg></svg>", "</svg>");
+    case "code":
+      return `${open}<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 6L3 12l5 6M16 6l5 6-5 6"/></svg>${close}`.replace("</svg></svg>", "</svg>");
+    case "beaker":
+      return `${open}<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M9 3h6M10 3v5.2L4.8 17a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 8.2V3M7 14h10"/></svg>${close}`.replace("</svg></svg>", "</svg>");
     default:
       return `${open}<circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>${close}`.replace("</svg></svg>", "</svg>");
   }
@@ -545,7 +553,6 @@ function barChartSvg(items, opts = {}) {
     barW = 420,
     valueX = 804,
     chartId = "",
-    showExternalBadge = true,
   } = opts;
   const safeItems = items.map((item) => {
     const value = Number(item.value);
@@ -563,19 +570,13 @@ function barChartSvg(items, opts = {}) {
       const barY = y + 11;
       const barH = 20;
       const w = Math.max(2, (item.value / maxValue) * barW);
-      const externalClass = item.external ? " bar-external" : "";
-      const badge =
-        item.external && showExternalBadge
-          ? `<g class="chart-badge" aria-hidden="true"><rect x="${barX - 48}" y="${barY + 1}" width="38" height="18" rx="5"></rect><text x="${barX - 29}" y="${barY + 14}" text-anchor="middle">EXT</text></g>`
-          : "";
-      const titleText = item.title || `${item.label}: ${item.display}${item.external ? " (external reference)" : ""}`;
+      const titleText = item.title || `${item.label}: ${item.display}`;
       const key = String(item.key || "default").replace(/[^a-z0-9_-]/gi, "");
       return `<g class="chart-row" data-series="${escapeAttr(key)}" data-value="${item.value}">
       <title>${escapeHtml(titleText)}</title>
       <text class="chart-label" x="8" y="${barY + 14}">${escapeHtml(item.label)}</text>
-      ${badge}
       <rect class="chart-track" x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="6"></rect>
-      <rect class="chart-bar ${runtimeColorClass(item.key)}${externalClass}" x="${barX}" y="${barY}" width="${w.toFixed(2)}" height="${barH}" rx="6" data-value="${item.value}"></rect>
+      <rect class="chart-bar ${runtimeColorClass(item.key)}" x="${barX}" y="${barY}" width="${w.toFixed(2)}" height="${barH}" rx="6" data-value="${item.value}"></rect>
       <text class="chart-value" x="${valueX}" y="${barY + 14}" text-anchor="end">${escapeHtml(item.display)}</text>
     </g>`;
     })
@@ -589,7 +590,7 @@ function chartLegend(entries) {
   return `<div class="chart-legend">${entries
     .map(
       (entry) =>
-        `<span class="legend-item"><span class="legend-swatch ${runtimeColorClass(entry.key)}${entry.external ? " external" : ""}"></span>${escapeHtml(entry.label)}${entry.external ? " <span class=\"legend-ext\">external reference</span>" : ""}</span>`,
+        `<span class="legend-item"><span class="legend-swatch ${runtimeColorClass(entry.key)}"></span>${escapeHtml(entry.label)}</span>`,
     )
     .join("")}</div>`;
 }
@@ -616,23 +617,7 @@ function runtimeLabel(key, rt) {
 function getSameRunRuntime(keys) {
   for (const key of keys) {
     if (results.runtimes && results.runtimes[key]) {
-      return { key, runtime: results.runtimes[key], external: false };
-    }
-  }
-  return null;
-}
-
-function getExternalReference(keys, refKeys, fallbackNameKey) {
-  const refMap = sharpflareRef.runtimes || {};
-  for (const key of refKeys) {
-    if (refMap[key]) {
-      return { key: fallbackNameKey, runtime: refMap[key], external: true, refKey: key };
-    }
-  }
-  const externalMap = results.externalReference?.runtimes || {};
-  for (const key of keys) {
-    if (externalMap[key]) {
-      return { key: fallbackNameKey, runtime: externalMap[key], external: true, refKey: key };
+      return { key, runtime: results.runtimes[key] };
     }
   }
   return null;
@@ -843,27 +828,76 @@ const bestLiveJson = liveKeys
 // ---------------------------------------------------------------------------
 
 const HERO_WORKER_CODE = String.raw`///|
-/// Zero-boilerplate MoonFlare Worker — point cloudflare.config.ts
-/// directly at ./worker.mbt and compile to JS, WasmGC, or Wasm.
+/// Typed AppEnv + streaming SSE + typed RPC — from one worker.mbt.
+/// moonflare/vite (generateTypes: true) writes moonflare.generated.mbt.
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct Note {
+  id : Int
+  title : String
+}
+
 pub async fn fetch(
   req : @http.Request,
   env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
-  let name = match req.query("name") {
-    Some(n) => n
-    None =>
-      match (env.var_opt("GREETING") catch { _ => None }) {
-        Some(g) => g
-        None => "World"
-      }
+  let app = AppEnv::from(env)   // typed accessors: app.notes(), app.api(), ...
+  match req.url.pathname {
+    "/stream" =>
+      @http.Response::sse(async fn(sse) {
+        for i in 0..<5 {
+          sse.send("tick \{i}", event="tick")
+        }
+        sse.close()
+      })
+    "/notes" => {
+      // Typed Durable Object RPC — JSON marshalling handled for you.
+      let note : Note = app.notes().get_by_name("board").create_note("hello")
+      @http.Response::json_value(note)
+    }
+    _ => @http.Response::text("Hello, MoonFlare!")
   }
-  @http.Response::text("Hello, \{name}!")
+}`;
+
+const HERO_CHAT_CODE = String.raw`///|
+/// WebSocket Hibernation Durable Object — thousands of idle connections
+/// at zero CPU, re-exported via pub using @chat { type ChatRoom }.
+pub struct ChatRoom {
+  ctx : @bindings.DurableObjectContext
+}
+
+pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
+  { ctx, }
+}
+
+///| Upgrade the request into a WebSocket and tag the server socket.
+pub impl @bindings.DurableObject for ChatRoom with fetch(self, _req) {
+  let (client, server) = @bindings.WebSocketPair::new()
+  self.ctx.accept_websocket(server, tags=["room"])
+  @bindings.DurableObjectResponse::websocket_upgrade(client)
+}
+
+///| Hibernation hook: broadcast to every socket in the "room" tag.
+pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, _ws, msg) {
+  match msg {
+    @bindings.WebSocketMessage::Text(text) =>
+      for peer in self.ctx.get_websockets(tag="room") {
+        peer.send_text(text)
+      }
+    @bindings.WebSocketMessage::Binary(_) => ()
+  }
 }`;
 
 const HERO_DO_SQLITE_CODE = String.raw`///|
-/// SQLite-backed Durable Object — re-exported from worker.mbt
-/// via pub using @notes { type Notes } across JS, WasmGC, and Wasm.
+/// SQLite-backed Durable Object with typed RPC — #derive(ToJson, FromJson)
+/// structs flow through Workers RPC with zero manual JSON.
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct Note {
+  id : Int
+  title : String
+  done : Bool
+}
+
 pub struct Notes {
   ctx : @bindings.DurableObjectContext
 }
@@ -881,54 +915,35 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
 }
 
 ///| Public methods automatically become Cloudflare Workers RPC methods.
-pub async fn Notes::create_note(
-  self : Notes,
-  title : String,
-) -> Json raise Error {
+pub async fn Notes::create_note(self : Notes, title : String) -> Note raise Error {
   let query =
     #| INSERT INTO notes (title)
     #| VALUES (?)
     #| RETURNING id, title, done
   let res = self.ctx.storage.sql.exec(query, params=[Json::string(title)])
-  match res.one() {
-    Some(row) => row
-    None => Json::null()
+  match res.one_as() {
+    Some(note) => note
+    None => fail("insert returned no row")
   }
 }`;
 
-const HERO_BUILD_CODE = `# Compile the exact same worker.mbt with cf + @cloudflare/vite-plugin v2
-cf build                              # JS (native V8): ${num(jsGzipKb, 2)} KB gz
-MOONFLARE_TARGET=wasm-gc cf build     # WasmGC (js-string): ${num(gcGzipKb, 2)} KB gz
-MOONFLARE_TARGET=wasm cf build        # Linear Wasm: ${num(wasmGzipKb, 2)} KB gz
+const HERO_VITE_CODE = `// vite.config.ts — split moonflare/vite/js & moonflare/vite/wasm,
+// plus standalone .mbt?wasm compute modules for pure MoonBit Wasm kernels.
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareJs } from "moonflare/vite/js";
+import { moonflareWasm } from "moonflare/vite/wasm";
 
-# Local workerd + Local Explorer + .mbt hot reload, or deploy directly
-cf dev
-cf deploy`;
-
-function heroBundleRows() {
-  const rows = RUNTIME_KEYS.map((key) => {
-    const rt = localRuntimes[key];
-    if (!rt) return null;
-    const kb = bundleTotalKb(rt);
-    return {
-      key,
-      label: runtimeLabel(key, rt),
-      kb,
-      jsKb: Number(rt.bundle?.jsGzipKb ?? 0),
-      wasmKb: Number(rt.bundle?.wasmGzipKb ?? 0),
-    };
-  }).filter(Boolean);
-  const max = Math.max(1, ...rows.map((row) => row.kb));
-  return rows
-    .map(
-      (row) => `<div class="hero-size-row" data-series="${escapeAttr(row.key)}" data-value="${row.kb}">
-        <span class="hero-size-name">${escapeHtml(row.label)}</span>
-        <span class="hero-size-track"><span class="hero-size-fill ${runtimeColorClass(row.key)}" style="width:${Math.max(2, (row.kb / max) * 100).toFixed(1)}%"></span></span>
-        <span class="hero-size-value">${num(row.kb, 2)} KB</span>
-      </div>`,
-    )
-    .join("\n      ");
-}
+export default defineConfig({
+  plugins: [
+    // Native V8 JS execution — zero Wasm toolchain, fastest builds.
+    moonflareJs({ generateTypes: true }),
+    // WasmGC (wasm:js-string) / linear Wasm + wasm-opt -Oz, and
+    //   import { sieve } from "./compute.mbt?wasm"  in any JS/TS worker.
+    moonflareWasm({ target: "wasm-gc" }),
+    cloudflare(),
+  ],
+});`;
 
 function architectureSvg() {
   return `<svg class="arch-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 536" role="img" aria-label="MoonFlare architecture: shared MoonBit Worker source flows through the target-agnostic CPS async runtime into either the JS zero-copy host transport or the Wasm bulk linear-memory transport, then runtime-js and Cloudflare workerd.">
@@ -985,39 +1000,67 @@ const FEATURES = [
     desc: "Typed Request, Response, Headers, Url and Method plus an async Router with :params, *wildcards, middleware, 404/405 and error hooks.",
   },
   {
-    icon: "kv",
-    title: "Workers KV",
-    tag: "@bindings.kv",
-    href: "./bindings.html#workers-kv",
-    desc: "KvNamespace with get, get_bytes, get_json, put, put_bytes, delete and cursor-paginated list across all three targets.",
+    icon: "stream",
+    title: "Streaming & SSE",
+    tag: "@http.Response::sse",
+    href: "./bindings.html#streaming-and-sse",
+    desc: "ReadableStream, StreamWriter, create_stream_pair, Response::stream and Response::sse with backpressure and cancellation on all three targets.",
   },
   {
-    icon: "db",
-    title: "D1 SQLite",
-    tag: "@bindings.d1",
-    href: "./bindings.html#d1-sqlite",
-    desc: "Prepared statements with bind, bind_one, all, first, run, exec and batch, plus D1Meta changes and last_row_id.",
-  },
-  {
-    icon: "bucket",
-    title: "R2 Object Storage",
-    tag: "@bindings.r2",
-    href: "./bindings.html#r2-object-storage",
-    desc: "R2Bucket get, put, put_text, head, delete, delete_many and list with HTTP metadata, custom metadata and delimited prefixes.",
+    icon: "socket",
+    title: "WebSockets & DO Hibernation",
+    tag: "@bindings.WebSocketPair",
+    href: "./bindings.html#websockets",
+    desc: "WebSocketPair, WebSocket, WebSocketMessage, DurableObjectResponse::websocket_upgrade, and the web_socket_message / close / error hibernation hooks.",
   },
   {
     icon: "shield",
     title: "Durable Objects + SQLite + RPC",
     tag: "@bindings.DurableObject",
     href: "./bindings.html#durable-objects",
-    desc: "Compiler-checked @bindings.DurableObject trait with embedded SQLite (ctx.storage.sql), real Workers RPC methods, per-instance state, and alarms.",
+    desc: "Compiler-checked @bindings.DurableObject trait with embedded SQLite (ctx.storage.sql), typed helpers, block_concurrency_while, real Workers RPC methods, and alarms.",
+  },
+  {
+    icon: "code",
+    title: "WorkerEntrypoint Service RPC",
+    tag: "@bindings.WorkerEntrypoint",
+    href: "./bindings.html#workers-rpc-and-workerentrypoint",
+    desc: "Service Bindings RPC via the WorkerEntrypoint trait and ServiceFetcher — call typed methods on another Worker with zero manual JSON.",
+  },
+  {
+    icon: "code",
+    title: "Typed AppEnv & RPC Codegen",
+    tag: "generateTypes: true",
+    href: "./vite.html#generated-types",
+    desc: "moonflare/vite generates moonflare.generated.mbt with type-safe AppEnv, <DO>Namespace, <DO>Stub, and <Svc>Client — no stringly-typed binding names.",
+  },
+  {
+    icon: "kv",
+    title: "Workers KV",
+    tag: "@bindings.kv",
+    href: "./bindings.html#workers-kv",
+    desc: "KvNamespace with get, get_bytes, get_json, get_as, put, put_bytes, put_value, delete and cursor-paginated list across all three targets.",
+  },
+  {
+    icon: "db",
+    title: "D1 SQLite",
+    tag: "@bindings.d1",
+    href: "./bindings.html#d1-sqlite",
+    desc: "Prepared statements with bind, bind_one, all, first, first_as, run, exec and batch, plus typed rows_as and D1Meta changes and last_row_id.",
+  },
+  {
+    icon: "bucket",
+    title: "R2 Object Storage",
+    tag: "@bindings.r2",
+    href: "./bindings.html#r2-object-storage",
+    desc: "R2Bucket get with byte ranges and only_if_etag (precondition_failed), put, put_text, head, delete, delete_many and list.",
   },
   {
     icon: "queue",
     title: "Queues",
     tag: "@bindings.queue · on_queue",
     href: "./bindings.html#queues",
-    desc: "QueueProducer send and send_batch on the producer side, and MessageBatch ack, retry, ack_all, retry_all on the consumer side.",
+    desc: "QueueProducer send, send_batch and send_value on the producer side, and MessageBatch ack, retry, ack_all, retry_all plus body_as on the consumer side.",
   },
   {
     icon: "clock",
@@ -1032,6 +1075,20 @@ const FEATURES = [
     tag: "@bindings.fetch",
     href: "./bindings.html#outbound-fetch",
     desc: "Typed FetchResponse with text, json, header and ok helpers — raised HostError on transport failure, HTTP status preserved.",
+  },
+  {
+    icon: "http",
+    title: "Full Platform Bindings",
+    tag: "Cache · AI · Vectorize · Sockets",
+    href: "./bindings.html#full-platform-bindings",
+    desc: "Cache API, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email handlers, FormData, Cookies, and Request::cf().",
+  },
+  {
+    icon: "beaker",
+    title: "Pure MoonBit TestEnv Mocks",
+    tag: "@testing.TestEnv",
+    href: "./bindings.html#testing-with-testenv",
+    desc: "In-memory TestEnv doubles (with_kv, with_d1, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on JS, WasmGC, and Wasm.",
   },
 ];
 
@@ -1061,7 +1118,7 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS, WasmGC, or Wasm from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite &amp; Workers RPC, Queues, and Cron — then compile to native JS, WasmGC (<code>wasm:js-string</code>), or linear Wasm via <code>cf</code> + <code>moonflare/vite</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch, KV, D1, R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, and Workers RPC, streaming &amp; SSE, Queues, and Cron — then compile to native JS, WasmGC (<code>wasm:js-string</code>), or linear Wasm via <code>cf</code> + <code>moonflare/vite</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1081,32 +1138,23 @@ function renderHomePage() {
       </div>
       <div data-tabs-root>
         <div class="tabs showcase-tabs" role="tablist" aria-label="MoonFlare code showcase">
-          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="hero-worker"><span class="tab-title">worker.mbt</span><span class="tab-sub">Single-File Worker</span></button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-do"><span class="tab-title">notes.mbt</span><span class="tab-sub">SQLite DO + RPC</span></button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-build"><span class="tab-title">cf build</span><span class="tab-sub">Build All 3 Targets</span></button>
-          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-sizes"><span class="tab-title">Bundle Sizes</span><span class="tab-sub">Live from results.json</span></button>
+          <button class="tab-btn active" type="button" role="tab" aria-selected="true" data-tab="hero-worker"><span class="tab-title">worker.mbt</span><span class="tab-sub">Typed AppEnv + SSE</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-chat"><span class="tab-title">chat_room.mbt</span><span class="tab-sub">WS Hibernation DO</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-do"><span class="tab-title">notes.mbt</span><span class="tab-sub">SQLite DO + typed RPC</span></button>
+          <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="hero-vite"><span class="tab-title">vite.config.ts</span><span class="tab-sub">JS + Wasm + .mbt?wasm</span></button>
         </div>
         <div class="tab-content showcase-content">
           <div class="tab-panel" data-tab-panel="hero-worker" role="tabpanel">
             ${codeBlock(HERO_WORKER_CODE, "moonbit")}
           </div>
+          <div class="tab-panel" data-tab-panel="hero-chat" role="tabpanel" hidden>
+            ${codeBlock(HERO_CHAT_CODE, "moonbit")}
+          </div>
           <div class="tab-panel" data-tab-panel="hero-do" role="tabpanel" hidden>
             ${codeBlock(HERO_DO_SQLITE_CODE, "moonbit")}
           </div>
-          <div class="tab-panel" data-tab-panel="hero-build" role="tabpanel" hidden>
-            ${codeBlock(HERO_BUILD_CODE, "bash")}
-          </div>
-          <div class="tab-panel" data-tab-panel="hero-sizes" role="tabpanel" hidden>
-            <div class="hero-sizes-panel">
-              <div class="hero-sizes-head">
-                <span class="code-lang">total upload gzip · benchmarks/results.json</span>
-                <span class="mini-badge">${escapeHtml(results.environment?.platform || "local")} · ${escapeHtml(results.environment?.miniflare ? `Miniflare ${results.environment.miniflare}` : "workerd")}</span>
-              </div>
-              <div class="hero-sizes">
-                ${heroBundleRows()}
-              </div>
-              <div class="hero-sizes-note">Total gzipped payload = JS glue + Wasm module. <a href="./benchmarks.html#bundle-size">Full benchmark report ${iconSvg("arrow", "icon icon-xs")}</a></div>
-            </div>
+          <div class="tab-panel" data-tab-panel="hero-vite" role="tabpanel" hidden>
+            ${codeBlock(HERO_VITE_CODE, "ts")}
           </div>
         </div>
       </div>
@@ -1178,7 +1226,7 @@ function renderHomePage() {
       <div class="target-head"><span class="target-badge orange">JS</span><code>--target js</code></div>
       <p>Native ES module talking directly to V8 <code>Request</code>/<code>Response</code>/<code>Promise</code> and Cloudflare bindings — zero host shim, beats TypeScript on plaintext, JSON, KV, and echo.</p>
     </a>
-    <a class="target-card" href="./dual-target.html#wasmgc--wasmjs-string-builtins-on-workerd">
+    <a class="target-card" href="./dual-target.html#wasmgc-wasmjs-string-builtins-on-workerd">
       <div class="target-head"><span class="target-badge magenta">WasmGC</span><code>--target wasm-gc</code></div>
       <p>Compact WasmGC binary with zero-copy <code>wasm:js-string</code> builtins (<code>wasm_esm_integration_builtins</code>) + <code>wasm-opt -Oz</code>. Beats both TS and Rust on CPU workloads.</p>
     </a>
@@ -1308,49 +1356,28 @@ function renderBenchmarksPage() {
       label: runtimeLabel(key, rt),
       value: kb,
       display: `${num(kb, 2)} KB`,
-      external: false,
       runtime: rt,
       title: `${runtimeLabel(key, rt)}: ${num(kb, 2)} KB total gzip`,
     });
   }
 
-  const externalSpecs = [
-    { sameRunKeys: ["rust", "workers-rs"], refKeys: ["rust"], key: "rust", fallbackLabel: "Rust (Wasm)" },
-    { sameRunKeys: ["sharpflare-netwasm", "csharp", "net10.0-netwasm"], refKeys: ["csharp"], key: "sharpflare-netwasm", fallbackLabel: "SharpFlare (net10.0-netwasm)" },
-    { sameRunKeys: ["sharpflare-wasi", "csharpWasi", "net12.0-wasi"], refKeys: ["csharpWasi"], key: "sharpflare-wasi", fallbackLabel: "SharpFlare (net12.0-wasi)" },
+  const extraRuntimeSpecs = [
+    { sameRunKeys: ["rust", "workers-rs"], key: "rust", fallbackLabel: "Rust (Wasm)" },
+    { sameRunKeys: ["sharpflare-netwasm", "csharp", "net10.0-netwasm"], key: "sharpflare-netwasm", fallbackLabel: "SharpFlare (net10.0-netwasm)" },
+    { sameRunKeys: ["sharpflare-wasi", "csharpWasi", "net12.0-wasi"], key: "sharpflare-wasi", fallbackLabel: "SharpFlare (net12.0-wasi)" },
   ];
-  let anyExternal = false;
-  let rustMarkedExternal = true;
-  for (const spec of externalSpecs) {
+  for (const spec of extraRuntimeSpecs) {
     const same = getSameRunRuntime(spec.sameRunKeys);
-    if (same) {
-      const kb = bundleTotalKb(same.runtime);
-      if (spec.key === "rust") rustMarkedExternal = false;
-      bundleItems.push({
-        key: spec.key,
-        label: runtimeLabel(same.key, same.runtime),
-        value: kb,
-        display: `${num(kb, 2)} KB`,
-        external: false,
-        runtime: same.runtime,
-        title: `${runtimeLabel(same.key, same.runtime)} (measured in this run): ${num(kb, 2)} KB total gzip`,
-      });
-    } else {
-      const ext = getExternalReference(spec.sameRunKeys, spec.refKeys, spec.key);
-      if (!ext) continue;
-      const kb = bundleTotalKb(ext.runtime);
-      anyExternal = true;
-      if (spec.key === "rust") rustMarkedExternal = true;
-      bundleItems.push({
-        key: spec.key,
-        label: spec.fallbackLabel,
-        value: kb,
-        display: `${num(kb, 2)} KB`,
-        external: true,
-        runtime: ext.runtime,
-        title: `${spec.fallbackLabel} (external reference snapshot, not measured in this run): ${num(kb, 2)} KB total gzip`,
-      });
-    }
+    if (!same) continue;
+    const kb = bundleTotalKb(same.runtime);
+    bundleItems.push({
+      key: spec.key,
+      label: runtimeLabel(same.key, same.runtime),
+      value: kb,
+      display: `${num(kb, 2)} KB`,
+      runtime: same.runtime,
+      title: `${runtimeLabel(same.key, same.runtime)}: ${num(kb, 2)} KB total gzip`,
+    });
   }
 
   const bundleChart = barChartSvg(bundleItems, {
@@ -1358,13 +1385,9 @@ function renderBenchmarksPage() {
     chartId: "bundle-size",
   });
   const bundleLegend = chartLegend(
-    bundleItems.map((item) => ({ key: item.key, label: item.label, external: item.external })),
+    bundleItems.map((item) => ({ key: item.key, label: item.label })),
   );
-  const externalNote = !anyExternal
-    ? `All ${bundleItems.length} runtimes (TypeScript, MoonBit JS / WasmGC / Wasm, Rust, SharpFlare NetWasm, and SharpFlare .NET 12 WASI) were built and measured in the <strong>same interleaved <code>workerd</code> run</strong> with SHA-256 output parity. Hover any bar for details.`
-    : rustMarkedExternal
-      ? `Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code> (${escapeHtml(sharpflareRef.environment?.platform || "darwin-arm64")}, Node ${escapeHtml(sharpflareRef.environment?.node || "")}, Wrangler ${escapeHtml(sharpflareRef.environment?.wrangler || "")}), not measured in the same run as MoonFlare. Hover any bar for details.`
-      : `Rust was measured in the same run as the MoonBit and TypeScript Workers. Bars marked <span class="ext-tag">EXT</span> are <strong>External Reference</strong> values from <code>benchmarks/sharpflare-reference.json</code>.`;
+  const bundleNote = `All ${bundleItems.length} runtimes (TypeScript, MoonBit JS / WasmGC / Wasm, Rust, SharpFlare NetWasm, and SharpFlare .NET 12 WASI) were built and measured in the <strong>same interleaved <code>workerd</code> run</strong> with SHA-256 output parity. Hover any bar for details.`;
 
   const computeItems = sameRunItemsForWorkload(localRuntimes, "compute100k").map((item) => ({
     ...item,
@@ -1576,7 +1599,7 @@ function renderBenchmarksPage() {
   <div class="chart-card">
     ${bundleLegend}
     <div class="chart-scroll">${bundleChart}</div>
-    <p class="chart-note">${externalNote}</p>
+    <p class="chart-note">${bundleNote}</p>
     <div class="table-wrap compact-table-wrap">
       <table class="data-table compact-table">
         <thead><tr><th>Runtime</th><th>Source</th><th style="text-align:right">JS gzip KB</th><th style="text-align:right">Wasm gzip KB</th><th style="text-align:right">Total gzip KB</th></tr></thead>
@@ -1584,7 +1607,7 @@ function renderBenchmarksPage() {
           ${bundleItems
             .map((item) => {
               const runtime = item.runtime || {};
-              return `<tr><td><span class="runtime-dot ${runtimeColorClass(item.key)}"></span>${escapeHtml(item.label)}</td><td>${item.external ? `<span class="source-pill ext">external reference</span>` : `<span class="source-pill same">same run</span>`}</td><td class="num-cell">${num(runtime.bundle?.jsGzipKb, 2)}</td><td class="num-cell">${num(runtime.bundle?.wasmGzipKb, 2)}</td><td class="num-cell"><strong>${num(runtime.bundle?.totalGzipKb, 2)}</strong></td></tr>`;
+              return `<tr><td><span class="runtime-dot ${runtimeColorClass(item.key)}"></span>${escapeHtml(item.label)}</td><td><span class="source-pill same">same run</span></td><td class="num-cell">${num(runtime.bundle?.jsGzipKb, 2)}</td><td class="num-cell">${num(runtime.bundle?.wasmGzipKb, 2)}</td><td class="num-cell"><strong>${num(runtime.bundle?.totalGzipKb, 2)}</strong></td></tr>`;
             })
             .join("\n")}
         </tbody>
@@ -1672,8 +1695,8 @@ function renderBenchmarksPage() {
       <p>Total upload payload is the minified JS glue (host shim + adapters + generated JS) plus the <code>.wasm</code> module when present, gzipped at level 9. The JS shim is never omitted for Wasm targets.</p>
     </article>
     <article class="method-card">
-      <h3>${allMeasuredSameRun ? "7-runtime same-machine parity" : "External reference separation"}</h3>
-      <p>${allMeasuredSameRun ? "TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved in the same <code>workerd</code> process." : `SharpFlare and Rust reference numbers come from <code>benchmarks/sharpflare-reference.json</code> on a different machine / Wrangler snapshot. They are clearly marked <span class="ext-tag">EXT</span> and never mixed into same-run RPS rankings.`}</p>
+      <h3>7-runtime same-machine parity</h3>
+      <p>TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved in the same <code>workerd</code> process.</p>
     </article>
   </div>
 

@@ -1,8 +1,8 @@
 # MoonFlare
 
-**Write Cloudflare Workers in idiomatic MoonBit and compile the exact same Worker to JS, WasmGC, or Wasm** — with full async support (`fetch`, KV, D1, R2, Durable Objects, Queues, Cron) via MoonBit's native CPS `async` transform, native V8 JS interop on `--target js`, and zero-copy `wasm:js-string` builtins (`wasm_esm_integration_builtins`) on `--target wasm-gc`.
+**Write Cloudflare Workers in idiomatic MoonBit and compile the exact same Worker to JS, WasmGC, or Wasm** — with full async support (`fetch`, KV, D1, R2, Durable Objects + SQLite + WebSocket Hibernation, Queues, Cron, Streaming/SSE, Service Bindings RPC) via MoonBit's native CPS `async` transform, native V8 JS interop on `--target js`, and zero-copy `wasm:js-string` builtins (`wasm_esm_integration_builtins`) on `--target wasm-gc`.
 
-MoonFlare is a thin, SharpFlare-inspired library & Vite plugin: your Worker is pure MoonBit (`pub async fn fetch(...)`), `--target js` compiles straight to V8's native `Request`/`Response`/`Promise`/Cloudflare bindings with zero host shim, and `--target wasm-gc` / `--target wasm` share the exact same MoonBit API over a 1-call bulk linear-memory ABI.
+MoonFlare is a thin, SharpFlare-inspired library & two dedicated Vite plugins: your Worker is pure MoonBit (`pub async fn fetch(...)`), `moonflare/vite/js` compiles straight to V8's native `Request`/`Response`/`Promise`/Cloudflare bindings with zero host shim, and `moonflare/vite/wasm` shares the exact same MoonBit API over a 1-call bulk linear-memory ABI (`wasm-gc` with `wasm:js-string` or linear `wasm`).
 
 ---
 
@@ -25,7 +25,7 @@ pub async fn fetch(
 }
 ```
 
-Point `cloudflare.config.ts` directly at `./worker.mbt` and register `moonflare/vite` alongside `@cloudflare/vite-plugin` v2:
+Point `cloudflare.config.ts` directly at `./worker.mbt` and register **`moonflare/vite/js`** alongside `@cloudflare/vite-plugin` v2:
 
 ```ts
 // cloudflare.config.ts
@@ -44,12 +44,17 @@ export default defineConfig({
 // vite.config.ts
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflare } from "moonflare/vite";
+import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflare({ target: "js" }), cloudflare()],
+  plugins: [
+    moonflareJs({ generateTypes: true }),
+    cloudflare(),
+  ],
 });
 ```
+
+Prefer WasmGC / linear Wasm? Swap `moonflareJs` for `moonflareWasm` from `moonflare/vite/wasm`. The backwards-compatible `moonflare()` wrapper from `moonflare/vite` still routes to the right plugin.
 
 Then use Cloudflare's standard `cf` CLI directly:
 
@@ -61,7 +66,7 @@ MOONFLARE_TARGET=wasm cf build        # exact same .mbt compiled to linear-memor
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
-See [examples/cf-vite-starter](examples/cf-vite-starter) for a minimal starter, [examples/cf-do-rpc](examples/cf-do-rpc) for multi-package struct-based Durable Objects with Workers RPC (`pub using @counter { type Counter }`), [examples/cf-do-sqlite](examples/cf-do-sqlite) for an embedded SQLite Durable Object (`ctx.storage.sql.exec`), and the [Vite + `cf` guide](docs/vite.md) for all plugin options.
+See the [runnable examples](#examples) below and the [Vite + `cf` guide](docs/vite.md) for all plugin options (including `.mbt?wasm` compute modules and `generateTypes`).
 
 In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on all three backends.
 
@@ -72,13 +77,19 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | Feature | What you get |
 | --- | --- |
 | **HTTP & Router** | `@http.on_fetch`, typed `Request` / `Response` / `Headers` / `Url` / `Method`, and `@router.Router` with `:params`, `*wildcards`, middleware, 404/405 handling, and error hooks |
-| **Workers KV** | `@bindings.kv` → `KvNamespace`: `get`, `get_bytes`, `get_json`, `put`, `put_bytes`, `delete`, `list` |
-| **D1 SQLite** | `@bindings.d1` → `D1Database` / `D1PreparedStatement`: `prepare`, `bind`, `bind_one`, `all`, `first`, `run`, `exec`, `batch` |
-| **R2 Object Storage** | `@bindings.r2` → `R2Bucket`: `get`, `get_text`, `put`, `put_text`, `head`, `delete`, `delete_many`, `list` |
-| **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), real Workers RPC methods, per-instance state, KV storage, and `alarm()` across all 3 targets |
-| **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`) |
+| **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on all three targets |
+| **WebSockets & DO Hibernation** | `WebSocketPair`, `WebSocket`, `WebSocketMessage`, `DurableObjectResponse::websocket_upgrade`, `ctx.accept_websocket` / `get_websockets` / `get_tags` / `set_websocket_auto_response`, and `web_socket_message` / `close` / `error` hooks |
+| **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
+| **`WorkerEntrypoint` Service RPC** | `@bindings.WorkerEntrypoint` trait + `ServiceFetcher` + typed RPC stubs via `#derive(ToJson, FromJson)` |
+| **Typed `AppEnv` & RPC Codegen** | `generateTypes: true` generates `moonflare.generated.mbt` with type-safe `AppEnv`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` — zero stringly-typed binding names or manual JSON |
+| **Workers KV** | `@bindings.kv` → `KvNamespace`: `get`, `get_bytes`, `get_json`, `get_as`, `put`, `put_bytes`, `put_value`, `delete`, `list` |
+| **D1 SQLite** | `@bindings.d1` → `D1Database` / `D1PreparedStatement`: `prepare`, `bind`, `bind_one`, `all`, `first`, `first_as`, `run`, `exec`, `batch`, `rows_as` |
+| **R2 Object Storage** | `@bindings.r2` → `R2Bucket`: `get` (byte ranges + `only_if_etag`), `get_text`, `put`, `put_text`, `head`, `delete`, `delete_many`, `list` |
+| **Full Platform Bindings** | Cache API, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets (`connect`), Analytics Engine, Rate Limiter, Tail & Email handlers, `FormData`, Cookies (`parse_cookies` / `SetCookie`), `Request::cf()`, `ctx.pass_through_on_exception()` |
+| **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`, `send_value`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`, `body_as`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch`** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) |
+| **Pure MoonBit testing** | `src/testing` → in-memory `TestEnv` mocks (`with_kv`, `with_d1`, `with_r2`, `with_queue`, `with_cache`, `with_do_storage`, `with_sql_rows`, `do_context`, `run`, `run_async`) running on JS, WasmGC, and Wasm |
 | **Env & background work** | `Env::var_opt` / `Env::var_required` for secrets and vars, `ExecutionContext::wait_until` for `ctx.waitUntil` work |
 | **Dual-target JS / WasmGC / Wasm** | One codebase, one async runtime: `--target js`, `--target wasm-gc`, `--target wasm` |
 
@@ -91,7 +102,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
         @http / @router / @bindings / @runtime
                           │
            ┌──────────────┴──────────────┐
-           ▼ (--target js)               ▼ (--target wasm-gc / --target wasm)
+           ▼ (moonflare/vite/js)         ▼ (moonflare/vite/wasm)
    Native JS Backend             WasmGC (wasm:js-string) / Linear Wasm
    Direct V8 Request/Response    Zero-copy externref JS strings (wasm-gc)
    Direct %async.suspend ↔       + 1-call bulk Uint8Array.set() for Bytes
@@ -100,7 +111,8 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
            └──────────────┬──────────────┘
                           ▼
                    Cloudflare workerd
-      fetch · scheduled · queue · Durable Objects · KV/D1/R2/Queues
+      fetch · scheduled · queue · tail · email · Durable Objects
+      KV/D1/R2/Queues/Cache/AI/Vectorize/Hyperdrive/Sockets · WebSockets
 ```
 
 On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs with zero JSON envelope or host dispatcher overhead (`4.38 KB` gz minimal worker). On `--target wasm-gc`, MoonFlare uses Cloudflare's `wasm_esm_integration_builtins` (`wasm:js-string` + `wasm:js/string-constants`) for zero-copy strings plus 1-call bulk linear-memory binary transfer and Binaryen `wasm-opt -Oz`.
@@ -147,11 +159,22 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ---
 
+## Examples
+
+| Example | Shows |
+| --- | --- |
+| [examples/cf-vite-starter](examples/cf-vite-starter) | Minimal `moonflare/vite` + `cf` starter |
+| [examples/cf-do-rpc](examples/cf-do-rpc) | Multi-package struct-based Durable Objects with Workers RPC |
+| [examples/cf-do-sqlite](examples/cf-do-sqlite) | Embedded SQLite Durable Object (`ctx.storage.sql.exec`) |
+| [examples/cf-streaming-sse](examples/cf-streaming-sse) | Streaming responses & Server-Sent Events |
+| [examples/cf-ws-chat](examples/cf-ws-chat) | WebSocket Hibernation Durable Object chat room |
+| [examples/cf-service-rpc](examples/cf-service-rpc) | `WorkerEntrypoint` Service Bindings RPC |
+
 ## Documentation
 
 - [Getting Started](docs/getting-started.md) — prerequisites, project setup, building all three targets, local dev, and deploy.
-- [Vite Plugin & `cf` CLI](docs/vite.md) — `moonflare/vite`, `cloudflare.config.ts`, struct-based Durable Objects + RPC, and package exports.
-- [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Router, Env/context, KV, D1, R2, Durable Objects, Queues, Cron, and outbound `fetch`.
+- [Vite Plugins & `cf` CLI](docs/vite.md) — `moonflare/vite/js`, `moonflare/vite/wasm`, `.mbt?wasm` compute modules, generated types, and package exports.
+- [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Streaming/SSE, WebSockets, Router, Env/context, KV, D1, R2, Durable Objects + SQLite + Hibernation, `WorkerEntrypoint` RPC, Queues, Cron, platform bindings, and outbound `fetch`.
 - [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across all three targets.
 - [Benchmark Methodology](docs/benchmarks.md) — workloads, interleaved runs, checksum verification, bundle-size accounting, and local/live reproduction.
 
@@ -163,12 +186,13 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 moonflare/
 ├── src/runtime/      # Target-agnostic CPS async runtime + native JS & Wasm dispatch
 ├── src/host_ffi/     # WasmGC (wasm:js-string) and Wasm (bulk linear memory) host FFI
-├── src/http/         # Request, Response, Headers, Url, Method (native V8 on JS)
+├── src/http/         # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
 ├── src/router/       # Async router with params, wildcards, middleware, errors
-├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + RPC, Queues, Cron, fetch)
+├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + SQLite + WS Hibernation, Service RPC, Queues, Cron, Cache, AI, Vectorize, Sockets, …)
+├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (all 3 targets)
 ├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
-├── vite-plugin/      # moonflare/vite plugin + automatic DO/RPC discovery
-├── examples/         # cf-vite-starter, cf-do-rpc, minimal, full-showcase
+├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + .mbti discovery + typed codegen
+├── examples/         # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc
 ├── benchmarks/       # Workloads, reference snapshot, benchmark runner
 └── docs/             # Framework guides
 ```

@@ -1,12 +1,40 @@
 # Dual-Target Compilation: JS, WasmGC & Wasm
 
-MoonFlare compiles the **exact same MoonBit Worker source** to three backends with zero target `#if` blocks in user code:
+MoonFlare compiles the **exact same MoonBit Worker source** to three backends with zero target `#if` blocks in user code. In practice, most Workers should default to **JS** and reach for Wasm only when it earns its keep — this guide frames that decision.
 
-| Target | Build Command | Output | Transport |
-| --- | --- | --- | --- |
-| **JS (Native)** | `cf build` (`target: "js"`) | Native ES module (`moonflare/js`) | Direct V8 `Request`/`Response`/`URL`/`Promise` & native Cloudflare bindings — zero host shim |
-| **WasmGC** | `MOONFLARE_TARGET=wasm-gc cf build` | Compact WasmGC binary + `wasm-opt -Oz` | **Zero-copy `wasm:js-string` builtins** (`wasm_esm_integration_builtins`) + 1-call bulk linear-memory binary bodies |
-| **Wasm** | `MOONFLARE_TARGET=wasm cf build` | Linear-memory Wasm binary + `wasm-opt -Oz` | 1-call bulk `Uint8Array.set()` over reserved pre-heap window `[4096..131072)` (`heap-start-address: 131072`) |
+| Target | Plugin | Build Command | Output | Transport |
+| --- | --- | --- | --- | --- |
+| **JS (Native)** | `moonflare/vite/js` | `cf build` | Native ES module (`moonflare/js`) | Direct V8 `Request`/`Response`/`URL`/`Promise` & native Cloudflare bindings — zero host shim |
+| **WasmGC** | `moonflare/vite/wasm` | `MOONFLARE_TARGET=wasm-gc cf build` | Compact WasmGC binary + `wasm-opt -Oz` | **Zero-copy `wasm:js-string` builtins** (`wasm_esm_integration_builtins`) + 1-call bulk linear-memory binary bodies |
+| **Wasm** | `moonflare/vite/wasm` | `MOONFLARE_TARGET=wasm cf build` | Linear-memory Wasm binary + `wasm-opt -Oz` | 1-call bulk `Uint8Array.set()` over reserved pre-heap window `[4096..131072)` (`heap-start-address: 131072`) |
+
+---
+
+## JS first, Wasm when it pays
+
+- **Default to `--target js`** (`moonflare/vite/js`) for I/O-heavy APIs, JSON, KV, D1, streaming/SSE, WebSockets, and the smallest bundle sizes (`4.4 KB` gz minimal, `13.5 KB` gz full 8-workload worker) — it matches or beats TypeScript across plaintext, JSON, KV, and echo, with the fastest builds and zero Wasm toolchain.
+- **Pick `--target wasm-gc`** for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — it beats both TypeScript and Rust `workers-rs` at **1 ms** edge startup and **3.6× smaller** gzip than Rust.
+- **Pick `--target wasm`** if you need pure linear-memory Wasm without `wasm_esm_integration_builtins` (`47.9 KB` gz full).
+- **Mix them**: import a pure MoonBit kernel as a standalone `.mbt?wasm` compute module from inside a JS/TS worker (`import { sieve } from "./compute.mbt?wasm"`) — Wasm compute where it matters, native JS for everything else. See the [Vite guide](vite.md#standalone-mbtwasm-compute-modules).
+
+---
+
+## What works identically on both
+
+The MoonBit API surface is identical across `js`, `wasm-gc`, and `wasm`, including:
+
+- `fetch`, `scheduled`, `queue`, `tail`, `email` handlers.
+- HTTP, Router, Headers, Cookies, FormData, `Request::cf()`.
+- Streaming & SSE (`ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, `Response::sse`).
+- WebSockets (`WebSocketPair`, `WebSocket`, `WebSocketMessage`) and Durable Object Hibernation hooks.
+- KV, D1, R2 (byte ranges + `onlyIf.etagMatches`), Queues, Cache, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email.
+- Durable Objects (trait-based + Workers RPC), embedded SQLite (`ctx.storage.sql`), alarms, `block_concurrency_while`, and `incarnation`-safe caching.
+- `WorkerEntrypoint` Service Bindings RPC.
+- The pure-MoonBit `TestEnv` mocks in `src/testing` (your `moon test` suite runs on all three targets unchanged).
+
+## JS-only features
+
+- **`DurableObjectStorage::transaction`** is fully supported on the **JS** target (backed by Cloudflare's `storage.transaction`). On **Wasm / WasmGC** it raises an explicit `HostError` — use the JS target, or a single atomic SQL statement via `ctx.storage.sql.exec(...)`.
 
 ---
 
@@ -58,6 +86,7 @@ Paired with `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudfla
 
 ## Choosing a Target
 
-- **Default to `--target js`** for I/O-heavy APIs, JSON, KV, D1, and smallest bundle sizes (`4.4 KB` gz minimal, `13.5 KB` gz full 8-workload worker) — matches or beats TypeScript across plaintext, JSON, KV, and echo.
-- **Pick `--target wasm-gc`** for CPU-intensive Workers (sieve, parsing, crypto, image/AST transforms) — beats both TypeScript (**1.29×–2.90×**) and Rust `workers-rs` at **1 ms** edge startup and **3.6× smaller** gzip size than Rust.
-- **Pick `--target wasm`** if you need pure linear-memory Wasm without `wasm_esm_integration_builtins` (`47.9 KB` gz full).
+- **I/O, JSON, KV, D1, streaming, WebSockets, smallest bundle** → `--target js` (`moonflare/vite/js`).
+- **CPU-bound compute, WasmGC portability** → `--target wasm-gc` (`moonflare/vite/wasm`).
+- **Pure linear-memory Wasm, no JS-string flag** → `--target wasm` (`moonflare/vite/wasm`).
+- **A kernel inside a JS/TS worker** → a standalone `.mbt?wasm` compute module.

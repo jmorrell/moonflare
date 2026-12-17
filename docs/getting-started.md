@@ -73,20 +73,24 @@ export default defineConfig({
 
 ### `vite.config.ts`
 
+Use the dedicated **`moonflare/vite/js`** plugin for the fastest builds and native V8 JS execution (the recommended default for Cloudflare Workers):
+
 ```ts
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflare } from "moonflare/vite";
+import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
   plugins: [
-    moonflare({
-      target: (process.env.MOONFLARE_TARGET as "js" | "wasm-gc" | "wasm") || "js",
+    moonflareJs({
+      generateTypes: true,
     }),
     cloudflare(),
   ],
 });
 ```
+
+Prefer WasmGC or linear Wasm instead? Swap in `moonflareWasm` from `moonflare/vite/wasm` — see the [Vite guide](vite.md) for both plugins and their options.
 
 ---
 
@@ -97,7 +101,7 @@ export default defineConfig({
 cf dev
 
 # Production builds into .cloudflare/output/v1/
-cf build                              # Native JS (default)
+cf build                              # Native JS (moonflare/vite/js)
 MOONFLARE_TARGET=wasm-gc cf build     # WasmGC with zero-copy wasm:js-string builtins
 MOONFLARE_TARGET=wasm cf build        # Linear-memory Wasm
 
@@ -110,11 +114,26 @@ cf deploy
 
 ## 3. Testing with `moon test`
 
-Check and test your pure MoonBit logic across all three targets directly:
+Check and test your pure MoonBit logic across all three targets directly, including the in-memory `TestEnv` mocks from `src/testing`:
 
 ```bash
 moon check --target js && moon check --target wasm-gc && moon check --target wasm
 moon test --target js && moon test --target wasm-gc && moon test --target wasm
 ```
 
-See the [Vite + `cf` guide](vite.md) for all plugin options, the [Dual-target guide](dual-target.md) for backend details, and the [Bindings reference](bindings.md) for KV, D1, R2, Durable Objects, Queues, Cron, and outbound `fetch`.
+---
+
+## Runnable examples
+
+| Example | Shows |
+| --- | --- |
+| [cf-vite-starter](../examples/cf-vite-starter) | Minimal `moonflare/vite` + `cf` starter |
+| [cf-do-rpc](../examples/cf-do-rpc) | Multi-package struct-based Durable Objects with Workers RPC |
+| [cf-do-sqlite](../examples/cf-do-sqlite) | Embedded SQLite Durable Object (`ctx.storage.sql.exec`) |
+| [cf-streaming-sse](../examples/cf-streaming-sse) | Streaming responses & Server-Sent Events |
+| [cf-ws-chat](../examples/cf-ws-chat) | WebSocket Hibernation Durable Object chat room |
+| [cf-service-rpc](../examples/cf-service-rpc) | `WorkerEntrypoint` Service Bindings RPC |
+
+---
+
+See the [Vite + `cf` guide](vite.md) for all plugin options and `.mbt?wasm` compute modules, the [Dual-target guide](dual-target.md) for backend details, and the [Bindings reference](bindings.md) for the full API (KV, D1, R2, Durable Objects + SQLite + WebSocket Hibernation, Queues, Cron, Streaming & SSE, and more).
