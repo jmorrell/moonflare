@@ -2057,8 +2057,7 @@ function collectMutatedObjectNames(
 ) {
   const shallowMutated = new Set();
   const deepEscaped = new Set();
-  const protoKeyObjects = new Set(); // Objects with own `"__proto__"` key (could mutate target prototype in `Object.assign`)
-  const assignTargetsBySource = new Map(); // SourceIdent -> Set<TargetOwner> for `Object.assign({}, ..., src)`
+  const assignTargetsBySource = new Map(); // SourceIdent -> Set<TargetOwner> for multi-source `Object.assign({}, a, b)`
   const directAlias = new Map(); // A <-> B (shallow or deep mutation propagates both ways)
   const containsFwd = new Map(); // Container -> Child (ONLY deepEscaped propagates forward)
   const containsRev = new Map(); // Child -> Container (shallow or deep mutation on Child invalidates Container)
@@ -2130,6 +2129,19 @@ function collectMutatedObjectNames(
         if (expName) registerImportExport(rawSource, expName, spec.local.name);
       } else if (spec.type === "ImportDefaultSpecifier") {
         registerImportExport(rawSource, "default", spec.local.name);
+        if (CLOUDFLARE_CONFIG_MODULE_RE.test(rawSource)) {
+          let nsSet = importNsBySource.get(source);
+          if (!nsSet) {
+            nsSet = new Set();
+            importNsBySource.set(source, nsSet);
+          }
+          nsSet.add(spec.local.name);
+          for (const [key, group] of importExportGroups.entries()) {
+            if (key.startsWith(`${source}\0`)) {
+              for (const local of group) addDirected(directAlias, spec.local.name, local);
+            }
+          }
+        }
       }
     }
   }
@@ -2227,18 +2239,6 @@ function collectMutatedObjectNames(
     "isSealed",
     "isExtensible",
   ]);
-  const isKeyOnlyObjectStaticCall = (call, shadowed) => {
-    const callee = unwrapMemberExpr(call.callee);
-    return Boolean(
-      callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        unwrapMemberExpr(callee.object).name === "Object" &&
-        isGlobalUnshadowed("Object", shadowed) &&
-        callee.property?.type === "Identifier" &&
-        KEY_ONLY_OBJECT_METHODS.has(callee.property.name),
-    );
-  };
   const SAFE_OBJECT_STATIC_METHODS = new Set([
     ...KEY_ONLY_OBJECT_METHODS,
     "hasOwn",
@@ -2346,13 +2346,48 @@ function collectMutatedObjectNames(
       walkAstFreeIdents(node.argument, shadowed, inFunction, onIdent, skipSafeHelperCallees, true);
       return;
     }
+    if (node.type === "UnaryExpression" && node.operator === "typeof" && skipSafeHelperCallees) {
+      const arg = unwrapMemberExpr(node.argument);
+      if (arg?.type === "Identifier") return;
+      if (arg?.type === "MemberExpression" && !arg.computed && arg.property?.type === "Identifier") {
+        const obj = unwrapMemberExpr(arg.object);
+        if (
+          obj?.type === "Identifier" &&
+          GLOBAL_ALIAS_NAMES.has(obj.name) &&
+          isGlobalUnshadowed(obj.name, shadowed)
+        ) {
+          return;
+        }
+      }
+    }
     if (node.type === "CallExpression" && skipSafeHelperCallees) {
       const callee = unwrapMemberExpr(node.callee);
-      if (isKeyOnlyObjectStaticCall(node, shadowed)) {
-        // Pure 1-arg key/metadata inspection (`Object.keys(exports)`, `Object.keys(bindings)`,
-        // `Object.keys(cf.bindings)`) returns only primitive keys/booleans and cannot
-        // mutate or leak nested objects unless `Object` itself is monkey-patched.
+      const isObjGlobalCallee =
+        callee?.type === "MemberExpression" &&
+        !callee.computed &&
+        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
+        unwrapMemberExpr(callee.object).name === "Object" &&
+        isGlobalUnshadowed("Object", shadowed) &&
+        callee.property?.type === "Identifier";
+      const objMethod = isObjGlobalCallee ? callee.property.name : null;
+      if (objMethod && (KEY_ONLY_OBJECT_METHODS.has(objMethod) || objMethod === "is" || objMethod === "hasOwn")) {
+        // Pure key/identity/metadata inspection:
+        // - `Object.keys/getOwnPropertyNames/getOwnPropertySymbols/isFrozen/isSealed/isExtensible(target)`
+        // - `Object.is(a, b)` (SameValue, never coerces either arg)
+        // - `Object.hasOwn(target, <Literal>)` (literal key never invokes `toString()`)
         const args = node.arguments || [];
+        const isSafeTargetArg = (u) =>
+          Boolean(
+            u &&
+              (u.type === "Identifier" ||
+                u.type === "Literal" ||
+                (u.type === "ObjectExpression" && (u.properties || []).length === 0) ||
+                (u.type === "MemberExpression" &&
+                  !u.computed &&
+                  unwrapMemberExpr(u.object)?.type === "Identifier" &&
+                  !shadowed.has(unwrapMemberExpr(u.object).name) &&
+                  importedNamespaceSources.has(unwrapMemberExpr(u.object).name))),
+          );
         for (let idx = 0; idx < args.length; idx++) {
           const arg = args[idx];
           if (arg.type === "SpreadElement") {
@@ -2361,18 +2396,13 @@ function collectMutatedObjectNames(
           }
           recordHelperArgRefs("Object", arg, shadowed);
           const u = unwrapMemberExpr(arg);
-          const isSafeKeyOnlyTarget =
-            idx === 0 &&
-            u &&
-            (u.type === "Identifier" ||
-              u.type === "Literal" ||
-              (u.type === "ObjectExpression" && (u.properties || []).length === 0) ||
-              (u.type === "MemberExpression" &&
-                !u.computed &&
-                unwrapMemberExpr(u.object)?.type === "Identifier" &&
-                !shadowed.has(unwrapMemberExpr(u.object).name) &&
-                importedNamespaceSources.has(unwrapMemberExpr(u.object).name)));
-          if (isSafeKeyOnlyTarget) continue;
+          const isSafeArg =
+            objMethod === "is"
+              ? idx <= 1 && isSafeTargetArg(u)
+              : objMethod === "hasOwn"
+                ? (idx === 0 && isSafeTargetArg(u)) || (idx === 1 && u?.type === "Literal")
+                : idx === 0 && isSafeTargetArg(u);
+          if (isSafeArg) continue;
           walkAstFreeIdents(arg, shadowed, inFunction, onIdent, skipSafeHelperCallees, false);
         }
         return;
@@ -2392,6 +2422,24 @@ function collectMutatedObjectNames(
       }
     }
     if (node.type === "MemberExpression") {
+      if (skipSafeHelperCallees) {
+        const staticProp = node.computed
+          ? extractStaticKeyName(node.property)
+          : node.property?.type === "Identifier"
+            ? node.property.name
+            : null;
+        // Accessing `.constructor`, `.__proto__`, or `.prototype` on ANY value
+        // (including `globalThis.Math.constructor === Object`) can reach `Object`
+        // or `Function`; conservatively escape both builtins.
+        if (
+          staticProp === "constructor" ||
+          staticProp === "__proto__" ||
+          staticProp === "prototype"
+        ) {
+          deepEscaped.add("Object");
+          deepEscaped.add("Function");
+        }
+      }
       if (skipSafeHelperCallees && !isWriteTarget && !node.computed && node.property?.type === "Identifier") {
         const obj = unwrapMemberExpr(node.object);
         if (obj?.type === "Identifier") {
@@ -2597,6 +2645,19 @@ function collectMutatedObjectNames(
         if (p.type === "RestElement") {
           walkPatternDefaultsFreeIdents(p.argument, shadowed, inFunction, onIdent, skipSafeHelperCallees);
         } else if (p.type === "Property") {
+          if (skipSafeHelperCallees) {
+            const pKey = p.computed
+              ? extractStaticKeyName(p.key)
+              : p.key?.type === "Identifier"
+                ? p.key.name
+                : p.key?.type === "Literal"
+                  ? String(p.key.value)
+                  : null;
+            if (pKey === "constructor" || pKey === "__proto__" || pKey === "prototype") {
+              deepEscaped.add("Object");
+              deepEscaped.add("Function");
+            }
+          }
           if (p.computed) {
             walkAstFreeIdents(p.key, shadowed, inFunction, onIdent, skipSafeHelperCallees);
           }
@@ -2648,16 +2709,16 @@ function collectMutatedObjectNames(
       const hasAccessorOrProto = (n.properties || []).some(
         (prop) =>
           prop.type === "Property" &&
-          (prop.kind !== "init" || isNonNullProtoProp(prop, { includeComputed: true })),
+          (prop.kind !== "init" ||
+            isNonNullProtoProp(prop, { includeComputed: true }) ||
+            (prop.computed && extractStaticKeyName(prop.key) === null)),
       );
       if (hasAccessorOrProto) {
-        // Accessor getters/setters and non-null `__proto__` properties (including
-        // computed `["__proto__"]` which triggers `Object.prototype.__proto__` in
-        // `Object.assign`) conservatively escape both owner and referenced bindings.
-        if (ownerName) {
-          deepEscaped.add(ownerName);
-          protoKeyObjects.add(ownerName);
-        }
+        // Accessor getters/setters, non-null `__proto__` properties (including
+        // computed `["__proto__"]`), and dynamic computed keys (which could
+        // evaluate to `"__proto__"` in `Object.assign`) conservatively escape
+        // both owner and referenced bindings.
+        if (ownerName) deepEscaped.add(ownerName);
         walkUnsafe(n, shadowed, false);
         return;
       }
@@ -2714,14 +2775,23 @@ function collectMutatedObjectNames(
             );
           });
           if (!hasUnsafeAssignSource) {
+            const isMultiSource = n.arguments.length >= 3;
             for (let i = 1; i < n.arguments.length; i++) {
               const arg = n.arguments[i];
               if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
               else {
                 recordHelperArgRefs("Object", arg, shadowed);
-                const uArg = unwrapStaticTsExpr(arg);
-                if (uArg?.type === "Identifier" && !shadowed.has(uArg.name) && ownerName) {
-                  addDirected(assignTargetsBySource, uArg.name, ownerName);
+                if (isMultiSource && ownerName) {
+                  // In multi-source `Object.assign({}, a, b, ...)`, any deep-escaped
+                  // source (aliased, spread, dynamic-key, or helper-created object)
+                  // could carry own `"__proto__"` keys that attach setters to `ownerName`.
+                  walkAstFreeIdents(
+                    arg,
+                    shadowed,
+                    false,
+                    (name) => addDirected(assignTargetsBySource, name, ownerName),
+                    false,
+                  );
                 }
                 walkSafeExpr(arg, shadowed, ownerName, false);
               }
@@ -2730,6 +2800,7 @@ function collectMutatedObjectNames(
           }
         }
       }
+      if (ownerName && isDirectValue) deepEscaped.add(ownerName);
       walkUnsafe(n, shadowed, false);
       return;
     }
@@ -2761,6 +2832,7 @@ function collectMutatedObjectNames(
       }
       return;
     }
+    if (ownerName && isDirectValue) deepEscaped.add(ownerName);
     walkUnsafe(n, shadowed, false);
   };
 
@@ -2933,17 +3005,10 @@ function collectMutatedObjectNames(
     walkUnsafe(stmt, new Set(), false);
   }
 
-  // Any `Object.assign({}, ..., src)` target whose source has own `"__proto__"`
-  // keys or accessors becomes deep-escaped (which propagates to sibling sources).
-  for (const protoObj of protoKeyObjects) {
-    for (const target of assignTargetsBySource.get(protoObj) || []) {
-      deepEscaped.add(target);
-    }
-  }
-
   // Fixed-point propagation:
   // 1. `deepEscaped` propagates across `directAlias` (both ways), `containsFwd`
-  //    (Container -> Child), and `containsRev` (Child -> Container).
+  //    (Container -> Child), `assignTargetsBySource` (deep-escaped source of
+  //    multi-source `Object.assign` -> target), and `containsRev` (Child -> Container).
   // 2. `shallowMutated` propagates across `directAlias` (both ways) and
   //    `containsRev` (Child -> Container), but NOT `containsFwd` (so
   //    `const copy = { ...cfg }; copy.worker = {};` invalidates `copy` only!).
@@ -2974,6 +3039,13 @@ function collectMutatedObjectNames(
           deepEscaped.add(next);
           invalidated.add(next);
           deepQueue.push(next);
+        }
+      }
+      for (const target of assignTargetsBySource.get(cur) || []) {
+        if (!deepEscaped.has(target)) {
+          deepEscaped.add(target);
+          invalidated.add(target);
+          deepQueue.push(target);
         }
       }
       for (const child of containsFwd.get(cur) || []) {
@@ -3576,7 +3648,37 @@ function findConfigRootObjectAst(cfgText) {
     if (stmt.type === "ExportNamedDeclaration" && stmt.exportKind === "type") continue;
     const inner =
       stmt.type === "ExportNamedDeclaration" && stmt.declaration ? stmt.declaration : stmt;
-    if (inner.declare || inner.type === "ImportDeclaration") continue;
+    if (inner.declare) continue;
+    if (inner.type === "ImportDeclaration") {
+      if (inner.importKind === "type") continue;
+      const src = typeof inner.source?.value === "string" ? inner.source.value : "";
+      const isCfMod = CLOUDFLARE_CONFIG_MODULE_RE.test(src);
+      for (const spec of inner.specifiers || []) {
+        if (spec.importKind === "type" || spec.local?.type !== "Identifier") continue;
+        const importedName =
+          spec.type === "ImportSpecifier"
+            ? spec.imported?.type === "Identifier"
+              ? spec.imported.name
+              : spec.imported?.type === "Literal"
+                ? String(spec.imported.value)
+                : null
+            : null;
+        // Only trust unaliased named imports of `defineConfig` / `bindings` /
+        // `exports` from known Cloudflare config modules; non-Cloudflare,
+        // renamed (`d1 as bindings`), default, or namespace imports onto those
+        // names are treated as untrusted local bindings.
+        if (
+          isCfMod &&
+          spec.type === "ImportSpecifier" &&
+          importedName === spec.local.name &&
+          CLOUDFLARE_HELPER_NAMES.has(spec.local.name)
+        ) {
+          continue;
+        }
+        localNonImportNames.add(spec.local.name);
+      }
+      continue;
+    }
     if (inner.type === "VariableDeclaration") {
       for (const d of inner.declarations || []) {
         const matched = matchSimpleImportDestructure(

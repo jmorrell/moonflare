@@ -5431,6 +5431,64 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(expEntries).toHaveLength(1);
     expect(expEntries[0].props.get("state")?.stringValue).toBeNull();
   });
+
+  it("Round 23 aliased/spread/dynamic/fromEntries Object.assign proto sources, .constructor escape, Object.hasOwn/Object.is/typeof globalThis reads, and untrusted/renamed/default ImportDeclarations", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-3 & P1-4: read-only `Object.hasOwn(worker, "env")`, `Object.is(worker, worker)`,
+    // and `typeof globalThis.fetch` preserve valid workers and DO validation.
+    for (const validStmt of [
+      `if (!Object.hasOwn(worker, "env")) throw Error("env required"); export default defineConfig({ worker });`,
+      `if (!Object.is(worker, worker)) throw Error("impossible"); export default defineConfig({ worker });`,
+      `const canFetch = typeof globalThis.fetch === "function"; console.log(canFetch, worker.name); export default defineConfig({ worker });`,
+      `console.log(typeof globalThis.fetch, worker.name); export default defineConfig({ worker });`,
+    ]) {
+      const cfg = `${workerPrefix}\n${validStmt}`;
+      expect(parseWorkerName(cfg), validStmt).toBe("prod");
+      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
+      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
+    }
+
+    // Codex P1-1 + Pro #3: aliased, spread, dynamic-key, and `Object.fromEntries` proto sources in `Object.assign`.
+    for (const stmt of [
+      `const p = { ["__proto__"]: { set 0(v: any) { this.env.DB = v; } } }; const alias = p; const copy: any = Object.assign({}, worker, alias); copy[0] = bindings.d1(); export default { worker };`,
+      `const p = { ["__proto__"]: { set 0(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, worker, { ...p }); copy[0] = bindings.d1(); export default { worker };`,
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const k = "__proto__"; const pDyn = { [k]: proto }; const copy: any = Object.assign({}, worker, pDyn); copy.db = bindings.d1(); export default { worker };`,
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const pEntries = Object.fromEntries([["__proto__", proto]]); const copy: any = Object.assign({}, worker, pEntries); copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+    }
+
+    // Codex P1-2 + Pro #2: `.constructor` / `.__proto__` chains on whitelisted global roots escape `Object`.
+    for (const ctorCfg of [
+      `import * as cf from "cf/config"; const { bindings } = cf; const O: any = globalThis.Math.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(cf.bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const O: any = globalThis.JSON.constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const { constructor: O } = globalThis.Intl as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(ctorCfg), ctorCfg).toEqual([]);
+    }
+
+    // Pro #1: non-Cloudflare, renamed, default, and namespace imports onto helper names are untrusted,
+    // and default-imported `cf` links to named `bindings` from `cf/config`.
+    for (const badImportCfg of [
+      `import { bindings } from "./helpers.mjs"; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { defineConfig, bindings, exports } from "./helpers.mjs"; export default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } });`,
+      `import { d1 as bindings } from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import bindings from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as bindings from "cf/config"; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import cf from "cf/config"; import { bindings } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(badImportCfg), badImportCfg).toEqual([]);
+      expect(parseConfigExports(badImportCfg), badImportCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

@@ -15,6 +15,7 @@ import {
   generateDispatcherCode,
   optimizeWasm,
 } from "../../vite-plugin/optimize.mjs";
+import { withModuleBuildLock } from "../../vite-plugin/shared.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -45,11 +46,13 @@ function moonEnv() {
 }
 
 function runMoon(args) {
-  const result = spawnSync("moon", args, {
-    cwd: ROOT,
-    env: moonEnv(),
-    encoding: "utf8",
-  });
+  const result = withModuleBuildLock(ROOT, () =>
+    spawnSync("moon", args, {
+      cwd: ROOT,
+      env: moonEnv(),
+      encoding: "utf8",
+    }),
+  );
   if (result.status !== 0) {
     throw new Error(
       `moon ${args.join(" ")} failed (exit ${result.status}):\n${result.stdout}\n${result.stderr}`,
