@@ -8,6 +8,7 @@
 import {
   allocHandle,
   takeHandle,
+  releaseHandle,
   getOrAllocHandle,
   releaseHandleForObject,
   beginHandleScope,
@@ -18,6 +19,7 @@ import {
   releaseObjectHandle,
   getHandleEntry,
 } from "./ops/handles.mjs";
+import { cancelAndUnlockStream } from "./ops/stream.mjs";
 
 const waitUntilMapsByEngine = new WeakMap();
 
@@ -113,29 +115,26 @@ function makeResponse(result, scope) {
     return new Response(null, { status: 101, headers, webSocket });
   }
   if (meta.streamHandle) {
+    const streamEntry = getHandleEntry(meta.streamHandle);
+    const pairWriter = streamEntry && streamEntry.pairWriter;
     if (isNullBodyStatus(status)) {
-      // 204/205/304 MUST NOT carry a body/stream. Cancel the stream (and its
-      // paired writer) and throw a clear error.
+      // 204/205/304 MUST NOT carry a body/stream. Cancel the stream (including
+      // any cached reader) and abort/release its paired writer before throwing.
       const invalid = takeHandle(meta.streamHandle, "stream-readable");
-      if (invalid && typeof invalid.cancel === "function") {
+      cancelAndUnlockStream(invalid);
+      if (pairWriter && pairWriter.entry && !pairWriter.entry.closed) {
         try {
-          invalid.cancel().catch(() => {});
+          pairWriter.entry.writer
+            .abort(new Error(`HTTP ${status} response must not have a body`))
+            .catch(() => {});
         } catch {
           // ignore
         }
+        releaseHandle(pairWriter.writerHandle, "stream-writer");
       }
       throw new Error(
         `[moonflare] HTTP ${status} response must not have a stream or body`,
       );
-    }
-    // Attach a scope-release hook to the paired writer entry so the originating
-    // dispatch scope stays alive while the background SSE producer runs, and
-    // tears down the instant the writer closes/aborts/cancels.
-    const streamEntry = getHandleEntry(meta.streamHandle);
-    const pairWriter = streamEntry && streamEntry.pairWriter;
-    if (pairWriter && pairWriter.entry && scope) {
-      retainHandleScope(scope);
-      pairWriter.entry.onFinish = () => releaseHandleScope(scope);
     }
     const stream = takeHandle(meta.streamHandle, "stream-readable");
     if (
@@ -144,26 +143,39 @@ function makeResponse(result, scope) {
     ) {
       throw new Error("[moonflare] Worker returned an invalid stream handle");
     }
+    // Only retain the originating dispatch scope if the paired writer is still
+    // open; if the producer already finished/aborted before makeResponse ran,
+    // its onRelease has already executed and retaining here would leak `scope`.
+    let retainedScope = false;
+    if (pairWriter && pairWriter.entry && !pairWriter.entry.closed && scope) {
+      retainHandleScope(scope);
+      retainedScope = true;
+      pairWriter.entry.onFinish = () => releaseHandleScope(scope);
+    }
     try {
       return new Response(stream, { status, headers });
     } catch (err) {
       // Constructing the Response failed (e.g. a cached reader already locked
-      // the stream). Cancel it and abort the paired writer with a clear error.
-      if (typeof stream.cancel === "function") {
-        try {
-          stream.cancel().catch(() => {});
-        } catch {
-          // ignore
+      // the stream). Unlock & cancel it, abort & release the paired writer, and
+      // release any scope reference we retained above.
+      cancelAndUnlockStream(stream);
+      if (pairWriter && pairWriter.entry) {
+        if (!pairWriter.entry.closed) {
+          try {
+            pairWriter.entry.writer
+              .abort(new Error(err && err.message ? err.message : String(err)))
+              .catch(() => {});
+          } catch {
+            // ignore
+          }
+          releaseHandle(pairWriter.writerHandle, "stream-writer");
+        } else if (retainedScope && typeof pairWriter.entry.onFinish === "function") {
+          const finish = pairWriter.entry.onFinish;
+          pairWriter.entry.onFinish = null;
+          finish();
         }
-      }
-      if (pairWriter && pairWriter.entry && !pairWriter.entry.closed) {
-        try {
-          pairWriter.entry.writer
-            .abort(new Error(err && err.message ? err.message : String(err)))
-            .catch(() => {});
-        } catch {
-          // ignore
-        }
+      } else if (retainedScope) {
+        releaseHandleScope(scope);
       }
       throw err;
     }

@@ -56,7 +56,9 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
       const headers = new Headers(response.headers);
       headers.set("server-timing", `handler;dur=${dur}`);
       return new Response(
-        response.status === 204 || response.status === 304
+        response.status === 204 ||
+          response.status === 205 ||
+          response.status === 304
           ? null
           : response.body,
         { status: response.status, headers },

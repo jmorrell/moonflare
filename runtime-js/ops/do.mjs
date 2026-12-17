@@ -312,16 +312,29 @@ export async function dispatchDoOp(op, meta, body, context) {
       if (state && typeof state.blockConcurrencyWhile === "function") {
         if (context && typeof context.deferResolve === "function") {
           context.deferResolve((resolveBegin) => {
-            const blockPromise = state.blockConcurrencyWhile(async () => {
-              // Yield one microtask inside Cloudflare's blockConcurrencyWhile
-              // IoContext so we never synchronously re-enter Wasm while still
-              // inheriting the callback's real input-gate IoContext.
-              await Promise.resolve();
-              resolveBegin(true, JSON.stringify({ gateId }), new Uint8Array(0));
-              await gate.promise;
-            });
-            gate.blockPromise = blockPromise;
-            blockPromise.catch(() => {});
+            let entered = false;
+            const failBeforeEntry = (err) => {
+              if (entered) return;
+              entered = true;
+              takeHandle(gateId, "do-gate");
+              const msg = err && err.message ? String(err.message) : String(err ?? "blockConcurrencyWhile rejected");
+              resolveBegin(false, msg, new Uint8Array(0));
+            };
+            try {
+              const blockPromise = state.blockConcurrencyWhile(async () => {
+                // Yield one microtask inside Cloudflare's blockConcurrencyWhile
+                // IoContext so we never synchronously re-enter Wasm while still
+                // inheriting the callback's real input-gate IoContext.
+                await Promise.resolve();
+                entered = true;
+                resolveBegin(true, JSON.stringify({ gateId }), new Uint8Array(0));
+                await gate.promise;
+              });
+              gate.blockPromise = blockPromise;
+              blockPromise.catch(failBeforeEntry);
+            } catch (err) {
+              failBeforeEntry(err);
+            }
           });
           return { __moonflareDeferred: true };
         }

@@ -91,6 +91,11 @@ pub async fn Request::json(
 }
 
 ///|
+fn Request::has_buffered_body(self : Request) -> Bool {
+  self.body_state == Buffered || self.body_stream_handle == 0
+}
+
+///|
 /// Return the raw request body bytes. When the runtime supplied a streaming
 /// body handle, drain it via the stream host ops. Transitions `Unread ->
 /// Reading` before any await so concurrent `bytes()`/`text()`/`body_stream()`

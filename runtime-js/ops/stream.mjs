@@ -82,11 +82,11 @@ function releaseReaderHandle(readable, handle) {
 }
 
 /**
- * Abandon a stream pair: cancel the readable (first cancelling any cached
- * reader), abort the writer so a backpressured `writer.write()` unblocks, and
- * release the writer handle.
+ * Cancel and unlock a ReadableStream, releasing any reader cached in
+ * `readerCache` first so locked streams never silently refuse cancellation.
  */
-function abandonStream(readable, writerHandle, entry) {
+export function cancelAndUnlockStream(readable) {
+  if (!readable) return;
   const reader = readerCache.get(readable);
   if (reader) {
     try {
@@ -100,13 +100,22 @@ function abandonStream(readable, writerHandle, entry) {
     } catch {
       // ignore
     }
-  } else if (readable && typeof readable.cancel === "function") {
+  } else if (typeof readable.cancel === "function") {
     try {
       readable.cancel().catch(() => {});
     } catch {
       // ignore
     }
   }
+}
+
+/**
+ * Abandon a stream pair: cancel the readable (first cancelling any cached
+ * reader), abort the writer so a backpressured `writer.write()` unblocks, and
+ * release the writer handle.
+ */
+function abandonStream(readable, writerHandle, entry) {
+  cancelAndUnlockStream(readable);
   if (!entry.closed) {
     try {
       entry.writer.abort(new Error("stream abandoned")).catch(() => {});
@@ -177,8 +186,10 @@ export async function dispatchStreamOp(op, meta, body, context) {
             }
           }
           if (typeof e.onFinish === "function") {
+            const finish = e.onFinish;
+            e.onFinish = null;
             try {
-              e.onFinish();
+              finish();
             } catch {
               // ignore
             }
@@ -240,7 +251,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
           }
         }
       } finally {
-        releaseWriterHandle(meta.handle, entry);
+        if (!entry.closed) {
+          releaseWriterHandle(meta.handle, entry);
+        }
       }
       return ok({ ok: true });
     }
@@ -255,7 +268,9 @@ export async function dispatchStreamOp(op, meta, body, context) {
           }
         }
       } finally {
-        releaseWriterHandle(meta.handle, entry);
+        if (!entry.closed) {
+          releaseWriterHandle(meta.handle, entry);
+        }
       }
       return ok({ ok: true });
     }

@@ -153,11 +153,18 @@ impl DurableObject with web_socket_message(_self, _ws, _msg) {
 ///|
 impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
   // Acknowledge close frames per Cloudflare Hibernation best practices.
-  // Reserved status codes (1005, 1006, 1015) cannot be sent back in close().
-  if code == 1005 || code == 1006 || code == 1015 || code < 1000 || code >= 5000 {
+  // Reserved status codes (1004, 1005, 1006, 1015) cannot be sent back in close().
+  if code == 1004 ||
+    code == 1005 ||
+    code == 1006 ||
+    code == 1015 ||
+    code < 1000 ||
+    code >= 5000 {
     ws.close(code=1000, reason="") catch { _ => () }
   } else {
-    ws.close(code~, reason~) catch { _ => () }
+    ws.close(code~, reason~) catch {
+      _ => ws.close(code=1000, reason="") catch { _ => () }
+    }
   }
 }
 

@@ -1,4 +1,25 @@
 import { ok } from "./common.mjs";
+import { retainHandleScope, releaseHandleScope } from "./handles.mjs";
+
+function finishWaitUntilEntry(entry) {
+  if (!entry) return;
+  if (entry.scope) {
+    const scope = entry.scope;
+    entry.scope = null;
+    try {
+      releaseHandleScope(scope);
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof entry.resolve === "function") {
+    try {
+      entry.resolve();
+    } catch {
+      // ignore
+    }
+  }
+}
 
 /**
  * Settle and clear every pending `wait_until` entry in a `waitUntilMap` so no
@@ -9,13 +30,7 @@ export function settleAllWaitUntil(waitUntilMap) {
   const entries = Array.from(waitUntilMap.values());
   waitUntilMap.clear();
   for (const entry of entries) {
-    if (entry && typeof entry.resolve === "function") {
-      try {
-        entry.resolve();
-      } catch {
-        // ignore
-      }
-    }
+    finishWaitUntilEntry(entry);
   }
 }
 
@@ -45,7 +60,12 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       const promise = new Promise((r) => {
         resolve = r;
       });
-      context.waitUntilMap.set(key, { resolve, promise });
+      let scope = null;
+      if (context.handleScope && !context.handleScope.closed) {
+        retainHandleScope(context.handleScope);
+        scope = context.handleScope;
+      }
+      context.waitUntilMap.set(key, { resolve, promise, scope });
       if (context.ctx && typeof context.ctx.waitUntil === "function") {
         context.ctx.waitUntil(promise);
       }
@@ -57,7 +77,7 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       const entry = map && typeof map.get === "function" ? map.get(key) : undefined;
       if (entry) {
         map.delete(key);
-        entry.resolve();
+        finishWaitUntilEntry(entry);
       }
       return ok({ ok: true });
     }

@@ -136,7 +136,7 @@ fn is_cookie_octet(c : Char) -> Bool {
 /// (`path`, `domain`, `expires`): no control chars, CR/LF, or `;`.
 fn is_attr_value_char(c : Char) -> Bool {
   let code = c.to_int()
-  code >= 0x20 && code != 0x7F && code != 0x3B
+  code >= 0x20 && code <= 0x7E && code != 0x3B
 }
 
 ///|

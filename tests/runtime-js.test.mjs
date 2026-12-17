@@ -2871,3 +2871,126 @@ describe("shim addServerTiming with WebSocket", () => {
     }
   });
 });
+
+describe("Wave 1 Round 3 lifecycle regressions", () => {
+  it("ctx.wait_until_start retains handleScope until ctx.wait_until_end", async () => {
+    const startCount = handleCount();
+    let capturedContext = null;
+    let waitUntilPromise = null;
+    const engine = {
+      async dispatch(_kind, _meta, _body, context) {
+        capturedContext = context;
+        await executeHostOp(
+          "ctx.wait_until_start",
+          JSON.stringify({ bgId: 1073741824, taskId: 1 }),
+          new Uint8Array(0),
+          context,
+        );
+        return {
+          meta: JSON.stringify({ status: 200, headers: [] }),
+          body: encoder.encode("ok"),
+        };
+      },
+    };
+    const worker = createWorker({ engine, streamRequestBody: true });
+    const res = await worker.fetch(
+      new Request("https://example.com/", { method: "POST", body: "bg-data" }),
+      {},
+      { waitUntil(p) { waitUntilPromise = p; } },
+    );
+    expect(res.status).toBe(200);
+    expect(capturedContext.handleScope.closed).toBe(false);
+    // Allocating a handle in background work after fetch returned succeeds!
+    const tmpHandle = allocHandle({ bg: true }, { kind: "bg-tmp", scope: capturedContext.handleScope });
+    expect(tmpHandle).toBeGreaterThan(0);
+    await executeHostOp(
+      "ctx.wait_until_end",
+      JSON.stringify({ bgId: 1073741824, taskId: 1 }),
+      new Uint8Array(0),
+      capturedContext,
+    );
+    await waitUntilPromise;
+    expect(capturedContext.handleScope.closed).toBe(true);
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("early-closed SSE producer before makeResponse does not leak scope", async () => {
+    const startCount = handleCount();
+    let capturedScope = null;
+    const engine = {
+      async dispatch(_kind, _meta, _body, context) {
+        capturedScope = context.handleScope;
+        const created = await dispatchStreamOp("stream.create", {}, new Uint8Array(0), context);
+        const { readableHandle, writerHandle } = JSON.parse(created.meta);
+        // Close writer BEFORE returning the response.
+        await dispatchStreamOp("stream.close", { handle: writerHandle }, new Uint8Array(0), context);
+        return {
+          meta: JSON.stringify({ status: 200, headers: [], streamHandle: readableHandle }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const worker = createWorker({ engine });
+    const res = await worker.fetch(new Request("https://example.com/"), {}, {});
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+    expect(capturedScope.closed).toBe(true);
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("locked stream passed to makeResponse unlocks, cancels, and cleans up scope", async () => {
+    const startCount = handleCount();
+    let capturedScope = null;
+    const engine = {
+      async dispatch(_kind, _meta, _body, context) {
+        capturedScope = context.handleScope;
+        const created = await dispatchStreamOp("stream.create", {}, new Uint8Array(0), context);
+        const { readableHandle, writerHandle } = JSON.parse(created.meta);
+        const writeP = dispatchStreamOp("stream.write", { handle: writerHandle }, encoder.encode("hi"), context);
+        // Read one chunk -> locks readable in readerCache.
+        await dispatchStreamOp("stream.read", { handle: readableHandle }, new Uint8Array(0), context);
+        await writeP;
+        return {
+          meta: JSON.stringify({ status: 200, headers: [], streamHandle: readableHandle }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const worker = createWorker({ engine });
+    await expect(worker.fetch(new Request("https://example.com/"), {}, {})).rejects.toThrow();
+    expect(capturedScope.closed).toBe(true);
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("do.block_concurrency_while_begin rejects cleanly if blockConcurrencyWhile rejects before entry", async () => {
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    try {
+      const result = await new Promise((resolve) => {
+        const callContext = {
+          doState: {
+            id: { toString: () => "do-fail" },
+            blockConcurrencyWhile() {
+              return Promise.reject(new Error("gate rejected pre-entry"));
+            },
+          },
+          handleScope: scope,
+          deferResolve(fn) {
+            fn((okFlag, resMeta) => resolve({ okFlag, resMeta }));
+          },
+        };
+        executeHostOp(
+          "do.block_concurrency_while_begin",
+          JSON.stringify({ doId: "do-fail" }),
+          new Uint8Array(0),
+          callContext,
+        );
+      });
+      expect(result.okFlag).toBe(false);
+      expect(result.resMeta).toContain("gate rejected pre-entry");
+    } finally {
+      endHandleScope(scope);
+    }
+    expect(handleCount()).toBe(startCount);
+  });
+});

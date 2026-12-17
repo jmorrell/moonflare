@@ -156,13 +156,17 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     if (poisoned) {
       instance = new WebAssembly.Instance(module, imports);
       exportsObj = instance.exports;
-      poisoned = false;
+      if (engine) {
+        engine.instance = instance;
+        engine.exports = exportsObj;
+      }
       initialized = false;
     }
     if (initialized) return;
     if (typeof exportsObj.mf_init === "function") {
       exportsObj.mf_init();
     }
+    poisoned = false;
     initialized = true;
   }
 
@@ -182,7 +186,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     try {
       exportsObj.mf_resolve(callId, isOk ? 1 : 0);
     } catch (err) {
-      if (err instanceof WebAssembly.RuntimeError) {
+      if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
         recoverFromTrap(err);
       } else {
         const task = callEntry.taskId !== null ? tasks.get(callEntry.taskId) : undefined;
@@ -232,6 +236,12 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     let operation;
     try {
       operation = hostDispatch(op, metaStr, bodyCopy, callContext);
+      if (
+        callContext.waitUntilMap &&
+        typeof callContext.waitUntilMap === "object"
+      ) {
+        waitUntilMaps.add(callContext.waitUntilMap);
+      }
     } catch (err) {
       operation = Promise.reject(err);
     }
@@ -377,6 +387,9 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
 
     const taskId = allocTaskId();
     const taskContext = context || {};
+    if (engine && !taskContext.engine) {
+      taskContext.engine = engine;
+    }
     if (
       taskContext.waitUntilMap &&
       typeof taskContext.waitUntilMap === "object"
@@ -409,7 +422,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     try {
       exportsObj.mf_dispatch(taskId, kind);
     } catch (err) {
-      if (err instanceof WebAssembly.RuntimeError) {
+      if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
         recoverFromTrap(err);
       } else {
         tasks.delete(taskId);

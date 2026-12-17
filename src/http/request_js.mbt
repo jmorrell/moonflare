@@ -176,6 +176,12 @@ async fn Request::read_raw_bytes(
 }
 
 ///|
+fn Request::has_buffered_body(self : Request) -> Bool {
+  self.body_state == Buffered ||
+    (self.raw_req is None && self.cached_bytes is Some(_))
+}
+
+///|
 /// Lazily read the raw request body bytes (cached after first read).
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
   if self.body_state == Streaming || self.body_state == Reading ||

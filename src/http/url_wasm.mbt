@@ -54,6 +54,31 @@ pub(all) struct Url {
 }
 
 ///|
+fn is_valid_url_scheme(s : String) -> Bool {
+  if s.length() == 0 {
+    return false
+  }
+  let mut idx = 0
+  for c in s {
+    let code = c.to_int()
+    let is_alpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+    if idx == 0 {
+      if !is_alpha {
+        return false
+      }
+    } else {
+      let is_digit = code >= 48 && code <= 57
+      let is_sym = code == 43 || code == 45 || code == 46 // +, -, .
+      if !(is_alpha || is_digit || is_sym) {
+        return false
+      }
+    }
+    idx = idx + 1
+  }
+  true
+}
+
+///|
 /// Parse an absolute (or path-only) URL string.
 pub fn Url::parse(raw : String) -> Url {
   let mut scheme = ""
@@ -61,9 +86,7 @@ pub fn Url::parse(raw : String) -> Url {
   match raw.find("://") {
     Some(idx) => {
       let prefix = raw[:idx].to_owned()
-      // Recognize a scheme only at the very beginning of the URL — before any
-      // `/`, `?`, or `#` — so path segments like `/x://y` are not misparsed.
-      if !(prefix.contains("/") || prefix.contains("?") || prefix.contains("#")) {
+      if is_valid_url_scheme(prefix) {
         scheme = prefix
         rest = raw[idx + 3:].to_owned()
       }

@@ -310,7 +310,13 @@ fn parse_multipart_entries(
       }
       keep_going = false
     } else {
-      // Opening a part: expect CRLF terminating the delimiter line.
+      // Opening a part: allow optional RFC 2046 linear whitespace before CRLF.
+      while (
+        pos < body_len &&
+        (body[pos].to_int() == 32 || body[pos].to_int() == 9)
+      ) {
+        pos = pos + 1
+      }
       if pos + 2 <= body_len &&
         body[pos].to_int() == 13 &&
         body[pos + 1].to_int() == 10 {
@@ -373,6 +379,86 @@ fn parse_multipart_entries(
 }
 
 ///|
+fn parse_content_length_i64(raw : String) -> Int64? {
+  let trimmed = raw.trim()
+  if trimmed.length() == 0 {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  let limit : Int64 = 922337203685477580L // Int64::MAX / 10
+  for c in trimmed {
+    let code = c.to_int()
+    if code < 48 || code > 57 {
+      return None
+    }
+    let digit = (code - 48).to_int64()
+    if acc > limit || (acc == limit && digit > 7L) {
+      // Overflow (> Int64::MAX): definitely exceeds MAX_MULTIPART_BYTES.
+      return Some(9223372036854775807L)
+    }
+    acc = acc * 10L + digit
+  }
+  Some(acc)
+}
+
+///|
+/// Read a request body incrementally with a hard byte cap, cancelling the
+/// underlying stream immediately if the cumulative size exceeds `max_bytes`.
+async fn read_body_bounded(
+  req : Request,
+  max_bytes : Int32,
+) -> Bytes raise @runtime.HostError {
+  if req.has_buffered_body() {
+    let body = req.bytes()
+    if body.length() > max_bytes {
+      raise @runtime.HostError("Multipart body too large")
+    }
+    return body
+  }
+  match req.body_stream() {
+    Some(stream) => {
+      let chunks : Array[Bytes] = []
+      let mut total : Int32 = 0
+      while true {
+        match stream.read() {
+          None => break
+          Some(chunk) => {
+            if chunk.length() > max_bytes - total {
+              stream.cancel()
+              raise @runtime.HostError("Multipart body too large")
+            }
+            total = total + chunk.length()
+            chunks.push(chunk)
+          }
+        }
+      }
+      if chunks.length() == 0 {
+        return b""
+      }
+      if chunks.length() == 1 {
+        return chunks[0]
+      }
+      let out = FixedArray::make(total, b'\x00')
+      let mut offset = 0
+      for chunk in chunks {
+        for i in 0..<chunk.length() {
+          out[offset + i] = chunk[i]
+        }
+        offset = offset + chunk.length()
+      }
+      Bytes::from_array(out)
+    }
+    None => {
+      let body = req.bytes()
+      if body.length() > max_bytes {
+        raise @runtime.HostError("Multipart body too large")
+      }
+      body
+    }
+  }
+}
+
+///|
 /// Parse the request body as `application/x-www-form-urlencoded` or
 /// `multipart/form-data`.
 pub async fn Request::form_data(
@@ -392,22 +478,19 @@ pub async fn Request::form_data(
       raise @runtime.HostError("Multipart boundary too long")
     }
     // Reject an oversized body from the Content-Length header before reading
-    // any body bytes.
+    // any body bytes (using Int64 parsing so >2 GiB values never bypass).
     match self.header("content-length") {
       Some(cl) =>
-        match @runtime.parse_int(cl) {
+        match parse_content_length_i64(cl) {
           Some(n) =>
-            if n > MAX_MULTIPART_BYTES {
+            if n > MAX_MULTIPART_BYTES.to_int64() {
               raise @runtime.HostError("Multipart body too large")
             }
           None => ()
         }
       None => ()
     }
-    let body = self.bytes()
-    if body.length() > MAX_MULTIPART_BYTES {
-      raise @runtime.HostError("Multipart body too large")
-    }
+    let body = read_body_bounded(self, MAX_MULTIPART_BYTES)
     let entries = match parse_multipart_entries(body, boundary) {
       Ok(parsed) => parsed
       Err(msg) => raise @runtime.HostError(msg)
