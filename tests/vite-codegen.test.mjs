@@ -350,13 +350,17 @@ describe("generateMoonflareTypes", () => {
 // ---------------------------------------------------------------------------
 
 describe(".mbti parser parses all public functions in src/bindings/pkg.generated.mbti", () => {
-  it("parses 128/128 public functions incl. tuple & labelled-optional params", () => {
+  it("parses 100% of public functions incl. tuple & labelled-optional params", () => {
     const text = fs.readFileSync(
       path.join(ROOT, "src", "bindings", "pkg.generated.mbti"),
       "utf8",
     );
+    const expectedCount = text
+      .split("\n")
+      .filter((line) => /^pub\s+(?:async\s+)?fn\b/.test(line)).length;
     const parsed = parseMbti(text);
-    expect(parsed.values.length + parsed.methods.length).toBe(128);
+    expect(expectedCount).toBeGreaterThanOrEqual(128);
+    expect(parsed.values.length + parsed.methods.length).toBe(expectedCount);
 
     const putUrl = parsed.methods.find(
       (m) => m.struct === "Cache" && m.name === "put_url",
