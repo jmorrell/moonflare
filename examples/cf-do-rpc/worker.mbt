@@ -15,12 +15,18 @@ fn build_router() -> @router.Router {
       None => "default"
     }
     let delta = match req.query("by") {
+      None => 1
       Some(raw) =>
         match @runtime.parse_int(raw) {
           Some(n) => n
-          None => 1
+          None =>
+            return @http.Response::json(
+              Json::object(
+                Map([("error", Json::string("invalid integer parameter: by"))]),
+              ),
+              status=400,
+            )
         }
-      None => 1
     }
     // Typed AppEnv: `env.counter()` resolves the `COUNTER` binding to a typed
     // `CounterNamespace`, whose `get_by_name` yields a `CounterStub` with

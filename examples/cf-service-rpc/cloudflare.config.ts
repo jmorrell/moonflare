@@ -8,7 +8,7 @@ export default defineConfig({
     compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       MATH: bindings.worker({
-        worker: "self",
+        worker: "moonflare-cf-service-rpc",
         exportName: "MathService",
       }),
     },

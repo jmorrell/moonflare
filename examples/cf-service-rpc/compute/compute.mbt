@@ -4,11 +4,22 @@
 ///  - imported standalone as `./compute/compute.mbt?wasm` (see `entry.mjs`).
 #export_name("fib")
 pub fn fib(n : Int) -> Int {
-  if n <= 1 {
-    n
-  } else {
-    fib(n - 1) + fib(n - 2)
+  if n <= 0 {
+    return 0
   }
+  if n == 1 {
+    return 1
+  }
+  let mut a = 0
+  let mut b = 1
+  let mut i = 2
+  while i <= n {
+    let next = a + b
+    a = b
+    b = next
+    i = i + 1
+  }
+  b
 }
 
 ///|

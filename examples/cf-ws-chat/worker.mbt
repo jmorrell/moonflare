@@ -13,31 +13,82 @@ pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
 }
 
 ///|
+const MAX_TAG_LEN : Int = 256
+
+///|
 fn extract_user(raw_url : String) -> String {
-  match raw_url.split_once("?") {
-    Some((_, query)) => {
-      for part in query.split("&") {
-        let seg = part.to_owned()
-        match seg.split_once("=") {
-          Some((k, v)) =>
-            if k.to_owned() == "user" {
-              let val = v.to_owned()
-              if val.length() > 0 {
-                return val
-              }
-            }
-          None => ()
-        }
-      }
-      "user"
-    }
-    None => "user"
+  let candidate = match @http.Url::parse(raw_url).query_get("user") {
+    Some(v) => v.trim().to_owned()
+    None => ""
   }
+  if candidate.length() == 0 {
+    return "user"
+  }
+  // Cloudflare WebSocket Hibernation tags are limited to 256 characters/bytes.
+  let buf = StringBuilder()
+  let mut chars = 0
+  let mut bytes = 0
+  for c in candidate {
+    let code = c.to_int()
+    let char_bytes = if code <= 0x7F {
+      1
+    } else if code <= 0x7FF {
+      2
+    } else if code <= 0xFFFF {
+      3
+    } else {
+      4
+    }
+    if chars + 1 > MAX_TAG_LEN || bytes + char_bytes > MAX_TAG_LEN {
+      break
+    }
+    buf.write_char(c)
+    chars = chars + 1
+    bytes = bytes + char_bytes
+  }
+  let sanitized = buf.to_string()
+  if sanitized.length() == 0 {
+    "user"
+  } else {
+    sanitized
+  }
+}
+
+///|
+fn is_websocket_upgrade_http(req : @http.Request) -> Bool {
+  match req.header("upgrade") {
+    Some(v) => v.to_lower() == "websocket"
+    None => false
+  }
+}
+
+///|
+fn is_websocket_upgrade_do(req : @bindings.DurableObjectRequest) -> Bool {
+  for pair in req.headers {
+    let (k, v) = pair
+    if k.to_lower() == "upgrade" && v.to_lower() == "websocket" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn upgrade_required_response() -> @http.Response {
+  @http.Response::text("Expected Upgrade: websocket", status=426).with_header(
+    "upgrade",
+    "websocket",
+  )
 }
 
 ///|
 /// Upgrade an incoming HTTP request into a hibernating WebSocket connection.
 pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
+  if !(is_websocket_upgrade_do(req)) {
+    return @bindings.DurableObjectResponse::from_http(
+      upgrade_required_response(),
+    )
+  }
   let user = extract_user(req.url)
   let (client, server) = @bindings.WebSocketPair::new()
   self.ctx.accept_websocket(server, tags=[user])
@@ -45,24 +96,63 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
     Json::object(
       Map([("user", Json::string(user)), ("joined", Json::boolean(true))]),
     ),
-  )
+  ) catch {
+    @runtime.HostError(msg) => {
+      server.close(code=1011, reason="init failed") catch {
+        _ => ()
+      }
+      raise @runtime.HostError(msg)
+    }
+  }
   @bindings.DurableObjectResponse::websocket_upgrade(client)
 }
 
 ///|
-/// Broadcast an incoming message to every connected socket in the room.
+/// Restore the sender identity for a hibernated WebSocket using both its
+/// serialized attachment and its hibernation tags.
+async fn ChatRoom::sender_of(
+  self : ChatRoom,
+  ws : @bindings.WebSocket,
+) -> String {
+  let attachment_user : String? = match
+    (ws.deserialize_attachment() catch { _ => None }) {
+    Some(Object(m)) =>
+      match m.get("user") {
+        Some(String(u)) => if u.length() > 0 { Some(u) } else { None }
+        _ => None
+      }
+    _ => None
+  }
+  let tags = self.ctx.get_tags(ws) catch { _ => [] }
+  match attachment_user {
+    Some(u) => u
+    None =>
+      if tags.length() > 0 && tags[0].length() > 0 {
+        tags[0]
+      } else {
+        "user"
+      }
+  }
+}
+
+///|
+/// Broadcast an incoming message to every connected socket in the room,
+/// prefixing text frames with the restored sender identity.
 pub impl @bindings.DurableObject for ChatRoom with web_socket_message(
   self,
-  _ws,
+  ws,
   message,
 ) {
+  let sender = self.sender_of(ws)
   match message {
-    @bindings.WebSocketMessage::Text(text) =>
+    @bindings.WebSocketMessage::Text(text) => {
+      let payload = "\{sender}: \{text}"
       for peer in self.ctx.get_websockets() {
-        peer.send_text(text) catch {
+        peer.send_text(payload) catch {
           _ => ()
         }
       }
+    }
     @bindings.WebSocketMessage::Binary(bytes) =>
       for peer in self.ctx.get_websockets() {
         peer.send_bytes(bytes) catch {
@@ -107,6 +197,19 @@ pub async fn ChatRoom::get_connection_count(
 }
 
 ///|
+/// Workers RPC: list the restored user identities of all connected sockets
+/// (verifying WebSocket Hibernation attachment and tag persistence).
+pub async fn ChatRoom::get_users(
+  self : ChatRoom,
+) -> Array[String] raise Error {
+  let users : Array[String] = []
+  for ws in self.ctx.get_websockets() {
+    users.push(self.sender_of(ws))
+  }
+  users
+}
+
+///|
 /// Forward the WebSocket handshake headers that `stub.fetch_http` must
 /// re-send for a 101 upgrade to succeed.
 fn ws_headers(req : @http.Request) -> Array[(String, String)] {
@@ -141,19 +244,28 @@ pub async fn fetch(
           let name = rest[:rest.length() - 6].to_owned()
           let stub = env.rooms().get_by_name(name)
           let count = stub.get_connection_count()
+          let users = stub.get_users()
+          let user_json : Array[Json] = []
+          for u in users {
+            user_json.push(Json::string(u))
+          }
           @http.Response::json(
             Json::object(
               Map([
                 ("room", Json::string(name)),
                 ("connections", Json::number(count.to_double())),
+                ("users", Json::array(user_json)),
               ]),
             ),
           )
         } else if rest.length() > 0 {
-          let stub = @bindings.durable_object(env.env(), "ROOMS").get_by_name(
-            rest,
+          if !(is_websocket_upgrade_http(req)) {
+            return upgrade_required_response()
+          }
+          env.rooms().get_by_name(rest).fetch_http(
+            req.url.raw,
+            headers=ws_headers(req),
           )
-          stub.fetch_http(req.url.raw, headers=ws_headers(req))
         } else {
           @http.Response::not_found()
         }

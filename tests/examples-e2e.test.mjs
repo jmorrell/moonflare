@@ -4,6 +4,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
+import { parseWorkerName } from "../vite-plugin/shared.mjs";
+import { readWasmModuleInfo } from "../vite-plugin/wasm.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -45,6 +48,13 @@ function runCf(args, target, cwd) {
   return `${res.stdout}\n${res.stderr}`;
 }
 
+function readExampleWorkerName(exampleDir) {
+  const cfgPath = path.join(exampleDir, "cloudflare.config.ts");
+  const name = parseWorkerName(fs.readFileSync(cfgPath, "utf8"));
+  expect(name).toBeTruthy();
+  return name;
+}
+
 function loadBuildOutputModules(exampleDir) {
   const bundleDir = path.join(
     exampleDir,
@@ -68,19 +78,30 @@ function loadBuildOutputModules(exampleDir) {
   const wasmFiles = fs.existsSync(assetsDir)
     ? fs.readdirSync(assetsDir).filter((f) => f.endsWith(".wasm"))
     : [];
+  const wasmPaths = [];
   for (const f of wasmFiles) {
+    const fullPath = path.join(assetsDir, f);
+    wasmPaths.push(fullPath);
     manifestModules[`assets/${f}`] = {
       type: "wasm",
-      contents: new Uint8Array(fs.readFileSync(path.join(assetsDir, f))),
+      contents: new Uint8Array(fs.readFileSync(fullPath)),
     };
   }
-  return { manifestModules, wasmFiles };
+  return { manifestModules, wasmFiles, wasmPaths };
 }
 
+/**
+ * Symlink root `node_modules` into an example directory for the duration of
+ * the suite and clean up ONLY `.cloudflare/output` (never deleting persistent
+ * `.cloudflare/state` data).
+ */
 function setupExampleNodeModules(exampleDir) {
   const nm = path.join(exampleDir, "node_modules");
+  const cfDir = path.join(exampleDir, ".cloudflare");
   let created = false;
+  let hadCfDir = false;
   beforeAll(() => {
+    hadCfDir = fs.existsSync(cfDir);
     if (!fs.existsSync(nm)) {
       fs.symlinkSync(path.join(ROOT, "node_modules"), nm, "dir");
       created = true;
@@ -90,10 +111,18 @@ function setupExampleNodeModules(exampleDir) {
     if (created) {
       fs.rmSync(nm, { recursive: true, force: true });
     }
-    fs.rmSync(path.join(exampleDir, ".cloudflare"), {
+    fs.rmSync(path.join(cfDir, "output"), {
       recursive: true,
       force: true,
     });
+    if (
+      !hadCfDir &&
+      fs.existsSync(cfDir) &&
+      !fs.existsSync(path.join(cfDir, "state")) &&
+      fs.readdirSync(cfDir).length === 0
+    ) {
+      fs.rmSync(cfDir, { recursive: true, force: true });
+    }
   });
 }
 
@@ -103,15 +132,33 @@ function sleep(ms) {
 
 function waitForWsEvent(ws, eventName, timeoutMs = 5_000) {
   return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      ws.removeEventListener(eventName, onEvent);
+      if (eventName !== "error") {
+        ws.removeEventListener("error", onError);
+      }
+    };
     const timer = setTimeout(() => {
+      cleanup();
       reject(new Error(`Timed out waiting for WebSocket "${eventName}" event`));
     }, timeoutMs);
-    const handler = (ev) => {
-      clearTimeout(timer);
-      ws.removeEventListener(eventName, handler);
+    const onEvent = (ev) => {
+      cleanup();
       resolve(ev);
     };
-    ws.addEventListener(eventName, handler);
+    const onError = (ev) => {
+      cleanup();
+      reject(
+        new Error(
+          `WebSocket error while waiting for "${eventName}": ${ev?.message ?? "error"}`,
+        ),
+      );
+    };
+    ws.addEventListener(eventName, onEvent);
+    if (eventName !== "error") {
+      ws.addEventListener("error", onError);
+    }
   });
 }
 
@@ -126,12 +173,29 @@ async function pollUntil(fn, { timeoutMs = 5_000, intervalMs = 50 } = {}) {
   throw new Error(`pollUntil timed out (last=${JSON.stringify(last?.value)})`);
 }
 
+describe("generated moonflare.generated.mbt drift check", () => {
+  for (const name of ["cf-do-rpc", "cf-do-sqlite", "cf-ws-chat", "cf-service-rpc"]) {
+    it(`examples/${name}/moonflare.generated.mbt matches generateMoonflareTypes output`, () => {
+      const pkgDir = path.join(ROOT, "examples", name);
+      const generatedPath = path.join(pkgDir, "moonflare.generated.mbt");
+      const committed = fs.readFileSync(generatedPath, "utf8");
+      const res = generateMoonflareTypes({
+        pkgDir,
+        moduleRoot: ROOT,
+        moduleName: "jmorrell/moonflare",
+      });
+      expect(res.content).toBe(committed);
+      expect(res.changed).toBe(false);
+    });
+  }
+});
+
 describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
   setupExampleNodeModules(STREAMING_DIR);
 
   for (const target of TARGETS) {
     it(
-      `builds & runs SSE, slow cancel, echo-stream, forms, cookies, and req.cf on ${target}`,
+      `builds & runs SSE order, backpressure/cancel, streaming echo, forms, cookies, and req.cf on ${target}`,
       async () => {
         runCf(["build"], target, STREAMING_DIR);
         const { manifestModules, wasmFiles } = loadBuildOutputModules(STREAMING_DIR);
@@ -139,11 +203,12 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(wasmFiles.length).toBeGreaterThan(0);
         }
 
+        const workerName = readExampleWorkerName(STREAMING_DIR);
         const mf = new Miniflare({
           workers: [
             {
               config: {
-                name: `cf-streaming-sse-${target}`,
+                name: workerName,
                 compatibilityDate: "2026-03-01",
                 compatibilityFlags:
                   target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
@@ -157,7 +222,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
         });
 
         try {
-          // 1. SSE 3-event slow reader
+          // 1. SSE 3-event slow reader with exact ordered output assertion
           const sseResp = await mf.dispatchFetch("https://example.com/sse?count=3");
           expect(sseResp.status).toBe(200);
           expect(sseResp.headers.get("content-type")).toContain("text/event-stream");
@@ -171,36 +236,96 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
             await sleep(15);
           }
           sseText += decoder.decode();
-          expect(sseText).toContain('event: tick\nid: 1\ndata: {"n":1}\n\n');
-          expect(sseText).toContain('event: tick\nid: 2\ndata: {"n":2}\n\n');
-          expect(sseText).toContain('event: tick\nid: 3\ndata: {"n":3}\n\n');
+          expect(sseText).toBe(
+            'event: tick\nid: 1\ndata: {"n":1}\n\n' +
+              'event: tick\nid: 2\ndata: {"n":2}\n\n' +
+              'event: tick\nid: 3\ndata: {"n":3}\n\n',
+          );
 
-          // 2. Slow reader + early client reader.cancel() on /sse?count=20
-          //    followed immediately by a healthy request.
-          const longSseResp = await mf.dispatchFetch("https://example.com/sse?count=20");
+          // Invalid / out-of-range SSE query params return HTTP 400
+          const badCount0 = await mf.dispatchFetch("https://example.com/sse?count=0");
+          expect(badCount0.status).toBe(400);
+          const badCountBig = await mf.dispatchFetch("https://example.com/sse?count=1001");
+          expect(badCountBig.status).toBe(400);
+          const badCountStr = await mf.dispatchFetch("https://example.com/sse?count=abc");
+          expect(badCountStr.status).toBe(400);
+
+          // 2. Real backpressure + early cancellation proof on /sse?count=200&pad=16384
+          const longSseResp = await mf.dispatchFetch(
+            "https://example.com/sse?count=200&pad=16384",
+          );
           expect(longSseResp.status).toBe(200);
           const longReader = longSseResp.body.getReader();
           const firstChunk = await longReader.read();
           expect(firstChunk.done).toBe(false);
-          await sleep(25);
+
+          // Pause reading and verify the producer is genuinely paused by backpressure
+          // (it must NOT have buffered all 200 events!).
+          await sleep(120);
+          const pausedStatusResp = await mf.dispatchFetch("https://example.com/sse-status");
+          expect(pausedStatusResp.status).toBe(200);
+          const pausedStatus = await pausedStatusResp.json();
+          expect(pausedStatus.sent).toBeGreaterThan(0);
+          expect(pausedStatus.sent).toBeLessThan(200);
+          expect(pausedStatus.aborted).toBe(false);
+
+          // Cancel the reader early and confirm the producer observes cancellation
+          // and terminates early.
           await longReader.cancel("client cancelled early");
+          const abortedStatus = await pollUntil(async () => {
+            const resp = await mf.dispatchFetch("https://example.com/sse-status");
+            const data = await resp.json();
+            return { done: data.aborted === true, value: data };
+          });
+          expect(abortedStatus.aborted).toBe(true);
+          expect(abortedStatus.sent).toBeLessThan(200);
 
           // Verify isolate/runtime remains healthy after early cancellation.
           const afterCancel = await mf.dispatchFetch("https://example.com/sse?count=2");
           expect(afterCancel.status).toBe(200);
-          const afterText = await afterCancel.text();
-          expect(afterText).toContain('event: tick\nid: 1\ndata: {"n":1}\n\n');
-          expect(afterText).toContain('event: tick\nid: 2\ndata: {"n":2}\n\n');
+          expect(await afterCancel.text()).toBe(
+            'event: tick\nid: 1\ndata: {"n":1}\n\n' +
+              'event: tick\nid: 2\ndata: {"n":2}\n\n',
+          );
 
-          // 3. POST /echo-stream
-          const payload = "stream-chunk-alpha|stream-chunk-beta|moonflare";
+          // 3. POST /echo-stream — true streaming upload with ReadableStream + duplex:"half"
+          //    where the second chunk is withheld until the first response chunk arrives.
+          const encoder = new TextEncoder();
+          let releaseSecondChunk;
+          const secondChunkGate = new Promise((resolve) => {
+            releaseSecondChunk = resolve;
+          });
+          const uploadStream = new ReadableStream({
+            async start(controller) {
+              controller.enqueue(encoder.encode("stream-chunk-alpha|"));
+              await secondChunkGate;
+              controller.enqueue(encoder.encode("stream-chunk-beta|moonflare"));
+              controller.close();
+            },
+          });
           const echoResp = await mf.dispatchFetch("https://example.com/echo-stream", {
             method: "POST",
             headers: { "content-type": "application/octet-stream" },
-            body: payload,
+            body: uploadStream,
+            duplex: "half",
           });
           expect(echoResp.status).toBe(200);
-          expect(await echoResp.text()).toBe(payload);
+          const echoReader = echoResp.body.getReader();
+          const echoDecoder = new TextDecoder();
+          const echoFirst = await echoReader.read();
+          expect(echoFirst.done).toBe(false);
+          let echoText = echoDecoder.decode(echoFirst.value, { stream: true });
+          expect(echoText).toContain("stream-chunk-alpha|");
+          // Now release the second chunk — proving the response streamed before
+          // the upload body completed!
+          releaseSecondChunk();
+          for (;;) {
+            const { done, value } = await echoReader.read();
+            if (done) break;
+            echoText += echoDecoder.decode(value, { stream: true });
+          }
+          echoText += echoDecoder.decode();
+          expect(echoText).toBe("stream-chunk-alpha|stream-chunk-beta|moonflare");
 
           // 4. GET /chunks (manual create_stream_pair)
           const chunksResp = await mf.dispatchFetch("https://example.com/chunks");
@@ -249,32 +374,50 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(mpJson.files[0].content_type).toContain("text/plain");
           expect(mpJson.files[0].size).toBe(21);
 
-          // 7. GET /cookies — reads Cookie header via parse_cookies & sets two Set-Cookie headers
+          // 6b. POST /form — malformed multipart/form-data returns HTTP 400 (not 500)
+          const badFormResp = await mf.dispatchFetch("https://example.com/form", {
+            method: "POST",
+            headers: { "content-type": "multipart/form-data" },
+            body: "not-a-valid-multipart-payload",
+          });
+          expect(badFormResp.status).toBe(400);
+          expect((await badFormResp.json()).error).toBeTruthy();
+
+          // 7. GET /cookies — never reflects secret cookie value; sets Secure/HttpOnly/SameSite=Lax/Path=/
           const cookieResp = await mf.dispatchFetch("https://example.com/cookies", {
-            headers: { cookie: "session=old-token; theme=light" },
+            headers: { cookie: "demo_session=super-secret-value; demo_pref=light" },
           });
           expect(cookieResp.status).toBe(200);
-          expect(await cookieResp.json()).toEqual({
-            session: "old-token",
-            theme: "light",
+          const cookieBodyText = await cookieResp.text();
+          expect(cookieBodyText).not.toContain("super-secret-value");
+          expect(JSON.parse(cookieBodyText)).toEqual({
+            has_demo_session: true,
+            demo_pref: "light",
           });
           const setCookies = cookieResp.headers.getSetCookie();
           expect(setCookies.length).toBe(2);
-          expect(setCookies).toEqual(
-            expect.arrayContaining([
-              expect.stringContaining("session=abc123"),
-              expect.stringContaining("theme=dark"),
-            ]),
-          );
-          expect(setCookies.find((c) => c.startsWith("session="))).toContain("HttpOnly");
-          expect(setCookies.find((c) => c.startsWith("theme="))).toContain("Path=/");
+          const tokenCookie = setCookies.find((c) => c.startsWith("demo_token=demo-v1"));
+          expect(tokenCookie).toBeTruthy();
+          expect(tokenCookie).toContain("HttpOnly");
+          expect(tokenCookie).toContain("Secure");
+          expect(tokenCookie).toContain("SameSite=Lax");
+          expect(tokenCookie).toContain("Path=/");
 
-          // 8. GET /cf — returns request.cf JSON
-          const cfResp = await mf.dispatchFetch("https://example.com/cf");
+          const prefCookie = setCookies.find((c) => c.startsWith("demo_pref=dark"));
+          expect(prefCookie).toBeTruthy();
+          expect(prefCookie).toContain("Secure");
+          expect(prefCookie).toContain("SameSite=Lax");
+          expect(prefCookie).toContain("Path=/");
+
+          // 8. GET /cf — returns concrete request.cf fields (cannot pass on `{}`)
+          const cfResp = await mf.dispatchFetch("https://example.com/cf", {
+            cf: { colo: "SFO", country: "US", city: "San Francisco" },
+          });
           expect(cfResp.status).toBe(200);
           const cfJson = await cfResp.json();
-          expect(cfJson).toBeTruthy();
-          expect(typeof cfJson).toBe("object");
+          expect(cfJson.colo).toBe("SFO");
+          expect(cfJson.country).toBe("US");
+          expect(cfJson.city).toBe("San Francisco");
         } finally {
           await mf.dispose();
         }
@@ -282,6 +425,16 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
       60_000,
     );
   }
+
+  it(
+    "validates examples/cf-streaming-sse with `cf deploy --dry-run`",
+    () => {
+      const output = runCf(["deploy", "--dry-run"], "js", STREAMING_DIR);
+      expect(output).toContain("Build complete");
+      expect(output).toContain("--dry-run");
+    },
+    60_000,
+  );
 });
 
 describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () => {
@@ -289,7 +442,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
 
   for (const target of TARGETS) {
     it(
-      `builds & runs two hibernating WebSockets, broadcast, typed RPC count, and clean close on ${target}`,
+      `builds & runs 426 guard, DO hibernation eviction, restored identity broadcast, typed RPC stats, and clean close on ${target}`,
       async () => {
         runCf(["build"], target, WS_CHAT_DIR);
         const { manifestModules, wasmFiles } = loadBuildOutputModules(WS_CHAT_DIR);
@@ -297,7 +450,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           expect(wasmFiles.length).toBeGreaterThan(0);
         }
 
-        const workerName = `cf-ws-chat-${target}`;
+        const workerName = readExampleWorkerName(WS_CHAT_DIR);
         const mf = new Miniflare({
           workers: [
             {
@@ -329,6 +482,10 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
         });
 
         try {
+          // 0. Non-WebSocket request to /room/lobby must return 426 Upgrade Required
+          const nonWsResp = await mf.dispatchFetch("https://example.com/room/lobby");
+          expect(nonWsResp.status).toBe(426);
+
           // 1. Connect two real WebSockets to /room/lobby
           const r1 = await mf.dispatchFetch(
             "https://example.com/room/lobby?user=alice",
@@ -348,47 +505,81 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           expect(ws2).toBeTruthy();
           ws2.accept();
 
-          // 2. Send a message from client 1 -> verify broadcast received by client 2
-          const msgOnClient2 = waitForWsEvent(ws2, "message", 5_000);
-          const msgOnClient1 = waitForWsEvent(ws1, "message", 5_000);
-          ws1.send("hello-from-alice");
-          const ev2 = await msgOnClient2;
-          const ev1 = await msgOnClient1;
-          expect(ev2.data).toBe("hello-from-alice");
-          expect(ev1.data).toBe("hello-from-alice");
+          // 2. Hibernate & evict the Durable Object instance in workerd!
+          await mf.unsafeEvictDurableObject(workerName, "ChatRoom", {
+            name: "lobby",
+            webSockets: "hibernate",
+          });
 
-          // 3. Verify connection count via HTTP typed DO RPC (/room/lobby/stats)
+          // 3. Send a message from alice AFTER hibernation eviction -> verify
+          //    DO wakes up, restores attachment/tags, and broadcasts sender-prefixed message.
+          const recvBoth = Promise.all([
+            waitForWsEvent(ws1, "message", 5_000),
+            waitForWsEvent(ws2, "message", 5_000),
+          ]);
+          ws1.send("hello-from-alice");
+          const [ev1, ev2] = await recvBoth;
+          expect(ev1.data).toBe("alice: hello-from-alice");
+          expect(ev2.data).toBe("alice: hello-from-alice");
+
+          // 4. Verify connection count + restored users via HTTP typed DO RPC
           //    and direct Workers RPC stub.
-          const stats2 = await mf.dispatchFetch("https://example.com/room/lobby/stats");
-          expect(stats2.status).toBe(200);
-          expect(await stats2.json()).toEqual({ room: "lobby", connections: 2 });
+          const stats2Resp = await mf.dispatchFetch("https://example.com/room/lobby/stats");
+          expect(stats2Resp.status).toBe(200);
+          const stats2 = await stats2Resp.json();
+          expect(stats2.room).toBe("lobby");
+          expect(stats2.connections).toBe(2);
+          expect([...stats2.users].sort()).toEqual(["alice", "bob"]);
 
           const ns = await mf.getDurableObjectNamespace("ROOMS");
           const directStub = ns.get(ns.idFromName("lobby"));
           expect(await directStub.get_connection_count()).toBe(2);
+          expect([...(await directStub.get_users())].sort()).toEqual(["alice", "bob"]);
 
-          // 4. Close client 1 cleanly and assert close handshake completes promptly
+          // 5. Close client 1 cleanly and assert close code, reason, and prompt handshake
           const closeStarted = Date.now();
-          const closed1 = waitForWsEvent(ws1, "close", 4_000);
+          const closed1Promise = waitForWsEvent(ws1, "close", 4_000);
           ws1.close(1000, "alice leaving");
-          await closed1;
+          const closed1 = await closed1Promise;
           expect(Date.now() - closeStarted).toBeLessThan(4_000);
+          expect(closed1.code).toBe(1000);
+          expect(closed1.reason).toBe("alice leaving");
 
-          // 5. Connection count drops to 1
-          const countAfterClose = await pollUntil(async () => {
+          // 6. Connection count drops to 1 and only bob remains
+          const countAfterClose1 = await pollUntil(async () => {
             const c = await directStub.get_connection_count();
             return { done: c === 1, value: c };
           });
-          expect(countAfterClose).toBe(1);
+          expect(countAfterClose1).toBe(1);
 
-          const stats1 = await mf.dispatchFetch("https://example.com/room/lobby/stats");
-          expect(stats1.status).toBe(200);
-          expect(await stats1.json()).toEqual({ room: "lobby", connections: 1 });
+          const stats1Resp = await mf.dispatchFetch("https://example.com/room/lobby/stats");
+          expect(stats1Resp.status).toBe(200);
+          expect(await stats1Resp.json()).toEqual({
+            room: "lobby",
+            connections: 1,
+            users: ["bob"],
+          });
 
-          // 6. Clean up client 2
-          const closed2 = waitForWsEvent(ws2, "close", 4_000);
+          // 7. Close client 2 cleanly and verify count drops to 0
+          const closed2Promise = waitForWsEvent(ws2, "close", 4_000);
           ws2.close(1000, "bob leaving");
-          await closed2;
+          const closed2 = await closed2Promise;
+          expect(closed2.code).toBe(1000);
+          expect(closed2.reason).toBe("bob leaving");
+
+          const countAfterClose2 = await pollUntil(async () => {
+            const c = await directStub.get_connection_count();
+            return { done: c === 0, value: c };
+          });
+          expect(countAfterClose2).toBe(0);
+
+          const stats0Resp = await mf.dispatchFetch("https://example.com/room/lobby/stats");
+          expect(stats0Resp.status).toBe(200);
+          expect(await stats0Resp.json()).toEqual({
+            room: "lobby",
+            connections: 0,
+            users: [],
+          });
         } finally {
           await mf.dispose();
         }
@@ -396,6 +587,16 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
       60_000,
     );
   }
+
+  it(
+    "validates examples/cf-ws-chat with `cf deploy --dry-run`",
+    () => {
+      const output = runCf(["deploy", "--dry-run"], "js", WS_CHAT_DIR);
+      expect(output).toContain("Build complete");
+      expect(output).toContain("--dry-run");
+    },
+    60_000,
+  );
 });
 
 describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt?wasm)", () => {
@@ -403,17 +604,31 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
 
   for (const target of TARGETS) {
     it(
-      `builds & runs MathService WorkerEntrypoint RPC and standalone compute.mbt?wasm fib(20) on ${target}`,
+      `builds & runs MathService WorkerEntrypoint RPC, error guards, and standalone compute.mbt?wasm on ${target}`,
       async () => {
         runCf(["build"], target, SERVICE_RPC_DIR);
-        const { manifestModules, wasmFiles } = loadBuildOutputModules(SERVICE_RPC_DIR);
+        const { manifestModules, wasmFiles, wasmPaths } =
+          loadBuildOutputModules(SERVICE_RPC_DIR);
         // Even on the `js` target, `./compute/compute.mbt?wasm` emits a standalone `.wasm` asset.
         expect(wasmFiles.length).toBeGreaterThan(0);
         if (target === "wasm-gc") {
           expect(wasmFiles.length).toBeGreaterThanOrEqual(2);
         }
 
-        const workerName = `cf-service-rpc-${target}`;
+        // Verify the emitted standalone Wasm asset actually exports `fib` and `checksum`.
+        const allWasmExports = new Set();
+        for (const wasmPath of wasmPaths) {
+          const info = readWasmModuleInfo(wasmPath);
+          for (const exp of info.exports) {
+            allWasmExports.add(exp);
+          }
+        }
+        expect(allWasmExports.has("fib")).toBe(true);
+        expect(allWasmExports.has("checksum")).toBe(true);
+
+        const workerName = readExampleWorkerName(SERVICE_RPC_DIR);
+        expect(workerName).toBe("moonflare-cf-service-rpc");
+
         const mf = new Miniflare({
           workers: [
             {
@@ -443,12 +658,21 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
         });
 
         try {
-          // 1. WorkerEntrypoint RPC: add(19, 23) -> 42
-          const addResp = await mf.dispatchFetch("https://example.com/add?a=19&b=23");
-          expect(addResp.status).toBe(200);
-          expect(await addResp.json()).toEqual({ a: 19, b: 23, sum: 42 });
+          // 1. WorkerEntrypoint RPC: add with distinct inputs + invalid query validation
+          const addResp1 = await mf.dispatchFetch("https://example.com/add?a=19&b=23");
+          expect(addResp1.status).toBe(200);
+          expect(await addResp1.json()).toEqual({ a: 19, b: 23, sum: 42 });
+
+          const addResp2 = await mf.dispatchFetch("https://example.com/add?a=-7&b=12");
+          expect(addResp2.status).toBe(200);
+          expect(await addResp2.json()).toEqual({ a: -7, b: 12, sum: 5 });
+
+          const badAddResp = await mf.dispatchFetch("https://example.com/add?a=10abc&b=1");
+          expect(badAddResp.status).toBe(400);
+          expect((await badAddResp.json()).error).toBeTruthy();
 
           // 2. WorkerEntrypoint RPC: typed struct compute(CalcInput) -> CalcResult
+          //    with distinct arithmetic results (not all 42!)
           const mulResp = await mf.dispatchFetch("https://example.com/compute", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -464,21 +688,108 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
           const subResp = await mf.dispatchFetch("https://example.com/compute", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ op: "sub", a: 100, b: 58 }),
+            body: JSON.stringify({ op: "sub", a: 100, b: 37 }),
           });
           expect(subResp.status).toBe(200);
           expect(await subResp.json()).toEqual({
             op: "sub",
-            value: 42,
-            label: "100 sub 58 = 42",
+            value: 63,
+            label: "100 sub 37 = 63",
           });
 
-          // 3. Standalone `.mbt?wasm` compute import: fib(20) === 6765
-          const fibResp = await mf.dispatchFetch("https://example.com/fib?n=20");
-          expect(fibResp.status).toBe(200);
-          expect(await fibResp.json()).toEqual({
-            n: 20,
-            result: 6765,
+          const divResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ op: "div", a: 84, b: 4 }),
+          });
+          expect(divResp.status).toBe(200);
+          expect(await divResp.json()).toEqual({
+            op: "div",
+            value: 21,
+            label: "84 div 4 = 21",
+          });
+
+          const sumResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ op: "add", a: 11, b: 17 }),
+          });
+          expect(sumResp.status).toBe(200);
+          expect(await sumResp.json()).toEqual({
+            op: "add",
+            value: 28,
+            label: "11 add 17 = 28",
+          });
+
+          // 2b. Clean HTTP 400 error parity on BOTH js and wasm-gc:
+          //     INT32_MIN / -1 overflow, div-by-zero, unknown op, malformed JSON
+          const overflowResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ op: "div", a: -2147483648, b: -1 }),
+          });
+          expect(overflowResp.status).toBe(400);
+          expect((await overflowResp.json()).error).toContain("overflow");
+
+          const divZeroResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ op: "div", a: 10, b: 0 }),
+          });
+          expect(divZeroResp.status).toBe(400);
+          expect((await divZeroResp.json()).error).toContain("division by zero");
+
+          const unknownOpResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ op: "pow", a: 2, b: 3 }),
+          });
+          expect(unknownOpResp.status).toBe(400);
+          expect((await unknownOpResp.json()).error).toContain("unknown op");
+
+          const badJsonResp = await mf.dispatchFetch("https://example.com/compute", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{not-valid-json",
+          });
+          expect(badJsonResp.status).toBe(400);
+          expect((await badJsonResp.json()).error).toBeTruthy();
+
+          // 3. Standalone `.mbt?wasm` compute import: iterative fib + checksum + strict validation
+          for (const [n, expected] of [
+            [0, 0],
+            [1, 1],
+            [20, 6765],
+            [30, 832040],
+            [46, 1836311903],
+          ]) {
+            const fibResp = await mf.dispatchFetch(`https://example.com/fib?n=${n}`);
+            expect(fibResp.status).toBe(200);
+            expect(await fibResp.json()).toEqual({
+              n,
+              result: expected,
+              source: "wasm-compute",
+            });
+          }
+
+          for (const bad of ["10abc", "47", "-1", "3.5"]) {
+            const badFibResp = await mf.dispatchFetch(
+              `https://example.com/fib?n=${encodeURIComponent(bad)}`,
+            );
+            expect(badFibResp.status).toBe(400);
+          }
+
+          const expectedChecksum = [..."moonflare"].reduce(
+            (acc, ch) => acc + ch.charCodeAt(0),
+            0,
+          );
+          const checksumResp = await mf.dispatchFetch(
+            "https://example.com/checksum?s=moonflare",
+          );
+          expect(checksumResp.status).toBe(200);
+          expect(await checksumResp.json()).toEqual({
+            s: "moonflare",
+            checksum: expectedChecksum,
             source: "wasm-compute",
           });
         } finally {
@@ -488,4 +799,14 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
       60_000,
     );
   }
+
+  it(
+    "validates examples/cf-service-rpc with `cf deploy --dry-run`",
+    () => {
+      const output = runCf(["deploy", "--dry-run"], "js", SERVICE_RPC_DIR);
+      expect(output).toContain("Build complete");
+      expect(output).toContain("--dry-run");
+    },
+    60_000,
+  );
 });

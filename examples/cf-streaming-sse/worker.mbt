@@ -1,4 +1,50 @@
 ///|
+const MAX_SSE_COUNT : Int32 = 1000
+
+///|
+const MAX_SSE_PAD : Int32 = 65536
+
+///|
+let last_sse_sent : Ref[Int32] = Ref(0)
+
+///|
+let last_sse_aborted : Ref[Bool] = Ref(false)
+
+///|
+fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+  @http.Response::json(
+    Json::object(Map([("error", Json::string(message))])),
+    status~,
+  )
+}
+
+///|
+fn query_int_strict(
+  url : @http.Url,
+  key : String,
+  default_val : Int32,
+) -> Int32? {
+  match url.query_get(key) {
+    None => Some(default_val)
+    Some(raw) => @runtime.parse_int(raw)
+  }
+}
+
+///|
+fn make_padding(len : Int32) -> String {
+  if len <= 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  let mut i : Int32 = 0
+  while i < len {
+    buf.write_char('x')
+    i = i + 1
+  }
+  buf.to_string()
+}
+
+///|
 /// Cloudflare Workers streaming showcase: Server-Sent Events, streaming
 /// request/response bodies, `multipart/form-data`, cookies, and `request.cf`.
 pub async fn fetch(
@@ -8,16 +54,55 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/sse") => {
-      let count = req.url.query_int("count", 3)
+      let count = match query_int_strict(req.url, "count", 3) {
+        Some(n) if n >= 1 && n <= MAX_SSE_COUNT => n
+        _ =>
+          return json_error(
+            "count must be an integer between 1 and \{MAX_SSE_COUNT}",
+          )
+      }
+      let pad = match query_int_strict(req.url, "pad", 0) {
+        Some(n) if n >= 0 && n <= MAX_SSE_PAD => n
+        _ =>
+          return json_error(
+            "pad must be an integer between 0 and \{MAX_SSE_PAD}",
+          )
+      }
+      let padding = make_padding(pad)
+      last_sse_sent.val = 0
+      last_sse_aborted.val = false
       // `Response::sse` runs the producer as a detached background task and
       // closes (or aborts) the writer when it finishes, so client cancellation
       // never leaks into the next request.
       @http.Response::sse(async fn(sse) {
-        for i = 1; i <= count; i = i + 1 {
-          sse.send("{\"n\":\{i}}", event="tick", id="\{i}")
+        errdefer {
+          last_sse_aborted.val = true
+        }
+        let mut i : Int32 = 1
+        while i <= count {
+          let payload = if pad > 0 {
+            "{\"n\":\{i},\"pad\":\"\{padding}\"}"
+          } else {
+            "{\"n\":\{i}}"
+          }
+          sse.send(payload, event="tick", id="\{i}")
+          last_sse_sent.val = i
+          if i == count {
+            break
+          }
+          i = i + 1
         }
       })
     }
+    (@http.Method::Get, "/sse-status") =>
+      @http.Response::json(
+        Json::object(
+          Map([
+            ("sent", Json::number(last_sse_sent.val.to_double())),
+            ("aborted", Json::boolean(last_sse_aborted.val)),
+          ]),
+        ),
+      )
     (@http.Method::Post, "/echo-stream") =>
       // Stream the request body straight back out (native ReadableStream).
       match req.body_stream() {
@@ -45,7 +130,10 @@ pub async fn fetch(
     (@http.Method::Post, "/form") => {
       // `Request::form_data` handles both `application/x-www-form-urlencoded`
       // and `multipart/form-data` (text fields + uploaded files).
-      let form = req.form_data()
+      let form = req.form_data() catch {
+        @runtime.HostError(msg) =>
+          return json_error("invalid form data: \{msg}")
+      }
       let fields : Array[Json] = []
       let files : Array[Json] = []
       for pair in form.entries {
@@ -87,31 +175,38 @@ pub async fn fetch(
         Some(raw) => @http.parse_cookies(raw)
         None => Map([])
       }
-      let session = match cookies.get("session") {
-        Some(v) => v
-        None => "none"
-      }
-      let theme = match cookies.get("theme") {
+      let has_demo_session = cookies.contains("demo_session")
+      let demo_pref = match cookies.get("demo_pref") {
         Some(v) => v
         None => "none"
       }
       @http.Response::json(
         Json::object(
           Map([
-            ("session", Json::string(session)),
-            ("theme", Json::string(theme)),
+            ("has_demo_session", Json::boolean(has_demo_session)),
+            ("demo_pref", Json::string(demo_pref)),
           ]),
         ),
       )
         .with_cookie(
           @http.SetCookie::new(
-            "session",
-            "abc123",
+            "demo_token",
+            "demo-v1",
+            path="/",
             http_only=true,
-            same_site="lax",
+            secure=true,
+            same_site="Lax",
           ),
         )
-        .with_cookie(@http.SetCookie::new("theme", "dark", path="/"))
+        .with_cookie(
+          @http.SetCookie::new(
+            "demo_pref",
+            "dark",
+            path="/",
+            secure=true,
+            same_site="Lax",
+          ),
+        )
     }
     (@http.Method::Get, "/cf") => {
       // Cloudflare request metadata (colo, country, tlsVersion, ...).

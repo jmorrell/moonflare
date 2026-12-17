@@ -34,6 +34,7 @@ pub struct CounterStub {
   // private fields
 }
 pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
+pub async fn CounterStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn CounterStub::get_count(Self) -> Int32
 pub async fn CounterStub::get_stats(Self, String) -> @json.Json
 pub async fn CounterStub::increment(Self, Int32) -> Int32

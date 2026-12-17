@@ -4,5 +4,4 @@ import {
   "jmorrell/moonflare/src/router",
   "jmorrell/moonflare/src/bindings",
   "jmorrell/moonflare/examples/cf-do-rpc/counter",
-  "moonbitlang/core/json",
 }

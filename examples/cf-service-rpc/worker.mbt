@@ -49,6 +49,8 @@ pub fn MathService::compute(
     "div" =>
       if input.b == 0 {
         fail("division by zero")
+      } else if input.a == -2147483648 && input.b == -1 {
+        fail("integer overflow: INT32_MIN / -1")
       } else {
         input.a / input.b
       }
@@ -62,6 +64,26 @@ pub fn MathService::compute(
 }
 
 ///|
+fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+  @http.Response::json(
+    Json::object(Map([("error", Json::string(message))])),
+    status~,
+  )
+}
+
+///|
+fn query_int_strict(
+  url : @http.Url,
+  key : String,
+  default_val : Int32,
+) -> Int32? {
+  match url.query_get(key) {
+    None => Some(default_val)
+    Some(raw) => @runtime.parse_int(raw)
+  }
+}
+
+///|
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
@@ -69,8 +91,14 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/add") => {
-      let a = req.url.query_int("a", 0)
-      let b = req.url.query_int("b", 0)
+      let a = match query_int_strict(req.url, "a", 0) {
+        Some(v) => v
+        None => return json_error("invalid integer query parameter: a")
+      }
+      let b = match query_int_strict(req.url, "b", 0) {
+        Some(v) => v
+        None => return json_error("invalid integer query parameter: b")
+      }
       let sum = env.math().add(a, b)
       @http.Response::json(
         Json::object(
@@ -83,9 +111,17 @@ pub async fn fetch(
       )
     }
     (@http.Method::Post, "/compute") => {
-      let raw = req.json()
-      let input : CalcInput = @json.from_json(raw)
-      let res = env.math().compute(input)
+      let raw = req.json() catch {
+        @runtime.HostError(msg) =>
+          return json_error("invalid JSON body: \{msg}")
+      }
+      let input : CalcInput = @json.from_json(raw) catch {
+        err => return json_error("invalid CalcInput payload: \{err}")
+      }
+      let res = env.math().compute(input) catch {
+        @runtime.HostError(msg) => return json_error(msg)
+        err => return json_error("\{err}")
+      }
       @http.Response::json_value(res)
     }
     (@http.Method::Get, "/") =>
