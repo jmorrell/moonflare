@@ -915,7 +915,11 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, _ws,
 
 ///| Acknowledge close frames so hibernation close handshakes never hang.
 pub impl @bindings.DurableObject for ChatRoom with web_socket_close(_self, ws, code, reason, _was_clean) {
-  ws.close(code=if code == 1005 || code == 1006 { 1000 } else { code }, reason~) catch { _ => () }
+  if code == 1004 || code == 1005 || code == 1006 || code == 1015 || code < 1000 || code >= 5000 {
+    ws.close(code=1000, reason="") catch { _ => () }
+  } else {
+    ws.close(code~, reason~) catch { _ => ws.close(code=1000, reason="") catch { _ => () } }
+  }
 }`;
 
 const HERO_DO_SQLITE_CODE = String.raw`///|
@@ -973,9 +977,8 @@ pub async fn Notes::all_notes(
   offset? : Int32,
 ) -> Array[Note] raise Error {
   let page_limit = match limit {
-    Some(v) if v >= 1 && v <= 200 => v
-    Some(v) if v > 200 => 200
-    _ => 50
+    Some(v) => if v < 1 { 1 } else if v > 200 { 200 } else { v }
+    None => 50
   }
   let page_offset = match offset {
     Some(v) if v >= 0 => v
@@ -1236,7 +1239,7 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bundle-size">
       <div class="stat-top"><span class="stat-kicker">Smallest Wasm target vs Rust &amp; SharpFlare</span><span class="stat-pill">gzip</span></div>
       <div class="stat-value">${num(wasmGzipKb, 2)} <small>KB</small></div>
-      <p class="stat-desc">MoonBit Wasm total upload payload (${num(wasmGzipKb, 2)} KB); WasmGC is ${num(gcGzipKb, 2)} KB, MoonBit JS is ${num(jsGzipKb, 2)} KB, and TypeScript is ${num(tsGzipKb, 2)} KB. Rust is ${num(rustGzipKb, 2)} KB, SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB, and SharpFlare .NET 12 WASI is ${num(wasiGzipKb, 2)} KB (${allMeasuredSameRun ? "all built &amp; measured in the same run" : "external reference snapshot"}).</p>
+      <p class="stat-desc">MoonBit Wasm total upload payload (${num(wasmGzipKb, 2)} KB); WasmGC is ${num(gcGzipKb, 2)} KB, MoonBit JS is ${num(jsGzipKb, 2)} KB, and TypeScript is ${num(tsGzipKb, 2)} KB. Rust is ${num(rustGzipKb, 2)} KB, SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB, and SharpFlare .NET 12 WASI is ${num(wasiGzipKb, 2)} KB (${allMeasuredSameRun ? "all built &amp; measured in the same run" : rustMeasuredSameRun ? "Rust measured in the same run; SharpFlare from reference snapshot" : "external reference snapshot"}).</p>
       <div class="stat-mini-bars" aria-hidden="true">
         <div class="mini-bar-row"><span>MoonBit JS</span><span class="mini-track"><span class="mini-fill bar-js" style="width:${Math.max(3, (jsGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(jsGzipKb, 2)}</span></div>
         <div class="mini-bar-row"><span>MoonBit Wasm</span><span class="mini-track"><span class="mini-fill bar-wasm" style="width:${Math.max(3, (wasmGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(wasmGzipKb, 2)}</span></div>

@@ -26,7 +26,7 @@ moon add jmorrell/moonflare
 
 #### Developing against a local MoonFlare checkout
 
-If you are developing against a local checkout of MoonFlare instead of `mooncakes.io`, place a `moon.work` workspace manifest in the parent directory listing both modules, and import MoonFlare packages from your worker's `moon.pkg`:
+If you are developing against a local checkout of MoonFlare instead of `mooncakes.io`, place a `moon.work` workspace manifest in the parent directory listing both modules, declare the MoonFlare module dependency in `my-worker/moon.mod`, and import MoonFlare packages from your worker's `moon.pkg`:
 
 ```text
 // moon.work (parent workspace directory)
@@ -37,6 +37,10 @@ members = ["moonflare", "my-worker"]
 // my-worker/moon.mod
 name = "my-org/my-worker"
 version = "0.1.0"
+
+import {
+  "jmorrell/moonflare@0.1.0",
+}
 ```
 
 ---

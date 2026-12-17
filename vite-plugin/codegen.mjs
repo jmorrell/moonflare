@@ -268,8 +268,8 @@ function renderStub(spec, importedAliases) {
   const name = spec.name;
   const stubName = `${name}Stub`;
   const ownerAlias = spec.pkgAlias;
-  const mergedAliases = { ...(spec.importMap || {}), ...(importedAliases || {}) };
-  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
+  const ownerAliases = spec.importMap || importedAliases || {};
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases) || "json";
   const hasHttpImport =
     importedAliases?.http === "jmorrell/moonflare/src/http";
   const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
@@ -308,7 +308,7 @@ function renderStub(spec, importedAliases) {
         receiver: "stub",
         method,
         ownerAlias,
-        importedAliases: mergedAliases,
+        importedAliases: ownerAliases,
         preferredJsonAlias,
       }),
     );
@@ -320,8 +320,8 @@ function renderClient(spec, importedAliases) {
   const name = spec.name;
   const clientName = `${name}Client`;
   const ownerAlias = spec.pkgAlias;
-  const mergedAliases = { ...(spec.importMap || {}), ...(importedAliases || {}) };
-  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
+  const ownerAliases = spec.importMap || importedAliases || {};
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases) || "json";
   const items = [
     `pub struct ${clientName} {
   priv svc : @bindings.ServiceFetcher
@@ -344,7 +344,7 @@ function renderClient(spec, importedAliases) {
         receiver: "svc",
         method,
         ownerAlias,
-        importedAliases: mergedAliases,
+        importedAliases: ownerAliases,
         preferredJsonAlias,
       }),
     );

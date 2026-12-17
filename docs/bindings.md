@@ -311,11 +311,12 @@ pub fn register() -> Unit {
       for i in 0..<5 {
         sse.send("tick \{i}", event="tick", id="\{i}", retry=1000)
       }
-      sse.close()
     })
   })
 }
 ```
+
+`Response::sse` closes the stream automatically when the producer returns normally, or aborts it if the producer raises.
 
 `SseWriter` methods:
 
@@ -829,12 +830,12 @@ With `moonflare/vite`, define Durable Objects as normal MoonBit structs implemen
 
 ```moonbit
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, @runtime.Env) -> Self
-  async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
-  async fn alarm(Self) -> Unit = _
-  async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
-  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
-  async fn web_socket_error(Self, WebSocket, String) -> Unit = _
+  async init(DurableObjectContext, @runtime.Env) -> Self raise Error
+  async fetch(Self, DurableObjectRequest) -> DurableObjectResponse raise Error = _
+  async alarm(Self) -> Unit raise Error = _
+  async web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit raise Error = _
+  async web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit raise Error = _
+  async web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
 }
 ```
 
@@ -1194,7 +1195,7 @@ In addition to Durable Object RPC, MoonFlare supports **Service Bindings RPC** v
 
 ```moonbit
 pub(open) trait WorkerEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  init(@runtime.ExecutionContext, @runtime.Env) -> Self
 }
 ```
 

@@ -1312,9 +1312,13 @@ function writeReport({ local, live, reference }) {
   lines.push(
     "- Every workload is verified for exact canonical output parity (JSON `runtime` tag excluded from parity, compared separately) before timing begins. K/V values, Markdown HTML, and echo payloads are checked byte-for-byte.",
   );
-  const localRounds = local?.config?.rounds ?? 3;
+  const localRounds = local?.config?.rounds;
+  const roundSummary =
+    typeof localRounds === "number"
+      ? `; this run used ${localRounds} ${localRounds === 1 ? "round" : "rounds"}`
+      : "";
   lines.push(
-    `- Full local runs execute 3 interleaved rounds with worker order rotated each round to reduce drift (quick smoke runs use 1 round; this run used ${localRounds} ${localRounds === 1 ? "round" : "rounds"}); I/O workloads use concurrency 16 and CPU-bound workloads use concurrency 8.`,
+    `- Full local runs execute 3 interleaved rounds with worker order rotated each round to reduce drift (quick smoke runs use 1 round${roundSummary}); I/O workloads use concurrency 16 and CPU-bound workloads use concurrency 8.`,
   );
   lines.push(
     "- Cold start spawns a fresh Miniflare instance per run and measures wall-clock time to the first `GET /plaintext` response.",

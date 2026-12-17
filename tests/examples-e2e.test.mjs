@@ -394,21 +394,36 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(unsupportedFormResp.status).toBe(400);
           expect((await unsupportedFormResp.json()).error).toBeTruthy();
 
+          const extraPrefixBoundary = "----mf-extra-boundary";
           const extraPrefixFormResp = await mf.dispatchFetch("https://example.com/form", {
             method: "POST",
-            headers: { "content-type": "multipart/form-data-extra" },
-            body: "not-a-valid-media-type",
+            headers: {
+              "content-type": `multipart/form-data-extra; boundary=${extraPrefixBoundary}`,
+            },
+            body: [
+              `--${extraPrefixBoundary}`,
+              'Content-Disposition: form-data; name="a"',
+              "",
+              "1",
+              `--${extraPrefixBoundary}--`,
+              "",
+            ].join("\r\n"),
           });
           expect(extraPrefixFormResp.status).toBe(400);
-          expect((await extraPrefixFormResp.json()).error).toBeTruthy();
+          expect((await extraPrefixFormResp.json()).error).toMatch(
+            /Content-Type must be multipart\/form-data or application\/x-www-form-urlencoded/i,
+          );
 
-          // 7. GET /cookies — never reflects secret cookie value; sets Secure/HttpOnly/SameSite=Lax/Path=/
+          // 7. GET /cookies — never reflects secret cookie values; sets Secure/HttpOnly/SameSite=Lax/Path=/
           const cookieResp = await mf.dispatchFetch("https://example.com/cookies", {
-            headers: { cookie: "demo_session=super-secret-value; demo_pref=light" },
+            headers: {
+              cookie: "demo_session=super-secret-value; demo_token=secret-token-value; demo_pref=light",
+            },
           });
           expect(cookieResp.status).toBe(200);
           const cookieBodyText = await cookieResp.text();
           expect(cookieBodyText).not.toContain("super-secret-value");
+          expect(cookieBodyText).not.toContain("secret-token-value");
           expect(JSON.parse(cookieBodyText)).toEqual({
             has_demo_session: true,
             demo_pref: "light",
