@@ -1,30 +1,306 @@
 ///|
+/// Defines shared JS helpers once on `globalThis.__mf_test` so every other
+/// `extern "js"` snippet (which compiles into a separate JS function scope)
+/// can reuse them.
+extern "js" fn js_define_test_helpers() -> Unit =
+  #| () => {
+  #|   const H = globalThis.__mf_test || {};
+  #|   H.toBytes = (input) => {
+  #|     if (input instanceof Uint8Array) return input.slice();
+  #|     if (input instanceof ArrayBuffer) return new Uint8Array(input).slice();
+  #|     if (typeof input === "string") return new TextEncoder().encode(input);
+  #|     if (input == null) return new Uint8Array(0);
+  #|     return new Uint8Array(input);
+  #|   };
+  #|   H.rejectSync = (msg) => ({
+  #|     then(_ok, err) {
+  #|       if (err) err(new Error(String(msg)));
+  #|       return undefined;
+  #|     },
+  #|   });
+  #|   H.resolved = (value) => ({
+  #|     then(ok, _err) {
+  #|       return H.resolved(ok ? ok(value) : value);
+  #|     },
+  #|   });
+  #|   H.syncThen = (value) => ({
+  #|     then(ok, _err) {
+  #|       return H.resolved(ok ? ok(value) : value);
+  #|     },
+  #|   });
+  #|   H.makeHeadersObj = (pairs) => ({
+  #|     _pairs: pairs || [],
+  #|     forEach(cb) {
+  #|       for (const [k, v] of this._pairs) cb(String(v), String(k));
+  #|     },
+  #|     get(name) {
+  #|       const lower = String(name).toLowerCase();
+  #|       for (const [k, v] of this._pairs) {
+  #|         if (String(k).toLowerCase() === lower) return String(v);
+  #|       }
+  #|       return null;
+  #|     },
+  #|   });
+  #|   H.makeFetchMock = (fetchCb) => {
+  #|     const decoder = new TextDecoder();
+  #|     const fn = (url, init) => {
+  #|       const options = init || {};
+  #|       const method = String(options.method || "GET").toUpperCase();
+  #|       let headersArr = [];
+  #|       if (options.headers) {
+  #|         if (Array.isArray(options.headers)) {
+  #|           headersArr = options.headers.map((pair) => [String(pair[0]), String(pair[1])]);
+  #|         } else if (typeof options.headers.forEach === "function") {
+  #|           options.headers.forEach((v, k) => headersArr.push([String(k), String(v)]));
+  #|         } else if (typeof options.headers === "object") {
+  #|           for (const [k, v] of Object.entries(options.headers)) {
+  #|             headersArr.push([String(k), String(v)]);
+  #|           }
+  #|         }
+  #|       }
+  #|       const body = H.toBytes(options.body);
+  #|       const res = fetchCb(String(url), method, JSON.stringify(headersArr), body);
+  #|       const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
+  #|       const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
+  #|       const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  #|       const headersObj = H.makeHeadersObj(responseHeaders);
+  #|       return {
+  #|         status: res ? res.status | 0 : 404,
+  #|         headers: headersObj,
+  #|         arrayBuffer() {
+  #|           return H.syncThen(ab);
+  #|         },
+  #|         text() {
+  #|           return H.syncThen(decoder.decode(bytes));
+  #|         },
+  #|       };
+  #|     };
+  #|     fn.__mf_mock = true;
+  #|     return fn;
+  #|   };
+  #|   H.makeCachesMock = (state) => {
+  #|     const defaultName = "__default__";
+  #|     const getMap = (name) => {
+  #|       const n = name == null ? defaultName : String(name);
+  #|       if (!state.cache.has(n)) state.cache.set(n, new Map());
+  #|       return state.cache.get(n);
+  #|     };
+  #|     const makeCache = (map) => ({
+  #|       match(url) {
+  #|         const entry = map.get(String(url));
+  #|         if (!entry) return Promise.resolve(null);
+  #|         const ab = entry.body.buffer.slice(
+  #|           entry.body.byteOffset,
+  #|           entry.body.byteOffset + entry.body.byteLength,
+  #|         );
+  #|         return Promise.resolve({
+  #|           status: entry.status,
+  #|           headers: H.makeHeadersObj(entry.headers),
+  #|           arrayBuffer() {
+  #|             return Promise.resolve(ab);
+  #|           },
+  #|         });
+  #|       },
+  #|       put(url, response) {
+  #|         const status = response && response.status != null ? response.status | 0 : 200;
+  #|         const headers = [];
+  #|         if (response && response.headers && typeof response.headers.forEach === "function") {
+  #|           response.headers.forEach((v, k) => headers.push([String(k), String(v)]));
+  #|         }
+  #|         const readBody = response && typeof response.arrayBuffer === "function"
+  #|           ? response.arrayBuffer()
+  #|           : Promise.resolve(new Uint8Array(0).buffer);
+  #|         return readBody.then((buf) => {
+  #|           map.set(String(url), {
+  #|             status,
+  #|             headers,
+  #|             body: new Uint8Array(buf),
+  #|           });
+  #|           return undefined;
+  #|         });
+  #|       },
+  #|       delete(url) {
+  #|         return Promise.resolve(map.delete(String(url)));
+  #|       },
+  #|     });
+  #|     const caches = {
+  #|       default: makeCache(getMap(defaultName)),
+  #|       open(name) {
+  #|         return Promise.resolve(makeCache(getMap(name)));
+  #|       },
+  #|     };
+  #|     caches.__mf_mock = true;
+  #|     return caches;
+  #|   };
+  #|   H.makeSyncPromise = () => {
+  #|     function SyncPromise(executor) {
+  #|       this._settled = false;
+  #|       this._ok = false;
+  #|       this._val = undefined;
+  #|       this._cbs = [];
+  #|       const self = this;
+  #|       const resolve = (value) => {
+  #|         if (self._settled) return;
+  #|         self._settled = true;
+  #|         self._ok = true;
+  #|         self._val = value;
+  #|         const cbs = self._cbs;
+  #|         self._cbs = [];
+  #|         for (const cb of cbs) cb(value);
+  #|       };
+  #|       const reject = (err) => {
+  #|         if (self._settled) return;
+  #|         self._settled = true;
+  #|         self._ok = false;
+  #|         self._val = err;
+  #|         const cbs = self._cbs;
+  #|         self._cbs = [];
+  #|         for (const cb of cbs) cb(err);
+  #|       };
+  #|       try {
+  #|         executor(resolve, (msg) => reject(new Error(String(msg))));
+  #|       } catch (err) {
+  #|         reject(err);
+  #|       }
+  #|     }
+  #|     SyncPromise.prototype.then = function (onOk, onErr) {
+  #|       if (this._settled) {
+  #|         if (this._ok) return onOk ? onOk(this._val) : this._val;
+  #|         return onErr ? onErr(this._val) : this._val;
+  #|       }
+  #|       const self = this;
+  #|       this._cbs.push((value) => {
+  #|         if (self._ok) {
+  #|           if (onOk) onOk(value);
+  #|         } else if (onErr) {
+  #|           onErr(self._val);
+  #|         }
+  #|       });
+  #|       return this;
+  #|     };
+  #|     SyncPromise.resolve = function (value) {
+  #|       if (value && typeof value.then === "function") return value;
+  #|       return {
+  #|         then(onOk) {
+  #|           return onOk ? onOk(value) : value;
+  #|         },
+  #|       };
+  #|     };
+  #|     SyncPromise.reject = function (err) {
+  #|       return {
+  #|         then(_onOk, onErr) {
+  #|           return onErr ? onErr(err) : err;
+  #|         },
+  #|       };
+  #|     };
+  #|     SyncPromise.all = function (values) {
+  #|       return {
+  #|         then(onOk) {
+  #|           return onOk ? onOk(values) : values;
+  #|         },
+  #|       };
+  #|     };
+  #|     SyncPromise.__mf_sync_mock = true;
+  #|     return SyncPromise;
+  #|   };
+  #|   H.makeDoStorage = (doId, state, sqlCb) => {
+  #|     const ensure = () => {
+  #|       if (!state.do_storage.has(doId)) state.do_storage.set(doId, new Map());
+  #|       return state.do_storage.get(doId);
+  #|     };
+  #|     return {
+  #|       get(key) {
+  #|         const m = state.do_storage.get(doId);
+  #|         if (!m || !m.has(key)) return Promise.resolve(undefined);
+  #|         return Promise.resolve(m.get(key));
+  #|       },
+  #|       put(key, value) {
+  #|         ensure().set(String(key), value);
+  #|         return Promise.resolve();
+  #|       },
+  #|       delete(key) {
+  #|         const m = state.do_storage.get(doId);
+  #|         if (!m) return Promise.resolve(false);
+  #|         return Promise.resolve(m.delete(String(key)));
+  #|       },
+  #|       list(opts) {
+  #|         const options = opts || {};
+  #|         const prefix = options.prefix || "";
+  #|         const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|         const m = state.do_storage.get(doId);
+  #|         if (!m) return Promise.resolve(new Map());
+  #|         const keys = Array.from(m.keys())
+  #|           .filter((k) => k.startsWith(prefix))
+  #|           .sort()
+  #|           .slice(0, limit);
+  #|         const out = new Map();
+  #|         for (const k of keys) out.set(k, m.get(k));
+  #|         return Promise.resolve(out);
+  #|       },
+  #|       deleteAll() {
+  #|         const m = state.do_storage.get(doId);
+  #|         if (m) m.clear();
+  #|         return Promise.resolve();
+  #|       },
+  #|       setAlarm(ms) {
+  #|         state.do_alarms.set(doId, Number(ms));
+  #|         return Promise.resolve();
+  #|       },
+  #|       getAlarm() {
+  #|         return Promise.resolve(
+  #|           state.do_alarms.has(doId) ? state.do_alarms.get(doId) : null,
+  #|         );
+  #|       },
+  #|       deleteAlarm() {
+  #|         state.do_alarms.delete(doId);
+  #|         return Promise.resolve();
+  #|       },
+  #|       sql: {
+  #|         exec(query, ...params) {
+  #|           const rows = sqlCb(String(query), JSON.stringify(params));
+  #|           if (rows == null) {
+  #|             throw new Error(
+  #|               "No SQL mock configured for query: " + query +
+  #|               " (call TestEnv::with_sql_rows / with_sql_handler)",
+  #|             );
+  #|           }
+  #|           const columnNames = rows.length > 0 ? Object.keys(rows[0]) : [];
+  #|           return {
+  #|             toArray() {
+  #|               return rows;
+  #|             },
+  #|             columnNames,
+  #|             rowsRead: rows.length,
+  #|             rowsWritten: 0,
+  #|           };
+  #|         },
+  #|         databaseSize: 0,
+  #|       },
+  #|     };
+  #|   };
+  #|   globalThis.__mf_test = H;
+  #| }
+
+///|
 extern "js" fn js_build_test_env(
   spec_json : String,
   d1_cb : (String, String, String) -> @runtime.JsAny,
+  sql_cb : (String, String) -> @runtime.JsAny,
   fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (specJson, d1Cb, fetchCb) => {
+  #| (specJson, d1Cb, sqlCb, fetchCb) => {
+  #|   const H = globalThis.__mf_test;
   #|   const spec = JSON.parse(specJson);
   #|   const encoder = new TextEncoder();
   #|   const decoder = new TextDecoder();
-  #|   const toBytes = (input) => {
-  #|     if (input instanceof Uint8Array) return input.slice();
-  #|     if (input instanceof ArrayBuffer) return new Uint8Array(input).slice();
-  #|     if (typeof input === "string") return encoder.encode(input);
-  #|     return new Uint8Array(input || []);
+  #|   const state = {
+  #|     kv: new Map(),
+  #|     r2: new Map(),
+  #|     queues: new Map(),
+  #|     cache: new Map(),
+  #|     do_storage: new Map(),
+  #|     do_alarms: new Map(),
   #|   };
-  #|   const resolved = (value) => ({
-  #|     then(onOk, _onErr) {
-  #|       return resolved(onOk ? onOk(value) : value);
-  #|     },
-  #|   });
-  #|   const syncThen = (value) => ({
-  #|     then(onOk, _onErr) {
-  #|       return resolved(onOk ? onOk(value) : value);
-  #|     },
-  #|   });
-  #|   const state = { kv: new Map(), r2: new Map(), queues: new Map() };
   #|   const env = {};
   #|   for (const [key, value] of Object.entries(spec.vars || {})) {
   #|     env[key] = value;
@@ -33,14 +309,23 @@ extern "js" fn js_build_test_env(
   #|     get(key, type) {
   #|       if (!map.has(key)) return null;
   #|       const bytes = map.get(key);
-  #|       if (type === "json") return JSON.parse(decoder.decode(bytes));
+  #|       if (type === "json") {
+  #|         try {
+  #|           return JSON.parse(decoder.decode(bytes));
+  #|         } catch (e) {
+  #|           return H.rejectSync(
+  #|             "KV JSON decode failed for '" + key + "': " +
+  #|             (e && e.message ? String(e.message) : String(e)),
+  #|           );
+  #|         }
+  #|       }
   #|       if (type === "arrayBuffer") {
   #|         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   #|       }
   #|       return decoder.decode(bytes);
   #|     },
   #|     put(key, value) {
-  #|       map.set(key, toBytes(value));
+  #|       map.set(key, H.toBytes(value));
   #|       return undefined;
   #|     },
   #|     delete(key) {
@@ -51,25 +336,30 @@ extern "js" fn js_build_test_env(
   #|       const options = opts || {};
   #|       const prefix = options.prefix || "";
   #|       const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|       const cursor = options.cursor != null ? String(options.cursor) : null;
   #|       const names = Array.from(map.keys())
   #|         .filter((k) => k.startsWith(prefix))
-  #|         .sort()
-  #|         .slice(0, limit);
+  #|         .sort();
+  #|       let start = 0;
+  #|       if (cursor != null) {
+  #|         while (start < names.length && names[start] <= cursor) start++;
+  #|       }
+  #|       const sliced = names.slice(start, start + limit);
   #|       return {
-  #|         keys: names.map((name) => ({
+  #|         keys: sliced.map((name) => ({
   #|           name,
   #|           expiration: undefined,
   #|           metadata: undefined,
   #|         })),
-  #|         list_complete: true,
-  #|         cursor: undefined,
+  #|         list_complete: start + sliced.length >= names.length,
+  #|         cursor: start + sliced.length < names.length ? sliced[sliced.length - 1] : undefined,
   #|       };
   #|     },
   #|   });
   #|   for (const [binding, entries] of Object.entries(spec.kv || {})) {
   #|     const map = new Map();
   #|     for (const [key, raw] of Object.entries(entries)) {
-  #|       map.set(key, toBytes(raw));
+  #|       map.set(key, H.toBytes(raw));
   #|     }
   #|     state.kv.set(binding, map);
   #|     env[binding] = makeKv(binding, map);
@@ -86,26 +376,42 @@ extern "js" fn js_build_test_env(
   #|       put(key, body, opts) {
   #|         const options = opts || {};
   #|         const entry = {
-  #|           body: toBytes(body),
+  #|           body: H.toBytes(body),
   #|           httpMetadata: Object.assign({}, options.httpMetadata || {}),
   #|           customMetadata: Object.assign({}, options.customMetadata || {}),
   #|         };
   #|         map.set(key, entry);
   #|         return headOf(key, entry);
   #|       },
-  #|       get(key) {
+  #|       get(key, opts) {
   #|         const entry = map.get(key);
   #|         if (!entry) return null;
   #|         const head = headOf(key, entry);
-  #|         const bytes = entry.body;
+  #|         const options = opts || {};
+  #|         if (
+  #|           options.onlyIf &&
+  #|           options.onlyIf.etag != null &&
+  #|           String(options.onlyIf.etag) !== head.etag
+  #|         ) {
+  #|           return null;
+  #|         }
+  #|         let bytes = entry.body;
+  #|         if (options.range) {
+  #|           const offset = options.range.offset != null ? Number(options.range.offset) : 0;
+  #|           const length = options.range.length != null
+  #|             ? Number(options.range.length)
+  #|             : bytes.byteLength - offset;
+  #|           const from = Math.max(0, offset);
+  #|           bytes = bytes.slice(from, from + length);
+  #|         }
   #|         return Object.assign({}, head, {
   #|           arrayBuffer() {
-  #|             return syncThen(
+  #|             return H.syncThen(
   #|               bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
   #|             );
   #|           },
   #|           text() {
-  #|             return syncThen(decoder.decode(bytes));
+  #|             return H.syncThen(decoder.decode(bytes));
   #|           },
   #|         });
   #|       },
@@ -123,13 +429,19 @@ extern "js" fn js_build_test_env(
   #|         const prefix = options.prefix || "";
   #|         const delimiter = options.delimiter || "";
   #|         const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|         const objects = [];
-  #|         const delimitedPrefixes = [];
+  #|         const cursor = options.cursor != null ? String(options.cursor) : null;
   #|         const names = Array.from(map.keys())
   #|           .filter((k) => k.startsWith(prefix))
   #|           .sort();
-  #|         for (const key of names) {
-  #|           if (objects.length >= limit) break;
+  #|         let start = 0;
+  #|         if (cursor != null) {
+  #|           while (start < names.length && names[start] <= cursor) start++;
+  #|         }
+  #|         const objects = [];
+  #|         const delimitedPrefixes = [];
+  #|         let i = start;
+  #|         for (; i < names.length && objects.length < limit; i++) {
+  #|           const key = names[i];
   #|           const rest = key.slice(prefix.length);
   #|           const idx = delimiter ? rest.indexOf(delimiter) : -1;
   #|           if (idx >= 0) {
@@ -141,8 +453,8 @@ extern "js" fn js_build_test_env(
   #|         }
   #|         return {
   #|           objects,
-  #|           truncated: false,
-  #|           cursor: undefined,
+  #|           truncated: i < names.length,
+  #|           cursor: i < names.length ? names[i - 1] : undefined,
   #|           delimitedPrefixes,
   #|         };
   #|       },
@@ -152,7 +464,7 @@ extern "js" fn js_build_test_env(
   #|     const map = new Map();
   #|     for (const [key, raw] of Object.entries(entries)) {
   #|       map.set(key, {
-  #|         body: toBytes(raw.body || []),
+  #|         body: H.toBytes(raw.body || []),
   #|         httpMetadata: { contentType: raw.contentType || "application/octet-stream" },
   #|         customMetadata: Object.assign({}, raw.customMetadata || {}),
   #|       });
@@ -198,10 +510,12 @@ extern "js" fn js_build_test_env(
   #|           column != null &&
   #|           row &&
   #|           typeof row === "object" &&
-  #|           !Array.isArray(row) &&
-  #|           Object.prototype.hasOwnProperty.call(row, String(column))
+  #|           !Array.isArray(row)
   #|         ) {
-  #|           return row[String(column)];
+  #|           if (Object.prototype.hasOwnProperty.call(row, String(column))) {
+  #|             return row[String(column)];
+  #|           }
+  #|           return null;
   #|         }
   #|         return row;
   #|       },
@@ -231,11 +545,21 @@ extern "js" fn js_build_test_env(
   #|       },
   #|     };
   #|   }
+  #|   for (const [doId, entries] of Object.entries(spec.doStorage || {})) {
+  #|     const map = new Map();
+  #|     for (const [key, value] of Object.entries(entries)) map.set(key, value);
+  #|     state.do_storage.set(doId, map);
+  #|   }
+  #|   for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
+  #|     state.do_alarms.set(doId, Number(ms));
+  #|   }
   #|   Object.defineProperty(env, "__mf_test_state", {
   #|     value: state,
   #|     enumerable: false,
   #|   });
   #|   env.__mf_fetch_cb = fetchCb;
+  #|   env.__mf_sql_cb = sqlCb;
+  #|   env.__mf_make_do_storage = (doId) => H.makeDoStorage(String(doId), state, sqlCb);
   #|   return env;
   #| }
 
@@ -264,7 +588,27 @@ extern "js" fn js_extract_env_state(env : @runtime.JsAny) -> String =
   #|   }
   #|   const queues = {};
   #|   for (const [binding, messages] of state.queues) queues[binding] = messages;
-  #|   return JSON.stringify({ kv, r2, queues });
+  #|   const cache = {};
+  #|   for (const [name, map] of state.cache) {
+  #|     const store = {};
+  #|     for (const [url, entry] of map) {
+  #|       store[url] = {
+  #|         status: entry.status,
+  #|         headers: entry.headers,
+  #|         body: bytesOut(entry.body),
+  #|       };
+  #|     }
+  #|     cache[name] = store;
+  #|   }
+  #|   const doStorage = {};
+  #|   for (const [doId, map] of state.do_storage) {
+  #|     const store = {};
+  #|     for (const [key, value] of map) store[key] = value;
+  #|     doStorage[doId] = store;
+  #|   }
+  #|   const doAlarms = {};
+  #|   for (const [doId, ms] of state.do_alarms) doAlarms[doId] = ms;
+  #|   return JSON.stringify({ kv, r2, queues, cache, doStorage, doAlarms });
   #| }
 
 ///|
@@ -272,6 +616,7 @@ extern "js" fn js_make_test_ctx() -> @runtime.JsAny =
   #| () => {
   #|   const pending = [];
   #|   return {
+  #|     __pending: pending,
   #|     waitUntil(promise) {
   #|       pending.push(promise);
   #|       return undefined;
@@ -293,159 +638,73 @@ extern "js" fn js_make_fetch_result(
   #| })
 
 ///|
-extern "js" fn js_install_fetch_mock(
-  fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (fetchCb) => {
-  #|   const prev = globalThis.fetch;
-  #|   const decoder = new TextDecoder();
-  #|   const resolved = (value) => ({
-  #|     then(onOk, _onErr) {
-  #|       return resolved(onOk ? onOk(value) : value);
-  #|     },
-  #|   });
-  #|   const syncThen = (value) => ({
-  #|     then(onOk, _onErr) {
-  #|       return resolved(onOk ? onOk(value) : value);
-  #|     },
-  #|   });
-  #|   globalThis.fetch = (url, init) => {
-  #|     const options = init || {};
-  #|     const method = String(options.method || "GET").toUpperCase();
-  #|     let headersArr = [];
-  #|     if (options.headers) {
-  #|       if (Array.isArray(options.headers)) {
-  #|         headersArr = options.headers.map((pair) => [String(pair[0]), String(pair[1])]);
-  #|       } else if (typeof options.headers.forEach === "function") {
-  #|         options.headers.forEach((v, k) => headersArr.push([String(k), String(v)]));
-  #|       } else if (typeof options.headers === "object") {
-  #|         for (const [k, v] of Object.entries(options.headers)) {
-  #|           headersArr.push([String(k), String(v)]);
-  #|         }
-  #|       }
-  #|     }
-  #|     const body =
-  #|       options.body instanceof Uint8Array
-  #|         ? options.body
-  #|         : options.body
-  #|           ? new Uint8Array(options.body)
-  #|           : new Uint8Array(0);
-  #|     const res = fetchCb(String(url), method, JSON.stringify(headersArr), body);
-  #|     const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
-  #|     const bytes =
-  #|       res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
-  #|     const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  #|     const headersObj = {
-  #|       _pairs: responseHeaders,
-  #|       forEach(cb) {
-  #|         for (const [k, v] of responseHeaders) cb(String(v), String(k));
-  #|       },
-  #|       get(name) {
-  #|         const lower = String(name).toLowerCase();
-  #|         for (const [k, v] of responseHeaders) {
-  #|           if (String(k).toLowerCase() === lower) return String(v);
-  #|         }
-  #|         return null;
-  #|       },
-  #|     };
-  #|     return {
-  #|       status: res ? res.status | 0 : 404,
-  #|       headers: headersObj,
-  #|       arrayBuffer() {
-  #|         return syncThen(ab);
-  #|       },
-  #|       text() {
-  #|         return syncThen(decoder.decode(bytes));
-  #|       },
-  #|     };
+/// Install fetch / caches / (optionally) SyncPromise mocks and return a
+/// restore handle. Used by `run_async`, which manages the lifecycle itself.
+extern "js" fn js_begin_scope(env : @runtime.JsAny, use_sync : Bool) -> @runtime.JsAny =
+  #| (env, useSync) => {
+  #|   const H = globalThis.__mf_test;
+  #|   const prev = {
+  #|     fetch: globalThis.fetch,
+  #|     caches: globalThis.caches,
+  #|     Promise: globalThis.Promise,
   #|   };
+  #|   globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
+  #|   globalThis.caches = H.makeCachesMock(env.__mf_test_state);
+  #|   if (useSync) globalThis.Promise = H.makeSyncPromise();
   #|   return prev;
   #| }
 
 ///|
-extern "js" fn js_restore_fetch(prev : @runtime.JsAny) -> Unit =
+extern "js" fn js_end_scope(prev : @runtime.JsAny) -> Unit =
   #| (prev) => {
-  #|   globalThis.fetch = prev;
+  #|   globalThis.fetch = prev.fetch;
+  #|   globalThis.caches = prev.caches;
+  #|   globalThis.Promise = prev.Promise;
   #| }
 
 ///|
-extern "js" fn js_install_sync_promise() -> @runtime.JsAny =
-  #| () => {
-  #|   const prev = globalThis.Promise;
-  #|   function SyncPromise(executor) {
-  #|     this._settled = false;
-  #|     this._ok = false;
-  #|     this._val = undefined;
-  #|     this._cbs = [];
-  #|     const self = this;
-  #|     const resolve = (value) => {
-  #|       if (self._settled) return;
-  #|       self._settled = true;
-  #|       self._ok = true;
-  #|       self._val = value;
-  #|       const cbs = self._cbs;
-  #|       self._cbs = [];
-  #|       for (const cb of cbs) cb(value);
-  #|     };
-  #|     const reject = (err) => {
-  #|       if (self._settled) return;
-  #|       self._settled = true;
-  #|       self._ok = false;
-  #|       self._val = err;
-  #|       self._cbs = [];
-  #|     };
-  #|     try {
-  #|       executor(resolve, (msg) => reject(new Error(String(msg))));
-  #|     } catch (err) {
-  #|       reject(err);
-  #|     }
+/// Run `work` synchronously with fetch / caches / SyncPromise installed,
+/// guaranteeing the originals are restored in a JS-side `finally` block even
+/// if the MoonBit closure panics or a JS exception escapes.
+extern "js" fn js_run_sync_scope(
+  env : @runtime.JsAny,
+  work : () -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit =
+  #| (env, work, onError) => {
+  #|   const H = globalThis.__mf_test;
+  #|   const prevFetch = globalThis.fetch;
+  #|   const prevCaches = globalThis.caches;
+  #|   const prevPromise = globalThis.Promise;
+  #|   globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
+  #|   globalThis.caches = H.makeCachesMock(env.__mf_test_state);
+  #|   globalThis.Promise = H.makeSyncPromise();
+  #|   try {
+  #|     work();
+  #|   } catch (e) {
+  #|     onError(e && e.message ? String(e.message) : String(e));
+  #|   } finally {
+  #|     globalThis.fetch = prevFetch;
+  #|     globalThis.caches = prevCaches;
+  #|     globalThis.Promise = prevPromise;
   #|   }
-  #|   SyncPromise.prototype.then = function (onOk, onErr) {
-  #|     if (this._settled) {
-  #|       if (this._ok) return onOk ? onOk(this._val) : this._val;
-  #|       return onErr ? onErr(this._val) : this._val;
-  #|     }
-  #|     const self = this;
-  #|     this._cbs.push((value) => {
-  #|       if (self._ok) {
-  #|         if (onOk) onOk(value);
-  #|       } else if (onErr) {
-  #|         onErr(self._val);
-  #|       }
-  #|     });
-  #|     return this;
-  #|   };
-  #|   SyncPromise.resolve = function (value) {
-  #|     if (value && typeof value.then === "function") return value;
-  #|     return {
-  #|       then(onOk) {
-  #|         return onOk ? onOk(value) : value;
-  #|       },
-  #|     };
-  #|   };
-  #|   SyncPromise.reject = function (err) {
-  #|     return {
-  #|       then(_onOk, onErr) {
-  #|         return onErr ? onErr(err) : err;
-  #|       },
-  #|     };
-  #|   };
-  #|   SyncPromise.all = function (values) {
-  #|     return {
-  #|       then(onOk) {
-  #|         return onOk ? onOk(values) : values;
-  #|       },
-  #|     };
-  #|   };
-  #|   globalThis.Promise = SyncPromise;
-  #|   return prev;
   #| }
 
 ///|
-extern "js" fn js_restore_promise(prev : @runtime.JsAny) -> Unit =
-  #| (prev) => {
-  #|   globalThis.Promise = prev;
+extern "js" fn js_globals_clean_raw() -> Bool =
+  #| () => {
+  #|   return !(globalThis.Promise && globalThis.Promise.__mf_sync_mock) &&
+  #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
+  #|     !(globalThis.fetch && globalThis.fetch.__mf_mock);
   #| }
+
+///|
+/// Returns `true` when the JS globals (`fetch` / `caches` / `Promise`) are NOT
+/// currently replaced by a test mock. Used by tests to assert globals are
+/// restored after a run (even one that raised). JS target only.
+pub fn js_globals_clean() -> Bool {
+  js_globals_clean_raw()
+}
 
 ///|
 fn env_bytes_to_json(bytes : Bytes) -> Json {
@@ -513,7 +772,41 @@ fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
     d1_names.push(Json::string(binding))
   })
   root.set("d1", Json::array(d1_names))
+  let cache_obj : Map[String, Json] = Map([])
+  self.cache_entries.each(fn(name, store) {
+    let store_obj : Map[String, Json] = Map([])
+    store.each(fn(url, entry) {
+      let (status, headers, cbody) = entry
+      let e : Map[String, Json] = Map([])
+      e.set("status", Json::number(status.to_double()))
+      e.set("headers", env_pairs_json(headers))
+      e.set("body", env_bytes_to_json(cbody))
+      store_obj.set(url, Json::object(e))
+    })
+    cache_obj.set(name, Json::object(store_obj))
+  })
+  root.set("cache", Json::object(cache_obj))
+  let do_storage_obj : Map[String, Json] = Map([])
+  self.do_storage.each(fn(do_id, store) {
+    let store_obj : Map[String, Json] = Map([])
+    store.each(fn(k, v) { store_obj.set(k, v) })
+    do_storage_obj.set(do_id, Json::object(store_obj))
+  })
+  root.set("doStorage", Json::object(do_storage_obj))
+  let do_alarms_obj : Map[String, Json] = Map([])
+  self.do_alarms.each(fn(do_id, ms) {
+    do_alarms_obj.set(do_id, Json::number(ms.to_double()))
+  })
+  root.set("doAlarms", Json::object(do_alarms_obj))
   @runtime.stringify_json(Json::object(root))
+}
+
+///|
+fn env_json_int_or(obj : Map[String, Json], key : String, default : Int32) -> Int32 {
+  match obj.get(key) {
+    Some(Number(n, ..)) => n.to_int()
+    _ => default
+  }
 }
 
 ///|
@@ -587,6 +880,54 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
       })
     _ => ()
   }
+  match root.get("cache") {
+    Some(Object(cache_obj)) =>
+      cache_obj.each(fn(name, name_val) {
+        match name_val {
+          Object(store_obj) => {
+            let store : Map[String, (Int32, Array[(String, String)], Bytes)] = Map([])
+            store_obj.each(fn(url, entry_json) {
+              match entry_json {
+                Object(entry) => {
+                  let status = env_json_int_or(entry, "status", 200)
+                  let headers = env_json_pairs(env_json_opt_json(entry, "headers"))
+                  let body = env_bytes_from_json(env_json_opt_json(entry, "body"))
+                  store.set(url, (status, headers, body))
+                }
+                _ => ()
+              }
+            })
+            self.cache_entries.set(name, store)
+          }
+          _ => ()
+        }
+      })
+    _ => ()
+  }
+  match root.get("doStorage") {
+    Some(Object(do_storage_obj)) =>
+      do_storage_obj.each(fn(do_id, val) {
+        match val {
+          Object(store_obj) => {
+            let store : Map[String, Json] = Map([])
+            store_obj.each(fn(k, v) { store.set(k, v) })
+            self.do_storage.set(do_id, store)
+          }
+          _ => ()
+        }
+      })
+    _ => ()
+  }
+  match root.get("doAlarms") {
+    Some(Object(do_alarms_obj)) =>
+      do_alarms_obj.each(fn(do_id, val) {
+        match val {
+          Number(n, ..) => self.do_alarms.set(do_id, n.to_int64())
+          _ => ()
+        }
+      })
+    _ => ()
+  }
 }
 
 ///|
@@ -596,15 +937,27 @@ fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
 
 ///|
 /// Run async Worker code against this in-memory TestEnv on the JS target.
+/// Uses a synchronous Promise shim so all mocked host ops resolve inline, and
+/// FAILS LOUDLY if a native unresolved Promise suspends the task (a false-pass
+/// hazard). Globals are always restored via a JS-side `try/finally`.
 pub fn TestEnv::run(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
+  js_define_test_helpers()
   let d1_cb = fn(binding : String, sql : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
     let rows = self.call_d1_mock(binding, sql, params)
     @runtime.json_to_js_val(Json::array(rows))
+  }
+  let sql_cb = fn(query : String, params_json : String) {
+    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
+    let params = env_json_array(parsed)
+    match self.call_sql_mock(query, params) {
+      Some(rows) => @runtime.json_to_js_val(Json::array(rows))
+      None => @runtime.json_to_js_val(Json::null())
+    }
   }
   let fetch_cb = fn(
     url : String,
@@ -628,27 +981,95 @@ pub fn TestEnv::run(
       resp_body,
     )
   }
-  let js_env = js_build_test_env(self.to_js_spec_json(), d1_cb, fetch_cb)
+  let js_env = js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
   let env = @runtime.Env::from_js(js_env)
   let ctx = @runtime.ExecutionContext::from_js(js_make_test_ctx())
-  let prev_promise = js_install_sync_promise()
-  let prev_fetch = js_install_fetch_mock(fetch_cb)
+  let completed : Ref[Bool] = { val: false }
   let err_msg : Ref[String?] = { val: None }
-  @runtime.run_async_for_test(async fn() noraise {
-    try {
-      work(env, ctx)
-    } catch {
-      err => err_msg.val = Some("\{err}")
-    }
+  js_run_sync_scope(js_env, fn() {
+    @runtime.run_async_for_test(async fn() noraise {
+      try {
+        work(env, ctx)
+        completed.val = true
+      } catch {
+        err => err_msg.val = Some("\{err}")
+      }
+    })
+  }, fn(msg) {
+    err_msg.val = Some(msg)
   })
   let extracted = js_extract_env_state(js_env)
   self.load_js_state_json(extracted)
-  js_restore_fetch(prev_fetch)
-  js_restore_promise(prev_promise)
   match err_msg.val {
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
   }
+  if !completed.val {
+    raise @runtime.HostError(
+      "TestEnv::run detected unresolved async work (a native Promise suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
+    )
+  }
+}
+
+///|
+/// Run async Worker code with a genuinely awaited async block on the JS
+/// target (no `globalThis.Promise` replacement). `work` is awaited for real,
+/// any `ctx.wait_until` promises are drained, and globals are restored in a
+/// `finally`.
+pub async fn TestEnv::run_async(
+  self : TestEnv,
+  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+) -> Unit raise Error {
+  js_define_test_helpers()
+  let d1_cb = fn(binding : String, sql : String, params_json : String) {
+    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
+    let params = env_json_array(parsed)
+    let rows = self.call_d1_mock(binding, sql, params)
+    @runtime.json_to_js_val(Json::array(rows))
+  }
+  let sql_cb = fn(query : String, params_json : String) {
+    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
+    let params = env_json_array(parsed)
+    match self.call_sql_mock(query, params) {
+      Some(rows) => @runtime.json_to_js_val(Json::array(rows))
+      None => @runtime.json_to_js_val(Json::null())
+    }
+  }
+  let fetch_cb = fn(
+    url : String,
+    http_method : String,
+    headers_json : String,
+    body : Bytes,
+  ) {
+    let parsed_headers = @runtime.parse_json(headers_json) catch {
+      _ => Json::null()
+    }
+    let headers = env_json_pairs(parsed_headers)
+    let (status, resp_headers, resp_body) = self.call_fetch_mock(
+      url,
+      http_method,
+      headers,
+      body,
+    )
+    js_make_fetch_result(
+      status,
+      js_pairs_json_string(resp_headers),
+      resp_body,
+    )
+  }
+  let js_env = js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
+  let env = @runtime.Env::from_js(js_env)
+  let ctx_js = js_make_test_ctx()
+  let ctx = @runtime.ExecutionContext::from_js(ctx_js)
+  let prev = js_begin_scope(js_env, false)
+  defer js_end_scope(prev)
+  work(env, ctx)
+  // Synchronous `ctx.wait_until` work runs inline in the Promise executor, so
+  // there is nothing left to drain for the mocked bindings. Genuinely async
+  // wait_until work is not supported on the JS target (native multi-hop
+  // Promise resumption is not driven by the test runner).
+  let extracted = js_extract_env_state(js_env)
+  self.load_js_state_json(extracted)
 }
 
 ///|

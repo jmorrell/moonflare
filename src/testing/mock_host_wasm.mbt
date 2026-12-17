@@ -1,8 +1,8 @@
 ///|
-fn env_json_opt_json(obj : Map[String, Json], key : String) -> Json {
+fn env_json_string(obj : Map[String, Json], key : String) -> String? {
   match obj.get(key) {
-    Some(v) => v
-    _ => Json::null()
+    Some(String(s)) => Some(s)
+    _ => None
   }
 }
 
@@ -39,11 +39,45 @@ fn wasm_ok(meta : Map[String, Json], body~ : Bytes = b"") -> Result[@runtime.Hos
 }
 
 ///|
+fn unconfigured_binding(kind : String, name : String) -> String {
+  "No \{kind} binding '\{name}' configured in TestEnv (register it via TestEnv::with_kv / with_r2 / with_d1 / with_queue / with_do_storage first)"
+}
+
+///|
+fn bytes_slice(bytes : Bytes, start : Int32, length : Int32) -> Bytes {
+  let len = bytes.length()
+  let mut s = start
+  if s < 0 {
+    s = 0
+  }
+  if s > len {
+    s = len
+  }
+  let mut end = if length < 0 { len } else { s + length }
+  if end > len {
+    end = len
+  }
+  if end < s {
+    end = s
+  }
+  let buf : FixedArray[Byte] = FixedArray::make(end - s, b'\x00')
+  for i = s; i < end; i = i + 1 {
+    buf[i - s] = bytes[i]
+  }
+  Bytes::from_array(buf[:])
+}
+
+///|
+fn r2_etag(stored : R2Stored) -> String {
+  "etag-\{stored.body.length()}"
+}
+
+///|
 fn r2_head_meta(stored : R2Stored, key : String) -> Map[String, Json] {
   let out : Map[String, Json] = Map([])
   out.set("key", Json::string(key))
   out.set("size", Json::number(stored.body.length().to_double()))
-  out.set("etag", Json::string("etag-\{stored.body.length()}"))
+  out.set("etag", Json::string(r2_etag(stored)))
   let http_meta : Map[String, Json] = Map([])
   http_meta.set("contentType", Json::string(stored.content_type))
   out.set("httpMetadata", Json::object(http_meta))
@@ -70,6 +104,27 @@ fn d1_result_meta(
 }
 
 ///|
+fn sql_column_names(rows : Array[Json]) -> Array[String] {
+  let out : Array[String] = []
+  if rows.length() > 0 {
+    match rows[0] {
+      Object(obj) => obj.each(fn(k, _v) { out.push(k) })
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+fn kv_key_item(name : String) -> Json {
+  let item : Map[String, Json] = Map([])
+  item.set("name", Json::string(name))
+  item.set("expiration", Json::null())
+  item.set("metadata", Json::null())
+  Json::object(item)
+}
+
+///|
 fn TestEnv::handle_mock_op(
   self : TestEnv,
   op : String,
@@ -91,6 +146,9 @@ fn TestEnv::handle_mock_op(
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
       let typ = env_json_string_or(obj, "type", "text")
+      if !self.kv_stores.contains(binding) {
+        return Err(unconfigured_binding("KV", binding))
+      }
       let bytes_opt : Bytes? = match self.kv_stores.get(binding) {
         Some(store) => store.get(key)
         None => None
@@ -110,7 +168,10 @@ fn TestEnv::handle_mock_op(
             let parsed = @runtime.parse_json(
               @runtime.decode_utf8_lossy(bytes),
             ) catch {
-              _ => Json::null()
+              @runtime.HostError(msg) =>
+                return Err(
+                  "KV JSON decode failed for '\{key}': \{msg}",
+                )
             }
             let out : Map[String, Json] = Map([])
             out.set("found", Json::boolean(true))
@@ -127,7 +188,9 @@ fn TestEnv::handle_mock_op(
     "kv.put" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
-      let _ = self.with_kv(binding)
+      if !self.kv_stores.contains(binding) {
+        return Err(unconfigured_binding("KV", binding))
+      }
       match self.kv_stores.get(binding) {
         Some(store) => store.set(key, body)
         None => ()
@@ -139,6 +202,9 @@ fn TestEnv::handle_mock_op(
     "kv.delete" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.kv_stores.contains(binding) {
+        return Err(unconfigured_binding("KV", binding))
+      }
       match self.kv_stores.get(binding) {
         Some(store) => store.remove(key)
         None => ()
@@ -154,29 +220,54 @@ fn TestEnv::handle_mock_op(
         Some(Number(n, ..)) => n.to_int()
         _ => 1000
       }
-      let keys : Array[Json] = []
+      if !self.kv_stores.contains(binding) {
+        return Err(unconfigured_binding("KV", binding))
+      }
+      let matched : Array[String] = []
       match self.kv_stores.get(binding) {
-        Some(store) =>
-          store.each(fn(k, _v) {
-            if k.has_prefix(prefix) && keys.length() < limit {
-              let item : Map[String, Json] = Map([])
-              item.set("name", Json::string(k))
-              item.set("expiration", Json::null())
-              item.set("metadata", Json::null())
-              keys.push(Json::object(item))
+        Some(store) => {
+          let all = sorted_keys(store)
+          for k in all {
+            if k.has_prefix(prefix) {
+              matched.push(k)
             }
-          })
+          }
+        }
         None => ()
+      }
+      let cursor_in = env_json_string(obj, "cursor")
+      let mut start = 0
+      match cursor_in {
+        Some(c) =>
+          while start < matched.length() && matched[start].compare(c) <= 0 {
+            start = start + 1
+          }
+        None => ()
+      }
+      let keys : Array[Json] = []
+      let mut i = start
+      while i < matched.length() && keys.length() < limit {
+        keys.push(kv_key_item(matched[i]))
+        i = i + 1
+      }
+      let list_complete = i >= matched.length()
+      let cursor_out = if list_complete {
+        Json::null()
+      } else {
+        Json::string(matched[i - 1])
       }
       let out : Map[String, Json] = Map([])
       out.set("keys", Json::array(keys))
-      out.set("list_complete", Json::boolean(true))
-      out.set("cursor", Json::null())
+      out.set("list_complete", Json::boolean(list_complete))
+      out.set("cursor", cursor_out)
       wasm_ok(out)
     }
     "r2.get" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.r2_stores.contains(binding) {
+        return Err(unconfigured_binding("R2", binding))
+      }
       let stored_opt : R2Stored? = match self.r2_stores.get(binding) {
         Some(store) => store.get(key)
         None => None
@@ -188,15 +279,46 @@ fn TestEnv::handle_mock_op(
           wasm_ok(out)
         }
         Some(stored) => {
+          match obj.get("onlyIf") {
+            Some(Object(only_if)) =>
+              match only_if.get("etag") {
+                Some(String(want)) =>
+                  if r2_etag(stored) != want {
+                    let out : Map[String, Json] = Map([])
+                    out.set("found", Json::boolean(false))
+                    out.set("preconditionFailed", Json::boolean(true))
+                    return wasm_ok(out)
+                  }
+                _ => ()
+              }
+            _ => ()
+          }
+          let out_body = match obj.get("range") {
+            Some(Object(range)) => {
+              let offset = match range.get("offset") {
+                Some(Number(n, ..)) => n.to_int()
+                _ => 0
+              }
+              let length = match range.get("length") {
+                Some(Number(n, ..)) => n.to_int()
+                _ => -1
+              }
+              bytes_slice(stored.body, offset, length)
+            }
+            _ => stored.body
+          }
           let out = r2_head_meta(stored, key)
           out.set("found", Json::boolean(true))
-          wasm_ok(out, body=stored.body)
+          wasm_ok(out, body=out_body)
         }
       }
     }
     "r2.put" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.r2_stores.contains(binding) {
+        return Err(unconfigured_binding("R2", binding))
+      }
       let content_type = match obj.get("httpMetadata") {
         Some(Object(hm)) => env_json_string_or(hm, "contentType", "application/octet-stream")
         _ => "application/octet-stream"
@@ -212,7 +334,6 @@ fn TestEnv::handle_mock_op(
           })
         _ => ()
       }
-      let _ = self.with_r2(binding)
       let stored : R2Stored = { body, content_type, custom_metadata: custom }
       match self.r2_stores.get(binding) {
         Some(store) => store.set(key, stored)
@@ -223,6 +344,9 @@ fn TestEnv::handle_mock_op(
     "r2.head" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.r2_stores.contains(binding) {
+        return Err(unconfigured_binding("R2", binding))
+      }
       let stored_opt : R2Stored? = match self.r2_stores.get(binding) {
         Some(store) => store.get(key)
         None => None
@@ -246,6 +370,9 @@ fn TestEnv::handle_mock_op(
         Some(j) => env_json_string_array(j)
         None => []
       }
+      if !self.r2_stores.contains(binding) {
+        return Err(unconfigured_binding("R2", binding))
+      }
       match self.r2_stores.get(binding) {
         Some(store) =>
           for key in keys {
@@ -265,41 +392,76 @@ fn TestEnv::handle_mock_op(
         Some(Number(n, ..)) => n.to_int()
         _ => 1000
       }
+      if !self.r2_stores.contains(binding) {
+        return Err(unconfigured_binding("R2", binding))
+      }
       let objects : Array[Json] = []
       let delimited : Array[Json] = []
+      let matched : Array[String] = []
       match self.r2_stores.get(binding) {
-        Some(store) =>
-          store.each(fn(k, stored) {
-            if k.has_prefix(prefix) && objects.length() < limit {
-              if delimiter.length() > 0 {
-                let rest = k[prefix.length():].to_owned()
-                match rest.find(delimiter) {
-                  Some(idx) => {
-                    let dp = prefix + rest[:idx].to_owned() + delimiter
-                    let mut exists = false
-                    for d in delimited {
-                      match d {
-                        String(s) => if s == dp { exists = true }
-                        _ => ()
-                      }
-                    }
-                    if !exists {
-                      delimited.push(Json::string(dp))
+        Some(store) => {
+          let all = sorted_keys(store)
+          for k in all {
+            if k.has_prefix(prefix) {
+              matched.push(k)
+            }
+          }
+        }
+        None => ()
+      }
+      let cursor_in = env_json_string(obj, "cursor")
+      let mut start = 0
+      match cursor_in {
+        Some(c) =>
+          while start < matched.length() && matched[start].compare(c) <= 0 {
+            start = start + 1
+          }
+        None => ()
+      }
+      let mut i = start
+      while i < matched.length() && objects.length() < limit {
+        let k = matched[i]
+        let stored_opt : R2Stored? = match self.r2_stores.get(binding) {
+          Some(store) => store.get(k)
+          None => None
+        }
+        match stored_opt {
+          Some(stored) =>
+            if delimiter.length() > 0 {
+              let rest = k[prefix.length():].to_owned()
+              match rest.find(delimiter) {
+                Some(idx) => {
+                  let dp = prefix + rest[:idx].to_owned() + delimiter
+                  let mut exists = false
+                  for d in delimited {
+                    match d {
+                      String(s) => if s == dp { exists = true }
+                      _ => ()
                     }
                   }
-                  None => objects.push(Json::object(r2_head_meta(stored, k)))
+                  if !exists {
+                    delimited.push(Json::string(dp))
+                  }
                 }
-              } else {
-                objects.push(Json::object(r2_head_meta(stored, k)))
+                None => objects.push(Json::object(r2_head_meta(stored, k)))
               }
+            } else {
+              objects.push(Json::object(r2_head_meta(stored, k)))
             }
-          })
-        None => ()
+          None => ()
+        }
+        i = i + 1
+      }
+      let truncated = i < matched.length()
+      let cursor_out = if truncated {
+        Json::string(matched[i - 1])
+      } else {
+        Json::null()
       }
       let out : Map[String, Json] = Map([])
       out.set("objects", Json::array(objects))
-      out.set("truncated", Json::boolean(false))
-      out.set("cursor", Json::null())
+      out.set("truncated", Json::boolean(truncated))
+      out.set("cursor", cursor_out)
       out.set("delimitedPrefixes", Json::array(delimited))
       wasm_ok(out)
     }
@@ -309,6 +471,9 @@ fn TestEnv::handle_mock_op(
       let params = match obj.get("params") {
         Some(j) => env_json_array(j)
         None => []
+      }
+      if !self.d1_mocks.contains(binding) {
+        return Err(unconfigured_binding("D1", binding))
       }
       let rows = self.call_d1_mock(binding, sql, params)
       wasm_ok(d1_result_meta(rows, 0))
@@ -320,26 +485,36 @@ fn TestEnv::handle_mock_op(
         Some(j) => env_json_array(j)
         None => []
       }
+      if !self.d1_mocks.contains(binding) {
+        return Err(unconfigured_binding("D1", binding))
+      }
       let rows = self.call_d1_mock(binding, sql, params)
       let out : Map[String, Json] = Map([])
       if rows.length() == 0 {
         out.set("found", Json::boolean(false))
       } else {
         let row = rows[0]
-        let result = match obj.get("column") {
+        match obj.get("column") {
           Some(String(col)) =>
             match row {
               Object(row_obj) =>
                 match row_obj.get(col) {
-                  Some(v) => v
-                  None => Json::null()
+                  Some(v) => {
+                    out.set("found", Json::boolean(true))
+                    out.set("result", v)
+                  }
+                  None => out.set("found", Json::boolean(false))
                 }
-              _ => row
+              _ => {
+                out.set("found", Json::boolean(true))
+                out.set("result", row)
+              }
             }
-          _ => row
+          _ => {
+            out.set("found", Json::boolean(true))
+            out.set("result", row)
+          }
         }
-        out.set("found", Json::boolean(true))
-        out.set("result", result)
       }
       wasm_ok(out)
     }
@@ -350,12 +525,18 @@ fn TestEnv::handle_mock_op(
         Some(j) => env_json_array(j)
         None => []
       }
+      if !self.d1_mocks.contains(binding) {
+        return Err(unconfigured_binding("D1", binding))
+      }
       let rows = self.call_d1_mock(binding, sql, params)
       wasm_ok(d1_result_meta(rows, rows.length()))
     }
     "d1.exec" => {
       let binding = env_json_string_or(obj, "binding", "")
       let sql = env_json_string_or(obj, "sql", "")
+      if !self.d1_mocks.contains(binding) {
+        return Err(unconfigured_binding("D1", binding))
+      }
       let rows = self.call_d1_mock(binding, sql, [])
       let out : Map[String, Json] = Map([])
       out.set("count", Json::number(rows.length().to_double()))
@@ -364,6 +545,9 @@ fn TestEnv::handle_mock_op(
     }
     "d1.batch" => {
       let binding = env_json_string_or(obj, "binding", "")
+      if !self.d1_mocks.contains(binding) {
+        return Err(unconfigured_binding("D1", binding))
+      }
       let results : Array[Json] = []
       match obj.get("statements") {
         Some(Array(stmts)) =>
@@ -390,6 +574,9 @@ fn TestEnv::handle_mock_op(
     "do.storage.get" => {
       let do_id = env_json_string_or(obj, "doId", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let out : Map[String, Json] = Map([])
       match self.do_storage.get(do_id) {
         Some(store) =>
@@ -407,7 +594,9 @@ fn TestEnv::handle_mock_op(
     "do.storage.put" => {
       let do_id = env_json_string_or(obj, "doId", "")
       let key = env_json_string_or(obj, "key", "")
-      let _ = self.with_do_storage(do_id)
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       match self.do_storage.get(do_id) {
         Some(store) => store.set(key, env_json_opt_json(obj, "value"))
         None => ()
@@ -419,6 +608,9 @@ fn TestEnv::handle_mock_op(
     "do.storage.delete" => {
       let do_id = env_json_string_or(obj, "doId", "")
       let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let deleted = match self.do_storage.get(do_id) {
         Some(store) =>
           if store.contains(key) {
@@ -440,14 +632,25 @@ fn TestEnv::handle_mock_op(
         Some(Number(n, ..)) => n.to_int()
         _ => 1000
       }
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let entries : Array[Json] = []
       match self.do_storage.get(do_id) {
-        Some(store) =>
-          store.each(fn(k, v) {
-            if k.has_prefix(prefix) && entries.length() < limit {
-              entries.push(Json::array([Json::string(k), v]))
+        Some(store) => {
+          let keys = sorted_keys(store)
+          for k in keys {
+            if entries.length() >= limit {
+              break
             }
-          })
+            if k.has_prefix(prefix) {
+              match store.get(k) {
+                Some(v) => entries.push(Json::array([Json::string(k), v]))
+                None => ()
+              }
+            }
+          }
+        }
         None => ()
       }
       let out : Map[String, Json] = Map([])
@@ -456,6 +659,9 @@ fn TestEnv::handle_mock_op(
     }
     "do.storage.set_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       match obj.get("scheduledTime") {
         Some(Number(n, ..)) => self.do_alarms.set(do_id, n.to_int64())
         _ => ()
@@ -466,6 +672,9 @@ fn TestEnv::handle_mock_op(
     }
     "do.storage.get_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let out : Map[String, Json] = Map([])
       match self.do_alarms.get(do_id) {
         Some(ms) => out.set("alarm", Json::number(ms.to_double()))
@@ -475,18 +684,38 @@ fn TestEnv::handle_mock_op(
     }
     "do.storage.delete_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       self.do_alarms.remove(do_id)
       let out : Map[String, Json] = Map([])
       out.set("ok", Json::boolean(true))
       wasm_ok(out)
     }
     "do.storage.sql.exec" => {
-      let out : Map[String, Json] = Map([])
-      out.set("rows", Json::array([]))
-      out.set("columnNames", Json::array([]))
-      out.set("rowsRead", Json::number(0.0))
-      out.set("rowsWritten", Json::number(0.0))
-      wasm_ok(out)
+      let query = env_json_string_or(obj, "query", "")
+      let params = match obj.get("params") {
+        Some(j) => env_json_array(j)
+        None => []
+      }
+      match self.call_sql_mock(query, params) {
+        Some(rows) => {
+          let cols : Array[Json] = []
+          for c in sql_column_names(rows) {
+            cols.push(Json::string(c))
+          }
+          let out : Map[String, Json] = Map([])
+          out.set("rows", Json::array(rows))
+          out.set("columnNames", Json::array(cols))
+          out.set("rowsRead", Json::number(rows.length().to_double()))
+          out.set("rowsWritten", Json::number(0.0))
+          wasm_ok(out)
+        }
+        None =>
+          Err(
+            "No SQL mock configured for query: \{query} (call TestEnv::with_sql_rows / with_sql_handler)",
+          )
+      }
     }
     "do.storage.sql.database_size" => {
       let out : Map[String, Json] = Map([])
@@ -495,7 +724,9 @@ fn TestEnv::handle_mock_op(
     }
     "queue.send" => {
       let binding = env_json_string_or(obj, "binding", "")
-      let _ = self.with_queue(binding)
+      if !self.queue_sent.contains(binding) {
+        return Err(unconfigured_binding("Queue", binding))
+      }
       match self.queue_sent.get(binding) {
         Some(messages) => {
           match obj.get("body") {
@@ -511,7 +742,9 @@ fn TestEnv::handle_mock_op(
     }
     "queue.send_batch" => {
       let binding = env_json_string_or(obj, "binding", "")
-      let _ = self.with_queue(binding)
+      if !self.queue_sent.contains(binding) {
+        return Err(unconfigured_binding("Queue", binding))
+      }
       match self.queue_sent.get(binding) {
         Some(messages) =>
           match obj.get("messages") {
@@ -655,6 +888,15 @@ let test_host_stack : Array[
 ] = []
 
 ///|
+fn restore_test_host() -> Unit {
+  let _ = test_host_stack.pop()
+  match test_host_stack.last() {
+    Some(previous) => @runtime.set_mock_host(Some(previous))
+    None => @runtime.set_mock_host(None)
+  }
+}
+
+///|
 /// Run async Worker code against this in-memory TestEnv on Wasm/WasmGC.
 pub fn TestEnv::run(
   self : TestEnv,
@@ -663,6 +905,7 @@ pub fn TestEnv::run(
   let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
   test_host_stack.push(handler)
   @runtime.set_mock_host(Some(handler))
+  defer restore_test_host()
   let err_msg : Ref[String?] = { val: None }
   @runtime.run_async_for_test(async fn() noraise {
     try {
@@ -673,15 +916,27 @@ pub fn TestEnv::run(
       err => err_msg.val = Some("\{err}")
     }
   })
-  let _ = test_host_stack.pop()
-  match test_host_stack.last() {
-    Some(previous) => @runtime.set_mock_host(Some(previous))
-    None => @runtime.set_mock_host(None)
-  }
   match err_msg.val {
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
   }
+}
+
+///|
+/// Run async Worker code with a genuinely awaited async block (Wasm/WasmGC).
+/// The in-memory mock host is synchronous, so this behaves like `run` but
+/// participates in an outer async context (e.g. an `async test`).
+pub async fn TestEnv::run_async(
+  self : TestEnv,
+  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+) -> Unit raise Error {
+  let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
+  test_host_stack.push(handler)
+  @runtime.set_mock_host(Some(handler))
+  defer restore_test_host()
+  let env = @runtime.Env::new()
+  let ctx = @runtime.ExecutionContext::new(1)
+  work(env, ctx)
 }
 
 ///|
