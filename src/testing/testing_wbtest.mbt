@@ -980,6 +980,7 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
   }) catch {
     _ => ()
   }
+  let stale_kv_blocked : Ref[Bool] = { val: false }
   env2.run(async fn(e2, ctx2) {
     // Invoking Scope 1's cancelled continuation while Scope 2 is active must
     // be rejected as stale and leave Scope 2 cleanly passing.
@@ -988,12 +989,18 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
       None => assert_true(false)
     }
     // Calling wait_until / pass_through_on_exception on Scope 1's stale ctx
-    // must NOT register pending work in Scope 2.
+    // must NOT mutate Scope 2's KV store or register pending work in Scope 2.
     match stale_ctx.val {
       Some(old_ctx) => {
         old_ctx.pass_through_on_exception()
         old_ctx.wait_until(async fn() noraise {
-          wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+          let ns_stale = @bindings.kv(e2, "KV")
+          ns_stale.put("leaked", "bad") catch {
+            @runtime.HostError(msg) =>
+              if msg.contains("Stale TestEnv context") {
+                stale_kv_blocked.val = true
+              }
+          }
         })
       }
       None => assert_true(false)
@@ -1002,8 +1009,126 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
     ctx2.pass_through_on_exception()
     let ns = @bindings.kv(e2, "KV")
     ns.put("ok", "scope2") catch { _ => () }
+    // A suspended stale wait_until on old_ctx must also NOT register pending
+    // work in Scope 2.
+    match stale_ctx.val {
+      Some(old_ctx) =>
+        old_ctx.wait_until(async fn() noraise {
+          wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+        })
+      None => assert_true(false)
+    }
   })
+  assert_eq(stale_kv_blocked.val, true)
+  assert_eq(env2.kv_get("KV", "leaked"), None)
   assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
+  // 1. Synchronous do_ctx.wait_until completes cleanly and mutates DO storage.
+  let env_ok = TestEnv::new().with_do_storage("do-ok")
+  env_ok.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    let do_ctx = env_ok.do_context(e, "do-ok")
+    do_ctx.wait_until(async fn() noraise {
+      do_ctx.storage.put("bg", Json::string("done")) catch { _ => () }
+    })
+  })
+  assert_eq(env_ok.do_storage_get("do-ok", "bg"), Some(Json::string("done")))
+
+  // 2. Suspended do_ctx.wait_until raises HostError and cancels bg_id on teardown.
+  let env_susp = TestEnv::new().with_do_storage("do-susp")
+  let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let post_resume_err : Ref[Bool] = { val: false }
+  let raised : Ref[Bool] = { val: false }
+  let _ = env_susp.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    let do_ctx = env_susp.do_context(e, "do-susp")
+    do_ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(ok, _err) { saved_resume.val = Some(ok) }) catch {
+        _ => ()
+      }
+      let _ = do_ctx.storage.get("after") catch {
+        @runtime.HostError(msg) => {
+          if msg.contains("No platform host transport installed") {
+            post_resume_err.val = true
+          }
+          None
+        }
+      }
+    })
+  }) catch {
+    @runtime.HostError(msg) => {
+      assert_true(msg.contains("wait_until"))
+      raised.val = true
+    }
+    _ => ()
+  }
+  assert_eq(raised.val, true)
+  match saved_resume.val {
+    Some(resume_fn) => resume_fn(())
+    None => assert_true(false)
+  }
+  assert_eq(post_resume_err.val, true)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "TestEnv wait_until tracking remains accurate after reset_runtime_for_test on Wasm/WasmGC" {
+  // Scope 1: suspend a wait_until task so its bg_id (e.g. 0x40000000) is recorded
+  // as cancelled when Scope 1 exits.
+  let env1 = TestEnv::new().with_kv("KV")
+  let raised1 : Ref[Bool] = { val: false }
+  let _ = env1.run(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+    })
+  }) catch {
+    @runtime.HostError(msg) =>
+      if msg.contains("wait_until") { raised1.val = true }
+    _ => ()
+  }
+  assert_eq(raised1.val, true)
+
+  // Reset runtime counters so the next wait_until reuses bg_id = 0x40000000.
+  @runtime.reset_runtime_for_test()
+
+  // Scope 2: a fresh suspended wait_until reusing bg_id = 0x40000000 MUST still
+  // be tracked and fail with unresolved wait_until.
+  let env2 = TestEnv::new().with_kv("KV")
+  let raised2 : Ref[Bool] = { val: false }
+  let _ = env2.run(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+    })
+  }) catch {
+    @runtime.HostError(msg) =>
+      if msg.contains("wait_until") { raised2.val = true }
+    _ => ()
+  }
+  assert_eq(raised2.val, true)
+
+  // Reset again and verify a fresh non-suspending wait_until + do_ctx.wait_until
+  // both complete cleanly.
+  @runtime.reset_runtime_for_test()
+  let env3 = TestEnv::new().with_kv("KV").with_do_storage("do-reset")
+  env3.run(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("after_reset", "ok") catch { _ => () }
+    })
+    let do_ctx = env3.do_context(e, "do-reset")
+    do_ctx.wait_until(async fn() noraise {
+      do_ctx.storage.put("k", Json::string("ok")) catch { _ => () }
+    })
+  })
+  assert_eq(env3.kv_get("KV", "after_reset"), Some("ok"))
+  assert_eq(env3.do_storage_get("do-reset", "k"), Some(Json::string("ok")))
 }
 
 ///|
@@ -1348,4 +1473,20 @@ async test "TestEnv nested run_async inside ctx.wait_until rejected without dead
     _ => assert_true(false)
   }
   assert_eq(nested_err.val, true)
+}
+
+///|
+test "TestEnv R2 range with Int32::max_value length clamps without overflow (all targets)" {
+  let env = TestEnv::new().with_r2("R2")
+  env.r2_put("R2", "six.bin", @runtime.encode_utf8("abcdef"))
+  let got : Ref[Bytes] = { val: b"" }
+  env.run(async fn(e, _ctx) {
+    let bucket = @bindings.r2(e, "R2")
+    match (bucket.get("six.bin", range_offset=2, range_length=2147483647) catch { _ => None }) {
+      Some(obj) => got.val = obj.body
+      None => ()
+    }
+  })
+  assert_eq(got.val.length(), 4)
+  assert_eq(@runtime.decode_utf8_lossy(got.val), "cdef")
 }

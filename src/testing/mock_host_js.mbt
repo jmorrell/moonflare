@@ -23,6 +23,108 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     asyncDepth: 0,
   #|     nextScopeId: 0,
   #|     _lockTail: NativePromise.resolve(),
+  #|     _guardHandlers: new Map(),
+  #|     _guardInstalled: false,
+  #|   };
+  #|   H._hasProcess = () => typeof process !== "undefined" && typeof process.on === "function";
+  #|   H._removeProcessListener = (ev, fn) => {
+  #|     if (!H._hasProcess()) return;
+  #|     if (typeof process.off === "function") process.off(ev, fn);
+  #|     else if (typeof process.removeListener === "function") process.removeListener(ev, fn);
+  #|   };
+  #|   H._onUnhandled = (reason) => {
+  #|     const store = H.als ? H.als.getStore() : null;
+  #|     if (store != null && H._guardHandlers.has(store)) {
+  #|       const entry = H._guardHandlers.get(store);
+  #|       if (entry && typeof entry.onError === "function") {
+  #|         entry.onError(reason);
+  #|       }
+  #|       return;
+  #|     }
+  #|     if (
+  #|       H._hasProcess() &&
+  #|       typeof process.listenerCount === "function" &&
+  #|       process.listenerCount("unhandledRejection") === 1
+  #|     ) {
+  #|       setImmediate(() => { throw reason; });
+  #|     }
+  #|   };
+  #|   H._onUncaught = (err, _origin) => {
+  #|     const store = H.als ? H.als.getStore() : null;
+  #|     if (store != null && H._guardHandlers.has(store)) {
+  #|       const entry = H._guardHandlers.get(store);
+  #|       if (entry && typeof entry.onError === "function") {
+  #|         entry.onError(err);
+  #|       }
+  #|       return;
+  #|     }
+  #|     if (
+  #|       H._hasProcess() &&
+  #|       typeof process.listenerCount === "function" &&
+  #|       process.listenerCount("uncaughtException") === 1
+  #|     ) {
+  #|       H._removeProcessListener("uncaughtException", H._onUncaught);
+  #|       H._removeProcessListener("unhandledRejection", H._onUnhandled);
+  #|       H._guardInstalled = false;
+  #|       setImmediate(() => { throw err; });
+  #|     }
+  #|   };
+  #|   H._ensureGuardInstalled = () => {
+  #|     if (!H._guardInstalled && H._hasProcess() && H.als) {
+  #|       process.on("unhandledRejection", H._onUnhandled);
+  #|       process.on("uncaughtException", H._onUncaught);
+  #|       H._guardInstalled = true;
+  #|     }
+  #|   };
+  #|   H._unregisterGuard = (alsToken, entry) => {
+  #|     if (H._guardHandlers.get(alsToken) === entry) {
+  #|       H._guardHandlers.delete(alsToken);
+  #|     }
+  #|     if (H._guardHandlers.size === 0 && H._guardInstalled) {
+  #|       H._removeProcessListener("uncaughtException", H._onUncaught);
+  #|       H._removeProcessListener("unhandledRejection", H._onUnhandled);
+  #|       H._guardInstalled = false;
+  #|     }
+  #|   };
+  #|   H._scheduleDeferred = (fn) => {
+  #|     if (typeof setImmediate === "function") {
+  #|       const t = setImmediate(fn);
+  #|       if (t && typeof t.unref === "function") t.unref();
+  #|     } else if (typeof setTimeout === "function") {
+  #|       const t = setTimeout(fn, 0);
+  #|       if (t && typeof t.unref === "function") t.unref();
+  #|     } else {
+  #|       queueMicrotask(fn);
+  #|     }
+  #|   };
+  #|   H.makeScopedPromise = (scopeToken, alsToken) => {
+  #|     const BasePromise = H.NativePromise;
+  #|     class ScopedPromise extends BasePromise {
+  #|       then(onFulfilled, onRejected) {
+  #|         const inScope = !H.als || (alsToken != null && H.als.getStore() === alsToken);
+  #|         if (!inScope) {
+  #|           return super.then(onFulfilled, onRejected);
+  #|         }
+  #|         const wrappedOnFulfilled = typeof onFulfilled === "function"
+  #|           ? function (v) {
+  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               return onFulfilled.call(this, v);
+  #|             }
+  #|           : onFulfilled;
+  #|         const wrappedOnRejected = typeof onRejected === "function"
+  #|           ? function (e) {
+  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               return onRejected.call(this, e);
+  #|             }
+  #|           : (e) => {
+  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               throw e;
+  #|             };
+  #|         return super.then(wrappedOnFulfilled, wrappedOnRejected);
+  #|       }
+  #|     }
+  #|     ScopedPromise.__mf_scoped_mock = true;
+  #|     return ScopedPromise;
   #|   };
   #|   H.acquireLock = () => {
   #|     const prev = H._lockTail;
@@ -275,10 +377,6 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|           return;
   #|         }
   #|         if (value != null && (typeof value === "object" || typeof value === "function")) {
-  #|           if (seen && seen.has(value)) {
-  #|             settle(false, new TypeError("Chaining cycle detected for SyncPromise"));
-  #|             return;
-  #|           }
   #|           let then;
   #|           try {
   #|             then = value.then;
@@ -287,6 +385,10 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|             return;
   #|           }
   #|           if (typeof then === "function") {
+  #|             if (seen && seen.has(value)) {
+  #|               settle(false, new TypeError("Chaining cycle detected for SyncPromise"));
+  #|               return;
+  #|             }
   #|             const nextSeen = seen ? new Set(seen) : new Set([self]);
   #|             nextSeen.add(value);
   #|             let called = false;
@@ -396,10 +498,21 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       return new SyncPromise((_resolve, reject) => reject(err));
   #|     };
   #|     const toIterableArray = (iterable) => {
-  #|       if (iterable == null || typeof iterable[Symbol.iterator] !== "function") {
+  #|       const iterFn = iterable == null ? null : iterable[Symbol.iterator];
+  #|       if (typeof iterFn !== "function") {
   #|         throw new TypeError("Argument is not iterable");
   #|       }
-  #|       return Array.from(iterable);
+  #|       const it = iterFn.call(iterable);
+  #|       if (it == null || typeof it.next !== "function") {
+  #|         throw new TypeError("Iterator result is not an object");
+  #|       }
+  #|       const items = [];
+  #|       for (;;) {
+  #|         const step = it.next();
+  #|         if (step.done) break;
+  #|         items.push(step.value);
+  #|       }
+  #|       return items;
   #|     };
   #|     SyncPromise.all = function (iterable) {
   #|       return new SyncPromise((resolve, reject) => {
@@ -1052,7 +1165,10 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     defHidden("__mf_sql_cb", sqlCb);
   #|     defHidden("__mf_scope_token", scopeToken);
   #|     defHidden("__mf_active_ctx", null);
-  #|     defHidden("__mf_make_do_storage", (doId) => H.makeDoStorage(String(doId), state, sqlCb, scopeToken, alsToken));
+  #|     defHidden("__mf_make_do_storage", (doId) => {
+  #|       H.assertScopeSync(scopeToken, alsToken);
+  #|       return H.makeDoStorage(String(doId), state, sqlCb, scopeToken, alsToken);
+  #|     });
   #|     return env;
   #|   };
   #|   return H;
@@ -1207,7 +1323,7 @@ extern "js" fn js_run_sync_scope(
 extern "js" fn js_run_async_scope(
   h : @runtime.JsAny,
   build_scope : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
-  start_work : (@runtime.JsAny, @runtime.JsAny, () -> Unit) -> Unit,
+  start_work : (@runtime.JsAny, @runtime.JsAny, (Bool) -> Unit) -> Unit,
   on_extract : (String) -> Unit,
 ) -> @runtime.JsAny =
   #| (H, buildScope, startWork, onExtract) => (async () => {
@@ -1216,12 +1332,14 @@ extern "js" fn js_run_async_scope(
   #|   const release = await H.acquireLock();
   #|   const savedFetch = H.saveGlobal("fetch");
   #|   const savedCaches = H.saveGlobal("caches");
+  #|   const savedPromise = H.saveGlobal("Promise");
   #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
   #|   const installed = [];
   #|   let depthEntered = false;
   #|   let hasWorkThrown = false;
   #|   let workThrown = null;
+  #|   let hasMoonbitErr = false;
   #|   let hasDrainErr = false;
   #|   let drainErr = null;
   #|   const scopeToken = { cancelled: false };
@@ -1241,78 +1359,48 @@ extern "js" fn js_run_async_scope(
   #|     installed.push(["fetch", savedFetch]);
   #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|     installed.push(["caches", savedCaches]);
+  #|     H.defineMockGlobal("Promise", H.makeScopedPromise(scopeToken, alsToken), savedPromise);
+  #|     installed.push(["Promise", savedPromise]);
   #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
   #|     installed.push(["__mf_do_incarnations", savedInc]);
   #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
   #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
   #|     const runWithUnhandledGuard = (exec) => new H.NativePromise((resolve, reject) => {
   #|       let settled = false;
-  #|       let deferredRejCleanup = false;
-  #|       const hasProcess = typeof process !== "undefined" && typeof process.on === "function";
-  #|       const removeListener = (ev, fn) => {
-  #|         if (!hasProcess) return;
-  #|         if (typeof process.off === "function") process.off(ev, fn);
-  #|         else if (typeof process.removeListener === "function") process.removeListener(ev, fn);
-  #|       };
-  #|       const onUnhandled = (reason) => {
-  #|         if (H.als && H.als.getStore() === alsToken) {
-  #|           if (deferredRejCleanup) {
-  #|             removeListener("unhandledRejection", onUnhandled);
-  #|             deferredRejCleanup = false;
-  #|             return;
+  #|       let deferredScheduled = false;
+  #|       const entry = {
+  #|         onError(err) {
+  #|           scopeToken.cancelled = true;
+  #|           if (!deferredScheduled) {
+  #|             deferredScheduled = true;
+  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
   #|           }
-  #|           finishErr(reason instanceof Error ? reason : new Error(String(reason)));
-  #|         } else if (
-  #|           hasProcess &&
-  #|           typeof process.listenerCount === "function" &&
-  #|           process.listenerCount("unhandledRejection") === 1
-  #|         ) {
-  #|           setImmediate(() => { throw reason; });
-  #|         }
-  #|       };
-  #|       const onUncaught = (err, origin) => {
-  #|         if (H.als && H.als.getStore() === alsToken) {
-  #|           if (origin === "unhandledRejection") {
-  #|             deferredRejCleanup = true;
-  #|             removeListener("uncaughtException", onUncaught);
-  #|             queueMicrotask(() => {
-  #|               if (deferredRejCleanup) {
-  #|                 removeListener("unhandledRejection", onUnhandled);
-  #|                 deferredRejCleanup = false;
-  #|               }
-  #|             });
-  #|           }
-  #|           finishErr(err instanceof Error ? err : new Error(String(err)));
-  #|         } else if (
-  #|           hasProcess &&
-  #|           typeof process.listenerCount === "function" &&
-  #|           process.listenerCount("uncaughtException") === 1
-  #|         ) {
-  #|           removeListener("uncaughtException", onUncaught);
-  #|           setImmediate(() => { throw err; });
-  #|         }
-  #|       };
-  #|       const cleanup = () => {
-  #|         removeListener("uncaughtException", onUncaught);
-  #|         if (!deferredRejCleanup) {
-  #|           removeListener("unhandledRejection", onUnhandled);
-  #|         }
+  #|           if (settled) return;
+  #|           settled = true;
+  #|           reject(err instanceof Error ? err : new Error(String(err)));
+  #|         },
   #|       };
   #|       const finishOk = () => {
   #|         if (settled) return;
   #|         settled = true;
-  #|         cleanup();
+  #|         if (!deferredScheduled) {
+  #|           H._unregisterGuard(alsToken, entry);
+  #|         }
   #|         resolve(undefined);
   #|       };
   #|       const finishErr = (err) => {
+  #|         scopeToken.cancelled = true;
+  #|         if (!deferredScheduled) {
+  #|           deferredScheduled = true;
+  #|           H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
+  #|         }
   #|         if (settled) return;
   #|         settled = true;
-  #|         cleanup();
   #|         reject(err instanceof Error ? err : new Error(String(err)));
   #|       };
-  #|       if (hasProcess && H.als) {
-  #|         process.on("unhandledRejection", onUnhandled);
-  #|         process.on("uncaughtException", onUncaught);
+  #|       if (H._hasProcess() && H.als) {
+  #|         H._guardHandlers.set(alsToken, entry);
+  #|         H._ensureGuardInstalled();
   #|       }
   #|       try {
   #|         exec(finishOk, finishErr);
@@ -1321,7 +1409,13 @@ extern "js" fn js_run_async_scope(
   #|       }
   #|     });
   #|     const runWork = () => runWithUnhandledGuard((finishOk) => {
-  #|       startWork(env, ctx, finishOk);
+  #|       startWork(env, ctx, (hasErr) => {
+  #|         if (hasErr) {
+  #|           hasMoonbitErr = true;
+  #|           scopeToken.cancelled = true;
+  #|         }
+  #|         finishOk();
+  #|       });
   #|     });
   #|     try {
   #|       if (H.als) {
@@ -1333,7 +1427,7 @@ extern "js" fn js_run_async_scope(
   #|       hasWorkThrown = true;
   #|       workThrown = e instanceof Error ? e : new Error(String(e));
   #|     }
-  #|     if (!hasWorkThrown) {
+  #|     if (!hasWorkThrown && !hasMoonbitErr) {
   #|       const drainWithGuard = () => runWithUnhandledGuard((finishOk, finishErr) => {
   #|         H.drainWaitUntil(ctx).then(finishOk, finishErr);
   #|       });
@@ -1373,7 +1467,7 @@ extern "js" fn js_run_async_scope(
 ///|
 extern "js" fn js_globals_clean_raw() -> Bool =
   #| () => {
-  #|   return !(globalThis.Promise && globalThis.Promise.__mf_sync_mock) &&
+  #|   return !(globalThis.Promise && (globalThis.Promise.__mf_sync_mock || globalThis.Promise.__mf_scoped_mock)) &&
   #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
   #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
   #|     !("__mf_test" in globalThis) &&
@@ -1919,7 +2013,8 @@ pub fn TestEnv::run(
 
 ///|
 /// Run async Worker code with a genuinely awaited async block on the JS
-/// target (no `globalThis.Promise` replacement). The entire lifecycle runs
+/// target (installing a `ScopedPromise` subclass of native `Promise` to drop
+/// abandoned continuations after teardown). The entire lifecycle runs
 /// inside a native JS `async` `try/finally` so raw JS throws, panics, or
 /// rejection failures NEVER leak globals, lose pre-error mutations, or
 /// deadlock the scope lock. Concurrent sibling `run_async` scopes serialize
@@ -1946,15 +2041,19 @@ pub async fn TestEnv::run_async(
   let start_work = fn(
     js_env : @runtime.JsAny,
     ctx_js : @runtime.JsAny,
-    on_done : () -> Unit,
+    on_done : (Bool) -> Unit,
   ) {
     let env = @runtime.Env::from_js(js_env)
     let ctx = @runtime.ExecutionContext::from_js(ctx_js)
     @runtime.run_async_for_test(async fn() noraise {
+      let mut has_err = false
       work(env, ctx) catch {
-        e => work_err.val = Some(e)
+        e => {
+          work_err.val = Some(e)
+          has_err = true
+        }
       }
-      on_done()
+      on_done(has_err)
     })
   }
   let _ = @runtime.await_js(
