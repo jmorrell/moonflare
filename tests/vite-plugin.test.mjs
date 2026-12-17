@@ -45,11 +45,29 @@ function runCf(args, target, cwd = STARTER_DIR) {
   return `${res.stdout}\n${res.stderr}`;
 }
 
+function cleanupCloudflareOutput(exampleDir, hadCfDir) {
+  const cfDir = path.join(exampleDir, ".cloudflare");
+  fs.rmSync(path.join(cfDir, "output"), {
+    recursive: true,
+    force: true,
+  });
+  if (
+    !hadCfDir &&
+    fs.existsSync(cfDir) &&
+    !fs.existsSync(path.join(cfDir, "state")) &&
+    fs.readdirSync(cfDir).length === 0
+  ) {
+    fs.rmSync(cfDir, { recursive: true, force: true });
+  }
+}
+
 describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () => {
   const starterNodeModules = path.join(STARTER_DIR, "node_modules");
   let createdSymlink = false;
+  let hadCfDir = false;
 
   beforeAll(() => {
+    hadCfDir = fs.existsSync(path.join(STARTER_DIR, ".cloudflare"));
     if (!fs.existsSync(starterNodeModules)) {
       fs.symlinkSync(
         path.join(ROOT, "node_modules"),
@@ -64,10 +82,7 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
     if (createdSymlink) {
       fs.rmSync(starterNodeModules, { recursive: true, force: true });
     }
-    fs.rmSync(path.join(STARTER_DIR, ".cloudflare"), {
-      recursive: true,
-      force: true,
-    });
+    cleanupCloudflareOutput(STARTER_DIR, hadCfDir);
   });
 
   for (const target of ["js", "wasm-gc", "wasm"]) {
@@ -180,8 +195,10 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
 describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () => {
   const doNodeModules = path.join(DO_RPC_DIR, "node_modules");
   let createdSymlink = false;
+  let hadCfDir = false;
 
   beforeAll(() => {
+    hadCfDir = fs.existsSync(path.join(DO_RPC_DIR, ".cloudflare"));
     if (!fs.existsSync(doNodeModules)) {
       fs.symlinkSync(path.join(ROOT, "node_modules"), doNodeModules, "dir");
       createdSymlink = true;
@@ -192,10 +209,7 @@ describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () =
     if (createdSymlink) {
       fs.rmSync(doNodeModules, { recursive: true, force: true });
     }
-    fs.rmSync(path.join(DO_RPC_DIR, ".cloudflare"), {
-      recursive: true,
-      force: true,
-    });
+    cleanupCloudflareOutput(DO_RPC_DIR, hadCfDir);
   });
 
   for (const target of ["js", "wasm-gc", "wasm"]) {
@@ -303,11 +317,25 @@ describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () =
           expect(r5.status).toBe(200);
           expect(await r5.json()).toEqual({ room: "beta", count: 0 });
 
-          // 6. Verify direct JS/TS Workers RPC from outside the Worker
+          // 6. Invalid ?by query param returns HTTP 400; omitted ?by defaults to 1
+          const badBy = await mf.dispatchFetch(
+            "https://example.com/rooms/alpha/inc?by=abc",
+            { method: "POST" },
+          );
+          expect(badBy.status).toBe(400);
+
+          const defaultBy = await mf.dispatchFetch(
+            "https://example.com/rooms/alpha/inc",
+            { method: "POST" },
+          );
+          expect(defaultBy.status).toBe(200);
+          expect(await defaultBy.json()).toEqual({ room: "alpha", count: 6 });
+
+          // 7. Verify direct JS/TS Workers RPC from outside the Worker
           const ns = await mf.getDurableObjectNamespace("COUNTER");
           const directStub = ns.get(ns.idFromName("alpha"));
-          expect(await directStub.increment(10)).toBe(15);
-          expect(await directStub.get_count()).toBe(15);
+          expect(await directStub.increment(10)).toBe(16);
+          expect(await directStub.get_count()).toBe(16);
         } finally {
           await mf.dispose();
         }
@@ -330,8 +358,10 @@ describe("struct-based Durable Objects + Workers RPC (examples/cf-do-rpc)", () =
 describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
   const sqliteNodeModules = path.join(DO_SQLITE_DIR, "node_modules");
   let createdSymlink = false;
+  let hadCfDir = false;
 
   beforeAll(() => {
+    hadCfDir = fs.existsSync(path.join(DO_SQLITE_DIR, ".cloudflare"));
     if (!fs.existsSync(sqliteNodeModules)) {
       fs.symlinkSync(path.join(ROOT, "node_modules"), sqliteNodeModules, "dir");
       createdSymlink = true;
@@ -342,10 +372,7 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
     if (createdSymlink) {
       fs.rmSync(sqliteNodeModules, { recursive: true, force: true });
     }
-    fs.rmSync(path.join(DO_SQLITE_DIR, ".cloudflare"), {
-      recursive: true,
-      force: true,
-    });
+    cleanupCloudflareOutput(DO_SQLITE_DIR, hadCfDir);
   });
 
   for (const target of ["js", "wasm-gc", "wasm"]) {
@@ -450,7 +477,7 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
           expect(c2.status).toBe(201);
           expect((await c2.json()).id).toBe(2);
 
-          // 2. Toggle note 1 -> done = 1
+          // 2. Toggle note 1 -> done = 1, and verify missing toggle -> 404
           const t1 = await mf.dispatchFetch(
             "https://example.com/boards/work/notes/1/toggle",
             { method: "POST" },
@@ -458,12 +485,75 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
           expect(t1.status).toBe(200);
           expect((await t1.json()).done).toBe(1);
 
-          // 3. List notes on "work" vs isolated board "personal"
+          const tMissing = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes/999/toggle",
+            { method: "POST" },
+          );
+          expect(tMissing.status).toBe(404);
+
+          // 2b. Typed RPC `find_note` (GET /boards/work/notes/:id) + missing 404
+          const find1 = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes/1",
+          );
+          expect(find1.status).toBe(200);
+          expect(await find1.json()).toEqual({
+            id: 1,
+            title: "Ship SQLite DO",
+            body: "Works on JS, WasmGC, and Wasm",
+            done: 1,
+          });
+
+          const findMissing = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes/999",
+          );
+          expect(findMissing.status).toBe(404);
+
+          // 2c. Typed RPC `all_notes` ordering + bounded pagination
+          const typedAll = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes-typed",
+          );
+          expect(typedAll.status).toBe(200);
+          const typedNotes = await typedAll.json();
+          expect(typedNotes.map((n) => n.id)).toEqual([1, 2]);
+          expect(typedNotes[0].title).toBe("Ship SQLite DO");
+          expect(typedNotes[1].title).toBe("Write docs");
+
+          const typedPage = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes-typed?limit=1&offset=1",
+          );
+          expect(typedPage.status).toBe(200);
+          expect((await typedPage.json()).map((n) => n.id)).toEqual([2]);
+
+          // 2d. Malformed JSON -> HTTP 400 (not 500) + invalid pagination -> HTTP 400
+          const badJson = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: "{bad-json",
+            },
+          );
+          expect(badJson.status).toBe(400);
+          expect((await badJson.json()).error).toBeTruthy();
+
+          const badLimit = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes?limit=999",
+          );
+          expect(badLimit.status).toBe(400);
+
+          // 3. List notes on "work" (including pagination) vs isolated board "personal"
           const listWork = await mf.dispatchFetch(
             "https://example.com/boards/work/notes",
           );
           expect(listWork.status).toBe(200);
-          expect((await listWork.json()).notes.length).toBe(2);
+          const listWorkBody = await listWork.json();
+          expect(listWorkBody.notes.map((n) => n.id)).toEqual([1, 2]);
+
+          const listWorkPage = await mf.dispatchFetch(
+            "https://example.com/boards/work/notes?limit=1&offset=0",
+          );
+          expect(listWorkPage.status).toBe(200);
+          expect((await listWorkPage.json()).notes.map((n) => n.id)).toEqual([1]);
 
           const listPersonal = await mf.dispatchFetch(
             "https://example.com/boards/personal/notes",

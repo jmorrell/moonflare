@@ -49,18 +49,44 @@ pub async fn Notes::create_note(
   )
   match res.one() {
     Some(row) => row
-    None => Json::null()
+    None => fail("failed to create note")
   }
 }
 
 ///|
-/// Return all notes ordered by insertion ID.
-pub async fn Notes::list_notes(self : Notes) -> Array[Json] raise Error {
+fn normalize_pagination(limit : Int32?, offset : Int32?) -> (Int32, Int32) {
+  let effective_limit = match limit {
+    Some(n) => if n < 1 { 1 } else if n > 200 { 200 } else { n }
+    None => 50
+  }
+  let effective_offset = match offset {
+    Some(n) => if n < 0 { 0 } else { n }
+    None => 0
+  }
+  (effective_limit, effective_offset)
+}
+
+///|
+/// Return notes ordered by insertion ID with bounded pagination
+/// (`limit` defaults to 50, max 200; `offset` defaults to 0).
+pub async fn Notes::list_notes(
+  self : Notes,
+  limit? : Int32,
+  offset? : Int32,
+) -> Array[Json] raise Error {
+  let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
   let query =
     #| SELECT id, title, body, done
     #| FROM notes
     #| ORDER BY id ASC
-  let res = self.ctx.storage.sql.exec(query)
+    #| LIMIT ? OFFSET ?
+  let res = self.ctx.storage.sql.exec(
+    query,
+    params=[
+      Json::number(effective_limit.to_double()),
+      Json::number(effective_offset.to_double()),
+    ],
+  )
   res.to_array()
 }
 
@@ -146,13 +172,26 @@ pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
 }
 
 ///|
-/// Typed Workers RPC: return every note as a strongly-typed `Array[Note]`
-/// (`moonflare/vite` decodes the wire JSON back into `Array[Note]`).
-pub async fn Notes::all_notes(self : Notes) -> Array[Note] raise Error {
+/// Typed Workers RPC: return notes as a strongly-typed `Array[Note]` with
+/// bounded pagination (`moonflare/vite` decodes the wire JSON back into
+/// `Array[Note]`).
+pub async fn Notes::all_notes(
+  self : Notes,
+  limit? : Int32,
+  offset? : Int32,
+) -> Array[Note] raise Error {
+  let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
   let query =
     #| SELECT id, title, body, done
     #| FROM notes
     #| ORDER BY id ASC
-  let res = self.ctx.storage.sql.exec(query)
+    #| LIMIT ? OFFSET ?
+  let res = self.ctx.storage.sql.exec(
+    query,
+    params=[
+      Json::number(effective_limit.to_double()),
+      Json::number(effective_offset.to_double()),
+    ],
+  )
   res.rows_as()
 }

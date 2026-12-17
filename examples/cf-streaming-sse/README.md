@@ -2,11 +2,12 @@
 
 Demonstrates streaming HTTP primitives in MoonBit on Cloudflare Workers (`js` and `wasm-gc`):
 
-- `GET /sse?count=3` — Server-Sent Events via `@http.Response::sse` (`event: tick`, `id: 1..N`, `data: {"n":...}`).
+- `GET /sse?count=3&pad=0` — Server-Sent Events via `@http.Response::sse` (`event: tick`, `id: 1..N`, `data: {"n":...}`), bounded to `1 <= count <= 1000` and `0 <= pad <= 65536`.
+- `GET /sse-status` — Reports `{ sent, aborted }` from the latest SSE stream to observe backpressure and early cancellation.
 - `POST /echo-stream` — Streaming request-to-response passthrough via `req.body_stream()` + `@http.Response::stream`.
 - `GET /chunks` — Manual chunked response via `@http.create_stream_pair()`.
-- `POST /form` — `multipart/form-data` and `application/x-www-form-urlencoded` parsing via `req.form_data()`.
-- `GET /cookies` — Cookie parsing (`@http.parse_cookies`) and multiple `Set-Cookie` headers (`@http.Response::with_cookie`).
+- `POST /form` — `multipart/form-data` and `application/x-www-form-urlencoded` parsing via `req.form_data()` (returns HTTP `400` on malformed or unsupported bodies).
+- `GET /cookies` — Cookie parsing (`@http.parse_cookies`) reporting `demo_pref` and `has_demo_session` (without reflecting HttpOnly cookie values), and setting `Secure; HttpOnly; SameSite=Lax; Path=/` demo cookies via `@http.Response::with_cookie`.
 - `GET /cf` — Cloudflare request metadata (`req.cf()`).
 
 ## Build

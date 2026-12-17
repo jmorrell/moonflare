@@ -1,5 +1,5 @@
 import worker, { MathService } from "./worker.mbt";
-import { fib } from "./compute/compute.mbt?wasm";
+import { fib, checksum } from "./compute/compute.mbt?wasm";
 
 export { MathService };
 
@@ -8,15 +8,30 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === "/fib") {
       const raw = url.searchParams.get("n");
-      const n = raw !== null ? Number.parseInt(raw, 10) : 10;
-      if (!Number.isFinite(n) || n < 0 || n > 40) {
-        return new Response("n must be an integer between 0 and 40", {
-          status: 400,
-        });
+      if (raw !== null && !/^-?\d+$/.test(raw)) {
+        return Response.json(
+          { error: "n must be an integer between 0 and 46" },
+          { status: 400 },
+        );
+      }
+      const n = raw !== null ? Number(raw) : 10;
+      if (!Number.isSafeInteger(n) || n < 0 || n > 46) {
+        return Response.json(
+          { error: "n must be an integer between 0 and 46" },
+          { status: 400 },
+        );
       }
       return Response.json({
         n,
         result: fib(n),
+        source: "wasm-compute",
+      });
+    }
+    if (url.pathname === "/checksum") {
+      const s = url.searchParams.get("s") ?? "";
+      return Response.json({
+        s,
+        checksum: checksum(s),
         source: "wasm-compute",
       });
     }

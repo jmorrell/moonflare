@@ -24,6 +24,7 @@ pub struct ChatRoom {
   ctx : @bindings.DurableObjectContext
 }
 pub async fn ChatRoom::get_connection_count(Self) -> Int32
+pub async fn ChatRoom::get_users(Self) -> Array[String]
 pub impl @bindings.DurableObject for ChatRoom
 
 pub struct ChatRoomNamespace {
@@ -37,7 +38,9 @@ pub struct ChatRoomStub {
   // private fields
 }
 pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
+pub async fn ChatRoomStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
+pub async fn ChatRoomStub::get_users(Self) -> Array[String]
 
 // Type aliases
 
