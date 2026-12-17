@@ -54,24 +54,11 @@ For each workload the runner reports request counts, concurrency, requests per s
 
 ---
 
-## External reference numbers vs. same-machine results
+## Same-machine 7-runtime comparison (including SharpFlare)
 
-`benchmarks/sharpflare-reference.json` is an **external reference snapshot**, not a same-machine MoonFlare run. It records the environment used to produce it:
+All 7 runtimes — TypeScript (V8 JS), MoonBit (JS, WasmGC, Wasm), Rust (`workers-rs`), and C# (SharpFlare `net10.0-netwasm` and `net12.0-wasi`) — are built locally and benchmarked interleaved in the same `workerd` process using **64 discarded warmup requests** per workload (ensuring V8 TurboFan reaches steady-state optimization on JS workloads) and **3 interleaved rounds**.
 
-- Platform: `darwin-arm64`
-- Node: `v24.4.1`, Wrangler: `4.171.0`, .NET: `12.0.100-alpha.1.26609.108`, Rust: `1.95.0`
-- Runtimes: TypeScript (V8 JS), Rust (Wasm), SharpFlare (NetWasm), SharpFlare (.NET 12 WASI)
-
-Snapshot highlights (from [`benchmarks/sharpflare-reference.json`](../benchmarks/sharpflare-reference.json)):
-
-| Runtime | Total gzip bundle | `compute100k` RPS | `kvRead` RPS |
-| --- | --- | --- | --- |
-| TypeScript (V8 JS) | 1.1 KB | 359.2 | 1393.4 |
-| Rust (Wasm) | 151.2 KB | 1388.5 | 1148.2 |
-| SharpFlare (NetWasm) | 305.4 KB | 1484.4 | 1234.7 |
-| SharpFlare (.NET 12 WASI) | 730.9 KB | 1113.5 | 1111.0 |
-
-These numbers are kept **clearly separated** from MoonFlare's own results in generated reports. Never compare a live/edge measurement from one day and region against this local snapshot, or a same-machine MoonFlare run against a different machine's SharpFlare run. Put same-machine numbers side by side; treat the JSON snapshot as historical context only.
+See [`benchmarks/sharpflare-worker/README.md`](../benchmarks/sharpflare-worker/README.md) for reproducing the SharpFlare builds locally, and [`benchmarks/RESULTS.md`](../benchmarks/RESULTS.md) for the full 7-runtime report.
 
 ---
 
@@ -81,6 +68,8 @@ Run the benchmark runner from the repository root:
 
 ```bash
 node benchmarks/run-bench.mjs
+# Include locally built SharpFlare (net10.0-netwasm + net12.0-wasi) workers:
+SHARPFLARE_DIR=/path/to/SharpFlare node benchmarks/run-bench.mjs
 ```
 
 or via npm:

@@ -671,9 +671,9 @@ async function measureColdStarts(workers, runs, { useWranglerServer = false } = 
 
 async function runLocalBenchmark(args) {
   const quick = Boolean(args.quick);
-  const rounds = args.rounds ?? (quick ? 1 : 2);
+  const rounds = args.rounds ?? (quick ? 1 : 3);
   const coldRuns = args.coldRuns ?? (quick ? 2 : 5);
-  const warmup = quick ? 1 : 5;
+  const warmup = quick ? 1 : 64;
 
   console.log(`[bench] building workers (quick=${quick}, emitDist=${Boolean(args.emitDist)})`);
   const workers = await buildWorkers({
@@ -717,10 +717,12 @@ async function runLocalBenchmark(args) {
     for (const workload of WORKLOADS) {
       for (const worker of workers) {
         const req = makeLocalRequestFn(localRuntimes[worker.name].url, workload);
-        for (let i = 0; i < warmup; i++) {
-          const res = await req();
-          workload.validate(res);
-        }
+        await measureBatch({
+          workload,
+          requestFn: req,
+          count: warmup,
+          concurrency: Math.min(workload.concurrency, warmup),
+        });
       }
     }
 
