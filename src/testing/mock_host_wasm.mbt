@@ -151,7 +151,7 @@ fn kv_key_item(name : String) -> Json {
 }
 
 ///|
-fn wait_until_key(obj : Map[String, Json]) -> (String, Int32) {
+fn wait_until_key(obj : Map[String, Json]) -> (Int32, Int32, String) {
   let task_id = match obj.get("taskId") {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
@@ -160,7 +160,7 @@ fn wait_until_key(obj : Map[String, Json]) -> (String, Int32) {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
   }
-  ("\{task_id}:\{bg_id}", bg_id)
+  (task_id, bg_id, "\{task_id}:\{bg_id}")
 }
 
 ///|
@@ -169,6 +169,7 @@ fn TestEnv::handle_mock_op(
   op : String,
   meta : String,
   body : Bytes,
+  scope_id : Int32,
   pending_wait_until : Map[String, Int32],
 ) -> Result[@runtime.HostResponse, String] {
   let obj = env_parse_object(meta)
@@ -981,20 +982,49 @@ fn TestEnv::handle_mock_op(
       wasm_ok(out)
     }
     "ctx.wait_until_start" => {
-      let (key, bg_id) = wait_until_key(obj)
+      let (task_id, bg_id, key) = wait_until_key(obj)
+      if task_id != scope_id {
+        return Err(
+          "Stale ctx.wait_until_start from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
+        )
+      }
+      if bg_id != 0 && wasm_cancelled_bg_ids.contains(bg_id) {
+        return Err(
+          "Stale ctx.wait_until_start for cancelled background task (bgId=\{bg_id})",
+        )
+      }
       pending_wait_until.set(key, bg_id)
       let out : Map[String, Json] = Map([])
       out.set("ok", Json::boolean(true))
       wasm_ok(out)
     }
     "ctx.wait_until_end" => {
-      let (key, _bg_id) = wait_until_key(obj)
+      let (task_id, bg_id, key) = wait_until_key(obj)
+      if task_id != scope_id {
+        return Err(
+          "Stale ctx.wait_until_end from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
+        )
+      }
+      if bg_id != 0 && wasm_cancelled_bg_ids.contains(bg_id) {
+        return Err(
+          "Stale ctx.wait_until_end for cancelled background task (bgId=\{bg_id})",
+        )
+      }
+      if !pending_wait_until.contains(key) {
+        return Err("Stale ctx.wait_until_end for unknown task (\{key})")
+      }
       pending_wait_until.remove(key)
       let out : Map[String, Json] = Map([])
       out.set("ok", Json::boolean(true))
       wasm_ok(out)
     }
     "ctx.pass_through_on_exception" => {
+      let (task_id, _bg_id, _key) = wait_until_key(obj)
+      if task_id != scope_id {
+        return Err(
+          "Stale ctx.pass_through_on_exception from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
+        )
+      }
       let out : Map[String, Json] = Map([])
       out.set("ok", Json::boolean(true))
       wasm_ok(out)
@@ -1014,9 +1044,32 @@ let wasm_scope_depth : Ref[Int32] = { val: 0 }
 let wasm_async_depth : Ref[Int32] = { val: 0 }
 
 ///|
+/// Monotonic scope ID allocated for each `TestEnv::run` / `TestEnv::run_async`
+/// scope so stale `ExecutionContext` handles and abandoned `ctx.wait_until`
+/// continuations from exited scopes cannot match a later scope's `taskId`.
+let wasm_next_scope_id : Ref[Int32] = { val: 1 }
+
+///|
+fn alloc_wasm_scope_id() -> Int32 {
+  let id = wasm_next_scope_id.val
+  wasm_next_scope_id.val = if id >= 2147483647 { 1 } else { id + 1 }
+  id
+}
+
+///|
+/// Background task IDs cancelled when an earlier TestEnv scope exited with
+/// suspended `ctx.wait_until` work. Bounded so long test suites do not grow
+/// unboundedly.
+let wasm_cancelled_bg_ids : Map[Int32, Bool] = Map([])
+
+///|
 fn cancel_pending_wait_until(pending_wait_until : Map[String, Int32]) -> Unit {
   pending_wait_until.each(fn(_key, bg_id) {
     if bg_id != 0 {
+      if wasm_cancelled_bg_ids.length() >= 4096 {
+        wasm_cancelled_bg_ids.clear()
+      }
+      wasm_cancelled_bg_ids.set(bg_id, true)
       @runtime.cancel_task(bg_id)
     }
   })
@@ -1037,9 +1090,10 @@ pub fn TestEnv::run(
   defer {
     wasm_scope_depth.val -= 1
   }
+  let scope_id = alloc_wasm_scope_id()
   let pending_wait_until : Map[String, Int32] = Map([])
   let handler = fn(op, meta, body) {
-    self.handle_mock_op(op, meta, body, pending_wait_until)
+    self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
@@ -1051,7 +1105,7 @@ pub fn TestEnv::run(
   @runtime.run_async_for_test(async fn() noraise {
     try {
       let env = @runtime.Env::new()
-      let ctx = @runtime.ExecutionContext::new(1)
+      let ctx = @runtime.ExecutionContext::new(scope_id)
       work(env, ctx)
       completed.val = true
     } catch {
@@ -1093,9 +1147,10 @@ pub async fn TestEnv::run_async(
     wasm_async_depth.val -= 1
     wasm_scope_depth.val -= 1
   }
+  let scope_id = alloc_wasm_scope_id()
   let pending_wait_until : Map[String, Int32] = Map([])
   let handler = fn(op, meta, body) {
-    self.handle_mock_op(op, meta, body, pending_wait_until)
+    self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
@@ -1103,7 +1158,7 @@ pub async fn TestEnv::run_async(
     let _ = @runtime.exchange_mock_host(prev_handler)
   }
   let env = @runtime.Env::new()
-  let ctx = @runtime.ExecutionContext::new(1)
+  let ctx = @runtime.ExecutionContext::new(scope_id)
   let work_err : Ref[Error?] = { val: None }
   work(env, ctx) catch {
     err => work_err.val = Some(err)

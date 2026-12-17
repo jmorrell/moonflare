@@ -353,3 +353,710 @@ async test "TestEnv fetch mock returns Promise and R2 preserves extra httpMetada
   assert_eq(cc.val, "max-age=60")
   assert_eq(js_globals_clean(), true)
 }
+
+///|
+extern "js" fn wb_js_async_depth(h : @runtime.JsAny) -> Int32 =
+  #| (H) => H.asyncDepth | 0
+
+///|
+extern "js" fn wb_js_sync_depth(h : @runtime.JsAny) -> Int32 =
+  #| (H) => H.syncDepth | 0
+
+///|
+extern "js" fn wb_js_probe_sync_promise_cycles_and_iterables(
+  h : @runtime.JsAny,
+) -> String =
+  #| (H) => {
+  #|   const SyncPromise = H.makeSyncPromise(null);
+  #|   let selfCycleType = "";
+  #|   let selfCycleMsg = "";
+  #|   let resolveSelf = null;
+  #|   const pSelf = new SyncPromise((res) => { resolveSelf = res; });
+  #|   resolveSelf(pSelf);
+  #|   pSelf.catch((e) => {
+  #|     selfCycleType = e ? e.name : "";
+  #|     selfCycleMsg = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   let foreignCycleType = "";
+  #|   let foreignCycleMsg = "";
+  #|   const cyclicThenable = { then(ok) { ok(cyclicThenable); } };
+  #|   SyncPromise.resolve(cyclicThenable).catch((e) => {
+  #|     foreignCycleType = e ? e.name : "";
+  #|     foreignCycleMsg = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   let allNonIterType = "";
+  #|   SyncPromise.all(1).catch((e) => {
+  #|     allNonIterType = e ? e.name : "";
+  #|   });
+  #|   let allSettledNonIterType = "";
+  #|   SyncPromise.allSettled({}).catch((e) => {
+  #|     allSettledNonIterType = e ? e.name : "";
+  #|   });
+  #|   return JSON.stringify({
+  #|     selfCycleType,
+  #|     selfCycleMsg,
+  #|     foreignCycleType,
+  #|     foreignCycleMsg,
+  #|     allNonIterType,
+  #|     allSettledNonIterType,
+  #|   });
+  #| }
+
+///|
+extern "js" fn wb_js_install_do_incarnation_probe() -> @runtime.JsAny =
+  #| () => {
+  #|   const save = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
+  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
+  #|     : { had: false, desc: null });
+  #|   const savedInc = save("__mf_do_incarnations");
+  #|   const savedNext = save("__mf_do_next_incarnation");
+  #|   const originalMap = new WeakMap();
+  #|   const sentinelObj = { tag: "sentinel" };
+  #|   originalMap.set(sentinelObj, 999);
+  #|   let counter = 17;
+  #|   let setterCalls = 0;
+  #|   Object.defineProperty(globalThis, "__mf_do_incarnations", {
+  #|     value: originalMap,
+  #|     configurable: true,
+  #|     writable: true,
+  #|     enumerable: false,
+  #|   });
+  #|   Object.defineProperty(globalThis, "__mf_do_next_incarnation", {
+  #|     configurable: true,
+  #|     enumerable: true,
+  #|     get() { return counter; },
+  #|     set(v) { setterCalls += 1; counter = v; throw new Error("incarnation setter must not be called"); },
+  #|   });
+  #|   return {
+  #|     check() {
+  #|       return JSON.stringify({
+  #|         sameMap: globalThis.__mf_do_incarnations === originalMap,
+  #|         sentinelIntact: originalMap.get(sentinelObj) === 999,
+  #|         counterVal: globalThis.__mf_do_next_incarnation,
+  #|         setterCalls,
+  #|       });
+  #|     },
+  #|     restore() {
+  #|       const restoreOne = (name, saved) => {
+  #|         if (saved.had) Object.defineProperty(globalThis, name, saved.desc);
+  #|         else delete globalThis[name];
+  #|       };
+  #|       restoreOne("__mf_do_incarnations", savedInc);
+  #|       restoreOne("__mf_do_next_incarnation", savedNext);
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn wb_js_probe_check(probe : @runtime.JsAny) -> String =
+  #| (probe) => probe.check()
+
+///|
+extern "js" fn wb_js_probe_restore(probe : @runtime.JsAny) -> Unit =
+  #| (probe) => { probe.restore(); }
+
+///|
+extern "js" fn wb_js_with_exclusive_lock(
+  h : @runtime.JsAny,
+  work : () -> @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H, work) => (async () => {
+  #|   const release = await H.acquireLock();
+  #|   try {
+  #|     return await work();
+  #|   } finally {
+  #|     H.NativePromise.resolve().then(release);
+  #|   }
+  #| })()
+
+///|
+extern "js" fn wb_js_set_als_null(h : @runtime.JsAny) -> Unit =
+  #| (H) => { H.als = null; }
+
+///|
+extern "js" fn wb_js_install_fail_on_caches_define(
+  h : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H) => {
+  #|   const origDefine = H.defineMockGlobal;
+  #|   const savedFetch = Object.prototype.hasOwnProperty.call(globalThis, "fetch")
+  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, "fetch") }
+  #|     : { had: false, desc: null };
+  #|   const sentinelFetch = () => "rollback-sentinel";
+  #|   Object.defineProperty(globalThis, "fetch", {
+  #|     value: sentinelFetch,
+  #|     configurable: true,
+  #|     writable: true,
+  #|     enumerable: true,
+  #|   });
+  #|   let directNonConfigErr = "";
+  #|   try {
+  #|     origDefine("caches", {}, {
+  #|       had: true,
+  #|       desc: { configurable: false, writable: false, value: {} },
+  #|     });
+  #|   } catch (e) {
+  #|     directNonConfigErr = e && e.message ? String(e.message) : String(e);
+  #|   }
+  #|   H.defineMockGlobal = (name, value, saved) => {
+  #|     if (name === "caches") {
+  #|       throw new TypeError("Cannot mock non-configurable global 'caches'");
+  #|     }
+  #|     return origDefine(name, value, saved);
+  #|   };
+  #|   return {
+  #|     directNonConfigErr() { return directNonConfigErr; },
+  #|     fetchIntact() { return globalThis.fetch === sentinelFetch; },
+  #|     restore() {
+  #|       H.defineMockGlobal = origDefine;
+  #|       if (savedFetch.had) Object.defineProperty(globalThis, "fetch", savedFetch.desc);
+  #|       else delete globalThis.fetch;
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn wb_js_rollback_direct_err(probe : @runtime.JsAny) -> String =
+  #| (probe) => probe.directNonConfigErr()
+
+///|
+extern "js" fn wb_js_rollback_fetch_intact(probe : @runtime.JsAny) -> Bool =
+  #| (probe) => Boolean(probe.fetchIntact())
+
+///|
+extern "js" fn wb_js_check_without_als_probe(h : @runtime.JsAny) -> String =
+  #| (H) => {
+  #|   const prevDepth = H.asyncDepth;
+  #|   H.asyncDepth = 1;
+  #|   const msg = H.checkCanStartAsync();
+  #|   H.asyncDepth = prevDepth;
+  #|   return msg;
+  #| }
+
+///|
+async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics during foreground await do not deadlock and unblock sibling (js)" {
+  // 1. Ordinary ctx.wait_until panics post-await at 5ms while foreground awaits 40ms
+  let env1 = TestEnv::new().with_kv("KV")
+  let env_sib1 = TestEnv::new().with_kv("KV")
+  let err1 : Ref[String] = { val: "" }
+  let clean1 : Ref[Bool] = { val: false }
+  let depth1 : Ref[Int32] = { val: -1 }
+  let sib1_ok : Ref[Bool] = { val: false }
+  let sib1_clean : Ref[Bool] = { val: false }
+  let p1 = @runtime.run_js_promise(async fn() {
+    env1.run_async(async fn(e, ctx) {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("before", "saved1") catch { _ => () }
+      ctx.wait_until(async fn() noraise {
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        wb_js_raw_throw("ctx-bg-post-await-boom")
+      })
+      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+    }) catch {
+      @runtime.HostError(msg) => err1.val = msg
+      _ => ()
+    }
+    depth1.val = wb_js_async_depth(js_helpers())
+    clean1.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let p_sib1 = @runtime.run_js_promise(async fn() {
+    env_sib1.run_async(async fn(e, _ctx) {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("sib", "ok1") catch { _ => () }
+      sib1_ok.val = true
+    }) catch {
+      _ => ()
+    }
+    sib1_clean.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p_sib1)) catch { _ => @runtime.js_undefined() }
+  assert_true(err1.val.contains("ctx-bg-post-await-boom"))
+  assert_eq(depth1.val, 0)
+  assert_eq(clean1.val, true)
+  assert_eq(sib1_ok.val, true)
+  assert_eq(sib1_clean.val, true)
+  assert_eq(env1.kv_get("KV", "before"), Some("saved1"))
+  assert_eq(env_sib1.kv_get("KV", "sib"), Some("ok1"))
+
+  // 2. Durable Object do_ctx.wait_until panics post-await at 5ms while foreground awaits 40ms
+  let env2 = TestEnv::new().with_do_storage("do-panic")
+  let env_sib2 = TestEnv::new().with_kv("KV")
+  let err2 : Ref[String] = { val: "" }
+  let clean2 : Ref[Bool] = { val: false }
+  let depth2 : Ref[Int32] = { val: -1 }
+  let sib2_ok : Ref[Bool] = { val: false }
+  let sib2_clean : Ref[Bool] = { val: false }
+  let p2 = @runtime.run_js_promise(async fn() {
+    env2.run_async(async fn(e, _ctx) {
+      let do_ctx = env2.do_context(e, "do-panic")
+      do_ctx.storage.put("k", Json::string("saved2")) catch { _ => () }
+      do_ctx.wait_until(async fn() noraise {
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        wb_js_raw_throw("do-bg-post-await-boom")
+      })
+      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+    }) catch {
+      @runtime.HostError(msg) => err2.val = msg
+      _ => ()
+    }
+    depth2.val = wb_js_async_depth(js_helpers())
+    clean2.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let p_sib2 = @runtime.run_js_promise(async fn() {
+    env_sib2.run_async(async fn(e, _ctx) {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("sib", "ok2") catch { _ => () }
+      sib2_ok.val = true
+    }) catch {
+      _ => ()
+    }
+    sib2_clean.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let _ = @runtime.await_js(wb_js_promise_all_two(p2, p_sib2)) catch { _ => @runtime.js_undefined() }
+  assert_true(err2.val.contains("do-bg-post-await-boom"))
+  assert_eq(depth2.val, 0)
+  assert_eq(clean2.val, true)
+  assert_eq(sib2_ok.val, true)
+  assert_eq(sib2_clean.val, true)
+  assert_eq(env2.do_storage_get("do-panic", "k"), Some(Json::string("saved2")))
+  assert_eq(env_sib2.kv_get("KV", "sib"), Some("ok2"))
+  // Let abandoned 40ms foreground timers settle cleanly before test finishes.
+  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
+}
+
+///|
+async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch mock (js)" {
+  let env1 = TestEnv::new().with_fetch_mock(fn(_u, _m, _h, _b) {
+    (200, [], @runtime.encode_utf8("scope1"))
+  })
+  let scope2_urls : Array[String] = []
+  let env2 = TestEnv::new().with_fetch_mock(fn(url, _m, _h, _b) {
+    scope2_urls.push(url)
+    (200, [], @runtime.encode_utf8("scope2"))
+  })
+  let task2_err : Ref[String] = { val: "" }
+  let scope1_err : Ref[String] = { val: "" }
+  let scope1_clean : Ref[Bool] = { val: false }
+  let scope2_body : Ref[String] = { val: "" }
+  let scope2_clean : Ref[Bool] = { val: false }
+
+  // Queue Scope 1 and Scope 2 back-to-back on the FIFO lock so Scope 2 is
+  // guaranteed to own globalThis.fetch when Scope 1's abandoned task 2 wakes up.
+  let p1 = @runtime.run_js_promise(async fn() {
+    env1.run_async(async fn(e, ctx) {
+      let _ = e.var_opt("_") catch { _ => None }
+      // Task 1 panics during draining at 5ms
+      ctx.wait_until(async fn() noraise {
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        wb_js_raw_throw("task1-drain-boom")
+      })
+      // Task 2 sleeps 25ms then attempts to call global fetch (now Scope 2's mock!)
+      ctx.wait_until(async fn() noraise {
+        let _ = @runtime.await_js(wb_js_delay_ms(25)) catch { _ => @runtime.js_undefined() }
+        let _ = @bindings.fetch("https://example.com/leaked") catch {
+          @runtime.HostError(msg) => {
+            task2_err.val = msg
+            { status: 0, headers: [], body: b"" }
+          }
+        }
+      })
+    }) catch {
+      @runtime.HostError(msg) => scope1_err.val = msg
+      _ => ()
+    }
+    scope1_clean.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let p2 = @runtime.run_js_promise(async fn() {
+    env2.run_async(async fn(_e, _ctx) {
+      let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
+      let resp = @bindings.fetch("https://example.com/legit") catch {
+        _ => { status: 0, headers: [], body: b"" }
+      }
+      scope2_body.val = resp.text()
+    }) catch {
+      _ => ()
+    }
+    scope2_clean.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @runtime.js_undefined() }
+  assert_true(scope1_err.val.contains("task1-drain-boom"))
+  assert_eq(scope1_clean.val, true)
+  assert_eq(scope2_body.val, "scope2")
+  assert_eq(scope2_urls, ["https://example.com/legit"])
+  assert_true(task2_err.val.contains("abandoned continuation"))
+  assert_eq(scope2_clean.val, true)
+}
+
+///|
+async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve all mutations (js)" {
+  let shared = TestEnv::new().with_kv("KV")
+  let call2_saw_a : Ref[String?] = { val: None }
+  let clean1 : Ref[Bool] = { val: false }
+  let clean2 : Ref[Bool] = { val: false }
+  let p1 = @runtime.run_js_promise(async fn() {
+    shared.run_async(async fn(e, _ctx) {
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      let ns = @bindings.kv(e, "KV")
+      ns.put("a", "first") catch { _ => () }
+    })
+    clean1.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let p2 = @runtime.run_js_promise(async fn() {
+    shared.run_async(async fn(e, _ctx) {
+      let ns = @bindings.kv(e, "KV")
+      call2_saw_a.val = ns.get("a") catch { _ => None }
+      ns.put("b", "second") catch { _ => () }
+    })
+    clean2.val = js_globals_clean()
+    @runtime.js_undefined()
+  })
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @runtime.js_undefined() }
+  assert_eq(call2_saw_a.val, Some("first"))
+  assert_eq(shared.kv_get("KV", "a"), Some("first"))
+  assert_eq(shared.kv_get("KV", "b"), Some("second"))
+  assert_eq(clean1.val, true)
+  assert_eq(clean2.val, true)
+}
+
+///|
+async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async without deadlock (js)" {
+  // Acquire the shared helper lock so our isolated H2 instance owns globalThis
+  // exclusively without racing against other concurrent async tests.
+  let check_msg : Ref[String] = { val: "" }
+  let nested_err : Ref[String] = { val: "" }
+  let depth_after : Ref[Int32] = { val: -1 }
+  let clean_after : Ref[Bool] = { val: false }
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() {
+      @runtime.run_js_promise(async fn() {
+        let h2 = js_create_test_helpers()
+        wb_js_set_als_null(h2)
+        check_msg.val = wb_js_check_without_als_probe(h2)
+        let env1 = TestEnv::new().with_kv("KV")
+        let env2 = TestEnv::new().with_kv("KV")
+        let build_scope = fn(
+          e : TestEnv,
+          scope_token : @runtime.JsAny,
+          als_token : @runtime.JsAny,
+        ) {
+          let js_env = e.build_js_env_with(h2, scope_token, als_token)
+          let ctx_js = js_make_test_ctx(h2)
+          js_env_attach_ctx(js_env, ctx_js)
+          js_make_scope_pair(js_env, ctx_js)
+        }
+        let _ = @runtime.await_js(
+          js_run_async_scope(
+            h2,
+            fn(st, at) { build_scope(env1, st, at) },
+            fn(_js_env, _ctx_js, on_done) {
+              @runtime.run_async_for_test(async fn() noraise {
+                let _ = @runtime.await_js(
+                  js_run_async_scope(
+                    h2,
+                    fn(st, at) { build_scope(env2, st, at) },
+                    fn(_e2, _c2, done2) { done2() },
+                    fn(_) { () },
+                  ),
+                ) catch {
+                  @runtime.HostError(msg) => {
+                    nested_err.val = msg
+                    @runtime.js_undefined()
+                  }
+                }
+                on_done()
+              })
+            },
+            fn(_) { () },
+          ),
+        ) catch {
+          _ => @runtime.js_undefined()
+        }
+        depth_after.val = wb_js_async_depth(h2)
+        clean_after.val = js_globals_clean()
+        @runtime.js_undefined()
+      })
+    }),
+  ) catch {
+    _ => @runtime.js_undefined()
+  }
+  assert_true(check_msg.val.contains("without AsyncLocalStorage"))
+  assert_true(nested_err.val.contains("without AsyncLocalStorage"))
+  assert_eq(depth_after.val, 0)
+  assert_eq(clean_after.val, true)
+}
+
+///|
+test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor counter in sync run (js)" {
+  let probe = wb_js_install_do_incarnation_probe()
+  let env = TestEnv::new().with_do_storage("do-inc-sync")
+  env.run(async fn(e, _ctx) {
+    let do_ctx = env.do_context(e, "do-inc-sync")
+    do_ctx.storage.put("k1", Json::string("sync")) catch { _ => () }
+  })
+  let after_sync = wb_js_probe_check(probe)
+  wb_js_probe_restore(probe)
+  let parsed = @runtime.parse_json(after_sync) catch { _ => Json::null() }
+  match parsed {
+    Object(obj) => {
+      assert_eq(obj.get("sameMap"), Some(Json::boolean(true)))
+      assert_eq(obj.get("sentinelIntact"), Some(Json::boolean(true)))
+      assert_eq(obj.get("counterVal"), Some(Json::number(17.0)))
+      assert_eq(obj.get("setterCalls"), Some(Json::number(0.0)))
+    }
+    _ => assert_true(false)
+  }
+  assert_eq(env.do_storage_get("do-inc-sync", "k1"), Some(Json::string("sync")))
+  assert_eq(js_globals_clean(), true)
+}
+
+///|
+async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor counter in run_async (js)" {
+  let after_async : Ref[String] = { val: "" }
+  let clean_after : Ref[Bool] = { val: false }
+  let env = TestEnv::new().with_do_storage("do-inc-async")
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() {
+      @runtime.run_js_promise(async fn() {
+        let probe = wb_js_install_do_incarnation_probe()
+        let h2 = js_create_test_helpers()
+        let _ = @runtime.await_js(
+          js_run_async_scope(
+            h2,
+            fn(st, at) {
+              let js_env = env.build_js_env_with(h2, st, at)
+              let ctx_js = js_make_test_ctx(h2)
+              js_env_attach_ctx(js_env, ctx_js)
+              js_make_scope_pair(js_env, ctx_js)
+            },
+            fn(js_env, _ctx_js, on_done) {
+              let e = @runtime.Env::from_js(js_env)
+              @runtime.run_async_for_test(async fn() noraise {
+                let do_ctx = env.do_context(e, "do-inc-async")
+                do_ctx.storage.put("k2", Json::string("async")) catch { _ => () }
+                on_done()
+              })
+            },
+            fn(extracted) { env.load_js_state_json(extracted) },
+          ),
+        ) catch {
+          _ => @runtime.js_undefined()
+        }
+        after_async.val = wb_js_probe_check(probe)
+        wb_js_probe_restore(probe)
+        clean_after.val = js_globals_clean()
+        @runtime.js_undefined()
+      })
+    }),
+  ) catch {
+    _ => @runtime.js_undefined()
+  }
+  let parsed = @runtime.parse_json(after_async.val) catch { _ => Json::null() }
+  match parsed {
+    Object(obj) => {
+      assert_eq(obj.get("sameMap"), Some(Json::boolean(true)))
+      assert_eq(obj.get("sentinelIntact"), Some(Json::boolean(true)))
+      assert_eq(obj.get("counterVal"), Some(Json::number(17.0)))
+      assert_eq(obj.get("setterCalls"), Some(Json::number(0.0)))
+    }
+    _ => assert_true(false)
+  }
+  assert_eq(env.do_storage_get("do-inc-async", "k2"), Some(Json::string("async")))
+  assert_eq(clean_after.val, true)
+}
+
+///|
+test "TestEnv SyncPromise cycle detection and non-iterable all/allSettled reject with TypeError (js)" {
+  let raw = wb_js_probe_sync_promise_cycles_and_iterables(js_helpers())
+  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  match parsed {
+    Object(obj) => {
+      assert_eq(obj.get("selfCycleType"), Some(Json::string("TypeError")))
+      match obj.get("selfCycleMsg") {
+        Some(String(s)) => assert_true(s.contains("Chaining cycle"))
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("foreignCycleType"), Some(Json::string("TypeError")))
+      match obj.get("foreignCycleMsg") {
+        Some(String(s)) => assert_true(s.contains("Chaining cycle"))
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("allNonIterType"), Some(Json::string("TypeError")))
+      assert_eq(obj.get("allSettledNonIterType"), Some(Json::string("TypeError")))
+    }
+    _ => assert_true(false)
+  }
+}
+
+///|
+async test "TestEnv throwing D1 mock rejects cleanly across all/first/run/exec/batch (js)" {
+  let env = TestEnv::new().with_d1_mock("DB", fn(_sql, _params) {
+    wb_js_raw_throw("d1-mock-boom")
+    []
+  })
+  let errs : Ref[Int32] = { val: 0 }
+  env.run_async(async fn(e, _ctx) {
+    let db = @bindings.d1(e, "DB")
+    let stmt = db.prepare("SELECT 1")
+    let _ = Some(stmt.all()) catch {
+      @runtime.HostError(msg) => {
+        if msg.contains("d1-mock-boom") { errs.val += 1 }
+        None
+      }
+    }
+    let _ = stmt.first() catch {
+      @runtime.HostError(msg) => {
+        if msg.contains("d1-mock-boom") { errs.val += 1 }
+        None
+      }
+    }
+    let _ = Some(stmt.run()) catch {
+      @runtime.HostError(msg) => {
+        if msg.contains("d1-mock-boom") { errs.val += 1 }
+        None
+      }
+    }
+    let _ = Some(db.exec("SELECT 1")) catch {
+      @runtime.HostError(msg) => {
+        if msg.contains("d1-mock-boom") { errs.val += 1 }
+        None
+      }
+    }
+    let _ = Some(db.batch([stmt])) catch {
+      @runtime.HostError(msg) => {
+        if msg.contains("d1-mock-boom") { errs.val += 1 }
+        None
+      }
+    }
+  }) catch {
+    _ => assert_true(false)
+  }
+  let clean = js_globals_clean()
+  assert_eq(errs.val, 5)
+  assert_eq(clean, true)
+}
+
+///|
+test "TestEnv mid-install non-configurable global failure rolls back partial installs in sync run (js)" {
+  let h = js_helpers()
+  let probe = wb_js_install_fail_on_caches_define(h)
+  let direct_err = wb_js_rollback_direct_err(probe)
+  let env = TestEnv::new().with_kv("KV")
+  let sync_err : Ref[String] = { val: "" }
+  let _ = env.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+  }) catch {
+    @runtime.HostError(msg) => sync_err.val = msg
+    _ => ()
+  }
+  let fetch_ok_after_sync = wb_js_rollback_fetch_intact(probe)
+  let sync_depth_after = wb_js_sync_depth(h)
+  wb_js_probe_restore(probe)
+
+  assert_true(direct_err.contains("Cannot mock non-configurable global"))
+  assert_true(sync_err.val.contains("Cannot mock non-configurable global 'caches'"))
+  assert_eq(fetch_ok_after_sync, true)
+  assert_eq(sync_depth_after, 0)
+  assert_eq(js_globals_clean(), true)
+}
+
+///|
+async test "TestEnv mid-install non-configurable global failure rolls back partial installs and unlocks in run_async (js)" {
+  let async_err : Ref[String] = { val: "" }
+  let fetch_ok : Ref[Bool] = { val: false }
+  let depth_after : Ref[Int32] = { val: -1 }
+  let follow_up_ok : Ref[Bool] = { val: false }
+  let clean_after : Ref[Bool] = { val: false }
+  let env = TestEnv::new().with_kv("KV")
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() {
+      @runtime.run_js_promise(async fn() {
+        let h2 = js_create_test_helpers()
+        let probe = wb_js_install_fail_on_caches_define(h2)
+        let build_scope = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+          let js_env = env.build_js_env_with(h2, st, at)
+          let ctx_js = js_make_test_ctx(h2)
+          js_env_attach_ctx(js_env, ctx_js)
+          js_make_scope_pair(js_env, ctx_js)
+        }
+        let _ = @runtime.await_js(
+          js_run_async_scope(
+            h2,
+            build_scope,
+            fn(_e, _c, on_done) { on_done() },
+            fn(extracted) { env.load_js_state_json(extracted) },
+          ),
+        ) catch {
+          @runtime.HostError(msg) => {
+            async_err.val = msg
+            @runtime.js_undefined()
+          }
+        }
+        fetch_ok.val = wb_js_rollback_fetch_intact(probe)
+        depth_after.val = wb_js_async_depth(h2)
+        wb_js_probe_restore(probe)
+        // Follow-up run on the same helper proves lock was cleanly released.
+        let _ = @runtime.await_js(
+          js_run_async_scope(
+            h2,
+            build_scope,
+            fn(js_env, _c, on_done) {
+              let e = @runtime.Env::from_js(js_env)
+              @runtime.run_async_for_test(async fn() noraise {
+                let ns = @bindings.kv(e, "KV")
+                ns.put("after", "rollback") catch { _ => () }
+                follow_up_ok.val = true
+                on_done()
+              })
+            },
+            fn(extracted) { env.load_js_state_json(extracted) },
+          ),
+        ) catch {
+          _ => @runtime.js_undefined()
+        }
+        clean_after.val = js_globals_clean()
+        @runtime.js_undefined()
+      })
+    }),
+  ) catch {
+    _ => @runtime.js_undefined()
+  }
+  assert_true(async_err.val.contains("Cannot mock non-configurable global 'caches'"))
+  assert_eq(fetch_ok.val, true)
+  assert_eq(depth_after.val, 0)
+  assert_eq(follow_up_ok.val, true)
+  assert_eq(env.kv_get("KV", "after"), Some("rollback"))
+  assert_eq(clean_after.val, true)
+}
+
+///|
+async test "TestEnv nested run_async inside delayed wait_until (during drain) rejected without deadlock (js)" {
+  let env1 = TestEnv::new().with_kv("KV")
+  let env2 = TestEnv::new().with_kv("KV")
+  let nested_err : Ref[String] = { val: "" }
+  env1.run_async(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      env2.run_async(async fn(e2, _c2) {
+        let _ = e2.var_opt("_") catch { _ => None }
+      }) catch {
+        @runtime.HostError(msg) => nested_err.val = msg
+        _ => ()
+      }
+    })
+  }) catch {
+    _ => assert_true(false)
+  }
+  let depth_after = wb_js_async_depth(js_helpers())
+  let clean_after = js_globals_clean()
+  assert_true(nested_err.val.contains("cannot be nested"))
+  assert_eq(depth_after, 0)
+  assert_eq(clean_after, true)
+}

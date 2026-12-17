@@ -296,7 +296,11 @@ fn TestEnv::call_sql_mock(
 }
 
 ///|
-/// Run a SQL query against the configured SQL mock (target-agnostic).
+/// Run a SQL query directly against the configured `TestEnv` SQL mock
+/// (`sql_handler` / `sql_rows`), bypassing per-DO storage registration
+/// (`do_id` is accepted for call-site convenience and ignored). To test real
+/// Durable Object SQL binding behavior (including `with_do_storage(do_id)`
+/// enforcement), use `do_ctx.storage.sql.exec(...)` via `TestEnv::do_context`.
 /// Raises `HostError` when no mock is configured for this query.
 pub fn TestEnv::sql_exec(
   self : TestEnv,

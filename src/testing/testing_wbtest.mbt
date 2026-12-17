@@ -930,15 +930,26 @@ async fn wb_suspend_wasm(
 
 ///|
 #cfg(any(target="wasm", target="wasm-gc"))
-test "TestEnv run detects suspended wait_until on Wasm/WasmGC" {
-  let env = TestEnv::new()
+test "TestEnv run detects suspended wait_until and isolates stale continuations on Wasm/WasmGC" {
+  let env = TestEnv::new().with_kv("KV")
   let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let stale_ctx : Ref[@runtime.ExecutionContext?] = { val: None }
+  let post_resume_host_err : Ref[Bool] = { val: false }
   let raised : Ref[Bool] = { val: false }
   let _ = env.run(async fn(e, ctx) {
     let _ = e.var_opt("_") catch { _ => None }
+    stale_ctx.val = Some(ctx)
     ctx.wait_until(async fn() noraise {
       wb_suspend_wasm(fn(ok, _err) { saved_resume.val = Some(ok) }) catch {
         _ => ()
+      }
+      let _ = e.var_opt("AFTER_EXIT") catch {
+        @runtime.HostError(msg) => {
+          if msg.contains("No platform host transport installed") {
+            post_resume_host_err.val = true
+          }
+          None
+        }
       }
     })
   }) catch {
@@ -949,14 +960,58 @@ test "TestEnv run detects suspended wait_until on Wasm/WasmGC" {
     _ => ()
   }
   assert_eq(raised.val, true)
-  assert_true(match saved_resume.val { Some(_) => true; None => false })
+  match saved_resume.val {
+    Some(resume_fn) => resume_fn(())
+    None => assert_true(false)
+  }
+  assert_eq(post_resume_host_err.val, true)
+
+  // Now open Scope 2 and verify stale ctx from Scope 1 cannot pollute Scope 2's
+  // pending_wait_until or pass_through_on_exception tracking.
+  let env2 = TestEnv::new().with_kv("KV")
+  let saved_resume2 : Ref[((Unit) -> Unit)?] = { val: None }
+  let _ = env.run(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(ok, _err) { saved_resume2.val = Some(ok) }) catch {
+        _ => ()
+      }
+    })
+  }) catch {
+    _ => ()
+  }
+  env2.run(async fn(e2, ctx2) {
+    // Invoking Scope 1's cancelled continuation while Scope 2 is active must
+    // be rejected as stale and leave Scope 2 cleanly passing.
+    match saved_resume2.val {
+      Some(resume_fn) => resume_fn(())
+      None => assert_true(false)
+    }
+    // Calling wait_until / pass_through_on_exception on Scope 1's stale ctx
+    // must NOT register pending work in Scope 2.
+    match stale_ctx.val {
+      Some(old_ctx) => {
+        old_ctx.pass_through_on_exception()
+        old_ctx.wait_until(async fn() noraise {
+          wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+        })
+      }
+      None => assert_true(false)
+    }
+    // Scope 2's own ctx works normally.
+    ctx2.pass_through_on_exception()
+    let ns = @bindings.kv(e2, "KV")
+    ns.put("ok", "scope2") catch { _ => () }
+  })
+  assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
 }
 
 ///|
 #cfg(any(target="wasm", target="wasm-gc"))
-async test "TestEnv run_async detects suspended wait_until on Wasm" {
+async test "TestEnv run_async detects suspended wait_until and isolates stale continuations on Wasm" {
   let env = TestEnv::new()
   let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let post_resume_host_err : Ref[Bool] = { val: false }
   let raised : Ref[Bool] = { val: false }
   env.run_async(async fn(e, ctx) {
     let _ = e.var_opt("_") catch { _ => None }
@@ -964,6 +1019,14 @@ async test "TestEnv run_async detects suspended wait_until on Wasm" {
       wb_suspend_wasm(fn(ok, _err) { saved_resume.val = Some(ok) }) catch {
         _ => ()
       }
+      let _ = e.var_opt("AFTER_EXIT") catch {
+        @runtime.HostError(msg) => {
+          if msg.contains("No platform host transport installed") {
+            post_resume_host_err.val = true
+          }
+          None
+        }
+      }
     })
   }) catch {
     @runtime.HostError(msg) => {
@@ -973,7 +1036,11 @@ async test "TestEnv run_async detects suspended wait_until on Wasm" {
     _ => ()
   }
   assert_eq(raised.val, true)
-  assert_true(match saved_resume.val { Some(_) => true; None => false })
+  match saved_resume.val {
+    Some(resume_fn) => resume_fn(())
+    None => assert_true(false)
+  }
+  assert_eq(post_resume_host_err.val, true)
 }
 
 ///|
@@ -1211,5 +1278,74 @@ test "TestEnv run_async inside sync run rejected immediately (all targets)" {
       _ => ()
     }
   })
+  assert_eq(nested_err.val, true)
+}
+
+///|
+test "TestEnv R2 empty contentType and negative range length parity (all targets)" {
+  let env = TestEnv::new().with_r2("R2")
+  let same_run_ct : Ref[String?] = { val: None }
+  let next_run_ct : Ref[String?] = { val: None }
+  let sliced : Ref[String] = { val: "" }
+  env.run(async fn(e, _ctx) {
+    let bucket = @bindings.r2(e, "R2")
+    let _ = bucket.put_text("empty-ct.bin", "abcdef", content_type="") catch {
+      _ => { key: "", size: 0, etag: "", http_metadata: Map([]), custom_metadata: Map([]) }
+    }
+    match (bucket.head("empty-ct.bin") catch { _ => None }) {
+      Some(h) => same_run_ct.val = h.http_metadata.get("contentType")
+      None => ()
+    }
+    match (bucket.get("empty-ct.bin", range_offset=2, range_length=-1) catch { _ => None }) {
+      Some(obj) => sliced.val = obj.text()
+      None => ()
+    }
+  })
+  env.run(async fn(e, _ctx) {
+    let bucket = @bindings.r2(e, "R2")
+    match (bucket.head("empty-ct.bin") catch { _ => None }) {
+      Some(h) => next_run_ct.val = h.http_metadata.get("contentType")
+      None => ()
+    }
+  })
+  assert_eq(same_run_ct.val, Some(""))
+  assert_eq(next_run_ct.val, Some(""))
+  assert_eq(sliced.val, "cdef")
+}
+
+///|
+test "TestEnv DO SQL column_names empty for non-object array rows (all targets)" {
+  let env = TestEnv::new()
+    .with_do_storage("do-arr")
+    .with_sql_rows("SELECT ARR", [Json::array([Json::number(1.0), Json::number(2.0)])])
+  let cols : Ref[Array[String]] = { val: ["sentinel"] }
+  env.run(async fn(e, _ctx) {
+    let do_ctx = env.do_context(e, "do-arr")
+    let res = do_ctx.storage.sql.exec("SELECT ARR") catch {
+      _ => { rows: [], column_names: ["err"], rows_read: 0, rows_written: 0 }
+    }
+    cols.val = res.column_names
+  })
+  assert_eq(cols.val, [])
+}
+
+///|
+async test "TestEnv nested run_async inside ctx.wait_until rejected without deadlock (all targets)" {
+  let env1 = TestEnv::new().with_kv("KV")
+  let env2 = TestEnv::new().with_kv("KV")
+  let nested_err : Ref[Bool] = { val: false }
+  env1.run_async(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      env2.run_async(async fn(e2, _c2) {
+        let _ = e2.var_opt("_") catch { _ => None }
+      }) catch {
+        @runtime.HostError(_) => nested_err.val = true
+        _ => ()
+      }
+    })
+  }) catch {
+    _ => assert_true(false)
+  }
   assert_eq(nested_err.val, true)
 }

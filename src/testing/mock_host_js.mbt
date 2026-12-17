@@ -39,10 +39,33 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     if (H.syncDepth > 0) {
   #|       return "TestEnv::run_async cannot start while a TestEnv::run scope is active";
   #|     }
-  #|     if (H.als && H.als.getStore() != null) {
-  #|       return "TestEnv::run_async cannot be nested inside an active TestEnv scope";
+  #|     if (H.als) {
+  #|       if (H.als.getStore() != null) {
+  #|         return "TestEnv::run_async cannot be nested inside an active TestEnv scope";
+  #|       }
+  #|     } else if (H.asyncDepth > 0) {
+  #|       return "TestEnv: nested or concurrent run_async is not supported without AsyncLocalStorage";
   #|     }
   #|     return "";
+  #|   };
+  #|   H.checkScope = (scopeToken, alsToken) => {
+  #|     if (
+  #|       (scopeToken && scopeToken.cancelled) ||
+  #|       (H.als && alsToken != null && H.als.getStore() !== alsToken)
+  #|     ) {
+  #|       return H.NativePromise.reject(
+  #|         new Error("TestEnv: abandoned continuation from an exited TestEnv scope"),
+  #|       );
+  #|     }
+  #|     return null;
+  #|   };
+  #|   H.assertScopeSync = (scopeToken, alsToken) => {
+  #|     if (
+  #|       (scopeToken && scopeToken.cancelled) ||
+  #|       (H.als && alsToken != null && H.als.getStore() !== alsToken)
+  #|     ) {
+  #|       throw new Error("TestEnv: abandoned continuation from an exited TestEnv scope");
+  #|     }
   #|   };
   #|   H.checkCanStartSync = () => {
   #|     const store = H.als ? H.als.getStore() : null;
@@ -113,12 +136,11 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       return null;
   #|     },
   #|   });
-  #|   H.makeFetchMock = (fetchCb, scopeToken) => {
+  #|   H.makeFetchMock = (fetchCb, scopeToken, alsToken) => {
   #|     const decoder = new TextDecoder();
   #|     const fn = (url, init) => {
-  #|       if (scopeToken && scopeToken.cancelled) {
-  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|       }
+  #|       const scopeRej = H.checkScope(scopeToken, alsToken);
+  #|       if (scopeRej) return scopeRej;
   #|       try {
   #|         const options = init || {};
   #|         const method = String(options.method || "GET").toUpperCase();
@@ -146,15 +168,13 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|           status: res ? res.status | 0 : 404,
   #|           headers: headersObj,
   #|           arrayBuffer() {
-  #|             if (scopeToken && scopeToken.cancelled) {
-  #|               return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|             }
+  #|             const c = H.checkScope(scopeToken, alsToken);
+  #|             if (c) return c;
   #|             return Promise.resolve(ab.slice(0));
   #|           },
   #|           text() {
-  #|             if (scopeToken && scopeToken.cancelled) {
-  #|               return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|             }
+  #|             const c = H.checkScope(scopeToken, alsToken);
+  #|             if (c) return c;
   #|             return Promise.resolve(decoder.decode(bytes));
   #|           },
   #|         });
@@ -165,14 +185,9 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     fn.__mf_mock = true;
   #|     return fn;
   #|   };
-  #|   H.makeCachesMock = (state, scopeToken) => {
+  #|   H.makeCachesMock = (state, scopeToken, alsToken) => {
   #|     const defaultName = "__default__";
-  #|     const checkCancelled = () => {
-  #|       if (scopeToken && scopeToken.cancelled) {
-  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|       }
-  #|       return null;
-  #|     };
+  #|     const checkCancelled = () => H.checkScope(scopeToken, alsToken);
   #|     const getMap = (name) => {
   #|       const n = name == null ? defaultName : String(name);
   #|       if (!state.cache.has(n)) state.cache.set(n, new Map());
@@ -210,9 +225,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|           ? response.arrayBuffer()
   #|           : Promise.resolve(new Uint8Array(0).buffer);
   #|         return readBody.then((buf) => {
-  #|           if (scopeToken && scopeToken.cancelled) {
-  #|             throw new Error("TestEnv scope has already ended");
-  #|           }
+  #|           H.assertScopeSync(scopeToken, alsToken);
   #|           map.set(String(url), {
   #|             status,
   #|             headers,
@@ -256,12 +269,16 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         if (scopeToken && scopeToken.cancelled) return;
   #|         for (const cb of cbs) cb();
   #|       };
-  #|       const doResolve = (value) => {
+  #|       const doResolve = (value, seen) => {
   #|         if (value === self) {
   #|           settle(false, new TypeError("Chaining cycle detected for SyncPromise"));
   #|           return;
   #|         }
   #|         if (value != null && (typeof value === "object" || typeof value === "function")) {
+  #|           if (seen && seen.has(value)) {
+  #|             settle(false, new TypeError("Chaining cycle detected for SyncPromise"));
+  #|             return;
+  #|           }
   #|           let then;
   #|           try {
   #|             then = value.then;
@@ -270,6 +287,8 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|             return;
   #|           }
   #|           if (typeof then === "function") {
+  #|             const nextSeen = seen ? new Set(seen) : new Set([self]);
+  #|             nextSeen.add(value);
   #|             let called = false;
   #|             try {
   #|               then.call(
@@ -277,7 +296,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|                 (v) => {
   #|                   if (called) return;
   #|                   called = true;
-  #|                   doResolve(v);
+  #|                   doResolve(v, nextSeen);
   #|                 },
   #|                 (e) => {
   #|                   if (called) return;
@@ -299,7 +318,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       const resolve = (value) => {
   #|         if (finished) return;
   #|         finished = true;
-  #|         doResolve(value);
+  #|         doResolve(value, null);
   #|       };
   #|       const reject = (err) => {
   #|         if (finished) return;
@@ -376,11 +395,17 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     SyncPromise.reject = function (err) {
   #|       return new SyncPromise((_resolve, reject) => reject(err));
   #|     };
+  #|     const toIterableArray = (iterable) => {
+  #|       if (iterable == null || typeof iterable[Symbol.iterator] !== "function") {
+  #|         throw new TypeError("Argument is not iterable");
+  #|       }
+  #|       return Array.from(iterable);
+  #|     };
   #|     SyncPromise.all = function (iterable) {
   #|       return new SyncPromise((resolve, reject) => {
   #|         let arr;
   #|         try {
-  #|           arr = Array.from(iterable);
+  #|           arr = toIterableArray(iterable);
   #|         } catch (e) {
   #|           reject(e);
   #|           return;
@@ -413,7 +438,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       return new SyncPromise((resolve, reject) => {
   #|         let arr;
   #|         try {
-  #|           arr = Array.from(iterable);
+  #|           arr = toIterableArray(iterable);
   #|         } catch (e) {
   #|           reject(e);
   #|           return;
@@ -443,23 +468,20 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     SyncPromise.__mf_sync_mock = true;
   #|     return SyncPromise;
   #|   };
-  #|   H.makeDoStorage = (doId, state, sqlCb, scopeToken) => {
+  #|   H.makeDoStorage = (doId, state, sqlCb, scopeToken, alsToken) => {
   #|     const unconfiguredMsg =
   #|       "No Durable Object storage '" + doId +
   #|       "' configured in TestEnv (register it via TestEnv::with_do_storage first)";
   #|     const checkAsync = () => {
-  #|       if (scopeToken && scopeToken.cancelled) {
-  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|       }
+  #|       const scopeRej = H.checkScope(scopeToken, alsToken);
+  #|       if (scopeRej) return scopeRej;
   #|       if (!state.do_storage.has(doId)) {
   #|         return Promise.reject(new Error(unconfiguredMsg));
   #|       }
   #|       return null;
   #|     };
   #|     const checkSync = () => {
-  #|       if (scopeToken && scopeToken.cancelled) {
-  #|         throw new Error("TestEnv scope has already ended");
-  #|       }
+  #|       H.assertScopeSync(scopeToken, alsToken);
   #|       if (!state.do_storage.has(doId)) {
   #|         throw new Error(unconfiguredMsg);
   #|       }
@@ -537,9 +559,13 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|               " (call TestEnv::with_sql_rows / with_sql_handler)",
   #|             );
   #|           }
-  #|           const columnNames = rows.length > 0 && rows[0] && typeof rows[0] === "object"
-  #|             ? Object.keys(rows[0])
-  #|             : [];
+  #|           const columnNames =
+  #|             rows.length > 0 &&
+  #|             rows[0] &&
+  #|             typeof rows[0] === "object" &&
+  #|             !Array.isArray(rows[0])
+  #|               ? Object.keys(rows[0])
+  #|               : [];
   #|           return {
   #|             toArray() {
   #|               return rows;
@@ -612,7 +638,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       const store = {};
   #|       for (const [key, value] of map) {
   #|         const hm = Object.assign({}, value.httpMetadata || {});
-  #|         if (!hm.contentType) hm.contentType = "application/octet-stream";
+  #|         if (typeof hm.contentType !== "string") hm.contentType = "application/octet-stream";
   #|         store[key] = {
   #|           body: bytesOut(value.body),
   #|           httpMetadata: hm,
@@ -645,7 +671,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     for (const [doId, ms] of state.do_alarms) doAlarms[doId] = ms;
   #|     return JSON.stringify({ kv, r2, queues, cache, doStorage, doAlarms });
   #|   };
-  #|   H.buildEnv = (specJson, d1Cb, sqlCb, fetchCb, scopeToken) => {
+  #|   H.buildEnv = (specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken) => {
   #|     const spec = JSON.parse(specJson);
   #|     const decoder = new TextDecoder();
   #|     const state = {
@@ -656,12 +682,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       do_storage: new Map(),
   #|       do_alarms: new Map(),
   #|     };
-  #|     const checkCancelled = () => {
-  #|       if (scopeToken && scopeToken.cancelled) {
-  #|         return Promise.reject(new Error("TestEnv scope has already ended"));
-  #|       }
-  #|       return null;
-  #|     };
+  #|     const checkCancelled = () => H.checkScope(scopeToken, alsToken);
   #|     const env = {};
   #|     for (const [key, value] of Object.entries(spec.vars || {})) {
   #|       env[key] = value;
@@ -749,7 +770,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|             if (typeof v === "string") out[k] = v;
   #|           }
   #|         }
-  #|         if (!out.contentType) out.contentType = "application/octet-stream";
+  #|         if (typeof out.contentType !== "string") out.contentType = "application/octet-stream";
   #|         return out;
   #|       };
   #|       const headOf = (key, entry) => ({
@@ -787,12 +808,15 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|           }
   #|           let bytes = entry.body;
   #|           if (options.range) {
-  #|             const offset = options.range.offset != null ? Number(options.range.offset) : 0;
-  #|             const length = options.range.length != null
-  #|               ? Number(options.range.length)
-  #|               : bytes.byteLength - offset;
-  #|             const from = Math.max(0, offset);
-  #|             bytes = bytes.slice(from, from + Math.max(0, length));
+  #|             const len = bytes.byteLength;
+  #|             let from = options.range.offset != null ? Number(options.range.offset) : 0;
+  #|             if (from < 0) from = 0;
+  #|             if (from > len) from = len;
+  #|             const rawLen = options.range.length != null ? Number(options.range.length) : -1;
+  #|             let end = rawLen < 0 ? len : from + rawLen;
+  #|             if (end > len) end = len;
+  #|             if (end < from) end = from;
+  #|             bytes = bytes.slice(from, end);
   #|           }
   #|           return Promise.resolve(Object.assign({}, head, {
   #|             body: bytes,
@@ -872,8 +896,13 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       for (const [key, raw] of Object.entries(entries)) {
   #|         const hm = raw && raw.httpMetadata && typeof raw.httpMetadata === "object"
   #|           ? Object.assign({}, raw.httpMetadata)
-  #|           : { contentType: (raw && raw.contentType) || "application/octet-stream" };
-  #|         if (!hm.contentType) hm.contentType = "application/octet-stream";
+  #|           : {
+  #|               contentType:
+  #|                 raw && typeof raw.contentType === "string"
+  #|                   ? raw.contentType
+  #|                   : "application/octet-stream",
+  #|             };
+  #|         if (typeof hm.contentType !== "string") hm.contentType = "application/octet-stream";
   #|         map.set(key, {
   #|           body: H.toBytes((raw && raw.body) || []),
   #|           httpMetadata: hm,
@@ -916,34 +945,46 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         all() {
   #|           const rej = checkCancelled();
   #|           if (rej) return rej;
-  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|           return Promise.resolve(makeD1Result(rows, 0));
+  #|           try {
+  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|             return Promise.resolve(makeD1Result(rows, 0));
+  #|           } catch (e) {
+  #|             return Promise.reject(e);
+  #|           }
   #|         },
   #|         first(column) {
   #|           const rej = checkCancelled();
   #|           if (rej) return rej;
-  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|           if (!Array.isArray(rows) || rows.length === 0) return Promise.resolve(null);
-  #|           const row = rows[0];
-  #|           if (row == null) return Promise.resolve(null);
-  #|           if (
-  #|             column != null &&
-  #|             typeof row === "object" &&
-  #|             !Array.isArray(row)
-  #|           ) {
-  #|             if (Object.prototype.hasOwnProperty.call(row, String(column))) {
-  #|               const v = row[String(column)];
-  #|               return Promise.resolve(v == null ? null : v);
+  #|           try {
+  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|             if (!Array.isArray(rows) || rows.length === 0) return Promise.resolve(null);
+  #|             const row = rows[0];
+  #|             if (row == null) return Promise.resolve(null);
+  #|             if (
+  #|               column != null &&
+  #|               typeof row === "object" &&
+  #|               !Array.isArray(row)
+  #|             ) {
+  #|               if (Object.prototype.hasOwnProperty.call(row, String(column))) {
+  #|                 const v = row[String(column)];
+  #|                 return Promise.resolve(v == null ? null : v);
+  #|               }
+  #|               return Promise.resolve(null);
   #|             }
-  #|             return Promise.resolve(null);
+  #|             return Promise.resolve(row);
+  #|           } catch (e) {
+  #|             return Promise.reject(e);
   #|           }
-  #|           return Promise.resolve(row);
   #|         },
   #|         run() {
   #|           const rej = checkCancelled();
   #|           if (rej) return rej;
-  #|           const rows = d1Cb(binding, sql, JSON.stringify(params));
-  #|           return Promise.resolve(makeD1Result(rows, Array.isArray(rows) ? rows.length : 0));
+  #|           try {
+  #|             const rows = d1Cb(binding, sql, JSON.stringify(params));
+  #|             return Promise.resolve(makeD1Result(rows, Array.isArray(rows) ? rows.length : 0));
+  #|           } catch (e) {
+  #|             return Promise.reject(e);
+  #|           }
   #|         },
   #|         _sql: sql,
   #|         _params: params,
@@ -955,21 +996,29 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         exec(sql) {
   #|           const rej = checkCancelled();
   #|           if (rej) return rej;
-  #|           const rows = d1Cb(binding, String(sql), "[]");
-  #|           return Promise.resolve({
-  #|             count: Array.isArray(rows) ? rows.length : 0,
-  #|             duration: 0,
-  #|           });
+  #|           try {
+  #|             const rows = d1Cb(binding, String(sql), "[]");
+  #|             return Promise.resolve({
+  #|               count: Array.isArray(rows) ? rows.length : 0,
+  #|               duration: 0,
+  #|             });
+  #|           } catch (e) {
+  #|             return Promise.reject(e);
+  #|           }
   #|         },
   #|         batch(stmts) {
   #|           const rej = checkCancelled();
   #|           if (rej) return rej;
-  #|           return Promise.resolve(
-  #|             (stmts || []).map((stmt) => {
-  #|               const rows = d1Cb(binding, stmt._sql, JSON.stringify(stmt._params || []));
-  #|               return makeD1Result(rows, 0);
-  #|             }),
-  #|           );
+  #|           try {
+  #|             return Promise.resolve(
+  #|               (stmts || []).map((stmt) => {
+  #|                 const rows = d1Cb(binding, stmt._sql, JSON.stringify(stmt._params || []));
+  #|                 return makeD1Result(rows, 0);
+  #|               }),
+  #|             );
+  #|           } catch (e) {
+  #|             return Promise.reject(e);
+  #|           }
   #|         },
   #|       };
   #|     }
@@ -1003,7 +1052,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     defHidden("__mf_sql_cb", sqlCb);
   #|     defHidden("__mf_scope_token", scopeToken);
   #|     defHidden("__mf_active_ctx", null);
-  #|     defHidden("__mf_make_do_storage", (doId) => H.makeDoStorage(String(doId), state, sqlCb, scopeToken));
+  #|     defHidden("__mf_make_do_storage", (doId) => H.makeDoStorage(String(doId), state, sqlCb, scopeToken, alsToken));
   #|     return env;
   #|   };
   #|   return H;
@@ -1025,8 +1074,11 @@ fn js_helpers() -> @runtime.JsAny {
 }
 
 ///|
-extern "js" fn js_new_scope_token() -> @runtime.JsAny =
-  #| () => ({ cancelled: false })
+extern "js" fn js_make_scope_pair(
+  env : @runtime.JsAny,
+  ctx : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (env, ctx) => ({ env, ctx })
 
 ///|
 extern "js" fn js_check_can_start_sync(h : @runtime.JsAny) -> String =
@@ -1044,9 +1096,10 @@ extern "js" fn js_build_test_env(
   sql_cb : (String, String) -> @runtime.JsAny,
   fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
   scope_token : @runtime.JsAny,
+  als_token : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (H, specJson, d1Cb, sqlCb, fetchCb, scopeToken) =>
-  #|   H.buildEnv(specJson, d1Cb, sqlCb, fetchCb, scopeToken)
+  #| (H, specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken) =>
+  #|   H.buildEnv(specJson, d1Cb, sqlCb, fetchCb, scopeToken, alsToken)
 
 ///|
 extern "js" fn js_make_test_ctx(h : @runtime.JsAny) -> @runtime.JsAny =
@@ -1072,19 +1125,18 @@ extern "js" fn js_make_fetch_result(
   #| })
 
 ///|
-/// Run `work` synchronously with fetch / caches / SyncPromise installed via
-/// `Object.defineProperty`, guaranteeing descriptor restoration, state
-/// extraction, and continuation cancellation in a JS-side `finally` block even
-/// if the MoonBit closure panics or a JS exception escapes.
+/// Run `work` synchronously with fetch / caches / SyncPromise / DO incarnation
+/// globals installed via `Object.defineProperty`, guaranteeing descriptor
+/// restoration, state extraction, and continuation cancellation in a JS-side
+/// `finally` block even if the MoonBit closure panics or a JS exception escapes.
 extern "js" fn js_run_sync_scope(
   h : @runtime.JsAny,
-  env : @runtime.JsAny,
-  scope_token : @runtime.JsAny,
-  work : () -> Unit,
+  build_scope : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  work : (@runtime.JsAny, @runtime.JsAny) -> Unit,
   on_extract : (String) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit =
-  #| (H, env, scopeToken, work, onExtract, onError) => {
+  #| (H, buildScope, work, onExtract, onError) => {
   #|   const savedFetch = H.saveGlobal("fetch");
   #|   const savedCaches = H.saveGlobal("caches");
   #|   const savedPromise = H.saveGlobal("Promise");
@@ -1092,36 +1144,47 @@ extern "js" fn js_run_sync_scope(
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
   #|   const installed = [];
   #|   let depthEntered = false;
+  #|   const scopeToken = { cancelled: false };
   #|   const alsToken = { kind: "sync", id: ++H.nextScopeId };
+  #|   let env = null;
+  #|   let ctx = null;
   #|   try {
   #|     const canErr = H.checkCanStartSync();
   #|     if (canErr) throw new Error(canErr);
   #|     H.syncDepth += 1;
   #|     depthEntered = true;
-  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken), savedFetch);
+  #|     const built = buildScope(scopeToken, alsToken);
+  #|     env = built.env;
+  #|     ctx = built.ctx;
+  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
   #|     installed.push(["fetch", savedFetch]);
-  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken), savedCaches);
+  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|     installed.push(["caches", savedCaches]);
   #|     H.defineMockGlobal("Promise", H.makeSyncPromise(scopeToken), savedPromise);
   #|     installed.push(["Promise", savedPromise]);
+  #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
+  #|     installed.push(["__mf_do_incarnations", savedInc]);
+  #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
+  #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
+  #|     const invoke = () => work(env, ctx);
   #|     if (H.als) {
-  #|       H.als.run(alsToken, work);
+  #|       H.als.run(alsToken, invoke);
   #|     } else {
-  #|       work();
+  #|       invoke();
   #|     }
   #|   } catch (e) {
   #|     onError(e && e.message ? String(e.message) : String(e));
   #|   } finally {
   #|     scopeToken.cancelled = true;
-  #|     try {
-  #|       onExtract(H.extractEnvState(env));
-  #|     } catch (_) {}
+  #|     if (env != null) {
+  #|       try {
+  #|         onExtract(H.extractEnvState(env));
+  #|       } catch (_) {}
+  #|     }
   #|     for (let i = installed.length - 1; i >= 0; i--) {
   #|       const [name, saved] = installed[i];
   #|       try { H.restoreGlobal(name, saved); } catch (_) {}
   #|     }
-  #|     try { H.restoreGlobal("__mf_do_incarnations", savedInc); } catch (_) {}
-  #|     try { H.restoreGlobal("__mf_do_next_incarnation", savedNextInc); } catch (_) {}
   #|     if (depthEntered) H.syncDepth -= 1;
   #|   }
   #| }
@@ -1129,21 +1192,25 @@ extern "js" fn js_run_sync_scope(
 ///|
 /// Run the entire `run_async` lifecycle inside a native JS `async` `try/finally`:
 /// - Serializes independent concurrent `run_async` scopes on the private lock
-/// - Rejects reentrant / nested `run_async` via `AsyncLocalStorage` and `syncDepth`
-/// - Installs `fetch` / `caches` via `Object.defineProperty` (never invoking setters)
-/// - Catches BOTH synchronous and post-await raw JS throws scoped to `scopeToken`
+///   and snapshots `TestEnv` state ONLY after acquiring the lock so concurrent
+///   calls on the same `TestEnv` never overwrite each other's mutations
+/// - Rejects reentrant / nested `run_async` via `AsyncLocalStorage` (with a
+///   non-deadlocking `asyncDepth` fallback when ALS is unavailable) and `syncDepth`
+/// - Installs `fetch` / `caches` / scope-local DO incarnation globals via
+///   `Object.defineProperty` (never invoking setters)
+/// - Catches BOTH synchronous and post-await raw JS throws scoped to `alsToken`
+///   (including under Node `--unhandled-rejections=strict`), and skips draining
+///   when `work` / a background task threw during `work` so it never deadlocks
 /// - Drains all `ctx.wait_until` & DO `state.wait_until` promises (including nested)
-/// - ALWAYS extracts mutated state, restores descriptors (including DO incarnation
-///   globals), cancels abandoned continuations, decrements depth, and releases lock.
+/// - ALWAYS extracts mutated state, restores descriptors, cancels abandoned
+///   continuations, decrements depth, and releases lock.
 extern "js" fn js_run_async_scope(
   h : @runtime.JsAny,
-  env : @runtime.JsAny,
-  ctx : @runtime.JsAny,
-  scope_token : @runtime.JsAny,
-  start_work : (() -> Unit) -> Unit,
+  build_scope : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  start_work : (@runtime.JsAny, @runtime.JsAny, () -> Unit) -> Unit,
   on_extract : (String) -> Unit,
 ) -> @runtime.JsAny =
-  #| (H, env, ctx, scopeToken, startWork, onExtract) => (async () => {
+  #| (H, buildScope, startWork, onExtract) => (async () => {
   #|   const earlyErr = H.checkCanStartAsync();
   #|   if (earlyErr) throw new Error(earlyErr);
   #|   const release = await H.acquireLock();
@@ -1157,22 +1224,43 @@ extern "js" fn js_run_async_scope(
   #|   let workThrown = null;
   #|   let hasDrainErr = false;
   #|   let drainErr = null;
+  #|   const scopeToken = { cancelled: false };
   #|   const alsToken = { kind: "async", id: ++H.nextScopeId };
+  #|   let env = null;
+  #|   let ctx = null;
   #|   try {
   #|     if (H.syncDepth > 0) {
   #|       throw new Error("TestEnv::run_async cannot start while a TestEnv::run scope is active");
   #|     }
   #|     H.asyncDepth += 1;
   #|     depthEntered = true;
-  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken), savedFetch);
+  #|     const built = buildScope(scopeToken, alsToken);
+  #|     env = built.env;
+  #|     ctx = built.ctx;
+  #|     H.defineMockGlobal("fetch", H.makeFetchMock(env.__mf_fetch_cb, scopeToken, alsToken), savedFetch);
   #|     installed.push(["fetch", savedFetch]);
-  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken), savedCaches);
+  #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|     installed.push(["caches", savedCaches]);
-  #|     const runWork = () => new H.NativePromise((resolve, reject) => {
+  #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
+  #|     installed.push(["__mf_do_incarnations", savedInc]);
+  #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
+  #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
+  #|     const runWithUnhandledGuard = (exec) => new H.NativePromise((resolve, reject) => {
   #|       let settled = false;
+  #|       let deferredRejCleanup = false;
   #|       const hasProcess = typeof process !== "undefined" && typeof process.on === "function";
+  #|       const removeListener = (ev, fn) => {
+  #|         if (!hasProcess) return;
+  #|         if (typeof process.off === "function") process.off(ev, fn);
+  #|         else if (typeof process.removeListener === "function") process.removeListener(ev, fn);
+  #|       };
   #|       const onUnhandled = (reason) => {
   #|         if (H.als && H.als.getStore() === alsToken) {
+  #|           if (deferredRejCleanup) {
+  #|             removeListener("unhandledRejection", onUnhandled);
+  #|             deferredRejCleanup = false;
+  #|             return;
+  #|           }
   #|           finishErr(reason instanceof Error ? reason : new Error(String(reason)));
   #|         } else if (
   #|           hasProcess &&
@@ -1182,13 +1270,32 @@ extern "js" fn js_run_async_scope(
   #|           setImmediate(() => { throw reason; });
   #|         }
   #|       };
-  #|       const cleanup = () => {
-  #|         if (hasProcess) {
-  #|           if (typeof process.off === "function") {
-  #|             process.off("unhandledRejection", onUnhandled);
-  #|           } else if (typeof process.removeListener === "function") {
-  #|             process.removeListener("unhandledRejection", onUnhandled);
+  #|       const onUncaught = (err, origin) => {
+  #|         if (H.als && H.als.getStore() === alsToken) {
+  #|           if (origin === "unhandledRejection") {
+  #|             deferredRejCleanup = true;
+  #|             removeListener("uncaughtException", onUncaught);
+  #|             queueMicrotask(() => {
+  #|               if (deferredRejCleanup) {
+  #|                 removeListener("unhandledRejection", onUnhandled);
+  #|                 deferredRejCleanup = false;
+  #|               }
+  #|             });
   #|           }
+  #|           finishErr(err instanceof Error ? err : new Error(String(err)));
+  #|         } else if (
+  #|           hasProcess &&
+  #|           typeof process.listenerCount === "function" &&
+  #|           process.listenerCount("uncaughtException") === 1
+  #|         ) {
+  #|           removeListener("uncaughtException", onUncaught);
+  #|           setImmediate(() => { throw err; });
+  #|         }
+  #|       };
+  #|       const cleanup = () => {
+  #|         removeListener("uncaughtException", onUncaught);
+  #|         if (!deferredRejCleanup) {
+  #|           removeListener("unhandledRejection", onUnhandled);
   #|         }
   #|       };
   #|       const finishOk = () => {
@@ -1205,12 +1312,16 @@ extern "js" fn js_run_async_scope(
   #|       };
   #|       if (hasProcess && H.als) {
   #|         process.on("unhandledRejection", onUnhandled);
+  #|         process.on("uncaughtException", onUncaught);
   #|       }
   #|       try {
-  #|         startWork(finishOk);
+  #|         exec(finishOk, finishErr);
   #|       } catch (e) {
   #|         finishErr(e);
   #|       }
+  #|     });
+  #|     const runWork = () => runWithUnhandledGuard((finishOk) => {
+  #|       startWork(env, ctx, finishOk);
   #|     });
   #|     try {
   #|       if (H.als) {
@@ -1222,67 +1333,32 @@ extern "js" fn js_run_async_scope(
   #|       hasWorkThrown = true;
   #|       workThrown = e instanceof Error ? e : new Error(String(e));
   #|     }
-  #|     const drainWithGuard = () => new H.NativePromise((resolve, reject) => {
-  #|       let settled = false;
-  #|       const hasProcess = typeof process !== "undefined" && typeof process.on === "function";
-  #|       const onUnhandled = (reason) => {
-  #|         if (H.als && H.als.getStore() === alsToken) {
-  #|           finishErr(reason instanceof Error ? reason : new Error(String(reason)));
-  #|         } else if (
-  #|           hasProcess &&
-  #|           typeof process.listenerCount === "function" &&
-  #|           process.listenerCount("unhandledRejection") === 1
-  #|         ) {
-  #|           setImmediate(() => { throw reason; });
+  #|     if (!hasWorkThrown) {
+  #|       const drainWithGuard = () => runWithUnhandledGuard((finishOk, finishErr) => {
+  #|         H.drainWaitUntil(ctx).then(finishOk, finishErr);
+  #|       });
+  #|       try {
+  #|         if (H.als) {
+  #|           await H.als.run(alsToken, drainWithGuard);
+  #|         } else {
+  #|           await drainWithGuard();
   #|         }
-  #|       };
-  #|       const cleanup = () => {
-  #|         if (hasProcess) {
-  #|           if (typeof process.off === "function") {
-  #|             process.off("unhandledRejection", onUnhandled);
-  #|           } else if (typeof process.removeListener === "function") {
-  #|             process.removeListener("unhandledRejection", onUnhandled);
-  #|           }
-  #|         }
-  #|       };
-  #|       const finishOk = () => {
-  #|         if (settled) return;
-  #|         settled = true;
-  #|         cleanup();
-  #|         resolve(undefined);
-  #|       };
-  #|       const finishErr = (err) => {
-  #|         if (settled) return;
-  #|         settled = true;
-  #|         cleanup();
-  #|         reject(err instanceof Error ? err : new Error(String(err)));
-  #|       };
-  #|       if (hasProcess && H.als) {
-  #|         process.on("unhandledRejection", onUnhandled);
+  #|       } catch (e) {
+  #|         hasDrainErr = true;
+  #|         drainErr = e instanceof Error ? e : new Error(String(e));
   #|       }
-  #|       H.drainWaitUntil(ctx).then(finishOk, finishErr);
-  #|     });
-  #|     try {
-  #|       if (H.als) {
-  #|         await H.als.run(alsToken, drainWithGuard);
-  #|       } else {
-  #|         await drainWithGuard();
-  #|       }
-  #|     } catch (e) {
-  #|       hasDrainErr = true;
-  #|       drainErr = e instanceof Error ? e : new Error(String(e));
   #|     }
   #|   } finally {
   #|     scopeToken.cancelled = true;
-  #|     try {
-  #|       onExtract(H.extractEnvState(env));
-  #|     } catch (_) {}
+  #|     if (env != null) {
+  #|       try {
+  #|         onExtract(H.extractEnvState(env));
+  #|       } catch (_) {}
+  #|     }
   #|     for (let i = installed.length - 1; i >= 0; i--) {
   #|       const [name, saved] = installed[i];
   #|       try { H.restoreGlobal(name, saved); } catch (_) {}
   #|     }
-  #|     try { H.restoreGlobal("__mf_do_incarnations", savedInc); } catch (_) {}
-  #|     try { H.restoreGlobal("__mf_do_next_incarnation", savedNextInc); } catch (_) {}
   #|     if (depthEntered) H.asyncDepth -= 1;
   #|     // Release on the next microtask so the exiting caller's continuation
   #|     // resumes and observes clean restored globals before the next queued
@@ -1701,10 +1777,12 @@ fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
 
 ///|
 /// Build the mock JS `env` object (with all configured bindings, state, and
-/// callbacks) for a TestEnv run on the JS target.
-fn TestEnv::build_js_env(
+/// callbacks) for a TestEnv run on the JS target using the given helpers `h`.
+fn TestEnv::build_js_env_with(
   self : TestEnv,
+  h : @runtime.JsAny,
   scope_token : @runtime.JsAny,
+  als_token : @runtime.JsAny,
 ) -> @runtime.JsAny {
   let d1_cb = fn(binding : String, sql : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
@@ -1743,13 +1821,23 @@ fn TestEnv::build_js_env(
     )
   }
   js_build_test_env(
-    js_helpers(),
+    h,
     self.to_js_spec_json(),
     d1_cb,
     sql_cb,
     fetch_cb,
     scope_token,
+    als_token,
   )
+}
+
+///|
+fn TestEnv::build_js_env(
+  self : TestEnv,
+  scope_token : @runtime.JsAny,
+  als_token : @runtime.JsAny,
+) -> @runtime.JsAny {
+  self.build_js_env_with(js_helpers(), scope_token, als_token)
 }
 
 ///|
@@ -1767,20 +1855,26 @@ pub fn TestEnv::run(
   if start_err.length() > 0 {
     raise @runtime.HostError(start_err)
   }
-  let scope_token = js_new_scope_token()
-  let js_env = self.build_js_env(scope_token)
-  let env = @runtime.Env::from_js(js_env)
-  let ctx_js = js_make_test_ctx(h)
-  js_env_attach_ctx(js_env, ctx_js)
-  let ctx = @runtime.ExecutionContext::from_js(ctx_js)
   let completed : Ref[Bool] = { val: false }
   let work_err : Ref[Error?] = { val: None }
   let err_msg : Ref[String?] = { val: None }
+  let ctx_ref : Ref[@runtime.JsAny?] = { val: None }
+  let build_scope = fn(
+    scope_token : @runtime.JsAny,
+    als_token : @runtime.JsAny,
+  ) -> @runtime.JsAny {
+    let js_env = self.build_js_env(scope_token, als_token)
+    let ctx_js = js_make_test_ctx(h)
+    js_env_attach_ctx(js_env, ctx_js)
+    ctx_ref.val = Some(ctx_js)
+    js_make_scope_pair(js_env, ctx_js)
+  }
   js_run_sync_scope(
     h,
-    js_env,
-    scope_token,
-    fn() {
+    build_scope,
+    fn(js_env, ctx_js) {
+      let env = @runtime.Env::from_js(js_env)
+      let ctx = @runtime.ExecutionContext::from_js(ctx_js)
       @runtime.run_async_for_test(async fn() noraise {
         try {
           work(env, ctx)
@@ -1801,15 +1895,25 @@ pub fn TestEnv::run(
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
   }
-  let bg_err = js_pending_first_error(ctx_js)
-  if bg_err.length() > 0 {
-    raise @runtime.HostError(bg_err)
-  }
-  let pending = js_pending_unresolved(ctx_js)
-  if !completed.val || pending > 0 {
-    raise @runtime.HostError(
-      "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
-    )
+  match ctx_ref.val {
+    Some(ctx_js) => {
+      let bg_err = js_pending_first_error(ctx_js)
+      if bg_err.length() > 0 {
+        raise @runtime.HostError(bg_err)
+      }
+      let pending = js_pending_unresolved(ctx_js)
+      if !completed.val || pending > 0 {
+        raise @runtime.HostError(
+          "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
+        )
+      }
+    }
+    None =>
+      if !completed.val {
+        raise @runtime.HostError(
+          "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
+        )
+      }
   }
 }
 
@@ -1829,14 +1933,23 @@ pub async fn TestEnv::run_async(
   if start_err.length() > 0 {
     raise @runtime.HostError(start_err)
   }
-  let scope_token = js_new_scope_token()
-  let js_env = self.build_js_env(scope_token)
-  let env = @runtime.Env::from_js(js_env)
-  let ctx_js = js_make_test_ctx(h)
-  js_env_attach_ctx(js_env, ctx_js)
-  let ctx = @runtime.ExecutionContext::from_js(ctx_js)
   let work_err : Ref[Error?] = { val: None }
-  let start_work = fn(on_done : () -> Unit) {
+  let build_scope = fn(
+    scope_token : @runtime.JsAny,
+    als_token : @runtime.JsAny,
+  ) -> @runtime.JsAny {
+    let js_env = self.build_js_env(scope_token, als_token)
+    let ctx_js = js_make_test_ctx(h)
+    js_env_attach_ctx(js_env, ctx_js)
+    js_make_scope_pair(js_env, ctx_js)
+  }
+  let start_work = fn(
+    js_env : @runtime.JsAny,
+    ctx_js : @runtime.JsAny,
+    on_done : () -> Unit,
+  ) {
+    let env = @runtime.Env::from_js(js_env)
+    let ctx = @runtime.ExecutionContext::from_js(ctx_js)
     @runtime.run_async_for_test(async fn() noraise {
       work(env, ctx) catch {
         e => work_err.val = Some(e)
@@ -1847,9 +1960,7 @@ pub async fn TestEnv::run_async(
   let _ = @runtime.await_js(
     js_run_async_scope(
       h,
-      js_env,
-      ctx_js,
-      scope_token,
+      build_scope,
       start_work,
       fn(extracted) { self.load_js_state_json(extracted) },
     ),
