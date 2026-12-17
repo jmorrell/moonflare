@@ -708,7 +708,18 @@ export function moonflareWasm(options = {}) {
       });
       const streamRequestBody = bindingGroups.includes("stream");
 
+      const wasmInfo = readWasmModuleInfo(result.artifact);
+      const usesCfSys = wasmInfo.imports.some((imp) => imp.module === "cf_sys");
+
       const lines = [];
+      if (usesCfSys) {
+        lines.push(`import * as __mf_cf_workers from "cloudflare:workers";`);
+        lines.push(
+          `import { createCfSysImports as __mf_createCfSysImports } from ${JSON.stringify(
+            path.join(RUNTIME_JS_DIR, "cf-sys-bridge.generated.mjs"),
+          )};`,
+        );
+      }
       if (allDoNames.length > 0) {
         lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
       }
@@ -727,7 +738,11 @@ export function moonflareWasm(options = {}) {
           path.join(RUNTIME_JS_DIR, "shim.mjs"),
         )};`,
       );
-      lines.push(`const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch);`);
+      lines.push(
+        usesCfSys
+          ? `const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch, { cfSysFactory: __mf_createCfSysImports, cfWorkers: __mf_cf_workers });`
+          : `const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch);`,
+      );
       lines.push(
         `export default __mf_createWorker({ engine: __mf_engine, addServerTiming: ${
           addServerTiming ? "true" : "false"

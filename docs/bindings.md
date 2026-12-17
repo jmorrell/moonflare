@@ -913,6 +913,7 @@ pub struct DurableObjectContext {
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
+  kv : SyncKvStorage
   // private fields
 }
 ```
@@ -928,38 +929,36 @@ pub struct DurableObjectStorage {
 | `DurableObjectStorage::set_alarm` | `async (Self, Int64) -> Unit raise @runtime.HostError` (epoch milliseconds) |
 | `DurableObjectStorage::get_alarm` | `async (Self) -> Int64? raise @runtime.HostError` |
 | `DurableObjectStorage::delete_alarm` | `async (Self) -> Unit raise @runtime.HostError` |
-| `DurableObjectStorage::transaction` | `async [T] (Self, async (DurableObjectStorage) -> T) -> T` |
-| `SqlStorage::exec` | `async (Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError` (`ctx.storage.sql.exec(...)`) |
-| `SqlStorage::database_size` | `async (Self) -> Int64 raise @runtime.HostError` (`ctx.storage.sql.databaseSize()`) |
+| `DurableObjectStorage::transaction_sync` | `[T] (Self, () -> T raise Error) -> T raise Error` (sync atomic SQLite + `storage.kv`, **both `js` & `wasm-gc`**) |
+| `DurableObjectStorage::transaction` | `async [T] (Self, async (DurableObjectStorage) -> T) -> T` (legacy async KV transaction, JS only) |
+| `SqlStorage::exec` | `(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError` (**synchronous** on both `js` & `wasm-gc`) |
+| `SqlStorage::database_size` | `(Self) -> Int64 raise @runtime.HostError` (**synchronous** on both `js` & `wasm-gc`) |
+| `SyncKvStorage::get` / `get_as` | `(Self, String) -> @json.Json?` / `[T : FromJson] (Self, String) -> T?` (**synchronous** `ctx.storage.kv`) |
+| `SyncKvStorage::put` / `put_value` | `(Self, String, @json.Json) -> Unit` / `[T : ToJson] (Self, String, T) -> Unit` |
+| `SyncKvStorage::delete` / `list` | `(Self, String) -> Bool` / `(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)]` |
 
-### Transactions
+### Synchronous Transactions (`ctx.storage.transaction_sync`)
 
-`DurableObjectStorage::transaction` runs a closure against a transaction-scoped storage view that commits atomically on completion:
-
-```moonbit
-pub async fn[T] DurableObjectStorage::transaction(
-  Self,
-  async (DurableObjectStorage) -> T,
-) -> T
-```
+SQLite-backed Durable Objects expose **synchronous** `ctx.storage.sql`, **synchronous** `ctx.storage.kv`, and atomic **`ctx.storage.transaction_sync`** on **both `js` and `wasm-gc`**. If the callback raises an error, SQLite automatically rolls back all SQL and `storage.kv` writes made inside the transaction:
 
 ```moonbit
-let next = self.ctx.storage.transaction(async fn(txn) {
-  let count = match txn.get("count") {
-    Some(Number(n, ..)) => n.to_int()
-    _ => 0
+ctx.storage.transaction_sync(() => {
+  let version : Int32 = match ctx.storage.kv.get_as("schema_version") {
+    Some(v) => v
+    None => 0
   }
-  let next = count + 1
-  txn.put("count", Json::number(next.to_double()))
-  next
+  if version < 1 {
+    let _ = ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT)")
+    ctx.storage.kv.put_value("schema_version", 1)
+  }
 })
 ```
 
-> **Target note:** `transaction` is fully supported on the **JS** target (backed by Cloudflare's `storage.transaction`). On **Wasm / WasmGC** it raises an explicit `HostError` — use the JS target, or a single atomic statement via `ctx.storage.sql.exec(...)` instead.
+> **Legacy async `transaction`:** `DurableObjectStorage::transaction` is still available on the **JS** target for non-SQLite KV-backed DOs; for SQLite DOs on both `js` and `wasm-gc`, prefer `ctx.storage.transaction_sync`.
 
 ### Embedded SQLite (`ctx.storage.sql`)
 
-SQLite-backed Durable Objects (`storage: "sqlite"` in `cloudflare.config.ts`) expose `ctx.storage.sql` identically on `js`, `wasm-gc`, and `wasm`. Because `DurableObject::init` is `async`, you can run `CREATE TABLE IF NOT EXISTS` directly in `init` with MoonBit's `#|` multiline strings:
+SQLite-backed Durable Objects (`storage: "sqlite"` in `cloudflare.config.ts`) expose synchronous `ctx.storage.sql` and `ctx.storage.kv` identically on `js` and `wasm-gc`. Because `SqlStorage::exec` is synchronous, SQLite-only DO methods don't even need `async`:
 
 ```moonbit
 pub struct Notes {

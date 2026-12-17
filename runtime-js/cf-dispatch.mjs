@@ -13,7 +13,7 @@ import { dispatchAnalyticsOp } from "./ops/analytics.mjs";
 import { dispatchCacheOp } from "./ops/cache.mjs";
 import { dispatchCoreOp } from "./ops/core.mjs";
 import { dispatchD1Op } from "./ops/d1.mjs";
-import { dispatchDoOp } from "./ops/do.mjs";
+import { dispatchDoOp, dispatchDoSyncOp } from "./ops/do.mjs";
 import { dispatchFetchOp } from "./ops/fetch.mjs";
 import { dispatchHyperdriveOp } from "./ops/hyperdrive.mjs";
 import { dispatchKvOp } from "./ops/kv.mjs";
@@ -34,6 +34,7 @@ export {
   dispatchCoreOp,
   dispatchD1Op,
   dispatchDoOp,
+  dispatchDoSyncOp,
   dispatchFetchOp,
   dispatchHyperdriveOp,
   dispatchKvOp,
@@ -65,4 +66,4 @@ export const executeHostOp = createHostDispatcher([
   dispatchSocketsOp,
   dispatchAnalyticsOp,
   dispatchRateLimitOp,
-]);
+], [dispatchDoSyncOp]);

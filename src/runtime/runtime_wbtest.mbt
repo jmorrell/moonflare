@@ -74,6 +74,7 @@ test "real suspend/resume handles reverse-order interleaved tasks and drains cle
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(call_id, op, meta, _body) { queued.push((call_id, op, meta)) },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
     task_done: fn(task_id, ok, meta, body) {
       completed.set(task_id, "\{ok}:\{meta}:\{decode_utf8_lossy(body)}")
     },

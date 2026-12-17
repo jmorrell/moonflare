@@ -23,13 +23,15 @@ pub(all) struct Note {
 pub struct Notes {
   ctx : @bindings.DurableObjectContext
 }
-pub async fn Notes::all_notes(Self, limit? : Int32, offset? : Int32) -> Array[Note]
-pub async fn Notes::create_note(Self, String, String) -> @json.Json
-pub async fn Notes::delete_note(Self, Int32) -> Bool
-pub async fn Notes::find_note(Self, Int32) -> Note?
-pub async fn Notes::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.Json]
-pub async fn Notes::stats(Self) -> @json.Json
-pub async fn Notes::toggle_note(Self, Int32) -> @json.Json?
+pub fn Notes::all_notes(Self, limit? : Int32, offset? : Int32) -> Array[Note] raise
+pub fn Notes::create_note(Self, String, String) -> @json.Json raise
+pub fn Notes::create_pair_atomic(Self, String, String, Bool) -> Int32 raise
+pub fn Notes::delete_note(Self, Int32) -> Bool raise
+pub fn Notes::find_note(Self, Int32) -> Note? raise
+pub fn Notes::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.Json] raise
+pub fn Notes::schema_version(Self) -> Int32 raise
+pub fn Notes::stats(Self) -> @json.Json raise
+pub fn Notes::toggle_note(Self, Int32) -> @json.Json? raise
 pub impl @bindings.DurableObject for Notes
 
 // Type aliases

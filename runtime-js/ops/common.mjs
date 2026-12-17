@@ -101,8 +101,8 @@ export function headersToArray(headers) {
   return out;
 }
 
-export function createHostDispatcher(handlers) {
-  return async function executeHostOp(op, metaJson, bodyBytes, context = {}) {
+export function createHostDispatcher(handlers, syncHandlers = []) {
+  async function executeHostOp(op, metaJson, bodyBytes, context = {}) {
     try {
       const meta = parseMeta(metaJson, op);
       const body = normalizeBody(bodyBytes);
@@ -121,5 +121,26 @@ export function createHostDispatcher(handlers) {
         }`,
       );
     }
+  }
+  executeHostOp.sync = function executeHostOpSync(op, metaJson, bodyBytes, context = {}) {
+    try {
+      const meta = parseMeta(metaJson, op);
+      const body = normalizeBody(bodyBytes);
+      for (let i = 0; i < syncHandlers.length; i++) {
+        const res = syncHandlers[i](op, meta, body, context);
+        if (res !== undefined) return res;
+      }
+      throw new Error(`[moonflare] Unknown synchronous host op "${op}"`);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("[moonflare]")) {
+        throw err;
+      }
+      throw new Error(
+        `[moonflare] Synchronous host op "${op}" failed: ${
+          err && err.message ? err.message : String(err)
+        }`,
+      );
+    }
   };
+  return executeHostOp;
 }

@@ -93,4 +93,37 @@ describe("MoonBit SQLite Durable Object (cloudflare:test)", () => {
     const ids = await listDurableObjectIds(env.NOTES);
     expect(ids.length).toBeGreaterThanOrEqual(1);
   });
+
+  it("runs synchronous storage.kv + atomic storage.transaction_sync commit and rollback in workerd", async () => {
+    const stub = env.NOTES.getByName("tx-sync-board");
+
+    // `init` runs schema migration + sync KV version inside `transaction_sync`.
+    expect(await stub.schema_version()).toBe(1);
+
+    // Atomic commit inserts both SQLite rows and updates sync KV.
+    expect(await stub.create_pair_atomic("tx-1", "tx-2", false)).toBe(2);
+
+    // Atomic rollback: raises after inserting `bad-1` + updating KV; NEITHER may persist!
+    // Use `runInDurableObject` so Vitest catches the rejected DO RPC inside the DO isolate cleanly.
+    await runInDurableObject(stub, async (instance) => {
+      await expect(
+        instance.create_pair_atomic("bad-1", "bad-2", true),
+      ).rejects.toThrow(/simulated transaction_sync failure/);
+    });
+
+    const inspection = await runInDurableObject(stub, async (_instance, state) => {
+      const titles = state.storage.sql
+        .exec("SELECT title FROM notes ORDER BY id ASC")
+        .toArray()
+        .map((r) => r.title);
+      const lastBatch = state.storage.kv.get("last_batch");
+      const schemaVersion = state.storage.kv.get("schema_version");
+      return { titles, lastBatch, schemaVersion };
+    });
+    expect(inspection).toEqual({
+      titles: ["tx-1", "tx-2"],
+      lastBatch: "tx-2",
+      schemaVersion: 1,
+    });
+  });
 });

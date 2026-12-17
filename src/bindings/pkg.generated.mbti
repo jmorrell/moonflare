@@ -174,6 +174,7 @@ pub fn DurableObjectResponse::websocket_upgrade(WebSocket, headers? : @http.Head
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
+  kv : SyncKvStorage
   // private fields
 }
 pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @runtime.HostError
@@ -186,6 +187,7 @@ pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @
 pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
 pub async fn[T] DurableObjectStorage::transaction(Self, async (Self) -> T) -> T
+pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 
 pub struct DurableObjectStub {
   binding : String
@@ -344,8 +346,8 @@ pub struct SqlStorage {
   do_id : String
   // private fields
 }
-pub async fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
-pub async fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
+pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
+pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
 
 pub(all) struct SqlStorageResult {
   rows : Array[@json.Json]
@@ -357,6 +359,17 @@ pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
 pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
+
+pub struct SyncKvStorage {
+  do_id : String
+  // private fields
+}
+pub fn SyncKvStorage::delete(Self, String) -> Bool raise @runtime.HostError
+pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
+pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
+pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
+pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
+pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise
 
 pub(all) struct TailEvent {
   script_name : String?

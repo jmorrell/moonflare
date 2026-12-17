@@ -19,22 +19,72 @@ pub struct Notes {
 
 ///|
 /// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object and runs
-/// once per instance wake-up to initialize the SQLite schema.
+/// once per instance wake-up to initialize the SQLite schema atomically inside
+/// `ctx.storage.transaction_sync`, tracking `schema_version` in sync `storage.kv`.
 pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
-  let schema =
-    #| CREATE TABLE IF NOT EXISTS notes (
-    #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
-    #|   title TEXT NOT NULL,
-    #|   body TEXT NOT NULL,
-    #|   done INTEGER NOT NULL DEFAULT 0
-    #| )
-  let _ = ctx.storage.sql.exec(schema)
+  ctx.storage.transaction_sync(() => {
+    let version : Int32 = match ctx.storage.kv.get_as("schema_version") {
+      Some(v) => v
+      None => 0
+    }
+    if version < 1 {
+      let schema =
+        #| CREATE TABLE IF NOT EXISTS notes (
+        #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+        #|   title TEXT NOT NULL,
+        #|   body TEXT NOT NULL,
+        #|   done INTEGER NOT NULL DEFAULT 0
+        #| )
+      let _ = ctx.storage.sql.exec(schema)
+      ctx.storage.kv.put_value("schema_version", 1)
+    }
+  })
   { ctx, }
 }
 
 ///|
+/// Return the schema version recorded synchronously in `storage.kv`.
+pub fn Notes::schema_version(self : Notes) -> Int32 raise Error {
+  match self.ctx.storage.kv.get_as("schema_version") {
+    Some(v) => v
+    None => 0
+  }
+}
+
+///|
+/// Atomically insert two notes inside `ctx.storage.transaction_sync`.
+/// If `fail_second` is true, raises after the first insert so SQLite rolls back
+/// both the first insert and the KV update.
+pub fn Notes::create_pair_atomic(
+  self : Notes,
+  first_title : String,
+  second_title : String,
+  fail_second : Bool,
+) -> Int32 raise Error {
+  self.ctx.storage.transaction_sync(() => {
+    let insert_sql =
+      #| INSERT INTO notes (title, body)
+      #| VALUES (?, ?)
+    let _ = self.ctx.storage.sql.exec(
+      insert_sql,
+      params=[Json::string(first_title), Json::string("tx-1")],
+    )
+    self.ctx.storage.kv.put("last_batch", Json::string(first_title))
+    if fail_second {
+      fail("simulated transaction_sync failure")
+    }
+    let _ = self.ctx.storage.sql.exec(
+      insert_sql,
+      params=[Json::string(second_title), Json::string("tx-2")],
+    )
+    self.ctx.storage.kv.put("last_batch", Json::string(second_title))
+    2
+  })
+}
+
+///|
 /// Insert a new note and return the created row.
-pub async fn Notes::create_note(
+pub fn Notes::create_note(
   self : Notes,
   title : String,
   body : String,
@@ -69,7 +119,7 @@ fn normalize_pagination(limit : Int32?, offset : Int32?) -> (Int32, Int32) {
 ///|
 /// Return notes ordered by insertion ID with bounded pagination
 /// (`limit` defaults to 50, max 200; `offset` defaults to 0).
-pub async fn Notes::list_notes(
+pub fn Notes::list_notes(
   self : Notes,
   limit? : Int32,
   offset? : Int32,
@@ -92,7 +142,7 @@ pub async fn Notes::list_notes(
 
 ///|
 /// Toggle a note's `done` flag and return the updated row (or `None` if missing).
-pub async fn Notes::toggle_note(
+pub fn Notes::toggle_note(
   self : Notes,
   id : Int32,
 ) -> Json? raise Error {
@@ -110,7 +160,7 @@ pub async fn Notes::toggle_note(
 
 ///|
 /// Delete a note by ID and return whether a row was removed.
-pub async fn Notes::delete_note(
+pub fn Notes::delete_note(
   self : Notes,
   id : Int32,
 ) -> Bool raise Error {
@@ -127,7 +177,7 @@ pub async fn Notes::delete_note(
 
 ///|
 /// Return row counts and the SQLite database size in bytes.
-pub async fn Notes::stats(self : Notes) -> Json raise Error {
+pub fn Notes::stats(self : Notes) -> Json raise Error {
   let query =
     #| SELECT
     #|   COUNT(*) AS total,
@@ -159,7 +209,7 @@ pub async fn Notes::stats(self : Notes) -> Json raise Error {
 ///|
 /// Typed Workers RPC: fetch a single note by id as a strongly-typed `Note`
 /// (`moonflare/vite` decodes the wire JSON back into `Note` via `FromJson`).
-pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
   let query =
     #| SELECT id, title, body, done
     #| FROM notes
@@ -175,7 +225,7 @@ pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
 /// Typed Workers RPC: return notes as a strongly-typed `Array[Note]` with
 /// bounded pagination (`moonflare/vite` decodes the wire JSON back into
 /// `Array[Note]`).
-pub async fn Notes::all_notes(
+pub fn Notes::all_notes(
   self : Notes,
   limit? : Int32,
   offset? : Int32,

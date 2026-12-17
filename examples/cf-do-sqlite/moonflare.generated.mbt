@@ -78,6 +78,23 @@ pub async fn NotesStub::fetch_http(
 }
 
 ///|
+pub async fn NotesStub::schema_version(self : NotesStub) -> Int32 raise Error {
+  let raw = self.stub.rpc("schema_version")
+  (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
+}
+
+///|
+pub async fn NotesStub::create_pair_atomic(
+  self : NotesStub,
+  first_title : String,
+  second_title : String,
+  fail_second : Bool,
+) -> Int32 raise Error {
+  let raw = self.stub.rpc("create_pair_atomic", args=[ToJson::to_json(first_title), ToJson::to_json(second_title), ToJson::to_json(fail_second)])
+  (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
+}
+
+///|
 pub async fn NotesStub::create_note(
   self : NotesStub,
   title : String,

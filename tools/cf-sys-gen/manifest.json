@@ -1,0 +1,178 @@
+{
+  "$comment": "Phase 1 allowlist & disambiguation manifest for the .d.ts -> cf_sys generator.",
+  "sourceDts": "node_modules/@cloudflare/workers-types/index.d.ts",
+  "singletons": [
+    {
+      "module": "cloudflare:workers",
+      "exportName": "tracing",
+      "moonbitName": "tracing",
+      "type": "Tracing",
+      "doc": "Built-in Cloudflare Workers Tracing API (`import { tracing } from \"cloudflare:workers\"`)."
+    }
+  ],
+  "envBindings": [
+    {
+      "type": "KVNamespace",
+      "ctorName": "from_env",
+      "doc": "Resolve a `KVNamespace` binding handle from `env[binding]`."
+    },
+    {
+      "type": "ImagesBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve an `ImagesBinding` binding handle from `env[binding]`."
+    }
+  ],
+  "interfaces": {
+    "Tracing": {
+      "methods": {
+        "startSpan": { "name": "start_span" },
+        "getActiveSpan": { "name": "get_active_span" }
+      },
+      "skipMethods": ["enterSpan", "startActiveSpan", "withActiveSpan"],
+      "skipProperties": ["Span"]
+    },
+    "Span": {
+      "properties": {
+        "isTraced": { "name": "is_traced" }
+      },
+      "methods": {
+        "spanContext": { "name": "span_context" },
+        "setAttribute": {
+          "name": "set_attribute",
+          "paramTypes": { "value": "json" }
+        },
+        "setAttributes": {
+          "name": "set_attributes",
+          "paramTypes": { "attributes": "json" }
+        },
+        "recordException": {
+          "name": "record_exception",
+          "paramTypes": { "exception": "json" }
+        },
+        "updateName": { "name": "update_name" },
+        "setStatus": { "name": "set_status" },
+        "end": { "name": "end" },
+        "addLink": {
+          "name": "add_link",
+          "paramTypes": { "link": "json" }
+        },
+        "addLinks": {
+          "name": "add_links",
+          "paramTypes": { "links": "json" }
+        }
+      }
+    },
+    "ImagesBinding": {
+      "methods": {
+        "info": {
+          "name": "info",
+          "paramTypes": { "stream": "js_value", "options": "json?" },
+          "returnType": "async:json"
+        },
+        "input": {
+          "name": "input",
+          "paramTypes": { "stream": "js_value", "options": "json?" }
+        },
+        "text": {
+          "name": "text",
+          "paramTypes": { "options": "json" }
+        }
+      },
+      "skipProperties": ["hosted"]
+    },
+    "ImageTransformer": {
+      "methods": {
+        "transform": {
+          "name": "transform",
+          "paramTypes": { "transform": "json" }
+        },
+        "draw": {
+          "name": "draw",
+          "paramTypes": { "image": "js_value", "options": "json?" }
+        },
+        "output": {
+          "name": "output",
+          "paramTypes": { "options": "json" }
+        }
+      }
+    },
+    "ImageTransformationResult": {
+      "methods": {
+        "response": {
+          "name": "response",
+          "paramTypes": { "options": "json?" },
+          "returnType": "js_value"
+        },
+        "contentType": { "name": "content_type" },
+        "image": {
+          "name": "image",
+          "paramTypes": { "options": "json?" },
+          "returnType": "js_value"
+        }
+      }
+    },
+    "KVNamespace": {
+      "overloads": {
+        "get": [
+          {
+            "match": { "paramIndex": 1, "literal": "text", "firstParamNotArray": true },
+            "name": "get_text",
+            "fixedArgs": { "1": "\"text\"" },
+            "returnType": "async:string?"
+          },
+          {
+            "match": { "paramIndex": 1, "literal": "json", "firstParamNotArray": true },
+            "name": "get_json",
+            "fixedArgs": { "1": "\"json\"" },
+            "returnType": "async:json?"
+          },
+          {
+            "match": { "paramIndex": 1, "literal": "arrayBuffer", "firstParamNotArray": true },
+            "name": "get_array_buffer",
+            "fixedArgs": { "1": "\"arrayBuffer\"" },
+            "returnType": "async:js_value?"
+          },
+          {
+            "match": { "paramIndex": 1, "literal": "stream", "firstParamNotArray": true },
+            "name": "get_stream",
+            "fixedArgs": { "1": "\"stream\"" },
+            "returnType": "async:js_value?"
+          }
+        ],
+        "getWithMetadata": [
+          {
+            "match": { "paramIndex": 1, "literal": "text", "firstParamNotArray": true },
+            "name": "get_with_metadata_text",
+            "fixedArgs": { "1": "\"text\"" },
+            "returnType": "async:json"
+          },
+          {
+            "match": { "paramIndex": 1, "literal": "json", "firstParamNotArray": true },
+            "name": "get_with_metadata_json",
+            "fixedArgs": { "1": "\"json\"" },
+            "returnType": "async:json"
+          }
+        ]
+      },
+      "methods": {
+        "put": {
+          "name": "put_text",
+          "paramTypes": { "key": "string", "value": "string", "options": "json?" }
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "key": "string" }
+        },
+        "list": {
+          "name": "list",
+          "paramTypes": { "options": "json?" },
+          "returnType": "async:json"
+        }
+      }
+    }
+  },
+  "dataStructs": [
+    "TracingSpanContext",
+    "TracingSpanStatus"
+  ]
+}

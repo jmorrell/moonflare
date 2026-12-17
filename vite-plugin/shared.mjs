@@ -3794,6 +3794,13 @@ export function createZeroBoilerplateWrapper({
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
 
+  const usesCfSys =
+    target !== "js" &&
+    (Object.values(importedAliases || {}).includes("jmorrell/moonflare/src/cf_sys") ||
+      allSpecs.some((s) =>
+        Object.values(s.importMap || {}).includes("jmorrell/moonflare/src/cf_sys"),
+      ));
+
   const rawEntryBody = `${helpersPrefix}///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
@@ -3811,7 +3818,27 @@ pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
 pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
   @runtime.resolve(call_id, ok)
 }
-`;
+${
+  target === "js"
+    ? ""
+    : `
+///|
+#export_name("mf_run_sync_callback")
+pub fn mf_run_sync_callback(cb_id : Int32) -> Int32 {
+  @runtime.run_sync_callback(cb_id)
+}
+`
+}${
+  usesCfSys
+    ? `
+///|
+#export_name("mf_cf_sys_resolve")
+pub fn mf_cf_sys_resolve(call_id : Int32, ok : Int32, val : @mf_cf_sys.JsValue) -> Unit {
+  @mf_cf_sys.resolve_promise(call_id, ok, val)
+}
+`
+    : ""
+}`;
 
   const { imports, entryBody } = resolveWrapperImports(rawEntryBody, {
     userAlias,
@@ -3875,6 +3902,7 @@ const WRAPPER_KNOWN_IMPORTS = {
   host_ffi: "jmorrell/moonflare/src/host_ffi",
   http: "jmorrell/moonflare/src/http",
   bindings: "jmorrell/moonflare/src/bindings",
+  mf_cf_sys: "jmorrell/moonflare/src/cf_sys",
 };
 
 /**

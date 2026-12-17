@@ -249,6 +249,32 @@ pub async fn[T : ToJson] DurableObjectStorage::put_value(
 }
 
 ///|
+/// Synchronously read and decode a typed JSON value from SQLite DO `storage.kv`.
+pub fn[T : FromJson] SyncKvStorage::get_as(
+  self : SyncKvStorage,
+  key : String,
+) -> T? raise Error {
+  match self.get(key) {
+    Some(j) => {
+      let item : T = @json.from_json(j)
+      Some(item)
+    }
+    None => None
+  }
+}
+
+///|
+/// Synchronously encode a typed value as JSON and store it in SQLite DO `storage.kv`.
+pub fn[T : ToJson] SyncKvStorage::put_value(
+  self : SyncKvStorage,
+  key : String,
+  value : T,
+) -> Unit raise Error {
+  let encoded : Json = ToJson::to_json(value)
+  self.put(key, encoded)
+}
+
+///|
 pub(all) struct QueueMessage {
   id : String
   timestamp_ms : Int64

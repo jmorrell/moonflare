@@ -50,6 +50,125 @@ function getStub(ns, id, meta) {
   return ns.get(id);
 }
 
+const TX_ROLLBACK_SENTINEL = "__mf_tx_sync_rollback__";
+
+export function dispatchDoSyncOp(op, meta, _body, context) {
+  switch (op) {
+    case "do.storage.sql.exec": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.sql || typeof state.storage.sql.exec !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
+        );
+      }
+      const query = String(meta.query || "");
+      const params = Array.isArray(meta.params) ? meta.params : [];
+      const cur = state.storage.sql.exec(query, ...params);
+      return ok({
+        rows: cur.toArray(),
+        columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+        rowsRead: Number(cur.rowsRead || 0) | 0,
+        rowsWritten: Number(cur.rowsWritten || 0) | 0,
+      });
+    }
+    case "do.storage.sql.database_size": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.sql) {
+        throw new Error(
+          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
+        );
+      }
+      return ok({ databaseSize: Number(state.storage.sql.databaseSize || 0) });
+    }
+    case "do.storage.kv.get": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.get !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const value = state.storage.kv.get(String(meta.key));
+      if (value === undefined) return ok({ found: false });
+      return ok({ found: true, value });
+    }
+    case "do.storage.kv.put": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.put !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      state.storage.kv.put(String(meta.key), meta.value);
+      return ok({ ok: true });
+    }
+    case "do.storage.kv.delete": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.delete !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const deleted = state.storage.kv.delete(String(meta.key));
+      return ok({ deleted: Boolean(deleted) });
+    }
+    case "do.storage.kv.list": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.list !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const options = {};
+      if (meta.prefix !== undefined && meta.prefix !== null) options.prefix = meta.prefix;
+      if (meta.limit !== undefined && meta.limit !== null) options.limit = meta.limit;
+      const res = state.storage.kv.list(options);
+      let entries;
+      if (res && typeof res[Symbol.iterator] === "function") {
+        entries = Array.from(res);
+      } else if (res && typeof res.entries === "function") {
+        entries = Array.from(res.entries());
+      } else if (res && typeof res === "object") {
+        entries = Object.entries(res);
+      } else {
+        entries = [];
+      }
+      return ok({ entries });
+    }
+    case "do.storage.transaction_sync": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || typeof state.storage.transactionSync !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object storage.transactionSync requires a SQLite-backed Durable Object",
+        );
+      }
+      if (!context || typeof context.runSyncCallback !== "function") {
+        throw new Error(
+          "[moonflare] Host context does not provide runSyncCallback for do.storage.transaction_sync",
+        );
+      }
+      const cbId = Number(meta.cbId) | 0;
+      let rolledBack = false;
+      try {
+        state.storage.transactionSync(() => {
+          const rc = context.runSyncCallback(cbId);
+          if (rc === 0) {
+            rolledBack = true;
+            throw new Error(TX_ROLLBACK_SENTINEL);
+          }
+        });
+      } catch (err) {
+        if (rolledBack && err && err.message === TX_ROLLBACK_SENTINEL) {
+          return ok({ committed: false });
+        }
+        throw err;
+      }
+      return ok({ committed: true });
+    }
+    default:
+      return undefined;
+  }
+}
+
 export async function dispatchDoOp(op, meta, body, context) {
   switch (op) {
     case "do.fetch": {
@@ -269,31 +388,14 @@ export async function dispatchDoOp(op, meta, body, context) {
       await state.storage.deleteAlarm();
       return ok({ ok: true });
     }
-    case "do.storage.sql.exec": {
-      const state = getDoState(context, meta, op);
-      if (!state.storage || !state.storage.sql || typeof state.storage.sql.exec !== "function") {
-        throw new Error(
-          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
-        );
-      }
-      const query = String(meta.query || "");
-      const params = Array.isArray(meta.params) ? meta.params : [];
-      const cur = state.storage.sql.exec(query, ...params);
-      return ok({
-        rows: cur.toArray(),
-        columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-        rowsRead: Number(cur.rowsRead || 0) | 0,
-        rowsWritten: Number(cur.rowsWritten || 0) | 0,
-      });
-    }
-    case "do.storage.sql.database_size": {
-      const state = getDoState(context, meta, op);
-      if (!state.storage || !state.storage.sql) {
-        throw new Error(
-          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
-        );
-      }
-      return ok({ databaseSize: Number(state.storage.sql.databaseSize || 0) });
+    case "do.storage.sql.exec":
+    case "do.storage.sql.database_size":
+    case "do.storage.kv.get":
+    case "do.storage.kv.put":
+    case "do.storage.kv.delete":
+    case "do.storage.kv.list":
+    case "do.storage.transaction_sync": {
+      return dispatchDoSyncOp(op, meta, body, context);
     }
     case "do.block_concurrency_while_begin": {
       const state = getDoState(context, meta, op);

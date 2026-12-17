@@ -14,6 +14,7 @@ pub(all) struct PlatformTransport {
   read_in_meta : () -> String
   read_in_body : () -> Bytes
   host_call : (Int32, String, String, Bytes) -> Unit
+  host_call_sync : (String, String, Bytes) -> Result[HostResponse, String]
   task_done : (Int32, Int32, String, Bytes) -> Unit
 }
 

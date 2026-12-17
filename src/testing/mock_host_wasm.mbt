@@ -814,6 +814,98 @@ fn TestEnv::handle_mock_op(
       out.set("databaseSize", Json::number(0.0))
       wasm_ok(out)
     }
+    "do.storage.kv.get" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let out : Map[String, Json] = Map([])
+      match self.do_storage_get(do_id, key) {
+        Some(v) => {
+          out.set("found", Json::boolean(true))
+          out.set("value", v)
+        }
+        None => out.set("found", Json::boolean(false))
+      }
+      wasm_ok(out)
+    }
+    "do.storage.kv.put" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let value = match obj.get("value") {
+        Some(v) => v
+        None => Json::null()
+      }
+      self.do_storage_put(do_id, key, value)
+      let out : Map[String, Json] = Map([])
+      out.set("ok", Json::boolean(true))
+      wasm_ok(out)
+    }
+    "do.storage.kv.delete" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("deleted", Json::boolean(self.do_storage_delete(do_id, key)))
+      wasm_ok(out)
+    }
+    "do.storage.kv.list" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let prefix : String? = match obj.get("prefix") {
+        Some(String(s)) => Some(s)
+        _ => None
+      }
+      let limit : Int32? = match obj.get("limit") {
+        Some(Number(n, ..)) => Some(n.to_int())
+        _ => None
+      }
+      match limit {
+        Some(n) if n < 0 => return Err("Invalid DO storage list limit: \{n}")
+        _ => ()
+      }
+      let pairs = self.do_storage_list(do_id, prefix?, limit?)
+      let entries : Array[Json] = []
+      for pair in pairs {
+        entries.push(Json::array([Json::string(pair.0), pair.1]))
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("entries", Json::array(entries))
+      wasm_ok(out)
+    }
+    "do.storage.transaction_sync" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let cb_id = match obj.get("cbId") {
+        Some(Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      let snapshot : Array[(String, Json)] = self.do_storage_list(do_id)
+      let rc = @runtime.run_sync_callback(cb_id)
+      if rc == 0 {
+        self.do_storage_delete_all(do_id)
+        for pair in snapshot {
+          self.do_storage_put(do_id, pair.0, pair.1)
+        }
+        let out : Map[String, Json] = Map([])
+        out.set("committed", Json::boolean(false))
+        wasm_ok(out)
+      } else {
+        let out : Map[String, Json] = Map([])
+        out.set("committed", Json::boolean(true))
+        wasm_ok(out)
+      }
+    }
     "do.block_concurrency_while_begin" => {
       let out : Map[String, Json] = Map([])
       out.set("gateId", Json::number(0.0))

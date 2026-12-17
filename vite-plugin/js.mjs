@@ -125,7 +125,14 @@ export function moonflareJs(options = {}) {
         serviceEntrypointNames: allSvcNames,
       });
 
+      const artifactSrc = fs.readFileSync(result.artifact, "utf8");
+      const usesCfWorkers = artifactSrc.includes("__mf_cf_workers");
+
       const lines = [];
+      if (usesCfWorkers) {
+        lines.push(`import * as __mf_cf_workers from "cloudflare:workers";`);
+        lines.push(`globalThis.__mf_cf_workers = __mf_cf_workers;`);
+      }
       if (allDoNames.length > 0) {
         lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
       }

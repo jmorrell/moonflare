@@ -34,11 +34,13 @@ pub struct NotesStub {
 }
 pub async fn NotesStub::all_notes(Self, limit? : Int32, offset? : Int32) -> Array[@notes.Note]
 pub async fn NotesStub::create_note(Self, String, String) -> @json.Json
+pub async fn NotesStub::create_pair_atomic(Self, String, String, Bool) -> Int32
 pub async fn NotesStub::delete_note(Self, Int32) -> Bool
 pub async fn NotesStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
 pub async fn NotesStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn NotesStub::find_note(Self, Int32) -> @notes.Note?
 pub async fn NotesStub::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.Json]
+pub async fn NotesStub::schema_version(Self) -> Int32
 pub async fn NotesStub::stats(Self) -> @json.Json
 pub async fn NotesStub::toggle_note(Self, Int32) -> @json.Json?
 

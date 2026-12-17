@@ -46,6 +46,10 @@ describe("@cloudflare/vitest-plugin (cloudflare:test) Worker & Durable Object E2
       name: "examples/cf-service-rpc (WorkerEntrypoint RPC via env.MATH + SELF.fetch + .mbt?wasm)",
       dir: "examples/cf-service-rpc",
     },
+    {
+      name: "examples/cf-sys-demo (auto-generated @cf_sys Tracing + KVNamespace + ImagesBinding)",
+      dir: "examples/cf-sys-demo",
+    },
   ];
 
   for (const suite of suites) {

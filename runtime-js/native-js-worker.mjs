@@ -133,7 +133,7 @@ export function createNativeWorkerEntrypointClass(
           `No WorkerEntrypoint RPC handler registered for ${className}.${methodName}`,
         );
       }
-      return fn(methodName, args, this.env, this.ctx);
+      return await fn(methodName, args, this.env, this.ctx);
     };
   }
 
@@ -172,7 +172,7 @@ export function createNativeDurableObjectClass(
           { status: 500 },
         );
       }
-      return fn(this.state, request, this.env);
+      return await fn(this.state, request, this.env);
     }
 
     async alarm() {
@@ -198,7 +198,7 @@ export function createNativeDurableObjectClass(
           `No Durable Object RPC handler registered for ${className}.${methodName}`,
         );
       }
-      return fn(this.state, methodName, args, this.env);
+      return await fn(this.state, methodName, args, this.env);
     };
   }
 

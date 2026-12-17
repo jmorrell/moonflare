@@ -38,7 +38,7 @@ const BINDING_IMPORT_SPEC = {
   kv: { fn: "dispatchKvOp", file: "ops/kv.mjs" },
   d1: { fn: "dispatchD1Op", file: "ops/d1.mjs" },
   r2: { fn: "dispatchR2Op", file: "ops/r2.mjs" },
-  do: { fn: "dispatchDoOp", file: "ops/do.mjs" },
+  do: { fn: "dispatchDoOp", syncFn: "dispatchDoSyncOp", file: "ops/do.mjs" },
   queue: { fn: "dispatchQueueOp", file: "ops/queue.mjs" },
   service: { fn: "dispatchServiceOp", file: "ops/service.mjs" },
   cache: { fn: "dispatchCacheOp", file: "ops/cache.mjs" },
@@ -107,7 +107,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
     ["kv", ["kv.get", "kv.put", "kv.delete", "kv.list"]],
     ["d1", ["d1.exec", "d1.all", "d1.first", "d1.run", "d1.batch"]],
     ["r2", ["r2.get", "r2.put", "r2.delete", "r2.head", "r2.list"]],
-    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
+    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size", "do.storage.kv.get", "do.storage.kv.put", "do.storage.kv.delete", "do.storage.kv.list", "do.storage.transaction_sync", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
     ["queue", ["queue.send", "queue.send_batch"]],
     ["service", ["service.fetch", "service.rpc"]],
     ["cache", ["cache.open", "cache.match", "cache.put", "cache.delete"]],
@@ -178,16 +178,27 @@ export function generateDispatcherCode(runtimeJsDir, bindingGroups) {
     )};`,
   ];
   const fns = [];
+  const syncFns = [];
   for (const g of groups) {
     const spec = BINDING_IMPORT_SPEC[g];
     if (!spec) continue;
     const local = `__mf_${spec.fn}`;
-    lines.push(
-      `import { ${spec.fn} as ${local} } from ${JSON.stringify(path.join(runtimeJsDir, spec.file))};`,
-    );
+    if (spec.syncFn) {
+      const localSync = `__mf_${spec.syncFn}`;
+      lines.push(
+        `import { ${spec.fn} as ${local}, ${spec.syncFn} as ${localSync} } from ${JSON.stringify(path.join(runtimeJsDir, spec.file))};`,
+      );
+      syncFns.push(localSync);
+    } else {
+      lines.push(
+        `import { ${spec.fn} as ${local} } from ${JSON.stringify(path.join(runtimeJsDir, spec.file))};`,
+      );
+    }
     fns.push(local);
   }
-  lines.push(`const __mf_hostDispatch = __mf_createHostDispatcher([${fns.join(", ")}]);`);
+  lines.push(
+    `const __mf_hostDispatch = __mf_createHostDispatcher([${fns.join(", ")}], [${syncFns.join(", ")}]);`,
+  );
   return lines;
 }
 

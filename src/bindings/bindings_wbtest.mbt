@@ -516,6 +516,7 @@ test "durable object client and storage operations" {
     let storage : DurableObjectStorage = {
       do_id: "do-1",
       sql: { do_id: "do-1" },
+      kv: { do_id: "do-1" },
     }
     stored.val = storage.get("key") catch { _ => None }
     let sm = storage.get("missing") catch { _ => Some(Json::string("err")) }
@@ -626,6 +627,7 @@ test "durable object server registration and dispatch" {
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
     task_done: fn(_task_id, ok, meta, body) {
       done_ok.val = ok
       done_meta.val = meta
@@ -750,6 +752,7 @@ test "queue consumer dispatch ack retry and batch flags" {
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
     task_done: fn(_task_id, ok, meta, _body) {
       done_ok.val = ok
       done_meta.val = meta
@@ -836,6 +839,7 @@ test "cron scheduled trigger dispatch" {
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
     task_done: fn(_task_id, ok, meta, _body) {
       done_ok.val = ok
       done_meta.val = meta
@@ -956,6 +960,7 @@ test "durable object storage transaction raises explicit error on wasm" {
     let storage : DurableObjectStorage = {
       do_id: "do-1",
       sql: { do_id: "do-1" },
+      kv: { do_id: "do-1" },
     }
     let _ = storage.transaction(async fn(_tx) { 42 }) catch {
       @runtime.HostError(msg) => {
@@ -967,7 +972,7 @@ test "durable object storage transaction raises explicit error on wasm" {
   })
   match err_msg.val {
     Some(msg) => {
-      assert_eq(msg.contains("not yet supported on Wasm targets"), true)
+      assert_eq(msg.contains("not supported on WasmGC"), true)
     }
     None => fail("transaction must raise an explicit error on Wasm")
   }

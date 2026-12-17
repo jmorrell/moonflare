@@ -80,7 +80,11 @@ function toWasmModule(input) {
   return new WebAssembly.Module(input);
 }
 
-export function createWasmEngineWith(wasmModule, hostDispatch) {
+export function createWasmEngineWith(
+  wasmModule,
+  hostDispatch,
+  { cfSysFactory = null, cfWorkers = null } = {},
+) {
   const module = toWasmModule(wasmModule);
   const EMPTY_BYTES = new Uint8Array(0);
 
@@ -287,6 +291,43 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
     );
   }
 
+  function dispatchHostCallSync(op, metaStr) {
+    const bodyCopy = outBody.length > 0 ? outBody.slice() : EMPTY_BYTES;
+    outBody = EMPTY_BYTES;
+    const baseContext = activeContext || {};
+    const callContext =
+      baseContext && typeof baseContext === "object" ? { ...baseContext } : {};
+    callContext.runSyncCallback = (cbId) => {
+      if (typeof exportsObj.mf_run_sync_callback !== "function") {
+        throw new Error(
+          "[moonflare] Wasm module does not export mf_run_sync_callback",
+        );
+      }
+      return exportsObj.mf_run_sync_callback(cbId);
+    };
+    try {
+      const syncFn =
+        hostDispatch && typeof hostDispatch.sync === "function"
+          ? hostDispatch.sync
+          : null;
+      if (!syncFn) {
+        throw new Error(
+          `[moonflare] No synchronous host dispatcher available for "${op}"`,
+        );
+      }
+      const res = syncFn(op, metaStr, bodyCopy, callContext);
+      inMetaStr = res && typeof res.meta === "string" ? res.meta : "";
+      inMeta = null;
+      inBody = normalizeBody(res && res.body);
+      return 1;
+    } catch (err) {
+      inMetaStr = errorMessage(err);
+      inMeta = null;
+      inBody = EMPTY_BYTES;
+      return 0;
+    }
+  }
+
   function importsHostCall(callId) {
     const combined = textDecoder.decode(outMeta);
     const newline = combined.indexOf("\n");
@@ -380,6 +421,9 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       host_call_str(callId, op, metaStr) {
         dispatchHostCall(callId, op, metaStr);
       },
+      host_call_sync_str(op, metaStr) {
+        return dispatchHostCallSync(op, metaStr);
+      },
       task_done(taskId, ok) {
         importsTaskDone(taskId, ok);
       },
@@ -388,6 +432,44 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       },
     },
   };
+
+  if (typeof cfSysFactory === "function") {
+    imports.cf_sys = cfSysFactory({
+      getContext: () => activeContext,
+      cfWorkers,
+      awaitPromise: (callId, promise) => {
+        const callContext = activeContext;
+        const callTaskId = activeTaskId;
+        const callGen = generation;
+        const settle = (okFlag, val) => {
+          if (generation !== callGen) return;
+          if (typeof exportsObj.mf_cf_sys_resolve !== "function") return;
+          const prevContext = activeContext;
+          const prevTaskId = activeTaskId;
+          activeContext = callContext;
+          activeTaskId = callTaskId;
+          try {
+            exportsObj.mf_cf_sys_resolve(callId, okFlag ? 1 : 0, val);
+          } catch (err) {
+            if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
+              recoverFromTrap(err);
+            } else if (callTaskId !== null && tasks.has(callTaskId)) {
+              const t = tasks.get(callTaskId);
+              tasks.delete(callTaskId);
+              t.reject(err);
+            }
+          } finally {
+            activeContext = prevContext;
+            activeTaskId = prevTaskId;
+          }
+        };
+        Promise.resolve(promise).then(
+          (val) => settle(1, val),
+          (err) => settle(0, errorMessage(err)),
+        );
+      },
+    });
+  }
 
   let instance = new WebAssembly.Instance(module, imports);
   let exportsObj = instance.exports;

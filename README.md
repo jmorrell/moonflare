@@ -189,6 +189,7 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 | [examples/cf-streaming-sse](examples/cf-streaming-sse) | Streaming responses & Server-Sent Events |
 | [examples/cf-ws-chat](examples/cf-ws-chat) | WebSocket Hibernation Durable Object chat room |
 | [examples/cf-service-rpc](examples/cf-service-rpc) | `WorkerEntrypoint` Service Bindings RPC |
+| [examples/cf-sys-demo](examples/cf-sys-demo) | Auto-generated `@cf_sys` bindings (`Tracing`, `ImagesBinding`, `KVNamespace`) from `@cloudflare/workers-types` |
 
 ## Documentation
 
@@ -209,8 +210,10 @@ moonflare/
 ├── src/host_ffi/     # WasmGC (wasm:js-string + bulk linear memory) host FFI
 ├── src/http/         # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
 ├── src/router/       # Async router with params, wildcards, middleware, errors
-├── src/bindings/     # Typed Cloudflare bindings (KV, D1, R2, DO + SQLite + WS Hibernation, Service RPC, Queues, Cron, Cache, AI, Vectorize, Sockets, …)
+├── src/bindings/     # Idiomatic Cloudflare bindings (KV, D1, R2, DO + sync SQLite/KV/transaction_sync + WS Hibernation, Service RPC, Queues, Cron, …)
+├── src/cf_sys/       # Auto-generated bindings from @cloudflare/workers-types (Tracing, ImagesBinding, KVNamespace; js + wasm-gc externref)
 ├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (js + wasm-gc)
+├── tools/cf-sys-gen/ # .d.ts -> IR -> MoonBit (js + wasm-gc) + ESM bridge generator
 ├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
 ├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
 ├── examples/         # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc

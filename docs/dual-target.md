@@ -27,13 +27,14 @@ The MoonBit API surface is identical across `js` and `wasm-gc`, including:
 - Streaming & SSE (`ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, `Response::sse`).
 - WebSockets (`WebSocketPair`, `WebSocket`, `WebSocketMessage`) and Durable Object Hibernation hooks.
 - KV, D1, R2 (byte ranges + `onlyIf.etagMatches`), Queues, Cache, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email.
-- Durable Objects (trait-based + Workers RPC), embedded SQLite (`ctx.storage.sql`), alarms, `block_concurrency_while`, and `incarnation`-safe caching.
+- Durable Objects (trait-based + Workers RPC), **synchronous** embedded SQLite (`ctx.storage.sql`), **synchronous** `ctx.storage.kv`, atomic **`ctx.storage.transaction_sync`**, alarms, `block_concurrency_while`, and `incarnation`-safe caching.
 - `WorkerEntrypoint` Service Bindings RPC.
+- Auto-generated `@cf_sys` bindings (`Tracing`, `ImagesBinding`, `KVNamespace`) using direct `externref` + `wasm:js-string` + a single shared Promise→CPS trampoline.
 - The pure-MoonBit `TestEnv` mocks in `src/testing` (your `moon test` suite runs on both `js` and `wasm-gc` unchanged).
 
 ## JS-only features
 
-- **`DurableObjectStorage::transaction`** is fully supported on the **JS** target (backed by Cloudflare's `storage.transaction`). On **WasmGC** it raises an explicit `HostError` — use the JS target, or a single atomic SQL statement via `ctx.storage.sql.exec(...)`.
+- **Legacy async `DurableObjectStorage::transaction`** is JS-only (for non-SQLite KV DOs). For SQLite-backed Durable Objects, **`ctx.storage.transaction_sync`** works identically on both **JS** and **WasmGC** with full automatic rollback.
 
 ---
 

@@ -854,6 +854,46 @@ extern "js" fn js_create_test_helpers_with(
   #|           return 0;
   #|         },
   #|       },
+  #|       kv: {
+  #|         get(key) {
+  #|           const m = checkSync();
+  #|           const k = String(key);
+  #|           return m.has(k) ? m.get(k) : undefined;
+  #|         },
+  #|         put(key, value) {
+  #|           const m = checkSync();
+  #|           m.set(String(key), value);
+  #|         },
+  #|         delete(key) {
+  #|           const m = checkSync();
+  #|           return m.delete(String(key));
+  #|         },
+  #|         list(opts) {
+  #|           const m = checkSync();
+  #|           const options = opts || {};
+  #|           const prefix = options.prefix || "";
+  #|           const limit = options.limit != null ? Number(options.limit) : 1000;
+  #|           if (limit < 0) {
+  #|             throw new Error("Invalid DO storage list limit: " + limit);
+  #|           }
+  #|           const keys = Array.from(m.keys())
+  #|             .filter((k) => k.startsWith(prefix))
+  #|             .sort()
+  #|             .slice(0, limit);
+  #|           return keys.map((k) => [k, m.get(k)]);
+  #|         },
+  #|       },
+  #|       transactionSync(cb) {
+  #|         const m = checkSync();
+  #|         const snapshot = new Map(m);
+  #|         try {
+  #|           return cb();
+  #|         } catch (err) {
+  #|           m.clear();
+  #|           for (const [k, v] of snapshot.entries()) m.set(k, v);
+  #|           throw err;
+  #|         }
+  #|       },
   #|     };
   #|   };
   #|   H.makeTestCtx = (scopeToken, alsToken) => {

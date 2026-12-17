@@ -949,8 +949,8 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
   { ctx, }
 }
 
-///| Public methods automatically become Cloudflare Workers RPC methods.
-pub async fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {
+///| Public methods automatically become Cloudflare Workers RPC methods (sync SQLite needs no async!).
+pub fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {
   let query =
     #| INSERT INTO notes (title, body) VALUES (?, ?)
     #| RETURNING id, title, body, done
@@ -961,7 +961,7 @@ pub async fn Notes::create_note(self : Notes, title : String, body : String) -> 
   }
 }
 
-pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
   let res = self.ctx.storage.sql.exec(
     "SELECT id, title, body, done FROM notes WHERE id = ?",
     params=[Json::number(id.to_double())],
@@ -969,7 +969,7 @@ pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
   res.one_as()
 }
 
-pub async fn Notes::all_notes(
+pub fn Notes::all_notes(
   self : Notes,
   limit? : Int32,
   offset? : Int32,
@@ -989,7 +989,7 @@ pub async fn Notes::all_notes(
   res.rows_as()
 }`;
 
-const HERO_VITE_CODE = `// vite.config.ts — env-selectable JS / WasmGC / Wasm, plus standalone
+const HERO_VITE_CODE = `// vite.config.ts — env-selectable JS / WasmGC, plus standalone
 // ./compute/compute.mbt?wasm kernels alongside a native JS worker.
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";

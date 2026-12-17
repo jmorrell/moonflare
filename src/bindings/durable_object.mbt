@@ -205,7 +205,8 @@ pub(all) struct SqlStorage {
 }
 
 ///|
-pub async fn SqlStorage::exec(
+/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object.
+pub fn SqlStorage::exec(
   self : SqlStorage,
   query : String,
   params~ : Array[Json] = [],
@@ -214,7 +215,7 @@ pub async fn SqlStorage::exec(
   m.set("doId", Json::string(self.do_id))
   m.set("query", Json::string(query))
   m.set("params", Json::array(params))
-  let resp = @runtime.host_call("do.storage.sql.exec", Json::object(m))
+  let resp = @runtime.host_call_sync("do.storage.sql.exec", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   let rows = match obj.get("rows") {
     Some(Array(arr)) => arr
@@ -240,12 +241,16 @@ pub async fn SqlStorage::exec(
 }
 
 ///|
-pub async fn SqlStorage::database_size(
+/// Return the synchronous SQLite database size in bytes.
+pub fn SqlStorage::database_size(
   self : SqlStorage,
 ) -> Int64 raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
-  let resp = @runtime.host_call("do.storage.sql.database_size", Json::object(m))
+  let resp = @runtime.host_call_sync(
+    "do.storage.sql.database_size",
+    Json::object(m),
+  )
   let obj = parse_meta_object(resp.meta)
   match obj.get("databaseSize") {
     Some(Number(n, ..)) => n.to_int64()
@@ -254,9 +259,92 @@ pub async fn SqlStorage::database_size(
 }
 
 ///|
+/// Synchronous KV API (`state.storage.kv`) available on SQLite-backed Durable Objects.
+pub(all) struct SyncKvStorage {
+  do_id : String
+}
+
+///|
+pub fn SyncKvStorage::get(
+  self : SyncKvStorage,
+  key : String,
+) -> Json? raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  let resp = @runtime.host_call_sync("do.storage.kv.get", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", true) {
+    None
+  } else {
+    obj.get("value")
+  }
+}
+
+///|
+pub fn SyncKvStorage::put(
+  self : SyncKvStorage,
+  key : String,
+  value : Json,
+) -> Unit raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  m.set("value", value)
+  let _ = @runtime.host_call_sync("do.storage.kv.put", Json::object(m))
+  ()
+}
+
+///|
+pub fn SyncKvStorage::delete(
+  self : SyncKvStorage,
+  key : String,
+) -> Bool raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("key", Json::string(key))
+  let resp = @runtime.host_call_sync("do.storage.kv.delete", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  obj_get_bool_or(obj, "deleted", false)
+}
+
+///|
+pub fn SyncKvStorage::list(
+  self : SyncKvStorage,
+  prefix? : String,
+  limit? : Int32,
+) -> Array[(String, Json)] raise @runtime.HostError {
+  let m = meta_map()
+  m.set("doId", Json::string(self.do_id))
+  m.set("prefix", opt_string_json(prefix))
+  m.set("limit", opt_int_json(limit))
+  let resp = @runtime.host_call_sync("do.storage.kv.list", Json::object(m))
+  let obj = parse_meta_object(resp.meta)
+  let out : Array[(String, Json)] = []
+  match obj.get("entries") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          Array(pair) =>
+            if pair.length() >= 2 {
+              match pair[0] {
+                String(k) => out.push((k, pair[1]))
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
 pub(all) struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
+  kv : SyncKvStorage
 }
 
 ///|
@@ -379,8 +467,52 @@ pub async fn[T] DurableObjectStorage::transaction(
   let _ = self
   let _ = work
   raise @runtime.HostError(
-    "DurableObjectStorage.transaction is not yet supported on Wasm targets; use the JS target or a single atomic SQL statement via ctx.storage.sql.exec",
+    "DurableObjectStorage.transaction is not supported on WasmGC; use DurableObjectStorage::transaction_sync for SQLite-backed Durable Objects",
   )
+}
+
+///|
+/// Execute a synchronous atomic SQLite + sync KV transaction (`storage.transactionSync`).
+/// If `work` raises an error, all writes inside the callback are rolled back automatically.
+pub fn[T] DurableObjectStorage::transaction_sync(
+  self : DurableObjectStorage,
+  work : () -> T raise Error,
+) -> T raise Error {
+  let result : Ref[T?] = { val: None, }
+  let err : Ref[Error?] = { val: None, }
+  @runtime.with_sync_callback(
+    fn() {
+      let v = work() catch {
+        e => {
+          err.val = Some(e)
+          return 0
+        }
+      }
+      result.val = Some(v)
+      1
+    },
+    cb_id => {
+      let m = meta_map()
+      m.set("doId", Json::string(self.do_id))
+      m.set("cbId", Json::number(cb_id.to_double()))
+      let _ = @runtime.host_call_sync(
+        "do.storage.transaction_sync",
+        Json::object(m),
+      )
+      ()
+    },
+  )
+  match err.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result.val {
+    Some(value) => value
+    None =>
+      raise @runtime.HostError(
+        "Durable Object storage.transactionSync did not complete",
+      )
+  }
 }
 
 ///|
@@ -401,7 +533,8 @@ pub fn DurableObjectContext::from_id(
   task_id~ : Int32 = 0,
 ) -> DurableObjectContext {
   let sql : SqlStorage = { do_id, }
-  let storage : DurableObjectStorage = { do_id, sql, }
+  let kv : SyncKvStorage = { do_id, }
+  let storage : DurableObjectStorage = { do_id, sql, kv }
   { class_name, do_id, do_name, storage, incarnation: 0, task_id }
 }
 
@@ -421,7 +554,8 @@ fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
   let do_name = obj_get_string(obj, "doName")
   let incarnation = obj_get_int_or(obj, "incarnation", 0)
   let sql : SqlStorage = { do_id, }
-  let storage : DurableObjectStorage = { do_id, sql, }
+  let kv : SyncKvStorage = { do_id, }
+  let storage : DurableObjectStorage = { do_id, sql, kv }
   { class_name, do_id, do_name, storage, incarnation, task_id: 0 }
 }
 

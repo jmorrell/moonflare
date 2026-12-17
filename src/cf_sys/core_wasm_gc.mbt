@@ -1,0 +1,162 @@
+///|
+fn wasm_js_undefined() -> JsValue = "cf_sys" "js_undefined"
+
+///|
+fn wasm_is_nullish(v : JsValue) -> Int32 = "cf_sys" "is_nullish"
+
+///|
+fn wasm_as_string(v : JsValue) -> String = "cf_sys" "as_string"
+
+///|
+fn wasm_as_bool(v : JsValue) -> Int32 = "cf_sys" "as_bool"
+
+///|
+fn wasm_as_double(v : JsValue) -> Double = "cf_sys" "as_double"
+
+///|
+fn wasm_as_int(v : JsValue) -> Int32 = "cf_sys" "as_int"
+
+///|
+fn wasm_from_string(s : String) -> JsValue = "cf_sys" "from_string"
+
+///|
+fn wasm_json_parse(s : String) -> JsValue = "cf_sys" "json_parse"
+
+///|
+fn wasm_json_stringify(v : JsValue) -> String = "cf_sys" "json_stringify"
+
+///|
+fn wasm_has_error() -> Int32 = "cf_sys" "has_error"
+
+///|
+fn wasm_take_error() -> String = "cf_sys" "take_error"
+
+///|
+fn wasm_env_binding(name : String) -> JsValue = "cf_sys" "env_binding"
+
+///|
+fn wasm_cf_workers_export(name : String) -> JsValue = "cf_sys" "cf_workers_export"
+
+///|
+fn wasm_await_promise(call_id : Int32, p : JsPromise) -> Unit = "cf_sys" "await_promise"
+
+///|
+pub fn js_undefined() -> JsValue {
+  wasm_js_undefined()
+}
+
+///|
+pub fn js_is_nullish(v : JsValue) -> Bool {
+  wasm_is_nullish(v) != 0
+}
+
+///|
+pub fn js_as_string(v : JsValue) -> String {
+  wasm_as_string(v)
+}
+
+///|
+pub fn js_as_bool(v : JsValue) -> Bool {
+  wasm_as_bool(v) != 0
+}
+
+///|
+pub fn js_as_double(v : JsValue) -> Double {
+  wasm_as_double(v)
+}
+
+///|
+pub fn js_as_int(v : JsValue) -> Int32 {
+  wasm_as_int(v)
+}
+
+///|
+pub fn js_from_string(s : String) -> JsValue {
+  wasm_from_string(s)
+}
+
+///|
+fn check_sync_result(v : JsValue) -> JsValue raise @runtime.HostError {
+  if wasm_has_error() != 0 {
+    raise @runtime.HostError(wasm_take_error())
+  }
+  v
+}
+
+///|
+pub fn json_to_js(j : Json) -> JsValue raise @runtime.HostError {
+  check_sync_result(wasm_json_parse(@runtime.stringify_json(j)))
+}
+
+///|
+pub fn js_to_json(v : JsValue) -> Json raise @runtime.HostError {
+  let raw = wasm_json_stringify(v)
+  if wasm_has_error() != 0 {
+    raise @runtime.HostError(wasm_take_error())
+  }
+  @runtime.parse_json(raw)
+}
+
+///|
+fn env_binding(
+  env : @runtime.Env,
+  name : String,
+) -> JsValue raise @runtime.HostError {
+  let _ = env
+  check_sync_result(wasm_env_binding(name))
+}
+
+///|
+fn cf_workers_export(name : String) -> JsValue raise @runtime.HostError {
+  check_sync_result(wasm_cf_workers_export(name))
+}
+
+///|
+priv struct PendingPromise {
+  on_ok : (JsValue) -> Unit
+  on_err : (@runtime.HostError) -> Unit
+}
+
+///|
+let pending_promises : Map[Int32, PendingPromise] = Map([])
+
+///|
+let next_promise_id : Ref[Int32] = { val: 1, }
+
+///|
+async fn[T, E : Error] cf_sys_suspend(
+  f : ((T) -> Unit, (E) -> Unit) -> Unit,
+) -> T raise E = "%async.suspend"
+
+///|
+/// Single generic Promise -> CPS trampoline shared by ALL async `cf_sys` methods on WasmGC.
+pub async fn await_promise(p : JsPromise) -> JsValue raise @runtime.HostError {
+  cf_sys_suspend(fn(on_ok, on_err) {
+    let mut id = next_promise_id.val
+    if id <= 0 {
+      id = 1
+    }
+    while pending_promises.contains(id) {
+      id = if id >= 2147483647 { 1 } else { id + 1 }
+    }
+    next_promise_id.val = if id >= 2147483647 { 1 } else { id + 1 }
+    pending_promises.set(id, { on_ok, on_err })
+    wasm_await_promise(id, p)
+  })
+}
+
+///|
+/// Called by the JS host (`mf_cf_sys_resolve`) when a `JsPromise` settles on WasmGC.
+pub fn resolve_promise(call_id : Int32, ok : Int32, val : JsValue) -> Unit {
+  match pending_promises.get(call_id) {
+    Some(entry) => {
+      pending_promises.remove(call_id)
+      if ok != 0 {
+        (entry.on_ok)(val)
+      } else {
+        (entry.on_err)(@runtime.HostError(wasm_as_string(val)))
+      }
+    }
+    None => ()
+  }
+}

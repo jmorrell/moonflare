@@ -146,26 +146,155 @@ extern "js" fn js_do_storage_transaction(
   #| }
 
 ///|
-extern "js" fn js_do_sql_exec(
+extern "js" fn js_do_sql_exec_sync(
   storage : @runtime.JsAny,
   query : String,
   params : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (s, query, params) => Promise.resolve().then(() => {
-  #|   const cur = s.sql.exec(query, ...params);
-  #|   return {
-  #|     rows: cur.toArray(),
-  #|     columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-  #|     rowsRead: Number(cur.rowsRead || 0) | 0,
-  #|     rowsWritten: Number(cur.rowsWritten || 0) | 0,
-  #|   };
-  #| })
+  #| (s, query, params) => {
+  #|   try {
+  #|     if (!s || !s.sql || typeof s.sql.exec !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")" };
+  #|     }
+  #|     const cur = s.sql.exec(query, ...params);
+  #|     return {
+  #|       ok: true,
+  #|       value: {
+  #|         rows: cur.toArray(),
+  #|         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+  #|         rowsRead: Number(cur.rowsRead || 0) | 0,
+  #|         rowsWritten: Number(cur.rowsWritten || 0) | 0,
+  #|       },
+  #|     };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
 
 ///|
-extern "js" fn js_do_sql_database_size(
+extern "js" fn js_do_sql_database_size_sync(
   storage : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (s) => Promise.resolve().then(() => Number(s.sql.databaseSize || 0))
+  #| (s) => {
+  #|   try {
+  #|     if (!s || !s.sql) {
+  #|       return { ok: false, error: "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")" };
+  #|     }
+  #|     return { ok: true, value: Number(s.sql.databaseSize || 0) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_kv_get_sync(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, key) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.get !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     const v = s.kv.get(key);
+  #|     return v === undefined ? { ok: true, found: false } : { ok: true, found: true, value: v };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_kv_put_sync(
+  storage : @runtime.JsAny,
+  key : String,
+  value : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, key, value) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.put !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     s.kv.put(key, value);
+  #|     return { ok: true };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_kv_delete_sync(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, key) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.delete !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     return { ok: true, value: Boolean(s.kv.delete(key)) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_kv_list_sync(
+  storage : @runtime.JsAny,
+  prefix : @runtime.JsAny,
+  limit : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, prefix, limit) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.list !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     const opts = {};
+  #|     if (prefix !== undefined && prefix !== null) opts.prefix = prefix;
+  #|     if (limit !== undefined && limit !== null) opts.limit = limit;
+  #|     const res = s.kv.list(opts);
+  #|     let entries;
+  #|     if (res && typeof res[Symbol.iterator] === "function") {
+  #|       entries = Array.from(res);
+  #|     } else if (res && typeof res.entries === "function") {
+  #|       entries = Array.from(res.entries());
+  #|     } else if (res && typeof res === "object") {
+  #|       entries = Object.entries(res);
+  #|     } else {
+  #|       entries = [];
+  #|     }
+  #|     return { ok: true, value: entries };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_storage_transaction_sync(
+  storage : @runtime.JsAny,
+  callback : () -> Int32,
+) -> @runtime.JsAny =
+  #| (s, cb) => {
+  #|   if (!s || typeof s.transactionSync !== "function") {
+  #|     return { ok: false, error: "[moonflare] Durable Object storage.transactionSync requires a SQLite-backed Durable Object" };
+  #|   }
+  #|   const SENTINEL = "__mf_tx_sync_rollback__";
+  #|   let rolledBack = false;
+  #|   try {
+  #|     s.transactionSync(() => {
+  #|       const rc = cb();
+  #|       if (rc === 0) {
+  #|         rolledBack = true;
+  #|         throw new Error(SENTINEL);
+  #|       }
+  #|     });
+  #|     return { ok: true, committed: true };
+  #|   } catch (err) {
+  #|     if (rolledBack && err && err.message === SENTINEL) {
+  #|       return { ok: true, committed: false };
+  #|     }
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_do_state_id(state : @runtime.JsAny) -> String =
@@ -594,7 +723,8 @@ pub struct SqlStorage {
 }
 
 ///|
-pub async fn SqlStorage::exec(
+/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object.
+pub fn SqlStorage::exec(
   self : SqlStorage,
   query : String,
   params~ : Array[Json] = [],
@@ -603,7 +733,13 @@ pub async fn SqlStorage::exec(
   for p in params {
     js_array_push(js_params, @runtime.json_to_js_val(p))
   }
-  let res = @runtime.await_js(js_do_sql_exec(self.raw_storage, query, js_params))
+  let envelope = js_do_sql_exec_sync(self.raw_storage, query, js_params)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  let res = js_obj_prop(envelope, "value")
   let raw_rows = js_obj_prop(res, "rows")
   let rows : Array[Json] = []
   let row_len = js_array_len(raw_rows)
@@ -625,17 +761,113 @@ pub async fn SqlStorage::exec(
 }
 
 ///|
-pub async fn SqlStorage::database_size(
+/// Return the synchronous SQLite database size in bytes.
+pub fn SqlStorage::database_size(
   self : SqlStorage,
 ) -> Int64 raise @runtime.HostError {
-  let v = @runtime.await_js(js_do_sql_database_size(self.raw_storage))
-  @runtime.js_as_double(v).to_int64()
+  let envelope = js_do_sql_database_size_sync(self.raw_storage)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  @runtime.js_as_double(js_obj_prop(envelope, "value")).to_int64()
+}
+
+///|
+/// Synchronous KV API (`state.storage.kv`) available on SQLite-backed Durable Objects.
+pub struct SyncKvStorage {
+  do_id : String
+  priv raw_storage : @runtime.JsAny
+}
+
+///|
+pub fn SyncKvStorage::get(
+  self : SyncKvStorage,
+  key : String,
+) -> Json? raise @runtime.HostError {
+  let envelope = js_do_kv_get_sync(self.raw_storage, key)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  if !js_prop_bool_or(envelope, "found", false) {
+    None
+  } else {
+    Some(@runtime.js_val_to_json(js_obj_prop(envelope, "value")))
+  }
+}
+
+///|
+pub fn SyncKvStorage::put(
+  self : SyncKvStorage,
+  key : String,
+  value : Json,
+) -> Unit raise @runtime.HostError {
+  let envelope = js_do_kv_put_sync(
+    self.raw_storage,
+    key,
+    @runtime.json_to_js_val(value),
+  )
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+}
+
+///|
+pub fn SyncKvStorage::delete(
+  self : SyncKvStorage,
+  key : String,
+) -> Bool raise @runtime.HostError {
+  let envelope = js_do_kv_delete_sync(self.raw_storage, key)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  js_prop_bool_or(envelope, "value", false)
+}
+
+///|
+pub fn SyncKvStorage::list(
+  self : SyncKvStorage,
+  prefix? : String,
+  limit? : Int32,
+) -> Array[(String, Json)] raise @runtime.HostError {
+  let prefix_arg = match prefix {
+    Some(p) => js_from_string(p)
+    None => @runtime.js_undefined()
+  }
+  let limit_arg = match limit {
+    Some(n) => js_from_int(n)
+    None => @runtime.js_undefined()
+  }
+  let envelope = js_do_kv_list_sync(self.raw_storage, prefix_arg, limit_arg)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  let entries = js_obj_prop(envelope, "value")
+  let out : Array[(String, Json)] = []
+  let len = js_array_len(entries)
+  for i = 0; i < len; i = i + 1 {
+    let pair = js_array_get(entries, i)
+    let k = @runtime.js_as_string(js_array_get(pair, 0))
+    let v = @runtime.js_val_to_json(js_array_get(pair, 1))
+    out.push((k, v))
+  }
+  out
 }
 
 ///|
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
+  kv : SyncKvStorage
   priv raw_storage : @runtime.JsAny
 }
 
@@ -742,9 +974,10 @@ pub async fn[T] DurableObjectStorage::transaction(
   let promise = js_do_storage_transaction(self.raw_storage, fn(txn) {
     let tx_storage : DurableObjectStorage = {
       do_id: self.do_id,
-      // `txn.sql` is undefined in workerd; keep SQLite pointing at the real
+      // `txn.sql` is undefined in workerd; keep SQLite/sync KV pointing at the real
       // storage backend while key/value reads/writes go through the txn.
       sql: self.sql,
+      kv: self.kv,
       raw_storage: txn,
     }
     @runtime.run_js_promise(async fn() {
@@ -779,6 +1012,43 @@ pub async fn[T] DurableObjectStorage::transaction(
     None =>
       raise @runtime.HostError(
         "Durable Object storage transaction did not complete",
+      )
+  }
+}
+
+///|
+/// Execute a synchronous atomic SQLite + sync KV transaction (`storage.transactionSync`).
+/// If `work` raises an error, all writes inside the callback are rolled back automatically.
+pub fn[T] DurableObjectStorage::transaction_sync(
+  self : DurableObjectStorage,
+  work : () -> T raise Error,
+) -> T raise Error {
+  let result : Ref[T?] = { val: None, }
+  let err : Ref[Error?] = { val: None, }
+  let envelope = js_do_storage_transaction_sync(self.raw_storage, fn() {
+    let v = work() catch {
+      e => {
+        err.val = Some(e)
+        return 0
+      }
+    }
+    result.val = Some(v)
+    1
+  })
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+    )
+  }
+  match err.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result.val {
+    Some(value) => value
+    None =>
+      raise @runtime.HostError(
+        "Durable Object storage.transactionSync did not complete",
       )
   }
 }
@@ -840,7 +1110,8 @@ fn do_context_from_js(
   }
   let raw_storage = js_do_state_storage(state)
   let sql : SqlStorage = { do_id, raw_storage }
-  let storage : DurableObjectStorage = { do_id, sql, raw_storage }
+  let kv : SyncKvStorage = { do_id, raw_storage }
+  let storage : DurableObjectStorage = { do_id, sql, kv, raw_storage }
   let incarnation = js_do_state_incarnation(state)
   { class_name, do_id, do_name, storage, incarnation, raw_state: state }
 }

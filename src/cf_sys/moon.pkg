@@ -1,0 +1,15 @@
+import {
+  "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/json",
+}
+
+warnings = "-29-67-24"
+
+options(
+  targets: {
+    "core_js.mbt": [ "js" ],
+    "bindings_js.generated.mbt": [ "js" ],
+    "core_wasm_gc.mbt": [ "wasm-gc" ],
+    "bindings_wasm_gc.generated.mbt": [ "wasm-gc" ],
+  },
+)

@@ -29,6 +29,9 @@ fn wasm_out_body_bulk(body_ptr : Int32, body_len : Int32) -> Unit = "mf" "out_bo
 fn wasm_host_call_str(call_id : Int32, op : String, meta : String) -> Unit = "mf" "host_call_str"
 
 ///|
+fn wasm_host_call_sync_str(op : String, meta : String) -> Int32 = "mf" "host_call_sync_str"
+
+///|
 fn wasm_task_done_str(task_id : Int32, ok : Int32, meta : String) -> Unit = "mf" "task_done_str"
 
 ///|
@@ -213,6 +216,23 @@ fn platform_host_call(
 }
 
 ///|
+fn platform_host_call_sync(
+  op : String,
+  meta : String,
+  body : Bytes,
+) -> Result[@runtime.HostResponse, String] {
+  send_out_body(body)
+  let ok = wasm_host_call_sync_str(op, meta)
+  let res_meta = platform_read_in_meta()
+  let res_body = platform_read_in_body()
+  if ok != 0 {
+    Ok({ meta: res_meta, body: res_body })
+  } else {
+    Err(res_meta)
+  }
+}
+
+///|
 fn platform_task_done(
   task_id : Int32,
   ok : Int32,
@@ -230,6 +250,7 @@ pub fn install() -> Unit {
     read_in_meta: platform_read_in_meta,
     read_in_body: platform_read_in_body,
     host_call: platform_host_call,
+    host_call_sync: platform_host_call_sync,
     task_done: platform_task_done,
   })
 }

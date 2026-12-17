@@ -815,6 +815,7 @@ test "TestEnv DO SQL via do_context binding (all targets)" {
   let raised : Ref[Bool] = { val: false }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
+    let _ = env.var_opt("_") catch { _ => None }
     let do_ctx = test_env.do_context(env, "do-1")
     let sql = do_ctx.storage.sql
     let res = sql.exec("SELECT 1") catch {
@@ -830,6 +831,40 @@ test "TestEnv DO SQL via do_context binding (all targets)" {
   })
   assert_eq(rows_count.val, 1)
   assert_eq(raised.val, true)
+}
+
+///|
+test "TestEnv DO sync KV and transaction_sync commit + rollback (both targets)" {
+  let test_env = TestEnv::new().with_do_storage("do-sync")
+  let committed_val : Ref[Json?] = { val: None }
+  let rolled_back_val : Ref[Json?] = { val: Some(Json::string("stale")) }
+  let listed_count : Ref[Int32] = { val: 0 }
+  let caught_err : Ref[Bool] = { val: false }
+  test_env.run(async fn(env, _ctx) {
+    let _ = env.var_opt("_") catch { _ => None }
+    let do_ctx = test_env.do_context(env, "do-sync")
+    let _ = do_ctx.storage.transaction_sync(() => {
+      do_ctx.storage.kv.put("k:1", Json::number(10.0))
+      do_ctx.storage.kv.put("k:2", Json::number(20.0))
+    }) catch {
+      _ => ()
+    }
+    committed_val.val = do_ctx.storage.kv.get("k:1") catch { _ => None }
+    listed_count.val = (do_ctx.storage.kv.list(prefix="k:") catch { _ => [] }).length()
+    let _ = do_ctx.storage.transaction_sync(() => {
+      do_ctx.storage.kv.put("k:rollback", Json::string("should-not-persist"))
+      fail("abort tx")
+    }) catch {
+      _ => caught_err.val = true
+    }
+    rolled_back_val.val = do_ctx.storage.kv.get("k:rollback") catch {
+      _ => Some(Json::string("err"))
+    }
+  })
+  assert_eq(committed_val.val, Some(Json::number(10.0)))
+  assert_eq(listed_count.val, 2)
+  assert_eq(caught_err.val, true)
+  assert_eq(rolled_back_val.val, None)
 }
 
 ///|
@@ -1522,6 +1557,7 @@ test "TestEnv DO SQL column_names empty for non-object array rows (all targets)"
     .with_sql_rows("SELECT ARR", [Json::array([Json::number(1.0), Json::number(2.0)])])
   let cols : Ref[Array[String]] = { val: ["sentinel"] }
   env.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
     let do_ctx = env.do_context(e, "do-arr")
     let res = do_ctx.storage.sql.exec("SELECT ARR") catch {
       _ => { rows: [], column_names: ["err"], rows_read: 0, rows_written: 0 }

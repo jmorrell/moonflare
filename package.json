@@ -15,6 +15,7 @@
     "test:workers": "vitest run tests/cloudflare-test.test.mjs",
     "test:moon": "moon test --target js && moon test --target wasm-gc",
     "check:moon": "moon check --target js && moon check --target wasm-gc",
+    "gen:cf-sys": "node tools/cf-sys-gen/generate.mjs",
     "bench:local": "node benchmarks/run-bench.mjs"
   },
   "peerDependencies": {
