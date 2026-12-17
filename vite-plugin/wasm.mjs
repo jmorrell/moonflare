@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   RUNTIME_JS_DIR,
-  WATCH_IGNORE_PATTERNS,
+  applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
   isWrapperGeneratedPath,
@@ -26,8 +26,20 @@ import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
 import { detectUsedBindings, generateDispatcherCode } from "./optimize.mjs";
 
-function readWasmModuleInfo(wasmPath) {
-  const mod = new WebAssembly.Module(fs.readFileSync(wasmPath));
+export function readWasmModuleInfo(wasmPath) {
+  const wasmBytes = fs.readFileSync(wasmPath);
+  let mod;
+  try {
+    mod = new WebAssembly.Module(wasmBytes, {
+      builtins: ["js-string"],
+      importedStringConstants: "wasm:js/string-constants",
+    });
+  } catch {
+    // Older engines without JS-string builtin support: plain compile. The
+    // `wasm:js-string` / `wasm:js/string-constants` imports are still
+    // recognized as valid workerd builtins downstream.
+    mod = new WebAssembly.Module(wasmBytes);
+  }
   return {
     exports: WebAssembly.Module.exports(mod).map((e) => e.name),
     imports: WebAssembly.Module.imports(mod),
@@ -42,9 +54,13 @@ const RESERVED_JS_EXPORTS = new Set([
   "async", "static", "get", "set", "do", "try", "catch", "finally", "throw",
   "with", "debugger", "enum", "implements", "interface", "package", "private",
   "protected", "public",
+  "arguments", "eval", "__exports",
 ]);
 
-function renderStandaloneWasmModule(artifact) {
+/** Workerd JS-string builtin import namespaces (auto-satisfied by the runtime). */
+const WORKERD_JS_STRING_BUILTINS = new Set(["wasm:js-string", "wasm:js/string-constants"]);
+
+export function renderStandaloneWasmModule(artifact) {
   let info;
   try {
     info = readWasmModuleInfo(artifact);
@@ -54,23 +70,28 @@ function renderStandaloneWasmModule(artifact) {
     );
   }
   const importNamespaces = new Set(info.imports.map((i) => i.module));
-  // Only the MoonFlare host namespace `mf` is auto-wired by the shim. Any other
-  // import namespace (e.g. `wasm:js/string-constants`) requires the package's
-  // own link config; surface a clear diagnostic instead of failing silently.
-  const unsupported = [...importNamespaces].filter((ns) => ns !== "mf");
+  // A standalone compute module must be pure/self-contained: only the workerd
+  // JS-string builtins are permitted. Any host binding import (`mf`, `spectest`,
+  // …) means the package depends on the MoonFlare host shim and must NOT be
+  // re-exported as a bare `.mbt?wasm` module.
+  const unsupported = [...importNamespaces].filter(
+    (ns) => !WORKERD_JS_STRING_BUILTINS.has(ns),
+  );
   if (unsupported.length > 0) {
     throw new Error(
       `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
-        `namespaces: ${unsupported.join(", ")}. Ensure the package's moon.pkg declares the ` +
-        `required wasm-gc link options (e.g. options(link: { "wasm-gc": { ` +
-        `"use-js-builtin-string": true, "imported-string-constants": "wasm:js/string-constants" } })).`,
+        `host namespaces: ${unsupported.join(", ")}. Standalone \`.mbt?wasm\` compute modules ` +
+        `must be pure/self-contained (only ${[...WORKERD_JS_STRING_BUILTINS].join(", ")} are ` +
+        `allowed). Remove host-binding usage (e.g. \`@bindings.fetch\`, \`@bindings.kv\`, ` +
+        `Durable Objects) from the compute package.`,
     );
   }
 
   const lines = [
     `import wasmModule from ${JSON.stringify(`${artifact}?module`)};`,
-    `const __mf = { mf: {} };`,
-    `const __instance = new WebAssembly.Instance(wasmModule, __mf);`,
+    // Only workerd JS-string builtin imports are permitted; the runtime
+    // satisfies them (no `mf` host table needed for a pure compute module).
+    `const __instance = new WebAssembly.Instance(wasmModule);`,
     `const __exports = __instance.exports;`,
   ];
   for (const name of info.exports) {
@@ -113,15 +134,7 @@ export function moonflareWasm(options = {}) {
           },
         };
       }
-      const existing = Array.isArray(userConfig?.server?.watch?.ignored)
-        ? userConfig.server.watch.ignored
-        : [];
-      result.server = {
-        watch: {
-          ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
-        },
-      };
-      return result;
+      return applyServerWatchConfig(result, userConfig);
     },
 
     load(id) {
@@ -151,7 +164,7 @@ export function moonflareWasm(options = {}) {
           target: computeTarget,
           release,
           wasmOpt,
-          allowCompute: true,
+          computeMode: true,
         });
         entryIds.add(id); // track the full resolved id (with query)
         for (const extraFile of result.watchFiles) {
@@ -163,7 +176,7 @@ export function moonflareWasm(options = {}) {
       entryIds.add(cleanId);
 
       if (generateTypes) {
-        generateMoonflareTypes({ pkgDir });
+        generateMoonflareTypes({ pkgDir, target });
       }
 
       const result = compileMoonbitPackage({
@@ -245,10 +258,14 @@ export function moonflareWasm(options = {}) {
 
     handleHotUpdate({ file, server }) {
       if (isWrapperGeneratedPath(file)) return [];
+      const base = path.basename(file);
       if (
         !file.endsWith(".mbt") &&
-        path.basename(file) !== "moon.pkg" &&
-        path.basename(file) !== "moon.mod"
+        !file.endsWith(".mbti") &&
+        base !== "moon.pkg" &&
+        base !== "moon.mod" &&
+        base !== "moon.mod.json" &&
+        !/^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base)
       ) {
         return undefined;
       }

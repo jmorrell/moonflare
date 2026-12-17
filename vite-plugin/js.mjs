@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   RUNTIME_JS_DIR,
-  WATCH_IGNORE_PATTERNS,
+  applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
   isWrapperGeneratedPath,
@@ -47,17 +47,7 @@ export function moonflareJs(options = {}) {
           },
         };
       }
-      // Never watch the generated wrapper dirs / build output: writing them
-      // must not trigger a dev rebuild loop.
-      const existing = Array.isArray(userConfig?.server?.watch?.ignored)
-        ? userConfig.server.watch.ignored
-        : [];
-      result.server = {
-        watch: {
-          ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
-        },
-      };
-      return result;
+      return applyServerWatchConfig(result, userConfig);
     },
 
     load(id) {
@@ -81,7 +71,7 @@ export function moonflareJs(options = {}) {
       }
 
       if (generateTypes) {
-        generateMoonflareTypes({ pkgDir });
+        generateMoonflareTypes({ pkgDir, target });
       }
 
       const result = compileMoonbitPackage({ pkgDir, target, release, wasmOpt: false });
@@ -147,10 +137,14 @@ export function moonflareJs(options = {}) {
 
     handleHotUpdate({ file, server }) {
       if (isWrapperGeneratedPath(file)) return [];
+      const base = path.basename(file);
       if (
         !file.endsWith(".mbt") &&
-        path.basename(file) !== "moon.pkg" &&
-        path.basename(file) !== "moon.mod"
+        !file.endsWith(".mbti") &&
+        base !== "moon.pkg" &&
+        base !== "moon.mod" &&
+        base !== "moon.mod.json" &&
+        !/^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base)
       ) {
         return undefined;
       }

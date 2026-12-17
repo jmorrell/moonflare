@@ -11,7 +11,6 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,6 +44,31 @@ export function isWrapperGeneratedPath(file) {
     /(^|\/)_build\//.test(p) ||
     /(^|\/)moonflare\.generated\.mbt$/.test(p)
   );
+}
+
+/**
+ * Merge MoonFlare's watch-ignore globs into the resolved Vite config. Preserves
+ * `server.watch: null` (disabled watching) and normalizes a non-array
+ * `watch.ignored` (string | RegExp) into an array.
+ */
+export function applyServerWatchConfig(result, userConfig) {
+  const watch = userConfig?.server?.watch;
+  if (watch === null) {
+    result.server = { watch: null };
+    return result;
+  }
+  const existingRaw = watch?.ignored;
+  const existing = Array.isArray(existingRaw)
+    ? existingRaw
+    : existingRaw != null
+      ? [existingRaw]
+      : [];
+  result.server = {
+    watch: {
+      ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
+    },
+  };
+  return result;
 }
 
 export function withMoonPath(env = process.env) {
@@ -107,13 +131,91 @@ export function listMoonbitSources(pkgDir) {
 }
 
 /**
+ * Copy a JavaScript string literal starting at `src[i]` (one of `'`, `"`, or
+ * `` ` ``), returning `[nextIndex, copiedText]`. Handles `\` escapes and, for
+ * template literals, recurses into `${ ... }` interpolations — preserving the
+ * `{` and `}` braces, nested string literals, and stripping `//` / block
+ * comments inside the interpolation. This keeps brace matching correct so a
+ * template like `` `${ { host } }` `` never confuses `findBlockAfterKey`.
+ */
+function copyJsString(src, i) {
+  const quote = src[i];
+  let s = quote;
+  i++;
+  if (quote !== "`") {
+    while (i < src.length) {
+      const c = src[i];
+      s += c;
+      if (c === "\\" && i + 1 < src.length) {
+        s += src[i + 1];
+        i += 2;
+        continue;
+      }
+      i++;
+      if (c === quote) return [i, s];
+    }
+    return [i, s];
+  }
+  // Template literal.
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length) {
+      s += c + src[i + 1];
+      i += 2;
+      continue;
+    }
+    if (c === "`") {
+      s += c;
+      return [i + 1, s];
+    }
+    if (c === "$" && src[i + 1] === "{") {
+      s += "${";
+      i += 2;
+      let depth = 1;
+      while (i < src.length && depth > 0) {
+        const ic = src[i];
+        if (ic === "\\" && i + 1 < src.length) {
+          s += ic + src[i + 1];
+          i += 2;
+          continue;
+        }
+        if (ic === '"' || ic === "'" || ic === "`") {
+          const [ni, ns] = copyJsString(src, i);
+          s += ns;
+          i = ni;
+          continue;
+        }
+        if (ic === "/" && src[i + 1] === "/") {
+          while (i < src.length && src[i] !== "\n") i++;
+          continue;
+        }
+        if (ic === "/" && src[i + 1] === "*") {
+          i += 2;
+          while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
+          i += 2;
+          continue;
+        }
+        if (ic === "{") depth++;
+        else if (ic === "}") depth--;
+        s += ic;
+        i++;
+      }
+      continue;
+    }
+    s += c;
+    i++;
+  }
+  return [i, s];
+}
+
+/**
  * Strip JavaScript/TypeScript comments while preserving string literals.
  *
  * Handles single-quoted (`'...'`), double-quoted (`"..."`) and template
- * (`` `...` ``) strings (including `\` escapes and `${...}` interpolation),
- * plus `//` line comments and block comments. This keeps URLs like
- * `"https://api.example.com"` and globs like `"x.com` + `/` + `*"` and
- * a `*` + `/` + `5 * * * *` cron string intact.
+ * (`` `...` ``) strings (including `\` escapes and `${...}` interpolation,
+ * whose braces are preserved), plus `//` line comments and block comments.
+ * This keeps URLs like `"https://api.example.com"`, globs like `"x.com/*"`,
+ * a `5 * * * *` cron string, and template interpolations intact.
  */
 export function stripJsComments(source) {
   let out = "";
@@ -132,93 +234,10 @@ export function stripJsComments(source) {
       i += 2; // skip closing */
       continue;
     }
-    if (ch === '"' || ch === "'") {
-      const quote = ch;
-      out += ch;
-      i++;
-      while (i < n) {
-        const c = source[i];
-        out += c;
-        if (c === "\\" && i + 1 < n) {
-          out += source[i + 1];
-          i += 2;
-          continue;
-        }
-        i++;
-        if (c === quote) break;
-      }
-      continue;
-    }
-    if (ch === "`") {
-      out += ch;
-      i++;
-      while (i < n) {
-        const c = source[i];
-        out += c;
-        if (c === "\\" && i + 1 < n) {
-          out += source[i + 1];
-          i += 2;
-          continue;
-        }
-        if (c === "`") {
-          i++;
-          break;
-        }
-        if (c === "$" && source[i + 1] === "{") {
-          // Skip `${ ... }` interpolation (brace-balanced, backtick-aware).
-          i += 2;
-          let depth = 1;
-          while (i < n && depth > 0) {
-            const ic = source[i];
-            if (ic === "\\" && i + 1 < n) {
-              out += ic + source[i + 1];
-              i += 2;
-              continue;
-            }
-            if (ic === "`") {
-              // Nested template literal: skip to its close.
-              out += ic;
-              i++;
-              while (i < n) {
-                const nc = source[i];
-                out += nc;
-                if (nc === "\\" && i + 1 < n) {
-                  out += source[i + 1];
-                  i += 2;
-                  continue;
-                }
-                i++;
-                if (nc === "`") break;
-              }
-              continue;
-            }
-            if (ic === "{") depth++;
-            else if (ic === "}") depth--;
-            else if (ic === '"' || ic === "'") {
-              out += ic;
-              i++;
-              const q = ic;
-              while (i < n) {
-                const qc = source[i];
-                out += qc;
-                if (qc === "\\" && i + 1 < n) {
-                  out += source[i + 1];
-                  i += 2;
-                  continue;
-                }
-                i++;
-                if (qc === q) break;
-              }
-              continue;
-            } else {
-              out += ic;
-            }
-            i++;
-          }
-          continue;
-        }
-        i++;
-      }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const [ni, s] = copyJsString(source, i);
+      out += s;
+      i = ni;
       continue;
     }
     out += ch;
@@ -318,6 +337,205 @@ export function stripMoonbitComments(source) {
 }
 
 /**
+ * Mask MoonBit string/char/multiline literal contents (replacing non-newline
+ * characters with spaces, preserving quotes and line count) and strip `//`
+ * comments. Unlike `stripMoonbitComments`, the INSIDES of literals are blanked
+ * out so a string like `let s = "pub async fn fetch(req, env : AppEnv, ctx)"`
+ * can NEVER trigger handler/struct/trait discovery.
+ *
+ * `#export_name("...")` and `#cfg(...)` attributes are preserved verbatim so
+ * `#export_name("mf_init")` detection and `#cfg` target-gating still work.
+ */
+export function maskMoonbitLiteralsAndComments(source) {
+  let out = "";
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const ch = source[i];
+
+    // `//` line comment → strip (preserve the following newline).
+    if (ch === "/" && source[i + 1] === "/") {
+      while (i < n && source[i] !== "\n") i++;
+      continue;
+    }
+
+    // Attribute whose string contents we must keep: `#export_name(...)` / `#cfg(...)`.
+    if (ch === "#" && /[A-Za-z_]/.test(source[i + 1] || "")) {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_]/.test(source[j])) j++;
+      const attr = source.slice(i + 1, j);
+      if ((attr === "export_name" || attr === "cfg") && source[j] === "(") {
+        const close = scanBalancedParens(source, j);
+        if (close >= 0) {
+          out += source.slice(i, close + 1);
+          i = close + 1;
+          continue;
+        }
+      }
+    }
+
+    // Multiline `#|` string: mask this line and every following `#|` line.
+    if (ch === "#" && source[i + 1] === "|") {
+      i += 2;
+      while (i < n && source[i] !== "\n") {
+        out += source[i] === "\r" ? "\r" : " ";
+        i++;
+      }
+      while (i < n) {
+        let j = i;
+        while (j < n && (source[j] === "\n" || source[j] === "\r")) j++;
+        let k = j;
+        while (k < n && (source[k] === " " || source[k] === "\t")) k++;
+        if (source[k] === "#" && source[k + 1] === "|") {
+          out += source.slice(i, k);
+          let end = k + 2;
+          while (end < n && source[end] !== "\n") end++;
+          for (let x = k; x < end; x++) out += source[x] === "\r" ? "\r" : " ";
+          i = end;
+        } else {
+          break;
+        }
+      }
+      continue;
+    }
+
+    // Multiline `$|` string (interpolated): mask like `#|`.
+    if (ch === "$" && source[i + 1] === "|") {
+      i += 2;
+      while (i < n && source[i] !== "\n") {
+        out += source[i] === "\r" ? "\r" : " ";
+        i++;
+      }
+      while (i < n) {
+        let j = i;
+        while (j < n && (source[j] === "\n" || source[j] === "\r")) j++;
+        let k = j;
+        while (k < n && (source[k] === " " || source[k] === "\t")) k++;
+        if (source[k] === "$" && source[k + 1] === "|") {
+          out += source.slice(i, k);
+          let end = k + 2;
+          while (end < n && source[end] !== "\n") end++;
+          for (let x = k; x < end; x++) out += source[x] === "\r" ? "\r" : " ";
+          i = end;
+        } else {
+          break;
+        }
+      }
+      continue;
+    }
+
+    // String / char literal: mask contents, preserve quotes.
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      out += quote;
+      i++;
+      while (i < n) {
+        const c = source[i];
+        if (c === "\\" && i + 1 < n) {
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        if (c === quote) {
+          out += quote;
+          i++;
+          break;
+        }
+        out += c === "\n" ? "\n" : " ";
+        i++;
+      }
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/** Evaluate a MoonBit `#cfg(...)` target predicate (`target="js"`, `any(...)`, `all(...)`, `not(...)`). */
+function evalCfgExpr(expr, target) {
+  const s = String(expr || "").trim();
+  if (!s) return true;
+  let m = s.match(/^target\s*=\s*"([^"]+)"$/);
+  if (m) return m[1] === target;
+  m = s.match(/^any\s*\(([\s\S]*)\)$/);
+  if (m) return splitTopLevelCommas(m[1]).some((x) => evalCfgExpr(x, target));
+  m = s.match(/^all\s*\(([\s\S]*)\)$/);
+  if (m) return splitTopLevelCommas(m[1]).every((x) => evalCfgExpr(x, target));
+  m = s.match(/^not\s*\(([\s\S]*)\)$/);
+  if (m) return !evalCfgExpr(m[1], target);
+  return true; // unknown predicate → be permissive
+}
+
+/** Find the next line-start `#cfg(` at or after `from`. Returns `{ start, openParen }` or `-1`. */
+function findNextCfg(source, from) {
+  for (let i = from; i < source.length; i++) {
+    if (source.slice(i, i + 4) !== "#cfg") continue;
+    let j = i - 1;
+    while (j >= 0 && (source[j] === " " || source[j] === "\t")) j--;
+    if (j >= 0 && source[j] !== "\n" && source[j] !== "\r") continue; // not line start
+    let k = i + 4;
+    while (k < source.length && (source[k] === " " || source[k] === "\t")) k++;
+    if (source[k] === "(") return { start: i, openParen: k };
+  }
+  return -1;
+}
+
+/** Return the index just past the (brace-bodied) top-level item starting at `from`. */
+function findItemEnd(source, from) {
+  for (let i = from; i < source.length; i++) {
+    if (source[i] === "{") {
+      let depth = 1;
+      for (let j = i + 1; j < source.length; j++) {
+        if (source[j] === "{") depth++;
+        else if (source[j] === "}") {
+          depth--;
+          if (depth === 0) return j + 1;
+        }
+      }
+      return source.length;
+    }
+  }
+  return source.length;
+}
+
+/**
+ * Mask out top-level items gated by a `#cfg(...)` directive that does NOT match
+ * `target`. Items whose predicate matches (or that have no `#cfg`) are kept.
+ * This stops JS-only / Wasm-only declarations from leaking across targets.
+ */
+export function maskInactiveTargetItems(source, target) {
+  if (!target) return source;
+  let out = "";
+  let i = 0;
+  const n = source.length;
+  while (i < n) {
+    const cfg = findNextCfg(source, i);
+    if (cfg === -1) {
+      out += source.slice(i);
+      break;
+    }
+    out += source.slice(i, cfg.start);
+    const closeIdx = scanBalancedParens(source, cfg.openParen);
+    if (closeIdx < 0) {
+      out += source.slice(cfg.start);
+      break;
+    }
+    const expr = source.slice(cfg.openParen + 1, closeIdx);
+    const matches = evalCfgExpr(expr, target);
+    const itemEnd = findItemEnd(source, closeIdx + 1);
+    if (matches) {
+      out += source.slice(cfg.start, itemEnd);
+    } else {
+      out += source.slice(cfg.start, itemEnd).replace(/[^\r\n]/g, " ");
+    }
+    i = itemEnd;
+  }
+  return out;
+}
+
+/**
  * Split a string on commas at depth 0, respecting `()`, `[]`, `{}` nesting
  * (but not string literals — MoonBit type/param lists contain no commas inside
  * string literals at the points where this is used).
@@ -406,15 +624,78 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
 }
 
 /**
+ * Skip a JavaScript string literal starting at `text[i]` (one of `'`, `"`, `` ` ``),
+ * returning the index just past its close. Handles `\` escapes and template
+ * `${ ... }` interpolation (recursing so nested braces/strings don't confuse).
+ */
+function skipJsString(text, i) {
+  const [ni] = copyJsString(text, i);
+  return ni;
+}
+export { skipJsString };
+
+/**
+ * Token-aware search for `key : {` at or after `start`, skipping string literals
+ * and comments, returning the block body between the braces (or `null`).
+ */
+function findBlockAfterKeyAt(text, key, start = 0) {
+  let i = start;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(text, i);
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    if (text.startsWith(key, i)) {
+      const before = i === 0 ? "" : text[i - 1];
+      if (!/[A-Za-z0-9_$]/.test(before)) {
+        let j = i + key.length;
+        while (j < n && /\s/.test(text[j])) j++;
+        if (text[j] === ":") {
+          let k = j + 1;
+          while (k < n && /\s/.test(text[k])) k++;
+          if (text[k] === "{") {
+            return extractBalancedBlock(text, k);
+          }
+        }
+      }
+    }
+    i++;
+  }
+  return null;
+}
+
+/**
  * Find the body of a `key : { ... }` object block, returning the text between
- * the braces (or `null` if no such block exists). String-literal aware, so
- * `"https://api.example.com"` and `"x.com/*"` don't confuse brace counting.
+ * the braces (or `null` if no such block exists). Token-aware: string literals
+ * (`'...'`, `"..."`, `` `...` ``) and comments are skipped, so a string like
+ * `"exports: { fake }"` never matches.
  */
 export function findBlockAfterKey(text, key) {
-  const re = new RegExp(`\\b${key}\\s*:\\s*\\{`);
-  const m = re.exec(text);
-  if (!m) return null;
-  return extractBalancedBlock(text, m.index + m[0].length - 1);
+  return findBlockAfterKeyAt(text, key, 0);
+}
+
+/**
+ * Find the body of `key : { ... }` inside the `worker : { ... }` scope when one
+ * exists (falling back to the whole text otherwise). Callers that want the
+ * worker-scoped `env`/`exports` blocks use this so strings outside the worker
+ * scope can never match.
+ */
+export function findWorkerScopedBlock(text, key) {
+  const workerBody = findBlockAfterKeyAt(text, "worker", 0);
+  if (workerBody !== null) return findBlockAfterKeyAt(workerBody, key, 0);
+  return findBlockAfterKeyAt(text, key, 0);
 }
 
 /**
@@ -544,24 +825,17 @@ export function createZeroBoilerplateWrapper({
 }) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
   const userImport = rel && rel !== "." ? `${moduleName}/${rel}` : moduleName;
-  const userAlias = userImport.split("/").filter(Boolean).pop();
+  // Always import the user package under a fixed alias. This prevents collisions
+  // when the user package's last path segment is `http`, `runtime`, `host_ffi`,
+  // `bindings`, `json`, etc.
+  const userAlias = "mf_user";
 
-  // Unique, owned wrapper directory per package & invocation. Non-hidden (moon
-  // ignores dot-directories) and namespaced so concurrent invocations never
-  // collide — and we only ever `rm -rf` the exact directory we just created.
-  const pkgKey = path
-    .relative(moduleRoot, pkgDir)
-    .replace(/[^A-Za-z0-9]+/g, "_")
-    .slice(-48);
-  const hash = createHash("sha1")
-    .update(`${pkgDir}\u0000${target}\u0000${process.pid}\u0000${Date.now()}`)
-    .digest("hex")
-    .slice(0, 8);
-  const wrapperName = `moonflare_entry_${pkgKey}_${target.replace(
-    /[^a-z0-9]/gi,
-    "_",
-  )}_${hash}`;
-  const wrapperDir = path.join(moduleRoot, wrapperName);
+  // Resolve the `AppEnv::from` qualifier from the discovered env type owner:
+  // bare `AppEnv` → `@mf_user.AppEnv`, `@other.AppEnv` → `@other.AppEnv`.
+  const appEnvFrom = (ownerKey) => {
+    const owner = handlers[`${ownerKey}AppEnvOwner`];
+    return owner ? `@${owner}.AppEnv::from` : `@${userAlias}.AppEnv::from`;
+  };
 
   const doCode = renderDurableObjectMoonbitCode({
     durableObjects,
@@ -579,13 +853,13 @@ export function createZeroBoilerplateWrapper({
 
   const wrapEnv = (key, event) =>
     `  @bindings.on_${key}(async fn(${event}, raw_env, ctx) {
-    @${userAlias}.${key}(${event}, @${userAlias}.AppEnv::from(raw_env), ctx)
+    @${userAlias}.${key}(${event}, ${appEnvFrom(key)}(raw_env), ctx)
   })`;
 
   if (handlers.fetch) {
     if (handlers.fetchUsesAppEnv) {
       initLines.push(`  @http.on_fetch(async fn(req, raw_env, ctx) {
-    @${userAlias}.fetch(req, @${userAlias}.AppEnv::from(raw_env), ctx)
+    @${userAlias}.fetch(req, ${appEnvFrom("fetch")}(raw_env), ctx)
   })`);
     } else {
       initLines.push(`  @http.on_fetch(@${userAlias}.fetch)`);
@@ -632,14 +906,17 @@ pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
     importedAliases,
   });
 
-  const cleanup = () => {
-    fs.rmSync(wrapperDir, { recursive: true, force: true });
-  };
-
-  fs.mkdirSync(wrapperDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(wrapperDir, "moon.pkg"),
-    `import {
+  // Exclusive, atomic wrapper directory creation. `mkdtempSync` guarantees
+  // concurrent builds in the same millisecond never collide, and the try/catch
+  // removes the directory if any write fails so nothing leaks.
+  let wrapperDir = null;
+  try {
+    wrapperDir = fs.mkdtempSync(
+      path.join(moduleRoot, `moonflare_entry_${target.replace(/[^a-z0-9]/gi, "_")}_`),
+    );
+    fs.writeFileSync(
+      path.join(wrapperDir, "moon.pkg"),
+      `import {
 ${imports.join("\n")}
 }
 
@@ -657,10 +934,17 @@ options(
   },
 )
 `,
-    "utf8",
-  );
+      "utf8",
+    );
+    fs.writeFileSync(path.join(wrapperDir, "entry.mbt"), entryBody, "utf8");
+  } catch (err) {
+    if (wrapperDir) fs.rmSync(wrapperDir, { recursive: true, force: true });
+    throw err;
+  }
 
-  fs.writeFileSync(path.join(wrapperDir, "entry.mbt"), entryBody, "utf8");
+  const cleanup = () => {
+    fs.rmSync(wrapperDir, { recursive: true, force: true });
+  };
 
   return { wrapperDir, cleanup, userAlias };
 }
@@ -690,10 +974,16 @@ function computeWrapperImports(entryText, { userAlias, userImport, importedAlias
     else if (WRAPPER_KNOWN_IMPORTS[alias]) resolved.set(alias, WRAPPER_KNOWN_IMPORTS[alias]);
     else if (importedAliases && importedAliases[alias]) resolved.set(alias, importedAliases[alias]);
   }
-  // Always import the user package (referenced by handlers / DO / service specs).
-  if (!resolved.has(userAlias)) resolved.set(userAlias, userImport);
 
-  return [...resolved.values()].map((p) => `  ${JSON.stringify(p)},`);
+  // Emit `"path"` when the alias is the path's default (last segment), else
+  // `"path" @alias` (MoonBit's moon.pkg import-alias syntax). The user package
+  // is only imported when `@mf_user.` is actually referenced in `entry.mbt`
+  // (no unconditional import → no unused import warnings on hookless DOs).
+  return [...resolved.entries()].map(([alias, p]) => {
+    const defaultAlias = p.split("/").filter(Boolean).pop();
+    if (alias === defaultAlias) return `  ${JSON.stringify(p)},`;
+    return `  ${JSON.stringify(p)} @${alias},`;
+  });
 }
 
 /**
@@ -706,6 +996,9 @@ function computeWrapperImports(entryText, { userAlias, userImport, importedAlias
  * @param {boolean} [opts.wasmOpt] Optimize Wasm with `wasm-opt -Oz`.
  * @param {boolean} [opts.allowCompute] Allow compiling a package with no worker
  *   entrypoint (standalone compute module), preserving its own public exports.
+ * @param {boolean} [opts.computeMode] Standalone `.mbt?wasm` compute mode:
+ *   completely bypass Worker discovery and wrapper generation (never wrap a
+ *   compute package even if it defines `pub fn fetch` / `pub fn register`).
  */
 export function compileMoonbitPackage({
   pkgDir,
@@ -713,6 +1006,7 @@ export function compileMoonbitPackage({
   release,
   wasmOpt,
   allowCompute = false,
+  computeMode = false,
 }) {
   const moduleRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const buildRoot = findDirUp(pkgDir, [
@@ -721,13 +1015,28 @@ export function compileMoonbitPackage({
     "moon.mod.json",
   ]);
   const moduleName = readModuleName(moduleRoot);
-  const { handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
-    discoverPackage({ moduleRoot, moduleName, pkgDir });
+
+  let handlers;
+  let durableObjects;
+  let serviceEntrypoints;
+  let watchFiles;
+  let importedAliases;
+  if (computeMode) {
+    // Pure/self-contained compute module: no discovery, no wrapper.
+    handlers = { explicit: false };
+    durableObjects = [];
+    serviceEntrypoints = [];
+    watchFiles = listMoonbitSources(pkgDir);
+    importedAliases = {};
+  } else {
+    ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
+      discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
+  }
 
   let wrapper = null;
   try {
     let buildPkgDir = pkgDir;
-    if (!handlers.explicit) {
+    if (!computeMode && !handlers.explicit) {
       const hasEntry =
         handlers.fetch ||
         handlers.scheduled ||
