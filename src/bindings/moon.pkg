@@ -4,7 +4,7 @@ import {
   "moonbitlang/core/json",
 }
 
-warnings = "-29"
+warnings = "-29-67"
 
 options(
   targets: {

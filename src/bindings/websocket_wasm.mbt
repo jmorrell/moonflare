@@ -110,14 +110,3 @@ fn websocket_upgrade_response_impl(
 ) -> @http.Response {
   @http.Response::from_websocket_handle(client.handle_id(), headers~)
 }
-
-///|
-/// Build a `DurableObjectResponse` that upgrades the request to `client`.
-pub fn DurableObjectResponse::websocket_upgrade(
-  client : WebSocket,
-  headers~ : @http.Headers = @http.Headers::new(),
-) -> DurableObjectResponse {
-  let pairs = headers.entries()
-  pairs.push((ws_upgrade_header_name(), client.handle_id().to_string()))
-  { status: 101, headers: pairs, body: b"" }
-}

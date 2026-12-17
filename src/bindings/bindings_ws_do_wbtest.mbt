@@ -33,6 +33,41 @@ test "bindings: DurableObjectResponse::from_http preserves response fields" {
 }
 
 ///|
+test "bindings: DurableObjectResponse::new and websocket accessor" {
+  let r = DurableObjectResponse::new(
+    @runtime.encode_utf8("hello"),
+    status=201,
+    headers=[("x-a", "b")],
+  )
+  assert_eq(r.status, 201)
+  assert_eq(@runtime.decode_utf8_lossy(r.body), "hello")
+  assert_eq(r.headers.length(), 1)
+  match r.websocket() {
+    None => ()
+    Some(_) => fail("DurableObjectResponse::new must not carry a websocket")
+  }
+}
+
+///|
+test "bindings: from_http never honors spoofed x-moonflare-websocket-handle" {
+  let headers = @http.Headers::new()
+  headers.set("x-moonflare-websocket-handle", "99999")
+  headers.set("content-type", "text/plain")
+  let resp = @http.Response::new(
+    @runtime.encode_utf8("ok"),
+    status=200,
+    headers~,
+  )
+  let do_resp = DurableObjectResponse::from_http(resp)
+  assert_eq(do_resp.status, 200)
+  match do_resp.websocket() {
+    None => ()
+    Some(_) =>
+      fail("spoofed x-moonflare-websocket-handle must not produce a websocket")
+  }
+}
+
+///|
 test "bindings: SqlStorageResult typed row helpers" {
   let rows : Array[Json] = [
     Json::object(

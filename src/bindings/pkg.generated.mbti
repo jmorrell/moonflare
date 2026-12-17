@@ -134,6 +134,7 @@ pub struct DurableObjectContext {
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
+  // private fields
 }
 pub async fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
@@ -157,12 +158,15 @@ pub(all) struct DurableObjectRequest {
   body : Bytes
 }
 
-pub(all) struct DurableObjectResponse {
+pub struct DurableObjectResponse {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+  // private fields
 }
 pub fn DurableObjectResponse::from_http(@http.Response) -> Self
+pub fn DurableObjectResponse::new(Bytes, status? : Int32, headers? : Array[(String, String)]) -> Self
+pub fn DurableObjectResponse::websocket(Self) -> WebSocket?
 pub fn DurableObjectResponse::websocket_upgrade(WebSocket, headers? : @http.Headers) -> Self
 
 pub struct DurableObjectStorage {
@@ -179,7 +183,7 @@ pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) 
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
 pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
-pub async fn[T] DurableObjectStorage::transaction(Self, async () -> T) -> T
+pub async fn[T] DurableObjectStorage::transaction(Self, async (Self) -> T) -> T
 
 pub struct DurableObjectStub {
   binding : String
@@ -303,6 +307,7 @@ pub(all) struct R2ListResult {
 pub(all) struct R2Object {
   head : R2ObjectHead
   body : Bytes
+  precondition_failed : Bool
 }
 pub fn R2Object::text(Self) -> String
 
@@ -362,9 +367,9 @@ pub(all) struct TailEvent {
 pub struct TcpSocket {
   // private fields
 }
-pub async fn TcpSocket::close(Self) -> Unit
-pub async fn TcpSocket::read(Self) -> Bytes?
-pub async fn TcpSocket::write(Self, Bytes) -> Unit
+pub async fn TcpSocket::close(Self) -> Unit raise @runtime.HostError
+pub async fn TcpSocket::read(Self) -> Bytes? raise @runtime.HostError
+pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @runtime.HostError
 
 pub struct VectorizeIndex {
   binding : String

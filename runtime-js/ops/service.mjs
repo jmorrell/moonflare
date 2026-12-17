@@ -20,17 +20,20 @@ export async function dispatchServiceOp(op, meta, body, context) {
     case "service.rpc": {
       const svc = getBinding(context, meta.binding, op);
       const methodName = String(meta.method || "");
-      if (typeof svc[methodName] !== "function") {
-        throw new Error(
-          `[moonflare] Service binding has no RPC method "${methodName}"`,
-        );
-      }
       const args = Array.isArray(meta.args) ? meta.args : [];
       // IMPORTANT: invoke directly through the binding property. Workerd RPC
       // stubs are Proxies, so extracting the function and calling `.apply`
-      // breaks `this`/proxy semantics.
+      // breaks `this`/proxy semantics, and `typeof` always reports "function".
       const result = await svc[methodName](...args);
-      return ok({ result: result === undefined ? null : result });
+      const res = ok({ result: result === undefined ? null : result });
+      if (result != null && typeof result[Symbol.dispose] === "function") {
+        try {
+          result[Symbol.dispose]();
+        } catch {
+          // ignore dispose errors
+        }
+      }
+      return res;
     }
     default:
       return undefined;

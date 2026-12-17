@@ -1,6 +1,6 @@
 import { emptyBody, getBinding, ok } from "./common.mjs";
 
-function r2Summary(obj, key) {
+function r2Summary(obj, key, preconditionFailed = false) {
   return {
     found: true,
     key: obj && obj.key !== undefined ? obj.key : key,
@@ -8,6 +8,7 @@ function r2Summary(obj, key) {
     etag: obj && obj.etag !== undefined ? obj.etag : "",
     httpMetadata: (obj && obj.httpMetadata) || {},
     customMetadata: (obj && obj.customMetadata) || {},
+    preconditionFailed,
   };
 }
 
@@ -59,7 +60,7 @@ export async function dispatchR2Op(op, meta, body, context) {
           Object.assign(onlyIf, meta.onlyIf);
         }
         if (meta.onlyIfEtag !== undefined && meta.onlyIfEtag !== null) {
-          onlyIf.etag = String(meta.onlyIfEtag);
+          onlyIf.etagMatches = String(meta.onlyIfEtag);
         }
         options.onlyIf = onlyIf;
       }
@@ -68,11 +69,11 @@ export async function dispatchR2Op(op, meta, body, context) {
           ? await bucket.get(key, options)
           : await bucket.get(key);
       if (obj === null || obj === undefined) return ok({ found: false });
-      const resBody =
-        typeof obj.arrayBuffer === "function"
-          ? new Uint8Array(await obj.arrayBuffer())
-          : emptyBody();
-      return ok(r2Summary(obj, key), resBody);
+      const hasBody = typeof obj.arrayBuffer === "function";
+      const resBody = hasBody
+        ? new Uint8Array(await obj.arrayBuffer())
+        : emptyBody();
+      return ok(r2Summary(obj, key, !hasBody), resBody);
     }
     case "r2.put": {
       const bucket = getBinding(context, meta.binding, op);

@@ -12,7 +12,7 @@ extern "js" fn js_service_fetch(
   #|   if (m !== "GET" && m !== "HEAD" && body && body.byteLength > 0) {
   #|     init.body = body;
   #|   }
-  #|   return Promise.resolve().then(() => svc.fetch(url, init));
+  #|   return svc.fetch(url, init);
   #| }
 
 ///|
@@ -22,11 +22,16 @@ extern "js" fn js_service_rpc(
   args : @runtime.JsAny,
 ) -> @runtime.JsAny =
   #| (svc, methodName, args) => {
-  #|   return Promise.resolve().then(() => {
-  #|     if (typeof svc[methodName] !== "function") {
-  #|       throw new Error(`Service binding has no RPC method "${methodName}"`);
+  #|   return Promise.resolve().then(async () => {
+  #|     const result = await svc[methodName](...args);
+  #|     if (result != null && typeof result[Symbol.dispose] === "function") {
+  #|       try {
+  #|         result[Symbol.dispose]();
+  #|       } catch {
+  #|         // ignore dispose errors
+  #|       }
   #|     }
-  #|     return svc[methodName](...args);
+  #|     return result;
   #|   });
   #| }
 

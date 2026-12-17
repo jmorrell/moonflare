@@ -94,7 +94,7 @@ pub async fn R2Bucket::get(
   match only_if_etag {
     Some(etag) => {
       let only_if = js_obj_new()
-      js_obj_set(only_if, "etag", js_from_string(etag))
+      js_obj_set(only_if, "etagMatches", js_from_string(etag))
       js_obj_set(opts, "onlyIf", only_if)
       has_options = true
     }
@@ -106,8 +106,14 @@ pub async fn R2Bucket::get(
     None
   } else {
     let head = parse_js_r2_head(obj, key)
-    let body = @runtime.js_as_bytes(@runtime.await_js(js_r2_obj_bytes(obj)))
-    Some({ head, body, })
+    let body_raw = js_obj_prop(obj, "arrayBuffer")
+    let precondition_failed = @runtime.js_is_nullish(body_raw)
+    let body = if precondition_failed {
+      b""
+    } else {
+      @runtime.js_as_bytes(@runtime.await_js(js_r2_obj_bytes(obj)))
+    }
+    Some({ head, body, precondition_failed, })
   }
 }
 
