@@ -109,7 +109,10 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
   const tasks = new Map();
   const calls = new Map();
   // waitUntil maps observed from dispatch contexts, settled on trap recovery.
-  const waitUntilMaps = new Set();
+  // A single engine-level default map avoids allocating/retaining a new Map
+  // per direct dispatch when the caller omits `context.waitUntilMap`.
+  const defaultWaitUntilMap = new Map();
+  const waitUntilMaps = new Set([defaultWaitUntilMap]);
 
   // Host-assigned task ids live strictly in 1..0x3ffffffe so they can never
   // collide with MoonBit background task ids (0x40000000..0x7ffffffe) nor
@@ -146,6 +149,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       settleAllWaitUntil(map);
     }
     waitUntilMaps.clear();
+    waitUntilMaps.add(defaultWaitUntilMap);
     // Abort and release all live stream writers/handles owned by this engine.
     if (engine) {
       releaseHandlesByOwner(engine);
@@ -223,7 +227,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
 
     const baseContext = activeContext || {};
     if (baseContext && typeof baseContext === "object" && !baseContext.waitUntilMap) {
-      baseContext.waitUntilMap = new Map();
+      baseContext.waitUntilMap = defaultWaitUntilMap;
     }
     if (baseContext && baseContext.waitUntilMap) {
       waitUntilMaps.add(baseContext.waitUntilMap);
@@ -407,7 +411,7 @@ export function createWasmEngineWith(wasmModule, hostDispatch) {
       taskContext.engine = engine;
     }
     if (!taskContext.waitUntilMap) {
-      taskContext.waitUntilMap = new Map();
+      taskContext.waitUntilMap = defaultWaitUntilMap;
     }
     waitUntilMaps.add(taskContext.waitUntilMap);
 

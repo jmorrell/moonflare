@@ -6,6 +6,7 @@ import {
   persistHandle,
   takeHandle,
 } from "./handles.mjs";
+import { cancelAndUnlockStream } from "./stream.mjs";
 
 function createDeferred() {
   let resolve;
@@ -95,13 +96,7 @@ export async function dispatchDoOp(op, meta, body, context) {
         const streamHandle = allocHandle(response.body, {
           kind: "stream-readable",
           scope: context?.handleScope,
-          onRelease: (s) => {
-            try {
-              if (s && typeof s.cancel === "function") s.cancel().catch(() => {});
-            } catch {
-              // ignore
-            }
-          },
+          onRelease: cancelAndUnlockStream,
         });
         return ok({ status, headers, streamHandle });
       }

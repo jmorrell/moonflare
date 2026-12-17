@@ -5,7 +5,7 @@ import {
   getHandleEntry,
   persistHandle,
   releaseHandle,
-  releaseObjectHandle,
+  releaseHandleForObject,
 } from "./handles.mjs";
 
 function requireHandle(meta, op) {
@@ -77,12 +77,12 @@ export async function dispatchWebSocketOp(op, meta, body, context) {
         }
       }
       if (shouldRelease) {
-        // Respect transient reference counting (e.g. concurrent webSocketMessage)
-        // by decrementing the object's refcount on persistent handles instead of
-        // forcibly deleting them while an in-flight handler still holds a ref.
+        // Release persistent ownership idempotently so concurrent
+        // webSocketMessage / webSocketClose dispatches never double-decrement
+        // and drop an in-flight handler's handle.
         const entry = getHandleEntry(meta.handle);
         if (entry && entry.persistent) {
-          releaseObjectHandle(ws);
+          releaseHandleForObject(ws);
         } else {
           releaseHandle(meta.handle, "websocket");
         }

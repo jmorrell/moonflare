@@ -27,7 +27,20 @@ extern "js" fn js_stream_pair_writer(pair : @runtime.JsAny) -> @runtime.JsAny =
 
 ///|
 extern "js" fn js_stream_get_reader(raw : @runtime.JsAny) -> @runtime.JsAny =
-  #| (raw) => raw.getReader()
+  #| (raw) => {
+  #|   const reader = raw.getReader();
+  #|   let map = globalThis.__mf_js_stream_readers;
+  #|   if (!map) {
+  #|     map = new WeakMap();
+  #|     Object.defineProperty(globalThis, "__mf_js_stream_readers", {
+  #|       value: map,
+  #|       enumerable: false,
+  #|       configurable: true,
+  #|     });
+  #|   }
+  #|   if (raw && typeof raw === "object") map.set(raw, reader);
+  #|   return reader;
+  #| }
 
 ///|
 extern "js" fn js_stream_read(reader : @runtime.JsAny) -> @runtime.JsAny =
@@ -47,6 +60,25 @@ extern "js" fn js_reader_release_lock(reader : @runtime.JsAny) -> Unit =
   #|   if (reader && typeof reader.releaseLock === "function") {
   #|     try { reader.releaseLock(); } catch (_) {}
   #|   }
+  #| }
+
+///|
+/// Cancel a native JS ReadableStream immediately, first cancelling and
+/// unlocking any reader tracked for it so locked/partially-read streams
+/// still unblock their upstream producer.
+pub extern "js" fn cancel_js_stream(stream : @runtime.JsAny) -> Unit =
+  #| (stream) => {
+  #|   try {
+  #|     const map = globalThis.__mf_js_stream_readers;
+  #|     const reader = map && stream && typeof stream === "object" ? map.get(stream) : undefined;
+  #|     if (reader) {
+  #|       map.delete(stream);
+  #|       try { reader.cancel().catch(() => {}); } catch (_) {}
+  #|       try { reader.releaseLock(); } catch (_) {}
+  #|     } else if (stream && typeof stream.cancel === "function") {
+  #|       stream.cancel().catch(() => {});
+  #|     }
+  #|   } catch (_) {}
   #| }
 
 ///|

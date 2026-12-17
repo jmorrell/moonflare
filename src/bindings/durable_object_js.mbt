@@ -1005,16 +1005,26 @@ pub fn DurableObjectResponse::from_http(
 
 ///|
 fn js_make_do_response_from(resp : DurableObjectResponse) -> @runtime.JsAny {
+  let is_null_status = resp.status == 204 || resp.status == 205 || resp.status == 304
   match resp.ws_upgrade {
     Some(ws) => js_make_do_response_ws(js_pairs_to_js_headers(resp.headers), ws.raw_js())
     None =>
       match resp.stream_js {
         Some(stream) =>
-          js_make_do_response_stream(
-            resp.status,
-            js_pairs_to_js_headers(resp.headers),
-            stream,
-          )
+          if is_null_status {
+            @http.cancel_js_stream(stream)
+            js_make_do_response(
+              resp.status,
+              js_pairs_to_js_headers(resp.headers),
+              b"",
+            )
+          } else {
+            js_make_do_response_stream(
+              resp.status,
+              js_pairs_to_js_headers(resp.headers),
+              stream,
+            )
+          }
         None =>
           js_make_do_response(
             resp.status,

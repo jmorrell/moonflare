@@ -80,6 +80,7 @@ export function allocHandle(value, meta = {}) {
     owner,
     onRelease,
     refs: 1,
+    ownerReleased: false,
   });
   if (persistent && canWeakRef(value)) {
     objectToId.set(value, id);
@@ -159,10 +160,23 @@ export function releaseObjectHandle(value) {
 }
 
 /**
- * Release the persistent handle associated with `value` (if any). Ref-counted
- * so an in-flight message on the same socket keeps the handle alive.
+ * Release the persistent ownership reference associated with `value` (if any).
+ * Idempotent: calling this both from `ws.close()` and from `webSocketClose`
+ * decrements the persistent base reference at most once, so concurrent
+ * `retainObjectHandle` / `releaseObjectHandle` dispatch refs are never
+ * prematurely dropped.
  */
 export function releaseHandleForObject(value) {
+  if (!canWeakRef(value)) return;
+  const id = objectToId.get(value);
+  if (id === undefined) return;
+  const entry = table.get(id);
+  if (!entry || entry.value !== value) {
+    objectToId.delete(value);
+    return;
+  }
+  if (entry.ownerReleased) return;
+  entry.ownerReleased = true;
   decrementAndMaybeRelease(value);
 }
 
