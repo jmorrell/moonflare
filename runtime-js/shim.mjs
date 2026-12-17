@@ -93,11 +93,11 @@ function makeResponse(result) {
       : 200;
   const headers = arrayToHeaders(meta.headers);
   if (meta.webSocketHandle) {
-    const webSocket = takeHandle(meta.webSocketHandle);
+    const webSocket = takeHandle(meta.webSocketHandle, "websocket");
     return new Response(null, { status: 101, headers, webSocket });
   }
   if (meta.streamHandle) {
-    const stream = takeHandle(meta.streamHandle);
+    const stream = takeHandle(meta.streamHandle, "stream-readable");
     return new Response(stream || null, { status, headers });
   }
   const body = status === 204 || status === 304 ? null : result.body ?? null;
@@ -127,7 +127,10 @@ export function createWorker({
         let bodyStreamHandle = 0;
         if (streamRequestBody && request && request.body) {
           body = new Uint8Array(0);
-          bodyStreamHandle = allocHandle(request.body, { kind: "stream-readable" });
+          bodyStreamHandle = allocHandle(request.body, {
+            kind: "stream-readable",
+            scope,
+          });
         } else {
           body = await requestBodyBytes(request);
         }
@@ -142,10 +145,10 @@ export function createWorker({
           0,
           meta,
           body,
-          makeContext(engine, env, ctx),
+          makeContext(engine, env, ctx, { handleScope: scope }),
         );
         const response = makeResponse(result);
-        if (addServerTiming) {
+        if (addServerTiming && !(response.status === 101 || response.webSocket)) {
           const ended = typeof performance !== "undefined" ? performance.now() : Date.now();
           const duration = (ended - started).toFixed(2);
           response.headers.set("server-timing", `handler;dur=${duration}`);
@@ -168,7 +171,7 @@ export function createWorker({
           1,
           meta,
           new Uint8Array(0),
-          makeContext(engine, env, ctx),
+          makeContext(engine, env, ctx, { handleScope: scope }),
         );
         const parsed = parseResultMeta(result);
         if (parsed && parsed.ok === false) {
@@ -203,7 +206,7 @@ export function createWorker({
           2,
           meta,
           new Uint8Array(0),
-          makeContext(engine, env, ctx),
+          makeContext(engine, env, ctx, { handleScope: scope }),
         );
         const parsed = parseResultMeta(result);
 
@@ -264,7 +267,7 @@ export function createWorker({
           9,
           meta,
           new Uint8Array(0),
-          makeContext(engine, env, ctx),
+          makeContext(engine, env, ctx, { handleScope: scope }),
         );
       } finally {
         endHandleScope(scope);
@@ -288,7 +291,7 @@ export function createWorker({
           10,
           meta,
           rawBytes,
-          makeContext(engine, env, ctx),
+          makeContext(engine, env, ctx, { handleScope: scope }),
         );
         const parsed = parseResultMeta(result);
         if (parsed && parsed.reject && typeof message.setReject === "function") {
@@ -341,7 +344,7 @@ export function createWorkerEntrypointClass(
           11,
           meta,
           new Uint8Array(0),
-          makeContext(engine, this.env, this.ctx),
+          makeContext(engine, this.env, this.ctx, { handleScope: scope }),
         );
         const parsed = parseResultMeta(result);
         return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
@@ -417,7 +420,10 @@ export function createDurableObjectClass(
           3,
           meta,
           body,
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
         return makeResponse(result);
       } finally {
@@ -440,7 +446,10 @@ export function createDurableObjectClass(
           4,
           meta,
           new Uint8Array(0),
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
         const parsed = parseResultMeta(result);
         if (parsed && parsed.ok === false) {
@@ -470,7 +479,10 @@ export function createDurableObjectClass(
           5,
           meta,
           new Uint8Array(0),
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
         const parsed = parseResultMeta(result);
         return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
@@ -511,7 +523,10 @@ export function createDurableObjectClass(
           6,
           meta,
           body,
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
       } finally {
         endHandleScope(scope);
@@ -544,7 +559,10 @@ export function createDurableObjectClass(
           7,
           meta,
           new Uint8Array(0),
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
       } finally {
         releaseHandleForObject(ws);
@@ -574,7 +592,10 @@ export function createDurableObjectClass(
           8,
           meta,
           new Uint8Array(0),
-          makeContext(engine, this.env, this.state, { doState: this.state }),
+          makeContext(engine, this.env, this.state, {
+            doState: this.state,
+            handleScope: scope,
+          }),
         );
       } finally {
         releaseHandleForObject(ws);

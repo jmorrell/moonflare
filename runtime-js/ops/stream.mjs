@@ -78,18 +78,31 @@ function releaseReaderHandle(readable, handle) {
   releaseHandle(handle);
 }
 
-export async function dispatchStreamOp(op, meta, body, _context) {
+export async function dispatchStreamOp(op, meta, body, context) {
   switch (op) {
     case "stream.create": {
       const ts = new TransformStream();
       const writer = ts.writable.getWriter();
       const entry = { writer, writable: ts.writable, closed: false };
-      const readableHandle = allocHandle(ts.readable, {
-        kind: "stream-readable",
-      });
       const writerHandle = allocHandle(entry, {
         kind: "stream-writer",
         persistent: true,
+      });
+      const readableHandle = allocHandle(ts.readable, {
+        kind: "stream-readable",
+        scope: context?.handleScope,
+        onRelease: () => {
+          // Readable was never transferred to a Response (e.g. handler threw
+          // or abandoned the stream): abort and release the paired writer too.
+          if (!entry.closed) {
+            try {
+              entry.writer.abort(new Error("stream abandoned")).catch(() => {});
+            } catch {
+              // ignore
+            }
+            releaseWriterHandle(writerHandle, entry);
+          }
+        },
       });
       // If the consumer cancels/disconnects, the writer's `closed` promise
       // rejects. Release the writer handle automatically so an idle SSE

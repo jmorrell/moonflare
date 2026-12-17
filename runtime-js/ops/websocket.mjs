@@ -1,8 +1,13 @@
 import { ok } from "./common.mjs";
-import { allocHandle, getHandle } from "./handles.mjs";
+import {
+  allocHandle,
+  getHandle,
+  persistHandle,
+  releaseHandle,
+} from "./handles.mjs";
 
 function requireHandle(meta, op) {
-  const ws = getHandle(meta.handle);
+  const ws = getHandle(meta.handle, "websocket");
   if (!ws) {
     throw new Error(
       `[moonflare] Unknown WebSocket handle "${meta.handle}" in host op "${op}"`,
@@ -11,18 +16,25 @@ function requireHandle(meta, op) {
   return ws;
 }
 
-export async function dispatchWebSocketOp(op, meta, body, _context) {
+export async function dispatchWebSocketOp(op, meta, body, context) {
   switch (op) {
     case "ws.pair": {
       const pair = new WebSocketPair();
       return ok({
-        clientHandle: allocHandle(pair[0]),
-        serverHandle: allocHandle(pair[1]),
+        clientHandle: allocHandle(pair[0], {
+          kind: "websocket",
+          scope: context?.handleScope,
+        }),
+        serverHandle: allocHandle(pair[1], {
+          kind: "websocket",
+          scope: context?.handleScope,
+        }),
       });
     }
     case "ws.accept": {
       const ws = requireHandle(meta, op);
       ws.accept();
+      persistHandle(meta.handle);
       return ok({ ok: true });
     }
     case "ws.send_text": {
@@ -37,7 +49,11 @@ export async function dispatchWebSocketOp(op, meta, body, _context) {
     }
     case "ws.close": {
       const ws = requireHandle(meta, op);
-      ws.close(meta.code ?? 1000, meta.reason ?? "");
+      try {
+        ws.close(meta.code ?? 1000, meta.reason ?? "");
+      } finally {
+        releaseHandle(meta.handle);
+      }
       return ok({ ok: true });
     }
     case "ws.serialize_attachment": {

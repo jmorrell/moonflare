@@ -13,7 +13,7 @@
 let nextId = 1;
 const MAX_HANDLE = 0x7ffffff0;
 
-// id -> { value, kind, persistent, owner }
+// id -> { value, kind, persistent, owner, onRelease }
 const table = new Map();
 
 // object -> id, only for persistent handles (WeakMap so entries drop on GC)
@@ -48,25 +48,40 @@ function allocId() {
  * Allocate a handle for `value`. Returns 0 for null/undefined.
  *
  * @param {any} value
- * @param {{ kind?: string, persistent?: boolean, owner?: any }} meta
+ * @param {{ kind?: string, persistent?: boolean, owner?: any, scope?: Set<number>, onRelease?: (value: any) => void }} meta
  */
 export function allocHandle(value, meta = {}) {
   if (value === null || value === undefined) return 0;
-  const { kind, persistent = false, owner } = meta;
+  const { kind, persistent = false, owner, scope: explicitScope, onRelease } = meta;
   if (persistent && canWeakRef(value)) {
     const existing = objectToId.get(value);
     if (existing !== undefined && table.has(existing)) return existing;
   }
   const id = allocId();
-  table.set(id, { value, kind, persistent: !!persistent, owner });
+  table.set(id, { value, kind, persistent: !!persistent, owner, onRelease });
   if (persistent && canWeakRef(value)) {
     objectToId.set(value, id);
   }
   if (!persistent) {
-    const scope = activeScopes[activeScopes.length - 1];
+    const scope = explicitScope || activeScopes[activeScopes.length - 1];
     if (scope) scope.add(id);
   }
   return id;
+}
+
+/**
+ * Promote an existing handle to persistent so dispatch scope cleanup does not
+ * release it and future `getOrAllocHandle` calls deduplicate to the same id.
+ */
+export function persistHandle(id) {
+  const num = Number(id);
+  const entry = table.get(num);
+  if (!entry) return false;
+  entry.persistent = true;
+  if (canWeakRef(entry.value)) {
+    objectToId.set(entry.value, num);
+  }
+  return true;
 }
 
 /**
@@ -171,6 +186,13 @@ export function endHandleScope(scope) {
       const value = entry.value;
       if (canWeakRef(value) && objectToId.get(value) === id) {
         objectToId.delete(value);
+      }
+      if (typeof entry.onRelease === "function") {
+        try {
+          entry.onRelease(value);
+        } catch {
+          // ignore cleanup errors during scope teardown
+        }
       }
     }
   }

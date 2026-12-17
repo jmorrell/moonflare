@@ -89,6 +89,45 @@ pub async fn DurableObjectStub::fetch(
 }
 
 ///|
+/// Forward an HTTP request (including WebSocket 101 upgrades) to this Durable Object
+/// and return the `@http.Response` directly.
+pub async fn DurableObjectStub::fetch_http(
+  self : DurableObjectStub,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError {
+  let m = meta_map()
+  m.set("binding", Json::string(self.binding))
+  m.set("name", opt_string_json(self.name))
+  m.set("id", opt_string_json(self.id))
+  m.set("locationHint", opt_string_json(self.location_hint))
+  m.set("method", Json::string(http_method))
+  m.set("url", Json::string(url))
+  m.set("headers", pairs_to_json(headers))
+  let resp = @runtime.host_call("do.fetch", Json::object(m), body~)
+  let obj = parse_meta_object(resp.meta)
+  let out_headers = @http.Headers::new()
+  match obj.get("headers") {
+    Some(j) =>
+      for pair in pairs_from_json(j) {
+        out_headers.append(pair.0, pair.1)
+      }
+    None => ()
+  }
+  let ws_handle = obj_get_int_or(obj, "webSocketHandle", 0)
+  if ws_handle > 0 {
+    return @http.Response::from_websocket_handle(ws_handle, headers=out_headers)
+  }
+  @http.Response::new(
+    resp.body,
+    status=obj_get_int_or(obj, "status", 200),
+    headers=out_headers,
+  )
+}
+
+///|
 pub async fn DurableObjectStub::rpc(
   self : DurableObjectStub,
   method_name : String,

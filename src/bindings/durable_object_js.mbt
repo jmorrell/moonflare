@@ -431,6 +431,63 @@ pub async fn DurableObjectStub::fetch(
 }
 
 ///|
+extern "js" fn js_resp_has_websocket(resp : @runtime.JsAny) -> Bool =
+  #| (resp) => !!(resp && resp.webSocket)
+
+///|
+extern "js" fn js_resp_websocket(resp : @runtime.JsAny) -> @runtime.JsAny =
+  #| (resp) => resp.webSocket
+
+///|
+/// Forward an HTTP request (including WebSocket 101 upgrades) to this Durable Object
+/// and return the `@http.Response` directly.
+pub async fn DurableObjectStub::fetch_http(
+  self : DurableObjectStub,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError {
+  let ns = self.env.js_binding(self.binding)
+  let name_arg = match self.name {
+    Some(n) => js_from_string(n)
+    None => @runtime.js_undefined()
+  }
+  let id_arg = match self.id {
+    Some(i) => js_from_string(i)
+    None => @runtime.js_undefined()
+  }
+  let location_arg = match self.location_hint {
+    Some(h) => js_from_string(h)
+    None => @runtime.js_undefined()
+  }
+  let resp = @runtime.await_js(
+    js_do_stub_fetch(
+      ns,
+      name_arg,
+      id_arg,
+      location_arg,
+      url,
+      http_method,
+      js_pairs_to_js_headers(headers),
+      body,
+    ),
+  )
+  let out_headers = @http.Headers::new()
+  for pair in js_headers_to_pairs(js_resp_headers(resp)) {
+    out_headers.append(pair.0, pair.1)
+  }
+  if js_resp_has_websocket(resp) {
+    return @http.Response::from_websocket_js(
+      js_resp_websocket(resp),
+      headers=out_headers,
+    )
+  }
+  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
+  @http.Response::new(bytes, status=js_resp_status(resp), headers=out_headers)
+}
+
+///|
 pub async fn DurableObjectStub::rpc(
   self : DurableObjectStub,
   method_name : String,

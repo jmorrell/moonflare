@@ -1,5 +1,11 @@
 import { getBinding, headersToArray, ok, toHeaders } from "./common.mjs";
-import { allocHandle, getHandle, takeHandle } from "./handles.mjs";
+import {
+  allocHandle,
+  getHandle,
+  getOrAllocHandle,
+  persistHandle,
+  takeHandle,
+} from "./handles.mjs";
 
 function createDeferred() {
   let resolve;
@@ -71,6 +77,17 @@ export async function dispatchDoOp(op, meta, body, context) {
       const init = { method, headers: toHeaders(meta.headers) };
       if (method !== "GET" && method !== "HEAD") init.body = body;
       const response = await stub.fetch(new Request(url, init));
+      if (response.webSocket) {
+        const wsHandle = allocHandle(response.webSocket, {
+          kind: "websocket",
+          scope: context?.handleScope,
+        });
+        return ok({
+          status: response.status,
+          headers: headersToArray(response.headers),
+          webSocketHandle: wsHandle,
+        });
+      }
       const resBody = new Uint8Array(await response.arrayBuffer());
       return ok(
         { status: response.status, headers: headersToArray(response.headers) },
@@ -126,7 +143,7 @@ export async function dispatchDoOp(op, meta, body, context) {
     }
     case "do.accept_websocket": {
       const state = getDoState(context, meta, op);
-      const ws = getHandle(meta.handle);
+      const ws = getHandle(meta.handle, "websocket");
       if (!ws) {
         throw new Error(
           `[moonflare] Unknown WebSocket handle "${meta.handle}" in host op "${op}"`,
@@ -139,6 +156,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       }
       const tags = Array.isArray(meta.tags) ? meta.tags.map(String) : [];
       state.acceptWebSocket(ws, tags);
+      persistHandle(meta.handle);
       return ok({ ok: true });
     }
     case "do.get_websockets": {
@@ -152,12 +170,14 @@ export async function dispatchDoOp(op, meta, body, context) {
       const list = hasTag
         ? state.getWebSockets(String(meta.tag))
         : state.getWebSockets();
-      const handles = Array.from(list || []).map((ws) => allocHandle(ws));
+      const handles = Array.from(list || []).map((ws) =>
+        getOrAllocHandle(ws, { kind: "websocket", persistent: true }),
+      );
       return ok({ handles });
     }
     case "do.get_tags": {
       const state = getDoState(context, meta, op);
-      const ws = getHandle(meta.handle);
+      const ws = getHandle(meta.handle, "websocket");
       if (!ws) {
         throw new Error(
           `[moonflare] Unknown WebSocket handle "${meta.handle}" in host op "${op}"`,
@@ -276,11 +296,17 @@ export async function dispatchDoOp(op, meta, body, context) {
         gate.resolve();
         gate.blockPromise = Promise.resolve();
       }
-      const gateId = allocHandle(gate);
+      const gateId = allocHandle(gate, {
+        kind: "do-gate",
+        scope: context?.handleScope,
+        onRelease: () => {
+          if (typeof gate.resolve === "function") gate.resolve();
+        },
+      });
       return ok({ gateId });
     }
     case "do.block_concurrency_while_end": {
-      const gate = takeHandle(meta.gateId);
+      const gate = takeHandle(meta.gateId, "do-gate");
       if (gate) {
         if (typeof gate.resolve === "function") gate.resolve();
         if (gate.blockPromise && typeof gate.blockPromise.then === "function") {
