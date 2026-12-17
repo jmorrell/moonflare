@@ -3075,6 +3075,103 @@ describe("Wave 2 Round 7 hardening regressions", () => {
   });
 });
 
+describe("Wave 2 Round 8 hardening regressions", () => {
+  it("P1-R7-01: rejects runtime operators chained after `as const` / `satisfies` assertions", () => {
+    const cond = parseCallObjectProps(
+      '{ worker: "self", exportName: "Svc" } as const !== null ? remote : fallback',
+    );
+    expect(cond.hasDynamicProps).toBe(true);
+
+    const orExpr = parseCallObjectProps('{ worker: "self", exportName: "Svc" } as any || fallback');
+    expect(orExpr.hasDynamicProps).toBe(true);
+
+    const pureAsConst = parseCallObjectProps('{ worker: "self", exportName: "Svc" } as const');
+    expect(pureAsConst.hasDynamicProps).toBe(false);
+
+    const pureSatisfies = parseCallObjectProps(
+      '{ worker: "self", exportName: "Svc" } satisfies Record<string, string>',
+    );
+    expect(pureSatisfies.hasDynamicProps).toBe(false);
+  });
+
+  it("P1-R7-02: export default takes priority over a secondary exported defineConfig helper", () => {
+    const cfg = `
+      export default ({
+        worker: {
+          name: "live",
+          env: { KV: bindings.kv() },
+          exports: { Missing: exports.durableObject() },
+        },
+      });
+      export const preview = () => defineConfig({ worker: { name: "preview" } });
+    `;
+    expect(parseWorkerName(cfg)).toBe("live");
+    expect(findWorkerScopedBlock(cfg, "env")).toContain("KV");
+    expect(findWorkerScopedBlock(cfg, "exports")).toContain("Missing");
+  });
+
+  it("P2-R7-01 & Pro P2s: subpackage @codec.Json normalizes to prelude Json, computeTarget rejects empty/invalid targets, and write:false does not mutate disk", () => {
+    expect(() => moonflareWasm({ computeTarget: "" })).toThrow(/Unknown target/);
+    expect(() => moonflareWasm({ computeTarget: "js" })).toThrow(/Unknown target/);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r8-codec-"));
+    try {
+      const subDir = path.join(dir, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "moonbitlang/core/json" @j,',
+          '  "probe/sub",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json" @codec,',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          'pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> String { let _ = (self, body); "ok" }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },
+            exports: { EchoSvc: exports.worker() },
+          },
+        });`,
+      );
+      const genPath = path.join(dir, "moonflare.generated.mbt");
+      const dryRun = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
+      expect(dryRun.changed).toBe(true);
+      expect(fs.existsSync(genPath)).toBe(false);
+      expect(dryRun.content).toContain("body : Json");
+      expect(dryRun.content).not.toContain("@codec");
+      expect(dryRun.content).toContain("@j.from_json");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
 // Supports typed function imports (`kind: "function"`, custom `params`/`results`)
 // and global imports (`kind: "global"`, `valType`, `mutable`).

@@ -93,7 +93,7 @@ export function qualifyType(type, opts = {}) {
     return `${qualifiedHead}[${args.map((a) => qualifyType(a, o)).join(", ")}]`;
   }
 
-  if (t === "@json.Json") return "Json";
+  if (isJsonType(t, o.importedAliases)) return "Json";
   if (t.startsWith("@")) return t;
   if (primitives.has(t)) return t;
   return ownerAlias ? `@${ownerAlias}.${t}` : t;

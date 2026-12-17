@@ -1314,7 +1314,7 @@ function writeReport({ local, live, reference }) {
   );
   const localRounds = local?.config?.rounds ?? 3;
   lines.push(
-    `- Full local runs execute ${localRounds} interleaved rounds with worker order rotated each round to reduce drift (quick smoke runs use 1 round); I/O workloads use concurrency 16 and CPU-bound workloads use concurrency 8.`,
+    `- Full local runs execute 3 interleaved rounds with worker order rotated each round to reduce drift (quick smoke runs use 1 round; this run used ${localRounds} ${localRounds === 1 ? "round" : "rounds"}); I/O workloads use concurrency 16 and CPU-bound workloads use concurrency 8.`,
   );
   lines.push(
     "- Cold start spawns a fresh Miniflare instance per run and measures wall-clock time to the first `GET /plaintext` response.",

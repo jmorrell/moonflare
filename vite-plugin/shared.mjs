@@ -1265,6 +1265,97 @@ export function parseTopLevelObjectProps(objBody) {
  * When the argument is a non-empty non-object expression (e.g. `bindings.worker(opts)`),
  * returns an empty Map with `hasDynamicProps = true`.
  */
+/**
+ * Return `true` only when `trailing` (the slice after `{ ... }` in a helper
+ * call's first argument) consists purely of static TypeScript `as <Type>` /
+ * `satisfies <Type>` assertions before the next top-level `,` or end of
+ * argument — rejecting any runtime operators like `!==`, `?`, `||`, `&&`, `??`,
+ * member access, or calls.
+ */
+function isPureTrailingTsAssertion(trailing) {
+  const s = trailing.trim();
+  if (!s) return true;
+
+  let i = 0;
+  const n = s.length;
+  let seenAssertion = false;
+  while (i < n) {
+    while (i < n && /\s/.test(s[i])) i++;
+    if (i >= n || s[i] === ",") break;
+    const kwMatch = s.slice(i).match(/^(as|satisfies)\b/);
+    if (!kwMatch) return false;
+    seenAssertion = true;
+    i += kwMatch[0].length;
+    while (i < n && /\s/.test(s[i])) i++;
+    if (i >= n) return false;
+
+    // Parse a single static TS type expression (stopping before a chained
+    // `as` / `satisfies`, a top-level `,` argument separator, or end-of-arg).
+    // Reject runtime operators at depth 0.
+    let paren = 0;
+    let bracket = 0;
+    let brace = 0;
+    let angle = 0;
+    let consumed = 0;
+    while (i < n) {
+      const ch = s[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        const end = skipJsString(s, i);
+        consumed += end - i;
+        i = end;
+        continue;
+      }
+      if (paren === 0 && bracket === 0 && brace === 0 && angle === 0) {
+        if (ch === ",") break;
+        if (/^(?:as|satisfies)\b/.test(s.slice(i)) && consumed > 0) {
+          break;
+        }
+        // Reject runtime binary/ternary/logical/call/assignment operators at depth 0.
+        if (
+          ch === "?" ||
+          ch === "!" ||
+          ch === "=" ||
+          ch === "+" ||
+          ch === "-" ||
+          ch === "*" ||
+          ch === "/" ||
+          ch === "%" ||
+          ch === "^" ||
+          ch === "~" ||
+          ch === ";" ||
+          (ch === "|" && s[i + 1] === "|") ||
+          (ch === "&" && s[i + 1] === "&")
+        ) {
+          return false;
+        }
+      }
+      if (ch === "(") paren++;
+      else if (ch === ")") {
+        if (paren === 0) return false;
+        paren--;
+      } else if (ch === "[") bracket++;
+      else if (ch === "]") {
+        if (bracket === 0) return false;
+        bracket--;
+      } else if (ch === "{") brace++;
+      else if (ch === "}") {
+        if (brace === 0) return false;
+        brace--;
+      } else if (ch === "<") angle++;
+      else if (ch === ">") {
+        if (angle === 0) return false;
+        angle--;
+      }
+      if (!/\s/.test(ch)) consumed++;
+      i++;
+    }
+    if (paren !== 0 || bracket !== 0 || brace !== 0 || angle !== 0 || consumed === 0) {
+      return false;
+    }
+  }
+  return seenAssertion;
+}
+
 export function parseCallObjectProps(args) {
   const a = stripJsComments(String(args || "")).trim();
   if (!a) {
@@ -1283,17 +1374,13 @@ export function parseCallObjectProps(args) {
     dyn.hasDynamicProps = true;
     return dyn;
   }
-  // Ensure the object literal is not followed by property access / operators
-  // such as `{ exportName: "Notes", remote }.remote` or `|| fallback`.
-  // Allow static TypeScript assertions (`as const`, `as Type`, `satisfies Type`)
-  // and trailing argument separators (`,`).
+  // Ensure the object literal is not followed by property access / runtime
+  // operators such as `{ ... }.remote` or `{ ... } as const !== null ? a : b`.
+  // Allow only complete static TypeScript assertions (`as const`, `as Type`,
+  // `satisfies Type`) or trailing argument separators (`,`).
   const closeIdx = body.length + 1;
   const trailing = a.slice(closeIdx + 1).trim();
-  if (
-    trailing &&
-    !trailing.startsWith(",") &&
-    !/^(?:as|satisfies)\b/.test(trailing)
-  ) {
+  if (trailing && !trailing.startsWith(",") && !isPureTrailingTsAssertion(trailing)) {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
@@ -1420,7 +1507,7 @@ function skipTsReturnTypeUntil(s, colonIdx, stopToken) {
         const afterBlock = i + inner.length + 2;
         let k = afterBlock;
         while (k < n && /\s/.test(s[k])) k++;
-        if (s[k] === "{" || s[k] === "|" || s[k] === "&" || s[k] === "[") {
+        if (s[k] === "{" || s[k] === "|" || s[k] === "&" || s[k] === "[" || s[k] === ":") {
           i = afterBlock;
           continue;
         }
@@ -1449,6 +1536,23 @@ function skipTsReturnTypeUntil(s, colonIdx, stopToken) {
 function extractConfigObjectFromExpr(expr) {
   let s = String(expr || "").trim();
   if (!s) return null;
+
+  // Unwrap `defineConfig<...>(inner)` when wrapped directly around the config.
+  if (s.startsWith("defineConfig") && !/[A-Za-z0-9_$]/.test(s[12] || "")) {
+    let j = 12;
+    while (j < s.length && /\s/.test(s[j])) j++;
+    if (s[j] === "<") {
+      const gt = skipTsGenericArgs(s, j);
+      if (gt > j) j = gt;
+      while (j < s.length && /\s/.test(s[j])) j++;
+    }
+    if (s[j] === "(") {
+      const argBody = extractBalancedBlock(s, j, "(", ")");
+      if (argBody !== null) {
+        return extractConfigObjectFromExpr(argBody);
+      }
+    }
+  }
 
   // Strip leading `async` keyword on callback configs.
   if (/^async\b/.test(s)) {
@@ -1540,8 +1644,35 @@ function extractConfigObjectFromExpr(expr) {
  */
 function findConfigRootObjectBody(clean) {
   const n = clean.length;
-  // 1. Prefer `defineConfig(...)` call argument.
+  // 1. Prefer `export default ...` FIRST so a secondary exported helper like
+  //    `export const preview = () => defineConfig(...)` can never override
+  //    the actual default-exported configuration.
   let i = 0;
+  while (i < n) {
+    const ch = clean[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(clean, i);
+      continue;
+    }
+    if (clean.startsWith("export", i)) {
+      const before = i === 0 ? "" : clean[i - 1];
+      const after = clean[i + 6] || "";
+      if (!/[A-Za-z0-9_$]/.test(before) && /\s/.test(after)) {
+        let j = i + 6;
+        while (j < n && /\s/.test(clean[j])) j++;
+        if (clean.startsWith("default", j) && !/[A-Za-z0-9_$]/.test(clean[j + 7] || "")) {
+          j += 7;
+          while (j < n && /\s/.test(clean[j])) j++;
+          const obj = extractConfigObjectFromExpr(clean.slice(j));
+          if (obj !== null) return obj;
+        }
+      }
+    }
+    i++;
+  }
+
+  // 2. Fallback: standalone `defineConfig(...)` call (e.g. `const cfg = defineConfig(...)`).
+  i = 0;
   while (i < n) {
     const ch = clean[i];
     if (ch === '"' || ch === "'" || ch === "`") {
@@ -1565,31 +1696,6 @@ function findConfigRootObjectBody(clean) {
             const obj = extractConfigObjectFromExpr(argBody);
             if (obj !== null) return obj;
           }
-        }
-      }
-    }
-    i++;
-  }
-
-  // 2. Look for `export default ...`.
-  i = 0;
-  while (i < n) {
-    const ch = clean[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i = skipJsString(clean, i);
-      continue;
-    }
-    if (clean.startsWith("export", i)) {
-      const before = i === 0 ? "" : clean[i - 1];
-      const after = clean[i + 6] || "";
-      if (!/[A-Za-z0-9_$]/.test(before) && /\s/.test(after)) {
-        let j = i + 6;
-        while (j < n && /\s/.test(clean[j])) j++;
-        if (clean.startsWith("default", j) && !/[A-Za-z0-9_$]/.test(clean[j + 7] || "")) {
-          j += 7;
-          while (j < n && /\s/.test(clean[j])) j++;
-          const obj = extractConfigObjectFromExpr(clean.slice(j));
-          if (obj !== null) return obj;
         }
       }
     }

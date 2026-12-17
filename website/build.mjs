@@ -803,12 +803,14 @@ const bestMoonbitCompute = moonbitList
 const computeSpeedup = computeTsRps > 0 ? bestMoonbitCompute.rps / computeTsRps : 0;
 
 const externalRefMap = sharpflareRef.runtimes || {};
+const rustMeasuredSameRun = Boolean(localRuntimes.rust);
+const sharpflareMeasuredSameRun = Boolean(
+  localRuntimes["sharpflare-netwasm"] && localRuntimes["sharpflare-wasi"],
+);
 const rustRef = localRuntimes.rust || externalRefMap.rust;
 const netWasmRef = localRuntimes["sharpflare-netwasm"] || externalRefMap.csharp;
 const wasiRef = localRuntimes["sharpflare-wasi"] || externalRefMap.csharpWasi;
-const allMeasuredSameRun = Boolean(
-  localRuntimes.rust && localRuntimes["sharpflare-netwasm"] && localRuntimes["sharpflare-wasi"],
-);
+const allMeasuredSameRun = Boolean(rustMeasuredSameRun && sharpflareMeasuredSameRun);
 
 const rustGzipKb = bundleTotalKb(rustRef);
 const netWasmGzipKb = bundleTotalKb(netWasmRef);
@@ -847,7 +849,6 @@ pub async fn fetch(
         for i in 0..<5 {
           sse.send("tick \{i}", event="tick")
         }
-        sse.close()
       })
     (@http.Method::Post, "/notes") => {
       // Typed Durable Object RPC — @notes.Note marshals over JSON automatically.
@@ -884,9 +885,12 @@ pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
 
 ///| Validate Upgrade: websocket, then accept and tag the server socket.
 pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
-  let is_ws = match req.headers.get("upgrade") {
-    Some(v) => v.to_lower() == "websocket"
-    None => false
+  let mut is_ws = false
+  for pair in req.headers {
+    if pair.0.to_lower() == "upgrade" && pair.1.to_lower() == "websocket" {
+      is_ws = true
+      break
+    }
   }
   if !is_ws {
     return @bindings.DurableObjectResponse::from_http(
@@ -968,8 +972,15 @@ pub async fn Notes::all_notes(
   limit? : Int32,
   offset? : Int32,
 ) -> Array[Note] raise Error {
-  let page_limit = match limit { Some(v) => v; None => 50 }
-  let page_offset = match offset { Some(v) => v; None => 0 }
+  let page_limit = match limit {
+    Some(v) if v >= 1 && v <= 200 => v
+    Some(v) if v > 200 => 200
+    _ => 50
+  }
+  let page_offset = match offset {
+    Some(v) if v >= 0 => v
+    _ => 0
+  }
   let res = self.ctx.storage.sql.exec(
     "SELECT id, title, body, done FROM notes ORDER BY id ASC LIMIT ? OFFSET ?",
     params=[Json::number(page_limit.to_double()), Json::number(page_offset.to_double())],
@@ -988,7 +999,7 @@ const target = process.env.MOONFLARE_TARGET || "js";
 const plugins =
   target === "wasm-gc" || target === "wasm"
     // Add compatibilityFlags: ["wasm_esm_integration_builtins"] in cloudflare.config.ts for wasm-gc.
-    ? [moonflareWasm({ target, generateTypes: true }), cloudflare()]
+    ? [moonflareWasm({ target, computeTarget: "wasm-gc", generateTypes: true }), cloudflare()]
     : [
         moonflareJs({ generateTypes: true }),
         // Handles ./compute/compute.mbt?wasm foreign_library compute packages.
@@ -1638,9 +1649,9 @@ function renderBenchmarksPage() {
       <p class="stat-desc">Best live CPU Sieve 100k (${escapeHtml(bestLiveCompute ? runtimeLabel(bestLiveCompute.key, bestLiveCompute.runtime) : "—")}). 1 ms MoonBit Worker startup time vs 3 ms for Rust on live deployments.</p>
     </article>
     <article class="stat-card" data-metric="reference">
-      <div class="stat-top"><span class="stat-kicker">${allMeasuredSameRun ? "Rust &amp; SharpFlare (C#)" : "External reference context"}</span><span class="stat-pill">${allMeasuredSameRun ? "same run" : "separate run"}</span></div>
+      <div class="stat-top"><span class="stat-kicker">${allMeasuredSameRun ? "Rust &amp; SharpFlare (C#)" : rustMeasuredSameRun ? "Rust (same run) &amp; SharpFlare" : "External reference context"}</span><span class="stat-pill">${allMeasuredSameRun ? "same run" : rustMeasuredSameRun ? "mixed" : "separate run"}</span></div>
       <div class="stat-value">${num(rustGzipKb, 2)} <small>KB Rust</small></div>
-      <p class="stat-desc">Rust ${num(rustGzipKb, 2)} KB · SharpFlare NetWasm ${num(netWasmGzipKb, 2)} KB · SharpFlare WASI ${num(wasiGzipKb, 2)} KB. ${allMeasuredSameRun ? "All built and measured in the same interleaved workerd run." : "Shown for size context, not direct same-run RPS comparison."}</p>
+      <p class="stat-desc">Rust ${num(rustGzipKb, 2)} KB${rustMeasuredSameRun && !allMeasuredSameRun ? " (measured same run)" : ""} · SharpFlare NetWasm ${num(netWasmGzipKb, 2)} KB · SharpFlare WASI ${num(wasiGzipKb, 2)} KB. ${allMeasuredSameRun ? "All built and measured in the same interleaved workerd run." : rustMeasuredSameRun ? "Rust was measured in the same interleaved workerd run; SharpFlare sizes come from the reference snapshot." : "Shown for size context, not direct same-run RPS comparison."}</p>
     </article>
   </div>
 </section>

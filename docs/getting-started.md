@@ -19,19 +19,25 @@ Install the JS toolchain and initialize a MoonBit module in your project directo
 
 ```bash
 npm install -D vite @cloudflare/vite-plugin cf moonflare
-moon new .            # or create moon.mod manually
+moon new my-worker    # creates moon.mod + package scaffold
+cd my-worker
 moon add jmorrell/moonflare
 ```
 
-> **Local / repo checkout:** If you are working from a local checkout of MoonFlare instead of `mooncakes.io`, declare a `"path"` dependency in `moon.mod`:
->
-> ```text
-> name = "my-org/my-worker"
-> version = "0.1.0"
-> deps = {
->   "jmorrell/moonflare" = { path = "../moonflare" }
-> }
-> ```
+#### Developing against a local MoonFlare checkout
+
+If you are developing against a local checkout of MoonFlare instead of `mooncakes.io`, place a `moon.work` workspace manifest in the parent directory listing both modules, and import MoonFlare packages from your worker's `moon.pkg`:
+
+```text
+// moon.work (parent workspace directory)
+members = ["moonflare", "my-worker"]
+```
+
+```text
+// my-worker/moon.mod
+name = "my-org/my-worker"
+version = "0.1.0"
+```
 
 ---
 

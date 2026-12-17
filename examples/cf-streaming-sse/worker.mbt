@@ -137,13 +137,20 @@ pub async fn fetch(
       @http.Response::stream(stream, content_type="text/plain")
     }
     (@http.Method::Post, "/form") => {
-      // Explicitly reject unsupported Content-Type headers with HTTP 400.
-      let ct = match req.header("content-type") {
-        Some(v) => v.to_lower()
+      // Explicitly reject unsupported media types with HTTP 400 (comparing exact
+      // media type before any `; charset=...` / `; boundary=...` parameters).
+      let media_type = match req.header("content-type") {
+        Some(v) => {
+          let lower = v.to_lower()
+          match lower.split_once(";") {
+            Some((m, _)) => m.trim().to_owned()
+            None => lower.trim().to_owned()
+          }
+        }
         None => ""
       }
-      if !(ct.has_prefix("multipart/form-data")) &&
-        !(ct.has_prefix("application/x-www-form-urlencoded")) {
+      if media_type != "multipart/form-data" &&
+        media_type != "application/x-www-form-urlencoded" {
         return json_error(
           "Content-Type must be multipart/form-data or application/x-www-form-urlencoded",
         )
@@ -223,7 +230,6 @@ pub async fn fetch(
             "demo_pref",
             "dark",
             path="/",
-            http_only=true,
             secure=true,
             same_site="Lax",
           ),

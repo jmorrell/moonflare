@@ -569,11 +569,12 @@ export function renderStandaloneWasmModule(artifact) {
 
 export function moonflareWasm(options = {}) {
   const target = resolveWasmTarget(options);
-  const computeTarget = options.computeTarget
-    ? resolveWasmTarget({ target: options.computeTarget })
-    : target === "wasm"
-      ? "wasm"
-      : "wasm-gc";
+  const computeTarget =
+    options.computeTarget !== undefined && options.computeTarget !== null
+      ? resolveWasmTarget({ target: options.computeTarget })
+      : target === "wasm"
+        ? "wasm"
+        : "wasm-gc";
   const explicitDurableObjects = Array.isArray(options.durableObjects)
     ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
     : [];

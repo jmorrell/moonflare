@@ -88,7 +88,7 @@ pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response raise Error {
+) -> @http.Response {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/add") => {
       let a = match query_int_strict(req.url, "a", 0) {
@@ -99,7 +99,9 @@ pub async fn fetch(
         Some(v) => v
         None => return json_error("invalid integer query parameter: b")
       }
-      let sum = env.math().add(a, b)
+      let sum = env.math().add(a, b) catch {
+        _ => return json_error("MathService RPC failed", status=502)
+      }
       @http.Response::json(
         Json::object(
           Map([
