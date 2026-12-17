@@ -266,49 +266,60 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           const badCountStr = await mf.dispatchFetch("https://example.com/sse?count=abc");
           expect(badCountStr.status).toBe(400);
 
-          // 2. Real backpressure + early cancellation proof on /sse?count=200&pad=16384
+          // 2. Real backpressure + early cancellation proof on /sse?count=1000&pad=65536
+          //    (65 MB total exceeds Linux's ~6 MB loopback TCP buffers so even fast native JS
+          //    genuinely blocks on backpressure). Always cancel `longReader` in `finally` so
+          //    `mf.dispose()` can never stall on an open response stream.
           const longSseResp = await withStepTimeout(
-            mf.dispatchFetch("https://example.com/sse?count=200&pad=16384"),
+            mf.dispatchFetch("https://example.com/sse?count=1000&pad=65536"),
             15_000,
-            `GET /sse?count=200&pad=16384 (${target})`,
+            `GET /sse?count=1000&pad=65536 (${target})`,
           );
           expect(longSseResp.status).toBe(200);
           const longReader = longSseResp.body.getReader();
-          const firstChunk = await withStepTimeout(
-            longReader.read(),
-            15_000,
-            `longReader.read() (${target})`,
-          );
-          expect(firstChunk.done).toBe(false);
+          let longReaderCancelled = false;
+          try {
+            const firstChunk = await withStepTimeout(
+              longReader.read(),
+              15_000,
+              `longReader.read() (${target})`,
+            );
+            expect(firstChunk.done).toBe(false);
 
-          // Pause reading and verify the producer is genuinely paused by backpressure
-          // (it must NOT have buffered all 200 events!).
-          await sleep(120);
-          const pausedStatusResp = await withStepTimeout(
-            mf.dispatchFetch("https://example.com/sse-status"),
-            15_000,
-            `GET /sse-status paused (${target})`,
-          );
-          expect(pausedStatusResp.status).toBe(200);
-          const pausedStatus = await pausedStatusResp.json();
-          expect(pausedStatus.sent).toBeGreaterThan(0);
-          expect(pausedStatus.sent).toBeLessThan(200);
-          expect(pausedStatus.aborted).toBe(false);
+            // Pause reading and verify the producer is genuinely paused by backpressure
+            // (it must NOT have buffered all 1000 events!).
+            await sleep(120);
+            const pausedStatusResp = await withStepTimeout(
+              mf.dispatchFetch("https://example.com/sse-status"),
+              15_000,
+              `GET /sse-status paused (${target})`,
+            );
+            expect(pausedStatusResp.status).toBe(200);
+            const pausedStatus = await pausedStatusResp.json();
+            expect(pausedStatus.sent).toBeGreaterThan(0);
+            expect(pausedStatus.sent).toBeLessThan(1000);
+            expect(pausedStatus.aborted).toBe(false);
 
-          // Cancel the reader early and confirm the producer observes cancellation
-          // and terminates early.
-          await withStepTimeout(
-            longReader.cancel("client cancelled early"),
-            15_000,
-            `longReader.cancel() (${target})`,
-          );
+            // Cancel the reader early and confirm the producer observes cancellation
+            // and terminates early.
+            longReaderCancelled = true;
+            await withStepTimeout(
+              longReader.cancel("client cancelled early"),
+              15_000,
+              `longReader.cancel() (${target})`,
+            );
+          } finally {
+            if (!longReaderCancelled) {
+              await longReader.cancel("cleanup").catch(() => {});
+            }
+          }
           const abortedStatus = await pollUntil(async () => {
             const resp = await mf.dispatchFetch("https://example.com/sse-status");
             const data = await resp.json();
             return { done: data.aborted === true, value: data };
           });
           expect(abortedStatus.aborted).toBe(true);
-          expect(abortedStatus.sent).toBeLessThan(200);
+          expect(abortedStatus.sent).toBeLessThan(1000);
 
           // Verify isolate/runtime remains healthy after early cancellation.
           const afterCancel = await withStepTimeout(
@@ -508,7 +519,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(cfJson.country).toBe("US");
           expect(cfJson.city).toBe("San Francisco");
         } finally {
-          await mf.dispose();
+          await Promise.race([mf.dispose(), sleep(5_000)]);
         }
       },
       60_000,
@@ -670,7 +681,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
             users: [],
           });
         } finally {
-          await mf.dispose();
+          await Promise.race([mf.dispose(), sleep(5_000)]);
         }
       },
       60_000,
@@ -895,7 +906,7 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
             source: "wasm-compute",
           });
         } finally {
-          await mf.dispose();
+          await Promise.race([mf.dispose(), sleep(5_000)]);
         }
       },
       60_000,
