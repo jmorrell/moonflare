@@ -21,6 +21,12 @@ pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::math(Self) -> MathServiceClient
 
+pub struct AppExports {
+  // private fields
+}
+pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::math_service(Self, props? : @json.Json) -> MathServiceClient
+
 #derive(Eq, @json.FromJson, @json.ToJson)
 pub(all) struct CalcInput {
   op : String

@@ -22,6 +22,12 @@ pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::notes(Self) -> NotesNamespace
 
+pub struct AppExports {
+  // private fields
+}
+pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::notes(Self) -> NotesNamespace
+
 pub struct NotesNamespace {
   // private fields
 }

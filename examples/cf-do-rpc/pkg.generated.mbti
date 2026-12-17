@@ -23,6 +23,12 @@ pub fn AppEnv::env(Self) -> @runtime.Env
 pub async fn AppEnv::env_tag(Self) -> String raise @runtime.HostError
 pub fn AppEnv::from(@runtime.Env) -> Self
 
+pub struct AppExports {
+  // private fields
+}
+pub fn AppExports::counter(Self) -> CounterNamespace
+pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+
 pub struct CounterNamespace {
   // private fields
 }
