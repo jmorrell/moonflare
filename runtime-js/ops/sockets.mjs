@@ -12,7 +12,8 @@ function getEntry(handle, op) {
 export async function dispatchSocketsOp(op, meta, body) {
   switch (op) {
     case "sockets.connect": {
-      const mod = await import("cloudflare:sockets");
+      const modName = "cloudflare:sockets";
+      const mod = await import(/* @vite-ignore */ modName);
       const secureTransport =
         meta.secureTransport === undefined || meta.secureTransport === null
           ? "off"

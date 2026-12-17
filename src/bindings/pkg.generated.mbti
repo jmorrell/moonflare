@@ -2,6 +2,7 @@
 package "jmorrell/moonflare/src/bindings"
 
 import {
+  "jmorrell/moonflare/src/http",
   "jmorrell/moonflare/src/runtime",
   "moonbitlang/core/json",
 }
@@ -39,6 +40,12 @@ pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @ru
 
 pub fn on_durable_object_rpc(String, async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
+pub fn on_durable_object_ws_close(String, async (DurableObjectContext, @runtime.Env, WebSocket, Int32, String, Bool) -> Unit) -> Unit
+
+pub fn on_durable_object_ws_error(String, async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit) -> Unit
+
+pub fn on_durable_object_ws_message(String, async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit) -> Unit
+
 pub fn on_email(async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
 pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
@@ -58,6 +65,8 @@ pub fn rate_limiter(@runtime.Env, String) -> RateLimiter
 pub fn service(@runtime.Env, String) -> ServiceFetcher
 
 pub fn vectorize(@runtime.Env, String) -> VectorizeIndex
+
+pub fn websocket_upgrade_response(WebSocket, headers? : @http.Headers) -> @http.Response
 
 // Errors
 
@@ -126,13 +135,20 @@ pub struct DurableObjectContext {
   do_name : String?
   storage : DurableObjectStorage
 }
+pub async fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError
+pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
+pub async fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @runtime.HostError
+pub async fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @runtime.HostError
+pub async fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @runtime.HostError
+pub fn DurableObjectContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 pub struct DurableObjectNamespace {
   binding : String
   // private fields
 }
-pub fn DurableObjectNamespace::get_by_id(Self, String) -> DurableObjectStub
-pub fn DurableObjectNamespace::get_by_name(Self, String) -> DurableObjectStub
+pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) -> DurableObjectStub
+pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
+pub async fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
 pub(all) struct DurableObjectRequest {
   http_method : String
@@ -146,6 +162,8 @@ pub(all) struct DurableObjectResponse {
   headers : Array[(String, String)]
   body : Bytes
 }
+pub fn DurableObjectResponse::from_http(@http.Response) -> Self
+pub fn DurableObjectResponse::websocket_upgrade(WebSocket, headers? : @http.Headers) -> Self
 
 pub struct DurableObjectStorage {
   do_id : String
@@ -156,14 +174,18 @@ pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @runtime.H
 pub async fn DurableObjectStorage::delete_alarm(Self) -> Unit raise @runtime.HostError
 pub async fn DurableObjectStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
 pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @runtime.HostError
+pub async fn[T : @json.FromJson] DurableObjectStorage::get_as(Self, String) -> T?
 pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
+pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
+pub async fn[T] DurableObjectStorage::transaction(Self, async () -> T) -> T
 
 pub struct DurableObjectStub {
   binding : String
   name : String?
   id : String?
+  location_hint : String?
   // private fields
 }
 pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
@@ -324,6 +346,8 @@ pub(all) struct SqlStorageResult {
   rows_written : Int32
 }
 pub fn SqlStorageResult::one(Self) -> @json.Json?
+pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
+pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 
 pub(all) struct TailEvent {
@@ -366,6 +390,27 @@ pub(all) struct VectorizeVector {
   metadata : @json.Json?
 }
 
+pub struct WebSocket {
+  // private fields
+}
+pub async fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
+pub async fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
+pub async fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
+pub fn WebSocket::from_js(@runtime.JsAny) -> Self
+pub fn WebSocket::raw_js(Self) -> @runtime.JsAny
+pub async fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
+pub async fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
+pub async fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError
+
+pub(all) enum WebSocketMessage {
+  Text(String)
+  Binary(Bytes)
+}
+
+pub struct WebSocketPair {
+}
+pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError
+
 // Type aliases
 
 // Traits
@@ -373,6 +418,9 @@ pub(open) trait DurableObject {
   async fn init(DurableObjectContext, @runtime.Env) -> Self
   async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
   async fn alarm(Self) -> Unit = _
+  async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
+  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
+  async fn web_socket_error(Self, WebSocket, String) -> Unit = _
 }
 
 pub(open) trait WorkerEntrypoint {

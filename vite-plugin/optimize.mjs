@@ -9,16 +9,44 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-export const ALL_BINDING_GROUPS = ["core", "fetch", "kv", "d1", "r2", "do", "queue"];
+export const ALL_BINDING_GROUPS = [
+  "core",
+  "fetch",
+  "stream",
+  "websocket",
+  "kv",
+  "d1",
+  "r2",
+  "do",
+  "queue",
+  "service",
+  "cache",
+  "ai",
+  "vectorize",
+  "hyperdrive",
+  "sockets",
+  "analytics",
+  "rate_limit",
+];
 
 const BINDING_IMPORT_SPEC = {
   core: { fn: "dispatchCoreOp", file: "ops/core.mjs" },
   fetch: { fn: "dispatchFetchOp", file: "ops/fetch.mjs" },
+  stream: { fn: "dispatchStreamOp", file: "ops/stream.mjs" },
+  websocket: { fn: "dispatchWebSocketOp", file: "ops/websocket.mjs" },
   kv: { fn: "dispatchKvOp", file: "ops/kv.mjs" },
   d1: { fn: "dispatchD1Op", file: "ops/d1.mjs" },
   r2: { fn: "dispatchR2Op", file: "ops/r2.mjs" },
   do: { fn: "dispatchDoOp", file: "ops/do.mjs" },
   queue: { fn: "dispatchQueueOp", file: "ops/queue.mjs" },
+  service: { fn: "dispatchServiceOp", file: "ops/service.mjs" },
+  cache: { fn: "dispatchCacheOp", file: "ops/cache.mjs" },
+  ai: { fn: "dispatchAiOp", file: "ops/ai.mjs" },
+  vectorize: { fn: "dispatchVectorizeOp", file: "ops/vectorize.mjs" },
+  hyperdrive: { fn: "dispatchHyperdriveOp", file: "ops/hyperdrive.mjs" },
+  sockets: { fn: "dispatchSocketsOp", file: "ops/sockets.mjs" },
+  analytics: { fn: "dispatchAnalyticsOp", file: "ops/analytics.mjs" },
+  rate_limit: { fn: "dispatchRateLimitOp", file: "ops/rate_limit.mjs" },
 };
 
 const WASM_OPT_FLAGS = [
@@ -57,11 +85,21 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
   const used = new Set(["core"]);
 
   const checks = [
+    ["stream", ["stream.create", "stream.write", "stream.close", "stream.abort", "stream.read", "stream.read_all", "stream.cancel"]],
+    ["websocket", ["ws.pair", "ws.accept", "ws.send_text", "ws.send_bytes", "ws.close", "ws.serialize_attachment", "ws.deserialize_attachment"]],
     ["kv", ["kv.get", "kv.put", "kv.delete", "kv.list"]],
     ["d1", ["d1.exec", "d1.all", "d1.first", "d1.run", "d1.batch"]],
     ["r2", ["r2.get", "r2.put", "r2.delete", "r2.head", "r2.list"]],
-    ["do", ["do.fetch", "do.rpc", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size"]],
+    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size"]],
     ["queue", ["queue.send", "queue.send_batch"]],
+    ["service", ["service.fetch", "service.rpc"]],
+    ["cache", ["cache.match", "cache.put", "cache.delete"]],
+    ["ai", ["ai.run"]],
+    ["vectorize", ["vectorize.query", "vectorize.insert", "vectorize.upsert", "vectorize.get_by_ids", "vectorize.delete_by_ids"]],
+    ["hyperdrive", ["hyperdrive.config"]],
+    ["sockets", ["socket.connect", "socket.write", "socket.read", "socket.close"]],
+    ["analytics", ["analytics.write_data_point"]],
+    ["rate_limit", ["rate_limit.limit"]],
     ["fetch", ['"fetch"', "fetch\0", "host_call"]],
   ];
 

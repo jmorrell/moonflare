@@ -8,31 +8,61 @@
  */
 
 import { createHostDispatcher } from "./ops/common.mjs";
+import { dispatchAiOp } from "./ops/ai.mjs";
+import { dispatchAnalyticsOp } from "./ops/analytics.mjs";
+import { dispatchCacheOp } from "./ops/cache.mjs";
 import { dispatchCoreOp } from "./ops/core.mjs";
 import { dispatchD1Op } from "./ops/d1.mjs";
 import { dispatchDoOp } from "./ops/do.mjs";
 import { dispatchFetchOp } from "./ops/fetch.mjs";
+import { dispatchHyperdriveOp } from "./ops/hyperdrive.mjs";
 import { dispatchKvOp } from "./ops/kv.mjs";
 import { dispatchQueueOp } from "./ops/queue.mjs";
 import { dispatchR2Op } from "./ops/r2.mjs";
+import { dispatchRateLimitOp } from "./ops/rate_limit.mjs";
+import { dispatchServiceOp } from "./ops/service.mjs";
+import { dispatchSocketsOp } from "./ops/sockets.mjs";
+import { dispatchStreamOp } from "./ops/stream.mjs";
+import { dispatchVectorizeOp } from "./ops/vectorize.mjs";
+import { dispatchWebSocketOp } from "./ops/websocket.mjs";
 
 export {
   createHostDispatcher,
+  dispatchAiOp,
+  dispatchAnalyticsOp,
+  dispatchCacheOp,
   dispatchCoreOp,
   dispatchD1Op,
   dispatchDoOp,
   dispatchFetchOp,
+  dispatchHyperdriveOp,
   dispatchKvOp,
   dispatchQueueOp,
   dispatchR2Op,
+  dispatchRateLimitOp,
+  dispatchServiceOp,
+  dispatchSocketsOp,
+  dispatchStreamOp,
+  dispatchVectorizeOp,
+  dispatchWebSocketOp,
 };
 
 export const executeHostOp = createHostDispatcher([
   dispatchCoreOp,
   dispatchFetchOp,
+  dispatchStreamOp,
+  dispatchWebSocketOp,
   dispatchKvOp,
   dispatchD1Op,
   dispatchR2Op,
   dispatchDoOp,
   dispatchQueueOp,
+  dispatchServiceOp,
+  dispatchCacheOp,
+  dispatchAiOp,
+  dispatchVectorizeOp,
+  dispatchHyperdriveOp,
+  dispatchSocketsOp,
+  dispatchAnalyticsOp,
+  dispatchRateLimitOp,
 ]);

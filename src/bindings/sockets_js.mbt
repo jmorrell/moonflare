@@ -5,7 +5,8 @@ extern "js" fn js_tcp_connect(
   secure_transport : String,
 ) -> @runtime.JsAny =
   #| (hostname, port, secureTransport) => (async () => {
-  #|   const mod = await import("cloudflare:sockets");
+  #|   const modName = "cloudflare:sockets";
+  #|   const mod = await import(/* @vite-ignore */ modName);
   #|   const socket = mod.connect(hostname, port, { secureTransport });
   #|   const state = (globalThis.__mf_tcp_sockets ||= { nextId: 1, sockets: new Map() });
   #|   if (state.nextId > 0x7ffffff0) state.nextId = 1;
