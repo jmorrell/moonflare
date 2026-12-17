@@ -5,8 +5,10 @@ extern "js" fn js_global_fetch(
   headers : @runtime.JsAny,
   body : Bytes,
   cf : @runtime.JsAny,
+  timeout_ms : @runtime.JsAny,
+  redirect : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (url, method, headers, body, cf) => {
+  #| (url, method, headers, body, cf, timeoutMs, redirect) => {
   #|   const m = method.toUpperCase();
   #|   const init = { method: m, headers };
   #|   if (m !== "GET" && m !== "HEAD" && body && body.byteLength > 0) {
@@ -15,8 +17,30 @@ extern "js" fn js_global_fetch(
   #|   if (cf !== undefined && cf !== null) {
   #|     init.cf = cf;
   #|   }
+  #|   if (timeoutMs !== undefined && timeoutMs !== null) {
+  #|     init.signal = AbortSignal.timeout(Number(timeoutMs));
+  #|   }
+  #|   if (typeof redirect === "string" && redirect.length > 0) {
+  #|     init.redirect = redirect;
+  #|   }
   #|   return fetch(url, init);
   #| }
+
+///|
+fn opt_timeout_js(v : Int32?) -> @runtime.JsAny {
+  match v {
+    Some(ms) => js_from_int(ms)
+    None => @runtime.js_undefined()
+  }
+}
+
+///|
+fn opt_redirect_js(v : String?) -> @runtime.JsAny {
+  match v {
+    Some(redirect) => js_from_string(redirect)
+    None => @runtime.js_undefined()
+  }
+}
 
 ///|
 pub async fn fetch(
@@ -25,6 +49,8 @@ pub async fn fetch(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
   cf? : Json,
+  timeout_ms? : Int32,
+  redirect? : String,
 ) -> FetchResponse raise @runtime.HostError {
   let cf_arg = match cf {
     Some(j) => @runtime.json_to_js_val(j)
@@ -37,6 +63,8 @@ pub async fn fetch(
       js_pairs_to_js_headers(headers),
       body,
       cf_arg,
+      opt_timeout_js(timeout_ms),
+      opt_redirect_js(redirect),
     ),
   )
   let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
@@ -44,5 +72,47 @@ pub async fn fetch(
     status: js_resp_status(resp),
     headers: js_headers_to_pairs(js_resp_headers(resp)),
     body: bytes,
+  }
+}
+
+///|
+pub async fn fetch_stream(
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+  cf? : Json,
+  timeout_ms? : Int32,
+  redirect? : String,
+) -> StreamingFetchResponse raise @runtime.HostError {
+  let cf_arg = match cf {
+    Some(j) => @runtime.json_to_js_val(j)
+    None => @runtime.js_undefined()
+  }
+  let resp = @runtime.await_js(
+    js_global_fetch(
+      url,
+      http_method,
+      js_pairs_to_js_headers(headers),
+      body,
+      cf_arg,
+      opt_timeout_js(timeout_ms),
+      opt_redirect_js(redirect),
+    ),
+  )
+  let raw_body = js_resp_body(resp)
+  let body = if @runtime.js_is_nullish(raw_body) {
+    @http.ReadableStream::from_bytes(b"")
+  } else {
+    @http.ReadableStream::from_js(raw_body)
+  }
+  {
+    status: js_resp_status(resp),
+    url: js_prop_str_or(resp, "url", ""),
+    redirected: js_prop_bool_or(resp, "redirected", false),
+    headers: streaming_headers_from_pairs(
+      js_headers_to_pairs(js_resp_headers(resp)),
+    ),
+    body,
   }
 }

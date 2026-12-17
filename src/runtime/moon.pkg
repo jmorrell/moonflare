@@ -10,6 +10,8 @@ options(
     "async_bridge.mbt": [ "wasm-gc" ],
     "codecs_js.mbt": [ "js" ],
     "codecs_wasm.mbt": [ "wasm-gc" ],
+    "log_js.mbt": [ "js" ],
+    "log_wasm.mbt": [ "wasm-gc" ],
     "worker_js.mbt": [ "js" ],
     "worker_wasm.mbt": [ "wasm-gc" ],
     "runtime_js_wbtest.mbt": [ "js" ],

@@ -142,15 +142,23 @@ function makeD1() {
 function makeR2() {
   const store = new Map();
   const calls = [];
+  async function toBytes(body) {
+    if (body instanceof Uint8Array) return new Uint8Array(body);
+    if (body instanceof ArrayBuffer) return new Uint8Array(body);
+    if (ArrayBuffer.isView(body)) {
+      return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+    }
+    if (body && typeof body.getReader === "function") {
+      return new Uint8Array(await new Response(body).arrayBuffer());
+    }
+    return encoder.encode(String(body));
+  }
   return {
     store,
     calls,
     async put(key, body, options = {}) {
       calls.push(["put", key, body, options]);
-      const bytes =
-        body instanceof Uint8Array
-          ? new Uint8Array(body)
-          : encoder.encode(String(body));
+      const bytes = await toBytes(body);
       const object = {
         key,
         size: bytes.byteLength,
@@ -163,16 +171,30 @@ function makeR2() {
       store.set(key, object);
       return object;
     },
-    async get(key) {
-      calls.push(["get", key]);
+    async get(key, options = {}) {
+      calls.push(["get", key, options]);
       const object = store.get(key);
       if (!object) return null;
+      let bytes = object.bytes;
+      if (options.range && typeof options.range === "object") {
+        const offset = options.range.offset ?? 0;
+        const length = options.range.length ?? bytes.byteLength - offset;
+        bytes = bytes.slice(offset, offset + length);
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          if (bytes.byteLength > 0) controller.enqueue(bytes.slice());
+          controller.close();
+        },
+      });
       return {
         ...object,
+        size: bytes.byteLength,
+        body: stream,
         async arrayBuffer() {
-          return object.bytes.buffer.slice(
-            object.bytes.byteOffset,
-            object.bytes.byteOffset + object.bytes.byteLength,
+          return bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength,
           );
         },
       };
@@ -3146,5 +3168,393 @@ describe("Wave 1 Round 3 lifecycle regressions", () => {
       endHandleScope(scope);
     }
     expect(handleCount()).toBe(startCount);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// R2 streaming ops, fetch metadata/timeout/streaming, and core logging
+// ---------------------------------------------------------------------------
+
+describe("ops/r2.mjs streaming", () => {
+  it("r2.get_stream streams body via handle without buffering and preserves metadata", async () => {
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    const getCalls = [];
+    const bucket = {
+      async get(key, options) {
+        getCalls.push({ key, options });
+        if (key === "missing") return null;
+        return {
+          key,
+          size: 12,
+          etag: "etag-src",
+          httpMetadata: { contentType: "text/plain" },
+          customMetadata: { author: "jane" },
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode("hello stream"));
+              controller.close();
+            },
+          }),
+          async arrayBuffer() {
+            throw new Error("r2.get_stream must not buffer the object body");
+          },
+        };
+      },
+    };
+    try {
+      let res = await executeHostOp(
+        "r2.get_stream",
+        JSON.stringify({
+          binding: "BUCKET",
+          key: "src.txt",
+          rangeOffset: 2,
+          rangeLength: 5,
+          onlyIfEtag: "etag-src",
+        }),
+        new Uint8Array(0),
+        { env: { BUCKET: bucket }, handleScope: scope },
+      );
+      const meta = parseMeta(res);
+      expect(meta).toMatchObject({
+        found: true,
+        key: "src.txt",
+        size: 12,
+        etag: "etag-src",
+        contentType: "text/plain",
+        customMetadata: { author: "jane" },
+      });
+      expect(meta.streamHandle).toBeGreaterThan(0);
+      expect(getCalls[0].options).toEqual({
+        range: { offset: 2, length: 5 },
+        onlyIf: { etagMatches: "etag-src" },
+      });
+      const read = await dispatchStreamOp(
+        "stream.read_all",
+        { handle: meta.streamHandle },
+        new Uint8Array(0),
+        { handleScope: scope },
+      );
+      expect(decodeBody(read)).toBe("hello stream");
+
+      res = await executeHostOp(
+        "r2.get_stream",
+        JSON.stringify({ binding: "BUCKET", key: "missing" }),
+        new Uint8Array(0),
+        { env: { BUCKET: bucket }, handleScope: scope },
+      );
+      expect(parseMeta(res)).toEqual({ found: false });
+    } finally {
+      endHandleScope(scope);
+    }
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("r2.put_stream uploads from stream handle (releasing it) and from buffered body", async () => {
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    const uploads = [];
+    const bucket = {
+      async put(key, body, options) {
+        const bytes =
+          body && typeof body.getReader === "function"
+            ? new Uint8Array(await new Response(body).arrayBuffer())
+            : new Uint8Array(body);
+        uploads.push({ key, bytes, options });
+        return {
+          key,
+          size: bytes.byteLength,
+          etag: `etag-${key}`,
+          httpMetadata: options.httpMetadata ?? {},
+          customMetadata: options.customMetadata ?? {},
+        };
+      },
+    };
+    try {
+      const readable = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode("from stream"));
+          controller.close();
+        },
+      });
+      const handle = allocHandle(readable, {
+        kind: "stream-readable",
+        scope,
+      });
+      let res = await executeHostOp(
+        "r2.put_stream",
+        JSON.stringify({
+          binding: "BUCKET",
+          key: "streamed.txt",
+          httpMetadata: { contentType: "text/plain" },
+          customMetadata: { author: "me" },
+          streamHandle: handle,
+        }),
+        new Uint8Array(0),
+        { env: { BUCKET: bucket }, handleScope: scope },
+      );
+      let meta = parseMeta(res);
+      expect(meta).toMatchObject({
+        key: "streamed.txt",
+        size: 11,
+        etag: "etag-streamed.txt",
+        contentType: "text/plain",
+        customMetadata: { author: "me" },
+      });
+      expect(decoder.decode(uploads[0].bytes)).toBe("from stream");
+      expect(uploads[0].options).toEqual({
+        httpMetadata: { contentType: "text/plain" },
+        customMetadata: { author: "me" },
+      });
+      expect(hasHandle(handle)).toBe(false);
+
+      const body = encoder.encode("buffered upload");
+      res = await executeHostOp(
+        "r2.put_stream",
+        JSON.stringify({
+          binding: "BUCKET",
+          key: "buf.txt",
+          httpMetadata: null,
+          customMetadata: null,
+        }),
+        body,
+        { env: { BUCKET: bucket }, handleScope: scope },
+      );
+      meta = parseMeta(res);
+      expect(meta).toMatchObject({
+        key: "buf.txt",
+        size: body.byteLength,
+        etag: "etag-buf.txt",
+      });
+      expect(uploads[1].bytes).toEqual(body);
+      expect(uploads[1].options).toEqual({});
+    } finally {
+      endHandleScope(scope);
+    }
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("r2.put_stream rejects invalid stream handles", async () => {
+    const bucket = { async put() {} };
+    await expect(
+      executeHostOp(
+        "r2.put_stream",
+        JSON.stringify({
+          binding: "BUCKET",
+          key: "x",
+          streamHandle: 999999,
+        }),
+        new Uint8Array(0),
+        { env: { BUCKET: bucket } },
+      ),
+    ).rejects.toThrow(/invalid stream handle/);
+  });
+});
+
+describe("ops/fetch.mjs metadata, timeout, redirect, and streaming", () => {
+  it("supports timeoutMs, redirect, and streamResponse without buffering", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, init) => {
+      calls.push({ url, init });
+      if (String(url).includes("/sse")) {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode("event: hi\n\n"));
+            controller.close();
+          },
+        });
+        const resp = new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+        Object.defineProperty(resp, "url", { value: String(url) });
+        Object.defineProperty(resp, "redirected", { value: true });
+        resp.arrayBuffer = async () => {
+          throw new Error("streamResponse must not buffer the body");
+        };
+        return resp;
+      }
+      return new Response("buffered", {
+        status: 201,
+        headers: { "x-resp": "ok" },
+      });
+    });
+    const startCount = handleCount();
+    const scope = beginHandleScope();
+    try {
+      let res = await executeHostOp(
+        "fetch",
+        JSON.stringify({
+          url: "https://example.com/sse",
+          method: "GET",
+          headers: [],
+          timeoutMs: 250,
+          redirect: "manual",
+          streamResponse: true,
+        }),
+        new Uint8Array(0),
+        { handleScope: scope },
+      );
+      const meta = parseMeta(res);
+      expect(meta).toMatchObject({
+        status: 200,
+        url: "https://example.com/sse",
+        redirected: true,
+        headers: [["content-type", "text/event-stream"]],
+      });
+      expect(meta.streamHandle).toBeGreaterThan(0);
+      expect(calls[0].init.redirect).toBe("manual");
+      expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
+      const read = await dispatchStreamOp(
+        "stream.read_all",
+        { handle: meta.streamHandle },
+        new Uint8Array(0),
+        { handleScope: scope },
+      );
+      expect(decodeBody(read)).toBe("event: hi\n\n");
+
+      res = await executeHostOp(
+        "fetch",
+        JSON.stringify({
+          url: "https://example.com/buf",
+          method: "GET",
+          headers: [],
+          timeoutMs: null,
+          redirect: "error",
+        }),
+        new Uint8Array(0),
+        { handleScope: scope },
+      );
+      expect(parseMeta(res)).toMatchObject({ status: 201 });
+      expect(parseMeta(res).headers).toContainEqual(["x-resp", "ok"]);
+      expect(decodeBody(res)).toBe("buffered");
+      expect(calls[1].init.redirect).toBe("error");
+      expect(calls[1].init.signal).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+      endHandleScope(scope);
+    }
+    expect(handleCount()).toBe(startCount);
+  });
+
+  it("streamResponse handles a null response body with streamHandle 0", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    try {
+      const res = await executeHostOp(
+        "fetch",
+        JSON.stringify({
+          url: "https://example.com/empty",
+          method: "GET",
+          headers: [],
+          streamResponse: true,
+        }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(parseMeta(res)).toMatchObject({
+        status: 204,
+        url: "",
+        redirected: false,
+        headers: [],
+        streamHandle: 0,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("timeoutMs aborts the fetch with AbortSignal.timeout", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener(
+            "abort",
+            () => reject(init.signal.reason || new Error("aborted")),
+            { once: true },
+          );
+        }),
+    );
+    try {
+      await expect(
+        executeHostOp(
+          "fetch",
+          JSON.stringify({
+            url: "https://example.com/hang",
+            method: "GET",
+            headers: [],
+            timeoutMs: 10,
+            redirect: null,
+          }),
+          new Uint8Array(0),
+          {},
+        ),
+      ).rejects.toThrow();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
+describe("structured Workers logging", () => {
+  it("core.log forwards levels, event, and optional data to console", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      let res = await executeHostOp(
+        "core.log",
+        JSON.stringify({ level: "info", event: "request.started" }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(parseMeta(res)).toEqual({ ok: true });
+      expect(logSpy).toHaveBeenCalledWith("request.started");
+
+      res = await executeHostOp(
+        "core.log",
+        JSON.stringify({
+          level: "info",
+          event: "request.finished",
+          data: { status: 200 },
+        }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(parseMeta(res)).toEqual({ ok: true });
+      expect(logSpy).toHaveBeenLastCalledWith("request.finished", {
+        status: 200,
+      });
+
+      await executeHostOp(
+        "core.log",
+        JSON.stringify({ level: "warn", event: "cache.miss", data: null }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(warnSpy).toHaveBeenCalledWith("cache.miss", null);
+
+      await executeHostOp(
+        "core.log",
+        JSON.stringify({ level: "error", event: "boom", data: ["x"] }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(errorSpy).toHaveBeenCalledWith("boom", ["x"]);
+
+      await executeHostOp(
+        "core.log",
+        JSON.stringify({ level: "error", event: "bare" }),
+        new Uint8Array(0),
+        {},
+      );
+      expect(errorSpy).toHaveBeenLastCalledWith("bare");
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 });
