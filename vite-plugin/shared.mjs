@@ -2019,7 +2019,10 @@ function matchSimpleImportDestructure(decl, isConst, importedNamespaceSources) {
         p.type !== "Property" ||
         p.computed ||
         p.key?.type !== "Identifier" ||
-        p.value?.type !== "Identifier"
+        p.value?.type !== "Identifier" ||
+        p.key.name === "constructor" ||
+        p.key.name === "__proto__" ||
+        p.key.name === "prototype"
       ) {
         return null;
       }
@@ -2037,7 +2040,10 @@ function matchSimpleImportDestructure(decl, isConst, importedNamespaceSources) {
     !init.computed &&
     unwrapMemberExpr(init.object)?.type === "Identifier" &&
     importedNamespaceSources.has(unwrapMemberExpr(init.object).name) &&
-    init.property?.type === "Identifier"
+    init.property?.type === "Identifier" &&
+    init.property.name !== "constructor" &&
+    init.property.name !== "__proto__" &&
+    init.property.name !== "prototype"
   ) {
     const nsName = unwrapMemberExpr(init.object).name;
     return {
@@ -2058,9 +2064,11 @@ function collectMutatedObjectNames(
   const shallowMutated = new Set();
   const deepEscaped = new Set();
   const maybeProtoObjects = new Set(); // Objects with dynamic computed keys or opaque/unsafe direct initializers
+  const knownPureObjDecls = new Set(); // Top-level `const`/`let`/`var` bindings initialized via a whitelisted pure expression
   const spreadContainsRev = new Map(); // SpreadChild -> Set<Container> (`const merged = { ...child }`)
   const assignTargetsBySource = new Map(); // SourceIdent -> Set<TargetOwner> for `Object.assign({}, ...)`
   const directAlias = new Map(); // A <-> B (shallow or deep mutation propagates both ways)
+  let anonAssignSeq = 0;
   const containsFwd = new Map(); // Container -> Child (ONLY deepEscaped propagates forward)
   const containsRev = new Map(); // Child -> Container (shallow or deep mutation on Child invalidates Container)
   const helperArgRefs = new Map(); // Helper global/import -> Set<argIdent> (any mutation of helper deep-escapes its args)
@@ -2102,6 +2110,20 @@ function collectMutatedObjectNames(
     group.add(localName);
     for (const ns of importNsBySource.get(source) || []) addDirected(directAlias, ns, localName);
   };
+  const registerCfFacade = (canonicalSource, localName) => {
+    if (!canonicalSource || !localName) return;
+    let nsSet = importNsBySource.get(canonicalSource);
+    if (!nsSet) {
+      nsSet = new Set();
+      importNsBySource.set(canonicalSource, nsSet);
+    }
+    nsSet.add(localName);
+    for (const [key, group] of importExportGroups.entries()) {
+      if (key.startsWith(`${canonicalSource}\0`)) {
+        for (const local of group) addDirected(directAlias, localName, local);
+      }
+    }
+  };
   for (const stmt of program.body || []) {
     if (!stmt || stmt.type !== "ImportDeclaration" || stmt.importKind === "type") continue;
     const rawSource = typeof stmt.source?.value === "string" ? stmt.source.value : "";
@@ -2110,17 +2132,7 @@ function collectMutatedObjectNames(
     for (const spec of stmt.specifiers || []) {
       if (spec.importKind === "type" || spec.local?.type !== "Identifier") continue;
       if (spec.type === "ImportNamespaceSpecifier") {
-        let nsSet = importNsBySource.get(source);
-        if (!nsSet) {
-          nsSet = new Set();
-          importNsBySource.set(source, nsSet);
-        }
-        nsSet.add(spec.local.name);
-        for (const [key, group] of importExportGroups.entries()) {
-          if (key.startsWith(`${source}\0`)) {
-            for (const local of group) addDirected(directAlias, spec.local.name, local);
-          }
-        }
+        registerCfFacade(source, spec.local.name);
       } else if (spec.type === "ImportSpecifier") {
         const expName =
           spec.imported?.type === "Identifier"
@@ -2131,33 +2143,13 @@ function collectMutatedObjectNames(
         if (expName) {
           registerImportExport(rawSource, expName, spec.local.name);
           if (expName === "default" && CLOUDFLARE_CONFIG_MODULE_RE.test(rawSource)) {
-            let nsSet = importNsBySource.get(source);
-            if (!nsSet) {
-              nsSet = new Set();
-              importNsBySource.set(source, nsSet);
-            }
-            nsSet.add(spec.local.name);
-            for (const [key, group] of importExportGroups.entries()) {
-              if (key.startsWith(`${source}\0`)) {
-                for (const local of group) addDirected(directAlias, spec.local.name, local);
-              }
-            }
+            registerCfFacade(source, spec.local.name);
           }
         }
       } else if (spec.type === "ImportDefaultSpecifier") {
         registerImportExport(rawSource, "default", spec.local.name);
         if (CLOUDFLARE_CONFIG_MODULE_RE.test(rawSource)) {
-          let nsSet = importNsBySource.get(source);
-          if (!nsSet) {
-            nsSet = new Set();
-            importNsBySource.set(source, nsSet);
-          }
-          nsSet.add(spec.local.name);
-          for (const [key, group] of importExportGroups.entries()) {
-            if (key.startsWith(`${source}\0`)) {
-              for (const local of group) addDirected(directAlias, spec.local.name, local);
-            }
-          }
+          registerCfFacade(source, spec.local.name);
         }
       }
     }
@@ -2204,6 +2196,13 @@ function collectMutatedObjectNames(
       if (!topDeclaredNames.has("bindings")) addDirected(directAlias, g, "bindings");
       if (!topDeclaredNames.has("exports")) addDirected(directAlias, g, "exports");
     }
+  }
+  // Any unshadowed reference to `Reflect` (`Reflect.get`, `Reflect["get"]`,
+  // `const r = Reflect`, `const { get } = Reflect`, `(0, Reflect.get)`) can
+  // reach `Object` / `Function` without writing `.constructor`.
+  if (!topDeclaredNames.has("Reflect")) {
+    addDirected(directAlias, "Reflect", "Object");
+    addDirected(directAlias, "Reflect", "Function");
   }
 
   const isGlobalUnshadowed = (name, shadowed) =>
@@ -2387,17 +2386,10 @@ function collectMutatedObjectNames(
         isGlobalUnshadowed("Object", shadowed) &&
         callee.property?.type === "Identifier";
       const objMethod = isObjGlobalCallee ? callee.property.name : null;
-      // Reflective prototype/descriptor/property getters (`Reflect.*`,
-      // `Object.getPrototypeOf`, `Object.getOwnPropertyDescriptor(s)`) can reach
-      // `Object` / `Function` from any value without writing `.constructor`.
-      const isReflectCall =
-        callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        unwrapMemberExpr(callee.object).name === "Reflect" &&
-        isGlobalUnshadowed("Reflect", shadowed);
+      // Reflective prototype/descriptor getters (`Object.getPrototypeOf`,
+      // `Object.getOwnPropertyDescriptor(s)`) can reach `Object` / `Function`
+      // from any value without writing `.constructor`.
       if (
-        isReflectCall ||
         objMethod === "getPrototypeOf" ||
         objMethod === "getOwnPropertyDescriptor" ||
         objMethod === "getOwnPropertyDescriptors"
@@ -2468,6 +2460,33 @@ function collectMutatedObjectNames(
           : node.property?.type === "Identifier"
             ? node.property.name
             : null;
+        // `process.env[k]` / `globalThis.process.env[k]` reads a string env var
+        // dictionary and cannot yield `Object` / `Function`.
+        const isProcessEnvDict = (() => {
+          const obj = unwrapMemberExpr(node.object);
+          if (obj?.type !== "MemberExpression" || obj.computed || obj.property?.type !== "Identifier") {
+            return false;
+          }
+          if (obj.property.name !== "env") return false;
+          const root = unwrapMemberExpr(obj.object);
+          if (root?.type === "Identifier" && root.name === "process" && isGlobalUnshadowed("process", shadowed)) {
+            return true;
+          }
+          if (
+            root?.type === "MemberExpression" &&
+            !root.computed &&
+            root.property?.type === "Identifier" &&
+            root.property.name === "process"
+          ) {
+            const g = unwrapMemberExpr(root.object);
+            return Boolean(
+              g?.type === "Identifier" &&
+                GLOBAL_ALIAS_NAMES.has(g.name) &&
+                isGlobalUnshadowed(g.name, shadowed),
+            );
+          }
+          return false;
+        })();
         // Accessing `.constructor`, `.__proto__`, `.prototype`, OR a dynamic
         // computed property (`obj[k]`, `Math["con" + "structor"]`) can reach
         // `Object` / `Function` on any value; conservatively escape both builtins.
@@ -2475,7 +2494,7 @@ function collectMutatedObjectNames(
           staticProp === "constructor" ||
           staticProp === "__proto__" ||
           staticProp === "prototype" ||
-          (node.computed && staticProp === null)
+          (node.computed && staticProp === null && !isProcessEnvDict)
         ) {
           deepEscaped.add("Object");
           deepEscaped.add("Function");
@@ -2805,17 +2824,24 @@ function collectMutatedObjectNames(
         (prop) =>
           prop.type === "Property" && prop.computed && extractStaticKeyName(prop.key) === null,
       );
-      if (hasDynamicComputedKey && ownerName) {
-        // Track dynamic computed keys (`{ [k]: v }`) ONLY as potential `"__proto__"`
-        // carriers if passed to `Object.assign`, WITHOUT deep-escaping `ownerName`
-        // for normal configs like `env: { [key]: bindings.kv(), DB: bindings.kv() }`.
+      if (hasDynamicComputedKey && ownerName && isDirectValue) {
+        // Track top-level dynamic computed keys (`const p = { [k]: v }`) ONLY as
+        // potential `"__proto__"` carriers if passed to `Object.assign`, WITHOUT
+        // affecting nested `env: { [key]: bindings.kv(), DB: bindings.kv() }`.
         maybeProtoObjects.add(ownerName);
       }
       for (const prop of n.properties || []) {
         if (prop.type === "SpreadElement") {
           const spreadArg = unwrapStaticTsExpr(prop.argument);
-          if (spreadArg?.type === "Identifier" && !shadowed.has(spreadArg.name) && ownerName) {
-            addDirected(spreadContainsRev, spreadArg.name, ownerName);
+          if (spreadArg?.type === "Identifier") {
+            if (!shadowed.has(spreadArg.name) && ownerName) {
+              addDirected(spreadContainsRev, spreadArg.name, ownerName);
+            }
+          } else if (ownerName) {
+            // Spreading any non-Identifier expression (`{ ...Object.fromEntries(...) }`,
+            // `{ ...(() => ...)() }`, `{ ...(cond ? p : {}) }`, `{ ...[p][0] }`) can
+            // copy an own `"__proto__"` data property onto `ownerName`.
+            maybeProtoObjects.add(ownerName);
           }
           walkSafeExpr(prop.argument, shadowed, ownerName, false);
         } else if (prop.type === "Property") {
@@ -2874,14 +2900,18 @@ function collectMutatedObjectNames(
             return false;
           });
           if (allAssignSourcesSimple) {
+            // Synthesize a target id for anonymous `Object.assign({}, worker, p, ...)`
+            // (e.g. inside `console.log(...)`) so proto-source propagation still
+            // invalidates sibling sources like `worker`.
+            const assignOwner = ownerName || `__mf_anon_assign_${anonAssignSeq++}`;
             for (let i = 1; i < n.arguments.length; i++) {
               const arg = n.arguments[i];
               recordHelperArgRefs("Object", arg, shadowed);
               const u = unwrapStaticTsExpr(arg);
-              if (u?.type === "Identifier" && !shadowed.has(u.name) && ownerName) {
-                addDirected(assignTargetsBySource, u.name, ownerName);
+              if (u?.type === "Identifier" && !shadowed.has(u.name)) {
+                addDirected(assignTargetsBySource, u.name, assignOwner);
               }
-              walkSafeExpr(arg, shadowed, ownerName, false);
+              walkSafeExpr(arg, shadowed, assignOwner, false);
             }
             return;
           }
@@ -2929,6 +2959,17 @@ function collectMutatedObjectNames(
     const n = unwrapMemberExpr(expr);
     if (!n || typeof n !== "object") return;
     if (n.type === "MemberExpression" && !n.computed) {
+      if (
+        n.property?.type === "Identifier" &&
+        (n.property.name === "constructor" ||
+          n.property.name === "__proto__" ||
+          n.property.name === "prototype")
+      ) {
+        deepEscaped.add("Object");
+        deepEscaped.add("Function");
+        walkUnsafe(n, shadowed, false);
+        return;
+      }
       walkSafeConsoleArg(n.object, shadowed);
       return;
     }
@@ -2991,9 +3032,13 @@ function collectMutatedObjectNames(
   const tryHandleImportDestructureDecl = (decl, isConst) => {
     const matched = matchSimpleImportDestructure(decl, isConst, importedNamespaceSources);
     if (!matched) return false;
+    const canonicalSrc = matched.src ? normalizeConfigImportSource(matched.src) : "";
     for (const { key, local } of matched.entries) {
       addDirected(directAlias, matched.nsName, local);
       if (matched.src) registerImportExport(matched.src, key, local);
+      if (key === "default" && CLOUDFLARE_CONFIG_MODULE_RE.test(matched.src || "")) {
+        registerCfFacade(canonicalSrc, local);
+      }
     }
     return true;
   };
@@ -3029,6 +3074,7 @@ function collectMutatedObjectNames(
         for (const d of inner.declarations || []) {
           if (tryHandleImportDestructureDecl(d, inner.kind === "const")) continue;
           if (d.id?.type === "Identifier" && d.init) {
+            knownPureObjDecls.add(d.id.name);
             walkSafeExpr(d.init, new Set(), d.id.name, true);
           } else {
             walkUnsafe(d, new Set(), false);
@@ -3049,6 +3095,7 @@ function collectMutatedObjectNames(
       for (const d of stmt.declarations || []) {
         if (tryHandleImportDestructureDecl(d, stmt.kind === "const")) continue;
         if (d.id?.type === "Identifier" && d.init) {
+          knownPureObjDecls.add(d.id.name);
           walkSafeExpr(d.init, new Set(), d.id.name, true);
         } else {
           walkUnsafe(d, new Set(), false);
@@ -3090,6 +3137,17 @@ function collectMutatedObjectNames(
       continue;
     }
     walkUnsafe(stmt, new Set(), false);
+  }
+
+  // Any binding passed to `Object.assign` that was NOT initialized as a simple
+  // top-level `const`/`let`/`var` identifier (e.g. destructured `const [p] = [...]`,
+  // `const { p } = ...`, block/loop `var p = ...`, or external binding) could
+  // carry an own `"__proto__"` data property -> seed into `maybeProtoObjects`.
+  for (const srcName of assignTargetsBySource.keys()) {
+    if (!knownPureObjDecls.has(srcName)) maybeProtoObjects.add(srcName);
+  }
+  for (const srcName of spreadContainsRev.keys()) {
+    if (!knownPureObjDecls.has(srcName)) maybeProtoObjects.add(srcName);
   }
 
   // Propagate `maybeProtoObjects` (dynamic computed keys, non-null `__proto__`,
@@ -3752,6 +3810,7 @@ function findConfigRootObjectAst(cfgText) {
   for (const stmt of program.body || []) {
     if (!stmt || stmt.type !== "ImportDeclaration" || stmt.importKind === "type") continue;
     const src = typeof stmt.source?.value === "string" ? stmt.source.value : "";
+    if (!CLOUDFLARE_CONFIG_MODULE_RE.test(src)) continue;
     for (const spec of stmt.specifiers || []) {
       if (spec.importKind === "type" || spec.local?.type !== "Identifier") continue;
       const importedName =

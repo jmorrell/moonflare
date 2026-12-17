@@ -5572,6 +5572,78 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
     }
   });
+
+  it("Round 25 non-ident spreads, destructured/block-var Object.assign sources, anonymous Object.assign, Reflect aliases, console/import .constructor, ns.default facade, process.env[k], and nested computed key copy", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex R24 valid controls: `process.env[k]` and `Object.assign({}, worker)` when nested `env` has computed key.
+    const dynProcessCopy = `
+      const k = "DEBUG";
+      const debug = process.env[k];
+      ${workerPrefix}
+      const copy = Object.assign({}, worker);
+      export default { worker };
+    `;
+    const dynProcessKeys = `
+      const k = "DEBUG";
+      const debug = process.env[k];
+      ${workerPrefix}
+      Object.keys(exports);
+      export default { worker };
+    `;
+    const nestedComputedKeyCopy = `
+      const key = "CACHE";
+      const worker = {
+        name: "prod",
+        env: { [key]: bindings.kv(), DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      const copy = Object.assign({}, worker);
+      export default { worker };
+    `;
+    for (const validCfg of [dynProcessCopy, dynProcessKeys, nestedComputedKeyCopy]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Pro #1 + #2 + Codex `normalSpread`/`anonymousAssign`: non-ident spreads, destructured/block-var sources, anonymous Object.assign.
+    for (const stmt of [
+      `const src = { ...Object.fromEntries([["__proto__", { set db(v: any) { this.env.DB = v; } }]]) }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      `const src = { ...(() => ({ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }))() }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      `const [p] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
+      `const { p } = { p: { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } } }; const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
+      `if (true) { var p: any = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; } const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
+      `for (var p of [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]) {} const copy: any = Object.assign({}, worker, p); copy.db = bindings.d1(); export default { worker };`,
+      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; console.log(Object.assign({}, worker, p, { db: bindings.d1() })); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+    }
+
+    // Pro #3, #4, #5 + Item 4 `ns.default` + Codex `quoted`/`nodePath`:
+    for (const escapeCfg of [
+      `import { bindings } from "cf/config"; const O: any = Reflect["get"](globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const r = Reflect; const O: any = r.get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const { get } = Reflect; const O: any = get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const get = Reflect.get; const O: any = get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; const O: any = (0, Reflect.get)(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings, default as cf } from "cf/config"; const { constructor: O } = cf as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings, default as cf } from "cf/config"; const O: any = (cf as any).constructor; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { default as path } from "node:path"; import { bindings } from "cf/config"; const { constructor: O } = path as any; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; console.log = (O: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; }; console.log(({}).constructor); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings } from "cf/config"; console.log = (O: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; }; console.log(Math.constructor); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as ns from "cf/config"; import { bindings } from "cf/config"; const d: any = ns.default; d.bindings.kv = d.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
