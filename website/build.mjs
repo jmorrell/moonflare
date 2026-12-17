@@ -1034,7 +1034,7 @@ function architectureSvg() {
 
   <rect class="arch-box runtime" x="210" y="118" width="540" height="76" rx="12"/>
   <text class="arch-title" x="480" y="147" text-anchor="middle">CPS Async Runtime — zero JSPI, zero Asyncify</text>
-  <text class="arch-sub" x="480" y="168" text-anchor="middle">src/runtime · %async.suspend + %async.run · moonflare/vite + cf CLI</text>
+  <text class="arch-sub" x="480" y="168" text-anchor="middle">@runtime (jmorrell/moonflare/runtime) · %async.suspend + %async.run · moonflare/vite + cf CLI</text>
 
   <path class="arch-line" d="M480 194V212H230V242" marker-end="url(#arch-arrow)"/>
   <path class="arch-line" d="M480 194V212H730V242" marker-end="url(#arch-arrow)"/>
@@ -1109,10 +1109,10 @@ const FEATURES = [
   },
   {
     icon: "code",
-    title: "Auto-generated @cf_sys Bindings",
-    tag: ".d.ts -> MoonBit + externref",
+    title: "Standalone jmorrell/cf_sys Bindings",
+    tag: "39 interfaces · 12 enums · 15 option structs",
     href: "./bindings.html#auto-generated-cf_sys-bindings",
-    desc: "19 Cloudflare interfaces (Tracing, ImagesBinding, KVNamespace, R2Bucket, R2Object, R2ObjectBody, D1Database, Workflow, StreamBinding, Fetcher, ...), 2 singletons (tracing(), cache()), 8 typed option structs, 8 literal-union enums, and the SpanAttrValue trait for native JS values.",
+    desc: "Standalone MoonBit module with zero MoonFlare dependency (core/json only): 39 Cloudflare & Web interfaces (Web/Fetch/Streams/WebSocket/Crypto + Tracing, ImagesBinding, KVNamespace, CacheContext, Workflow, R2Bucket, D1Database, Fetcher, Ai, Vectorize, Queue, Hyperdrive, RateLimit, Container, WorkerLoader, ...), 12 literal-union enums, 15 typed option structs, singletons/globals (tracing(), cache(), crypto(), caches(), fetch(), fetch_request()), Web constructors (Headers::new, Request::new, Response::new, Response::from_json, Response::redirect), CfError, EnvLike, and SpanAttrValue.",
   },
   {
     icon: "kv",
@@ -1205,7 +1205,7 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, streaming &amp; SSE, Queues, Cron, structured logging, and auto-generated <code>@cf_sys</code> — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, streaming &amp; SSE, Queues, Cron, structured logging, and standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, zero MoonFlare dependency) — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1291,7 +1291,7 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
       <div class="stat-value">40+ <small>APIs &amp; bindings</small></div>
-      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, auto-generated <code>@cf_sys</code> (19 interfaces), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
+      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging, and pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
         <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
       </div>

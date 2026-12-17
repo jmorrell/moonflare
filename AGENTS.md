@@ -4,6 +4,8 @@ MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit**, wit
 - **`moonflare/vite/js`** (`--target js`): zero-overhead native V8 interop (direct `Request`/`Response`/`Promise`/`ReadableStream`/`WebSocket`/Cloudflare bindings, zero host shim).
 - **`moonflare/vite/wasm`** (`--target wasm-gc` with `wasm_esm_integration_builtins` / `wasm:js-string`, or linear `--target wasm`): compiled Wasm module + isolate-local JS handle table (`runtime-js/ops/handles.mjs`) + tree-shaken host ops (`runtime-js/ops/*.mjs`).
 
+The repo is a **`moon.work` workspace** with two MoonBit modules: standalone **`jmorrell/cf_sys`** (`packages/cf_sys/`, 39 Cloudflare & Web interfaces, 12 enums, 15 option structs; depends only on `moonbitlang/core/json` — zero MoonFlare dependency) and **`jmorrell/moonflare`** (`packages/moonflare/`, which imports `jmorrell/cf_sys@0.1.0`).
+
 ---
 
 ## Toolchain & Shell Environment
@@ -33,30 +35,36 @@ export PATH="$HOME/.moon/bin:/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PA
 ## Repository Architecture
 
 ```text
-moonflare/
-├── moon.mod                      # Root MoonBit module (jmorrell/moonflare)
+moonflare/                        # moon.work workspace root
+├── moon.work                     # Workspace members: ./packages/cf_sys, ./packages/moonflare, ./examples, ./benchmarks
 ├── package.json                  # exports: ./js, ./wasm, ./shim, ./vite, ./vite/js, ./vite/wasm
-├── src/
-│   ├── runtime/                  # CPS async runtime + JS native dispatch (worker_js.mbt) & Wasm dispatch (worker_wasm.mbt)
-│   ├── host_ffi/                 # WasmGC (wasm:js-string externref) & Wasm (bulk linear memory) host FFI
-│   ├── http/                     # Request, Response, Headers, Url, Method, Streams, FormData, Cookies, CfProperties
-│   ├── router/                   # Async HTTP Router with :params, *wildcards, middleware, 404/405, error hooks
-│   ├── bindings/                 # Typed CF bindings (KV, D1, R2, DO + SQLite + WebSocket Hibernation, Queues, Cron, fetch, Cache, AI, Vectorize, Hyperdrive, Sockets, Service/WorkerEntrypoint, Tail, Email)
-│   └── testing/                  # Pure MoonBit in-memory test doubles for `moon test`
+├── packages/
+│   ├── cf_sys/                   # Standalone jmorrell/cf_sys (depends only on moonbitlang/core/json, 0 MoonFlare dep)
+│   │   ├── moon.mod              # jmorrell/cf_sys module
+│   │   ├── core.mbt              # CfError, EnvLike, Singleton/global helpers, Web constructors
+│   │   └── types.generated.mbt   # 39 interfaces, 12 literal-union enums, 15 typed option structs
+│   └── moonflare/                # jmorrell/moonflare module (imports jmorrell/cf_sys@0.1.0)
+│       ├── moon.mod
+│       ├── runtime/              # CPS async runtime + JS native dispatch (worker_js.mbt) & Wasm dispatch (worker_wasm.mbt)
+│       ├── host_ffi/             # WasmGC (wasm:js-string externref) & Wasm (bulk linear memory) host FFI
+│       ├── http/                 # Request, Response, Headers, Url, Method, Streams, FormData, Cookies, CfProperties
+│       ├── router/               # Async HTTP Router with :params, *wildcards, middleware, 404/405, error hooks
+│       ├── bindings/             # Typed CF bindings (KV, D1, R2, DO + SQLite + WebSocket Hibernation, Queues, Cron, fetch, Cache, AI, Vectorize, Hyperdrive, Sockets, Service/WorkerEntrypoint, Tail, Email)
+│       └── testing/              # Pure MoonBit in-memory test doubles for `moon test`
 ├── runtime-js/                   # Thin Cloudflare Workers JS adapters
 │   ├── native-js-worker.mjs      # Zero-overhead native JS Worker, DO, and WorkerEntrypoint factories
 │   ├── wasm-engine.mjs           # Wasm / WasmGC engine (wasm:js-string + bulk memory)
 │   ├── shim.mjs                  # Wasm Worker, DO (+ Hibernation), and WorkerEntrypoint factories
 │   └── ops/                      # Tree-shaken Wasm host dispatchers + handles.mjs handle table
 ├── vite-plugin/                  # moonflare/vite/js, moonflare/vite/wasm, .mbti parser, typed Env/RPC codegen
-├── examples/                     # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc
+├── examples/                     # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc, cf-sys-demo, cf-exports-props
 ├── benchmarks/                   # 7-runtime (TS, MoonBit JS/WasmGC/Wasm, Rust, SharpFlare NetWasm/WASI) suite
 └── docs/ + website/              # Documentation & GitHub Pages static site generator
 ```
 
 ---
 
-## Event Kinds (`src/runtime/worker_common.mbt`)
+## Event Kinds (`packages/moonflare/runtime/worker_common.mbt`)
 
 - `0` — `KIND_FETCH`: HTTP `fetch(request, env, ctx)`
 - `1` — `KIND_SCHEDULED`: Cron `scheduled(event, env, ctx)`

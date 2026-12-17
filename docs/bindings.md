@@ -1,6 +1,6 @@
 # Bindings Reference
 
-Complete API reference for MoonFlare's HTTP layer, Router, Cloudflare bindings, and testing utilities. All signatures below match the generated `.mbti` files for `src/http`, `src/router`, `src/bindings`, `src/runtime`, and `src/testing`.
+Complete API reference for MoonFlare's HTTP layer, Router, Cloudflare bindings, and testing utilities. All signatures below match the generated `.mbti` files for `jmorrell/moonflare/http`, `jmorrell/moonflare/router`, `jmorrell/moonflare/bindings`, `jmorrell/moonflare/runtime`, and `jmorrell/moonflare/testing` (under `packages/moonflare/{http,router,bindings,runtime,testing}/`), plus the standalone `jmorrell/cf_sys` module (`packages/cf_sys/`).
 
 MoonBit v1.0-rc2 reminders used throughout these examples:
 
@@ -15,13 +15,13 @@ Typical `moon.pkg` imports:
 
 ```moonbit
 import {
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/router",
-  "jmorrell/moonflare/src/bindings",
-  "jmorrell/moonflare/src/runtime",
-  "jmorrell/moonflare/src/cf_sys",
-  "jmorrell/moonflare/src/host_ffi",
-  "jmorrell/moonflare/src/testing",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/host_ffi",
+  "jmorrell/moonflare/testing",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
 }
@@ -2028,30 +2028,61 @@ pub fn register() -> Unit {
 
 ## Auto-generated `@cf_sys` Bindings
 
-`src/cf_sys` is auto-generated from `@cloudflare/workers-types` `.d.ts` definitions by `tools/cf-sys-gen` (`.d.ts` → IR → MoonBit for `js` + `wasm-gc` + ESM bridge). It covers **19 Cloudflare interfaces**, **2 singletons**, **8 typed option structs**, and **8 MoonBit enums** generated from TypeScript string/numeric literal unions, with direct `externref` interop on `wasm-gc` (alongside `wasm:js-string`) and zero-overhead native JS on `--target js`.
+`jmorrell/cf_sys` (`packages/cf_sys/`) is a **standalone** MoonBit module auto-generated from `@cloudflare/workers-types` `.d.ts` definitions by `tools/cf-sys-gen` (`.d.ts` → IR → MoonBit for `js` + `wasm-gc` + ESM bridge). It depends **only on `moonbitlang/core/json`** — **zero dependency on `jmorrell/moonflare`** — so any MoonBit library can build against Cloudflare Workers types with **no npm or Vite required**. It compiles to both `js` (zero-overhead native V8 interop) and `wasm-gc` (direct `externref` + `wasm:js-string` + a single shared Promise→CPS trampoline).
 
 ### Coverage
 
-- **19 interfaces:** `Tracing`, `Span`, `ImagesBinding`, `ImageTransformer`, `ImageTransformationResult`, `KVNamespace`, `CacheContext`, `Workflow`, `WorkflowInstance`, `SecretsStoreSecret`, `Pipeline`, `StreamBinding`, `StreamVideoHandle`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `D1Database`, `D1PreparedStatement`, `Fetcher`.
-- **2 singletons:** `@cf_sys.tracing() -> Tracing raise HostError` and `@cf_sys.cache() -> CacheContext raise HostError`.
-- **8 typed option structs** with labelled-optional `::new(...)` constructors: `CachePurgeOptions`, `ImageInputOptions`, `ImageOutputOptions`, `ImageTransform`, `ImageTransformationResponseOptions`, `KVNamespaceListOptions`, `KVNamespacePutOptions`, `WorkflowInstanceCreateOptions`. (Required fields such as `ImageOutputOptions::new(format=Webp)` are labelled too.)
-- **8 generated enums** from TypeScript literal unions:
-  - `ImageFit` (`ScaleDown`, `Contain`, `Pad`, `Squeeze`, `Cover`, `Crop`)
-  - `ImageFlip` (`H`, `V`, `Hv`)
-  - `ImageRotate` (`Deg0`, `Deg90`, `Deg180`, `Deg270`)
-  - `ImageSegment` (`Foreground`)
-  - `ImageOutputFormat` (`Jpeg`, `Png`, `Gif`, `Webp`, `Avif`, `Rgb`, `Rgba`)
-  - `ImageInputEncoding` (`Base64`)
-  - `TracingSpanStatusCode` (`Unset`, `Ok`, `Error`)
-  - `WorkflowInstanceLocationHint` (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`)
-- **`SpanAttrValue` union trait:** `Span::set_attribute[V : SpanAttrValue](Self, String, V) -> Self raise HostError` accepts native MoonBit values directly — no `Json::string(...)` boilerplate. Impls: `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : @json.ToJson]`, and `@json.Json`.
+- **39 Cloudflare & Web interfaces:**
+  - **Web / Fetch / Streams / WebSocket / Crypto:** `Headers`, `Request`, `Response`, `WebSocket`, `ReadableStream`, `WritableStream`, `Crypto`, `SubtleCrypto`, `Cache`, `CacheStorage`
+  - **Cloudflare bindings:** `Tracing`, `Span`, `ImagesBinding`, `ImageTransformer`, `ImageTransformationResult`, `KVNamespace`, `CacheContext`, `Workflow`, `WorkflowInstance`, `SecretsStoreSecret`, `Pipeline`, `StreamBinding`, `StreamVideoHandle`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `D1Database`, `D1PreparedStatement`, `Fetcher`, `Ai`, `Vectorize`, `Queue`, `Hyperdrive`, `AnalyticsEngineDataset`, `RateLimit`, `DispatchNamespace`, `SendEmail`, `Container`, `WorkerLoader`
+- **12 auto-generated literal-union enums:** `ImageFit` (`ScaleDown`, `Contain`, `Pad`, `Squeeze`, `Cover`, `Crop`), `ImageFlip` (`H`, `V`, `Hv`), `ImageRotate` (`Deg0`, `Deg90`, `Deg180`, `Deg270`), `ImageSegment` (`Foreground`), `ImageOutputFormat` (`Jpeg`, `Png`, `Gif`, `Webp`, `Avif`, `Rgb`, `Rgba`), `ImageInputEncoding` (`Base64`), `TracingSpanStatusCode` (`Unset`, `Ok`, `Error`), `WorkflowInstanceLocationHint` (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`), `RequestInitCache`, `RequestInitEncodeResponseBody`, `ResponseInitEncodeBody`, `QueueContentType`.
+- **15 typed option structs** with labelled-optional `::new(...)` constructors: `ImageTransform`, `ImageOutputOptions`, `ImageInputOptions`, `ImageTransformationResponseOptions`, `KVNamespacePutOptions`, `KVNamespaceListOptions`, `CachePurgeOptions`, `WorkflowInstanceCreateOptions`, `RequestInit`, `ResponseInit`, `CacheQueryOptions`, `VectorizeQueryOptions`, `QueueSendOptions`, `AnalyticsEngineDataPoint`, `RateLimitOptions`. (Required fields such as `ImageOutputOptions::new(format=Webp)` are labelled too.) Supporting structs `TracingSpanContext` and `TracingSpanStatus` are returned/accepted by the tracing APIs.
+- **Singletons & globals:** `@cf_sys.tracing() -> Tracing raise CfError`, `@cf_sys.cache() -> CacheContext raise CfError`, `@cf_sys.crypto() -> Crypto raise CfError`, `@cf_sys.caches() -> CacheStorage raise CfError`, `@cf_sys.fetch(String, init? : RequestInit) -> Response raise CfError`, and `@cf_sys.fetch_request(Request, init? : RequestInit) -> Response raise CfError`.
+- **Web constructors:** `Headers::new`, `Request::new`, `Response::new`, `Response::from_json`, and `Response::redirect`.
+- **Errors & environment trait:** every generated operation raises `@cf_sys.CfError`. Environment-bound interfaces are constructed with `Type::from_env(env, "BINDING")` through `@cf_sys.EnvLike` — implemented for raw `JsValue` **and** MoonFlare's `@runtime.Env` — plus `from_js_value` / `as_js_value` for raw handles.
+- **`SpanAttrValue` union trait:** `Span::set_attribute[V : SpanAttrValue](Self, String, V) -> Self raise CfError` accepts native MoonBit values directly — no `Json::string(...)` boilerplate. Impls: `Bool`, `Int32`, `Int64`, `Double`, `String`, `Array[T : @json.ToJson]`, and `@json.Json`.
 
-Environment-bound interfaces are constructed with `Type::from_env(env, "BINDING")` (plus `from_js_value` / `as_js_value` for raw handles). `@cf_sys` is separate from the idiomatic `@bindings.*` wrappers: use `@cf_sys` when you want the exact Cloudflare Workers types surface (Tracing, Images, Cache, Workflows, Stream, Pipelines, Secrets Store, etc.).
+### Using standalone `@cf_sys` (no MoonFlare, npm, or Vite)
+
+A third-party library — for example a JSON-RPC package — can depend only on `jmorrell/cf_sys`:
+
+```moonbit
+// moon.mod — no jmorrell/moonflare, no npm, no Vite
+import {
+  "jmorrell/cf_sys@0.1.0",
+}
+```
+
+```moonbit
+// moon.pkg
+import {
+  "jmorrell/cf_sys",
+  "moonbitlang/core/json",
+}
+```
+
+```moonbit
+///|
+pub fn jsonrpc_ok(
+  env : @cf_sys.JsValue, // also works with @runtime.Env via EnvLike
+  result : @json.Json,
+) -> @cf_sys.Response raise @cf_sys.CfError {
+  let _kv = @cf_sys.KVNamespace::from_env(env, "KV")
+  let headers = @cf_sys.Headers::new()
+  headers.set("content-type", "application/json")
+  let _ = headers
+  @cf_sys.Response::from_json(
+    @json.Json::object(Map([("jsonrpc", @json.Json::string("2.0")), ("result", result)])),
+  )
+}
+```
+
+If your library also needs the idiomatic HTTP layer, depend on `jmorrell/moonflare` and import `jmorrell/moonflare/http` — also a pure MoonBit package that needs no npm or Vite. `@cf_sys` is separate from the idiomatic `@bindings.*` wrappers: use `@cf_sys` for the exact Cloudflare Workers types surface (Web `fetch`/`Request`/`Response`/Streams/Crypto, Tracing, Images, Cache, Workflows, Stream, Pipelines, Secrets Store, AI, Vectorize, Queues, Hyperdrive, Rate Limit, Containers, Worker Loader, etc.).
 
 ### Example (`examples/cf-sys-demo/worker.mbt`)
 
 ```moonbit
-// moon.pkg: import "jmorrell/moonflare/src/cf_sys"
+// moon.pkg: import "jmorrell/cf_sys"
 ///|
 pub async fn fetch(
   req : @http.Request,
@@ -2159,13 +2190,13 @@ let instance = wf.create(
 let status = instance.status()
 ```
 
-See [examples/cf-sys-demo](../examples/cf-sys-demo) for all 9 routes and tests.
+See [examples/cf-sys-demo](../examples/cf-sys-demo) for route tests covering tracing, KV, images, cache, workflows, secrets, pipelines, R2, D1, fetchers, web globals, crypto, caches, AI, Vectorize, queues, Hyperdrive, analytics, rate limit, dispatch, email, containers, and worker loading.
 
 ---
 
 ## Testing with `TestEnv`
 
-`src/testing` provides pure MoonBit in-memory test doubles that run identically on **JS, WasmGC, and Wasm** under `moon test`.
+`jmorrell/moonflare/testing` (`packages/moonflare/testing`) provides pure MoonBit in-memory test doubles that run identically on **JS, WasmGC, and Wasm** under `moon test`.
 
 ### Building a `TestEnv`
 
@@ -2239,7 +2270,7 @@ This test runs unchanged under `moon test --target js`, `--target wasm-gc`, and 
 
 ## Low-level runtime helpers
 
-Useful when testing Workers or writing custom dispatch code. Note that MoonFlare's JS backend talks directly to V8 Promises and native bindings, while the Wasm / WasmGC backend uses the host-call bridge (`src/runtime/async_bridge.mbt` is gated to `["wasm", "wasm-gc"]`):
+Useful when testing Workers or writing custom dispatch code. Note that MoonFlare's JS backend talks directly to V8 Promises and native bindings, while the Wasm / WasmGC backend uses the host-call bridge (`packages/moonflare/runtime/async_bridge.mbt` is gated to `["wasm", "wasm-gc"]`):
 
 | API | Signature | Targets | Purpose |
 | --- | --- | --- | --- |

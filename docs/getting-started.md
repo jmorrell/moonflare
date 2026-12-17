@@ -26,11 +26,17 @@ moon add jmorrell/moonflare
 
 #### Developing against a local MoonFlare checkout
 
-If you are developing against a local checkout of MoonFlare instead of `mooncakes.io`, place a `moon.work` workspace manifest in the parent directory listing both modules, declare the MoonFlare module dependency in `my-worker/moon.mod`, and import MoonFlare packages from your worker's `moon.pkg`:
+If you are developing against a local checkout of MoonFlare instead of `mooncakes.io`, add `my-worker` to the repository's root `moon.work` workspace manifest (which already lists `./packages/cf_sys`, `./packages/moonflare`, `./examples`, and `./benchmarks`), declare the MoonFlare module dependency in `my-worker/moon.mod`, and import MoonFlare packages from your worker's `moon.pkg`:
 
 ```text
-// moon.work (parent workspace directory)
-members = ["moonflare", "my-worker"]
+// moon.work (repository root workspace directory)
+members = [
+  "./packages/cf_sys",
+  "./packages/moonflare",
+  "./examples",
+  "./benchmarks",
+  "./my-worker",
+]
 ```
 
 ```text
@@ -40,6 +46,7 @@ version = "0.1.0"
 
 import {
   "jmorrell/moonflare@0.1.0",
+  "jmorrell/cf_sys@0.1.0",
 }
 ```
 
@@ -55,8 +62,10 @@ Declare your MoonFlare imports in `moon.pkg` (use `"path" @alias` whenever you w
 
 ```moonbit
 import {
-  "jmorrell/moonflare/src/runtime",
-  "jmorrell/moonflare/src/http",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/http",
+  // Optional standalone Cloudflare types:
+  // "jmorrell/cf_sys",
   // Aliased import example:
   // "my-org/my-worker/notes" @notes,
 }
@@ -149,6 +158,55 @@ export default defineConfig({
 
 ---
 
+## Building a MoonBit Library Against Cloudflare Types
+
+You do **not** need MoonFlare, npm, or Vite to write a MoonBit library that accepts Cloudflare Workers types. The standalone **`jmorrell/cf_sys`** module (`packages/cf_sys/`) depends only on `moonbitlang/core/json` — **zero dependency on `jmorrell/moonflare`** — and ships **39 Cloudflare & Web interfaces**, **12 literal-union enums**, **15 typed option structs**, singletons/globals, and Web constructors for both `js` and `wasm-gc`.
+
+For example, a third-party JSON-RPC library can depend only on `jmorrell/cf_sys`:
+
+```moonbit
+// my-jsonrpc/moon.mod — the only MoonBit dependency; no MoonFlare, npm, or Vite
+name = "example/jsonrpc"
+version = "0.1.0"
+
+import {
+  "jmorrell/cf_sys@0.1.0",
+}
+```
+
+```moonbit
+// my-jsonrpc/moon.pkg
+import {
+  "jmorrell/cf_sys",
+  "moonbitlang/core/json",
+}
+```
+
+```moonbit
+// my-jsonrpc/jsonrpc.mbt
+///|
+pub fn handle(
+  req : @cf_sys.Request,
+  env : @cf_sys.JsValue,
+  result : @json.Json,
+) -> @cf_sys.Response raise @cf_sys.CfError {
+  let _ = req
+  let _kv = @cf_sys.KVNamespace::from_env(env, "KV") // any @cf_sys.EnvLike works
+  let headers = @cf_sys.Headers::new()
+  headers.set("content-type", "application/json")
+  let _ = headers
+  @cf_sys.Response::from_json(
+    @json.Json::object(Map([("jsonrpc", @json.Json::string("2.0")), ("result", result)])),
+  )
+}
+```
+
+- **Only CF types needed?** Depend on `jmorrell/cf_sys` alone: `Headers`, `Request`, `Response`, `KVNamespace`, `R2Bucket`, `D1Database`, `Fetcher`, `Tracing`, `Queue`, `RateLimit`, `Container`, `WorkerLoader`, and the rest of the 39-interface surface, with `CfError` errors.
+- **Need idiomatic HTTP helpers too?** Use `@http` from the pure-MoonBit `jmorrell/moonflare/http` package (`Request`, `Response`, `Headers`, `Url`, `Method`, streams, cookies, `FormData`) — still zero npm/Vite required; those are only needed when bundling/deploying a Worker for `workerd`.
+- **Environment access:** interface constructors accept any `E : @cf_sys.EnvLike` via `Type::from_env(env, "BINDING")`. `EnvLike` is implemented for raw `JsValue` **and** for MoonFlare's `@runtime.Env`, so the same library works in workers and standalone host code. Singletons are available as `@cf_sys.tracing()`, `@cf_sys.cache()`, `@cf_sys.crypto()`, `@cf_sys.caches()`, plus `@cf_sys.fetch(...)` / `@cf_sys.fetch_request(...)`.
+
+---
+
 ## 2. Develop, Build, and Deploy with `cf`
 
 ```bash
@@ -170,7 +228,7 @@ cf deploy
 
 ## 3. Testing (`moon test` + `@cloudflare/vitest-plugin`)
 
-Check and unit-test your pure MoonBit logic across both targets using the in-memory `TestEnv` mocks in `src/testing`:
+Check and unit-test your pure MoonBit logic across both targets using the in-memory `TestEnv` mocks in `jmorrell/moonflare/testing` (`packages/moonflare/testing`):
 
 ```bash
 moon check --target js && moon check --target wasm-gc

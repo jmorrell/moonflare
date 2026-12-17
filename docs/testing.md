@@ -2,7 +2,7 @@
 
 MoonFlare supports **two complementary testing layers** on both `js` and `wasm-gc`:
 
-1. **Fast pure-MoonBit unit tests (`moon test`)** using in-memory `TestEnv` doubles in `src/testing` — zero Node/Vite/Miniflare startup.
+1. **Fast pure-MoonBit unit tests (`moon test`)** using in-memory `TestEnv` doubles in `jmorrell/moonflare/testing` (`packages/moonflare/testing`) — zero Node/Vite/Miniflare startup.
 2. **Real `workerd` integration, E2E, and Durable Object tests (`vitest` + `@cloudflare/vitest-plugin`)** using Cloudflare's `cloudflare:test` runtime (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `listDurableObjectIds`, `reset`, and `WorkerEntrypoint` service RPC).
 
 ---
@@ -168,9 +168,9 @@ See the runnable suites in:
 
 ---
 
-## 2. Pure MoonBit Unit Tests (`moon test` + `src/testing`)
+## 2. Pure MoonBit Unit Tests (`moon test` + `jmorrell/moonflare/testing`)
 
-For millisecond-fast unit tests of handlers, routers, and binding logic without spinning up `workerd`, use `@testing.TestEnv` from `jmorrell/moonflare/src/testing`:
+For millisecond-fast unit tests of handlers, routers, and binding logic without spinning up `workerd`, use `@testing.TestEnv` from `jmorrell/moonflare/testing` (`packages/moonflare/testing`):
 
 ```bash
 moon test --target js

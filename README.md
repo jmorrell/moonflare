@@ -102,7 +102,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
 | **`WorkerEntrypoint` Service RPC & Loopback Exports** | `@bindings.WorkerEntrypoint` trait with RPC methods **and** `fetch()` handlers, `ctx.props()`, loopback `ctx.exports` via `DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports`, `ServiceFetcher`, and typed RPC stubs via `#derive(ToJson, FromJson)` |
 | **Typed `AppEnv` & RPC Codegen** | `generateTypes: true` generates `moonflare.generated.mbt` with type-safe `AppEnv`, `AppExports`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` — zero stringly-typed binding names, manual JSON, or `env` self-binding duplication; `bindings.json(...)` maps to `Env::var_json` |
-| **Auto-generated `@cf_sys` Bindings** | 19 Cloudflare interfaces from `@cloudflare/workers-types` (`Tracing`, `ImagesBinding`, `KVNamespace`, `R2Bucket`, `R2Object`, `R2ObjectBody`, `D1Database`, `D1PreparedStatement`, `Workflow`, `Fetcher`, …), 2 singletons (`@cf_sys.tracing()`, `@cf_sys.cache()`), 8 typed option structs, 8 literal-union enums, and the `SpanAttrValue` union trait for native JS values |
+| **Standalone `jmorrell/cf_sys`** | Independent MoonBit module — **zero dependency on `jmorrell/moonflare`** (depends only on `moonbitlang/core/json`) — auto-generated from `@cloudflare/workers-types`: **39 Cloudflare & Web interfaces** (Web/Fetch/Streams/WebSocket/Crypto + bindings), **12 literal-union enums**, **15 typed option structs**, singletons/globals (`@cf_sys.tracing()`, `cache()`, `crypto()`, `caches()`, `fetch(...)`, `fetch_request(...)`), Web constructors (`Headers::new`, `Request::new`, `Response::new`, `Response::from_json`, `Response::redirect`), `CfError`, the `EnvLike` trait (raw `JsValue` and `@runtime.Env`), and the `SpanAttrValue` union trait |
 | **Workers KV** | `@bindings.kv` → `KvNamespace`: `get`, `get_bytes`, `get_json`, `get_as`, `put`, `put_bytes`, `put_value`, `delete`, `list` |
 | **D1 SQLite** | `@bindings.d1` → `D1Database` / `D1PreparedStatement`: `prepare`, `bind`, `bind_one`, `all`, `first`, `first_as`, `run`, `exec`, `batch`, `rows_as` |
 | **R2 Object Storage & Streaming** | `@bindings.r2` → `R2Bucket`: buffered `get` (byte ranges + `only_if_etag`), `get_text`, `put`, `put_text`, `head`, `delete`, `delete_many`, `list`, plus unbuffered `get_stream` / `put_stream` (`R2StreamObject`, `R2ObjectMeta`) |
@@ -111,9 +111,13 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch` & Streaming** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) with `timeout_ms` / `redirect`; `@bindings.fetch_stream` → `StreamingFetchResponse` with `url`, `redirected`, `headers`, streamed body, and `.cancel()` |
 | **Structured Logging** | `@runtime.log_info` / `log_warn` / `log_error` emit structured event + optional `Json` data on both JS and Wasm targets |
-| **Testing (`moon test` + `cloudflare:test`)** | Pure MoonBit `TestEnv` doubles in `src/testing` (`moon test`) **plus** real `workerd` E2E & Durable Object tests via `@cloudflare/vitest-plugin` (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`) |
+| **Testing (`moon test` + `cloudflare:test`)** | Pure MoonBit `TestEnv` doubles in `packages/moonflare/testing` (`moon test`) **plus** real `workerd` E2E & Durable Object tests via `@cloudflare/vitest-plugin` (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`) |
 | **Env & background work** | `Env::var_opt` / `Env::var_required` / `Env::var_json` for secrets, vars, and JSON bindings, `ExecutionContext::props` / `wait_until`, and `ctx.pass_through_on_exception()` |
 | **Dual-target JS / WasmGC** | One codebase, one async runtime: `--target js` (`moonflare/vite/js`) and `--target wasm-gc` (`moonflare/vite/wasm`) |
+
+### Standalone `jmorrell/cf_sys` for MoonBit Libraries
+
+`jmorrell/cf_sys` (`packages/cf_sys/`) is a **standalone** MoonBit module with **zero dependency on `jmorrell/moonflare`** — it depends only on `moonbitlang/core/json` — so a third-party library (for example a JSON-RPC package) can depend on `jmorrell/cf_sys` or the pure-MoonBit `jmorrell/moonflare/http` package with **zero npm or Vite required**. It ships **39 Cloudflare & Web interfaces** (Web/Fetch/Streams/WebSocket/Crypto + Cloudflare bindings), **12 literal-union enums**, **15 typed option structs**, singletons/globals (`@cf_sys.tracing()`, `cache()`, `crypto()`, `caches()`, `fetch(...)`, `fetch_request(...)`), Web constructors (`Headers::new`, `Request::new`, `Response::new`, `Response::from_json`, `Response::redirect`), `CfError`, and the `EnvLike` trait (raw `JsValue` and `@runtime.Env`). The repository is a **`moon.work` workspace** with members `./packages/cf_sys`, `./packages/moonflare`, `./examples`, and `./benchmarks`.
 
 ---
 
@@ -191,7 +195,7 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 | [examples/cf-streaming-sse](examples/cf-streaming-sse) | Streaming responses & Server-Sent Events |
 | [examples/cf-ws-chat](examples/cf-ws-chat) | WebSocket Hibernation Durable Object chat room |
 | [examples/cf-service-rpc](examples/cf-service-rpc) | `WorkerEntrypoint` Service Bindings RPC |
-| [examples/cf-sys-demo](examples/cf-sys-demo) | Auto-generated `@cf_sys` bindings (19 interfaces, 2 singletons, typed options/enums, `SpanAttrValue`) from `@cloudflare/workers-types` |
+| [examples/cf-sys-demo](examples/cf-sys-demo) | Standalone `jmorrell/cf_sys` bindings (39 interfaces, 12 enums, 15 option structs, singletons/globals, Web constructors, `SpanAttrValue`) from `@cloudflare/workers-types` |
 | [examples/cf-exports-props](examples/cf-exports-props) | Loopback `ctx.exports` (`AppExports`), `WorkerEntrypoint` `fetch()` + `ctx.props()`, generated `greeter(props=...)`, and `bindings.json(...)` via `Env::var_json` |
 
 ## Documentation
@@ -208,20 +212,23 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 ## Repository Layout
 
 ```text
-moonflare/
-├── src/runtime/      # Target-agnostic CPS async runtime + native JS & WasmGC dispatch
-├── src/host_ffi/     # WasmGC (wasm:js-string + bulk linear memory) host FFI
-├── src/http/         # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
-├── src/router/       # Async router with params, wildcards, middleware, errors
-├── src/bindings/     # Idiomatic Cloudflare bindings (KV, D1, R2, DO + sync SQLite/KV/transaction_sync + WS Hibernation, Service RPC, Queues, Cron, …)
-├── src/cf_sys/       # Auto-generated bindings from @cloudflare/workers-types (19 interfaces, 2 singletons, option structs, enums; js + wasm-gc externref)
-├── src/testing/      # Pure MoonBit in-memory TestEnv mocks for moon test (js + wasm-gc)
-├── tools/cf-sys-gen/ # .d.ts -> IR -> MoonBit (js + wasm-gc) + ESM bridge generator
-├── runtime-js/       # Thin native JS adapter (moonflare/js) + Wasm shim/ops
-├── vite-plugin/      # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
-├── examples/         # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc, cf-sys-demo, cf-exports-props
-├── benchmarks/       # Workloads, reference snapshot, benchmark runner
-└── docs/             # Framework guides
+moonflare/                          # moon.work workspace root
+├── moon.work                       # Workspace manifest (./packages/cf_sys, ./packages/moonflare, ./examples, ./benchmarks)
+├── packages/
+│   ├── cf_sys/                     # Standalone jmorrell/cf_sys (39 interfaces, 12 enums, 15 option structs, 0 MoonFlare dep; core/json only)
+│   └── moonflare/                  # jmorrell/moonflare module
+│       ├── runtime/                # Target-agnostic CPS async runtime + native JS & WasmGC dispatch
+│       ├── host_ffi/               # WasmGC (wasm:js-string + bulk linear memory) host FFI
+│       ├── http/                   # Request, Response, Headers, Url, Method, streams, cookies, form-data (native V8 on JS)
+│       ├── router/                 # Async router with params, wildcards, middleware, errors
+│       ├── bindings/               # Idiomatic Cloudflare bindings (KV, D1, R2, DO + sync SQLite/KV/transaction_sync + WS Hibernation, Service RPC, Queues, Cron, …)
+│       └── testing/                # Pure MoonBit in-memory TestEnv mocks for moon test (js + wasm-gc)
+├── tools/cf-sys-gen/               # .d.ts -> IR -> MoonBit (js + wasm-gc) + ESM bridge generator
+├── runtime-js/                     # Thin native JS adapter (moonflare/js) + Wasm shim/ops
+├── vite-plugin/                    # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
+├── examples/                       # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc, cf-sys-demo, cf-exports-props
+├── benchmarks/                     # Workloads, reference snapshot, benchmark runner
+└── docs/                           # Framework guides
 ```
 
 ## License
