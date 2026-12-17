@@ -26,6 +26,8 @@ pub const KIND_QUEUE : Int32 = 2
 
 pub const KIND_SCHEDULED : Int32 = 1
 
+pub const KIND_SERVICE_FETCH : Int32 = 12
+
 pub const KIND_SERVICE_RPC : Int32 = 11
 
 pub const KIND_TAIL : Int32 = 9
@@ -80,6 +82,8 @@ pub fn register_js_queue(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
 pub fn register_js_scheduled(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
+pub fn register_js_service_fetch(String, async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
+
 pub fn register_js_service_rpc(String, async (String, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
 pub fn register_js_tail(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
@@ -107,6 +111,7 @@ pub fn Env::from_js(JsAny) -> Self
 pub fn Env::js_binding(Self, String) -> JsAny raise HostError
 pub fn Env::new() -> Self
 pub fn Env::raw_js(Self) -> JsAny
+pub async fn Env::var_json(Self, String) -> @json.Json? raise HostError
 pub async fn Env::var_opt(Self, String) -> String? raise HostError
 pub async fn Env::var_required(Self, String) -> String raise HostError
 
@@ -127,6 +132,8 @@ pub struct ExecutionContext {
 pub fn ExecutionContext::from_js(JsAny) -> Self
 pub fn ExecutionContext::new(Int32) -> Self
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
+pub fn ExecutionContext::props(Self) -> @json.Json
+pub fn ExecutionContext::raw_js(Self) -> JsAny
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 pub(all) struct HostResponse {

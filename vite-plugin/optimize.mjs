@@ -109,7 +109,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
     ["r2", ["r2.get", "r2.put", "r2.delete", "r2.head", "r2.list"]],
     ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size", "do.storage.kv.get", "do.storage.kv.put", "do.storage.kv.delete", "do.storage.kv.list", "do.storage.transaction_sync", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
     ["queue", ["queue.send", "queue.send_batch"]],
-    ["service", ["service.fetch", "service.rpc"]],
+    ["service", ["service.fetch", "service.rpc", "env.json"]],
     ["cache", ["cache.open", "cache.match", "cache.put", "cache.delete"]],
     ["ai", ["ai.run"]],
     ["vectorize", ["vectorize.query", "vectorize.insert", "vectorize.upsert", "vectorize.get_by_ids", "vectorize.delete_by_ids"]],

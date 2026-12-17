@@ -50,6 +50,10 @@ describe("@cloudflare/vitest-plugin (cloudflare:test) Worker & Durable Object E2
       name: "examples/cf-sys-demo (auto-generated @cf_sys Tracing + KVNamespace + ImagesBinding)",
       dir: "examples/cf-sys-demo",
     },
+    {
+      name: "examples/cf-exports-props (loopback ctx.exports DO + WorkerEntrypoint fetch/RPC + ctx.props + bindings.json)",
+      dir: "examples/cf-exports-props",
+    },
   ];
 
   for (const suite of suites) {

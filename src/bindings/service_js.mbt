@@ -44,6 +44,61 @@ extern "js" fn js_service_rpc(
   #| }
 
 ///|
+extern "js" fn js_service_resolve_export(
+  ctx : @runtime.JsAny,
+  export_name : String,
+  props : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (ctx, exportName, props) => {
+  #|   const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+  #|   const target = exportsObj ? exportsObj[exportName] : undefined;
+  #|   if (target == null) {
+  #|     throw new Error(`[moonflare] Missing Cloudflare export "${exportName}"`);
+  #|   }
+  #|   if (props !== undefined) {
+  #|     if (typeof target !== "function") {
+  #|       throw new Error(`[moonflare] Cloudflare export "${exportName}" is not callable for props`);
+  #|     }
+  #|     return target({ props });
+  #|   }
+  #|   return target;
+  #| }
+
+///|
+pub fn ServiceFetcher::from_exports(
+  ctx : @runtime.ExecutionContext,
+  export_name : String,
+  props? : Json,
+) -> ServiceFetcher {
+  {
+    binding: "",
+    env: @runtime.Env::new(),
+    export_ctx: Some(ctx),
+    export_name: Some(export_name),
+    props,
+  }
+}
+
+///|
+fn ServiceFetcher::resolve_js(self : ServiceFetcher) -> @runtime.JsAny raise @runtime.HostError {
+  match self.export_name {
+    Some(name) =>
+      match self.export_ctx {
+        Some(ctx) => {
+          let props_js = match self.props {
+            Some(p) => @runtime.json_to_js_val(p)
+            None => @runtime.js_undefined()
+          }
+          js_service_resolve_export(ctx.raw_js(), name, props_js)
+        }
+        None =>
+          raise @runtime.HostError("Missing ExecutionContext for export binding")
+      }
+    None => self.env.js_binding(self.binding)
+  }
+}
+
+///|
 pub async fn ServiceFetcher::fetch(
   self : ServiceFetcher,
   url : String,
@@ -51,7 +106,7 @@ pub async fn ServiceFetcher::fetch(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
 ) -> FetchResponse raise @runtime.HostError {
-  let svc = self.env.js_binding(self.binding)
+  let svc = self.resolve_js()
   let resp = @runtime.await_js(
     js_service_fetch(
       svc,
@@ -75,13 +130,29 @@ pub async fn ServiceFetcher::rpc(
   method_name : String,
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
-  let svc = self.env.js_binding(self.binding)
+  let svc = self.resolve_js()
   let js_args = js_array_new()
   for arg in args {
     js_array_push(js_args, @runtime.json_to_js_val(arg))
   }
   let res = @runtime.await_js(js_service_rpc(svc, method_name, js_args))
   @runtime.js_val_to_json(res)
+}
+
+///|
+pub fn on_service_fetch(
+  class_name : String,
+  handler : async (
+    @runtime.ExecutionContext,
+    @runtime.Env,
+    @http.Request,
+  ) -> @http.Response raise Error,
+) -> Unit {
+  @runtime.register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
+    let req = @http.Request::from_js(raw_req)
+    let resp = handler(ctx, env, req)
+    resp.to_js_response()
+  })
 }
 
 ///|

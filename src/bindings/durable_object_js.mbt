@@ -513,9 +513,25 @@ pub fn DurableObjectResponse::websocket_upgrade(
 }
 
 ///|
+extern "js" fn js_do_namespace_from_exports(
+  ctx : @runtime.JsAny,
+  export_name : String,
+) -> @runtime.JsAny =
+  #| (ctx, exportName) => {
+  #|   const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+  #|   const ns = exportsObj ? exportsObj[exportName] : undefined;
+  #|   if (ns == null) {
+  #|     throw new Error(`[moonflare] Missing Cloudflare Durable Object export "${exportName}"`);
+  #|   }
+  #|   return ns;
+  #| }
+
+///|
 pub struct DurableObjectNamespace {
   binding : String
   priv env : @runtime.Env
+  priv ctx : @runtime.ExecutionContext?
+  priv export_name : String?
 }
 
 ///|
@@ -523,7 +539,38 @@ pub fn durable_object(
   env : @runtime.Env,
   binding : String,
 ) -> DurableObjectNamespace {
-  { binding, env, }
+  { binding, env, ctx: None, export_name: None }
+}
+
+///|
+pub fn DurableObjectNamespace::from_exports(
+  ctx : @runtime.ExecutionContext,
+  export_name : String,
+) -> DurableObjectNamespace {
+  {
+    binding: "",
+    env: @runtime.Env::new(),
+    ctx: Some(ctx),
+    export_name: Some(export_name),
+  }
+}
+
+///|
+fn resolve_do_namespace_js(
+  binding : String,
+  env : @runtime.Env,
+  ctx : @runtime.ExecutionContext?,
+  export_name : String?,
+) -> @runtime.JsAny raise @runtime.HostError {
+  match export_name {
+    Some(name) =>
+      match ctx {
+        Some(c) => js_do_namespace_from_exports(c.raw_js(), name)
+        None =>
+          raise @runtime.HostError("Missing ExecutionContext for export binding")
+      }
+    None => env.js_binding(binding)
+  }
 }
 
 ///|
@@ -533,6 +580,8 @@ pub struct DurableObjectStub {
   id : String?
   location_hint : String?
   priv env : @runtime.Env
+  priv ctx : @runtime.ExecutionContext?
+  priv export_name : String?
 }
 
 ///|
@@ -547,6 +596,8 @@ pub fn DurableObjectNamespace::get_by_name(
     id: None,
     location_hint,
     env: self.env,
+    ctx: self.ctx,
+    export_name: self.export_name,
   }
 }
 
@@ -562,6 +613,8 @@ pub fn DurableObjectNamespace::get_by_id(
     id: Some(id),
     location_hint,
     env: self.env,
+    ctx: self.ctx,
+    export_name: self.export_name,
   }
 }
 
@@ -570,7 +623,12 @@ pub async fn DurableObjectNamespace::new_unique_id(
   self : DurableObjectNamespace,
   jurisdiction? : String,
 ) -> String raise @runtime.HostError {
-  let ns = self.env.js_binding(self.binding)
+  let ns = resolve_do_namespace_js(
+    self.binding,
+    self.env,
+    self.ctx,
+    self.export_name,
+  )
   let jurisdiction_arg = match jurisdiction {
     Some(j) => js_from_string(j)
     None => @runtime.js_undefined()
@@ -587,7 +645,12 @@ pub async fn DurableObjectStub::fetch(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
 ) -> FetchResponse raise @runtime.HostError {
-  let ns = self.env.js_binding(self.binding)
+  let ns = resolve_do_namespace_js(
+    self.binding,
+    self.env,
+    self.ctx,
+    self.export_name,
+  )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
     None => @runtime.js_undefined()
@@ -642,7 +705,12 @@ pub async fn DurableObjectStub::fetch_http(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
 ) -> @http.Response raise @runtime.HostError {
-  let ns = self.env.js_binding(self.binding)
+  let ns = resolve_do_namespace_js(
+    self.binding,
+    self.env,
+    self.ctx,
+    self.export_name,
+  )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
     None => @runtime.js_undefined()
@@ -693,7 +761,12 @@ pub async fn DurableObjectStub::rpc(
   method_name : String,
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
-  let ns = self.env.js_binding(self.binding)
+  let ns = resolve_do_namespace_js(
+    self.binding,
+    self.env,
+    self.ctx,
+    self.export_name,
+  )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
     None => @runtime.js_undefined()

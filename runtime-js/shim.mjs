@@ -391,7 +391,7 @@ export function createWorker({
 export function createWorkerEntrypointClass(
   className,
   getEngine,
-  { baseClass, rpcMethods = [] } = {},
+  { baseClass, rpcMethods = [], hasFetch = false } = {},
 ) {
   const Base =
     typeof baseClass === "function"
@@ -411,15 +411,47 @@ export function createWorkerEntrypointClass(
     }
   }
 
+  if (hasFetch) {
+    MoonFlareWorkerEntrypoint.prototype.fetch = async function (request) {
+      const engine = getEngine();
+      const scope = beginHandleScope();
+      try {
+        const body = await requestBodyBytes(request);
+        const props =
+          this.ctx && this.ctx.props !== undefined ? this.ctx.props : undefined;
+        const meta = JSON.stringify({
+          className,
+          method: request.method,
+          url: request.url,
+          headers: headersToArray(request.headers),
+          cf: request.cf || {},
+          ...(props !== undefined ? { props } : {}),
+        });
+        const result = await engine.dispatch(
+          12,
+          meta,
+          body,
+          makeContext(engine, this.env, this.ctx, { handleScope: scope }),
+        );
+        return makeResponse(result, scope);
+      } finally {
+        endHandleScope(scope);
+      }
+    };
+  }
+
   for (const methodName of rpcMethods) {
     MoonFlareWorkerEntrypoint.prototype[methodName] = async function (...args) {
       const engine = getEngine();
       const scope = beginHandleScope();
       try {
+        const props =
+          this.ctx && this.ctx.props !== undefined ? this.ctx.props : undefined;
         const meta = JSON.stringify({
           className,
           method: methodName,
           args,
+          ...(props !== undefined ? { props } : {}),
         });
         const result = await engine.dispatch(
           11,

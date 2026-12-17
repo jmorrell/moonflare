@@ -763,7 +763,7 @@ export function moonflareWasm(options = {}) {
             name,
           )}, () => __mf_engine, { baseClass: __mf_WorkerEntrypoint, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
-          )} });`,
+          )}, hasFetch: ${spec.hasFetch ? "true" : "false"} });`,
         );
       }
       return `${lines.join("\n")}\n`;

@@ -32,6 +32,8 @@ import {
 import {
   decodeArgExpr,
   encodeReturnExpr,
+  isMigrationEntry,
+  parseConfigExports,
   parseEnvBindings,
   qualifyType,
   validateRpcMethodParams,
@@ -122,6 +124,12 @@ function renderAppEnvAccessor({ entry, doNames, svcNames, workerName }) {
   if (entry.kind === "text" || entry.kind === "secret") {
     return `pub async fn AppEnv::${method}(self : AppEnv) -> String raise @runtime.HostError {
   self.env.var_required(${JSON.stringify(binding)})
+}`;
+  }
+
+  if (entry.kind === "json") {
+    return `pub async fn AppEnv::${method}(self : AppEnv) -> Json? raise @runtime.HostError {
+  self.env.var_json(${JSON.stringify(binding)})
 }`;
   }
 
@@ -322,11 +330,22 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const ownerAlias = spec.pkgAlias;
   const ownerAliases = spec.importMap || importedAliases || {};
   const preferredJsonAlias = sharedJsonAlias;
-  const items = [
-    `pub struct ${clientName} {
-  priv svc : @bindings.ServiceFetcher
-}`,
-    `pub async fn ${clientName}::fetch(
+  const fetchMethod = spec.hasFetch
+    ? `pub async fn ${clientName}::fetch(
+  self : ${clientName},
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError {
+  let resp = self.svc.fetch(url, http_method~, headers~, body~)
+  let out_headers = @http.Headers::new()
+  for pair in resp.headers {
+    out_headers.append(pair.0, pair.1)
+  }
+  @http.Response::new(resp.body, status=resp.status, headers=out_headers)
+}`
+    : `pub async fn ${clientName}::fetch(
   self : ${clientName},
   url : String,
   http_method~ : String = "GET",
@@ -334,7 +353,12 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   body~ : Bytes = b"",
 ) -> @bindings.FetchResponse raise @runtime.HostError {
   self.svc.fetch(url, http_method~, headers~, body~)
+}`;
+  const items = [
+    `pub struct ${clientName} {
+  priv svc : @bindings.ServiceFetcher
 }`,
+    fetchMethod,
   ];
   for (const method of spec.rpcMethods) {
     if (method.name === "fetch") continue; // avoid duplicate `fetch` on `<Svc>Client`
@@ -354,8 +378,53 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   return items;
 }
 
+function renderAppExports(configExports, doNames, svcNames) {
+  const liveExports = (configExports || []).filter((entry) => {
+    if (!entry || entry.key === "default") return false;
+    if (entry.kind === "durableObject" && isMigrationEntry(entry.args, entry.props)) {
+      return false;
+    }
+    return entry.kind === "durableObject" || entry.kind === "worker" || entry.kind === "entrypoint";
+  });
+  if (liveExports.length === 0) return [];
+
+  const items = [
+    `pub struct AppExports {
+  priv ctx : @runtime.ExecutionContext
+}`,
+    `pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
+  { ctx, }
+}`,
+  ];
+  for (const entry of liveExports) {
+    const method = snakeCaseAccessor(entry.key);
+    const exportKey = JSON.stringify(entry.key);
+    if (entry.kind === "durableObject") {
+      if (doNames.has(entry.key)) {
+        items.push(`pub fn AppExports::${method}(self : AppExports) -> ${entry.key}Namespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, ${exportKey}), }
+}`);
+      } else {
+        items.push(`pub fn AppExports::${method}(self : AppExports) -> @bindings.DurableObjectNamespace {
+  @bindings.DurableObjectNamespace::from_exports(self.ctx, ${exportKey})
+}`);
+      }
+    } else if (svcNames.has(entry.key)) {
+      items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> ${entry.key}Client {
+  { svc: @bindings.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?), }
+}`);
+    } else {
+      items.push(`pub fn AppExports::${method}(self : AppExports, props? : Json) -> @bindings.ServiceFetcher {
+  @bindings.ServiceFetcher::from_exports(self.ctx, ${exportKey}, props?)
+}`);
+    }
+  }
+  return items;
+}
+
 function assembleContent({
   envBindings,
+  configExports = [],
   doNames,
   svcNames,
   durableObjects,
@@ -407,6 +476,7 @@ function assembleContent({
   for (const spec of serviceEntrypoints) {
     items.push(...renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias));
   }
+  items.push(...renderAppExports(configExports, doNames, svcNames));
 
   return `${GENERATED_HEADER}
 ${items.map((item) => `///|\n${item}`).join("\n\n")}
@@ -514,6 +584,7 @@ export function generateMoonflareTypes({
   const cfgPath = findCloudflareConfig(pkgDir);
   const cfgText = cfgPath ? fs.readFileSync(cfgPath, "utf8") : "";
   const envBindings = cfgPath ? parseEnvBindings(cfgText) : [];
+  const configExports = cfgPath ? parseConfigExports(cfgText) : [];
   const workerName = cfgPath ? parseWorkerName(cfgText) : null;
 
   const { durableObjects, serviceEntrypoints, importedAliases } = discoverPackage({
@@ -528,6 +599,7 @@ export function generateMoonflareTypes({
 
   const content = assembleContent({
     envBindings,
+    configExports,
     doNames,
     svcNames,
     durableObjects,
@@ -568,6 +640,7 @@ export function generateMoonflareTypes({
     content,
     changed,
     envBindings,
+    configExports,
     durableObjects,
     serviceEntrypoints,
   };

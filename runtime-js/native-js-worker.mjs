@@ -102,7 +102,7 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
 export function createNativeWorkerEntrypointClass(
   className,
   getHandlers,
-  { baseClass, rpcMethods = [] } = {},
+  { baseClass, rpcMethods = [], hasFetch = false } = {},
 ) {
   const Base =
     typeof baseClass === "function"
@@ -120,6 +120,20 @@ export function createNativeWorkerEntrypointClass(
       this.ctx = ctx;
       this.env = env;
     }
+  }
+
+  if (hasFetch) {
+    MoonFlareNativeWorkerEntrypoint.prototype.fetch = async function (request) {
+      const h = getHandlers();
+      const fn = h.serviceFetch && h.serviceFetch[className];
+      if (!fn) {
+        return new Response(
+          `No WorkerEntrypoint fetch handler registered for ${className}`,
+          { status: 500 },
+        );
+      }
+      return await fn(request, this.env, this.ctx);
+    };
   }
 
   for (const methodName of rpcMethods) {

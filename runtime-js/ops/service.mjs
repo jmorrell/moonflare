@@ -1,9 +1,43 @@
 import { getBinding, headersToArray, ok, toHeaders } from "./common.mjs";
 
+function getServiceTarget(context, meta, op) {
+  if (
+    meta.exportName !== undefined &&
+    meta.exportName !== null &&
+    meta.exportName !== ""
+  ) {
+    const exportsObj =
+      (context && context.ctx && context.ctx.exports) ||
+      (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+    const target = exportsObj ? exportsObj[String(meta.exportName)] : undefined;
+    if (target === undefined || target === null) {
+      throw new Error(
+        `[moonflare] Missing Cloudflare export "${String(meta.exportName)}" for host op "${op}"`,
+      );
+    }
+    if (meta.props !== undefined) {
+      if (typeof target !== "function") {
+        throw new Error(
+          `[moonflare] Cloudflare export "${String(meta.exportName)}" is not callable for props`,
+        );
+      }
+      return target({ props: meta.props });
+    }
+    return target;
+  }
+  return getBinding(context, meta.binding, op);
+}
+
 export async function dispatchServiceOp(op, meta, body, context) {
   switch (op) {
+    case "env.json": {
+      const env = (context && context.env) || {};
+      const value = env[meta.name];
+      if (value === undefined || value === null) return ok({ value: null });
+      return ok({ value });
+    }
     case "service.fetch": {
-      const svc = getBinding(context, meta.binding, op);
+      const svc = getServiceTarget(context, meta, op);
       if (!svc || typeof svc.fetch !== "function") {
         throw new Error("[moonflare] Service binding does not implement fetch()");
       }
@@ -18,7 +52,7 @@ export async function dispatchServiceOp(op, meta, body, context) {
       );
     }
     case "service.rpc": {
-      const svc = getBinding(context, meta.binding, op);
+      const svc = getServiceTarget(context, meta, op);
       const methodName = String(meta.method || "");
       const args = Array.isArray(meta.args) ? meta.args : [];
       // IMPORTANT: invoke directly through the binding property. Workerd RPC

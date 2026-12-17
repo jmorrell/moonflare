@@ -1,4 +1,36 @@
 ///|
+pub fn ServiceFetcher::from_exports(
+  ctx : @runtime.ExecutionContext,
+  export_name : String,
+  props? : Json,
+) -> ServiceFetcher {
+  let _ = ctx
+  {
+    binding: "",
+    env: @runtime.Env::new(),
+    export_ctx: None,
+    export_name: Some(export_name),
+    props,
+  }
+}
+
+///|
+fn set_service_target_meta(
+  m : Map[String, Json],
+  self : ServiceFetcher,
+) -> Unit {
+  let _ = self.export_ctx
+  match self.export_name {
+    Some(name) => m.set("exportName", Json::string(name))
+    None => m.set("binding", Json::string(self.binding))
+  }
+  match self.props {
+    Some(p) => m.set("props", p)
+    None => ()
+  }
+}
+
+///|
 pub async fn ServiceFetcher::fetch(
   self : ServiceFetcher,
   url : String,
@@ -8,7 +40,7 @@ pub async fn ServiceFetcher::fetch(
 ) -> FetchResponse raise @runtime.HostError {
   let _ = self.env
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_service_target_meta(m, self)
   m.set("url", Json::string(url))
   m.set("method", Json::string(http_method))
   m.set("headers", pairs_to_json(headers))
@@ -32,7 +64,7 @@ pub async fn ServiceFetcher::rpc(
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_service_target_meta(m, self)
   m.set("method", Json::string(method_name))
   m.set("args", Json::array(args))
   let resp = @runtime.host_call("service.rpc", Json::object(m))
@@ -41,6 +73,22 @@ pub async fn ServiceFetcher::rpc(
     Some(v) => v
     None => Json::null()
   }
+}
+
+///|
+pub fn on_service_fetch(
+  class_name : String,
+  handler : async (
+    @runtime.ExecutionContext,
+    @runtime.Env,
+    @http.Request,
+  ) -> @http.Response raise Error,
+) -> Unit {
+  @runtime.register_raw_service_fetch(class_name, async fn(payload, env, ctx) {
+    let req = @http.Request::from_event(payload)
+    let resp = handler(ctx, env, req)
+    resp.to_event_result()
+  })
 }
 
 ///|

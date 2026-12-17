@@ -39,6 +39,26 @@ function getDoState(context, meta, op) {
   return state;
 }
 
+function getDoNamespace(context, meta, op) {
+  if (
+    meta.exportName !== undefined &&
+    meta.exportName !== null &&
+    meta.exportName !== ""
+  ) {
+    const exportsObj =
+      (context && context.ctx && context.ctx.exports) ||
+      (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+    const ns = exportsObj ? exportsObj[String(meta.exportName)] : undefined;
+    if (ns === undefined || ns === null) {
+      throw new Error(
+        `[moonflare] Missing Cloudflare Durable Object export "${String(meta.exportName)}" for host op "${op}"`,
+      );
+    }
+    return ns;
+  }
+  return getBinding(context, meta.binding, op);
+}
+
 function getStub(ns, id, meta) {
   if (
     meta.locationHint !== undefined &&
@@ -172,7 +192,7 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
 export async function dispatchDoOp(op, meta, body, context) {
   switch (op) {
     case "do.fetch": {
-      const ns = getBinding(context, meta.binding, op);
+      const ns = getDoNamespace(context, meta, op);
       let id;
       if (meta.name !== undefined && meta.name !== null) {
         if (typeof ns.idFromName !== "function") {
@@ -223,7 +243,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       return ok({ status, headers }, resBody);
     }
     case "do.rpc": {
-      const ns = getBinding(context, meta.binding, op);
+      const ns = getDoNamespace(context, meta, op);
       let id;
       if (meta.name !== undefined && meta.name !== null) {
         if (typeof ns.idFromName !== "function") {
@@ -259,7 +279,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       }
     }
     case "do.new_unique_id": {
-      const ns = getBinding(context, meta.binding, op);
+      const ns = getDoNamespace(context, meta, op);
       if (typeof ns.newUniqueId !== "function") {
         throw new Error(
           "[moonflare] Durable Object namespace does not implement newUniqueId()",

@@ -26,6 +26,7 @@ import {
 import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
 import {
   applyServerWatchConfig,
+  buildClassSpecs,
   compileMoonbitPackage,
   createZeroBoilerplateWrapper,
   findBuildRoot,
@@ -5035,6 +5036,127 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseWorkerName(imperativeCfg), imperativeCfg).toBeNull();
       expect(parseEnvBindings(imperativeCfg), imperativeCfg).toEqual([]);
       expect(parseConfigExports(imperativeCfg), imperativeCfg).toEqual([]);
+    }
+  });
+});
+
+describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.json", () => {
+  it("discovers WorkerEntrypoint fetch(), renders on_service_fetch, and generates AppExports", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-exports-props-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/http",',
+          '  "moonbitlang/core/json",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub async fn Counter::increment(self : Counter, delta : Int32) -> Int32 raise Error {",
+          "  let _ = (self, delta)",
+          "  0",
+          "}",
+          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub async fn Greeter::fetch(self : Greeter, _req : @http.Request) -> @http.Response {",
+          "  let _ = self",
+          "  @http.Response::not_found()",
+          "}",
+          "pub fn Greeter::greet(self : Greeter, name : String) -> String {",
+          "  let _ = self",
+          "  name",
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          "    env: { FEATURE_FLAGS: bindings.json({ beta: true }) },",
+          "    exports: {",
+          '      Counter: exports.durableObject({ storage: "sqlite" }),',
+          "      Greeter: exports.worker(),",
+          '      Gone: exports.durableObject({ state: "deleted" }),',
+          "    },",
+          "  },",
+          "});",
+        ].join("\n") + "\n",
+      );
+
+      const disc = discoverPackage({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+      });
+      const greeter = disc.serviceEntrypoints.find((s) => s.name === "Greeter");
+      expect(greeter).toBeTruthy();
+      expect(greeter.hasFetch).toBe(true);
+      expect(greeter.rpcMethods.map((m) => m.name)).toEqual(["greet"]);
+
+      const specs = buildClassSpecs({
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+      });
+      expect(specs.svcSpecs.get("Greeter").hasFetch).toBe(true);
+      expect(specs.svcSpecs.get("Greeter").rpcMethods).toEqual(["greet"]);
+
+      const rendered = renderServiceEntrypointMoonbitCode({
+        serviceEntrypoints: disc.serviceEntrypoints,
+        userAlias: "mf_user",
+      });
+      const init = rendered.initLines.join("\n");
+      expect(init).toContain("@bindings.on_service_fetch(\"Greeter\"");
+      expect(init).toContain("@mf_user.Greeter::fetch(inst, req)");
+      expect(init).toContain("@bindings.on_service_rpc(\"Greeter\"");
+
+      const gen = generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "probe",
+        target: "js",
+        write: false,
+      });
+      expect(gen.content).toContain("pub struct AppExports {");
+      expect(gen.content).toContain(
+        "pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports",
+      );
+      expect(gen.content).toContain(
+        "pub fn AppExports::counter(self : AppExports) -> CounterNamespace",
+      );
+      expect(gen.content).toContain(
+        '@bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter")',
+      );
+      expect(gen.content).toContain(
+        "pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient",
+      );
+      expect(gen.content).toContain(
+        '@bindings.ServiceFetcher::from_exports(self.ctx, "Greeter", props?)',
+      );
+      expect(gen.content).not.toContain("AppExports::gone");
+      expect(gen.content).toContain(
+        "pub async fn GreeterClient::fetch(",
+      );
+      expect(gen.content).toContain(") -> @http.Response raise @runtime.HostError {");
+      expect(gen.content).toContain(
+        "pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {",
+      );
+      expect(gen.content).toContain('self.env.var_json("FEATURE_FLAGS")');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

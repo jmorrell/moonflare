@@ -3577,6 +3577,7 @@ export function buildClassSpecs({
   for (const spec of serviceEntrypoints) {
     svcSpecs.set(spec.name, {
       rpcMethods: (spec.rpcMethods || []).map((m) => m.name),
+      hasFetch: Boolean(spec.hasFetch),
     });
   }
   return { doSpecs, svcSpecs };

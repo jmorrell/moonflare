@@ -52,6 +52,8 @@ pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) ->
 
 pub fn on_scheduled(async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
+pub fn on_service_fetch(String, async (@runtime.ExecutionContext, @runtime.Env, @http.Request) -> @http.Response) -> Unit
+
 pub fn on_service_rpc(String, async (@runtime.ExecutionContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
 pub fn on_tail(async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
@@ -149,6 +151,7 @@ pub struct DurableObjectNamespace {
   binding : String
   // private fields
 }
+pub fn DurableObjectNamespace::from_exports(@runtime.ExecutionContext, String) -> Self
 pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
 pub async fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
@@ -340,6 +343,7 @@ pub struct ServiceFetcher {
   // private fields
 }
 pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
+pub fn ServiceFetcher::from_exports(@runtime.ExecutionContext, String, props? : @json.Json) -> Self
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 
 pub struct SqlStorage {

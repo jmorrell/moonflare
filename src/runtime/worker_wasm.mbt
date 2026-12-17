@@ -37,13 +37,100 @@ pub async fn Env::var_required(
 }
 
 ///|
+async fn env_json_string_value(
+  m : Map[String, Json],
+  s : String,
+) -> Json? raise HostError {
+  let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }
+  match parsed_s {
+    Some(v) => Some(v)
+    None => {
+      let json_res : HostResponse? = Some(host_call("env.json", Json::object(m))) catch {
+        _ => None
+      }
+      match json_res {
+        None => Some(Json::string(s))
+        Some(jr) => {
+          let jp = parse_json(jr.meta) catch { _ => Json::null() }
+          match jp {
+            Object(jo) =>
+              match jo.get("value") {
+                None => Some(Json::string(s))
+                Some(Null) => Some(Json::string(s))
+                Some(v) => Some(v)
+              }
+            _ => Some(Json::string(s))
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+async fn env_json_host_value(m : Map[String, Json]) -> Json? raise HostError {
+  let json_res : HostResponse? = Some(host_call("env.json", Json::object(m))) catch {
+    _ => None
+  }
+  match json_res {
+    None => None
+    Some(jr) => {
+      let jp = parse_json(jr.meta) catch { _ => Json::null() }
+      match jp {
+        Object(jo) =>
+          match jo.get("value") {
+            None => None
+            Some(Null) => None
+            Some(v) => Some(v)
+          }
+        _ => None
+      }
+    }
+  }
+}
+
+///|
+/// Read a JSON environment variable / `bindings.json(...)` binding.
+pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
+  let _ = self
+  let m : Map[String, Json] = Map([])
+  m.set("name", Json::string(name))
+  let var_res : HostResponse? = Some(host_call("env.var", Json::object(m))) catch {
+    _ => None
+  }
+  match var_res {
+    None => env_json_host_value(m)
+    Some(resp) => {
+      let parsed = parse_json(resp.meta) catch { _ => Json::null() }
+      match parsed {
+        Object(obj) =>
+          match obj.get("value") {
+            None => env_json_host_value(m)
+            Some(Null) => env_json_host_value(m)
+            Some(String(s)) => env_json_string_value(m, s)
+            Some(v) => Some(v)
+          }
+        _ => env_json_host_value(m)
+      }
+    }
+  }
+}
+
+///|
 pub(all) struct ExecutionContext {
   task_id : Int32
+  priv props : Json
 }
 
 ///|
 pub fn ExecutionContext::new(task_id : Int32) -> ExecutionContext {
-  { task_id, }
+  { task_id, props: Json::null() }
+}
+
+///|
+/// Read the `ctx.props` metadata attached to a loopback `WorkerEntrypoint` call.
+pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
+  self.props
 }
 
 ///|
@@ -166,6 +253,12 @@ let service_rpc_handlers : Map[
 ] = Map([])
 
 ///|
+let service_fetch_handlers : Map[
+  String,
+  async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+] = Map([])
+
+///|
 /// Register the low-level HTTP fetch handler.
 pub fn register_raw_fetch(
   handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
@@ -269,6 +362,15 @@ pub fn register_raw_service_rpc(
 }
 
 ///|
+/// Register a WorkerEntrypoint fetch handler by class name.
+pub fn register_raw_service_fetch(
+  class_name : String,
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  service_fetch_handlers.set(class_name, handler)
+}
+
+///|
 fn extract_class_name(meta : String) -> String {
   let parsed = Some(parse_json(meta)) catch { _ => None }
   match parsed {
@@ -278,6 +380,19 @@ fn extract_class_name(meta : String) -> String {
         _ => ""
       }
     _ => ""
+  }
+}
+
+///|
+fn extract_props(meta : String) -> Json {
+  let parsed = Some(parse_json(meta)) catch { _ => None }
+  match parsed {
+    Some(Object(obj)) =>
+      match obj.get("props") {
+        Some(v) => v
+        None => Json::null()
+      }
+    _ => Json::null()
   }
 }
 
@@ -294,7 +409,7 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
   let body = transport_read_in_body()
   let payload : EventPayload = { meta, body, }
   let env = Env::new()
-  let ctx = ExecutionContext::new(task_id)
+  let ctx : ExecutionContext = { task_id, props: extract_props(meta) }
   let prev_task = active_task_id.val
   active_task_id.val = task_id
   run_async_raw(async fn() noraise {
@@ -372,6 +487,13 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
           match service_rpc_handlers.get(cls) {
             Some(h) => Ok(h(payload, env, ctx))
             None => Err("No WorkerEntrypoint RPC handler registered for \{cls}")
+          }
+        }
+        12 => {
+          let cls = extract_class_name(meta)
+          match service_fetch_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env, ctx))
+            None => Err("No WorkerEntrypoint fetch handler registered for \{cls}")
           }
         }
         _ => Err("Unknown dispatch kind: \{kind}")

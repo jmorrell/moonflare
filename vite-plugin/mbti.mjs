@@ -653,6 +653,14 @@ function discoverStructsInDir(pkgDir, owner, target) {
       spec.hasWsError = lifecycle.has("web_socket_error");
       spec.hasWebSocket =
         spec.hasWsMessage || spec.hasWsClose || spec.hasWsError;
+    } else if (trait === "WorkerEntrypoint") {
+      const instanceMethods = extractMethodsForStruct(cleanCombined, name).filter(
+        (m) => m.params.length > 0 && isReceiverParam(m.params[0], name),
+      );
+      spec.hasFetch = instanceMethods.some((m) => m.name === "fetch");
+      if (spec.hasFetch) {
+        spec.rpcMethods = spec.rpcMethods.filter((m) => m.name !== "fetch");
+      }
     }
     structs.push(spec);
   }

@@ -44,6 +44,7 @@ pub fn DurableObjectResponse::websocket_upgrade(
 #derive(Eq)
 pub(all) struct DurableObjectNamespace {
   binding : String
+  priv export_name : String?
 }
 
 ///|
@@ -52,7 +53,28 @@ pub fn durable_object(
   binding : String,
 ) -> DurableObjectNamespace {
   let _ = env
-  { binding, }
+  { binding, export_name: None }
+}
+
+///|
+pub fn DurableObjectNamespace::from_exports(
+  ctx : @runtime.ExecutionContext,
+  export_name : String,
+) -> DurableObjectNamespace {
+  let _ = ctx
+  { binding: "", export_name: Some(export_name) }
+}
+
+///|
+fn set_do_namespace_meta(
+  m : Map[String, Json],
+  binding : String,
+  export_name : String?,
+) -> Unit {
+  match export_name {
+    Some(name) => m.set("exportName", Json::string(name))
+    None => m.set("binding", Json::string(binding))
+  }
 }
 
 ///|
@@ -61,6 +83,7 @@ pub(all) struct DurableObjectStub {
   name : String?
   id : String?
   location_hint : String?
+  priv export_name : String?
 }
 
 ///|
@@ -69,7 +92,13 @@ pub fn DurableObjectNamespace::get_by_name(
   name : String,
   location_hint? : String,
 ) -> DurableObjectStub {
-  { binding: self.binding, name: Some(name), id: None, location_hint, }
+  {
+    binding: self.binding,
+    name: Some(name),
+    id: None,
+    location_hint,
+    export_name: self.export_name,
+  }
 }
 
 ///|
@@ -78,7 +107,13 @@ pub fn DurableObjectNamespace::get_by_id(
   id : String,
   location_hint? : String,
 ) -> DurableObjectStub {
-  { binding: self.binding, name: None, id: Some(id), location_hint, }
+  {
+    binding: self.binding,
+    name: None,
+    id: Some(id),
+    location_hint,
+    export_name: self.export_name,
+  }
 }
 
 ///|
@@ -87,7 +122,7 @@ pub async fn DurableObjectNamespace::new_unique_id(
   jurisdiction? : String,
 ) -> String raise @runtime.HostError {
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_do_namespace_meta(m, self.binding, self.export_name)
   m.set("jurisdiction", opt_string_json(jurisdiction))
   let resp = @runtime.host_call("do.new_unique_id", Json::object(m))
   let obj = parse_meta_object(resp.meta)
@@ -110,7 +145,7 @@ pub async fn DurableObjectStub::fetch(
   body~ : Bytes = b"",
 ) -> FetchResponse raise @runtime.HostError {
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_do_namespace_meta(m, self.binding, self.export_name)
   m.set("name", opt_string_json(self.name))
   m.set("id", opt_string_json(self.id))
   m.set("locationHint", opt_string_json(self.location_hint))
@@ -141,7 +176,7 @@ pub async fn DurableObjectStub::fetch_http(
   body~ : Bytes = b"",
 ) -> @http.Response raise @runtime.HostError {
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_do_namespace_meta(m, self.binding, self.export_name)
   m.set("name", opt_string_json(self.name))
   m.set("id", opt_string_json(self.id))
   m.set("locationHint", opt_string_json(self.location_hint))
@@ -185,7 +220,7 @@ pub async fn DurableObjectStub::rpc(
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
   let m = meta_map()
-  m.set("binding", Json::string(self.binding))
+  set_do_namespace_meta(m, self.binding, self.export_name)
   m.set("name", opt_string_json(self.name))
   m.set("id", opt_string_json(self.id))
   m.set("locationHint", opt_string_json(self.location_hint))

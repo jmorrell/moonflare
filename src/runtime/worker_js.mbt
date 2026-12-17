@@ -72,6 +72,21 @@ extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_ctx_props_raw(ctx : JsAny) -> JsAny =
+  #| (ctx) => {
+  #|   if (!ctx || ctx.props === undefined) return null;
+  #|   return ctx.props;
+  #| }
+
+///|
+extern "js" fn js_env_raw_value(env : JsAny, name : String) -> JsAny =
+  #| (env, name) => {
+  #|   if (!env || typeof env !== "object") return null;
+  #|   const v = env[name];
+  #|   return v === undefined ? null : v;
+  #| }
+
+///|
 extern "js" fn js_ctx_pass_through(ctx : JsAny) -> Unit =
   #| (ctx) => {
   #|   if (ctx && typeof ctx.passThroughOnException === "function") {
@@ -205,6 +220,18 @@ extern "js" fn js_set_sink_service_rpc(
   #|   const sink = globalThis.__mf_js_sink;
   #|   if (sink) {
   #|     (sink.serviceRpc ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_service_fetch(
+  class_name : String,
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.serviceFetch ||= Object.create(null))[cls] = h;
   #|   }
   #| }
 
@@ -352,6 +379,27 @@ pub async fn Env::var_required(
 }
 
 ///|
+/// Read a JSON environment variable / `bindings.json(...)` binding.
+pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
+  let v = js_env_raw_value(self.raw, name)
+  if js_is_nullish_raw(v) {
+    None
+  } else {
+    let converted = js_val_to_json(v)
+    match converted {
+      String(s) => {
+        let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }
+        match parsed_s {
+          Some(parsed) => Some(parsed)
+          None => Some(converted)
+        }
+      }
+      _ => Some(converted)
+    }
+  }
+}
+
+///|
 /// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
 pub struct ExecutionContext {
   task_id : Int32
@@ -366,6 +414,22 @@ pub fn ExecutionContext::new(task_id : Int32) -> ExecutionContext {
 ///|
 pub fn ExecutionContext::from_js(raw : JsAny) -> ExecutionContext {
   { task_id: 0, raw, }
+}
+
+///|
+pub fn ExecutionContext::raw_js(self : ExecutionContext) -> JsAny {
+  self.raw
+}
+
+///|
+/// Read the `ctx.props` metadata attached to a loopback `WorkerEntrypoint` call.
+pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
+  let v = js_ctx_props_raw(self.raw)
+  if js_is_nullish_raw(v) {
+    Json::null()
+  } else {
+    js_val_to_json(v)
+  }
 }
 
 extern "js" fn js_ctx_is_stale(ctx : JsAny) -> Bool =
@@ -560,6 +624,19 @@ pub fn register_js_service_rpc(
         Env::from_js(env),
         ExecutionContext::from_js(ctx),
       )
+    })
+  })
+}
+
+///|
+/// Register a native JS WorkerEntrypoint fetch handler by class name.
+pub fn register_js_service_fetch(
+  class_name : String,
+  handler : async (JsAny, Env, ExecutionContext) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_service_fetch(class_name, fn(raw_req, env, ctx) {
+    run_js_promise(async fn() {
+      handler(raw_req, Env::from_js(env), ExecutionContext::from_js(ctx))
     })
   })
 }

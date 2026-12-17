@@ -10,11 +10,20 @@ pub(open) trait WorkerEntrypoint {
 pub struct ServiceFetcher {
   binding : String
   priv env : @runtime.Env
+  priv export_ctx : @runtime.ExecutionContext?
+  priv export_name : String?
+  priv props : Json?
 }
 
 ///|
 pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher {
-  { binding, env, }
+  {
+    binding,
+    env,
+    export_ctx: None,
+    export_name: None,
+    props: None,
+  }
 }
 
 ///|
@@ -22,7 +31,13 @@ pub fn assets(
   env : @runtime.Env,
   binding~ : String = "ASSETS",
 ) -> ServiceFetcher {
-  { binding, env, }
+  {
+    binding,
+    env,
+    export_ctx: None,
+    export_name: None,
+    props: None,
+  }
 }
 
 ///|

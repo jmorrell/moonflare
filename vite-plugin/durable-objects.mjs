@@ -394,7 +394,9 @@ export function renderServiceEntrypointMoonbitCode({
 
   for (const spec of serviceEntrypoints) {
     const cls = spec.name;
-    if (!spec.rpcMethods || spec.rpcMethods.length === 0) continue;
+    const hasFetch = Boolean(spec.hasFetch);
+    const rpcMethods = spec.rpcMethods || [];
+    if (!hasFetch && rpcMethods.length === 0) continue;
 
     const typeOpts = {
       ownerAlias: spec.pkgAlias || userAlias,
@@ -405,8 +407,16 @@ export function renderServiceEntrypointMoonbitCode({
       preferredJsonAlias,
     };
 
-    const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
-    initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
+    if (hasFetch) {
+      initLines.push(`  @bindings.on_service_fetch(${JSON.stringify(cls)}, async fn(ctx, env, req) {
+    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
+    @${userAlias}.${cls}::fetch(inst, req)
+  })`);
+    }
+
+    if (rpcMethods.length > 0) {
+      const arms = renderRpcArms(rpcMethods, userAlias, typeOpts);
+      initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
     let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
     match method_name {
@@ -414,6 +424,7 @@ ${arms.join("\n")}
       _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
     }
   })`);
+    }
   }
 
   return { helperBlocks, initLines };
@@ -447,7 +458,7 @@ export function parseEnvBindings(cfgText) {
 }
 
 /** Is a `exports.durableObject({...})` entry a historical migration entry? */
-function isMigrationEntry(args, resolvedProps = null) {
+export function isMigrationEntry(args, resolvedProps = null) {
   // Only `deleted`, `renamed`, and `transferred` are historical (per
   // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Supports
   // both quoted (`"state": "deleted"`) and unquoted top-level properties.
