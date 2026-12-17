@@ -1083,13 +1083,6 @@ extern "js" fn wb_js_process_listener_count(event : String) -> Int32 =
   #|   : 0
 
 ///|
-extern "js" fn wb_js_macrotask_tick() -> @runtime.JsAny =
-  #| () => new Promise((r) => {
-  #|   if (typeof setImmediate === "function") setImmediate(() => r(undefined));
-  #|   else setTimeout(() => r(undefined), 0);
-  #| })
-
-///|
 extern "js" fn wb_js_never_settling_promise() -> @runtime.JsAny =
   #| () => new Promise(() => {})
 
@@ -1205,41 +1198,70 @@ extern "js" fn wb_js_probe_sync_promise_oneshot_parity(
 
 ///|
 async test "TestEnv multiple post-await wait_until panics on same promise under strict rejections leave zero leaked listeners (js)" {
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let base_uncaught = wb_js_process_listener_count("uncaughtException")
-  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
   let env = TestEnv::new().with_kv("KV")
   let err_msg : Ref[String] = { val: "" }
-  env.run_async(async fn(e, ctx) {
-    let ns = @bindings.kv(e, "KV")
-    ns.put("k", "saved") catch { _ => () }
-    let shared = wb_js_delay_ms(5)
-    ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
-      wb_js_raw_throw("multi-panic-one")
-    })
-    ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
-      wb_js_raw_throw("multi-panic-two")
-    })
-    let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
-  }) catch {
-    @runtime.HostError(msg) => err_msg.val = msg
-    _ => ()
-  }
-  let clean = js_globals_clean()
-  let depth = wb_js_async_depth(js_helpers())
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let after_uncaught = wb_js_process_listener_count("uncaughtException")
-  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
+  let base_uncaught : Ref[Int32] = { val: -1 }
+  let base_unhandled : Ref[Int32] = { val: -1 }
+  let after_uncaught : Ref[Int32] = { val: -1 }
+  let after_unhandled : Ref[Int32] = { val: -1 }
+  let clean : Ref[Bool] = { val: false }
+  let depth : Ref[Int32] = { val: -1 }
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() -> @runtime.JsAny {
+      base_uncaught.val = wb_js_process_listener_count("uncaughtException")
+      base_unhandled.val = wb_js_process_listener_count("unhandledRejection")
+      let h_iso = js_create_test_helpers()
+      let build_iso = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+        let js_env = env.build_js_env_with(h_iso, st, at)
+        let ctx_js = js_make_test_ctx(h_iso, st, at)
+        js_env_attach_ctx(js_env, ctx_js)
+        js_make_scope_pair(js_env, ctx_js)
+      }
+      let start_iso = fn(
+        js_env : @runtime.JsAny,
+        ctx_js : @runtime.JsAny,
+        on_done : (Bool) -> Unit,
+      ) {
+        let e = @runtime.Env::from_js(js_env)
+        let ctx = @runtime.ExecutionContext::from_js(ctx_js)
+        @runtime.run_async_for_test(async fn() noraise {
+          let ns = @bindings.kv(e, "KV")
+          ns.put("k", "saved") catch { _ => () }
+          let shared = wb_js_delay_ms(5)
+          ctx.wait_until(async fn() noraise {
+            let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
+            wb_js_raw_throw("multi-panic-one")
+          })
+          ctx.wait_until(async fn() noraise {
+            let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
+            wb_js_raw_throw("multi-panic-two")
+          })
+          let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+          on_done(false)
+        })
+      }
+      let p = js_run_async_scope(
+        h_iso,
+        build_iso,
+        start_iso,
+        fn(extracted) { env.load_js_state_json(extracted) },
+      )
+      wb_js_promise_catch_str(p, fn(msg) { err_msg.val = msg }, fn() {
+        clean.val = js_globals_clean()
+        depth.val = wb_js_async_depth(h_iso)
+        after_uncaught.val = wb_js_process_listener_count("uncaughtException")
+        after_unhandled.val = wb_js_process_listener_count("unhandledRejection")
+      })
+    }),
+  )
   // Wait past the abandoned 40ms foreground timer to ensure clean silence.
   let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
   assert_true(err_msg.val.contains("multi-panic-"))
-  assert_eq(clean, true)
-  assert_eq(depth, 0)
+  assert_eq(clean.val, true)
+  assert_eq(depth.val, 0)
   assert_eq(env.kv_get("KV", "k"), Some("saved"))
-  assert_eq(after_uncaught, base_uncaught)
-  assert_eq(after_unhandled, base_unhandled)
+  assert_eq(after_uncaught.val, base_uncaught.val)
+  assert_eq(after_unhandled.val, base_unhandled.val)
 }
 
 ///|
@@ -1364,33 +1386,70 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
   assert_eq(wb_js_async_depth(js_helpers()), 0)
 
   // 3. Foreground raises HostError("fg_boom") in the same microtask checkpoint
-  //    as TWO queued raw microtask throws: deferred guard absorbs both without
-  //    crashing under --unhandled-rejections=strict, preserves "fg_boom", and
-  //    returns process listener counts to baseline after a macrotask tick.
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let base_uncaught = wb_js_process_listener_count("uncaughtException")
-  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
+  //    as TWO queued raw microtask throws: unified checkpoint flush absorbs both
+  //    without crashing under --unhandled-rejections=strict, preserves "fg_boom",
+  //    and restores process listener counts to baseline before returning.
+  //    Run under exclusive lock on `js_helpers()` using an isolated helper so
+  //    sibling concurrent tests cannot skew process listener counts.
   let env3 = TestEnv::new().with_kv("KV")
   let err3 : Ref[String] = { val: "" }
-  env3.run_async(async fn(e, _ctx) {
-    let ns = @bindings.kv(e, "KV")
-    ns.put("k3", "saved3") catch { _ => () }
-    wb_js_queue_microtask_throw("fg-race-panic-one")
-    wb_js_queue_microtask_throw("fg-race-panic-two")
-    raise @runtime.HostError("fg_boom")
-  }) catch {
-    @runtime.HostError(msg) => err3.val = msg
-    _ => ()
-  }
-  let clean3 = js_globals_clean()
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let after_uncaught = wb_js_process_listener_count("uncaughtException")
-  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
+  let base_uncaught : Ref[Int32] = { val: -1 }
+  let base_unhandled : Ref[Int32] = { val: -1 }
+  let after_uncaught : Ref[Int32] = { val: -1 }
+  let after_unhandled : Ref[Int32] = { val: -1 }
+  let clean3 : Ref[Bool] = { val: false }
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() -> @runtime.JsAny {
+      base_uncaught.val = wb_js_process_listener_count("uncaughtException")
+      base_unhandled.val = wb_js_process_listener_count("unhandledRejection")
+      let h_iso = js_create_test_helpers()
+      let build_iso = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+        let js_env = env3.build_js_env_with(h_iso, st, at)
+        let ctx_js = js_make_test_ctx(h_iso, st, at)
+        js_env_attach_ctx(js_env, ctx_js)
+        js_make_scope_pair(js_env, ctx_js)
+      }
+      let start_iso = fn(
+        js_env : @runtime.JsAny,
+        _ctx_js : @runtime.JsAny,
+        on_done : (Bool) -> Unit,
+      ) {
+        let e = @runtime.Env::from_js(js_env)
+        @runtime.run_async_for_test(async fn() noraise {
+          let mut failed = false
+          try {
+            let ns = @bindings.kv(e, "KV")
+            ns.put("k3", "saved3") catch { _ => () }
+            wb_js_queue_microtask_throw("fg-race-panic-one")
+            wb_js_queue_microtask_throw("fg-race-panic-two")
+            raise @runtime.HostError("fg_boom")
+          } catch {
+            @runtime.HostError(msg) => {
+              err3.val = msg
+              failed = true
+            }
+          }
+          on_done(failed)
+        })
+      }
+      let p = js_run_async_scope(
+        h_iso,
+        build_iso,
+        start_iso,
+        fn(extracted) { env3.load_js_state_json(extracted) },
+      )
+      wb_js_promise_finally_run(p, fn() {
+        clean3.val = js_globals_clean()
+        after_uncaught.val = wb_js_process_listener_count("uncaughtException")
+        after_unhandled.val = wb_js_process_listener_count("unhandledRejection")
+      })
+    }),
+  )
   assert_eq(err3.val, "fg_boom")
   assert_eq(env3.kv_get("KV", "k3"), Some("saved3"))
-  assert_eq(clean3, true)
-  assert_eq(after_uncaught, base_uncaught)
-  assert_eq(after_unhandled, base_unhandled)
+  assert_eq(clean3.val, true)
+  assert_eq(after_uncaught.val, base_uncaught.val)
+  assert_eq(after_unhandled.val, base_unhandled.val)
 }
 
 ///|
@@ -1548,6 +1607,15 @@ extern "js" fn wb_js_restore_set_immediate(saved : @runtime.JsAny) -> Unit =
 
 ///|
 ///|
+extern "js" fn wb_js_promise_catch_str(
+  p : @runtime.JsAny,
+  on_err : (String) -> Unit,
+  on_finally : () -> Unit,
+) -> @runtime.JsAny =
+  #| (p, onErr, onFinally) =>
+  #|   p.catch((e) => { onErr(e && e.message ? String(e.message) : String(e)); }).finally(onFinally)
+
+///|
 extern "js" fn wb_js_promise_finally_run(
   p : @runtime.JsAny,
   cleanup : () -> Unit,
@@ -1560,6 +1628,30 @@ extern "js" fn wb_js_promise_then_str(
   on_val : (String) -> Unit,
 ) -> @runtime.JsAny =
   #| (p, onVal) => p.then((s) => { onVal(String(s)); })
+
+///|
+///|
+extern "js" fn wb_js_install_fail_on_next_inc(
+  h : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (H) => {
+  #|   const orig = H.defineMockGlobal;
+  #|   H.defineMockGlobal = (name, val, saved) => {
+  #|     if (name === "__mf_do_next_incarnation") {
+  #|       throw new TypeError("Cannot redefine property: __mf_do_next_incarnation");
+  #|     }
+  #|     return orig(name, val, saved);
+  #|   };
+  #|   return () => { H.defineMockGlobal = orig; };
+  #| }
+
+///|
+extern "js" fn wb_js_scoped_qm_token_count(h : @runtime.JsAny) -> Int32 =
+  #| (h) => (h && h._scopedQmTokens ? h._scopedQmTokens.size : -1) | 0
+
+///|
+extern "js" fn wb_js_run_thunk(f : @runtime.JsAny) -> Unit =
+  #| (f) => { if (typeof f === "function") f(); }
 
 ///|
 extern "js" fn wb_js_probe_unscoped_qm_and_rethrow(
@@ -1704,6 +1796,44 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
       wb_js_promise_then_str(p2, fn(s) { iso_unscoped_qm_json.val = s })
     }),
   )
+  // Verify partial-install failure (throwing on `__mf_do_next_incarnation`)
+  // never leaks `_scopedQm`, `_guardHandlers`, or `asyncDepth`.
+  let partial_threw : Ref[Bool] = { val: false }
+  let partial_qm_tokens : Ref[Int32] = { val: -1 }
+  let partial_clean : Ref[Bool] = { val: false }
+  let partial_depth : Ref[Int32] = { val: -1 }
+  let _ = @runtime.await_js(
+    wb_js_with_exclusive_lock(js_helpers(), fn() -> @runtime.JsAny {
+      let h_iso3 = js_create_test_helpers()
+      let restore_def = wb_js_install_fail_on_next_inc(h_iso3)
+      let p3_env = TestEnv::new().with_kv("KV")
+      let build_p3 = fn(st : @runtime.JsAny, at : @runtime.JsAny) {
+        let js_env = p3_env.build_js_env_with(h_iso3, st, at)
+        let ctx_js = js_make_test_ctx(h_iso3, st, at)
+        js_env_attach_ctx(js_env, ctx_js)
+        js_make_scope_pair(js_env, ctx_js)
+      }
+      let start_p3 = fn(
+        _js_env : @runtime.JsAny,
+        _ctx_js : @runtime.JsAny,
+        on_done : (Bool) -> Unit,
+      ) {
+        on_done(false)
+      }
+      let p3 = js_run_async_scope(
+        h_iso3,
+        build_p3,
+        start_p3,
+        fn(extracted) { p3_env.load_js_state_json(extracted) },
+      )
+      wb_js_promise_catch_str(p3, fn(_msg) { partial_threw.val = true }, fn() {
+        wb_js_run_thunk(restore_def)
+        partial_qm_tokens.val = wb_js_scoped_qm_token_count(h_iso3)
+        partial_clean.val = js_globals_clean()
+        partial_depth.val = wb_js_async_depth(h_iso3)
+      })
+    }),
+  )
   assert_eq(iso_ran.val, true)
   assert_eq(iso_env.kv_get("KV", "iso"), Some("ok"))
   assert_eq(iso_guard_count.val, 0)
@@ -1712,6 +1842,10 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
   assert_eq(js_globals_clean(), true)
   assert_true(iso_unscoped_qm_json.val.contains("\"mockCalls\":1"))
   assert_true(iso_unscoped_qm_json.val.contains("\"unscopedRan\":false"))
+  assert_eq(partial_threw.val, true)
+  assert_eq(partial_qm_tokens.val, 0)
+  assert_eq(partial_clean.val, true)
+  assert_eq(partial_depth.val, 0)
 }
 
 ///|

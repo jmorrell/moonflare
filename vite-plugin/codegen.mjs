@@ -27,6 +27,7 @@ import {
   parseCallObjectProps,
   parseWorkerName,
   readModuleName,
+  selectSharedJsonAlias,
 } from "./shared.mjs";
 import {
   decodeArgExpr,
@@ -125,7 +126,7 @@ function renderAppEnvAccessor({ entry, doNames, svcNames, workerName }) {
   }
 
   if (entry.kind === "durableObject") {
-    const props = parseCallObjectProps(entry.args);
+    const props = entry.props || parseCallObjectProps(entry.args);
     const exportName = props.get("exportName")?.stringValue ?? null;
     const isLocal = isLocalBindingTarget(props, workerName);
     if (isLocal && exportName && doNames.has(exportName)) {
@@ -143,7 +144,7 @@ function renderAppEnvAccessor({ entry, doNames, svcNames, workerName }) {
     // `bindings.service({ entrypoint })`. Only classify a binding as a LOCAL
     // `<X>Client` when top-level `worker`/`service` is absent, `"self"`, or
     // equals this worker's own `name`.
-    const props = parseCallObjectProps(entry.args);
+    const props = entry.props || parseCallObjectProps(entry.args);
     const entrypoint =
       props.get("entrypoint")?.stringValue ??
       props.get("exportName")?.stringValue ??
@@ -270,12 +271,12 @@ function renderTypedRpcMethod({
 }`;
 }
 
-function renderStub(spec, importedAliases, nonJsonAliases) {
+function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const name = spec.name;
   const stubName = `${name}Stub`;
   const ownerAlias = spec.pkgAlias;
   const ownerAliases = spec.importMap || importedAliases || {};
-  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases) || sharedJsonAlias;
   const hasHttpImport =
     importedAliases?.http === "jmorrell/moonflare/src/http";
   const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
@@ -324,12 +325,12 @@ function renderStub(spec, importedAliases, nonJsonAliases) {
   return items;
 }
 
-function renderClient(spec, importedAliases, nonJsonAliases) {
+function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const name = spec.name;
   const clientName = `${name}Client`;
   const ownerAlias = spec.pkgAlias;
   const ownerAliases = spec.importMap || importedAliases || {};
-  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases) || sharedJsonAlias;
   const items = [
     `pub struct ${clientName} {
   priv svc : @bindings.ServiceFetcher
@@ -403,16 +404,15 @@ function assembleContent({
     if (accessor) items.push(accessor);
   }
 
-  const nonJsonAliases = collectNonJsonAliases(importedAliases, [
-    ...durableObjects,
-    ...serviceEntrypoints,
-  ]);
+  const allSpecs = [...durableObjects, ...serviceEntrypoints];
+  const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs);
+  const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases);
   for (const spec of durableObjects) {
     items.push(...renderNamespace(spec));
-    items.push(...renderStub(spec, importedAliases, nonJsonAliases));
+    items.push(...renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias));
   }
   for (const spec of serviceEntrypoints) {
-    items.push(...renderClient(spec, importedAliases, nonJsonAliases));
+    items.push(...renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias));
   }
 
   return `${GENERATED_HEADER}

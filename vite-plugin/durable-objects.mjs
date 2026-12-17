@@ -22,6 +22,7 @@ import {
   extractConfigHelperEntries,
   findCloudflareConfig,
   parseCallObjectProps,
+  selectSharedJsonAlias,
   splitTopLevelCommas,
 } from "./shared.mjs";
 
@@ -276,11 +277,15 @@ export function renderDurableObjectMoonbitCode({
   userAlias,
   importedAliases = {},
   nonJsonAliases = null,
+  sharedJsonAlias = null,
 }) {
   const helperBlocks = [];
   const initLines = [];
-  const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
   const resolvedNonJson = nonJsonAliases || collectNonJsonAliases(importedAliases, durableObjects);
+  const preferredJsonAlias =
+    preferredJsonAliasFromMap(importedAliases) ||
+    sharedJsonAlias ||
+    selectSharedJsonAlias(importedAliases, durableObjects, resolvedNonJson);
 
   for (const spec of durableObjects) {
     const cls = spec.name;
@@ -388,12 +393,16 @@ export function renderServiceEntrypointMoonbitCode({
   userAlias,
   importedAliases = {},
   nonJsonAliases = null,
+  sharedJsonAlias = null,
 }) {
   const helperBlocks = [];
   const initLines = [];
-  const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
   const resolvedNonJson =
     nonJsonAliases || collectNonJsonAliases(importedAliases, serviceEntrypoints);
+  const preferredJsonAlias =
+    preferredJsonAliasFromMap(importedAliases) ||
+    sharedJsonAlias ||
+    selectSharedJsonAlias(importedAliases, serviceEntrypoints, resolvedNonJson);
 
   for (const spec of serviceEntrypoints) {
     const cls = spec.name;
@@ -445,15 +454,16 @@ export function parseEnvBindings(cfgText) {
     key: e.key,
     kind: normalizeBindingKind(e.kind),
     args: e.args,
+    props: e.props,
   }));
 }
 
 /** Is a `exports.durableObject({...})` entry a historical migration entry? */
-function isMigrationEntry(args) {
+function isMigrationEntry(args, resolvedProps = null) {
   // Only `deleted`, `renamed`, and `transferred` are historical (per
   // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Supports
   // both quoted (`"state": "deleted"`) and unquoted top-level properties.
-  const props = parseCallObjectProps(args);
+  const props = resolvedProps || parseCallObjectProps(args);
   if (props.get("deleted")?.raw === "true") return true;
   const state = props.get("state")?.stringValue;
   return state === "deleted" || state === "renamed" || state === "transferred";
@@ -488,7 +498,7 @@ export function validateCloudflareConfigExports({
   for (const entry of parseConfigExports(text)) {
     if (entry.key === "default") continue;
     if (entry.kind === "durableObject") {
-      if (isMigrationEntry(entry.args)) continue;
+      if (isMigrationEntry(entry.args, entry.props)) continue;
       if (!exportedDo.has(entry.key)) {
         throw new Error(
           `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${entry.key}", ` +

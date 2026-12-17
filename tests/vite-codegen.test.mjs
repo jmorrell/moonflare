@@ -4327,6 +4327,301 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirSib, { recursive: true, force: true });
     }
   });
+
+  it("Round 16 spread scope/mutation/fn/hoist guards, worker shorthand without root fallback, computed-key overrides, TS ambient/type-only CJS, static-block var, var redecl, and multi-alias JSON fallback", () => {
+    const shared = `
+      const A = { worker: { name: "preview", env: { DB: bindings.kv() } } };
+      const B = { worker: { name: "live", env: { DB: bindings.d1() } } };
+    `;
+
+    // Codex P1-1 + Pro P1-1: spread resolution respects lexical callback & block shadowing.
+    const shadowedBlockSpread = `${shared}
+      const cfg = A;
+      export default defineConfig(() => {
+        const cfg = B;
+        return { ...cfg };
+      });
+    `;
+    expect(parseWorkerName(shadowedBlockSpread)).toBeNull();
+    expect(parseEnvBindings(shadowedBlockSpread)).toEqual([]);
+
+    const shadowedParamSpread = `
+      const base = { worker: { name: "stale-outer", env: { FAKE: bindings.kv() } } };
+      export default defineConfig((base) => ({ ...base }));
+    `;
+    expect(parseWorkerName(shadowedParamSpread)).toBeNull();
+    expect(parseEnvBindings(shadowedParamSpread)).toEqual([]);
+
+    // Codex P1-2: mutated spread objects never retain stale properties.
+    const mutatedEnvSpread = `
+      const env = { DB: bindings.kv() };
+      env.DB = bindings.d1();
+      export default { worker: { env: { ...env } } };
+    `;
+    expect(parseEnvBindings(mutatedEnvSpread)).toEqual([]);
+
+    const mutatedViaAssign = `
+      const env = { DB: bindings.kv() };
+      Object.assign(env, { DB: bindings.d1() });
+      export default { worker: { env: { ...env } } };
+    `;
+    expect(parseEnvBindings(mutatedViaAssign)).toEqual([]);
+
+    // Codex P1-3: immutable helper-option spreads work in BOTH migration validation AND typed codegen!
+    const dirOptSpread = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-optspread-"));
+    try {
+      fs.writeFileSync(path.join(dirOptSpread, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dirOptSpread, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" }\n',
+      );
+      fs.writeFileSync(
+        path.join(dirOptSpread, "worker.mbt"),
+        [
+          "pub struct Svc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc::ping(self : Svc) -> String { let _ = self; \"pong\" }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dirOptSpread, "cloudflare.config.ts"),
+        `const gone = { state: "deleted" } as const;
+        const svcOpts = { worker: "live", exportName: "Svc" } as const;
+        export default {
+          worker: {
+            name: "live",
+            env: { SVC: bindings.worker({ ...svcOpts }) },
+            exports: { Old: exports.durableObject({ ...gone }), Svc: exports.worker() },
+          },
+        };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: ["Svc"] }),
+      ).not.toThrow();
+      const gen = generateMoonflareTypes({ pkgDir: dirOptSpread, moduleRoot: dirOptSpread, moduleName: "probe", target: "js" });
+      expect(gen.content).toContain("pub fn AppEnv::svc(self : AppEnv) -> SvcClient");
+
+      // Mutated historical DO option object must NOT bypass live validation!
+      fs.writeFileSync(
+        path.join(dirOptSpread, "cloudflare.config.ts"),
+        `const gone = { state: "deleted" };
+        gone.state = "created";
+        export default { worker: { exports: { LiveMut: exports.durableObject({ ...gone }) } } };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "LiveMut"/);
+
+      // Codex P1-4 + Pro P1-4: computed property keys inside literal spreads clear prior stale migration state.
+      fs.writeFileSync(
+        path.join(dirOptSpread, "cloudflare.config.ts"),
+        `const key = "state";
+        export default {
+          worker: {
+            exports: {
+              CompLive: exports.durableObject({ ...{ state: "deleted", [key]: "created", storage: "sqlite" } }),
+            },
+          },
+        };`,
+      );
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: [] }),
+      ).toThrow(/declares Durable Object export "CompLive"/);
+    } finally {
+      fs.rmSync(dirOptSpread, { recursive: true, force: true });
+    }
+
+    // Pro P1-3: `worker: workerCfg` and `env` shorthand resolve immutable objects, and dynamic `worker` NEVER falls back to root!
+    const shorthandWorkerEnv = `
+      const env = { LIVE_DB: bindings.d1() };
+      const workerCfg = { name: "live", env };
+      export default {
+        name: "wrong-root",
+        env: { WRONG_ROOT: bindings.kv() },
+        worker: workerCfg,
+      };
+    `;
+    expect(parseWorkerName(shorthandWorkerEnv)).toBe("live");
+    expect(parseEnvBindings(shorthandWorkerEnv).map((e) => `${e.key}:${e.kind}`)).toEqual(["LIVE_DB:d1"]);
+
+    const dynamicWorkerNoRootFallback = `
+      export default {
+        name: "wrong-root",
+        env: { WRONG_ROOT: bindings.kv() },
+        worker: getDynamicWorker(),
+      };
+    `;
+    expect(parseWorkerName(dynamicWorkerNoRootFallback)).toBeNull();
+    expect(parseEnvBindings(dynamicWorkerNoRootFallback)).toEqual([]);
+
+    // Pro P1-4: computed key in worker/env clears stale earlier static key.
+    expect(parseWorkerName(`const k = "name"; export default { worker: { name: "preview", [k]: "live" } };`)).toBeNull();
+    expect(parseEnvBindings(`const k = "DB"; export default { worker: { env: { DB: bindings.kv(), [k]: bindings.d1() } } };`)).toEqual([]);
+
+    // Codex P2-5: TS ambient `declare const module` / `import type` / `export type` do not suppress CJS exports.
+    const ambientDeclareCjs = `${shared}
+      declare const module: { exports: unknown };
+      import type { Foo as exports } from "./types";
+      export type { Foo as default } from "./types";
+      module.exports = B;
+    `;
+    expect(parseWorkerName(ambientDeclareCjs)).toBe("live");
+
+    // Codex P2-7: named default function reassigning itself is invalidated.
+    const selfReassignDefaultFn = `${shared}
+      export default function cfg() {
+        cfg = () => B;
+        return A;
+      }
+      cfg();
+    `;
+    expect(parseWorkerName(selfReassignDefaultFn)).toBeNull();
+
+    // Codex P2-8 + Pro P1-2: spreading a function does NOT evaluate its return value.
+    const spreadFunction = `${shared}
+      const f = () => A;
+      export default { ...B, ...f };
+    `;
+    expect(parseWorkerName(spreadFunction)).toBeNull();
+
+    // Codex P2-9: hoisted `var` spread declared AFTER reference does not resolve stale initializer.
+    const hoistedVarSpread = `${shared}
+      const cfg = { ...B, ...preview };
+      var preview = A;
+      export default cfg;
+    `;
+    expect(parseWorkerName(hoistedVarSpread)).toBeNull();
+
+    // Codex P2-10: class static-block `var` does not invalidate module-level `let cfg`.
+    const staticBlockVar = `${shared}
+      let cfg = B;
+      class C { static { var cfg = A; } }
+      export default cfg;
+    `;
+    expect(parseWorkerName(staticBlockVar)).toBe("live");
+
+    // Codex P2-11: uninitialized `var cfg;` before sole `var cfg = B;` preserves `B`.
+    const uninitVarThenInit = `${shared}
+      var cfg;
+      var cfg = B;
+      export default cfg;
+    `;
+    expect(parseWorkerName(uninitVarThenInit)).toBe("live");
+
+    // Codex P2-6: root imports `probe/sub1 @json`, `sub1` maps `core/json @j`,
+    // `sub2` maps `probe/sub1 @j` and `core/json @codec` -> wrapper picks `@codec.from_json` cleanly!
+    const dirMultiJson = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-multijson-"));
+    try {
+      const s1 = path.join(dirMultiJson, "sub1");
+      const s2 = path.join(dirMultiJson, "sub2");
+      fs.mkdirSync(s1, { recursive: true });
+      fs.mkdirSync(s2, { recursive: true });
+      fs.writeFileSync(path.join(dirMultiJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dirMultiJson, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+      );
+      fs.writeFileSync(
+        path.join(s1, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j }\n',
+      );
+      fs.writeFileSync(
+        path.join(s1, "s1.mbt"),
+        [
+          "pub struct Item { id : String } derive(ToJson, FromJson)",
+          "pub struct Svc1 { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc1::echo(self : Svc1, s : String) -> @j.Json { let _ = (self, s); Json::null() }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(s2, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @j, "moonbitlang/core/json" @codec }\n',
+      );
+      fs.writeFileSync(
+        path.join(s2, "s2.mbt"),
+        [
+          "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc2::echo(self : Svc2, item : @j.Item) -> @codec.Json { let _ = (self, item); Json::null() }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dirMultiJson, "worker.mbt"),
+        "pub using @json { type Svc1 }\npub using @sub2 { type Svc2 }\n",
+      );
+      const disc = discoverPackage({ moduleRoot: dirMultiJson, moduleName: "probe", pkgDir: dirMultiJson, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dirMultiJson,
+        moduleName: "probe",
+        pkgDir: dirMultiJson,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        expect(entryMbt).toContain("@codec.from_json");
+        expect(entryMbt).not.toContain("@json.from_json");
+      } finally {
+        wrapper.cleanup();
+      }
+    } finally {
+      fs.rmSync(dirMultiJson, { recursive: true, force: true });
+    }
+
+    // Pro P2-1: root maps `core/json @j` while subpackage privately imports `probe/custom @j` without using `@j.` in RPCs.
+    const dirPrivJ = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-privj-"));
+    try {
+      const sub = path.join(dirPrivJ, "sub");
+      fs.mkdirSync(sub, { recursive: true });
+      fs.writeFileSync(path.join(dirPrivJ, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dirPrivJ, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+      );
+      fs.writeFileSync(
+        path.join(sub, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/custom" @j }\n',
+      );
+      fs.writeFileSync(
+        path.join(sub, "svc.mbt"),
+        [
+          "pub struct Svc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc::echo(self : Svc, s : String) -> String { let _ = self; s }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(path.join(dirPrivJ, "worker.mbt"), "pub using @sub { type Svc }\n");
+      fs.writeFileSync(
+        path.join(dirPrivJ, "cloudflare.config.ts"),
+        `export default { worker: { name: "probe", env: { S: bindings.worker({ worker: "self", exportName: "Svc" }) }, exports: { Svc: exports.worker() } } };`,
+      );
+      const disc = discoverPackage({ moduleRoot: dirPrivJ, moduleName: "probe", pkgDir: dirPrivJ, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dirPrivJ,
+        moduleName: "probe",
+        pkgDir: dirPrivJ,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        expect(entryMbt).toContain("@j.from_json");
+      } finally {
+        wrapper.cleanup();
+      }
+      const gen = generateMoonflareTypes({ pkgDir: dirPrivJ, moduleRoot: dirPrivJ, moduleName: "probe", target: "js" });
+      expect(gen.content).toContain("@j.from_json");
+    } finally {
+      fs.rmSync(dirPrivJ, { recursive: true, force: true });
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

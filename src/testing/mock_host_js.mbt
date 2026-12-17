@@ -173,14 +173,13 @@ extern "js" fn js_create_test_helpers_with(
   #|       const prevQm = typeof globalThis.queueMicrotask === "function"
   #|         ? globalThis.queueMicrotask
   #|         : H.NativeQueueMicrotask;
-  #|       const nativeQm = H.NativeQueueMicrotask;
   #|       const scopedQm = function (fn) {
   #|         const tok = H.als ? H.als.getStore() : null;
   #|         const entry = tok != null ? H._guardHandlers.get(tok) : null;
   #|         if (!entry || typeof fn !== "function") {
   #|           return Reflect.apply(prevQm, globalThis, arguments);
   #|         }
-  #|         return nativeQm.call(globalThis, () => {
+  #|         return prevQm.call(globalThis, () => {
   #|           try {
   #|             fn();
   #|           } catch (err) {
@@ -1540,12 +1539,12 @@ extern "js" fn js_run_async_scope(
   #|       installed.push(["fetch", savedFetch]);
   #|       H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|       installed.push(["caches", savedCaches]);
-  #|       scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
-  #|       scopedQmInstalled = H._registerScopedQm(alsToken);
   #|       H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
   #|       installed.push(["__mf_do_incarnations", savedInc]);
   #|       H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
   #|       installed.push(["__mf_do_next_incarnation", savedNextInc]);
+  #|       scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
+  #|       scopedQmInstalled = H._registerScopedQm(alsToken);
   #|       const runScoped = async () => {
   #|         if (H._hasProcess() && H.als) {
   #|           H._guardHandlers.set(alsToken, guardEntry);
@@ -1640,30 +1639,27 @@ extern "js" fn js_run_async_scope(
   #|         const [name, saved] = installed[i];
   #|         try { H.restoreGlobal(name, saved); } catch (_) {}
   #|       }
-  #|       if (depthEntered) H.asyncDepth -= 1;
   #|     }
-  #|     // Keep BOTH the scoped `queueMicrotask` wrapper and process exception
-  #|     // guards active across one ref'd native macrotask flush (on BOTH clean
-  #|     // and error paths) so arbitrarily deep nested microtask chains and
-  #|     // end-of-tick floating rejections are captured inside ALS on Node 22/24/26
-  #|     // and all globals + listeners are cleanly restored before returning or throwing.
+  #|     // Keep BOTH the scoped `queueMicrotask` wrapper, process exception guards,
+  #|     // and `H.asyncDepth > 0` active across one ref'd native macrotask flush
+  #|     // (on BOTH clean and error paths) so arbitrarily deep nested microtask
+  #|     // chains and end-of-tick floating rejections are captured inside ALS on
+  #|     // Node 22/24/26 and no concurrent `TestEnv::run` can slip in mid-teardown.
   #|     if (guardRegistered || scopedQmInstalled) {
-  #|       try {
-  #|         await new H.NativePromise((r) => H._scheduleRefMacrotask(r));
-  #|       } finally {
-  #|         if (scopedQmInstalled) {
-  #|           try { H._unregisterScopedQm(alsToken); } catch (_) {}
-  #|         }
-  #|         if (guardRegistered) {
-  #|           H._unregisterGuard(alsToken, guardEntry);
-  #|         }
-  #|       }
+  #|       await new H.NativePromise((r) => H._scheduleRefMacrotask(r));
   #|     }
   #|   } finally {
-  #|     // Release the FIFO scope lock ONLY after globals are restored and any
-  #|     // clean-path checkpoint flush finishes, on the next microtask so the
-  #|     // exiting caller resumes and observes clean globals before the next
-  #|     // queued concurrent `run_async` caller installs its own mocks.
+  #|     if (scopedQmInstalled) {
+  #|       try { H._unregisterScopedQm(alsToken); } catch (_) {}
+  #|     }
+  #|     if (guardRegistered) {
+  #|       H._unregisterGuard(alsToken, guardEntry);
+  #|     }
+  #|     if (depthEntered) H.asyncDepth -= 1;
+  #|     // Release the FIFO scope lock ONLY after globals, guards, and asyncDepth
+  #|     // are fully restored, on the next microtask so the exiting caller resumes
+  #|     // and observes clean globals before the next queued concurrent `run_async`
+  #|     // caller installs its own mocks.
   #|     H.NativePromiseThen.call(H.NativePromise.resolve(), release);
   #|   }
   #|   if (hasWorkThrown) throw workThrown;
