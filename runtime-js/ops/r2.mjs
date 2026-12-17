@@ -32,7 +32,41 @@ export async function dispatchR2Op(op, meta, body, context) {
     case "r2.get": {
       const bucket = getBinding(context, meta.binding, op);
       const key = String(meta.key);
-      const obj = await bucket.get(key);
+      const options = {};
+      if (
+        (meta.rangeOffset !== undefined && meta.rangeOffset !== null) ||
+        (meta.rangeLength !== undefined && meta.rangeLength !== null) ||
+        (meta.range && typeof meta.range === "object")
+      ) {
+        const range = {};
+        if (meta.range && typeof meta.range === "object") {
+          Object.assign(range, meta.range);
+        }
+        if (meta.rangeOffset !== undefined && meta.rangeOffset !== null) {
+          range.offset = meta.rangeOffset;
+        }
+        if (meta.rangeLength !== undefined && meta.rangeLength !== null) {
+          range.length = meta.rangeLength;
+        }
+        options.range = range;
+      }
+      if (
+        (meta.onlyIfEtag !== undefined && meta.onlyIfEtag !== null) ||
+        (meta.onlyIf && typeof meta.onlyIf === "object")
+      ) {
+        const onlyIf = {};
+        if (meta.onlyIf && typeof meta.onlyIf === "object") {
+          Object.assign(onlyIf, meta.onlyIf);
+        }
+        if (meta.onlyIfEtag !== undefined && meta.onlyIfEtag !== null) {
+          onlyIf.etag = String(meta.onlyIfEtag);
+        }
+        options.onlyIf = onlyIf;
+      }
+      const obj =
+        Object.keys(options).length > 0
+          ? await bucket.get(key, options)
+          : await bucket.get(key);
       if (obj === null || obj === undefined) return ok({ found: false });
       const resBody =
         typeof obj.arrayBuffer === "function"
