@@ -7,11 +7,25 @@ import {
 }
 
 // Values
+pub fn ai(@runtime.Env, binding? : String) -> Ai
+
+pub fn analytics_engine(@runtime.Env, String) -> AnalyticsEngine
+
+pub fn assets(@runtime.Env, binding? : String) -> ServiceFetcher
+
+pub fn cache_default() -> Cache
+
+pub async fn cache_open(String) -> Cache raise @runtime.HostError
+
+pub async fn connect_tcp(String, Int32, secure_transport? : String) -> TcpSocket raise @runtime.HostError
+
 pub fn d1(@runtime.Env, String) -> D1Database
 
 pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
 
-pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
+pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json) -> FetchResponse raise @runtime.HostError
+
+pub fn hyperdrive(@runtime.Env, String) -> Hyperdrive
 
 pub fn kv(@runtime.Env, String) -> KvNamespace
 
@@ -25,17 +39,48 @@ pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @ru
 
 pub fn on_durable_object_rpc(String, async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
+pub fn on_email(async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
 pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
 pub fn on_scheduled(async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn on_service_rpc(String, async (@runtime.ExecutionContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
+
+pub fn on_tail(async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
 pub fn queue(@runtime.Env, String) -> QueueProducer
 
 pub fn r2(@runtime.Env, String) -> R2Bucket
 
+pub fn rate_limiter(@runtime.Env, String) -> RateLimiter
+
+pub fn service(@runtime.Env, String) -> ServiceFetcher
+
+pub fn vectorize(@runtime.Env, String) -> VectorizeIndex
+
 // Errors
 
 // Types and methods
+pub struct Ai {
+  binding : String
+  // private fields
+}
+pub async fn Ai::run(Self, String, @json.Json) -> @json.Json raise @runtime.HostError
+
+pub struct AnalyticsEngine {
+  binding : String
+  // private fields
+}
+pub async fn AnalyticsEngine::write_data_point(Self, blobs? : Array[String], doubles? : Array[Double], indexes? : Array[String]) -> Unit raise @runtime.HostError
+
+pub struct Cache {
+  // private fields
+}
+pub async fn Cache::delete_url(Self, String) -> Bool raise @runtime.HostError
+pub async fn Cache::match_url(Self, String) -> FetchResponse? raise @runtime.HostError
+pub async fn Cache::put_url(Self, String, status? : Int32, headers? : Array[(String, String)], body? : Bytes) -> Unit raise @runtime.HostError
+
 pub struct D1Database {
   binding : String
   // private fields
@@ -65,6 +110,7 @@ pub async fn D1PreparedStatement::all(Self) -> D1Result raise @runtime.HostError
 pub fn D1PreparedStatement::bind(Self, Array[@json.Json]) -> Self
 pub fn D1PreparedStatement::bind_one(Self, @json.Json) -> Self
 pub async fn D1PreparedStatement::first(Self, column? : String) -> @json.Json? raise @runtime.HostError
+pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(Self) -> T?
 pub async fn D1PreparedStatement::run(Self) -> D1Result raise @runtime.HostError
 
 pub(all) struct D1Result {
@@ -72,6 +118,7 @@ pub(all) struct D1Result {
   success : Bool
   meta : D1Meta
 }
+pub fn[T : @json.FromJson] D1Result::rows_as(Self) -> Array[T] raise
 
 pub struct DurableObjectContext {
   class_name : String
@@ -122,6 +169,17 @@ pub struct DurableObjectStub {
 pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
 pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 
+pub(all) struct EmailMessage {
+  from : String
+  to : String
+  headers : Array[(String, String)]
+  raw : Bytes
+  raw_size : Int32
+  // private fields
+}
+pub fn EmailMessage::forward(Self, String) -> Unit
+pub fn EmailMessage::set_reject(Self, String) -> Unit
+
 pub(all) struct FetchResponse {
   status : Int32
   headers : Array[(String, String)]
@@ -131,6 +189,21 @@ pub fn FetchResponse::header(Self, String) -> String?
 pub fn FetchResponse::json(Self) -> @json.Json raise @runtime.HostError
 pub fn FetchResponse::ok(Self) -> Bool
 pub fn FetchResponse::text(Self) -> String
+
+pub struct Hyperdrive {
+  binding : String
+  // private fields
+}
+pub async fn Hyperdrive::config(Self) -> HyperdriveConfig raise @runtime.HostError
+
+pub(all) struct HyperdriveConfig {
+  connection_string : String
+  host : String
+  port : Int32
+  user : String
+  password : String
+  database : String
+}
 
 pub(all) struct KvKeyInfo {
   name : String
@@ -150,12 +223,14 @@ pub struct KvNamespace {
 }
 pub async fn KvNamespace::delete(Self, String) -> Unit raise @runtime.HostError
 pub async fn KvNamespace::get(Self, String) -> String? raise @runtime.HostError
+pub async fn[T : @json.FromJson] KvNamespace::get_as(Self, String) -> T?
 pub async fn KvNamespace::get_bytes(Self, String) -> Bytes? raise @runtime.HostError
 pub async fn KvNamespace::get_json(Self, String) -> @json.Json? raise @runtime.HostError
 pub async fn KvNamespace::list(Self, prefix? : String, limit? : Int32, cursor? : String) -> KvListResult raise @runtime.HostError
 pub fn KvNamespace::new(String) -> Self
 pub async fn KvNamespace::put(Self, String, String, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise @runtime.HostError
 pub async fn KvNamespace::put_bytes(Self, String, Bytes, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit raise @runtime.HostError
+pub async fn[T : @json.ToJson] KvNamespace::put_value(Self, String, T, expiration_ttl? : Int32, expiration? : Int64, metadata? : @json.Json) -> Unit
 
 pub(all) struct MessageBatch {
   queue_name : String
@@ -173,6 +248,7 @@ pub(all) struct QueueMessage {
   attempts : Int32
   body : @json.Json
 }
+pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise
 
 pub struct QueueProducer {
   binding : String
@@ -180,6 +256,7 @@ pub struct QueueProducer {
 }
 pub async fn QueueProducer::send(Self, @json.Json, content_type? : String, delay_seconds? : Int32) -> Unit raise @runtime.HostError
 pub async fn QueueProducer::send_batch(Self, Array[(@json.Json, String, Int32?)]) -> Unit raise @runtime.HostError
+pub async fn[T : @json.ToJson] QueueProducer::send_value(Self, T, delay_seconds? : Int32) -> Unit
 
 pub struct R2Bucket {
   binding : String
@@ -187,7 +264,7 @@ pub struct R2Bucket {
 }
 pub async fn R2Bucket::delete(Self, String) -> Unit raise @runtime.HostError
 pub async fn R2Bucket::delete_many(Self, Array[String]) -> Unit raise @runtime.HostError
-pub async fn R2Bucket::get(Self, String) -> R2Object? raise @runtime.HostError
+pub async fn R2Bucket::get(Self, String, range_offset? : Int32, range_length? : Int32, only_if_etag? : String) -> R2Object? raise @runtime.HostError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise @runtime.HostError
 pub async fn R2Bucket::head(Self, String) -> R2ObjectHead? raise @runtime.HostError
 pub async fn R2Bucket::list(Self, prefix? : String, limit? : Int32, cursor? : String, delimiter? : String) -> R2ListResult raise @runtime.HostError
@@ -215,10 +292,23 @@ pub(all) struct R2ObjectHead {
   custom_metadata : Map[String, String]
 }
 
+pub struct RateLimiter {
+  binding : String
+  // private fields
+}
+pub async fn RateLimiter::limit(Self, String) -> Bool raise @runtime.HostError
+
 pub(all) struct ScheduledEvent {
   cron : String
   scheduled_time_ms : Int64
 }
+
+pub struct ServiceFetcher {
+  binding : String
+  // private fields
+}
+pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
+pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 
 pub struct SqlStorage {
   do_id : String
@@ -236,6 +326,46 @@ pub(all) struct SqlStorageResult {
 pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 
+pub(all) struct TailEvent {
+  script_name : String?
+  outcome : String
+  event_timestamp : Int64
+  logs : Array[@json.Json]
+  exceptions : Array[@json.Json]
+  raw : @json.Json
+}
+
+pub struct TcpSocket {
+  // private fields
+}
+pub async fn TcpSocket::close(Self) -> Unit
+pub async fn TcpSocket::read(Self) -> Bytes?
+pub async fn TcpSocket::write(Self, Bytes) -> Unit
+
+pub struct VectorizeIndex {
+  binding : String
+  // private fields
+}
+pub async fn VectorizeIndex::delete_by_ids(Self, Array[String]) -> @json.Json raise @runtime.HostError
+pub async fn VectorizeIndex::get_by_ids(Self, Array[String]) -> Array[VectorizeVector] raise @runtime.HostError
+pub async fn VectorizeIndex::insert(Self, Array[VectorizeVector]) -> @json.Json raise @runtime.HostError
+pub async fn VectorizeIndex::query(Self, Array[Double], top_k? : Int32, return_values? : Bool, return_metadata? : String, filter? : @json.Json) -> Array[VectorizeMatch] raise @runtime.HostError
+pub async fn VectorizeIndex::upsert(Self, Array[VectorizeVector]) -> @json.Json raise @runtime.HostError
+
+pub(all) struct VectorizeMatch {
+  id : String
+  score : Double
+  values : Array[Double]?
+  metadata : @json.Json?
+}
+
+pub(all) struct VectorizeVector {
+  id : String
+  values : Array[Double]
+  namespace_ : String?
+  metadata : @json.Json?
+}
+
 // Type aliases
 
 // Traits
@@ -243,4 +373,8 @@ pub(open) trait DurableObject {
   async fn init(DurableObjectContext, @runtime.Env) -> Self
   async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
   async fn alarm(Self) -> Unit = _
+}
+
+pub(open) trait WorkerEntrypoint {
+  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
 }

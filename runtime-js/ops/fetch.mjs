@@ -8,6 +8,7 @@ export async function dispatchFetchOp(op, meta, body) {
   const method = String(meta.method || "GET").toUpperCase();
   const init = { method, headers: toHeaders(meta.headers) };
   if (method !== "GET" && method !== "HEAD") init.body = body;
+  if (meta.cf !== undefined && meta.cf !== null) init.cf = meta.cf;
   const response = await globalThis.fetch(String(meta.url), init);
   const resBody = new Uint8Array(await response.arrayBuffer());
   return ok(

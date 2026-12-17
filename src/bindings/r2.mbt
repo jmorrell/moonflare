@@ -33,10 +33,44 @@ fn parse_r2_head_obj(
 pub async fn R2Bucket::get(
   self : R2Bucket,
   key : String,
+  range_offset? : Int32,
+  range_length? : Int32,
+  only_if_etag? : String,
 ) -> R2Object? raise @runtime.HostError {
   let m = meta_map()
   m.set("binding", Json::string(self.binding))
   m.set("key", Json::string(key))
+  m.set("rangeOffset", opt_int_json(range_offset))
+  m.set("rangeLength", opt_int_json(range_length))
+  m.set("onlyIfEtag", opt_string_json(only_if_etag))
+  let has_range = match range_offset {
+    Some(_) => true
+    None =>
+      match range_length {
+        Some(_) => true
+        None => false
+      }
+  }
+  if has_range {
+    let range = meta_map()
+    match range_offset {
+      Some(offset) => range.set("offset", Json::number(offset.to_double()))
+      None => ()
+    }
+    match range_length {
+      Some(length) => range.set("length", Json::number(length.to_double()))
+      None => ()
+    }
+    m.set("range", Json::object(range))
+  }
+  match only_if_etag {
+    Some(etag) => {
+      let only_if = meta_map()
+      only_if.set("etag", Json::string(etag))
+      m.set("onlyIf", Json::object(only_if))
+    }
+    None => ()
+  }
   let resp = @runtime.host_call("r2.get", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   if !obj_get_bool_or(obj, "found", true) {

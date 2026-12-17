@@ -1,6 +1,10 @@
 ///|
-extern "js" fn js_r2_get(bucket : @runtime.JsAny, key : String) -> @runtime.JsAny =
-  #| (b, k) => b.get(k)
+extern "js" fn js_r2_get(
+  bucket : @runtime.JsAny,
+  key : String,
+  opts : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (b, k, opts) => opts != null ? b.get(k, opts) : b.get(k)
 
 ///|
 extern "js" fn js_r2_obj_bytes(obj : @runtime.JsAny) -> @runtime.JsAny =
@@ -59,9 +63,45 @@ fn parse_js_r2_head(obj : @runtime.JsAny, fallback_key : String) -> R2ObjectHead
 pub async fn R2Bucket::get(
   self : R2Bucket,
   key : String,
+  range_offset? : Int32,
+  range_length? : Int32,
+  only_if_etag? : String,
 ) -> R2Object? raise @runtime.HostError {
   let bucket = self.env.js_binding(self.binding)
-  let obj = @runtime.await_js(js_r2_get(bucket, key))
+  let opts = js_obj_new()
+  let mut has_options = false
+  let has_range = match range_offset {
+    Some(_) => true
+    None =>
+      match range_length {
+        Some(_) => true
+        None => false
+      }
+  }
+  if has_range {
+    let range = js_obj_new()
+    match range_offset {
+      Some(offset) => js_obj_set(range, "offset", js_from_int(offset))
+      None => ()
+    }
+    match range_length {
+      Some(length) => js_obj_set(range, "length", js_from_int(length))
+      None => ()
+    }
+    js_obj_set(opts, "range", range)
+    has_options = true
+  }
+  match only_if_etag {
+    Some(etag) => {
+      let only_if = js_obj_new()
+      js_obj_set(only_if, "etag", js_from_string(etag))
+      js_obj_set(opts, "onlyIf", only_if)
+      has_options = true
+    }
+    None => ()
+  }
+  let opts_arg = if has_options { opts } else { @runtime.js_undefined() }
+  let obj = @runtime.await_js(js_r2_get(bucket, key, opts_arg))
   if @runtime.js_is_nullish(obj) {
     None
   } else {
