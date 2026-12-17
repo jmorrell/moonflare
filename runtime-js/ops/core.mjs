@@ -96,6 +96,18 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       }
       return ok({ ok: true });
     }
+    case "core.log": {
+      const level = meta.level === "warn" ? "warn" : meta.level === "error" ? "error" : "log";
+      const fn =
+        typeof console[level] === "function" ? console[level].bind(console) : console.log.bind(console);
+      const event = meta.event !== undefined && meta.event !== null ? meta.event : "";
+      if (Object.prototype.hasOwnProperty.call(meta, "data") && meta.data !== undefined) {
+        fn(event, meta.data);
+      } else {
+        fn(event);
+      }
+      return ok({ ok: true });
+    }
     default:
       return undefined;
   }

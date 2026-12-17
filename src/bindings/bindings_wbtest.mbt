@@ -1107,3 +1107,342 @@ test "r2 onlyIf sends etagMatches and distinguishes precondition failure" {
   assert_eq(body_len.val, 0)
   @runtime.reset_runtime_for_test()
 }
+
+///|
+test "r2 streaming get_stream reads metadata and body handle on wasm" {
+  @runtime.reset_runtime_for_test()
+  let get_metas : Ref[Array[String]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      match op {
+        "r2.get_stream" => {
+          get_metas.val.push(meta)
+          if meta.contains("\"key\":\"missing\"") {
+            Ok(mock_host_response("{\"found\":false}", b""))
+          } else {
+            Ok(
+              mock_host_response(
+                "{\"found\":true,\"key\":\"hello.txt\",\"size\":13,\"etag\":\"abc\",\"contentType\":\"text/plain\",\"customMetadata\":{\"author\":\"jane\"},\"streamHandle\":77}",
+                b"",
+              ),
+            )
+          }
+        }
+        "stream.read_all" =>
+          Ok(
+            mock_host_response(
+              "{\"ok\":true}",
+              encode_utf8("streamed-body"),
+            ),
+          )
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let found_key : Ref[String?] = { val: None, }
+  let found_size : Ref[Int64] = { val: 0L, }
+  let found_etag : Ref[String?] = { val: None, }
+  let found_ct : Ref[String?] = { val: None, }
+  let found_custom : Ref[String?] = { val: None, }
+  let body_text : Ref[String?] = { val: None, }
+  let missing_ok : Ref[Bool] = { val: false, }
+  let ranged_ok : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let env = @runtime.Env::new()
+    let bucket = r2(env, "BUCKET")
+    let got = bucket.get_stream("hello.txt") catch { _ => None }
+    match got {
+      Some(obj) => {
+        found_key.val = Some(obj.key)
+        found_size.val = obj.size
+        found_etag.val = Some(obj.etag)
+        found_ct.val = obj.content_type
+        if obj.custom_metadata.length() == 1 {
+          let (k, v) = obj.custom_metadata[0]
+          found_custom.val = Some(k + "=" + v)
+        }
+        let bytes = obj.body.read_all() catch { _ => b"" }
+        body_text.val = Some(@runtime.decode_utf8_lossy(bytes))
+      }
+      None => ()
+    }
+    let missing = bucket.get_stream("missing") catch { _ => Some(
+      {
+        key: "",
+        size: 0L,
+        etag: "",
+        content_type: None,
+        custom_metadata: [],
+        body: @http.ReadableStream::from_handle(0),
+      },
+    ) }
+    missing_ok.val = match missing {
+      None => true
+      Some(_) => false
+    }
+    let ranged = bucket.get_stream(
+      "hello.txt",
+      range_offset=5L,
+      range_length=10L,
+      only_if_etag="abc",
+    ) catch { _ => None }
+    ranged_ok.val = ranged is Some(_)
+  })
+  assert_eq(found_key.val, Some("hello.txt"))
+  assert_eq(found_size.val, 13L)
+  assert_eq(found_etag.val, Some("abc"))
+  assert_eq(found_ct.val, Some("text/plain"))
+  assert_eq(found_custom.val, Some("author=jane"))
+  assert_eq(body_text.val, Some("streamed-body"))
+  assert_eq(missing_ok.val, true)
+  assert_eq(ranged_ok.val, true)
+  assert_eq(get_metas.val.length(), 3)
+  assert_eq(get_metas.val[2].contains("\"rangeOffset\":5"), true)
+  assert_eq(get_metas.val[2].contains("\"rangeLength\":10"), true)
+  assert_eq(get_metas.val[2].contains("\"onlyIfEtag\":\"abc\""), true)
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "r2 put_stream supports buffered and handle-backed streams on wasm" {
+  @runtime.reset_runtime_for_test()
+  let metas : Ref[Array[String]] = { val: [], }
+  let bodies : Ref[Array[Bytes]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, body) {
+      match op {
+        "r2.put_stream" => {
+          metas.val.push(meta)
+          bodies.val.push(body)
+          let key = if meta.contains("\"key\":\"new.txt\"") {
+            "new.txt"
+          } else {
+            "copy.txt"
+          }
+          Ok(
+            mock_host_response(
+              "{\"key\":\"" +
+              key +
+              "\",\"size\":5,\"etag\":\"etag-s\",\"contentType\":\"text/plain\",\"customMetadata\":{\"author\":\"me\"}}",
+              b"",
+            ),
+          )
+        }
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let meta1_key : Ref[String?] = { val: None, }
+  let meta1_size : Ref[Int64] = { val: 0L, }
+  let meta1_etag : Ref[String?] = { val: None, }
+  let meta1_ct : Ref[String?] = { val: None, }
+  let meta1_custom : Ref[String?] = { val: None, }
+  let meta2_key : Ref[String?] = { val: None, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let env = @runtime.Env::new()
+    let bucket = r2(env, "BUCKET")
+    let buffered = @http.ReadableStream::from_bytes(encode_utf8("hello"))
+    let meta1 = bucket.put_stream(
+      "new.txt",
+      buffered,
+      content_type="text/plain",
+      custom_metadata=[("author", "me")],
+    ) catch {
+      _ => {
+        key: "",
+        size: 0L,
+        etag: "",
+        content_type: None,
+        custom_metadata: [],
+      }
+    }
+    meta1_key.val = Some(meta1.key)
+    meta1_size.val = meta1.size
+    meta1_etag.val = Some(meta1.etag)
+    meta1_ct.val = meta1.content_type
+    if meta1.custom_metadata.length() == 1 {
+      let (k, v) = meta1.custom_metadata[0]
+      meta1_custom.val = Some(k + "=" + v)
+    }
+    let handle_stream = @http.ReadableStream::from_handle(42)
+    let meta2 = bucket.put_stream(
+      "copy.txt",
+      handle_stream,
+      content_type="text/plain",
+      custom_metadata=[("author", "me")],
+    ) catch {
+      _ => {
+        key: "",
+        size: 0L,
+        etag: "",
+        content_type: None,
+        custom_metadata: [],
+      }
+    }
+    meta2_key.val = Some(meta2.key)
+  })
+  assert_eq(meta1_key.val, Some("new.txt"))
+  assert_eq(meta1_size.val, 5L)
+  assert_eq(meta1_etag.val, Some("etag-s"))
+  assert_eq(meta1_ct.val, Some("text/plain"))
+  assert_eq(meta1_custom.val, Some("author=me"))
+  assert_eq(meta2_key.val, Some("copy.txt"))
+  assert_eq(metas.val.length(), 2)
+  assert_eq(metas.val[0].contains("\"contentType\":\"text/plain\""), true)
+  assert_eq(metas.val[0].contains("\"customMetadata\":{\"author\":\"me\"}"), true)
+  assert_eq(metas.val[0].contains("streamHandle"), false)
+  assert_eq(bodies.val[0].length(), 5)
+  assert_eq(@runtime.decode_utf8_lossy(bodies.val[0]), "hello")
+  assert_eq(metas.val[1].contains("\"streamHandle\":42"), true)
+  assert_eq(bodies.val[1].length(), 0)
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "fetch_stream returns metadata and body handle on wasm" {
+  @runtime.reset_runtime_for_test()
+  let metas : Ref[Array[String]] = { val: [], }
+  let stream_ops : Ref[Array[String]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      match op {
+        "fetch" => {
+          metas.val.push(meta)
+          if meta.contains("\"url\":\"https://example.com/empty\"") {
+            Ok(
+              mock_host_response(
+                "{\"status\":204,\"url\":\"https://example.com/empty\",\"redirected\":false,\"headers\":[],\"streamHandle\":0}",
+                b"",
+              ),
+            )
+          } else {
+            Ok(
+              mock_host_response(
+                "{\"status\":200,\"url\":\"https://example.com/final\",\"redirected\":true,\"headers\":[[\"content-type\",\"text/plain\"],[\"x-test\",\"yes\"]],\"streamHandle\":31}",
+                b"",
+              ),
+            )
+          }
+        }
+        "stream.read_all" => {
+          stream_ops.val.push(op)
+          Ok(mock_host_response("{\"ok\":true}", encode_utf8("streamed-fetch")))
+        }
+        "stream.cancel" => {
+          stream_ops.val.push(op)
+          Ok(mock_host_response("{\"ok\":true}", b""))
+        }
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let status : Ref[Int32] = { val: 0, }
+  let url : Ref[String] = { val: "", }
+  let redirected : Ref[Bool] = { val: false, }
+  let ok_flag : Ref[Bool] = { val: false, }
+  let header_ct : Ref[String?] = { val: None, }
+  let header_missing : Ref[String?] = { val: Some("x"), }
+  let text_val : Ref[String?] = { val: None, }
+  let empty_text : Ref[String?] = { val: None, }
+  let canceled : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let resp = fetch_stream(
+      "https://example.com/start",
+      timeout_ms=50,
+      redirect="manual",
+    ) catch {
+      _ => {
+        status: 0,
+        url: "",
+        redirected: false,
+        headers: @http.Headers::new(),
+        body: @http.ReadableStream::from_handle(0),
+      }
+    }
+    status.val = resp.status
+    url.val = resp.url
+    redirected.val = resp.redirected
+    ok_flag.val = resp.ok()
+    header_ct.val = resp.header("content-type")
+    header_missing.val = resp.header("missing")
+    text_val.val = Some(resp.text() catch { _ => "" })
+    let empty_resp = fetch_stream("https://example.com/empty") catch {
+      _ => {
+        status: 0,
+        url: "",
+        redirected: false,
+        headers: @http.Headers::new(),
+        body: @http.ReadableStream::from_handle(0),
+      }
+    }
+    empty_text.val = Some(empty_resp.text() catch { _ => "" })
+    let cancel_resp = fetch_stream("https://example.com/start") catch {
+      _ => {
+        status: 0,
+        url: "",
+        redirected: false,
+        headers: @http.Headers::new(),
+        body: @http.ReadableStream::from_handle(0),
+      }
+    }
+    cancel_resp.cancel() catch { _ => () }
+    canceled.val = true
+  })
+  assert_eq(status.val, 200)
+  assert_eq(url.val, "https://example.com/final")
+  assert_eq(redirected.val, true)
+  assert_eq(ok_flag.val, true)
+  assert_eq(header_ct.val, Some("text/plain"))
+  assert_eq(header_missing.val, None)
+  assert_eq(text_val.val, Some("streamed-fetch"))
+  assert_eq(empty_text.val, Some(""))
+  assert_eq(canceled.val, true)
+  assert_eq(metas.val.length(), 3)
+  assert_eq(metas.val[0].contains("\"streamResponse\":true"), true)
+  assert_eq(metas.val[0].contains("\"timeoutMs\":50"), true)
+  assert_eq(metas.val[0].contains("\"redirect\":\"manual\""), true)
+  assert_eq(stream_ops.val.length(), 2)
+  assert_eq(stream_ops.val[0], "stream.read_all")
+  assert_eq(stream_ops.val[1], "stream.cancel")
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "structured logging emits core.log with levels and optional data on wasm" {
+  @runtime.reset_runtime_for_test()
+  let ops : Ref[Array[String]] = { val: [], }
+  let metas : Ref[Array[String]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      ops.val.push(op)
+      metas.val.push(meta)
+      Ok(mock_host_response("{\"ok\":true}", b""))
+    }),
+  )
+  @runtime.log_info("hello")
+  @runtime.log_info(
+    "with-data",
+    data=Json::object(Map([("n", Json::number(3.0))])),
+  )
+  @runtime.log_warn("warned")
+  @runtime.log_error("failed", data=Json::string("boom"))
+  assert_eq(ops.val.length(), 4)
+  assert_eq(ops.val[0], "core.log")
+  assert_eq(ops.val[1], "core.log")
+  assert_eq(ops.val[2], "core.log")
+  assert_eq(ops.val[3], "core.log")
+  assert_eq(metas.val[0].contains("\"level\":\"info\""), true)
+  assert_eq(metas.val[0].contains("\"event\":\"hello\""), true)
+  assert_eq(metas.val[0].contains("\"data\""), false)
+  assert_eq(metas.val[1].contains("\"data\":{\"n\":3}"), true)
+  assert_eq(metas.val[2].contains("\"level\":\"warn\""), true)
+  assert_eq(metas.val[2].contains("\"event\":\"warned\""), true)
+  assert_eq(metas.val[3].contains("\"level\":\"error\""), true)
+  assert_eq(metas.val[3].contains("\"data\":\"boom\""), true)
+  // Logging is infallible: a failing host transport must be swallowed.
+  @runtime.set_mock_host(
+    Some(fn(_op, _meta, _body) { Err("log transport failed") }),
+  )
+  @runtime.log_error("still-safe")
+  @runtime.reset_runtime_for_test()
+}
