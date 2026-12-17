@@ -318,6 +318,15 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
   it("exercises generated D1Database + D1PreparedStatement", async () => {
     const prepared: Array<{ query: string; bound: unknown[] }> = [];
     let batchSize = 0;
+    const baseMeta = {
+      duration: 0.25,
+      size_after: 4096,
+      rows_read: 1,
+      rows_written: 0,
+      last_row_id: 1,
+      changed_db: false,
+      changes: 0,
+    };
     const makeStatement = (query: string) => {
       const record = { query, bound: [] as unknown[] };
       prepared.push(record);
@@ -330,10 +339,14 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
           return { id: 1 };
         },
         async all() {
-          return { results: [{ id: 1 }], success: true, meta: {} };
+          return { results: [{ id: 1 }], success: true, meta: baseMeta };
         },
         async run() {
-          return { success: true, meta: { changes: 1 } };
+          return {
+            success: true,
+            meta: { ...baseMeta, changes: 1, rows_written: 1, changed_db: true },
+            results: [],
+          };
         },
         async raw() {
           return [[1]];
@@ -347,7 +360,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       },
       async batch(statements: unknown[]) {
         batchSize = statements.length;
-        return [{ results: [], success: true }];
+        return [{ results: [], success: true, meta: baseMeta }];
       },
       async exec(query: string) {
         prepared.push({ query, bound: [] });
@@ -358,11 +371,15 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     const res = await fetchWithTestEnv("/d1", { DEMO_D1: mockD1 });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      all: { results: [{ id: 1 }], success: true, meta: {} },
+      all: { results: [{ id: 1 }], success: true, meta: baseMeta },
       first: { id: 1 },
-      run: { success: true, meta: { changes: 1 } },
+      run: {
+        success: true,
+        meta: { ...baseMeta, changes: 1, rows_written: 1, changed_db: true },
+        results: [],
+      },
       raw: [[1]],
-      batch: [{ results: [], success: true }],
+      batch: [{ results: [], success: true, meta: baseMeta }],
       exec: { count: 0, duration: 1 },
     });
     expect(prepared[0]).toEqual({
@@ -370,6 +387,48 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       bound: ["ada"],
     });
     expect(batchSize).toBe(2);
+  });
+
+  it("exercises ergonomic KV extensions (bytes, typed values, typed list)", async () => {
+    const res = await SELF.fetch("http://example.com/kv-ergonomic");
+    expect(res.status).toBe(200);
+    const data = await res.json<{
+      bytes_ok: boolean;
+      typed_ok: boolean;
+      listed_ok: boolean;
+      listed: {
+        list_complete: boolean;
+        keys: Array<{ name: string; expiration?: number; metadata?: unknown }>;
+      };
+    }>();
+    expect(data.bytes_ok).toBe(true);
+    expect(data.typed_ok).toBe(true);
+    expect(data.listed_ok).toBe(true);
+    expect(data.listed.list_complete).toBe(true);
+    expect(data.listed.keys.map((k) => k.name).sort()).toEqual([
+      "ergo-bin",
+      "ergo-typed",
+    ]);
+  });
+
+  it("round-trips Bytes through js_from_bytes/js_as_bytes", async () => {
+    const res = await SELF.fetch("http://example.com/bytes");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      roundtrip_ok: true,
+      len: 11,
+      non_binary_rejected: true,
+    });
+  });
+
+  it("exercises Cache URL helpers put_url/match_url/delete_url", async () => {
+    const res = await SELF.fetch("http://example.com/cache-url");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      matched: { cached: "via-url" },
+      deleted: true,
+      after_none: true,
+    });
   });
 
   it("exercises generated Fetcher.fetch() (Browser Rendering / Assets / Service bindings)", async () => {

@@ -32,6 +32,12 @@ fn wasm_from_int(v : Int32) -> JsValue = "cf_sys" "from_int"
 fn wasm_from_double(v : Double) -> JsValue = "cf_sys" "from_double"
 
 ///|
+fn wasm_bytes_from_latin1(s : String) -> JsValue = "cf_sys" "bytes_from_latin1"
+
+///|
+fn wasm_bytes_to_latin1(v : JsValue) -> String = "cf_sys" "bytes_to_latin1"
+
+///|
 fn wasm_array_new() -> JsValue = "cf_sys" "array_new"
 
 ///|
@@ -127,6 +133,31 @@ pub fn js_from_int(i : Int32) -> JsValue {
 ///|
 pub fn js_from_double(d : Double) -> JsValue {
   wasm_from_double(d)
+}
+
+///|
+pub fn js_from_bytes(b : Bytes) -> JsValue {
+  let len = b.length()
+  let buf = StringBuilder(capacity=len)
+  for i = 0; i < len; i = i + 1 {
+    buf.write_char(b[i].to_char())
+  }
+  wasm_bytes_from_latin1(buf.to_string())
+}
+
+///|
+pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
+  let s = wasm_bytes_to_latin1(v)
+  if wasm_has_error() != 0 {
+    raise CfError(wasm_take_error())
+  }
+  let units = s.code_units()
+  let len = units.length()
+  let buf : FixedArray[Byte] = FixedArray::make(len, b'\x00')
+  for i = 0; i < len; i = i + 1 {
+    buf[i] = units[i].to_byte()
+  }
+  Bytes::from_array(buf[:])
 }
 
 ///|

@@ -133,7 +133,7 @@ pub async fn fetch(
       let status = instance.status() catch {
         @cf_sys.CfError(msg) => return json_error(msg, status=500)
       }
-      @http.Response::json(status)
+      @http.Response::json(ToJson::to_json(status))
     }
     (@http.Method::Post, "/orders/approve") => {
       let id = match req.query("id") {

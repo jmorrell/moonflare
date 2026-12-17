@@ -191,7 +191,8 @@
     "VectorizeQueryOptions",
     "QueueSendOptions",
     "AnalyticsEngineDataPoint",
-    "RateLimitOptions"
+    "RateLimitOptions",
+    "R2ListOptions"
   ],
   "interfaces": {
     "Tracing": {
@@ -323,13 +324,19 @@
             "fixedArgs": { "1": "\"json\"" },
             "returnType": "async:json"
           }
+        ],
+        "put": [
+          {
+            "name": "put_text",
+            "paramTypes": { "key": "string", "value": "string", "options": "KVNamespacePutOptions?" }
+          },
+          {
+            "name": "put_js",
+            "paramTypes": { "key": "string", "value": "js_value", "options": "KVNamespacePutOptions?" }
+          }
         ]
       },
       "methods": {
-        "put": {
-          "name": "put_text",
-          "paramTypes": { "key": "string", "value": "string", "options": "KVNamespacePutOptions?" }
-        },
         "delete": {
           "name": "delete",
           "paramTypes": { "key": "string" }
@@ -337,7 +344,7 @@
         "list": {
           "name": "list",
           "paramTypes": { "options": "KVNamespaceListOptions?" },
-          "returnType": "async:json"
+          "returnType": "async:KVNamespaceListResult"
         }
       }
     },
@@ -397,7 +404,7 @@
         "delete": { "name": "delete" },
         "status": {
           "name": "status",
-          "returnType": "async:json"
+          "returnType": "async:InstanceStatus"
         },
         "sendEvent": {
           "name": "send_event",
@@ -473,6 +480,18 @@
       "skipProperties": ["downloads", "captions"]
     },
     "R2Bucket": {
+      "overloads": {
+        "delete": [
+          {
+            "name": "delete",
+            "paramTypes": { "keys": "string" }
+          },
+          {
+            "name": "delete_many",
+            "paramTypes": { "keys": "string[]" }
+          }
+        ]
+      },
       "methods": {
         "head": {
           "name": "head",
@@ -488,13 +507,9 @@
           "overloadIndex": 1,
           "paramTypes": { "key": "string", "value": "js_value", "options": "json?" }
         },
-        "delete": {
-          "name": "delete",
-          "paramTypes": { "keys": "string" }
-        },
         "list": {
           "name": "list",
-          "paramTypes": { "options": "json?" },
+          "paramTypes": { "options": "R2ListOptions?" },
           "returnType": "async:json"
         }
       },
@@ -507,13 +522,13 @@
         "size": { "name": "size" },
         "etag": { "name": "etag" },
         "httpEtag": { "name": "http_etag" },
-        "storageClass": { "name": "storage_class" }
+        "storageClass": { "name": "storage_class" },
+        "httpMetadata": { "name": "http_metadata", "type": "json?" },
+        "customMetadata": { "name": "custom_metadata", "type": "json?" }
       },
       "skipProperties": [
         "checksums",
         "uploaded",
-        "httpMetadata",
-        "customMetadata",
         "range",
         "ssecKeyMd5"
       ],
@@ -522,7 +537,9 @@
     "R2ObjectBody": {
       "properties": {
         "body": { "name": "body" },
-        "bodyUsed": { "name": "body_used" }
+        "bodyUsed": { "name": "body_used" },
+        "httpMetadata": { "name": "http_metadata", "type": "json?" },
+        "customMetadata": { "name": "custom_metadata", "type": "json?" }
       },
       "methods": {
         "text": { "name": "text" },
@@ -531,8 +548,6 @@
       "skipProperties": [
         "checksums",
         "uploaded",
-        "httpMetadata",
-        "customMetadata",
         "range",
         "ssecKeyMd5"
       ],
@@ -546,34 +561,44 @@
         },
         "batch": {
           "name": "batch",
-          "returnType": "async:json"
+          "returnType": "async:D1Result[]"
         },
         "exec": {
           "name": "exec",
           "paramTypes": { "query": "string" },
-          "returnType": "async:json"
+          "returnType": "async:D1ExecResult"
         }
       },
       "skipMethods": ["withSession", "dump"]
     },
     "D1PreparedStatement": {
+      "overloads": {
+        "first": [
+          {
+            "name": "first_col",
+            "overloadIndex": 0,
+            "paramTypes": { "colName": "string" },
+            "returnType": "async:json?"
+          },
+          {
+            "name": "first",
+            "overloadIndex": 1,
+            "returnType": "async:json?"
+          }
+        ]
+      },
       "methods": {
         "bind": {
           "name": "bind",
           "paramTypes": { "values": "json" }
         },
-        "first": {
-          "name": "first",
-          "overloadIndex": 1,
-          "returnType": "async:json?"
-        },
         "run": {
           "name": "run",
-          "returnType": "async:json"
+          "returnType": "async:D1Result"
         },
         "all": {
           "name": "all",
-          "returnType": "async:json"
+          "returnType": "async:D1Result"
         },
         "raw": {
           "name": "raw",
@@ -902,27 +927,27 @@
         "query": {
           "name": "query",
           "paramTypes": { "vector": "json", "options": "VectorizeQueryOptions" },
-          "returnType": "async:json"
+          "returnType": "async:VectorizeMatches"
         },
         "queryById": {
           "name": "query_by_id",
           "paramTypes": { "vectorId": "string", "options": "VectorizeQueryOptions" },
-          "returnType": "async:json"
+          "returnType": "async:VectorizeMatches"
         },
         "insert": {
           "name": "insert",
           "paramTypes": { "vectors": "json" },
-          "returnType": "async:json"
+          "returnType": "async:VectorizeAsyncMutation"
         },
         "upsert": {
           "name": "upsert",
           "paramTypes": { "vectors": "json" },
-          "returnType": "async:json"
+          "returnType": "async:VectorizeAsyncMutation"
         },
         "deleteByIds": {
           "name": "delete_by_ids",
           "paramTypes": { "ids": "string[]" },
-          "returnType": "async:json"
+          "returnType": "async:VectorizeAsyncMutation"
         },
         "getByIds": {
           "name": "get_by_ids",
@@ -965,7 +990,7 @@
         "limit": {
           "name": "limit",
           "paramTypes": { "options": "RateLimitOptions" },
-          "returnType": "async:json"
+          "returnType": "async:RateLimitOutcome"
         }
       }
     },
@@ -1042,8 +1067,53 @@
       }
     }
   },
+  "dataStructOverrides": {
+    "D1Meta": {
+      "duration": { "default": "0.0" },
+      "size_after": { "default": "0.0" },
+      "rows_read": { "default": "0.0" },
+      "rows_written": { "default": "0.0" },
+      "last_row_id": { "default": "0.0" },
+      "changed_db": { "default": "false" },
+      "changes": { "default": "0.0" }
+    },
+    "D1Response": {
+      "success": "bool",
+      "meta": "D1Meta",
+      "error": { "skip": true }
+    },
+    "D1Result": {
+      "results": { "type": "json[]", "default": "[]" }
+    },
+    "KVNamespaceListKey": {
+      "name": "string",
+      "metadata": "json?"
+    },
+    "VectorizeMatch": {
+      "id": "string",
+      "score": "double",
+      "values": "double[]?",
+      "namespace": "string?",
+      "metadata": "json?"
+    },
+    "InstanceStatus": {
+      "status": "string",
+      "error": "json?",
+      "output": "json?"
+    }
+  },
   "dataStructs": [
     "TracingSpanContext",
-    "TracingSpanStatus"
+    "TracingSpanStatus",
+    "RateLimitOutcome",
+    "D1Meta",
+    "D1Result",
+    "D1ExecResult",
+    "KVNamespaceListKey",
+    "KVNamespaceListResult",
+    "VectorizeAsyncMutation",
+    "VectorizeMatch",
+    "VectorizeMatches",
+    "InstanceStatus"
   ]
 }

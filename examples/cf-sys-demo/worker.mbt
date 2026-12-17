@@ -128,8 +128,63 @@ pub async fn fetch(
         },
       )
       out.set("with_meta", with_meta)
-      out.set("listed", listed)
+      out.set("listed", ToJson::to_json(listed))
       out.set("deleted", Json::boolean(after_del is None))
+      @http.Response::json(Json::object(out))
+    }
+    "/kv-ergonomic" => {
+      let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
+      let binary = b"\x00\x01\xffhello\xfe\x00"
+      kv.put_bytes("ergo-bin", binary)
+      let got_bytes = kv.get_bytes("ergo-bin")
+      let bytes_ok = match got_bytes {
+        Some(b) => b == binary
+        None => false
+      }
+      let doc : Map[String, Json] = Map([
+        ("mode", Json::string("typed")),
+        ("count", Json::number(42.0)),
+      ])
+      kv.put_value("ergo-typed", doc)
+      let loaded : Map[String, Json]? = kv.get_as("ergo-typed")
+      let typed_ok = match loaded {
+        Some(m) =>
+          match (m.get("mode"), m.get("count")) {
+            (Some(String(s)), Some(Number(n, ..))) => s == "typed" &&
+              n == 42.0
+            _ => false
+          }
+        None => false
+      }
+      let listed = kv.list(
+        options=@cf_sys.KVNamespaceListOptions::new(prefix="ergo-", limit=10.0),
+      )
+      let names = listed.keys.map(fn(k) { k.name })
+      let listed_ok = listed.list_complete &&
+        names.contains("ergo-bin") &&
+        names.contains("ergo-typed")
+      let out : Map[String, Json] = Map([])
+      out.set("bytes_ok", Json::boolean(bytes_ok))
+      out.set("typed_ok", Json::boolean(typed_ok))
+      out.set("listed", ToJson::to_json(listed))
+      out.set("listed_ok", Json::boolean(listed_ok))
+      @http.Response::json(Json::object(out))
+    }
+    "/bytes" => {
+      let raw = b"\x00\x01\x7f\x80\xffhello\x00"
+      let js = @cf_sys.js_from_bytes(raw)
+      let back = @cf_sys.js_as_bytes(js)
+      let roundtrip_ok = back == raw
+      let non_binary_rejected = try {
+        let _ = @cf_sys.js_as_bytes(@cf_sys.js_from_string("not-binary"))
+        false
+      } catch {
+        _ => true
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("roundtrip_ok", Json::boolean(roundtrip_ok))
+      out.set("len", Json::number(back.length().to_double()))
+      out.set("non_binary_rejected", Json::boolean(non_binary_rejected))
       @http.Response::json(Json::object(out))
     }
     "/images" => {
@@ -213,7 +268,7 @@ pub async fn fetch(
       out.set("created_id", Json::string(created_id))
       out.set("existing_id", Json::string(existing_id))
       out.set("batch", batch)
-      out.set("status", status)
+      out.set("status", ToJson::to_json(status))
       @http.Response::json(Json::object(out))
     }
     "/secrets" => {
@@ -295,7 +350,7 @@ pub async fn fetch(
       let batch = db.batch([bound, db.prepare("INSERT INTO log VALUES (1)")])
       let exec = db.exec("CREATE TABLE IF NOT EXISTS log (id INTEGER)")
       let out : Map[String, Json] = Map([])
-      out.set("all", all)
+      out.set("all", ToJson::to_json(all))
       out.set(
         "first",
         match first {
@@ -303,10 +358,10 @@ pub async fn fetch(
           None => Json::null()
         },
       )
-      out.set("run", run)
+      out.set("run", ToJson::to_json(run))
       out.set("raw", raw)
-      out.set("batch", batch)
-      out.set("exec", exec)
+      out.set("batch", ToJson::to_json(batch))
+      out.set("exec", ToJson::to_json(exec))
       @http.Response::json(Json::object(out))
     }
     "/fetcher" => {
@@ -488,6 +543,33 @@ pub async fn fetch(
       out.set("after_none", Json::boolean(after_none))
       @http.Response::json(Json::object(out))
     }
+    "/cache-url" => {
+      let cache = @cf_sys.caches().open("demo-url")
+      let url = "https://demo.test/cache-url"
+      let response = @cf_sys.Response::from_json(
+        Json::object(Map([("cached", Json::string("via-url"))])),
+        init=@cf_sys.ResponseInit::new(
+          headers=Json::object(Map([
+            ("cache-control", Json::string("public, max-age=60")),
+          ])),
+        ),
+      )
+      cache.put_url(url, response)
+      let matched = match cache.match_url(url) {
+        Some(r) => r.json()
+        None => Json::null()
+      }
+      let deleted = cache.delete_url(url)
+      let after_none = match cache.match_url(url) {
+        Some(_) => false
+        None => true
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("matched", matched)
+      out.set("deleted", Json::boolean(deleted))
+      out.set("after_none", Json::boolean(after_none))
+      @http.Response::json(Json::object(out))
+    }
     "/ai" => {
       let ai = @cf_sys.Ai::from_env(env, "DEMO_AI")
       let log_id = match ai.ai_gateway_log_id() {
@@ -548,11 +630,11 @@ pub async fn fetch(
       let got = v.get_by_ids(["vec-1"])
       let out : Map[String, Json] = Map([])
       out.set("describe", desc)
-      out.set("query", query_res)
-      out.set("query_by_id", qby)
-      out.set("insert", ins)
-      out.set("upsert", ups)
-      out.set("delete", del)
+      out.set("query", ToJson::to_json(query_res))
+      out.set("query_by_id", ToJson::to_json(qby))
+      out.set("insert", ToJson::to_json(ins))
+      out.set("upsert", ToJson::to_json(ups))
+      out.set("delete", ToJson::to_json(del))
       out.set("get", got)
       @http.Response::json(Json::object(out))
     }
@@ -611,7 +693,7 @@ pub async fn fetch(
       let res = rl.limit(
         @cf_sys.RateLimitOptions::new(key="user-1", delta=1.0),
       )
-      @http.Response::json(res)
+      @http.Response::json(ToJson::to_json(res))
     }
     "/dispatch" => {
       let ns = @cf_sys.DispatchNamespace::from_env(env, "DEMO_DISPATCH")

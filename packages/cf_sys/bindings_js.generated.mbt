@@ -466,9 +466,9 @@ extern "js" fn js_kv_namespace_list(self : KVNamespace, options : JsValue) -> Js
   #| }
 
 ///|
-pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> Json raise CfError {
+pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> KVNamespaceListResult raise CfError {
   let raw = await_promise(js_kv_namespace_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -481,6 +481,20 @@ extern "js" fn js_kv_namespace_put_text(self : KVNamespace, key : String, value 
 ///|
 pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise CfError {
   let raw = await_promise(js_kv_namespace_put_text(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_kv_namespace_put_js(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise =
+  #| (self, key, value, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn KVNamespace::put_js(self : KVNamespace, key : String, value : JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError {
+  let raw = await_promise(js_kv_namespace_put_js(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -752,9 +766,9 @@ extern "js" fn js_workflow_instance_status(self : WorkflowInstance) -> JsPromise
 
 ///|
 /// Returns the current status of the instance.
-pub async fn WorkflowInstance::status(self : WorkflowInstance) -> Json raise CfError {
+pub async fn WorkflowInstance::status(self : WorkflowInstance) -> InstanceStatus raise CfError {
   let raw = await_promise(js_workflow_instance_status(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -1072,6 +1086,20 @@ pub async fn R2Bucket::delete(self : R2Bucket, keys : String) -> Unit raise CfEr
 }
 
 ///|
+extern "js" fn js_r2_bucket_delete_many(self : R2Bucket, keys : JsValue) -> JsPromise =
+  #| (self, keys) => {
+  #|   try { return Promise.resolve(self["delete"](keys)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn R2Bucket::delete_many(self : R2Bucket, keys : Array[String]) -> Unit raise CfError {
+  let raw = await_promise(js_r2_bucket_delete_many(self, json_to_js(ToJson::to_json(keys))))
+  let _ = raw
+  ()
+}
+
+///|
 extern "js" fn js_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise =
   #| (self, options) => {
   #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
@@ -1079,8 +1107,8 @@ extern "js" fn js_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromis
   #| }
 
 ///|
-pub async fn R2Bucket::list(self : R2Bucket, options? : Json) -> Json raise CfError {
-  let raw = await_promise(js_r2_bucket_list(self, json_opt_to_js(options)))
+pub async fn R2Bucket::list(self : R2Bucket, options? : R2ListOptions) -> Json raise CfError {
+  let raw = await_promise(js_r2_bucket_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -1163,6 +1191,42 @@ extern "js" fn js_r2_object_get_http_etag(self : R2Object) -> JsValue =
 pub fn R2Object::http_etag(self : R2Object) -> String raise CfError {
   let raw = unwrap_sync_envelope(js_r2_object_get_http_etag(self))
   js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_get_http_metadata(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["httpMetadata"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::http_metadata(self : R2Object) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_http_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_r2_object_get_custom_metadata(self : R2Object) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["customMetadata"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2Object::custom_metadata(self : R2Object) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_r2_object_get_custom_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
 }
 
 ///|
@@ -1257,6 +1321,42 @@ extern "js" fn js_r2_object_body_get_http_etag(self : R2ObjectBody) -> JsValue =
 pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise CfError {
   let raw = unwrap_sync_envelope(js_r2_object_body_get_http_etag(self))
   js_as_string(raw)
+}
+
+///|
+extern "js" fn js_r2_object_body_get_http_metadata(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["httpMetadata"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_http_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_r2_object_body_get_custom_metadata(self : R2ObjectBody) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["customMetadata"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_r2_object_body_get_custom_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
 }
 
 ///|
@@ -1400,9 +1500,17 @@ extern "js" fn js_d1_database_batch(self : D1Database, statements : JsValue) -> 
   #| }
 
 ///|
-pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Json raise CfError {
+pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Array[D1Result] raise CfError {
   let raw = await_promise(js_d1_database_batch(self, js_array_from_values(statements.map(fn(__v) { D1PreparedStatement::as_js_value(__v) }))))
-  js_to_json(raw)
+  {
+  let __arr = raw
+  let __out : Array[D1Result] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
 }
 
 ///|
@@ -1413,9 +1521,9 @@ extern "js" fn js_d1_database_exec(self : D1Database, query : String) -> JsPromi
   #| }
 
 ///|
-pub async fn D1Database::exec(self : D1Database, query : String) -> Json raise CfError {
+pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult raise CfError {
   let raw = await_promise(js_d1_database_exec(self, query))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -1448,6 +1556,24 @@ pub fn D1PreparedStatement::bind(self : D1PreparedStatement, values : Json) -> D
 }
 
 ///|
+extern "js" fn js_d1_prepared_statement_first_col(self : D1PreparedStatement, col_name : String) -> JsPromise =
+  #| (self, col_name) => {
+  #|   try { return Promise.resolve(self["first"](col_name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn D1PreparedStatement::first_col(self : D1PreparedStatement, col_name : String) -> Json? raise CfError {
+  let raw = await_promise(js_d1_prepared_statement_first_col(self, col_name))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
 extern "js" fn js_d1_prepared_statement_first(self : D1PreparedStatement) -> JsPromise =
   #| (self) => {
   #|   try { return Promise.resolve(self["first"]()); }
@@ -1473,9 +1599,9 @@ extern "js" fn js_d1_prepared_statement_run(self : D1PreparedStatement) -> JsPro
   #| }
 
 ///|
-pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> Json raise CfError {
+pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(js_d1_prepared_statement_run(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -1486,9 +1612,9 @@ extern "js" fn js_d1_prepared_statement_all(self : D1PreparedStatement) -> JsPro
   #| }
 
 ///|
-pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> Json raise CfError {
+pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(js_d1_prepared_statement_all(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2937,9 +3063,9 @@ extern "js" fn js_vectorize_query(self : Vectorize, vector : JsValue, options : 
 
 ///|
 /// Use the provided vector to perform a similarity search across the index.
-pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> Json raise CfError {
+pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
   let raw = await_promise(js_vectorize_query(self, json_to_js(vector), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2951,9 +3077,9 @@ extern "js" fn js_vectorize_query_by_id(self : Vectorize, vector_id : String, op
 
 ///|
 /// Use the provided vector-id to perform a similarity search across the index.
-pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> Json raise CfError {
+pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
   let raw = await_promise(js_vectorize_query_by_id(self, vector_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2965,9 +3091,9 @@ extern "js" fn js_vectorize_insert(self : Vectorize, vectors : JsValue) -> JsPro
 
 ///|
 /// Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.
-pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> Json raise CfError {
+pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(js_vectorize_insert(self, json_to_js(vectors)))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2979,9 +3105,9 @@ extern "js" fn js_vectorize_upsert(self : Vectorize, vectors : JsValue) -> JsPro
 
 ///|
 /// Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.
-pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> Json raise CfError {
+pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(js_vectorize_upsert(self, json_to_js(vectors)))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2993,9 +3119,9 @@ extern "js" fn js_vectorize_delete_by_ids(self : Vectorize, ids : JsValue) -> Js
 
 ///|
 /// Delete a list of vectors with a matching id.
-pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
+pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(js_vectorize_delete_by_ids(self, json_to_js(ToJson::to_json(ids))))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -3231,9 +3357,9 @@ extern "js" fn js_rate_limit_limit(self : RateLimit, options : JsValue) -> JsPro
 
 ///|
 /// Rate limit a request based on the provided options.
-pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> Json raise CfError {
+pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> RateLimitOutcome raise CfError {
   let raw = await_promise(js_rate_limit_limit(self, options.to_js_value()))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|

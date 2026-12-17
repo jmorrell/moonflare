@@ -549,6 +549,419 @@
           }
         }
       ]
+    },
+    {
+      "name": "RateLimitOutcome",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "success",
+          "mbtName": "success",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ]
+    },
+    {
+      "name": "D1Meta",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "duration",
+          "mbtName": "duration",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "size_after",
+          "mbtName": "size_after",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "rows_read",
+          "mbtName": "rows_read",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "rows_written",
+          "mbtName": "rows_written",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "last_row_id",
+          "mbtName": "last_row_id",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "changed_db",
+          "mbtName": "changed_db",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          },
+          "default": "false"
+        },
+        {
+          "jsName": "changes",
+          "mbtName": "changes",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          },
+          "default": "0.0"
+        },
+        {
+          "jsName": "served_by_region",
+          "mbtName": "served_by_region",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "served_by_colo",
+          "mbtName": "served_by_colo",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "served_by_primary",
+          "mbtName": "served_by_primary",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "timings",
+          "mbtName": "timings",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "total_attempts",
+          "mbtName": "total_attempts",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "D1Result",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "success",
+          "mbtName": "success",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "meta",
+          "mbtName": "meta",
+          "optional": false,
+          "type": {
+            "kind": "data",
+            "name": "D1Meta"
+          }
+        },
+        {
+          "jsName": "results",
+          "mbtName": "results",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "json"
+            }
+          },
+          "default": "[]"
+        }
+      ]
+    },
+    {
+      "name": "D1ExecResult",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "count",
+          "mbtName": "count",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "duration",
+          "mbtName": "duration",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "KVNamespaceListKey",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "name",
+          "mbtName": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "expiration",
+          "mbtName": "expiration",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "metadata",
+          "mbtName": "metadata",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "KVNamespaceListResult",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "list_complete",
+          "mbtName": "list_complete",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "keys",
+          "mbtName": "keys",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "KVNamespaceListKey"
+            }
+          }
+        },
+        {
+          "jsName": "cursor",
+          "mbtName": "cursor",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cacheStatus",
+          "mbtName": "cache_status",
+          "optional": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "VectorizeAsyncMutation",
+      "doc": "Result type indicating a mutation on the Vectorize Index. Actual mutations are processed async where the `mutationId` is the unique identifier for the operation.",
+      "fields": [
+        {
+          "jsName": "mutationId",
+          "mbtName": "mutation_id",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "VectorizeMatch",
+      "doc": "Represents a matched vector for a query along with its score and (if specified) the matching vector information.",
+      "fields": [
+        {
+          "jsName": "values",
+          "mbtName": "values",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "double"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "namespace",
+          "mbtName": "namespace_",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "metadata",
+          "mbtName": "metadata",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "score",
+          "mbtName": "score",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "VectorizeMatches",
+      "doc": "A set of matching for a particular query.",
+      "fields": [
+        {
+          "jsName": "matches",
+          "mbtName": "matches",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "VectorizeMatch"
+            }
+          }
+        },
+        {
+          "jsName": "count",
+          "mbtName": "count",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "InstanceStatus",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "status",
+          "mbtName": "status",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "error",
+          "mbtName": "error",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "output",
+          "mbtName": "output",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        }
+      ]
     }
   ],
   "optionStructs": [
@@ -1373,6 +1786,81 @@
           }
         }
       ]
+    },
+    {
+      "name": "R2ListOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "limit",
+          "mbtName": "limit",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "prefix",
+          "mbtName": "prefix",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cursor",
+          "mbtName": "cursor",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "delimiter",
+          "mbtName": "delimiter",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "startAfter",
+          "mbtName": "start_after",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "include",
+          "mbtName": "include_",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "string"
+              }
+            }
+          }
+        }
+      ]
     }
   ],
   "interfaces": [
@@ -2102,7 +2590,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "KVNamespaceListResult"
             }
           }
         },
@@ -2128,6 +2617,56 @@
               "rest": false,
               "type": {
                 "kind": "string"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "KVNamespacePutOptions"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "put",
+          "mbtName": "put_js",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -2555,7 +3094,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "InstanceStatus"
             }
           }
         },
@@ -3040,6 +3580,35 @@
           }
         },
         {
+          "jsName": "delete",
+          "mbtName": "delete_many",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "keys",
+              "mbtName": "keys",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "array",
+                "inner": {
+                  "kind": "string"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
           "jsName": "list",
           "mbtName": "list",
           "doc": "",
@@ -3052,7 +3621,8 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "R2ListOptions"
                 }
               },
               "jsIndex": 0
@@ -3117,6 +3687,28 @@
           }
         },
         {
+          "jsName": "httpMetadata",
+          "mbtName": "http_metadata",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "customMetadata",
+          "mbtName": "custom_metadata",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
           "jsName": "storageClass",
           "mbtName": "storage_class",
           "doc": "",
@@ -3171,6 +3763,28 @@
           "doc": "",
           "type": {
             "kind": "string"
+          }
+        },
+        {
+          "jsName": "httpMetadata",
+          "mbtName": "http_metadata",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
+          }
+        },
+        {
+          "jsName": "customMetadata",
+          "mbtName": "custom_metadata",
+          "doc": "",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
           }
         },
         {
@@ -3334,7 +3948,11 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "array",
+              "inner": {
+                "kind": "data",
+                "name": "D1Result"
+              }
             }
           }
         },
@@ -3360,7 +3978,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "D1ExecResult"
             }
           }
         }
@@ -3399,6 +4018,35 @@
         },
         {
           "jsName": "first",
+          "mbtName": "first_col",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "colName",
+              "mbtName": "col_name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "option",
+              "inner": {
+                "kind": "json"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "first",
           "mbtName": "first",
           "doc": "",
           "params": [],
@@ -3426,7 +4074,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "D1Result"
             }
           }
         },
@@ -3441,7 +4090,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "D1Result"
             }
           }
         },
@@ -5727,7 +6377,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "VectorizeMatches"
             }
           }
         },
@@ -5767,7 +6418,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "VectorizeMatches"
             }
           }
         },
@@ -5793,7 +6445,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "VectorizeAsyncMutation"
             }
           }
         },
@@ -5819,7 +6472,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "VectorizeAsyncMutation"
             }
           }
         },
@@ -5848,7 +6502,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "VectorizeAsyncMutation"
             }
           }
         },
@@ -6115,7 +6770,8 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "data",
+              "name": "RateLimitOutcome"
             }
           }
         }

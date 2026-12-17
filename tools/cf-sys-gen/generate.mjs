@@ -61,6 +61,7 @@ const RESERVED_MBT_IDENTS = new Set([
   "method",
   "default",
   "namespace",
+  "include",
 ]);
 
 function toSnakeCase(name) {
@@ -370,6 +371,12 @@ function mapTsTypeNode(
   if (ts.isLiteralTypeNode(typeNode)) {
     if (ts.isStringLiteral(typeNode.literal)) return { kind: "string" };
     if (ts.isNumericLiteral(typeNode.literal)) return { kind: "double" };
+    if (
+      typeNode.literal.kind === ts.SyntaxKind.TrueKeyword ||
+      typeNode.literal.kind === ts.SyntaxKind.FalseKeyword
+    ) {
+      return { kind: "bool" };
+    }
   }
   if (ts.isArrayTypeNode(typeNode)) {
     let inner = mapTsTypeNode(
@@ -691,34 +698,283 @@ function extractIr(manifest) {
     return params;
   }
 
-  // Extract data structs
+  // Extract data structs (interfaces, classes, type aliases, intersections & unions)
+  const dataStructOverrides = manifest.dataStructOverrides || {};
+
+  function extractLiteralKeysFromTypeNode(typeNode) {
+    const t = unwrapTypeNode(typeNode);
+    if (!t) return null;
+    if (ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal)) {
+      return new Set([t.literal.text]);
+    }
+    if (ts.isUnionTypeNode(t)) {
+      const keys = new Set();
+      for (const member of t.types) {
+        const m = unwrapTypeNode(member);
+        if (ts.isLiteralTypeNode(m) && ts.isStringLiteral(m.literal)) {
+          keys.add(m.literal.text);
+        } else {
+          return null;
+        }
+      }
+      return keys;
+    }
+    return null;
+  }
+
+  function collectTypeNodeBranches(typeNode, visited) {
+    const t = unwrapTypeNode(typeNode);
+    if (!t) return [];
+    if (ts.isUnionTypeNode(t)) {
+      const branches = [];
+      for (const member of t.types) {
+        if (isNullishTypeNode(member)) continue;
+        branches.push(...collectTypeNodeBranches(member, visited));
+      }
+      return branches;
+    }
+    if (ts.isIntersectionTypeNode(t)) {
+      let branches = [[]];
+      for (const part of t.types) {
+        const partBranches = collectTypeNodeBranches(part, visited);
+        if (partBranches.length === 0) continue;
+        const next = [];
+        for (const b of branches) {
+          for (const pb of partBranches) {
+            next.push([...b, ...pb]);
+          }
+        }
+        branches = next;
+      }
+      return branches;
+    }
+    if (ts.isTypeLiteralNode(t)) {
+      return [Array.from(t.members).map((member) => ({ member }))];
+    }
+    if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+      const name = t.typeName.text;
+      if (name === "Partial" || name === "Required" || name === "Pick" || name === "Omit") {
+        if (!t.typeArguments || t.typeArguments.length === 0) return [];
+        let branches = collectTypeNodeBranches(t.typeArguments[0], visited);
+        if (name === "Partial") {
+          return branches.map((branch) =>
+            branch.map((entry) => ({ ...entry, forceOptional: true })),
+          );
+        }
+        if (name === "Required") {
+          return branches.map((branch) =>
+            branch.map((entry) => ({ ...entry, forceOptional: false })),
+          );
+        }
+        const keys = t.typeArguments[1]
+          ? extractLiteralKeysFromTypeNode(t.typeArguments[1])
+          : null;
+        if (!keys) return branches;
+        return branches.map((branch) =>
+          branch.filter((entry) => {
+            const jsName = ts.isPropertySignature(entry.member)
+              ? getPropertyNameText(entry.member.name)
+              : null;
+            if (!jsName) return false;
+            return name === "Pick" ? keys.has(jsName) : !keys.has(jsName);
+          }),
+        );
+      }
+      if (name === "Record") return [];
+      if (visited.has(name)) return [];
+      const nextVisited = new Set(visited);
+      nextVisited.add(name);
+      const decls = declMap.get(name) || [];
+      const alias = typeAliasMap.get(name);
+      if (decls.length === 0 && !alias) return [];
+      const branches = [];
+      if (decls.length > 0) {
+        const members = [];
+        for (const decl of decls) {
+          members.push(
+            ...resolveDeclMembers(decl, declMap, typeAliasMap, new Set(nextVisited)),
+          );
+        }
+        branches.push(members.map((member) => ({ member, sourceName: name })));
+      }
+      if (alias) {
+        branches.push(...collectTypeNodeBranches(alias.type, nextVisited));
+      }
+      return branches;
+    }
+    return [];
+  }
+
+  function mergeDataFieldTypes(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (JSON.stringify(a) === JSON.stringify(b)) return a;
+    if (a.kind === "js_value") return b;
+    if (b.kind === "js_value") return a;
+    if (a.kind === "option" && b.kind === "option") {
+      return { kind: "option", inner: mergeDataFieldTypes(a.inner, b.inner) };
+    }
+    if (a.kind === "option") {
+      const merged = mergeDataFieldTypes(a.inner, b);
+      return merged === a.inner ? a : { kind: "option", inner: merged };
+    }
+    if (b.kind === "option") {
+      const merged = mergeDataFieldTypes(a, b.inner);
+      return merged === b.inner ? b : { kind: "option", inner: merged };
+    }
+    if (a.kind === "array" && b.kind === "array") {
+      return { kind: "array", inner: mergeDataFieldTypes(a.inner, b.inner) };
+    }
+    if (a.kind === "json" || b.kind === "json") return { kind: "json" };
+    if (a.kind === b.kind) {
+      if (
+        a.kind === "data" ||
+        a.kind === "handle" ||
+        a.kind === "enum" ||
+        a.kind === "option_struct" ||
+        a.kind === "trait"
+      ) {
+        return a.name === b.name ? a : { kind: "json" };
+      }
+      return a;
+    }
+    if (
+      (a.kind === "string" && b.kind === "enum") ||
+      (a.kind === "enum" && b.kind === "string")
+    ) {
+      return { kind: "string" };
+    }
+    return { kind: "json" };
+  }
+
   const dataStructs = [];
   for (const structName of manifest.dataStructs || []) {
-    const decls = declMap.get(structName);
-    if (!decls || decls.length === 0) {
+    const decls = declMap.get(structName) || [];
+    const aliasDecl = typeAliasMap.get(structName);
+    if (decls.length === 0 && !aliasDecl) {
       throw new Error(`Data struct "${structName}" not found in ${manifest.sourceDts}`);
     }
-    const fields = [];
-    const seen = new Set();
-    for (const decl of decls) {
-      for (const member of decl.members) {
+    const overrides = dataStructOverrides[structName] || {};
+    let branches = [];
+    if (decls.length > 0) {
+      const members = [];
+      for (const decl of decls) {
+        members.push(
+          ...resolveDeclMembers(decl, declMap, typeAliasMap, new Set([structName])),
+        );
+      }
+      branches.push(members.map((member) => ({ member, sourceName: structName })));
+    }
+    if (aliasDecl) {
+      branches.push(...collectTypeNodeBranches(aliasDecl.type, new Set([structName])));
+    }
+    if (branches.length === 0) branches = [[]];
+    const totalBranches = branches.length;
+    const order = [];
+    const occurrences = new Map();
+    for (let bIdx = 0; bIdx < branches.length; bIdx++) {
+      const seenInBranch = new Set();
+      for (const entry of branches[bIdx]) {
+        const member = entry.member;
         if (!ts.isPropertySignature(member)) continue;
         const jsName = getPropertyNameText(member.name);
-        if (!jsName || seen.has(jsName)) continue;
-        seen.add(jsName);
-        const optional = Boolean(member.questionToken);
-        const baseType = classifyStructFieldType(member.type, structName, jsName);
-        fields.push({
-          jsName,
-          mbtName: safeMbtIdent(jsName),
-          optional,
-          type: optional && baseType.kind !== "option" ? { kind: "option", inner: baseType } : baseType,
+        if (!jsName || seenInBranch.has(jsName)) continue;
+        seenInBranch.add(jsName);
+        if (!occurrences.has(jsName)) {
+          order.push(jsName);
+          occurrences.set(jsName, []);
+        }
+        occurrences.get(jsName).push({
+          member,
+          forceOptional: entry.forceOptional,
+          sourceName: entry.sourceName,
+          branchIndex: bIdx,
         });
       }
     }
+    const fields = [];
+    for (const jsName of order) {
+      const occs = occurrences.get(jsName) || [];
+      let override = overrides[jsName];
+      if (override === undefined) {
+        for (const occ of occs) {
+          const srcOverrides = occ.sourceName
+            ? dataStructOverrides[occ.sourceName]
+            : undefined;
+          if (srcOverrides && srcOverrides[jsName] !== undefined) {
+            override = srcOverrides[jsName];
+            break;
+          }
+        }
+      }
+      if (override === "skip") continue;
+      if (override && typeof override === "object" && override.skip === true) continue;
+      let optional = occs.length < totalBranches;
+      let baseType = null;
+      const hasTypeOverride =
+        override !== undefined &&
+        override !== null &&
+        (typeof override === "string" ||
+          (typeof override === "object" &&
+            (override.type !== undefined || override.trait !== undefined)));
+      for (const occ of occs) {
+        if (occ.member.questionToken) optional = true;
+        if (occ.forceOptional === true) optional = true;
+        if (occ.forceOptional === false) optional = false;
+        let t;
+        if (hasTypeOverride) {
+          t = parseOverrideType(override, handleSet, dataStructSet, optionStructSet);
+        } else {
+          t = classifyStructFieldType(occ.member.type, structName, jsName);
+        }
+        t = normalizeOptionStructFieldType(t);
+        baseType = mergeDataFieldTypes(baseType, t);
+      }
+      if (
+        override &&
+        typeof override === "object" &&
+        override.optional === true
+      ) {
+        optional = true;
+      }
+      if (
+        override &&
+        typeof override === "object" &&
+        override.optional === false
+      ) {
+        optional = false;
+      }
+      if (!baseType) baseType = { kind: "json" };
+      baseType = normalizeOptionStructFieldType(baseType);
+      if (optional) {
+        if (baseType.kind !== "option") {
+          baseType = { kind: "option", inner: baseType };
+        } else if (baseType.inner.kind === "option") {
+          baseType = baseType.inner;
+        }
+      }
+      const mbtName =
+        override &&
+        typeof override === "object" &&
+        (override.mbtName || override.name)
+          ? safeMbtIdent(override.mbtName || override.name)
+          : safeMbtIdent(jsName);
+      fields.push({
+        jsName,
+        mbtName,
+        optional,
+        type: baseType,
+        default:
+          override &&
+          typeof override === "object" &&
+          typeof override.default === "string"
+            ? override.default
+            : undefined,
+      });
+    }
     dataStructs.push({
       name: structName,
-      doc: extractJsDoc(decls[0], sf),
+      doc: extractJsDoc(decls[0] || aliasDecl, sf),
       fields,
     });
   }
@@ -1429,7 +1685,11 @@ function emitSharedTypes(ir) {
       } else {
         out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match m.get(${JSON.stringify(f.jsName)}) {`);
         out.push(`        Some(v) => @json.from_json(v, path=path.add_key(${JSON.stringify(f.jsName)}))`);
-        out.push(`        None => raise @json.JsonDecodeError((path, "Missing field '${f.jsName}' on ${st.name}"))`);
+        if (f.default !== undefined) {
+          out.push(`        None => ${f.default}`);
+        } else {
+          out.push(`        None => raise @json.JsonDecodeError((path, "Missing field '${f.jsName}' on ${st.name}"))`);
+        }
         out.push(`      }`);
       }
     }
@@ -2046,6 +2306,37 @@ export function createCfSysImports({
     },
     from_double(v) {
       return Number(v);
+    },
+    bytes_from_latin1(s) {
+      const str = String(s);
+      const out = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; i++) {
+        out[i] = str.charCodeAt(i) & 0xff;
+      }
+      return out;
+    },
+    bytes_to_latin1(v) {
+      return runSync(() => {
+        let bytes;
+        if (v instanceof Uint8Array) {
+          bytes = v;
+        } else if (v instanceof ArrayBuffer) {
+          bytes = new Uint8Array(v);
+        } else if (ArrayBuffer.isView(v)) {
+          bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        } else {
+          throw new Error(
+            "[cf_sys] value is not binary (expected Uint8Array, ArrayBuffer, or ArrayBufferView)",
+          );
+        }
+        let out = "";
+        const chunkSize = 8192;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const end = Math.min(i + chunkSize, bytes.length);
+          out += String.fromCharCode.apply(null, bytes.subarray(i, end));
+        }
+        return out;
+      });
     },
     array_new() {
       return [];

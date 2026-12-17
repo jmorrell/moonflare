@@ -362,9 +362,9 @@ pub async fn KVNamespace::get_stream(self : KVNamespace, key : String) -> JsValu
 fn wasm_kv_namespace_list(self : KVNamespace, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_list"
 
 ///|
-pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> Json raise CfError {
+pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> KVNamespaceListResult raise CfError {
   let raw = await_promise(wasm_kv_namespace_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -373,6 +373,16 @@ fn wasm_kv_namespace_put_text(self : KVNamespace, key : String, value : String, 
 ///|
 pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise CfError {
   let raw = await_promise(wasm_kv_namespace_put_text(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_kv_namespace_put_js(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_js"
+
+///|
+pub async fn KVNamespace::put_js(self : KVNamespace, key : String, value : JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError {
+  let raw = await_promise(wasm_kv_namespace_put_js(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -580,9 +590,9 @@ fn wasm_workflow_instance_status(self : WorkflowInstance) -> JsPromise = "cf_sys
 
 ///|
 /// Returns the current status of the instance.
-pub async fn WorkflowInstance::status(self : WorkflowInstance) -> Json raise CfError {
+pub async fn WorkflowInstance::status(self : WorkflowInstance) -> InstanceStatus raise CfError {
   let raw = await_promise(wasm_workflow_instance_status(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -836,11 +846,21 @@ pub async fn R2Bucket::delete(self : R2Bucket, keys : String) -> Unit raise CfEr
 }
 
 ///|
+fn wasm_r2_bucket_delete_many(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete_many"
+
+///|
+pub async fn R2Bucket::delete_many(self : R2Bucket, keys : Array[String]) -> Unit raise CfError {
+  let raw = await_promise(wasm_r2_bucket_delete_many(self, json_to_js(ToJson::to_json(keys))))
+  let _ = raw
+  ()
+}
+
+///|
 fn wasm_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list"
 
 ///|
-pub async fn R2Bucket::list(self : R2Bucket, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_r2_bucket_list(self, json_opt_to_js(options)))
+pub async fn R2Bucket::list(self : R2Bucket, options? : R2ListOptions) -> Json raise CfError {
+  let raw = await_promise(wasm_r2_bucket_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   js_to_json(raw)
 }
 
@@ -903,6 +923,34 @@ fn wasm_r2_object_get_http_etag(self : R2Object) -> JsValue = "cf_sys" "R2Object
 pub fn R2Object::http_etag(self : R2Object) -> String raise CfError {
   let raw = check_sync_result(wasm_r2_object_get_http_etag(self))
   js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_http_metadata(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_httpMetadata"
+
+///|
+pub fn R2Object::http_metadata(self : R2Object) -> Json? raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_http_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+fn wasm_r2_object_get_custom_metadata(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_customMetadata"
+
+///|
+pub fn R2Object::custom_metadata(self : R2Object) -> Json? raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_custom_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
 }
 
 ///|
@@ -973,6 +1021,34 @@ fn wasm_r2_object_body_get_http_etag(self : R2ObjectBody) -> JsValue = "cf_sys" 
 pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise CfError {
   let raw = check_sync_result(wasm_r2_object_body_get_http_etag(self))
   js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_http_metadata(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_httpMetadata"
+
+///|
+pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> Json? raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_http_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+fn wasm_r2_object_body_get_custom_metadata(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_customMetadata"
+
+///|
+pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Json? raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_custom_metadata(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
 }
 
 ///|
@@ -1076,18 +1152,26 @@ pub fn D1Database::prepare(self : D1Database, query : String) -> D1PreparedState
 fn wasm_d1_database_batch(self : D1Database, statements : JsValue) -> JsPromise = "cf_sys" "D1Database_batch"
 
 ///|
-pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Json raise CfError {
+pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedStatement]) -> Array[D1Result] raise CfError {
   let raw = await_promise(wasm_d1_database_batch(self, js_array_from_values(statements.map(fn(__v) { D1PreparedStatement::as_js_value(__v) }))))
-  js_to_json(raw)
+  {
+  let __arr = raw
+  let __out : Array[D1Result] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
 }
 
 ///|
 fn wasm_d1_database_exec(self : D1Database, query : String) -> JsPromise = "cf_sys" "D1Database_exec"
 
 ///|
-pub async fn D1Database::exec(self : D1Database, query : String) -> Json raise CfError {
+pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult raise CfError {
   let raw = await_promise(wasm_d1_database_exec(self, query))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -1116,6 +1200,20 @@ pub fn D1PreparedStatement::bind(self : D1PreparedStatement, values : Json) -> D
 }
 
 ///|
+fn wasm_d1_prepared_statement_first_col(self : D1PreparedStatement, col_name : String) -> JsPromise = "cf_sys" "D1PreparedStatement_first_col"
+
+///|
+pub async fn D1PreparedStatement::first_col(self : D1PreparedStatement, col_name : String) -> Json? raise CfError {
+  let raw = await_promise(wasm_d1_prepared_statement_first_col(self, col_name))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
 fn wasm_d1_prepared_statement_first(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_first"
 
 ///|
@@ -1133,18 +1231,18 @@ pub async fn D1PreparedStatement::first(self : D1PreparedStatement) -> Json? rai
 fn wasm_d1_prepared_statement_run(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_run"
 
 ///|
-pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> Json raise CfError {
+pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(wasm_d1_prepared_statement_run(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
 fn wasm_d1_prepared_statement_all(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_all"
 
 ///|
-pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> Json raise CfError {
+pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(wasm_d1_prepared_statement_all(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2253,9 +2351,9 @@ fn wasm_vectorize_query(self : Vectorize, vector : JsValue, options : JsValue) -
 
 ///|
 /// Use the provided vector to perform a similarity search across the index.
-pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> Json raise CfError {
+pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
   let raw = await_promise(wasm_vectorize_query(self, json_to_js(vector), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2263,9 +2361,9 @@ fn wasm_vectorize_query_by_id(self : Vectorize, vector_id : String, options : Js
 
 ///|
 /// Use the provided vector-id to perform a similarity search across the index.
-pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> Json raise CfError {
+pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
   let raw = await_promise(wasm_vectorize_query_by_id(self, vector_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2273,9 +2371,9 @@ fn wasm_vectorize_insert(self : Vectorize, vectors : JsValue) -> JsPromise = "cf
 
 ///|
 /// Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.
-pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> Json raise CfError {
+pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(wasm_vectorize_insert(self, json_to_js(vectors)))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2283,9 +2381,9 @@ fn wasm_vectorize_upsert(self : Vectorize, vectors : JsValue) -> JsPromise = "cf
 
 ///|
 /// Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.
-pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> Json raise CfError {
+pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(wasm_vectorize_upsert(self, json_to_js(vectors)))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2293,9 +2391,9 @@ fn wasm_vectorize_delete_by_ids(self : Vectorize, ids : JsValue) -> JsPromise = 
 
 ///|
 /// Delete a list of vectors with a matching id.
-pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
+pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(wasm_vectorize_delete_by_ids(self, json_to_js(ToJson::to_json(ids))))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -2479,9 +2577,9 @@ fn wasm_rate_limit_limit(self : RateLimit, options : JsValue) -> JsPromise = "cf
 
 ///|
 /// Rate limit a request based on the provided options.
-pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> Json raise CfError {
+pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> RateLimitOutcome raise CfError {
   let raw = await_promise(wasm_rate_limit_limit(self, options.to_js_value()))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|

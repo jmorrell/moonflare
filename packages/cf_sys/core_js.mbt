@@ -34,6 +34,35 @@ pub extern "js" fn js_from_int(i : Int32) -> JsValue = #| (i) => i
 pub extern "js" fn js_from_double(d : Double) -> JsValue = #| (d) => d
 
 ///|
+/// Convert MoonBit `Bytes` to a native JavaScript `Uint8Array`.
+pub extern "js" fn js_from_bytes(b : Bytes) -> JsValue =
+  #| (b) => (b instanceof Uint8Array ? b : new Uint8Array(b))
+
+///|
+extern "js" fn js_bytes_try(v : JsValue, set_err : (String) -> Unit) -> Bytes =
+  #| (v, setErr) => {
+  #|   if (v instanceof Uint8Array) return v;
+  #|   if (v instanceof ArrayBuffer) return new Uint8Array(v);
+  #|   if (ArrayBuffer.isView(v)) {
+  #|     return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  #|   }
+  #|   setErr("[cf_sys] value is not binary (expected Uint8Array, ArrayBuffer, or ArrayBufferView)");
+  #|   return new Uint8Array(0);
+  #| }
+
+///|
+/// Convert a native binary JS value (`Uint8Array`, `ArrayBuffer`, or any
+/// `ArrayBufferView`) into MoonBit `Bytes`.
+pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
+  let err_msg : Ref[String?] = { val: None, }
+  let res = js_bytes_try(v, fn(msg) { err_msg.val = Some(msg) })
+  match err_msg.val {
+    Some(msg) => raise CfError(msg)
+    None => res
+  }
+}
+
+///|
 extern "js" fn js_array_new() -> JsValue = #| () => []
 
 ///|

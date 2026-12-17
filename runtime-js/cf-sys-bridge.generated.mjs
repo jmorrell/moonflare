@@ -66,6 +66,37 @@ export function createCfSysImports({
     from_double(v) {
       return Number(v);
     },
+    bytes_from_latin1(s) {
+      const str = String(s);
+      const out = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; i++) {
+        out[i] = str.charCodeAt(i) & 0xff;
+      }
+      return out;
+    },
+    bytes_to_latin1(v) {
+      return runSync(() => {
+        let bytes;
+        if (v instanceof Uint8Array) {
+          bytes = v;
+        } else if (v instanceof ArrayBuffer) {
+          bytes = new Uint8Array(v);
+        } else if (ArrayBuffer.isView(v)) {
+          bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        } else {
+          throw new Error(
+            "[cf_sys] value is not binary (expected Uint8Array, ArrayBuffer, or ArrayBufferView)",
+          );
+        }
+        let out = "";
+        const chunkSize = 8192;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const end = Math.min(i + chunkSize, bytes.length);
+          out += String.fromCharCode.apply(null, bytes.subarray(i, end));
+        }
+        return out;
+      });
+    },
     array_new() {
       return [];
     },
@@ -298,6 +329,9 @@ export function createCfSysImports({
     "KVNamespace_put_text"(self, key, value, options) {
       try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
+    "KVNamespace_put_js"(self, key, value, options) {
+      try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
     "KVNamespace_get_with_metadata_text"(self, key) {
       try { return Promise.resolve(self["getWithMetadata"](key, "text")); } catch (err) { return Promise.reject(err); }
     },
@@ -394,6 +428,9 @@ export function createCfSysImports({
     "R2Bucket_delete"(self, keys) {
       try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
     },
+    "R2Bucket_delete_many"(self, keys) {
+      try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
+    },
     "R2Bucket_list"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
@@ -412,6 +449,12 @@ export function createCfSysImports({
     "R2Object_get_httpEtag"(self) {
       return runSync(() => self["httpEtag"]);
     },
+    "R2Object_get_httpMetadata"(self) {
+      return runSync(() => self["httpMetadata"]);
+    },
+    "R2Object_get_customMetadata"(self) {
+      return runSync(() => self["customMetadata"]);
+    },
     "R2Object_get_storageClass"(self) {
       return runSync(() => self["storageClass"]);
     },
@@ -429,6 +472,12 @@ export function createCfSysImports({
     },
     "R2ObjectBody_get_httpEtag"(self) {
       return runSync(() => self["httpEtag"]);
+    },
+    "R2ObjectBody_get_httpMetadata"(self) {
+      return runSync(() => self["httpMetadata"]);
+    },
+    "R2ObjectBody_get_customMetadata"(self) {
+      return runSync(() => self["customMetadata"]);
     },
     "R2ObjectBody_get_storageClass"(self) {
       return runSync(() => self["storageClass"]);
@@ -465,6 +514,9 @@ export function createCfSysImports({
     },
     "D1PreparedStatement_bind"(self, values) {
       return runSync(() => self["bind"](...values));
+    },
+    "D1PreparedStatement_first_col"(self, col_name) {
+      try { return Promise.resolve(self["first"](col_name)); } catch (err) { return Promise.reject(err); }
     },
     "D1PreparedStatement_first"(self) {
       try { return Promise.resolve(self["first"]()); } catch (err) { return Promise.reject(err); }

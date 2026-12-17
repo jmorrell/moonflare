@@ -744,6 +744,474 @@ pub impl @json.FromJson for TracingSpanStatus with from_json(json, path) {
 }
 
 ///|
+/// Cloudflare `RateLimitOutcome` data structure.
+pub(all) struct RateLimitOutcome {
+  success : Bool
+}
+
+///|
+pub impl ToJson for RateLimitOutcome with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("success", ToJson::to_json(self.success))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for RateLimitOutcome with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let success : Bool = match m.get("success") {
+        Some(v) => @json.from_json(v, path=path.add_key("success"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'success' on RateLimitOutcome"))
+      }
+      { success, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for RateLimitOutcome"))
+  }
+}
+
+///|
+/// Cloudflare `D1Meta` data structure.
+pub(all) struct D1Meta {
+  duration : Double
+  size_after : Double
+  rows_read : Double
+  rows_written : Double
+  last_row_id : Double
+  changed_db : Bool
+  changes : Double
+  served_by_region : String?
+  served_by_colo : String?
+  served_by_primary : Bool?
+  timings : Json?
+  total_attempts : Double?
+}
+
+///|
+pub impl ToJson for D1Meta with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("duration", ToJson::to_json(self.duration))
+  m.set("size_after", ToJson::to_json(self.size_after))
+  m.set("rows_read", ToJson::to_json(self.rows_read))
+  m.set("rows_written", ToJson::to_json(self.rows_written))
+  m.set("last_row_id", ToJson::to_json(self.last_row_id))
+  m.set("changed_db", ToJson::to_json(self.changed_db))
+  m.set("changes", ToJson::to_json(self.changes))
+  match self.served_by_region {
+    Some(v) => m.set("served_by_region", ToJson::to_json(v))
+    None => ()
+  }
+  match self.served_by_colo {
+    Some(v) => m.set("served_by_colo", ToJson::to_json(v))
+    None => ()
+  }
+  match self.served_by_primary {
+    Some(v) => m.set("served_by_primary", ToJson::to_json(v))
+    None => ()
+  }
+  match self.timings {
+    Some(v) => m.set("timings", ToJson::to_json(v))
+    None => ()
+  }
+  match self.total_attempts {
+    Some(v) => m.set("total_attempts", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for D1Meta with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let duration : Double = match m.get("duration") {
+        Some(v) => @json.from_json(v, path=path.add_key("duration"))
+        None => 0.0
+      }
+      let size_after : Double = match m.get("size_after") {
+        Some(v) => @json.from_json(v, path=path.add_key("size_after"))
+        None => 0.0
+      }
+      let rows_read : Double = match m.get("rows_read") {
+        Some(v) => @json.from_json(v, path=path.add_key("rows_read"))
+        None => 0.0
+      }
+      let rows_written : Double = match m.get("rows_written") {
+        Some(v) => @json.from_json(v, path=path.add_key("rows_written"))
+        None => 0.0
+      }
+      let last_row_id : Double = match m.get("last_row_id") {
+        Some(v) => @json.from_json(v, path=path.add_key("last_row_id"))
+        None => 0.0
+      }
+      let changed_db : Bool = match m.get("changed_db") {
+        Some(v) => @json.from_json(v, path=path.add_key("changed_db"))
+        None => false
+      }
+      let changes : Double = match m.get("changes") {
+        Some(v) => @json.from_json(v, path=path.add_key("changes"))
+        None => 0.0
+      }
+      let served_by_region : String? = match m.get("served_by_region") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_region")))
+      }
+      let served_by_colo : String? = match m.get("served_by_colo") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_colo")))
+      }
+      let served_by_primary : Bool? = match m.get("served_by_primary") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_primary")))
+      }
+      let timings : Json? = match m.get("timings") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("timings")))
+      }
+      let total_attempts : Double? = match m.get("total_attempts") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("total_attempts")))
+      }
+      { duration, size_after, rows_read, rows_written, last_row_id, changed_db, changes, served_by_region, served_by_colo, served_by_primary, timings, total_attempts, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1Meta"))
+  }
+}
+
+///|
+/// Cloudflare `D1Result` data structure.
+pub(all) struct D1Result {
+  success : Bool
+  meta : D1Meta
+  results : Array[Json]
+}
+
+///|
+pub impl ToJson for D1Result with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("success", ToJson::to_json(self.success))
+  m.set("meta", ToJson::to_json(self.meta))
+  m.set("results", ToJson::to_json(self.results))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for D1Result with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let success : Bool = match m.get("success") {
+        Some(v) => @json.from_json(v, path=path.add_key("success"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'success' on D1Result"))
+      }
+      let meta : D1Meta = match m.get("meta") {
+        Some(v) => @json.from_json(v, path=path.add_key("meta"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'meta' on D1Result"))
+      }
+      let results : Array[Json] = match m.get("results") {
+        Some(v) => @json.from_json(v, path=path.add_key("results"))
+        None => []
+      }
+      { success, meta, results, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1Result"))
+  }
+}
+
+///|
+/// Cloudflare `D1ExecResult` data structure.
+pub(all) struct D1ExecResult {
+  count : Double
+  duration : Double
+}
+
+///|
+pub impl ToJson for D1ExecResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("count", ToJson::to_json(self.count))
+  m.set("duration", ToJson::to_json(self.duration))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for D1ExecResult with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let count : Double = match m.get("count") {
+        Some(v) => @json.from_json(v, path=path.add_key("count"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'count' on D1ExecResult"))
+      }
+      let duration : Double = match m.get("duration") {
+        Some(v) => @json.from_json(v, path=path.add_key("duration"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'duration' on D1ExecResult"))
+      }
+      { count, duration, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1ExecResult"))
+  }
+}
+
+///|
+/// Cloudflare `KVNamespaceListKey` data structure.
+pub(all) struct KVNamespaceListKey {
+  name : String
+  expiration : Double?
+  metadata : Json?
+}
+
+///|
+pub impl ToJson for KVNamespaceListKey with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("name", ToJson::to_json(self.name))
+  match self.expiration {
+    Some(v) => m.set("expiration", ToJson::to_json(v))
+    None => ()
+  }
+  match self.metadata {
+    Some(v) => m.set("metadata", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for KVNamespaceListKey with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let name : String = match m.get("name") {
+        Some(v) => @json.from_json(v, path=path.add_key("name"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'name' on KVNamespaceListKey"))
+      }
+      let expiration : Double? = match m.get("expiration") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("expiration")))
+      }
+      let metadata : Json? = match m.get("metadata") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("metadata")))
+      }
+      { name, expiration, metadata, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for KVNamespaceListKey"))
+  }
+}
+
+///|
+/// Cloudflare `KVNamespaceListResult` data structure.
+pub(all) struct KVNamespaceListResult {
+  list_complete : Bool
+  keys : Array[KVNamespaceListKey]
+  cursor : String?
+  cache_status : String?
+}
+
+///|
+pub impl ToJson for KVNamespaceListResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("list_complete", ToJson::to_json(self.list_complete))
+  m.set("keys", ToJson::to_json(self.keys))
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cache_status {
+    Some(v) => m.set("cacheStatus", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for KVNamespaceListResult with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let list_complete : Bool = match m.get("list_complete") {
+        Some(v) => @json.from_json(v, path=path.add_key("list_complete"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'list_complete' on KVNamespaceListResult"))
+      }
+      let keys : Array[KVNamespaceListKey] = match m.get("keys") {
+        Some(v) => @json.from_json(v, path=path.add_key("keys"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'keys' on KVNamespaceListResult"))
+      }
+      let cursor : String? = match m.get("cursor") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("cursor")))
+      }
+      let cache_status : String? = match m.get("cacheStatus") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("cacheStatus")))
+      }
+      { list_complete, keys, cursor, cache_status, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for KVNamespaceListResult"))
+  }
+}
+
+///|
+/// Result type indicating a mutation on the Vectorize Index. Actual mutations are processed async where the `mutationId` is the unique identifier for the operation.
+pub(all) struct VectorizeAsyncMutation {
+  mutation_id : String
+}
+
+///|
+pub impl ToJson for VectorizeAsyncMutation with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("mutationId", ToJson::to_json(self.mutation_id))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for VectorizeAsyncMutation with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let mutation_id : String = match m.get("mutationId") {
+        Some(v) => @json.from_json(v, path=path.add_key("mutationId"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'mutationId' on VectorizeAsyncMutation"))
+      }
+      { mutation_id, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeAsyncMutation"))
+  }
+}
+
+///|
+/// Represents a matched vector for a query along with its score and (if specified) the matching vector information.
+pub(all) struct VectorizeMatch {
+  values : Array[Double]?
+  id : String
+  namespace_ : String?
+  metadata : Json?
+  score : Double
+}
+
+///|
+pub impl ToJson for VectorizeMatch with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.values {
+    Some(v) => m.set("values", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("id", ToJson::to_json(self.id))
+  match self.namespace_ {
+    Some(v) => m.set("namespace", ToJson::to_json(v))
+    None => ()
+  }
+  match self.metadata {
+    Some(v) => m.set("metadata", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("score", ToJson::to_json(self.score))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for VectorizeMatch with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let values : Array[Double]? = match m.get("values") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("values")))
+      }
+      let id : String = match m.get("id") {
+        Some(v) => @json.from_json(v, path=path.add_key("id"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'id' on VectorizeMatch"))
+      }
+      let namespace_ : String? = match m.get("namespace") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("namespace")))
+      }
+      let metadata : Json? = match m.get("metadata") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("metadata")))
+      }
+      let score : Double = match m.get("score") {
+        Some(v) => @json.from_json(v, path=path.add_key("score"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'score' on VectorizeMatch"))
+      }
+      { values, id, namespace_, metadata, score, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeMatch"))
+  }
+}
+
+///|
+/// A set of matching for a particular query.
+pub(all) struct VectorizeMatches {
+  matches : Array[VectorizeMatch]
+  count : Double
+}
+
+///|
+pub impl ToJson for VectorizeMatches with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("matches", ToJson::to_json(self.matches))
+  m.set("count", ToJson::to_json(self.count))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for VectorizeMatches with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let matches : Array[VectorizeMatch] = match m.get("matches") {
+        Some(v) => @json.from_json(v, path=path.add_key("matches"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'matches' on VectorizeMatches"))
+      }
+      let count : Double = match m.get("count") {
+        Some(v) => @json.from_json(v, path=path.add_key("count"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'count' on VectorizeMatches"))
+      }
+      { matches, count, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeMatches"))
+  }
+}
+
+///|
+/// Cloudflare `InstanceStatus` data structure.
+pub(all) struct InstanceStatus {
+  status : String
+  error : Json?
+  output : Json?
+}
+
+///|
+pub impl ToJson for InstanceStatus with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("status", ToJson::to_json(self.status))
+  match self.error {
+    Some(v) => m.set("error", ToJson::to_json(v))
+    None => ()
+  }
+  match self.output {
+    Some(v) => m.set("output", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for InstanceStatus with from_json(json, path) {
+  match json {
+    Object(m) => {
+      let status : String = match m.get("status") {
+        Some(v) => @json.from_json(v, path=path.add_key("status"))
+        None => raise @json.JsonDecodeError((path, "Missing field 'status' on InstanceStatus"))
+      }
+      let error : Json? = match m.get("error") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("error")))
+      }
+      let output : Json? = match m.get("output") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=path.add_key("output")))
+      }
+      { status, error, output, }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected JSON object for InstanceStatus"))
+  }
+}
+
+///|
 /// Resolve a `KVNamespace` binding handle from `env[binding]`.
 pub fn[E : EnvLike] KVNamespace::from_env(
   env : E,
@@ -1903,6 +2371,96 @@ pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue raise C
   js_object_set(obj, "key", js_from_string(self.key))
   match self.delta {
     Some(v) => js_object_set(obj, "delta", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `R2ListOptions` options struct.
+pub(all) struct R2ListOptions {
+  limit : Double?
+  prefix : String?
+  cursor : String?
+  delimiter : String?
+  start_after : String?
+  include_ : Array[String]?
+}
+
+///|
+pub fn R2ListOptions::new(
+  limit? : Double,
+  prefix? : String,
+  cursor? : String,
+  delimiter? : String,
+  start_after? : String,
+  include_? : Array[String],
+) -> R2ListOptions {
+  {
+    limit,
+    prefix,
+    cursor,
+    delimiter,
+    start_after,
+    include_,
+  }
+}
+
+///|
+pub impl ToJson for R2ListOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.prefix {
+    Some(v) => m.set("prefix", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  match self.delimiter {
+    Some(v) => m.set("delimiter", ToJson::to_json(v))
+    None => ()
+  }
+  match self.start_after {
+    Some(v) => m.set("startAfter", ToJson::to_json(v))
+    None => ()
+  }
+  match self.include_ {
+    Some(v) => m.set("include", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.prefix {
+    Some(v) => js_object_set(obj, "prefix", js_from_string(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  match self.delimiter {
+    Some(v) => js_object_set(obj, "delimiter", js_from_string(v))
+    None => ()
+  }
+  match self.start_after {
+    Some(v) => js_object_set(obj, "startAfter", js_from_string(v))
+    None => ()
+  }
+  match self.include_ {
+    Some(v) => js_object_set(obj, "include", json_to_js(ToJson::to_json(v)))
     None => ()
   }
   obj
