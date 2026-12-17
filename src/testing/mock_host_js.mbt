@@ -1401,6 +1401,26 @@ extern "js" fn js_run_async_scope(
   #|   const alsToken = { kind: "async", id: ++H.nextScopeId };
   #|   let env = null;
   #|   let ctx = null;
+  #|   let guardRegistered = false;
+  #|   let guardDeferred = false;
+  #|   let activeReject = null;
+  #|   let guardError = null;
+  #|   const guardEntry = {
+  #|     onError(err) {
+  #|       scopeToken.cancelled = true;
+  #|       if (!guardDeferred) {
+  #|         guardDeferred = true;
+  #|         H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
+  #|       }
+  #|       const wrapped = err instanceof Error ? err : new Error(String(err));
+  #|       if (guardError === null) guardError = wrapped;
+  #|       if (activeReject) {
+  #|         const rej = activeReject;
+  #|         activeReject = null;
+  #|         rej(wrapped);
+  #|       }
+  #|     },
+  #|   };
   #|   try {
   #|     if (H.syncDepth > 0) {
   #|       throw new Error("TestEnv::run_async cannot start while a TestEnv::run scope is active");
@@ -1419,29 +1439,11 @@ extern "js" fn js_run_async_scope(
   #|     installed.push(["__mf_do_incarnations", savedInc]);
   #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
   #|     installed.push(["__mf_do_next_incarnation", savedNextInc]);
-  #|     let guardDeferred = false;
-  #|     let activeReject = null;
-  #|     let guardError = null;
-  #|     const guardEntry = {
-  #|       onError(err) {
-  #|         scopeToken.cancelled = true;
-  #|         if (!guardDeferred) {
-  #|           guardDeferred = true;
-  #|           H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
-  #|         }
-  #|         const wrapped = err instanceof Error ? err : new Error(String(err));
-  #|         if (guardError === null) guardError = wrapped;
-  #|         if (activeReject) {
-  #|           const rej = activeReject;
-  #|           activeReject = null;
-  #|           rej(wrapped);
-  #|         }
-  #|       },
-  #|     };
   #|     const runScoped = async () => {
   #|       if (H._hasProcess() && H.als) {
   #|         H._guardHandlers.set(alsToken, guardEntry);
   #|         H._ensureGuardInstalled();
+  #|         guardRegistered = true;
   #|       }
   #|       try {
   #|         try {
@@ -1510,14 +1512,6 @@ extern "js" fn js_run_async_scope(
   #|         }
   #|       } finally {
   #|         activeReject = null;
-  #|         if (hasWorkThrown || hasMoonbitErr || hasDrainErr || guardError !== null) {
-  #|           if (!guardDeferred) {
-  #|             guardDeferred = true;
-  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
-  #|           }
-  #|         } else if (!guardDeferred) {
-  #|           H._unregisterGuard(alsToken, guardEntry);
-  #|         }
   #|       }
   #|     };
   #|     if (H.als) {
@@ -1540,6 +1534,13 @@ extern "js" fn js_run_async_scope(
   #|       try { H.restoreGlobal(name, saved); } catch (_) {}
   #|     }
   #|     if (depthEntered) H.asyncDepth -= 1;
+  #|     // Keep the exception guard active through the remainder of the current
+  #|     // microtask checkpoint (covering nested queueMicrotask throws during
+  #|     // drain/teardown) and detach cleanly on the next macrotask tick.
+  #|     if (guardRegistered && !guardDeferred) {
+  #|       guardDeferred = true;
+  #|       H._scheduleDeferred(() => H._unregisterGuard(alsToken, guardEntry));
+  #|     }
   #|     // Release on the next microtask so the exiting caller's continuation
   #|     // resumes and observes clean restored globals before the next queued
   #|     // concurrent `run_async` caller installs its own mocks.
@@ -1547,6 +1548,7 @@ extern "js" fn js_run_async_scope(
   #|   }
   #|   if (hasWorkThrown) throw workThrown;
   #|   if (hasDrainErr) throw drainErr;
+  #|   if (!hasMoonbitErr && guardError !== null) throw guardError;
   #|   return undefined;
   #| })()
 
@@ -1615,7 +1617,16 @@ extern "js" fn js_make_do_state(
   #|       name: doName,
   #|     },
   #|     storage,
-  #|     blockConcurrencyWhile(fn) { return fn(); },
+  #|     blockConcurrencyWhile(fn) {
+  #|       if (
+  #|         env && env.__mf_active_ctx &&
+  #|         typeof env.__mf_active_ctx.__mf_is_stale === "function" &&
+  #|         env.__mf_active_ctx.__mf_is_stale()
+  #|       ) {
+  #|         throw new Error("abandoned continuation: TestEnv scope already exited");
+  #|       }
+  #|       return fn();
+  #|     },
   #|     __mf_is_stale() {
   #|       return Boolean(
   #|         env && env.__mf_active_ctx &&
@@ -2127,8 +2138,11 @@ pub fn TestEnv::run(
 /// - Note: raw JavaScript `async function` continuations awaiting external
 ///   intrinsic promises bypass `Promise.prototype.then` per ECMAScript `Await`
 ///   semantics and cannot be aborted by JS userland after `globalThis.fetch`
-///   is restored (any MoonFlare binding or `do_context` call they make still
-///   throws `"abandoned continuation"`).
+///   and `globalThis.caches` are restored: any captured mock binding handle
+///   (`kv`, `d1`, `r2`, `queues`, `do_context`, `do_storage`, or captured
+///   `caches` mock) they invoke still rejects/throws `"abandoned continuation"`,
+///   whereas global-resolving adapters (`@bindings.fetch`, `@bindings.cache_default()`)
+///   resolve the restored process globals once teardown finishes.
 pub async fn TestEnv::run_async(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,

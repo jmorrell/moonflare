@@ -17,6 +17,9 @@
     "check:moon": "moon check --target js && moon check --target wasm-gc && moon check --target wasm",
     "bench:local": "node benchmarks/run-bench.mjs"
   },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.1.1",
     "cf": "^1.1.0",

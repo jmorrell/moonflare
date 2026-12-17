@@ -245,6 +245,15 @@ function renderRpcArms(methods, userAlias, typeOpts) {
   return arms;
 }
 
+function preferredJsonAliasFromMap(importedAliases) {
+  if (!importedAliases) return "json";
+  if (importedAliases.json === "moonbitlang/core/json") return "json";
+  for (const [alias, pkgPath] of Object.entries(importedAliases)) {
+    if (pkgPath === "moonbitlang/core/json") return alias;
+  }
+  return "json";
+}
+
 /**
  * Emit MoonBit helper functions + `mf_init` registrations for discovered
  * trait-based Durable Objects.
@@ -256,6 +265,7 @@ export function renderDurableObjectMoonbitCode({
 }) {
   const helperBlocks = [];
   const initLines = [];
+  const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
 
   for (const spec of durableObjects) {
     const cls = spec.name;
@@ -269,7 +279,8 @@ export function renderDurableObjectMoonbitCode({
     const typeOpts = {
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
-      importedAliases: { ...(importedAliases || {}), ...(spec.importMap || {}) },
+      importedAliases: spec.importMap || importedAliases || {},
+      preferredJsonAlias,
     };
 
     const mapName = `mf_do_${cls}_instances`;
@@ -362,6 +373,7 @@ export function renderServiceEntrypointMoonbitCode({
 }) {
   const helperBlocks = [];
   const initLines = [];
+  const preferredJsonAlias = preferredJsonAliasFromMap(importedAliases);
 
   for (const spec of serviceEntrypoints) {
     const cls = spec.name;
@@ -370,7 +382,8 @@ export function renderServiceEntrypointMoonbitCode({
     const typeOpts = {
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
-      importedAliases: { ...(importedAliases || {}), ...(spec.importMap || {}) },
+      importedAliases: spec.importMap || importedAliases || {},
+      preferredJsonAlias,
     };
 
     const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
@@ -484,8 +497,7 @@ function scanConfigEntries(body, prefix) {
 
 /** Parse `env: { KEY: bindings.<kind>(...) }` entries (multi-line safe). */
 export function parseEnvBindings(cfgText) {
-  const clean = stripJsComments(cfgText);
-  const envBody = findWorkerScopedBlock(clean, "env");
+  const envBody = findWorkerScopedBlock(cfgText, "env");
   if (envBody === null) return [];
   return scanConfigEntries(envBody, "bindings").map((e) => ({
     key: e.key,
@@ -510,8 +522,7 @@ function isMigrationEntry(args) {
  * multi-line arguments supported; migration entries skipped).
  */
 export function parseConfigExports(cfgText) {
-  const clean = stripJsComments(cfgText);
-  const exportsBody = findWorkerScopedBlock(clean, "exports");
+  const exportsBody = findWorkerScopedBlock(cfgText, "exports");
   if (exportsBody === null) return [];
   return scanConfigEntries(exportsBody, "exports");
 }

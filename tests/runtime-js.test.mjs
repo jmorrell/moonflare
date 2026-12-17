@@ -354,6 +354,48 @@ describe("cf-dispatch executeHostOp", () => {
     expect(parseMeta(legacy)).toEqual({ ok: true });
   });
 
+  it("ctx.wait_until_start rolls back pending entry and retained handle scope if waitUntil method or getter throws", async () => {
+    // 1. Throwing ctx.waitUntil() method
+    let capturedPromise = null;
+    const scope1 = { refs: 1, closed: false, handles: new Set([1]) };
+    const ctx1 = {
+      env: {},
+      ctx: {
+        waitUntil(p) {
+          capturedPromise = p;
+          throw new Error("waitUntil method boom");
+        },
+      },
+      waitUntilMap: new Map(),
+      handleScope: scope1,
+    };
+    await expect(
+      executeHostOp("ctx.wait_until_start", JSON.stringify({ taskId: 1, bgId: 10 }), new Uint8Array(0), ctx1),
+    ).rejects.toThrow("waitUntil method boom");
+    expect(ctx1.waitUntilMap.size).toBe(0);
+    expect(scope1.refs).toBe(1);
+    expect(capturedPromise).toBeTruthy();
+    await capturedPromise;
+
+    // 2. Throwing ctx.waitUntil getter
+    const scope2 = { refs: 1, closed: false, handles: new Set([2]) };
+    const ctx2 = {
+      env: {},
+      ctx: {
+        get waitUntil() {
+          throw new Error("waitUntil getter boom");
+        },
+      },
+      waitUntilMap: new Map(),
+      handleScope: scope2,
+    };
+    await expect(
+      executeHostOp("ctx.wait_until_start", JSON.stringify({ taskId: 1, bgId: 11 }), new Uint8Array(0), ctx2),
+    ).rejects.toThrow("waitUntil getter boom");
+    expect(ctx2.waitUntilMap.size).toBe(0);
+    expect(scope2.refs).toBe(1);
+  });
+
   it("fetch forwards method, headers and body", async () => {
     const originalFetch = globalThis.fetch;
     const calls = [];

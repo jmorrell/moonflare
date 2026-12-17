@@ -422,10 +422,10 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
     bindings: "jmorrell/moonflare/src/bindings",
     http: "jmorrell/moonflare/src/http",
   };
-  // Only treat `@json` as defaulting to `moonbitlang/core/json` when the root
-  // package has not explicitly bound `@json` to a different package, OR when
-  // the generated file actually calls `@json.from_json`.
-  if (!imports.has("json") || imports.get("json") === "moonbitlang/core/json" || usesJsonFromJson) {
+  // Only treat `@json` as defaulting to `moonbitlang/core/json` when the
+  // generated file actually calls `@json.from_json` (avoiding spurious
+  // conflicts when a package maps `@json` to a custom module).
+  if (usesJsonFromJson) {
     KNOWN.json = "moonbitlang/core/json";
   }
   const aliasSources = [KNOWN, Object.fromEntries(imports)];

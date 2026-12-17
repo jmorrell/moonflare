@@ -1493,35 +1493,51 @@ test "TestEnv SyncPromise one-shot self-resolving thenable and strict iterator p
 }
 
 ///|
-async test "TestEnv continuous exception guard covers foreground-success to drain transition (js)" {
-  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let base_uncaught = wb_js_process_listener_count("uncaughtException")
-  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
-  let env = TestEnv::new().with_kv("KV")
-  let err_msg : Ref[String] = { val: "" }
-  env.run_async(async fn(e, _ctx) {
-    let ns = @bindings.kv(e, "KV")
-    ns.put("k", "saved") catch { _ => () }
-    // Foreground succeeds synchronously while a queued microtask throws between
-    // foreground completion and wait_until drain: must NOT crash Node!
-    wb_js_queue_microtask_throw("successful-work-guard-gap")
-  }) catch {
-    @runtime.HostError(msg) => err_msg.val = msg
-    _ => ()
+extern "js" fn wb_js_queue_nested_microtask_throw(
+  depth : Int32,
+  msg : String,
+) -> Unit =
+  #| (depth, msg) => {
+  #|   const step = (n) => {
+  #|     if (n <= 1) {
+  #|       queueMicrotask(() => { throw new Error(msg); });
+  #|     } else {
+  #|       queueMicrotask(() => step(n - 1));
+  #|     }
+  #|   };
+  #|   step(depth | 0);
+  #| }
+
+///|
+async test "TestEnv continuous exception guard covers nested microtask throws across drain and teardown (js)" {
+  // 1-deep (foreground-to-drain gap), 3-deep (drain completion window), and
+  // 4-deep (teardown window) nested queueMicrotask throws must never crash Node
+  // under --unhandled-rejections=strict, must surface as errors, and must leave
+  // zero leaked process listeners after a macrotask tick.
+  for depth in [1, 3, 4] {
+    let env = TestEnv::new().with_kv("KV")
+    let err_msg : Ref[String] = { val: "" }
+    env.run_async(async fn(e, _ctx) {
+      let ns = @bindings.kv(e, "KV")
+      ns.put("k", "saved") catch { _ => () }
+      wb_js_queue_nested_microtask_throw(depth, "nested-guard-gap-\{depth}")
+    }) catch {
+      @runtime.HostError(msg) => err_msg.val = msg
+      _ => ()
+    }
+    let clean = js_globals_clean()
+    let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+    assert_eq(env.kv_get("KV", "k"), Some("saved"))
+    assert_eq(clean, true)
+    assert_true(err_msg.val.contains("nested-guard-gap-\{depth}"))
   }
-  let clean = js_globals_clean()
   let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
-  let after_uncaught = wb_js_process_listener_count("uncaughtException")
-  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
-  assert_true(err_msg.val.contains("successful-work-guard-gap"))
-  assert_eq(env.kv_get("KV", "k"), Some("saved"))
-  assert_eq(clean, true)
-  assert_eq(after_uncaught, base_uncaught)
-  assert_eq(after_unhandled, base_unhandled)
+  assert_eq(wb_js_process_listener_count("uncaughtException"), 0)
+  assert_eq(wb_js_process_listener_count("unhandledRejection"), 0)
 }
 
 ///|
-async test "TestEnv stale JS Worker and DO contexts do not run wait_until in a later scope (js)" {
+async test "TestEnv stale JS Worker and DO contexts do not run wait_until or block_concurrency_while in a later scope (js)" {
   let stale_ctx : Ref[@runtime.ExecutionContext?] = { val: None }
   let stale_do : Ref[@bindings.DurableObjectContext?] = { val: None }
   let env1 = TestEnv::new().with_kv("KV").with_do_storage("do-1")
@@ -1532,6 +1548,7 @@ async test "TestEnv stale JS Worker and DO contexts do not run wait_until in a l
   })
 
   let stale_ran : Ref[Bool] = { val: false }
+  let stale_bcw_err : Ref[String] = { val: "" }
   let env2 = TestEnv::new().with_kv("KV").with_do_storage("do-1")
   env2.run_async(async fn(e2, _ctx2) {
     match stale_ctx.val {
@@ -1544,20 +1561,35 @@ async test "TestEnv stale JS Worker and DO contexts do not run wait_until in a l
       None => assert_true(false)
     }
     match stale_do.val {
-      Some(old_do) =>
+      Some(old_do) => {
         old_do.wait_until(async fn() noraise {
           stale_ran.val = true
           let ns = @bindings.kv(e2, "KV")
           ns.put("leaked_do", "bad") catch { _ => () }
         })
+        let _ = old_do.block_concurrency_while(async fn() {
+          stale_ran.val = true
+          let ns = @bindings.kv(e2, "KV")
+          ns.put("leaked_bcw", "bad") catch { _ => () }
+          42
+        }) catch {
+          @runtime.HostError(msg) => {
+            stale_bcw_err.val = msg
+            0
+          }
+          _ => 0
+        }
+      }
       None => assert_true(false)
     }
     let ns = @bindings.kv(e2, "KV")
     ns.put("ok", "scope2") catch { _ => () }
   })
   assert_eq(stale_ran.val, false)
+  assert_true(stale_bcw_err.val.contains("abandoned continuation"))
   assert_eq(env2.kv_get("KV", "leaked_worker"), None)
   assert_eq(env2.kv_get("KV", "leaked_do"), None)
+  assert_eq(env2.kv_get("KV", "leaked_bcw"), None)
   assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
   assert_eq(js_globals_clean(), true)
 }

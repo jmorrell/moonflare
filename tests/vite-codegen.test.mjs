@@ -3495,9 +3495,126 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       const res = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
       expect(res.content).toContain("body : @json.Json");
       expect(res.content).toContain("@j.from_json");
+
+      // P1-3 / P2 R11-02: wrapper creation on the exact same custom `@json` + `@j` setup must ALSO succeed!
+      const disc = discoverPackage({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+      });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir,
+        moduleName: "probe",
+        pkgDir: dir,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkgMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entryMbt).toContain("@j.from_json");
+        expect(pkgMbt).toContain('"probe/custom" @json');
+        expect(pkgMbt).toContain('"moonbitlang/core/json" @j');
+      } finally {
+        wrapper.cleanup();
+      }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("Round 12 OXC AST scoping, exports, CJS, fragments, end-to-end block-comment ASI, and getter props", () => {
+    // P1-R11-01: local shadowing inside callback must NOT resolve outer `cfg`.
+    const shadowedInCb = `
+      const cfg = { worker: { name: "preview", env: { P: bindings.kv() } } };
+      export default defineConfig(() => {
+        const cfg = getLive();
+        return cfg;
+      });
+    `;
+    expect(parseWorkerName(shadowedInCb)).toBeNull();
+    expect(parseEnvBindings(shadowedInCb)).toEqual([]);
+
+    // P1-R11-01: shadowing reassignment in unrelated helper must NOT invalidate outer `const cfg`.
+    const shadowedHelperReassign = `
+      const cfg = defineConfig({ worker: { name: "real-const", env: { K: bindings.kv() } } });
+      function helper() { let cfg = 0; cfg = 1; }
+      export default cfg;
+    `;
+    expect(parseWorkerName(shadowedHelperReassign)).toBe("real-const");
+    expect(parseEnvBindings(shadowedHelperReassign).map((e) => e.key)).toEqual(["K"]);
+
+    // P1-R11-02: destructuring & for..of reassignments invalidate mutable `let cfg`.
+    for (const reassign of [
+      "({ cfg } = getLive());",
+      "[cfg] = [getLive()];",
+      "for (cfg of list) {}",
+    ]) {
+      const src = `
+        let cfg = { worker: { name: "preview", env: { P: bindings.kv() } } };
+        ${reassign}
+        export default cfg;
+      `;
+      expect(parseWorkerName(src)).toBeNull();
+      expect(parseEnvBindings(src)).toEqual([]);
+    }
+
+    // P1-R11-03 & Pro P1-4: `export { cfg as default }`, CJS `module.exports`, non-null `!`, and fragments.
+    const namedDefault = `
+      const defaults = { worker: { name: "preview" } };
+      const cfg = defineConfig({ worker: { name: "live-named-default", env: { L: bindings.kv() } } });
+      export { cfg as default };
+    `;
+    expect(parseWorkerName(namedDefault)).toBe("live-named-default");
+    expect(parseEnvBindings(namedDefault).map((e) => e.key)).toEqual(["L"]);
+
+    const cjsCfg = `
+      module.exports = defineConfig({ worker: { name: "cjs-worker", env: { CJS: bindings.kv() } } });
+    `;
+    expect(parseWorkerName(cjsCfg)).toBe("cjs-worker");
+    expect(parseEnvBindings(cjsCfg).map((e) => e.key)).toEqual(["CJS"]);
+
+    const nonNullCfg = `export default defineConfig({ worker: { name: "non-null" } })!;`;
+    expect(parseWorkerName(nonNullCfg)).toBe("non-null");
+
+    // Single-property & unbraced fragments + leading comment before `{ ... }`.
+    expect(parseWorkerName('{ worker: { name: "single" } }')).toBe("single");
+    expect(parseEnvBindings("{ env: { KV: bindings.kv() } }").map((e) => e.key)).toEqual(["KV"]);
+    expect(parseEnvBindings("worker: { env: { KV: bindings.kv() } }").map((e) => e.key)).toEqual(["KV"]);
+    expect(parseWorkerName('// leading comment\n{ worker: { name: "after-comment" } }')).toBe("after-comment");
+
+    // Step-2 fallback skips arbitrary helper objects and picks `defineConfig(...)`.
+    const step2 = `
+      const defaults = { timeout: 1000 };
+      export const config = defineConfig({ worker: { name: "real-step2", env: { S2: bindings.kv() } } });
+    `;
+    expect(parseWorkerName(step2)).toBe("real-step2");
+    expect(parseEnvBindings(step2).map((e) => e.key)).toEqual(["S2"]);
+
+    // Pro P1-2 / Codex R11-01: end-to-end block-comment newline ASI & comparison in `parseEnvBindings`.
+    const blockCommentAsi = `
+      const a = 1 /*\n*/ export default {
+        worker: {
+          name: "after-block-asi",
+          env: {
+            SVC: bindings.worker({ worker: "self", exportName: "E" } as typeof opts /*\n*/ < 1 > [remote]),
+          },
+        },
+      };
+    `;
+    expect(parseWorkerName(blockCommentAsi)).toBe("after-block-asi");
+    const envEntries = parseEnvBindings(blockCommentAsi);
+    expect(envEntries).toHaveLength(1);
+    expect(parseCallObjectProps(envEntries[0].args).hasDynamicProps).toBe(true);
+
+    // Pro P2-3 & P2-4: multi-statement injection, comment-only args, and getter properties.
+    expect(parseCallObjectProps('{ worker: "self" }); __mf_fn(').hasDynamicProps).toBe(true);
+    expect(parseCallObjectProps("/* comment only */").hasDynamicProps).toBe(false);
+    expect(parseCallObjectProps('{ get worker() { return "remote"; }, exportName: "E" }').hasDynamicProps).toBe(true);
   });
 });
 
