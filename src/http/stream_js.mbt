@@ -248,17 +248,12 @@ extern "js" fn js_req_body(raw : @runtime.JsAny) -> @runtime.JsAny =
 
 ///|
 /// Return the incoming request body as a streaming readable, if present.
-pub fn Request::body_stream(self : Request) -> ReadableStream? {
-  match self.raw_req {
-    Some(raw) => {
-      let body = js_req_body(raw)
-      if @runtime.js_is_nullish(body) {
-        None
-      } else {
-        Some(ReadableStream::from_js(body))
-      }
-    }
-    None =>
+pub fn Request::body_stream(
+  self : Request,
+) -> ReadableStream? raise @runtime.HostError {
+  match self.body_state {
+    Streaming => raise @runtime.HostError("Body already used")
+    Buffered =>
       match self.cached_bytes {
         Some(bytes) =>
           if bytes.length() > 0 {
@@ -266,7 +261,34 @@ pub fn Request::body_stream(self : Request) -> ReadableStream? {
           } else {
             None
           }
-        None => None
+        None =>
+          match self.cached_text {
+            Some(s) => Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+            None => None
+          }
+      }
+    Unread =>
+      match self.raw_req {
+        Some(raw) => {
+          let body = js_req_body(raw)
+          if @runtime.js_is_nullish(body) {
+            None
+          } else {
+            self.body_state = Streaming
+            Some(ReadableStream::from_js(body))
+          }
+        }
+        None =>
+          match self.cached_bytes {
+            Some(bytes) =>
+              if bytes.length() > 0 {
+                self.body_state = Streaming
+                Some(ReadableStream::from_bytes(bytes))
+              } else {
+                None
+              }
+            None => None
+          }
       }
   }
 }

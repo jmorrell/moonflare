@@ -1,12 +1,17 @@
 /**
  * Streaming host ops for Wasm / WasmGC workers.
  *
- * Readable streams and writer controllers are stored in the isolate-local
- * handle table (`./handles.mjs`) so MoonBit code can operate on them using
- * stable integer handles.
+ * Readable streams and writer handles are stored in the isolate-local handle
+ * table (`./handles.mjs`) so MoonBit code can operate on them using stable
+ * integer handles. Streams are backed by a real `TransformStream` matching the
+ * JS target, giving true backpressure, cancellation, and failure propagation.
  */
 
-import { allocHandle, getHandle, releaseHandle } from "./handles.mjs";
+import {
+  allocHandle,
+  getHandle,
+  releaseHandle,
+} from "./handles.mjs";
 import { ok } from "./common.mjs";
 
 const readerCache = new WeakMap();
@@ -48,87 +53,165 @@ function getOrCreateReader(stream) {
   return reader;
 }
 
+function releaseWriterHandle(writerHandle, entry) {
+  if (entry && entry.writer && typeof entry.writer.releaseLock === "function") {
+    try {
+      entry.writer.releaseLock();
+    } catch {
+      // ignore release errors on already-unlocked writers
+    }
+  }
+  if (entry) entry.closed = true;
+  releaseHandle(writerHandle);
+}
+
+function releaseReaderHandle(readable, handle) {
+  const reader = readerCache.get(readable);
+  if (reader) {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+    readerCache.delete(readable);
+  }
+  releaseHandle(handle);
+}
+
 export async function dispatchStreamOp(op, meta, body, _context) {
   switch (op) {
     case "stream.create": {
-      let controller;
-      const readable = new ReadableStream({
-        start(c) {
-          controller = c;
-        },
+      const ts = new TransformStream();
+      const writer = ts.writable.getWriter();
+      const entry = { writer, writable: ts.writable, closed: false };
+      const readableHandle = allocHandle(ts.readable, {
+        kind: "stream-readable",
       });
-      const readableHandle = allocHandle(readable);
-      const writerHandle = allocHandle(controller);
+      const writerHandle = allocHandle(entry, {
+        kind: "stream-writer",
+        persistent: true,
+      });
+      // If the consumer cancels/disconnects, the writer's `closed` promise
+      // rejects. Release the writer handle automatically so an idle SSE
+      // producer never leaks it.
+      writer.closed.catch(() => {
+        releaseWriterHandle(writerHandle, entry);
+      });
       return ok({ readableHandle, writerHandle });
     }
     case "stream.write": {
-      const controller = getHandle(meta.handle);
-      if (!controller) {
-        throw new Error(`[moonflare] stream.write: invalid handle ${meta.handle}`);
+      const entry = getHandle(meta.handle, "stream-writer");
+      if (!entry) {
+        throw new Error(
+          `[moonflare] stream.write: invalid handle ${meta.handle}`,
+        );
       }
-      controller.enqueue(toBytes(body));
-      return ok({ ok: true });
+      try {
+        await entry.writer.write(toBytes(body));
+        return ok({ ok: true });
+      } catch (err) {
+        // Consumer cancelled — clean up and surface the error so the MoonBit
+        // producer stops cleanly.
+        releaseWriterHandle(meta.handle, entry);
+        throw err;
+      }
     }
     case "stream.close": {
-      const controller = getHandle(meta.handle);
-      if (controller && typeof controller.close === "function") {
-        controller.close();
+      const entry = getHandle(meta.handle, "stream-writer");
+      try {
+        if (entry && entry.writer && typeof entry.writer.close === "function") {
+          try {
+            await entry.writer.close();
+          } catch {
+            // consumer already cancelled; ignore
+          }
+        }
+      } finally {
+        releaseWriterHandle(meta.handle, entry);
       }
-      releaseHandle(meta.handle);
       return ok({ ok: true });
     }
     case "stream.abort": {
-      const controller = getHandle(meta.handle);
-      if (controller && typeof controller.error === "function") {
-        controller.error(new Error(meta.reason || "aborted"));
+      const entry = getHandle(meta.handle, "stream-writer");
+      try {
+        if (entry && entry.writer && typeof entry.writer.abort === "function") {
+          try {
+            await entry.writer.abort(new Error(meta.reason || "aborted"));
+          } catch {
+            // ignore
+          }
+        }
+      } finally {
+        releaseWriterHandle(meta.handle, entry);
       }
-      releaseHandle(meta.handle);
       return ok({ ok: true });
     }
     case "stream.read": {
-      const readable = getHandle(meta.handle);
+      const readable = getHandle(meta.handle, "stream-readable");
       if (!readable) {
         releaseHandle(meta.handle);
         return ok({ done: true });
       }
       const reader = getOrCreateReader(readable);
-      const result = await reader.read();
+      let result;
+      try {
+        result = await reader.read();
+      } catch (err) {
+        // Cancellation or error — release reader lock and handle.
+        releaseReaderHandle(readable, meta.handle);
+        throw err;
+      }
       if (!result || result.done) {
-        readerCache.delete(readable);
-        releaseHandle(meta.handle);
+        releaseReaderHandle(readable, meta.handle);
         return ok({ done: true });
       }
       return ok({ done: false }, toBytes(result.value));
     }
     case "stream.read_all": {
-      const readable = getHandle(meta.handle);
+      const readable = getHandle(meta.handle, "stream-readable");
       if (!readable) {
         releaseHandle(meta.handle);
         return ok({ ok: true }, EMPTY_BYTES);
       }
       const reader = getOrCreateReader(readable);
       const chunks = [];
-      while (true) {
-        const result = await reader.read();
-        if (!result || result.done) break;
-        chunks.push(toBytes(result.value));
+      try {
+        while (true) {
+          const result = await reader.read();
+          if (!result || result.done) break;
+          chunks.push(toBytes(result.value));
+        }
+      } finally {
+        releaseReaderHandle(readable, meta.handle);
       }
-      readerCache.delete(readable);
-      releaseHandle(meta.handle);
       return ok({ ok: true }, concatChunks(chunks));
     }
     case "stream.cancel": {
-      const readable = getHandle(meta.handle);
-      if (readable) {
-        const reader = readerCache.get(readable);
-        if (reader) {
-          await reader.cancel();
-          readerCache.delete(readable);
-        } else if (typeof readable.cancel === "function") {
-          await readable.cancel();
+      const readable = getHandle(meta.handle, "stream-readable");
+      try {
+        if (readable) {
+          const reader = readerCache.get(readable);
+          if (reader) {
+            try {
+              await reader.cancel();
+            } catch {
+              // ignore
+            }
+          } else if (typeof readable.cancel === "function") {
+            try {
+              await readable.cancel();
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } finally {
+        if (readable) {
+          releaseReaderHandle(readable, meta.handle);
+        } else {
+          releaseHandle(meta.handle);
         }
       }
-      releaseHandle(meta.handle);
       return ok({ ok: true });
     }
     default:

@@ -90,6 +90,8 @@ pub fn run_async_for_test(async () -> Unit noraise) -> Unit
 
 pub fn run_js_promise(async () -> JsAny) -> JsAny
 
+pub fn spawn_background(async () -> Unit) -> Unit
+
 pub fn stringify_json(@json.Json) -> String
 
 // Errors

@@ -5,7 +5,14 @@
  * protocol and hand them to either a JS or Wasm/WasmGC engine.
  */
 
-import { allocHandle, takeHandle } from "./ops/handles.mjs";
+import {
+  allocHandle,
+  takeHandle,
+  getOrAllocHandle,
+  releaseHandleForObject,
+  beginHandleScope,
+  endHandleScope,
+} from "./ops/handles.mjs";
 
 const waitUntilMapsByEngine = new WeakMap();
 
@@ -113,160 +120,185 @@ export function createWorker({
 
   return {
     async fetch(request, env, ctx) {
-      const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-      let body;
-      let bodyStreamHandle = 0;
-      if (streamRequestBody && request && request.body) {
-        body = new Uint8Array(0);
-        bodyStreamHandle = allocHandle(request.body);
-      } else {
-        body = await requestBodyBytes(request);
+      const scope = beginHandleScope();
+      try {
+        const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+        let body;
+        let bodyStreamHandle = 0;
+        if (streamRequestBody && request && request.body) {
+          body = new Uint8Array(0);
+          bodyStreamHandle = allocHandle(request.body, { kind: "stream-readable" });
+        } else {
+          body = await requestBodyBytes(request);
+        }
+        const meta = JSON.stringify({
+          method: request.method,
+          url: request.url,
+          headers: headersToArray(request.headers),
+          cf: request.cf || {},
+          ...(bodyStreamHandle ? { bodyStreamHandle } : {}),
+        });
+        const result = await engine.dispatch(
+          0,
+          meta,
+          body,
+          makeContext(engine, env, ctx),
+        );
+        const response = makeResponse(result);
+        if (addServerTiming) {
+          const ended = typeof performance !== "undefined" ? performance.now() : Date.now();
+          const duration = (ended - started).toFixed(2);
+          response.headers.set("server-timing", `handler;dur=${duration}`);
+        }
+        return response;
+      } finally {
+        endHandleScope(scope);
       }
-      const meta = JSON.stringify({
-        method: request.method,
-        url: request.url,
-        headers: headersToArray(request.headers),
-        cf: request.cf || {},
-        ...(bodyStreamHandle ? { bodyStreamHandle } : {}),
-      });
-      const result = await engine.dispatch(
-        0,
-        meta,
-        body,
-        makeContext(engine, env, ctx),
-      );
-      const response = makeResponse(result);
-      if (addServerTiming) {
-        const ended = typeof performance !== "undefined" ? performance.now() : Date.now();
-        const duration = (ended - started).toFixed(2);
-        response.headers.set("server-timing", `handler;dur=${duration}`);
-      }
-      return response;
     },
 
     async scheduled(event, env, ctx) {
-      const meta = JSON.stringify({
-        cron: event && event.cron !== undefined ? event.cron : "",
-        scheduledTime:
-          event && event.scheduledTime !== undefined ? event.scheduledTime : Date.now(),
-      });
-      const result = await engine.dispatch(
-        1,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, env, ctx),
-      );
-      const parsed = parseResultMeta(result);
-      if (parsed && parsed.ok === false) {
-        throw new Error("[moonflare] scheduled handler reported failure");
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          cron: event && event.cron !== undefined ? event.cron : "",
+          scheduledTime:
+            event && event.scheduledTime !== undefined ? event.scheduledTime : Date.now(),
+        });
+        const result = await engine.dispatch(
+          1,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, env, ctx),
+        );
+        const parsed = parseResultMeta(result);
+        if (parsed && parsed.ok === false) {
+          throw new Error("[moonflare] scheduled handler reported failure");
+        }
+      } finally {
+        endHandleScope(scope);
       }
     },
 
     async queue(batch, env, ctx) {
-      const messages = (batch && Array.isArray(batch.messages) ? batch.messages : []).map(
-        (msg) => ({
-          id: msg.id,
-          timestamp:
-            msg.timestamp instanceof Date
-              ? msg.timestamp.getTime()
-              : msg.timestamp !== undefined
-                ? msg.timestamp
-                : Date.now(),
-          attempts: msg.attempts !== undefined ? msg.attempts : 1,
-          body: msg.body !== undefined ? msg.body : null,
-        }),
-      );
-      const meta = JSON.stringify({
-        queue: batch && batch.queue !== undefined ? batch.queue : "",
-        messages,
-      });
-      const result = await engine.dispatch(
-        2,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, env, ctx),
-      );
-      const parsed = parseResultMeta(result);
+      const scope = beginHandleScope();
+      try {
+        const messages = (batch && Array.isArray(batch.messages) ? batch.messages : []).map(
+          (msg) => ({
+            id: msg.id,
+            timestamp:
+              msg.timestamp instanceof Date
+                ? msg.timestamp.getTime()
+                : msg.timestamp !== undefined
+                  ? msg.timestamp
+                  : Date.now(),
+            attempts: msg.attempts !== undefined ? msg.attempts : 1,
+            body: msg.body !== undefined ? msg.body : null,
+          }),
+        );
+        const meta = JSON.stringify({
+          queue: batch && batch.queue !== undefined ? batch.queue : "",
+          messages,
+        });
+        const result = await engine.dispatch(
+          2,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, env, ctx),
+        );
+        const parsed = parseResultMeta(result);
 
-      const msgById = new Map();
-      const rawMessages = batch && Array.isArray(batch.messages) ? batch.messages : [];
-      for (const m of rawMessages) {
-        if (m && m.id !== undefined) msgById.set(m.id, m);
-      }
+        const msgById = new Map();
+        const rawMessages = batch && Array.isArray(batch.messages) ? batch.messages : [];
+        for (const m of rawMessages) {
+          if (m && m.id !== undefined) msgById.set(m.id, m);
+        }
 
-      if (parsed.ackAll && typeof batch.ackAll === "function") {
-        batch.ackAll();
-      }
-      if (parsed.retryAll && typeof batch.retryAll === "function") {
-        batch.retryAll();
-      }
-      if (Array.isArray(parsed.acks)) {
-        for (const id of parsed.acks) {
-          const message = msgById.get(id);
-          if (message && typeof message.ack === "function") {
-            message.ack();
-          } else if (typeof batch.ack === "function") {
-            batch.ack(message || id);
+        if (parsed.ackAll && typeof batch.ackAll === "function") {
+          batch.ackAll();
+        }
+        if (parsed.retryAll && typeof batch.retryAll === "function") {
+          batch.retryAll();
+        }
+        if (Array.isArray(parsed.acks)) {
+          for (const id of parsed.acks) {
+            const message = msgById.get(id);
+            if (message && typeof message.ack === "function") {
+              message.ack();
+            } else if (typeof batch.ack === "function") {
+              batch.ack(message || id);
+            }
           }
         }
-      }
-      if (Array.isArray(parsed.retries)) {
-        for (const entry of parsed.retries) {
-          if (!entry) continue;
-          const id = typeof entry === "string" ? entry : entry.id;
-          const message = msgById.get(id);
-          const hasDelay =
-            entry &&
-            typeof entry === "object" &&
-            entry.delaySeconds !== undefined &&
-            entry.delaySeconds !== null;
-          const retryOpts = hasDelay ? { delaySeconds: entry.delaySeconds } : undefined;
-          if (message && typeof message.retry === "function") {
-            if (retryOpts) message.retry(retryOpts);
-            else message.retry();
-          } else if (typeof batch.retry === "function") {
-            if (retryOpts) batch.retry(message || id, retryOpts);
-            else batch.retry(message || id);
+        if (Array.isArray(parsed.retries)) {
+          for (const entry of parsed.retries) {
+            if (!entry) continue;
+            const id = typeof entry === "string" ? entry : entry.id;
+            const message = msgById.get(id);
+            const hasDelay =
+              entry &&
+              typeof entry === "object" &&
+              entry.delaySeconds !== undefined &&
+              entry.delaySeconds !== null;
+            const retryOpts = hasDelay ? { delaySeconds: entry.delaySeconds } : undefined;
+            if (message && typeof message.retry === "function") {
+              if (retryOpts) message.retry(retryOpts);
+              else message.retry();
+            } else if (typeof batch.retry === "function") {
+              if (retryOpts) batch.retry(message || id, retryOpts);
+              else batch.retry(message || id);
+            }
           }
         }
+      } finally {
+        endHandleScope(scope);
       }
     },
 
     async tail(events, env, ctx) {
-      const meta = JSON.stringify({
-        events: Array.isArray(events) ? events : [],
-      });
-      await engine.dispatch(
-        9,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, env, ctx),
-      );
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          events: Array.isArray(events) ? events : [],
+        });
+        await engine.dispatch(
+          9,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, env, ctx),
+        );
+      } finally {
+        endHandleScope(scope);
+      }
     },
 
     async email(message, env, ctx) {
-      const rawBytes =
-        message && message.raw
-          ? new Uint8Array(await new Response(message.raw).arrayBuffer())
-          : new Uint8Array(0);
-      const meta = JSON.stringify({
-        from: message && message.from ? String(message.from) : "",
-        to: message && message.to ? String(message.to) : "",
-        headers: headersToArray(message && message.headers),
-        rawSize: message && typeof message.rawSize === "number" ? message.rawSize : rawBytes.byteLength,
-      });
-      const result = await engine.dispatch(
-        10,
-        meta,
-        rawBytes,
-        makeContext(engine, env, ctx),
-      );
-      const parsed = parseResultMeta(result);
-      if (parsed && parsed.reject && typeof message.setReject === "function") {
-        message.setReject(String(parsed.reject));
-      }
-      if (parsed && parsed.forward && typeof message.forward === "function") {
-        await message.forward(String(parsed.forward));
+      const scope = beginHandleScope();
+      try {
+        const rawBytes =
+          message && message.raw
+            ? new Uint8Array(await new Response(message.raw).arrayBuffer())
+            : new Uint8Array(0);
+        const meta = JSON.stringify({
+          from: message && message.from ? String(message.from) : "",
+          to: message && message.to ? String(message.to) : "",
+          headers: headersToArray(message && message.headers),
+          rawSize: message && typeof message.rawSize === "number" ? message.rawSize : rawBytes.byteLength,
+        });
+        const result = await engine.dispatch(
+          10,
+          meta,
+          rawBytes,
+          makeContext(engine, env, ctx),
+        );
+        const parsed = parseResultMeta(result);
+        if (parsed && parsed.reject && typeof message.setReject === "function") {
+          message.setReject(String(parsed.reject));
+        }
+        if (parsed && parsed.forward && typeof message.forward === "function") {
+          await message.forward(String(parsed.forward));
+        }
+      } finally {
+        endHandleScope(scope);
       }
     },
   };
@@ -298,21 +330,26 @@ export function createWorkerEntrypointClass(
   for (const methodName of rpcMethods) {
     MoonFlareWorkerEntrypoint.prototype[methodName] = async function (...args) {
       const engine = getEngine();
-      const meta = JSON.stringify({
-        className,
-        method: methodName,
-        args,
-      });
-      const result = await engine.dispatch(
-        11,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, this.env, this.ctx),
-      );
-      const parsed = parseResultMeta(result);
-      return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
-        ? parsed.result
-        : null;
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          className,
+          method: methodName,
+          args,
+        });
+        const result = await engine.dispatch(
+          11,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.ctx),
+        );
+        const parsed = parseResultMeta(result);
+        return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
+          ? parsed.result
+          : null;
+      } finally {
+        endHandleScope(scope);
+      }
     };
   }
 
@@ -365,42 +402,52 @@ export function createDurableObjectClass(
       const engine = getEngine();
       const doId = this.__moonflareDoId;
       const doName = this.__moonflareDoName;
-      const body = await requestBodyBytes(request);
-      const meta = JSON.stringify({
-        className,
-        doId,
-        doName,
-        method: request.method,
-        url: request.url,
-        headers: headersToArray(request.headers),
-      });
-      const result = await engine.dispatch(
-        3,
-        meta,
-        body,
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
-      return makeResponse(result);
+      const scope = beginHandleScope();
+      try {
+        const body = await requestBodyBytes(request);
+        const meta = JSON.stringify({
+          className,
+          doId,
+          doName,
+          method: request.method,
+          url: request.url,
+          headers: headersToArray(request.headers),
+        });
+        const result = await engine.dispatch(
+          3,
+          meta,
+          body,
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+        return makeResponse(result);
+      } finally {
+        endHandleScope(scope);
+      }
     }
 
     async alarm() {
       const engine = getEngine();
       const doId = this.__moonflareDoId;
       const doName = this.__moonflareDoName;
-      const meta = JSON.stringify({
-        className,
-        doId,
-        doName,
-      });
-      const result = await engine.dispatch(
-        4,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
-      const parsed = parseResultMeta(result);
-      if (parsed && parsed.ok === false) {
-        throw new Error("[moonflare] Durable Object alarm handler reported failure");
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          className,
+          doId,
+          doName,
+        });
+        const result = await engine.dispatch(
+          4,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+        const parsed = parseResultMeta(result);
+        if (parsed && parsed.ok === false) {
+          throw new Error("[moonflare] Durable Object alarm handler reported failure");
+        }
+      } finally {
+        endHandleScope(scope);
       }
     }
   }
@@ -410,23 +457,28 @@ export function createDurableObjectClass(
       const engine = getEngine();
       const doId = this.__moonflareDoId;
       const doName = this.__moonflareDoName;
-      const meta = JSON.stringify({
-        className,
-        doId,
-        doName,
-        method: methodName,
-        args,
-      });
-      const result = await engine.dispatch(
-        5,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
-      const parsed = parseResultMeta(result);
-      return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
-        ? parsed.result
-        : null;
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          className,
+          doId,
+          doName,
+          method: methodName,
+          args,
+        });
+        const result = await engine.dispatch(
+          5,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+        const parsed = parseResultMeta(result);
+        return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
+          ? parsed.result
+          : null;
+      } finally {
+        endHandleScope(scope);
+      }
     };
   }
 
@@ -436,24 +488,34 @@ export function createDurableObjectClass(
       message,
     ) {
       const engine = getEngine();
-      const wsHandle = allocHandle(ws);
-      const isBinary = typeof message !== "string";
-      const body = isBinary
-        ? new Uint8Array(message instanceof ArrayBuffer ? message : message.buffer ?? message)
-        : new TextEncoder().encode(message);
-      const meta = JSON.stringify({
-        className,
-        doId: this.__moonflareDoId,
-        doName: this.__moonflareDoName,
-        wsHandle,
-        isBinary,
+      const wsHandle = getOrAllocHandle(ws, {
+        kind: "websocket",
+        persistent: true,
       });
-      await engine.dispatch(
-        6,
-        meta,
-        body,
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
+      const scope = beginHandleScope();
+      try {
+        const isBinary = typeof message !== "string";
+        const body = isBinary
+          ? message instanceof ArrayBuffer
+            ? new Uint8Array(message)
+            : new Uint8Array(message.buffer, message.byteOffset, message.byteLength)
+          : new TextEncoder().encode(message);
+        const meta = JSON.stringify({
+          className,
+          doId: this.__moonflareDoId,
+          doName: this.__moonflareDoName,
+          wsHandle,
+          isBinary,
+        });
+        await engine.dispatch(
+          6,
+          meta,
+          body,
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+      } finally {
+        endHandleScope(scope);
+      }
     };
 
     MoonFlareDurableObject.prototype.webSocketClose = async function (
@@ -463,22 +525,31 @@ export function createDurableObjectClass(
       wasClean,
     ) {
       const engine = getEngine();
-      const wsHandle = allocHandle(ws);
-      const meta = JSON.stringify({
-        className,
-        doId: this.__moonflareDoId,
-        doName: this.__moonflareDoName,
-        wsHandle,
-        code: code | 0,
-        reason: String(reason ?? ""),
-        wasClean: Boolean(wasClean),
+      const wsHandle = getOrAllocHandle(ws, {
+        kind: "websocket",
+        persistent: true,
       });
-      await engine.dispatch(
-        7,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          className,
+          doId: this.__moonflareDoId,
+          doName: this.__moonflareDoName,
+          wsHandle,
+          code: code | 0,
+          reason: String(reason ?? ""),
+          wasClean: Boolean(wasClean),
+        });
+        await engine.dispatch(
+          7,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+      } finally {
+        releaseHandleForObject(ws);
+        endHandleScope(scope);
+      }
     };
 
     MoonFlareDurableObject.prototype.webSocketError = async function (
@@ -486,20 +557,29 @@ export function createDurableObjectClass(
       error,
     ) {
       const engine = getEngine();
-      const wsHandle = allocHandle(ws);
-      const meta = JSON.stringify({
-        className,
-        doId: this.__moonflareDoId,
-        doName: this.__moonflareDoName,
-        wsHandle,
-        error: error && error.message ? String(error.message) : String(error ?? ""),
+      const wsHandle = getOrAllocHandle(ws, {
+        kind: "websocket",
+        persistent: true,
       });
-      await engine.dispatch(
-        8,
-        meta,
-        new Uint8Array(0),
-        makeContext(engine, this.env, this.state, { doState: this.state }),
-      );
+      const scope = beginHandleScope();
+      try {
+        const meta = JSON.stringify({
+          className,
+          doId: this.__moonflareDoId,
+          doName: this.__moonflareDoName,
+          wsHandle,
+          error: error && error.message ? String(error.message) : String(error ?? ""),
+        });
+        await engine.dispatch(
+          8,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.state, { doState: this.state }),
+        );
+      } finally {
+        releaseHandleForObject(ws);
+        endHandleScope(scope);
+      }
     };
   }
 

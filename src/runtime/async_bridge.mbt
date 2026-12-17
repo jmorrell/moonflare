@@ -12,6 +12,22 @@ let next_call_id : Ref[Int32] = { val: 1, }
 let active_task_id : Ref[Int32] = { val: 0, }
 
 ///|
+/// Background tasks get task IDs from an independent space (starting at
+/// 0x40000000) so they never collide with host-assigned JS `task_id`s.
+let next_background_task_id : Ref[Int32] = { val: 0x40000000, }
+
+///|
+fn alloc_background_task_id() -> Int32 {
+  let id = next_background_task_id.val
+  next_background_task_id.val = if id >= 2147483647 {
+    0x40000000
+  } else {
+    id + 1
+  }
+  id
+}
+
+///|
 let pending_calls : Map[Int32, PendingCall] = Map([])
 
 ///|
@@ -44,6 +60,7 @@ pub fn reset_runtime_for_test() -> Unit {
   pending_calls.clear()
   next_call_id.val = 1
   active_task_id.val = 0
+  next_background_task_id.val = 0x40000000
 }
 
 ///|
@@ -64,6 +81,28 @@ pub fn cancel_task(task_id : Int32) -> Unit {
   for id in to_remove {
     pending_calls.remove(id)
   }
+}
+
+///|
+/// Run `f` as a detached background task under its own independent task ID.
+///
+/// Because the task runs with a fresh task ID (never equal to a host-assigned
+/// `task_id`), its suspended host calls are NOT cancelled when the originating
+/// `fetch` finishes and calls `cancel_task`. When `f` completes or raises, the
+/// background task's own pending host calls are cleaned up.
+pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
+  let bg_id = alloc_background_task_id()
+  let prev = active_task_id.val
+  active_task_id.val = bg_id
+  run_async_raw(async fn() noraise {
+    let _ = try {
+      f()
+    } catch {
+      _ => ()
+    }
+    cancel_task(bg_id)
+  })
+  active_task_id.val = prev
 }
 
 ///|

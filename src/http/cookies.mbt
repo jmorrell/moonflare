@@ -1,5 +1,17 @@
 ///|
-/// Parse a `Cookie` header value into a name-to-value map.
+/// Unquote a cookie value wrapped in surrounding double quotes.
+fn unquote_cookie_value(raw : String) -> String {
+  if raw.length() >= 2 && raw.has_prefix("\"") && raw.has_suffix("\"") {
+    raw[1:raw.length() - 1].to_owned()
+  } else {
+    raw
+  }
+}
+
+///|
+/// Parse a `Cookie` header value into a name-to-value map. Duplicate names are
+/// resolved first-value-wins (matching browser specificity order), and values
+/// surrounded by double quotes are unquoted.
 pub fn parse_cookies(header : String) -> Map[String, String] {
   let out : Map[String, String] = Map([])
   for raw_seg in header.split(";") {
@@ -8,12 +20,15 @@ pub fn parse_cookies(header : String) -> Map[String, String] {
       match seg.split_once("=") {
         Some((raw_name, raw_value)) => {
           let name = raw_name.to_owned().trim().to_owned()
-          if name.length() > 0 {
-            out.set(name, raw_value.to_owned().trim().to_owned())
+          if name.length() > 0 && !(out.contains(name)) {
+            out.set(
+              name,
+              unquote_cookie_value(raw_value.to_owned().trim().to_owned()),
+            )
           }
         }
         None => {
-          if seg.length() > 0 {
+          if seg.length() > 0 && !(out.contains(seg)) {
             out.set(seg, "")
           }
         }
@@ -79,23 +94,80 @@ pub fn SetCookie::new(
 }
 
 ///|
-/// Serialize this cookie into a `Set-Cookie` header value.
+/// RFC 6265 `token` character (no whitespace, separators, or control chars).
+fn is_token_char(c : Char) -> Bool {
+  if c >= 'a' && c <= 'z' {
+    return true
+  }
+  if c >= 'A' && c <= 'Z' {
+    return true
+  }
+  if c >= '0' && c <= '9' {
+    return true
+  }
+  c == '!' || c == '#' || c == '$' || c == '%' || c == '&' || c == '\'' ||
+  c == '*' || c == '+' || c == '-' || c == '.' || c == '^' || c == '_' ||
+  c == '`' || c == '|' || c == '~'
+}
+
+///|
+/// Strip invalid cookie-name characters (keeps only RFC 6265 token chars).
+fn sanitize_cookie_name(s : String) -> String {
+  let buf = StringBuilder()
+  for c in s {
+    if is_token_char(c) {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Whether a character is acceptable inside a cookie value/path/domain/expires
+/// attribute (no control chars, CR/LF, or `;`).
+fn is_cookie_value_char(c : Char) -> Bool {
+  let code = c.to_int()
+  code >= 0x20 && code != 0x7F && code != 0x3B
+}
+
+///|
+/// Strip CR/LF, control chars, and `;` from a cookie attribute value.
+fn sanitize_cookie_value(s : String) -> String {
+  let buf = StringBuilder()
+  for c in s {
+    if is_cookie_value_char(c) {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn valid_same_site(s : String) -> Bool {
+  let lower = s.to_lower()
+  lower == "strict" || lower == "lax" || lower == "none"
+}
+
+///|
+/// Serialize this cookie into a `Set-Cookie` header value, sanitizing CR/LF,
+/// control chars, and `;` from each field so header injection is impossible.
+/// An invalid `SameSite` value is omitted.
 pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   let buf = StringBuilder()
-  buf.write_string(self.name)
+  buf.write_string(sanitize_cookie_name(self.name))
   buf.write_string("=")
-  buf.write_string(self.value)
+  buf.write_string(sanitize_cookie_value(self.value))
   match self.path {
     Some(path) => {
       buf.write_string("; Path=")
-      buf.write_string(path)
+      buf.write_string(sanitize_cookie_value(path))
     }
     None => ()
   }
   match self.domain {
     Some(domain) => {
       buf.write_string("; Domain=")
-      buf.write_string(domain)
+      buf.write_string(sanitize_cookie_value(domain))
     }
     None => ()
   }
@@ -109,7 +181,7 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   match self.expires {
     Some(expires) => {
       buf.write_string("; Expires=")
-      buf.write_string(expires)
+      buf.write_string(sanitize_cookie_value(expires))
     }
     None => ()
   }
@@ -121,12 +193,50 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   }
   match self.same_site {
     Some(same_site) => {
-      buf.write_string("; SameSite=")
-      buf.write_string(same_site)
+      if valid_same_site(same_site) {
+        buf.write_string("; SameSite=")
+        buf.write_string(same_site)
+      }
     }
     None => ()
   }
   buf.to_string()
+}
+
+///|
+/// Serialize this cookie strictly, raising `HostError` on an invalid name,
+/// value, domain, path, or `SameSite` value instead of sanitizing.
+pub fn SetCookie::to_header_value_checked(
+  self : SetCookie,
+) -> String raise @runtime.HostError {
+  if self.name != sanitize_cookie_name(self.name) {
+    raise @runtime.HostError("Invalid cookie name")
+  }
+  if self.value != sanitize_cookie_value(self.value) {
+    raise @runtime.HostError("Invalid cookie value")
+  }
+  match self.domain {
+    Some(d) =>
+      if d != sanitize_cookie_value(d) {
+        raise @runtime.HostError("Invalid cookie domain")
+      }
+    None => ()
+  }
+  match self.path {
+    Some(p) =>
+      if p != sanitize_cookie_value(p) {
+        raise @runtime.HostError("Invalid cookie path")
+      }
+    None => ()
+  }
+  match self.same_site {
+    Some(ss) =>
+      if !(valid_same_site(ss)) {
+        raise @runtime.HostError("Invalid SameSite value")
+      }
+    None => ()
+  }
+  self.to_header_value()
 }
 
 ///|

@@ -286,6 +286,25 @@ pub fn Response::header(self : Response, name : String) -> String? {
 }
 
 ///|
+/// Return all values for a response header by name (case-insensitive).
+pub fn Response::headers_all(self : Response, name : String) -> Array[String] {
+  self.materialize_headers().get_all(name)
+}
+
+///|
+/// Return the underlying native JS WebSocket, if this is a WebSocket upgrade.
+pub fn Response::websocket_js(self : Response) -> @runtime.JsAny? {
+  self.ws_body
+}
+
+///|
+/// Return the underlying native JS `ReadableStream`, if this is a streaming
+/// response.
+pub fn Response::stream_js(self : Response) -> @runtime.JsAny? {
+  self.stream_body
+}
+
+///|
 /// Return the response body as `Bytes`.
 pub fn Response::body_bytes(self : Response) -> Bytes {
   match self.bytes_body {

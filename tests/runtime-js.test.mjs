@@ -9,6 +9,21 @@ import {
   createWorker,
   createDurableObjectClass,
 } from "../runtime-js/shim.mjs";
+import {
+  allocHandle,
+  getHandle,
+  takeHandle,
+  releaseHandle,
+  getOrAllocHandle,
+  releaseHandleForObject,
+  beginHandleScope,
+  endHandleScope,
+  runWithHandleScope,
+  handleCount,
+  hasHandle,
+} from "../runtime-js/ops/handles.mjs";
+import { dispatchStreamOp } from "../runtime-js/ops/stream.mjs";
+import { createNativeJsWorker } from "../runtime-js/native-js-worker.mjs";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -2029,4 +2044,313 @@ describe("Miniflare integration", () => {
       await mf.dispose();
     }
   }, 20000);
+});
+
+// ---------------------------------------------------------------------------
+// handles.mjs tests
+// ---------------------------------------------------------------------------
+
+describe("handles.mjs", () => {
+  it("allocates unique handles and validates kind", () => {
+    const before = handleCount();
+    const a = allocHandle({ x: 1 });
+    const b = allocHandle({ y: 2 });
+    expect(a).not.toBe(0);
+    expect(b).not.toBe(a);
+    expect(getHandle(a)).toEqual({ x: 1 });
+    expect(hasHandle(a)).toBe(true);
+
+    const s = allocHandle({}, { kind: "stream-writer" });
+    expect(getHandle(s, "stream-writer")).toEqual({});
+    expect(getHandle(s, "stream-readable")).toBeUndefined();
+    expect(takeHandle(s, "stream-writer")).toEqual({});
+    expect(hasHandle(s)).toBe(false);
+
+    releaseHandle(a);
+    releaseHandle(b);
+    expect(handleCount()).toBe(before);
+  });
+
+  it("allocHandle returns 0 for null/undefined", () => {
+    expect(allocHandle(null)).toBe(0);
+    expect(allocHandle(undefined)).toBe(0);
+  });
+
+  it("getOrAllocHandle deduplicates persistent objects", () => {
+    const ws = { id: 1 };
+    const h1 = getOrAllocHandle(ws, { kind: "websocket" });
+    const h2 = getOrAllocHandle(ws, { kind: "websocket" });
+    expect(h1).toBe(h2);
+    expect(hasHandle(h1)).toBe(true);
+    releaseHandleForObject(ws);
+    expect(hasHandle(h1)).toBe(false);
+  });
+
+  it("releaseHandleForObject only releases persistent handles", () => {
+    const ws = {};
+    const h = allocHandle(ws, { kind: "websocket", persistent: true });
+    expect(hasHandle(h)).toBe(true);
+    releaseHandleForObject(ws);
+    expect(hasHandle(h)).toBe(false);
+  });
+
+  it("runWithHandleScope cleans up non-persistent handles on thrown errors", async () => {
+    const before = handleCount();
+    await expect(
+      runWithHandleScope(() => {
+        allocHandle({}, { kind: "stream-readable" });
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    expect(handleCount()).toBe(before);
+  });
+
+  it("endHandleScope releases non-persistent but keeps persistent handles", () => {
+    const before = handleCount();
+    const scope = beginHandleScope();
+    const np = allocHandle({}, { kind: "stream-readable" });
+    const p = allocHandle({}, { kind: "stream-writer", persistent: true });
+    endHandleScope(scope);
+    expect(hasHandle(np)).toBe(false);
+    expect(hasHandle(p)).toBe(true);
+    releaseHandle(p);
+    expect(handleCount()).toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ops/stream.mjs tests
+// ---------------------------------------------------------------------------
+
+describe("ops/stream.mjs", () => {
+  it("round-trips writes through a TransformStream and releases on close/EOF", async () => {
+    const created = await dispatchStreamOp(
+      "stream.create",
+      {},
+      new Uint8Array(0),
+      {},
+    );
+    const { readableHandle, writerHandle } = JSON.parse(created.meta);
+    expect(readableHandle).toBeGreaterThan(0);
+    expect(writerHandle).toBeGreaterThan(0);
+
+    // Writes apply backpressure, so run each write concurrently with a read.
+    const w1 = dispatchStreamOp(
+      "stream.write",
+      { handle: writerHandle },
+      encoder.encode("a"),
+      {},
+    );
+    const r1 = await dispatchStreamOp(
+      "stream.read",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    expect(decoder.decode(r1.body)).toBe("a");
+    await w1;
+
+    const w2 = dispatchStreamOp(
+      "stream.write",
+      { handle: writerHandle },
+      encoder.encode("b"),
+      {},
+    );
+    const r2 = await dispatchStreamOp(
+      "stream.read",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    expect(decoder.decode(r2.body)).toBe("b");
+    await w2;
+
+    // Close resolves once the reader drains the stream to EOF.
+    const closePromise = dispatchStreamOp(
+      "stream.close",
+      { handle: writerHandle },
+      new Uint8Array(0),
+      {},
+    );
+    const r3 = await dispatchStreamOp(
+      "stream.read",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    expect(JSON.parse(r3.meta).done).toBe(true);
+    await closePromise;
+    expect(hasHandle(writerHandle)).toBe(false);
+    expect(hasHandle(readableHandle)).toBe(false);
+  });
+
+  it("stream.write applies backpressure (write blocks until read)", async () => {
+    const created = await dispatchStreamOp(
+      "stream.create",
+      {},
+      new Uint8Array(0),
+      {},
+    );
+    const { readableHandle, writerHandle } = JSON.parse(created.meta);
+    let settled = false;
+    const writePromise = dispatchStreamOp(
+      "stream.write",
+      { handle: writerHandle },
+      encoder.encode("a"),
+      {},
+    );
+    writePromise.then(() => {
+      settled = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(settled).toBe(false);
+    const r1 = await dispatchStreamOp(
+      "stream.read",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    expect(decoder.decode(r1.body)).toBe("a");
+    await writePromise;
+    expect(settled).toBe(true);
+  });
+
+  it("client cancel releases writerHandle and stops the producer", async () => {
+    const created = await dispatchStreamOp(
+      "stream.create",
+      {},
+      new Uint8Array(0),
+      {},
+    );
+    const { readableHandle, writerHandle } = JSON.parse(created.meta);
+    await dispatchStreamOp(
+      "stream.cancel",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    // Let the writer.closed rejection settle and release the writer handle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(hasHandle(writerHandle)).toBe(false);
+    await expect(
+      dispatchStreamOp(
+        "stream.write",
+        { handle: writerHandle },
+        encoder.encode("x"),
+        {},
+      ),
+    ).rejects.toThrow(/invalid handle/);
+  });
+
+  it("aborted stream rejects reader.read and releases the readable handle", async () => {
+    const created = await dispatchStreamOp(
+      "stream.create",
+      {},
+      new Uint8Array(0),
+      {},
+    );
+    const { readableHandle, writerHandle } = JSON.parse(created.meta);
+    // Abort the writer, which errors the readable side.
+    await dispatchStreamOp(
+      "stream.abort",
+      { handle: writerHandle, reason: "boom" },
+      new Uint8Array(0),
+      {},
+    );
+    await expect(
+      dispatchStreamOp(
+        "stream.read",
+        { handle: readableHandle },
+        new Uint8Array(0),
+        {},
+      ),
+    ).rejects.toThrow();
+    expect(hasHandle(readableHandle)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// native-js-worker.mjs tests
+// ---------------------------------------------------------------------------
+
+describe("native-js-worker.mjs", () => {
+  it("preserves webSocket on 101 responses with addServerTiming", async () => {
+    const ws = { accept() {}, send() {} };
+    const original = { status: 101, headers: new Headers(), webSocket: ws };
+    const mfInit = () => {
+      globalThis.__mf_js_sink.fetch = async () => original;
+    };
+    const worker = createNativeJsWorker(mfInit, { addServerTiming: true });
+    const response = await worker.fetch(
+      new Request("https://example.com/"),
+      {},
+      {},
+    );
+    expect(response).toBe(original);
+    expect(response.webSocket).toBe(ws);
+    expect(response.headers.get("server-timing")).toBeNull();
+  });
+
+  it("still adds server-timing to normal responses", async () => {
+    const mfInit = () => {
+      globalThis.__mf_js_sink.fetch = async () =>
+        new Response("ok", { status: 200 });
+    };
+    const worker = createNativeJsWorker(mfInit, { addServerTiming: true });
+    const response = await worker.fetch(
+      new Request("https://example.com/"),
+      {},
+      {},
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("server-timing")).toMatch(/^handler;dur=/);
+    expect(await response.text()).toBe("ok");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shim.mjs WebSocket hibernation tests
+// ---------------------------------------------------------------------------
+
+describe("shim createDurableObjectClass WebSocket", () => {
+  it("slices binary WebSocket message with non-zero byteOffset", async () => {
+    const engine = {
+      calls: [],
+      async dispatch(kind, metaStr, body) {
+        this.calls.push({ kind, meta: JSON.parse(metaStr), body });
+        return { meta: JSON.stringify({ ok: true }), body: new Uint8Array(0) };
+      },
+    };
+    const Cls = createDurableObjectClass("WsDo", () => engine, {
+      hasWebSocket: true,
+    });
+    const instance = new Cls(makeDoState());
+    const full = new Uint8Array([9, 9, 9, 1, 2, 3]);
+    const view = new Uint8Array(full.buffer, 3, 3);
+    await instance.webSocketMessage({}, view);
+    const call = engine.calls[0];
+    expect(call.kind).toBe(6);
+    expect(call.meta.isBinary).toBe(true);
+    expect(Array.from(call.body)).toEqual([1, 2, 3]);
+  });
+
+  it("releases the persistent WebSocket handle on close", async () => {
+    const before = handleCount();
+    const ws = {};
+    const engine = {
+      async dispatch(kind, metaStr) {
+        const meta = JSON.parse(metaStr);
+        expect(meta.wsHandle).toBeGreaterThan(0);
+        return { meta: JSON.stringify({ ok: true }), body: new Uint8Array(0) };
+      },
+    };
+    const Cls = createDurableObjectClass("WsDo", () => engine, {
+      hasWebSocket: true,
+    });
+    const instance = new Cls(makeDoState());
+    await instance.webSocketMessage(ws, "hello");
+    expect(handleCount()).toBe(before + 1);
+    await instance.webSocketClose(ws, 1000, "bye", true);
+    expect(handleCount()).toBe(before);
+  });
 });

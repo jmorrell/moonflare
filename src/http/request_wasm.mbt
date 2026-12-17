@@ -8,6 +8,7 @@ pub(all) struct Request {
   mut params : Map[String, String]
   cf_props : CfProperties
   mut body_stream_handle : Int32
+  mut body_state : BodyState
 }
 
 ///|
@@ -27,6 +28,7 @@ pub fn Request::new(
     params,
     cf_props: CfProperties::from_json(@json.Json::null()),
     body_stream_handle: 0,
+    body_state: Unread,
   }
 }
 
@@ -67,6 +69,7 @@ pub fn Request::from_event(
         params,
         cf_props,
         body_stream_handle,
+        body_state: Unread,
       }
     }
     _ => raise @runtime.HostError("Invalid request metadata JSON")
@@ -91,12 +94,16 @@ pub async fn Request::json(
 /// Return the raw request body bytes. When the runtime supplied a streaming
 /// body handle, drain it via the stream host ops.
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
+  if self.body_state == Streaming {
+    raise @runtime.HostError("Body already used")
+  }
   if self.body_stream_handle != 0 {
     let stream = ReadableStream::from_handle(self.body_stream_handle)
     let bytes = stream.read_all()
     self.body = bytes
     self.body_stream_handle = 0
   }
+  self.body_state = Buffered
   self.body
 }
 

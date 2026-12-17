@@ -47,6 +47,11 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
       }
       const start = performance.now();
       const response = await h.fetch(request, env, ctx);
+      // Rebuilding a 101 WebSocket response drops its `webSocket` and throws in
+      // workerd. Return it untouched so upgrade handshakes survive timing.
+      if (!response || response.status === 101 || response.webSocket) {
+        return response;
+      }
       const dur = (performance.now() - start).toFixed(3);
       const headers = new Headers(response.headers);
       headers.set("server-timing", `handler;dur=${dur}`);

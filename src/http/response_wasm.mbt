@@ -4,8 +4,8 @@ pub struct Response {
   status : Int32
   headers : Headers
   body : Bytes
-  priv stream_handle : Int32
-  priv ws_handle : Int32
+  priv stream_handle_id : Int32
+  priv ws_handle_id : Int32
 }
 
 ///|
@@ -14,7 +14,7 @@ pub fn Response::new(
   status~ : Int32 = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
-  { status, headers, body, stream_handle: 0, ws_handle: 0 }
+  { status, headers, body, stream_handle_id: 0, ws_handle_id: 0 }
 }
 
 ///|
@@ -23,7 +23,7 @@ pub fn Response::from_stream_handle(
   status~ : Int32 = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
-  { status, headers, body: b"", stream_handle, ws_handle: 0 }
+  { status, headers, body: b"", stream_handle_id: stream_handle, ws_handle_id: 0 }
 }
 
 ///|
@@ -31,7 +31,21 @@ pub fn Response::from_websocket_handle(
   ws_handle : Int32,
   headers~ : Headers = Headers::new(),
 ) -> Response {
-  { status: 101, headers, body: b"", stream_handle: 0, ws_handle }
+  { status: 101, headers, body: b"", stream_handle_id: 0, ws_handle_id: ws_handle }
+}
+
+///|
+/// Return the underlying host stream handle (`0` if this is not a streaming
+/// response).
+pub fn Response::stream_handle(self : Response) -> Int32 {
+  self.stream_handle_id
+}
+
+///|
+/// Return the underlying host WebSocket handle (`0` if this is not a WebSocket
+/// upgrade response).
+pub fn Response::websocket_handle(self : Response) -> Int32 {
+  self.ws_handle_id
 }
 
 ///|
@@ -123,8 +137,8 @@ pub fn Response::with_header(
     status: self.status,
     headers,
     body: self.body,
-    stream_handle: self.stream_handle,
-    ws_handle: self.ws_handle,
+    stream_handle_id: self.stream_handle_id,
+    ws_handle_id: self.ws_handle_id,
   }
 }
 
@@ -145,9 +159,15 @@ pub fn Response::with_appended_header(
     status: self.status,
     headers,
     body: self.body,
-    stream_handle: self.stream_handle,
-    ws_handle: self.ws_handle,
+    stream_handle_id: self.stream_handle_id,
+    ws_handle_id: self.ws_handle_id,
   }
+}
+
+///|
+/// Return all values for a response header by name (case-insensitive).
+pub fn Response::headers_all(self : Response, name : String) -> Array[String] {
+  self.headers.get_all(name)
 }
 
 ///|
@@ -174,16 +194,16 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])
   meta_obj.set("status", @json.Json::number(self.status.to_double()))
   meta_obj.set("headers", self.headers.to_json())
-  if self.stream_handle != 0 {
+  if self.stream_handle_id != 0 {
     meta_obj.set(
       "streamHandle",
-      @json.Json::number(self.stream_handle.to_double()),
+      @json.Json::number(self.stream_handle_id.to_double()),
     )
   }
-  if self.ws_handle != 0 {
+  if self.ws_handle_id != 0 {
     meta_obj.set(
       "webSocketHandle",
-      @json.Json::number(self.ws_handle.to_double()),
+      @json.Json::number(self.ws_handle_id.to_double()),
     )
   }
   {

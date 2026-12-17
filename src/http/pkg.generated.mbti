@@ -19,6 +19,13 @@ pub fn percent_decode(String) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BodyState {
+  Unread
+  Streaming
+  Buffered
+}
+
 pub(all) struct CfProperties {
   colo : String?
   country : String?
@@ -89,7 +96,7 @@ pub struct Request {
   url : Url
   // private fields
 }
-pub fn Request::body_stream(Self) -> ReadableStream?
+pub fn Request::body_stream(Self) -> ReadableStream? raise @runtime.HostError
 pub async fn Request::bytes(Self) -> Bytes raise @runtime.HostError
 pub fn Request::cf(Self) -> CfProperties
 pub fn Request::cookie(Self, String) -> String?
@@ -117,6 +124,7 @@ pub fn Response::error(String, status? : Int32) -> Self
 pub fn Response::from_stream_js(@runtime.JsAny, status? : Int32, headers? : Headers) -> Self
 pub fn Response::from_websocket_js(@runtime.JsAny, headers? : Headers) -> Self
 pub fn Response::header(Self, String) -> String?
+pub fn Response::headers_all(Self, String) -> Array[String]
 pub fn Response::html(String, status? : Int32) -> Self
 pub fn Response::json(@json.Json, status? : Int32) -> Self
 pub fn Response::json_str(String, status? : Int32) -> Self
@@ -126,9 +134,11 @@ pub fn Response::not_found(msg? : String) -> Self
 pub fn Response::redirect(String, status? : Int32) -> Self
 pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Self raise @runtime.HostError
 pub fn Response::stream(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Self
+pub fn Response::stream_js(Self) -> @runtime.JsAny?
 pub fn Response::text(String, status? : Int32) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
 pub fn Response::to_js_response(Self) -> @runtime.JsAny
+pub fn Response::websocket_js(Self) -> @runtime.JsAny?
 pub fn Response::with_appended_header(Self, String, String) -> Self
 pub fn Response::with_cookie(Self, SetCookie) -> Self
 pub fn Response::with_header(Self, String, String) -> Self
@@ -146,6 +156,7 @@ pub(all) struct SetCookie {
 }
 pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age? : Int32, expires? : String, http_only? : Bool, secure? : Bool, same_site? : String) -> Self
 pub fn SetCookie::to_header_value(Self) -> String
+pub fn SetCookie::to_header_value_checked(Self) -> String raise @runtime.HostError
 
 pub struct SseWriter {
   // private fields
