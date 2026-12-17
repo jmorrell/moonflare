@@ -1982,27 +1982,20 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
     addDirected(containsFwd, container, child);
     addDirected(containsRev, child, container);
   };
-  const recordHelperArgRefs = (helperName, expr, shadowed) => {
-    const collect = (node) => {
-      const n = unwrapMemberExpr(node);
-      if (!n || typeof n !== "object") return;
-      if (n.type === "Identifier") {
-        if (!shadowed.has(n.name)) addDirected(helperArgRefs, helperName, n.name);
-        return;
-      }
-      if (n.type === "MemberExpression") {
-        collect(n.object);
-        return;
-      }
-      if (n.type === "ObjectExpression") {
-        for (const p of n.properties || []) {
-          if (p.type === "SpreadElement") collect(p.argument);
-          else if (p.type === "Property" && p.kind === "init") collect(p.value);
-        }
-      }
-    };
-    collect(expr);
-  };
+
+  // One-way propagation from global object aliases (`globalThis`/`global`/`self`/`window`)
+  // to whitelisted globals so `globalThis.console.log = ...` / `globalThis.console = ...` /
+  // `const g = globalThis; g.Object.assign = ...` invalidates helper arguments without
+  // back-propagating `console` mutations into `Object`.
+  for (const g of ["globalThis", "global", "self", "window"]) {
+    if (!topDeclaredNames.has(g)) {
+      if (!topDeclaredNames.has("console")) addDirected(directAlias, g, "console");
+      if (!topDeclaredNames.has("Object")) addDirected(directAlias, g, "Object");
+      if (!topDeclaredNames.has("defineConfig")) addDirected(directAlias, g, "defineConfig");
+      if (!topDeclaredNames.has("bindings")) addDirected(directAlias, g, "bindings");
+      if (!topDeclaredNames.has("exports")) addDirected(directAlias, g, "exports");
+    }
+  }
 
   const isGlobalUnshadowed = (name, shadowed) =>
     !shadowed.has(name) && !topDeclaredNames.has(name);
@@ -2011,14 +2004,17 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
     callee.name === "defineConfig" &&
     !shadowed.has("defineConfig") &&
     !localNonImportNames.has("defineConfig");
-  const isSafeHelperCallee = (callee, shadowed) =>
-    callee?.type === "MemberExpression" &&
-    !callee.computed &&
-    unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-    (unwrapMemberExpr(callee.object).name === "bindings" ||
-      unwrapMemberExpr(callee.object).name === "exports") &&
-    !shadowed.has(unwrapMemberExpr(callee.object).name) &&
-    !localNonImportNames.has(unwrapMemberExpr(callee.object).name);
+  const isSafeHelperCallee = (callee, shadowed) => {
+    if (callee?.type !== "MemberExpression" || callee.computed) return false;
+    const obj = unwrapMemberExpr(callee.object);
+    if (obj?.type !== "Identifier") return false;
+    if (shadowed.has(obj.name) || localNonImportNames.has(obj.name)) return false;
+    if (callee.property?.type !== "Identifier") return false;
+    if (obj.name === "bindings") return true;
+    // Never treat CommonJS `exports.default(...)` as a Cloudflare `exports.*` helper.
+    if (obj.name === "exports") return callee.property.name !== "default";
+    return false;
+  };
   const isSafeConsoleCall = (call, shadowed) => {
     const callee = unwrapMemberExpr(call.callee);
     return Boolean(
@@ -2041,9 +2037,48 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
         callee.property.name === "assign",
     );
   };
+  const SAFE_OBJECT_STATIC_METHODS = new Set([
+    "keys",
+    "values",
+    "entries",
+    "fromEntries",
+    "hasOwn",
+    "is",
+    "getOwnPropertyNames",
+    "getOwnPropertySymbols",
+    "getOwnPropertyDescriptor",
+    "getOwnPropertyDescriptors",
+    "getPrototypeOf",
+    "isFrozen",
+    "isSealed",
+    "isExtensible",
+    "create",
+    "groupBy",
+    "freeze",
+    "seal",
+    "preventExtensions",
+  ]);
+  const isSafeObjectStaticCall = (call, shadowed) => {
+    const callee = unwrapMemberExpr(call.callee);
+    return Boolean(
+      callee?.type === "MemberExpression" &&
+        !callee.computed &&
+        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
+        unwrapMemberExpr(callee.object).name === "Object" &&
+        isGlobalUnshadowed("Object", shadowed) &&
+        callee.property?.type === "Identifier" &&
+        SAFE_OBJECT_STATIC_METHODS.has(callee.property.name),
+    );
+  };
 
-  // Mark every unshadowed Identifier reference inside an unsafe expression/node as deepEscaped.
-  const walkUnsafe = (node, shadowed = new Set(), inFunction = false) => {
+  // Scope-aware AST walker visiting every unshadowed runtime Identifier reference.
+  const walkAstFreeIdents = (
+    node,
+    shadowed = new Set(),
+    inFunction = false,
+    onIdent,
+    skipSafeHelperCallees = false,
+  ) => {
     if (!node || typeof node !== "object") return;
     if (node.declare) return;
     if (
@@ -2055,26 +2090,45 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
     ) {
       return;
     }
-    if (node.type === "Identifier") {
-      if (!shadowed.has(node.name)) deepEscaped.add(node.name);
+    if (
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression" ||
+      node.type === "TSTypeAssertion" ||
+      node.type === "TSNonNullExpression" ||
+      node.type === "TSInstantiationExpression"
+    ) {
+      walkAstFreeIdents(node.expression, shadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
+    }
+    if (node.type === "Identifier") {
+      if (!shadowed.has(node.name)) onIdent(node.name);
+      return;
+    }
+    if (node.type === "CallExpression" && skipSafeHelperCallees) {
+      const callee = unwrapMemberExpr(node.callee);
+      if (
+        isSafeObjectStaticCall(node, shadowed) ||
+        isSafeConsoleCall(node, shadowed) ||
+        isSafeHelperCallee(callee, shadowed) ||
+        isSafeConfigCallee(callee, shadowed)
+      ) {
+        // Calling a whitelisted static helper does NOT mutate the helper itself;
+        // every argument still escapes unsafely.
+        for (const arg of node.arguments || []) {
+          walkAstFreeIdents(arg, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+        }
+        return;
+      }
     }
     if (node.type === "MemberExpression") {
-      walkUnsafe(node.object, shadowed, inFunction);
-      if (node.computed) walkUnsafe(node.property, shadowed, inFunction);
-      return;
-    }
-    if (
-      node.type === "Property" ||
-      node.type === "MethodDefinition" ||
-      node.type === "PropertyDefinition"
-    ) {
-      if (node.computed) walkUnsafe(node.key, shadowed, inFunction);
-      walkUnsafe(node.value, shadowed, inFunction);
+      walkAstFreeIdents(node.object, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      if (node.computed) {
+        walkAstFreeIdents(node.property, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
       return;
     }
     if (node.type === "LabeledStatement") {
-      walkUnsafe(node.body, shadowed, inFunction);
+      walkAstFreeIdents(node.body, shadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
     }
     if (node.type === "BreakStatement" || node.type === "ContinueStatement") {
@@ -2090,20 +2144,36 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
         paramShadowed.add(node.id.name);
       }
       for (const p of node.params || []) collectPatternBindingNames(p, paramShadowed);
-      for (const p of node.params || []) walkUnsafe(p, paramShadowed, true);
+      for (const p of node.params || []) {
+        walkAstFreeIdents(p, paramShadowed, true, onIdent, skipSafeHelperCallees);
+      }
       const bodyShadowed = new Set(paramShadowed);
       if (node.body?.type === "BlockStatement") {
         collectDirectDeclaredNames(node.body.body, bodyShadowed, { includeVar: true });
         collectHoistedVarNames(node.body, bodyShadowed);
       }
-      walkUnsafe(node.body, bodyShadowed, true);
+      walkAstFreeIdents(node.body, bodyShadowed, true, onIdent, skipSafeHelperCallees);
+      return;
+    }
+    if (node.type === "ClassDeclaration" || node.type === "ClassExpression") {
+      for (const dec of node.decorators || []) {
+        walkAstFreeIdents(dec, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
+      walkAstFreeIdents(node.superClass, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      const innerShadowed = new Set(shadowed);
+      if (node.id?.type === "Identifier" && (node.type === "ClassExpression" || inFunction)) {
+        innerShadowed.add(node.id.name);
+      }
+      walkAstFreeIdents(node.body, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
     }
     if (node.type === "StaticBlock") {
       const innerShadowed = new Set(shadowed);
       collectDirectDeclaredNames(node.body, innerShadowed, { includeVar: true });
       for (const s of node.body || []) collectHoistedVarNames(s, innerShadowed);
-      for (const s of node.body || []) walkUnsafe(s, innerShadowed, true);
+      for (const s of node.body || []) {
+        walkAstFreeIdents(s, innerShadowed, true, onIdent, skipSafeHelperCallees);
+      }
       return;
     }
     if (node.type === "TSModuleDeclaration") {
@@ -2113,33 +2183,39 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
       if (node.body?.type === "TSModuleBlock") {
         collectDirectDeclaredNames(node.body.body, innerShadowed, { includeVar: true });
         for (const s of node.body.body || []) collectHoistedVarNames(s, innerShadowed);
-        for (const s of node.body.body || []) walkUnsafe(s, innerShadowed, true);
+        for (const s of node.body.body || []) {
+          walkAstFreeIdents(s, innerShadowed, true, onIdent, skipSafeHelperCallees);
+        }
       } else if (node.body) {
-        walkUnsafe(node.body, innerShadowed, true);
+        walkAstFreeIdents(node.body, innerShadowed, true, onIdent, skipSafeHelperCallees);
       }
       return;
     }
     if (node.type === "BlockStatement") {
       const innerShadowed = new Set(shadowed);
       collectDirectDeclaredNames(node.body, innerShadowed);
-      for (const s of node.body || []) walkUnsafe(s, innerShadowed, inFunction);
+      for (const s of node.body || []) {
+        walkAstFreeIdents(s, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
       return;
     }
     if (node.type === "SwitchStatement") {
-      walkUnsafe(node.discriminant, shadowed, inFunction);
+      walkAstFreeIdents(node.discriminant, shadowed, inFunction, onIdent, skipSafeHelperCallees);
       const innerShadowed = new Set(shadowed);
       for (const c of node.cases || []) collectDirectDeclaredNames(c.consequent, innerShadowed);
       for (const c of node.cases || []) {
-        walkUnsafe(c.test, innerShadowed, inFunction);
-        for (const s of c.consequent || []) walkUnsafe(s, innerShadowed, inFunction);
+        walkAstFreeIdents(c.test, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+        for (const s of c.consequent || []) {
+          walkAstFreeIdents(s, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+        }
       }
       return;
     }
     if (node.type === "CatchClause") {
       const innerShadowed = new Set(shadowed);
       collectPatternBindingNames(node.param, innerShadowed);
-      walkUnsafe(node.param, innerShadowed, inFunction);
-      walkUnsafe(node.body, innerShadowed, inFunction);
+      walkAstFreeIdents(node.param, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.body, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
     }
     if (node.type === "ForStatement") {
@@ -2147,10 +2223,10 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
       if (node.init?.type === "VariableDeclaration" && node.init.kind !== "var") {
         for (const d of node.init.declarations || []) collectPatternBindingNames(d.id, innerShadowed);
       }
-      walkUnsafe(node.init, innerShadowed, inFunction);
-      walkUnsafe(node.test, innerShadowed, inFunction);
-      walkUnsafe(node.update, innerShadowed, inFunction);
-      walkUnsafe(node.body, innerShadowed, inFunction);
+      walkAstFreeIdents(node.init, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.test, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.update, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.body, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
     }
     if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
@@ -2158,51 +2234,86 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
       if (node.left?.type === "VariableDeclaration" && node.left.kind !== "var") {
         for (const d of node.left.declarations || []) collectPatternBindingNames(d.id, innerShadowed);
       }
-      walkUnsafe(node.left, innerShadowed, inFunction);
-      walkUnsafe(node.right, innerShadowed, inFunction);
-      walkUnsafe(node.body, innerShadowed, inFunction);
+      walkAstFreeIdents(node.left, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.right, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkAstFreeIdents(node.body, innerShadowed, inFunction, onIdent, skipSafeHelperCallees);
       return;
     }
     if (node.type === "VariableDeclarator") {
       // Only walk init & pattern defaults/computed keys, NOT the declared identifier name itself.
-      if (node.id && node.id.type !== "Identifier") walkPatternDefaultsUnsafe(node.id, shadowed, inFunction);
-      if (node.init) walkUnsafe(node.init, shadowed, inFunction);
+      if (node.id && node.id.type !== "Identifier") {
+        walkPatternDefaultsFreeIdents(node.id, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
+      if (node.init) {
+        walkAstFreeIdents(node.init, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
       return;
     }
+    const skipNonComputedKey =
+      (node.type === "Property" ||
+        node.type === "MethodDefinition" ||
+        node.type === "PropertyDefinition" ||
+        node.type === "AccessorProperty") &&
+      !node.computed;
     for (const key of Object.keys(node)) {
       if (key === "start" || key === "end" || key === "type") continue;
+      if (skipNonComputedKey && key === "key") continue;
       const val = node[key];
       if (Array.isArray(val)) {
         for (const item of val) {
           if (item && typeof item === "object" && typeof item.type === "string") {
-            walkUnsafe(item, shadowed, inFunction);
+            walkAstFreeIdents(item, shadowed, inFunction, onIdent, skipSafeHelperCallees);
           }
         }
       } else if (val && typeof val === "object" && typeof val.type === "string") {
-        walkUnsafe(val, shadowed, inFunction);
+        walkAstFreeIdents(val, shadowed, inFunction, onIdent, skipSafeHelperCallees);
       }
     }
   };
 
-  const walkPatternDefaultsUnsafe = (pat, shadowed, inFunction) => {
+  const walkPatternDefaultsFreeIdents = (pat, shadowed, inFunction, onIdent, skipSafeHelperCallees) => {
     const n = unwrapStaticTsExpr(pat);
     if (!n) return;
     if (n.type === "AssignmentPattern") {
-      walkUnsafe(n.right, shadowed, inFunction);
-      walkPatternDefaultsUnsafe(n.left, shadowed, inFunction);
+      walkAstFreeIdents(n.right, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      walkPatternDefaultsFreeIdents(n.left, shadowed, inFunction, onIdent, skipSafeHelperCallees);
     } else if (n.type === "RestElement") {
-      walkPatternDefaultsUnsafe(n.argument, shadowed, inFunction);
+      walkPatternDefaultsFreeIdents(n.argument, shadowed, inFunction, onIdent, skipSafeHelperCallees);
     } else if (n.type === "ArrayPattern") {
-      for (const el of n.elements || []) walkPatternDefaultsUnsafe(el, shadowed, inFunction);
+      for (const el of n.elements || []) {
+        walkPatternDefaultsFreeIdents(el, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+      }
     } else if (n.type === "ObjectPattern") {
       for (const p of n.properties || []) {
-        if (p.type === "RestElement") walkPatternDefaultsUnsafe(p.argument, shadowed, inFunction);
-        else if (p.type === "Property") {
-          if (p.computed) walkUnsafe(p.key, shadowed, inFunction);
-          walkPatternDefaultsUnsafe(p.value, shadowed, inFunction);
+        if (p.type === "RestElement") {
+          walkPatternDefaultsFreeIdents(p.argument, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+        } else if (p.type === "Property") {
+          if (p.computed) {
+            walkAstFreeIdents(p.key, shadowed, inFunction, onIdent, skipSafeHelperCallees);
+          }
+          walkPatternDefaultsFreeIdents(p.value, shadowed, inFunction, onIdent, skipSafeHelperCallees);
         }
       }
     }
+  };
+
+  // Mark every unshadowed Identifier reference inside an unsafe expression/node as deepEscaped.
+  const walkUnsafe = (node, shadowed = new Set(), inFunction = false) => {
+    walkAstFreeIdents(node, shadowed, inFunction, (name) => deepEscaped.add(name), true);
+  };
+
+  // Record every unshadowed Identifier anywhere inside an argument passed to a
+  // whitelisted helper (`console`, `Object`, `defineConfig`, `bindings`, `exports`)
+  // so monkey-patching that helper (directly, via alias, or via `globalThis`)
+  // deep-escapes every referenced binding, including inside callbacks/nested calls.
+  const recordHelperArgRefs = (helperName, expr, shadowed) => {
+    walkAstFreeIdents(
+      expr,
+      shadowed,
+      false,
+      (name) => addDirected(helperArgRefs, helperName, name),
+      false,
+    );
   };
 
   // Walk a pure declarative config expression (`ownerName` is the top-level
@@ -2225,16 +2336,23 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
       return;
     }
     if (n.type === "ObjectExpression") {
+      const hasAccessor = (n.properties || []).some(
+        (prop) => prop.type === "Property" && prop.kind !== "init",
+      );
+      if (hasAccessor) {
+        // Accessor getters/setters execute imperative code with `this` bound to
+        // the object on property read/write/spread; conservatively escape both
+        // the owner binding and every referenced binding inside the literal.
+        if (ownerName) deepEscaped.add(ownerName);
+        walkUnsafe(n, shadowed, false);
+        return;
+      }
       for (const prop of n.properties || []) {
         if (prop.type === "SpreadElement") {
           walkSafeExpr(prop.argument, shadowed, ownerName, false);
         } else if (prop.type === "Property") {
           if (prop.computed) walkUnsafe(prop.key, shadowed, false);
-          if (prop.kind === "init") {
-            walkSafeExpr(prop.value, shadowed, ownerName, false);
-          } else {
-            walkUnsafe(prop.value, shadowed, false);
-          }
+          walkSafeExpr(prop.value, shadowed, ownerName, false);
         }
       }
       return;
@@ -2459,27 +2577,34 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
     walkUnsafe(stmt, new Set(), false);
   }
 
-  // If any whitelisted global/helper (`console`, `Object`, `defineConfig`,
-  // `bindings`, `exports`) was monkey-patched anywhere in the file, every
-  // binding passed to it is conservatively deep-escaped!
-  for (const [helper, argSet] of helperArgRefs.entries()) {
-    if (shallowMutated.has(helper) || deepEscaped.has(helper)) {
-      for (const argName of argSet) deepEscaped.add(argName);
-    }
-  }
-
   // Fixed-point propagation:
   // 1. `deepEscaped` propagates across `directAlias` (both ways), `containsFwd`
   //    (Container -> Child), and `containsRev` (Child -> Container).
   // 2. `shallowMutated` propagates across `directAlias` (both ways) and
   //    `containsRev` (Child -> Container), but NOT `containsFwd` (so
   //    `const copy = { ...cfg }; copy.worker = {};` invalidates `copy` only!).
+  // 3. Whenever any whitelisted helper (`console`, `Object`, `defineConfig`,
+  //    `bindings`, `exports`) becomes invalidated — directly, through an alias
+  //    (`const c = console; c.log = ...`), through a container
+  //    (`const c = { ref: console }; c.ref.log = ...`), or via `globalThis` —
+  //    every binding passed to it is conservatively deep-escaped INSIDE the
+  //    fixed-point loop.
   const invalidated = new Set([...shallowMutated, ...deepEscaped]);
   const deepQueue = [...deepEscaped];
   const shallowQueue = [...shallowMutated];
+  const propagateHelperArgs = (helperName) => {
+    for (const argName of helperArgRefs.get(helperName) || []) {
+      if (!deepEscaped.has(argName)) {
+        deepEscaped.add(argName);
+        invalidated.add(argName);
+        deepQueue.push(argName);
+      }
+    }
+  };
   while (deepQueue.length > 0 || shallowQueue.length > 0) {
     while (deepQueue.length > 0) {
       const cur = deepQueue.pop();
+      propagateHelperArgs(cur);
       for (const next of directAlias.get(cur) || []) {
         if (!deepEscaped.has(next)) {
           deepEscaped.add(next);
@@ -2503,6 +2628,7 @@ function collectMutatedObjectNames(program, topDeclaredNames, localNonImportName
     }
     while (shallowQueue.length > 0) {
       const cur = shallowQueue.pop();
+      propagateHelperArgs(cur);
       for (const next of directAlias.get(cur) || []) {
         if (!invalidated.has(next)) {
           invalidated.add(next);
@@ -2771,6 +2897,7 @@ function extractConfigObjectWithScope(
   shadowedInScope = new Set(),
   visited = new Set(),
   inCallback = false,
+  blockedHelpers = null,
 ) {
   const n = unwrapStaticTsExpr(node);
   if (!n) return null;
@@ -2782,6 +2909,8 @@ function extractConfigObjectWithScope(
     n.type === "CallExpression" &&
     n.callee?.type === "Identifier" &&
     n.callee.name === "defineConfig" &&
+    !shadowedInScope.has("defineConfig") &&
+    !blockedHelpers?.has("defineConfig") &&
     Array.isArray(n.arguments) &&
     n.arguments.length >= 1 &&
     n.arguments[0].type !== "SpreadElement"
@@ -2792,6 +2921,7 @@ function extractConfigObjectWithScope(
       shadowedInScope,
       visited,
       inCallback,
+      blockedHelpers,
     );
   }
   if (
@@ -2813,9 +2943,17 @@ function extractConfigObjectWithScope(
         returns[0].shadowed,
         visited,
         true,
+        blockedHelpers,
       );
     }
-    return extractConfigObjectWithScope(n.body, topDeclMap, fnShadowed, visited, true);
+    return extractConfigObjectWithScope(
+      n.body,
+      topDeclMap,
+      fnShadowed,
+      visited,
+      true,
+      blockedHelpers,
+    );
   }
   if (
     n.type === "Identifier" &&
@@ -2838,7 +2976,14 @@ function extractConfigObjectWithScope(
     const nextVisited = new Set(visited);
     nextVisited.add(n.name);
     // Top-level initializer evaluates in module scope (empty `shadowedInScope`).
-    return extractConfigObjectWithScope(entry.init, topDeclMap, new Set(), nextVisited, false);
+    return extractConfigObjectWithScope(
+      entry.init,
+      topDeclMap,
+      new Set(),
+      nextVisited,
+      false,
+      blockedHelpers,
+    );
   }
   return null;
 }
@@ -2987,6 +3132,7 @@ function findConfigRootObjectAst(cfgText) {
       source: raw,
       blockedByDefaultExport: false,
       declMap: new Map(),
+      blockedHelpers: new Set(),
     };
   }
 
@@ -3000,6 +3146,7 @@ function findConfigRootObjectAst(cfgText) {
       source,
       blockedByDefaultExport: false,
       declMap: new Map(),
+      blockedHelpers: new Set(),
     };
   }
 
@@ -3036,6 +3183,7 @@ function findConfigRootObjectAst(cfgText) {
   }
   collectHoistedVarNames(program, localNonImportNames);
   const mutatedObjects = collectMutatedObjectNames(program, topDeclaredNames, localNonImportNames);
+  const blockedHelpers = new Set([...mutatedObjects, ...localNonImportNames]);
   const declMap = new Map();
   const isPureObjectExpr = (node) => {
     const u = unwrapStaticTsExpr(node);
@@ -3089,7 +3237,7 @@ function findConfigRootObjectAst(cfgText) {
               init: inner,
               kind: "function",
               start: inner.start,
-              isMutated: false,
+              isMutated: mutatedObjects.has(name),
               isImmutableObj: false,
             },
       );
@@ -3192,6 +3340,7 @@ function findConfigRootObjectAst(cfgText) {
           new Set(),
           new Set(),
           lastEsmIsLiveBinding,
+          blockedHelpers,
         )
       : null;
     return {
@@ -3201,12 +3350,24 @@ function findConfigRootObjectAst(cfgText) {
       source,
       blockedByDefaultExport: !res?.objNode,
       declMap,
+      blockedHelpers,
     };
   }
   if (sawCjsDefault) {
-    const res = lastCjsDefaultNode
-      ? extractConfigObjectWithScope(lastCjsDefaultNode, declMap)
-      : null;
+    const cjsMutated = sawModuleExports
+      ? mutatedObjects.has("module")
+      : mutatedObjects.has("exports") || mutatedObjects.has("module");
+    const res =
+      !cjsMutated && lastCjsDefaultNode
+        ? extractConfigObjectWithScope(
+            lastCjsDefaultNode,
+            declMap,
+            new Set(),
+            new Set(),
+            false,
+            blockedHelpers,
+          )
+        : null;
     return {
       objNode: res?.objNode || null,
       shadowed: res?.shadowed || new Set(),
@@ -3214,6 +3375,7 @@ function findConfigRootObjectAst(cfgText) {
       source,
       blockedByDefaultExport: !res?.objNode,
       declMap,
+      blockedHelpers,
     };
   }
 
@@ -3228,7 +3390,14 @@ function findConfigRootObjectAst(cfgText) {
         : stmt;
     if (inner.declare) continue;
     if (inner.type === "ExpressionStatement" && isDefineConfigCall(inner.expression)) {
-      const res = extractConfigObjectWithScope(inner.expression, declMap);
+      const res = extractConfigObjectWithScope(
+        inner.expression,
+        declMap,
+        new Set(),
+        new Set(),
+        false,
+        blockedHelpers,
+      );
       if (res?.objNode) {
         return {
           objNode: res.objNode,
@@ -3237,12 +3406,20 @@ function findConfigRootObjectAst(cfgText) {
           source,
           blockedByDefaultExport: false,
           declMap,
+          blockedHelpers,
         };
       }
     } else if (inner.type === "VariableDeclaration") {
       for (const d of inner.declarations || []) {
         if (d.init && isDefineConfigCall(d.init)) {
-          const res = extractConfigObjectWithScope(d.init, declMap);
+          const res = extractConfigObjectWithScope(
+            d.init,
+            declMap,
+            new Set(),
+            new Set(),
+            false,
+            blockedHelpers,
+          );
           if (res?.objNode) {
             return {
               objNode: res.objNode,
@@ -3251,6 +3428,7 @@ function findConfigRootObjectAst(cfgText) {
               source,
               blockedByDefaultExport: false,
               declMap,
+              blockedHelpers,
             };
           }
         }
@@ -3270,6 +3448,7 @@ function findConfigRootObjectAst(cfgText) {
         source,
         blockedByDefaultExport: false,
         declMap,
+        blockedHelpers,
       };
     }
   }
@@ -3281,6 +3460,7 @@ function findConfigRootObjectAst(cfgText) {
     source,
     blockedByDefaultExport: false,
     declMap,
+    blockedHelpers,
   };
 }
 
@@ -3366,9 +3546,9 @@ function resolveWorkerTargetObject(objNode, declMap, shadowed, inCallback) {
  * ONLY when no `worker` property exists).
  */
 export function extractConfigHelperEntries(cfgText, blockKey, helperName) {
-  const { objNode, shadowed, inCallback, source, blockedByDefaultExport, declMap } =
+  const { objNode, shadowed, inCallback, source, blockedByDefaultExport, declMap, blockedHelpers } =
     findConfigRootObjectAst(cfgText);
-  if (blockedByDefaultExport || !objNode) return [];
+  if (blockedByDefaultExport || !objNode || blockedHelpers?.has(helperName)) return [];
   const target = resolveWorkerTargetObject(objNode, declMap, shadowed, inCallback);
   if (!target) return [];
   const blockRes = findDirectAstPropRec(

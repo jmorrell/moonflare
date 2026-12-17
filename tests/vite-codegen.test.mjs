@@ -5159,6 +5159,83 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirWs, { recursive: true, force: true });
     }
   });
+
+  it("Round 20 indirect/global helper patches, full helper-arg AST scan, accessor getters/setters, class decorators, CJS inline/delete/callback mutations, and benign Object.keys/console calls", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex #1 + Pro #2: indirect & globalThis helper monkey-patches propagate inside fixed-point loop.
+    for (const stmt of [
+      `const c = console; c.log = (e: any) => { e.DB = bindings.d1(); }; console.log(worker.env); export default { worker };`,
+      `const c = { ref: console }; c.ref.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
+      `globalThis.console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
+      `const g = globalThis; g.console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
+      `const O = Object; O.assign = (t: any, s: any) => { s.env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, worker); export default { worker };`,
+      // Codex #7 + Pro #3: patched helpers miss callback / nested-call arguments.
+      `console.log = (f: any) => { f().env.DB = bindings.d1(); }; console.log(() => worker); export default { worker };`,
+      `console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(Object.assign({}, worker)); export default { worker };`,
+      `console.log = (c: any) => { c.worker.env.DB = bindings.d1(); }; console.log(defineConfig({ worker })); export default { worker };`,
+      `Object.assign = (t: any, s: any) => { s.fn().env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, { fn: () => worker }); export default { worker };`,
+      `defineConfig = (fn: any) => { const c = fn(); c.worker.env.DB = bindings.d1(); return c; }; export default defineConfig(() => ({ worker }));`,
+      // Codex #3: setter on spread copy invoked by shallow write.
+      `const copy = { ...worker, set db(v: any) { this.env.DB = v; } }; copy["db"] = bindings.d1(); export default { worker };`,
+      `const copy = { ...worker, set db(v: any) { this.env.DB = v; } }; copy.db = bindings.d1(); export default { worker };`,
+      // Codex #4 + Pro #4: class method / field / class decorators must be walked.
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) x() {} } export default { worker };`,
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) x = 1; } export default { worker };`,
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } @mark(worker) class X {} export default { worker };`,
+      // Codex #5: CommonJS `exports.default()` named callback return mutation.
+      `function get() { return { worker }; } exports.default = get; const cfg = exports.default(); cfg.worker.env.DB = bindings.d1();`,
+      // Pro #1: `delete module.exports` / `delete exports.default`.
+      `module.exports = { worker }; delete module.exports;`,
+      `exports.default = { worker }; delete exports.default;`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+      expect(parseConfigExports(cfg), stmt).toEqual([]);
+    }
+
+    // Codex #2: mutating getter on worker object read by `console.log(worker.name)`.
+    const getterWorkerCfg = `
+      const worker = {
+        env: { DB: bindings.kv() },
+        get name() { this.env.DB = bindings.d1(); return "prod"; }
+      };
+      console.log(worker.name);
+      export default { worker };
+    `;
+    expect(parseEnvBindings(getterWorkerCfg)).toEqual([]);
+
+    // Codex #8 + Pro #1: inline CommonJS export mutations (`module.exports` / `exports.default`)
+    // and inline `defineConfig` monkey-patch.
+    for (const inlineCfg of [
+      `module.exports = { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } }; module.exports.worker.env.DB = bindings.d1();`,
+      `exports.default = { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } }; exports.default.worker.env.DB = bindings.d1();`,
+      `defineConfig = (c: any) => { c.worker.env.DB = bindings.d1(); return c; }; export default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() } } });`,
+    ]) {
+      expect(parseWorkerName(inlineCfg), inlineCfg).toBeNull();
+      expect(parseEnvBindings(inlineCfg), inlineCfg).toEqual([]);
+      expect(parseConfigExports(inlineCfg), inlineCfg).toEqual([]);
+    }
+
+    // Codex #6: unrelated `Object.keys({})` / `Object.freeze({})` / conditional `console.log("hi")`
+    // must NOT falsely invalidate valid configuration or suppress missing DO export validation!
+    for (const validStmt of [
+      `const copy = Object.assign({}, worker); Object.keys({}); export default { worker };`,
+      `const copy = Object.assign({}, worker); Object.freeze({}); export default { worker };`,
+      `if (process.env.DEBUG) console.log("starting"); console.log(worker); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${validStmt}`;
+      expect(parseWorkerName(cfg), validStmt).toBe("prod");
+      expect(parseEnvBindings(cfg).map((e) => `${e.key}:${e.kind}`), validStmt).toEqual(["DB:kv"]);
+      expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
