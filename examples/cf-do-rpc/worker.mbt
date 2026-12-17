@@ -22,11 +22,15 @@ fn build_router() -> @router.Router {
         }
       None => 1
     }
-    let stub = @bindings.durable_object(env, "COUNTER").get_by_name(name)
-    let next = stub.rpc("increment", args=[Json::number(delta.to_double())])
+    // Typed AppEnv: `env.counter()` resolves the `COUNTER` binding to a typed
+    // `CounterNamespace`, whose `get_by_name` yields a `CounterStub` with
+    // strongly-typed RPC methods (no raw `stub.rpc("increment", args=...)`).
+    let app = AppEnv::from(env)
+    let stub = app.counter().get_by_name(name)
+    let next = stub.increment(delta)
     let body : Map[String, Json] = Map([])
     body.set("room", Json::string(name))
-    body.set("count", next)
+    body.set("count", Json::number(next.to_double()))
     @http.Response::json(Json::object(body))
   })
   .get("/rooms/:name/stats", async fn(req, env, _ctx) {
@@ -38,8 +42,8 @@ fn build_router() -> @router.Router {
       Some(v) => v
       None => "summary"
     }
-    let stub = @bindings.durable_object(env, "COUNTER").get_by_name(name)
-    let stats = stub.rpc("get_stats", args=[Json::string(label)])
+    let stub = AppEnv::from(env).counter().get_by_name(name)
+    let stats = stub.get_stats(label)
     @http.Response::json(stats)
   })
   .get("/rooms/:name", async fn(req, env, _ctx) {
@@ -47,11 +51,11 @@ fn build_router() -> @router.Router {
       Some(v) => v
       None => "default"
     }
-    let stub = @bindings.durable_object(env, "COUNTER").get_by_name(name)
-    let count = stub.rpc("get_count")
+    let stub = AppEnv::from(env).counter().get_by_name(name)
+    let count = stub.get_count()
     let body : Map[String, Json] = Map([])
     body.set("room", Json::string(name))
-    body.set("count", count)
+    body.set("count", Json::number(count.to_double()))
     @http.Response::json(Json::object(body))
   })
 }
@@ -61,10 +65,12 @@ let app : @router.Router = build_router()
 
 ///|
 /// Equivalent to JS's `export default { async fetch(req, env, ctx) { ... } }`.
+/// `env` is the generated typed `AppEnv`; `moonflare/vite` wraps it with
+/// `AppEnv::from(raw_env)` automatically.
 pub async fn fetch(
   req : @http.Request,
-  env : @runtime.Env,
+  env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  app.handle(req, env, ctx)
+  app.handle(req, env.env(), ctx)
 }

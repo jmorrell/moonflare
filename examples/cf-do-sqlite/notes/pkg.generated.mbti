@@ -12,11 +12,21 @@ import {
 // Errors
 
 // Types and methods
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct Note {
+  id : Int32
+  title : String
+  body : String
+  done : Int32
+}
+
 pub struct Notes {
   ctx : @bindings.DurableObjectContext
 }
+pub async fn Notes::all_notes(Self) -> Array[Note]
 pub async fn Notes::create_note(Self, String, String) -> @json.Json
 pub async fn Notes::delete_note(Self, Int32) -> Bool
+pub async fn Notes::find_note(Self, Int32) -> Note?
 pub async fn Notes::list_notes(Self) -> Array[@json.Json]
 pub async fn Notes::stats(Self) -> @json.Json
 pub async fn Notes::toggle_note(Self, Int32) -> @json.Json?

@@ -1,4 +1,16 @@
 ///|
+/// Strongly-typed note model shared across the SQLite Durable Object RPC
+/// boundary. `#derive(ToJson, FromJson)` lets `moonflare/vite` marshal `Note`
+/// and `Array[Note]` over Workers RPC with zero manual JSON string building.
+#derive(ToJson, FromJson, Eq)
+pub(all) struct Note {
+  id : Int32
+  title : String
+  body : String
+  done : Int32
+}
+
+///|
 /// SQLite-backed Durable Object defined in its own MoonBit package (`notes/`).
 /// Re-exported from `worker.mbt` via `pub using @notes { type Notes }`.
 pub struct Notes {
@@ -116,4 +128,31 @@ pub async fn Notes::stats(self : Notes) -> Json raise Error {
   }
   out.set("database_bytes", Json::number(db_bytes.to_double()))
   Json::object(out)
+}
+
+///|
+/// Typed Workers RPC: fetch a single note by id as a strongly-typed `Note`
+/// (`moonflare/vite` decodes the wire JSON back into `Note` via `FromJson`).
+pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+  let query =
+    #| SELECT id, title, body, done
+    #| FROM notes
+    #| WHERE id = ?
+  let res = self.ctx.storage.sql.exec(
+    query,
+    params=[Json::number(id.to_double())],
+  )
+  res.one_as()
+}
+
+///|
+/// Typed Workers RPC: return every note as a strongly-typed `Array[Note]`
+/// (`moonflare/vite` decodes the wire JSON back into `Array[Note]`).
+pub async fn Notes::all_notes(self : Notes) -> Array[Note] raise Error {
+  let query =
+    #| SELECT id, title, body, done
+    #| FROM notes
+    #| ORDER BY id ASC
+  let res = self.ctx.storage.sql.exec(query)
+  res.rows_as()
 }
