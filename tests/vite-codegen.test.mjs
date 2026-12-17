@@ -5793,6 +5793,42 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
     }
   });
+
+  it("Round 29 global process/console sentinels with shadowed process, redeclared var p = globalThis.process, ignored defineConfig args, node:console calls, and console.timeStamp", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-1 safe variant & P1-4: shadowed local `process` write + `globalThis.process.env[k]`,
+    // `import c from "node:console"; c.info("starting")`, and `console.timeStamp(worker.name)` stay valid!
+    for (const validCfg of [
+      `${workerPrefix}\nconst process = { env: {} as any }; process.env.DEBUG = true; const k = "DEBUG"; const debug = (globalThis.process.env as any)[k]; Object.keys(worker.env); export default { worker };`,
+      `import c from "node:console";\n${workerPrefix}\nc.info("starting"); console.log(worker.name); export default { worker };`,
+      `${workerPrefix}\nconsole.timeStamp(worker.name); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Pro P1 #1 + Codex P1-1, Pro P1 #2 + Codex P1-2, Codex P1-3:
+    for (const mutCfg of [
+      // Shadowed local `process` + `p = globalThis.process` / `import p from "node:process"` + `globalThis.process.env[k]`.
+      `${workerPrefix}\nconst process = { env: {} as any }; const p: any = globalThis.process, saved = p.env; p.env = {}; const k = "constructor", O: any = (globalThis.process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; p.env = saved; export default { worker };`,
+      `import p from "node:process";\n${workerPrefix}\nconst process = { env: {} as any }; const saved = p.env; (p as any).env = {}; const k = "constructor", O: any = (globalThis.process.env as any)[k], prev = O.is; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); O.is = prev; (p as any).env = saved; export default { worker };`,
+      // Redeclared `var p = { env: worker }; ... var p = globalThis.process;` and `var p = { env: {} }; ... p.env[k]; ... var p = globalThis.process;`
+      `${workerPrefix}\nvar p: any = { env: worker }; const w = p.env; w.env.DB = bindings.d1(); var p: any = globalThis.process; export default { worker };`,
+      `${workerPrefix}\nvar p: any = { env: {} }; const k = "constructor", O: any = p.env[k]; O.is = (w: any) => { w.env.DB = bindings.d1(); return true; }; Object.is(worker, worker); var p: any = globalThis.process; export default { worker };`,
+      // Ignored 2nd argument to `defineConfig({ env: worker }, globalThis.process)`.
+      `import { defineConfig } from "cf/config";\n${workerPrefix}\nconst p: any = (defineConfig as any)({ env: worker }, globalThis.process); const w = p.env; w.env.DB = bindings.d1(); export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

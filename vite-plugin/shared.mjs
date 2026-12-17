@@ -2176,22 +2176,20 @@ function collectMutatedObjectNames(
       }
     }
   };
+  const GLOBAL_PROCESS_KEY = "__mf_global_process__";
+  const GLOBAL_CONSOLE_KEY = "__mf_global_console__";
   const registerNodeProcessAlias = (localName) => {
     if (!localName) return;
-    for (const existing of nodeProcessNames) addDirectAlias(existing, localName);
     nodeProcessNames.add(localName);
-    if (!topDeclaredNames.has("process") || nodeProcessNames.has("process")) {
-      addDirectAlias(localName, "process");
-    }
+    addDirectAlias(localName, GLOBAL_PROCESS_KEY);
   };
   const registerNodeConsoleAlias = (localName) => {
     if (!localName) return;
-    for (const existing of nodeConsoleNames) addDirectAlias(existing, localName);
     nodeConsoleNames.add(localName);
-    if (!topDeclaredNames.has("console") || nodeConsoleNames.has("console")) {
-      addDirectAlias(localName, "console");
-    }
+    addDirectAlias(localName, GLOBAL_CONSOLE_KEY);
   };
+  if (!topDeclaredNames.has("process")) addDirectAlias("process", GLOBAL_PROCESS_KEY);
+  if (!topDeclaredNames.has("console")) addDirectAlias("console", GLOBAL_CONSOLE_KEY);
   for (const stmt of program.body || []) {
     if (!stmt || stmt.type !== "ImportDeclaration" || stmt.importKind === "type") continue;
     const rawSource = typeof stmt.source?.value === "string" ? stmt.source.value : "";
@@ -2271,15 +2269,13 @@ function collectMutatedObjectNames(
   const MODULE_META_PROPS = new Set(["path", "filename", "id", "loaded", "dirname"]);
   for (const g of GLOBAL_ALIAS_NAMES) {
     if (!topDeclaredNames.has(g)) {
-      if (!topDeclaredNames.has("console")) addDirected(directAlias, g, "console");
+      addDirected(directAlias, g, GLOBAL_CONSOLE_KEY);
+      addDirected(directAlias, g, GLOBAL_PROCESS_KEY);
       if (!topDeclaredNames.has("Object")) addDirected(directAlias, g, "Object");
       if (!topDeclaredNames.has("Reflect")) addDirected(directAlias, g, "Reflect");
       if (!topDeclaredNames.has("defineConfig")) addDirected(directAlias, g, "defineConfig");
       if (!topDeclaredNames.has("bindings")) addDirected(directAlias, g, "bindings");
       if (!topDeclaredNames.has("exports")) addDirected(directAlias, g, "exports");
-      if (!topDeclaredNames.has("process") || nodeProcessNames.has("process")) {
-        addDirected(directAlias, g, "process");
-      }
     }
   }
   // Pure key/flag `Reflect` introspection methods that never return object values.
@@ -2323,6 +2319,7 @@ function collectMutatedObjectNames(
     "time",
     "timeEnd",
     "timeLog",
+    "timeStamp",
     "group",
     "groupCollapsed",
     "groupEnd",
@@ -2335,12 +2332,14 @@ function collectMutatedObjectNames(
   ]);
   const isSafeConsoleCall = (call, shadowed) => {
     const callee = unwrapMemberExpr(call.callee);
+    if (callee?.type !== "MemberExpression" || callee.computed) return false;
+    const obj = unwrapMemberExpr(callee.object);
+    if (obj?.type !== "Identifier") return false;
+    const isRealConsole =
+      (obj.name === "console" && isGlobalUnshadowed("console", shadowed)) ||
+      (nodeConsoleNames.has(obj.name) && !shadowed.has(obj.name));
     return Boolean(
-      callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        unwrapMemberExpr(callee.object).name === "console" &&
-        isGlobalUnshadowed("console", shadowed) &&
+      isRealConsole &&
         callee.property?.type === "Identifier" &&
         SAFE_CONSOLE_METHODS.has(callee.property.name),
     );
@@ -2644,7 +2643,7 @@ function collectMutatedObjectNames(
           if (arg.type === "SpreadElement") {
             walkAstFreeIdents(arg.argument, shadowed, inFunction, onIdent, skipSafeHelperCallees, false);
           } else {
-            recordHelperArgRefs("console", arg, shadowed);
+            recordHelperArgRefs(GLOBAL_CONSOLE_KEY, arg, shadowed);
             walkSafeConsoleArg(arg, shadowed);
           }
         }
@@ -2695,7 +2694,7 @@ function collectMutatedObjectNames(
             ((root.name === "process" && isGlobalUnshadowed("process", shadowed)) ||
               (nodeProcessNames.has(root.name) && !shadowed.has(root.name)))
           ) {
-            return { procIdent: root.name, globalIdent: null };
+            return { procKey: GLOBAL_PROCESS_KEY, globalIdent: null };
           }
           if (
             root?.type === "MemberExpression" &&
@@ -2705,7 +2704,7 @@ function collectMutatedObjectNames(
           ) {
             const g = unwrapMemberExpr(root.object);
             if (g?.type === "Identifier" && GLOBAL_ALIAS_NAMES.has(g.name) && isGlobalUnshadowed(g.name, shadowed)) {
-              return { procIdent: "process", globalIdent: g.name };
+              return { procKey: GLOBAL_PROCESS_KEY, globalIdent: g.name };
             }
           }
           return null;
@@ -2722,15 +2721,8 @@ function collectMutatedObjectNames(
           deepEscaped.add("Function");
         } else if (node.computed && staticProp === null) {
           if (processEnvRef) {
-            addDirected(helperArgRefs, processEnvRef.procIdent, "Object");
-            addDirected(helperArgRefs, processEnvRef.procIdent, "Function");
-            if (
-              processEnvRef.procIdent !== "process" &&
-              (!topDeclaredNames.has("process") || nodeProcessNames.has("process"))
-            ) {
-              addDirected(helperArgRefs, "process", "Object");
-              addDirected(helperArgRefs, "process", "Function");
-            }
+            addDirected(helperArgRefs, processEnvRef.procKey, "Object");
+            addDirected(helperArgRefs, processEnvRef.procKey, "Function");
             if (processEnvRef.globalIdent) {
               addDirected(helperArgRefs, processEnvRef.globalIdent, "Object");
               addDirected(helperArgRefs, processEnvRef.globalIdent, "Function");
@@ -3070,7 +3062,15 @@ function collectMutatedObjectNames(
       }
       return;
     }
-    if (n.type === "MemberExpression" && isDirectValue && ownerName && !n.computed && n.property?.type === "Identifier") {
+    if (
+      n.type === "MemberExpression" &&
+      isDirectValue &&
+      ownerName &&
+      !reassigned.has(ownerName) &&
+      declNameCounts.get(ownerName) === 1 &&
+      !n.computed &&
+      n.property?.type === "Identifier"
+    ) {
       const obj = unwrapMemberExpr(n.object);
       if (
         obj?.type === "Identifier" &&
@@ -3136,13 +3136,19 @@ function collectMutatedObjectNames(
     if (n.type === "CallExpression") {
       const callee = unwrapMemberExpr(n.callee);
       if (isSafeConfigCallee(callee, shadowed)) {
-        for (const arg of n.arguments || []) {
+        const args = n.arguments || [];
+        for (let idx = 0; idx < args.length; idx++) {
+          const arg = args[idx];
           if (arg.type === "SpreadElement") {
             if (ownerName && isDirectValue) maybeProtoObjects.add(ownerName);
             walkUnsafe(arg.argument, shadowed, false);
-          } else {
+          } else if (idx === 0) {
             recordHelperArgRefs("defineConfig", arg, shadowed);
             walkSafeExpr(arg, shadowed, ownerName, isDirectValue);
+          } else {
+            // `defineConfig` only returns its first argument; any extra ignored
+            // argument must NOT attach `ownerName` / `isDirectValue` aliases!
+            walkUnsafe(arg, shadowed, false);
           }
         }
         return;
@@ -3244,8 +3250,8 @@ function collectMutatedObjectNames(
         // Reading `.constructor`/`.__proto__`/`.prototype` inside `console.log(...)`
         // only exposes `Object`/`Function` if `console` itself is monkey-patched;
         // benign `console.log(process.constructor.name)` stays valid.
-        addDirected(helperArgRefs, "console", "Object");
-        addDirected(helperArgRefs, "console", "Function");
+        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
+        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
       }
       walkSafeConsoleArg(n.object, shadowed);
       return;
@@ -3362,7 +3368,12 @@ function collectMutatedObjectNames(
     const isConst = inner.kind === "const";
     for (const d of inner.declarations || []) {
       tryHandleSafeReflectKeyDestructure(d, isConst);
-      if (d.id?.type === "Identifier" && d.init) {
+      if (
+        d.id?.type === "Identifier" &&
+        d.init &&
+        !reassigned.has(d.id.name) &&
+        declNameCounts.get(d.id.name) === 1
+      ) {
         const init = unwrapStaticTsExpr(d.init);
         if (
           init?.type === "MemberExpression" &&
@@ -3471,7 +3482,7 @@ function collectMutatedObjectNames(
           for (const arg of expr.arguments || []) {
             if (arg.type === "SpreadElement") walkUnsafe(arg.argument, new Set(), false);
             else {
-              recordHelperArgRefs("console", arg, new Set());
+              recordHelperArgRefs(GLOBAL_CONSOLE_KEY, arg, new Set());
               walkSafeConsoleArg(arg, new Set());
             }
           }
@@ -3490,6 +3501,8 @@ function collectMutatedObjectNames(
   // could carry an own `"__proto__"` data property -> seed into `maybeProtoObjects`.
   const RESERVED_NON_PROTO_BUILTINS = new Set([
     ...GLOBAL_ALIAS_NAMES,
+    GLOBAL_PROCESS_KEY,
+    GLOBAL_CONSOLE_KEY,
     "console",
     "Object",
     "Function",
@@ -3504,9 +3517,12 @@ function collectMutatedObjectNames(
     ...directAlias.keys(),
   ]) {
     const isUnshadowedBuiltin =
+      srcName === GLOBAL_PROCESS_KEY ||
+      srcName === GLOBAL_CONSOLE_KEY ||
       (RESERVED_NON_PROTO_BUILTINS.has(srcName) && !topDeclaredNames.has(srcName)) ||
       (CLOUDFLARE_BUILTIN_HELPERS.has(srcName) && !localNonImportNames.has(srcName)) ||
-      nodeProcessNames.has(srcName);
+      nodeProcessNames.has(srcName) ||
+      nodeConsoleNames.has(srcName);
     if (!knownPureObjDecls.has(srcName) && !isUnshadowedBuiltin) {
       maybeProtoObjects.add(srcName);
     }
