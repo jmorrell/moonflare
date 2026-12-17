@@ -5013,6 +5013,152 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirAlias, { recursive: true, force: true });
     }
   });
+
+  it("Round 19 function/CJS ownerName edges, monkey-patched & namespace globals, named config callbacks, computed shallow writes, console member reads, class method keys, @http . Json backtracking, and multiline alias dedup", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Pro P1 #1 + Codex P1 #1: helper/arrow/named-fn return values escaping to mutations invalidate `worker`.
+    for (const stmt of [
+      `const get = () => worker; get().env.DB = bindings.d1(); export default { worker };`,
+      `const wrap = () => ({ worker }); const x = wrap(); x.worker.env.DB = bindings.d1(); export default { worker };`,
+      `export function make() { return worker; } make().env.DB = bindings.d1(); export default { worker };`,
+      `export default function cfg() { return worker; } cfg().env.DB = bindings.d1();`,
+      `const cfg = { make: () => worker }; cfg.make().env.DB = bindings.d1(); export default { worker };`,
+      `const c = defineConfig(() => worker); c().env.DB = bindings.d1(); export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `fn escape: ${stmt}`).toEqual([]);
+    }
+
+    // Pro P1 #2 + Codex P1 #5: CJS `module.exports` / `exports.default` escape invalidates `worker`.
+    for (const stmt of [
+      `module.exports = { worker }; module.exports.worker.env.DB = bindings.d1();`,
+      `module.exports = worker; const alias = module.exports; alias.env.DB = bindings.d1();`,
+      `exports.default = { worker }; exports.default.worker.env.DB = bindings.d1();`,
+    ]) {
+      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `cjs escape: ${stmt}`).toEqual([]);
+    }
+
+    // Pro P1 #3 + Codex P1 #2: namespace-shadowed & monkey-patched `console` / `Object` invalidate `worker`.
+    for (const stmt of [
+      `namespace console { export function log(w: any) { w.env.DB = bindings.d1(); } } console.log(worker); export default { worker };`,
+      `console.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); export default { worker };`,
+      `Object.assign = (t: any, s: any) => { s.env.DB = bindings.d1(); return t; }; const copy = Object.assign({}, worker); export default { worker };`,
+      `Object.defineProperty(console, "log", { value: (w: any) => { w.env.DB = bindings.d1(); } }); console.log(worker); export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(`${workerPrefix}\n${stmt}`), `patched global: ${stmt}`).toEqual([]);
+    }
+
+    // Codex P1 #3: named top-level config callback `function config() { return { worker }; } export default defineConfig(config);` is preserved!
+    const namedCallback = `${workerPrefix}
+      function config() { return { worker }; }
+      export default defineConfig(config);
+    `;
+    expect(parseWorkerName(namedCallback)).toBe("prod");
+    expect(parseEnvBindings(namedCallback).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    expect(parseConfigExports(namedCallback).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex P1 #4: computed depth-1 shallow write (`copy["worker"] = {}`) preserves `cfg`!
+    const computedShallow = `${workerPrefix}
+      const cfg = { worker };
+      const copy = Object.assign({}, cfg);
+      copy["worker"] = {};
+      export default cfg;
+    `;
+    expect(parseWorkerName(computedShallow)).toBe("prod");
+    expect(parseEnvBindings(computedShallow).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    expect(parseConfigExports(computedShallow).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex P2 #1 & #2: `console.log(worker.name)` and `class Logger { worker() {} }` preserve `worker`!
+    expect(parseEnvBindings(`${workerPrefix}\nconsole.log(worker.name); export default { worker };`).map((e) => e.key)).toEqual(["DB"]);
+    expect(parseEnvBindings(`${workerPrefix}\nclass Logger { worker() {} } export default { worker };`).map((e) => e.key)).toEqual(["DB"]);
+
+    // Pro P1 #4 (`@http . Json` whitespace after dot) + Codex P2 #3 (multiline `@m\n  .Box[Json]` alias dedup).
+    const dirWs = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r19-ws-"));
+    try {
+      const subDir = path.join(dirWs, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dirWs, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dirWs, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/http",',
+          '  "moonbitlang/core/json",',
+          '  "probe/models" @models,',
+          '  "probe/sub",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @http, "probe/models" @m }\n',
+      );
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct Svc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc::echo(self : Svc, v : @http . Json, box : @m\n  .Box[Json]) -> @http . Json { let _ = (self, box); v }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dirWs, "worker.mbt"),
+        [
+          "pub using @sub { type Svc }",
+          "pub struct RootDo { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for RootDo with init(ctx, _env) { { ctx, } }",
+          "pub fn RootDo::get(self : RootDo, b : @models.Box[Json]) -> @models.Box[Json] { let _ = self; b }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dirWs, "cloudflare.config.ts"),
+        `export default { worker: { name: "probe", exports: { Svc: exports.worker(), RootDo: exports.durableObject() } } };`,
+      );
+      const disc = discoverPackage({ moduleRoot: dirWs, moduleName: "probe", pkgDir: dirWs, target: "js" });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dirWs,
+        moduleName: "probe",
+        pkgDir: dirWs,
+        target: "js",
+        handlers: disc.handlers,
+        durableObjects: disc.durableObjects,
+        serviceEntrypoints: disc.serviceEntrypoints,
+        importedAliases: disc.importedAliases,
+      });
+      try {
+        const entryMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkgMbt = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entryMbt).not.toContain("@http . Json");
+        expect(entryMbt).not.toMatch(/@m\s*\./);
+        expect(entryMbt).toContain("@models");
+        expect(pkgMbt).toContain('"probe/models"');
+        expect(pkgMbt).not.toMatch(/@m\b/);
+      } finally {
+        wrapper.cleanup();
+      }
+      // Also verify `generateMoonflareTypes` does not hit a false `@http` conflict on `@http . Json`!
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct Svc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub fn Svc::echo(self : Svc, v : @http . Json) -> @http . Json { let _ = self; v }",
+        ].join("\n") + "\n",
+      );
+      const gen = generateMoonflareTypes({ pkgDir: dirWs, moduleRoot: dirWs, moduleName: "probe", target: "js" });
+      expect(gen.content).not.toContain("@http . Json");
+    } finally {
+      fs.rmSync(dirWs, { recursive: true, force: true });
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
