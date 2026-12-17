@@ -1,10 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/cf-ws-chat"
+package "jmorrell/moonflare_examples/cf-ws-chat"
 
 import {
-  "jmorrell/moonflare/src/bindings",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
 }
 
 // Values
@@ -19,6 +19,12 @@ pub struct AppEnv {
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
+
+pub struct AppExports {
+  // private fields
+}
+pub fn AppExports::chat_room(Self) -> ChatRoomNamespace
+pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 
 pub struct ChatRoom {
   ctx : @bindings.DurableObjectContext

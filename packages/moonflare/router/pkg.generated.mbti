@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/router"
+
+import {
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Middleware {
+  call : async (@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response
+}
+
+pub struct Route {
+  http_method : @http.Method?
+  pattern : String
+  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+}
+
+pub struct Router {
+  routes : Array[Route]
+  middlewares : Array[Middleware]
+  mut not_found_handler : (async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response)?
+  mut error_handler : (async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response)?
+}
+pub fn Router::all(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::delete(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::get(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub async fn Router::handle(Self, @http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response noraise
+pub fn Router::new() -> Self
+pub fn Router::not_found(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::on_error(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::options(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::patch(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::post(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::put(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::register(Self) -> Unit
+pub fn Router::route(Self, @http.Method, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::use_middleware(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response) -> Self
+
+// Type aliases
+
+// Traits

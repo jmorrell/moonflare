@@ -1,0 +1,12 @@
+import {
+  "jmorrell/moonflare/runtime",
+}
+
+warnings = "-29"
+
+options(
+  targets: {
+    "host_js.mbt": [ "js" ],
+    "host_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

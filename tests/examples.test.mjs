@@ -23,22 +23,26 @@ function moonEnv() {
   return { ...process.env, PATH: pathParts.filter(Boolean).join(":") };
 }
 
-function artifactPath(example, target) {
+function parseArtifactPath(stdout, target) {
   const ext = target === "js" ? "js" : "wasm";
-  return path.join(
-    root,
-    "_build",
-    target,
-    "release",
-    "build",
-    "examples",
-    example,
-    `${example}.${ext}`,
-  );
+  const matches = [];
+  for (const line of String(stdout || "").split(/\r?\n/)) {
+    const m = line.match(
+      /^\s+\S.*?\s+(?:js|wasm-gc|wasm)\s+(\S+\.(?:js|wasm))\s*$/,
+    );
+    if (m && m[1].trim().endsWith(`.${ext}`)) {
+      matches.push(m[1].trim());
+    }
+  }
+  if (matches.length === 0) {
+    throw new Error(
+      `Could not locate compiled .${ext} artifact from moon build output:\n${stdout}`,
+    );
+  }
+  return matches[matches.length - 1];
 }
 
-async function bundleExample(example, target) {
-  const artifact = artifactPath(example, target);
+async function bundleExample(example, target, artifact) {
   const isJs = target === "js";
 
   const testQueueRoute =
@@ -137,16 +141,18 @@ export default {
 beforeAll(async () => {
   for (const example of EXAMPLES) {
     for (const target of TARGETS) {
-      execFileSync(
+      const stdout = execFileSync(
         "moon",
         ["build", "--release", "--target", target, `examples/${example}`],
         {
           cwd: root,
           env: moonEnv(),
+          encoding: "utf8",
           stdio: "pipe",
         },
       );
-      bundles[example][target] = await bundleExample(example, target);
+      const artifact = parseArtifactPath(stdout, target);
+      bundles[example][target] = await bundleExample(example, target, artifact);
     }
   }
 }, 180000);

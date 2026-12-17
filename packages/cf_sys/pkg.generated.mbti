@@ -1,0 +1,448 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/cf_sys"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn await_promise(JsPromise) -> JsValue raise CfError
+
+pub fn cache() -> CacheContext raise CfError
+
+pub fn js_array_from_values(Array[JsValue]) -> JsValue
+
+pub fn js_as_bool(JsValue) -> Bool
+
+pub fn js_as_double(JsValue) -> Double
+
+pub fn js_as_int(JsValue) -> Int32
+
+pub fn js_as_string(JsValue) -> String
+
+pub fn js_from_bool(Bool) -> JsValue
+
+pub fn js_from_double(Double) -> JsValue
+
+pub fn js_from_int(Int32) -> JsValue
+
+pub fn js_from_string(String) -> JsValue
+
+pub fn js_is_nullish(JsValue) -> Bool
+
+pub fn js_opt_to_js(JsValue?) -> JsValue
+
+pub fn js_to_json(JsValue) -> @json.Json raise CfError
+
+pub fn js_undefined() -> JsValue
+
+pub fn json_opt_to_js(@json.Json?) -> JsValue raise CfError
+
+pub fn json_to_js(@json.Json) -> JsValue raise CfError
+
+pub fn resolve_promise(Int32, Int32, JsValue) -> Unit
+
+pub fn string_opt_to_js(String?) -> JsValue
+
+pub fn[T : @json.ToJson] to_json_opt_to_js(T?) -> JsValue raise CfError
+
+pub fn tracing() -> Tracing raise CfError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror CfError {
+  CfError(String)
+}
+
+// Types and methods
+#external
+pub type CacheContext
+pub fn CacheContext::as_js_value(Self) -> JsValue
+pub fn CacheContext::from_js_value(JsValue) -> Self
+pub async fn CacheContext::invalidate(Self, CachePurgeOptions) -> @json.Json raise CfError
+pub async fn CacheContext::purge(Self, CachePurgeOptions) -> @json.Json raise CfError
+
+pub(all) struct CachePurgeOptions {
+  tags : Array[String]?
+  path_prefixes : Array[String]?
+  purge_everything : Bool?
+}
+pub fn CachePurgeOptions::new(tags? : Array[String], path_prefixes? : Array[String], purge_everything? : Bool) -> Self
+pub impl @json.ToJson for CachePurgeOptions
+
+#external
+pub type D1Database
+pub fn D1Database::as_js_value(Self) -> JsValue
+pub async fn D1Database::batch(Self, Array[D1PreparedStatement]) -> @json.Json raise CfError
+pub async fn D1Database::exec(Self, String) -> @json.Json raise CfError
+pub fn[E : EnvLike] D1Database::from_env(E, String) -> Self raise CfError
+pub fn D1Database::from_js_value(JsValue) -> Self
+pub fn D1Database::prepare(Self, String) -> D1PreparedStatement raise CfError
+
+#external
+pub type D1PreparedStatement
+pub async fn D1PreparedStatement::all(Self) -> @json.Json raise CfError
+pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
+pub fn D1PreparedStatement::bind(Self, @json.Json) -> Self raise CfError
+pub async fn D1PreparedStatement::first(Self) -> @json.Json? raise CfError
+pub fn D1PreparedStatement::from_js_value(JsValue) -> Self
+pub async fn D1PreparedStatement::raw(Self, options? : @json.Json) -> @json.Json raise CfError
+pub async fn D1PreparedStatement::run(Self) -> @json.Json raise CfError
+
+#external
+pub type Fetcher
+pub fn Fetcher::as_js_value(Self) -> JsValue
+pub async fn Fetcher::fetch(Self, JsValue, init? : @json.Json) -> JsValue raise CfError
+pub fn[E : EnvLike] Fetcher::from_env(E, String) -> Self raise CfError
+pub fn Fetcher::from_js_value(JsValue) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageFit {
+  ScaleDown
+  Contain
+  Pad
+  Squeeze
+  Cover
+  Crop
+}
+pub impl @json.FromJson for ImageFit
+pub impl @json.ToJson for ImageFit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageFlip {
+  H
+  V
+  Hv
+}
+pub impl @json.FromJson for ImageFlip
+pub impl @json.ToJson for ImageFlip
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageInputEncoding {
+  Base64
+}
+pub impl @json.FromJson for ImageInputEncoding
+pub impl @json.ToJson for ImageInputEncoding
+
+pub(all) struct ImageInputOptions {
+  encoding : ImageInputEncoding?
+}
+pub fn ImageInputOptions::new(encoding? : ImageInputEncoding) -> Self
+pub impl @json.ToJson for ImageInputOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageOutputFormat {
+  Jpeg
+  Png
+  Gif
+  Webp
+  Avif
+  Rgb
+  Rgba
+}
+pub impl @json.FromJson for ImageOutputFormat
+pub impl @json.ToJson for ImageOutputFormat
+
+pub(all) struct ImageOutputOptions {
+  format : ImageOutputFormat
+  quality : Double?
+  background : String?
+  anim : Bool?
+}
+pub fn ImageOutputOptions::new(format~ : ImageOutputFormat, quality? : Double, background? : String, anim? : Bool) -> Self
+pub impl @json.ToJson for ImageOutputOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageRotate {
+  Deg0
+  Deg90
+  Deg180
+  Deg270
+}
+pub impl @json.FromJson for ImageRotate
+pub impl @json.ToJson for ImageRotate
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ImageSegment {
+  Foreground
+}
+pub impl @json.FromJson for ImageSegment
+pub impl @json.ToJson for ImageSegment
+
+pub(all) struct ImageTransform {
+  width : Double?
+  height : Double?
+  background : String?
+  blur : Double?
+  border : @json.Json?
+  brightness : Double?
+  contrast : Double?
+  fit : ImageFit?
+  flip : ImageFlip?
+  gamma : Double?
+  segment : ImageSegment?
+  gravity : @json.Json?
+  rotate : ImageRotate?
+  saturation : Double?
+  sharpen : Double?
+  trim : @json.Json?
+}
+pub fn ImageTransform::new(width? : Double, height? : Double, background? : String, blur? : Double, border? : @json.Json, brightness? : Double, contrast? : Double, fit? : ImageFit, flip? : ImageFlip, gamma? : Double, segment? : ImageSegment, gravity? : @json.Json, rotate? : ImageRotate, saturation? : Double, sharpen? : Double, trim? : @json.Json) -> Self
+pub impl @json.ToJson for ImageTransform
+
+pub(all) struct ImageTransformationResponseOptions {
+  headers : @json.Json?
+}
+pub fn ImageTransformationResponseOptions::new(headers? : @json.Json) -> Self
+pub impl @json.ToJson for ImageTransformationResponseOptions
+
+#external
+pub type ImageTransformationResult
+pub fn ImageTransformationResult::as_js_value(Self) -> JsValue
+pub fn ImageTransformationResult::content_type(Self) -> String raise CfError
+pub fn ImageTransformationResult::from_js_value(JsValue) -> Self
+pub fn ImageTransformationResult::image(Self, options? : @json.Json) -> JsValue raise CfError
+pub fn ImageTransformationResult::response(Self, options? : ImageTransformationResponseOptions) -> JsValue raise CfError
+
+#external
+pub type ImageTransformer
+pub fn ImageTransformer::as_js_value(Self) -> JsValue
+pub fn ImageTransformer::draw(Self, JsValue, options? : @json.Json) -> Self raise CfError
+pub fn ImageTransformer::from_js_value(JsValue) -> Self
+pub async fn ImageTransformer::output(Self, ImageOutputOptions) -> ImageTransformationResult raise CfError
+pub fn ImageTransformer::transform(Self, ImageTransform) -> Self raise CfError
+
+#external
+pub type ImagesBinding
+pub fn ImagesBinding::as_js_value(Self) -> JsValue
+pub fn[E : EnvLike] ImagesBinding::from_env(E, String) -> Self raise CfError
+pub fn ImagesBinding::from_js_value(JsValue) -> Self
+pub async fn ImagesBinding::info(Self, JsValue, options? : ImageInputOptions) -> @json.Json raise CfError
+pub fn ImagesBinding::input(Self, JsValue, options? : ImageInputOptions) -> ImageTransformer raise CfError
+pub fn ImagesBinding::text(Self, String, @json.Json) -> ImageTransformer raise CfError
+
+#external
+pub type JsPromise
+
+#external
+pub type JsValue
+pub impl EnvLike for JsValue
+
+#external
+pub type KVNamespace
+pub fn KVNamespace::as_js_value(Self) -> JsValue
+pub async fn KVNamespace::delete(Self, String) -> Unit raise CfError
+pub fn[E : EnvLike] KVNamespace::from_env(E, String) -> Self raise CfError
+pub fn KVNamespace::from_js_value(JsValue) -> Self
+pub async fn KVNamespace::get_array_buffer(Self, String) -> JsValue? raise CfError
+pub async fn KVNamespace::get_json(Self, String) -> @json.Json? raise CfError
+pub async fn KVNamespace::get_stream(Self, String) -> JsValue? raise CfError
+pub async fn KVNamespace::get_text(Self, String) -> String? raise CfError
+pub async fn KVNamespace::get_with_metadata_json(Self, String) -> @json.Json raise CfError
+pub async fn KVNamespace::get_with_metadata_text(Self, String) -> @json.Json raise CfError
+pub async fn KVNamespace::list(Self, options? : KVNamespaceListOptions) -> @json.Json raise CfError
+pub async fn KVNamespace::put_text(Self, String, String, options? : KVNamespacePutOptions) -> Unit raise CfError
+
+pub(all) struct KVNamespaceListOptions {
+  limit : Double?
+  prefix : String?
+  cursor : String?
+}
+pub fn KVNamespaceListOptions::new(limit? : Double, prefix? : String, cursor? : String) -> Self
+pub impl @json.ToJson for KVNamespaceListOptions
+
+pub(all) struct KVNamespacePutOptions {
+  expiration : Double?
+  expiration_ttl : Double?
+  metadata : @json.Json?
+}
+pub fn KVNamespacePutOptions::new(expiration? : Double, expiration_ttl? : Double, metadata? : @json.Json) -> Self
+pub impl @json.ToJson for KVNamespacePutOptions
+
+#external
+pub type Pipeline
+pub fn Pipeline::as_js_value(Self) -> JsValue
+pub fn[E : EnvLike] Pipeline::from_env(E, String) -> Self raise CfError
+pub fn Pipeline::from_js_value(JsValue) -> Self
+pub async fn Pipeline::send(Self, @json.Json) -> Unit raise CfError
+
+#external
+pub type R2Bucket
+pub fn R2Bucket::as_js_value(Self) -> JsValue
+pub async fn R2Bucket::delete(Self, String) -> Unit raise CfError
+pub fn[E : EnvLike] R2Bucket::from_env(E, String) -> Self raise CfError
+pub fn R2Bucket::from_js_value(JsValue) -> Self
+pub async fn R2Bucket::get(Self, String, options? : @json.Json) -> R2ObjectBody? raise CfError
+pub async fn R2Bucket::head(Self, String) -> R2Object? raise CfError
+pub async fn R2Bucket::list(Self, options? : @json.Json) -> @json.Json raise CfError
+pub async fn R2Bucket::put(Self, String, JsValue, options? : @json.Json) -> R2Object raise CfError
+
+#external
+pub type R2Object
+pub fn R2Object::as_js_value(Self) -> JsValue
+pub fn R2Object::etag(Self) -> String raise CfError
+pub fn R2Object::from_js_value(JsValue) -> Self
+pub fn R2Object::http_etag(Self) -> String raise CfError
+pub fn R2Object::key(Self) -> String raise CfError
+pub fn R2Object::size(Self) -> Double raise CfError
+pub fn R2Object::storage_class(Self) -> String raise CfError
+pub fn R2Object::version(Self) -> String raise CfError
+
+#external
+pub type R2ObjectBody
+pub async fn R2ObjectBody::array_buffer(Self) -> JsValue raise CfError
+pub fn R2ObjectBody::as_js_value(Self) -> JsValue
+pub async fn R2ObjectBody::blob(Self) -> JsValue raise CfError
+pub fn R2ObjectBody::body(Self) -> JsValue raise CfError
+pub fn R2ObjectBody::body_used(Self) -> Bool raise CfError
+pub async fn R2ObjectBody::bytes(Self) -> JsValue raise CfError
+pub fn R2ObjectBody::etag(Self) -> String raise CfError
+pub fn R2ObjectBody::from_js_value(JsValue) -> Self
+pub fn R2ObjectBody::http_etag(Self) -> String raise CfError
+pub async fn R2ObjectBody::json(Self) -> @json.Json raise CfError
+pub fn R2ObjectBody::key(Self) -> String raise CfError
+pub fn R2ObjectBody::size(Self) -> Double raise CfError
+pub fn R2ObjectBody::storage_class(Self) -> String raise CfError
+pub async fn R2ObjectBody::text(Self) -> String raise CfError
+pub fn R2ObjectBody::version(Self) -> String raise CfError
+
+#external
+pub type SecretsStoreSecret
+pub fn SecretsStoreSecret::as_js_value(Self) -> JsValue
+pub fn[E : EnvLike] SecretsStoreSecret::from_env(E, String) -> Self raise CfError
+pub fn SecretsStoreSecret::from_js_value(JsValue) -> Self
+pub async fn SecretsStoreSecret::get(Self) -> String raise CfError
+
+#external
+pub type Span
+pub fn Span::add_link(Self, @json.Json) -> Self raise CfError
+pub fn Span::add_links(Self, @json.Json) -> Self raise CfError
+pub fn Span::as_js_value(Self) -> JsValue
+pub fn Span::end(Self) -> Unit raise CfError
+pub fn Span::from_js_value(JsValue) -> Self
+pub fn Span::is_traced(Self) -> Bool raise CfError
+pub fn Span::record_exception(Self, @json.Json) -> Unit raise CfError
+pub fn[V : SpanAttrValue] Span::set_attribute(Self, String, V) -> Self raise CfError
+pub fn Span::set_attributes(Self, @json.Json) -> Self raise CfError
+pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
+pub fn Span::span_context(Self) -> TracingSpanContext raise CfError
+pub fn Span::update_name(Self, String) -> Self raise CfError
+
+#external
+pub type StreamBinding
+pub fn StreamBinding::as_js_value(Self) -> JsValue
+pub async fn StreamBinding::clip(Self, String, @json.Json) -> @json.Json raise CfError
+pub async fn StreamBinding::create_direct_upload(Self, @json.Json) -> @json.Json raise CfError
+pub fn[E : EnvLike] StreamBinding::from_env(E, String) -> Self raise CfError
+pub fn StreamBinding::from_js_value(JsValue) -> Self
+pub async fn StreamBinding::upload(Self, String, params? : @json.Json) -> @json.Json raise CfError
+pub fn StreamBinding::video(Self, String) -> StreamVideoHandle raise CfError
+
+#external
+pub type StreamVideoHandle
+pub fn StreamVideoHandle::as_js_value(Self) -> JsValue
+pub async fn StreamVideoHandle::delete(Self) -> Unit raise CfError
+pub async fn StreamVideoHandle::details(Self) -> @json.Json raise CfError
+pub fn StreamVideoHandle::from_js_value(JsValue) -> Self
+pub async fn StreamVideoHandle::generate_token(Self, options? : @json.Json) -> String raise CfError
+pub fn StreamVideoHandle::id(Self) -> String raise CfError
+pub async fn StreamVideoHandle::update(Self, @json.Json) -> @json.Json raise CfError
+
+#external
+pub type Tracing
+pub fn Tracing::as_js_value(Self) -> JsValue
+pub fn Tracing::from_js_value(JsValue) -> Self
+pub fn Tracing::get_active_span(Self) -> Span? raise CfError
+pub fn Tracing::start_span(Self, String) -> Span raise CfError
+
+pub(all) struct TracingSpanContext {
+  trace_id : String
+  span_id : String
+  trace_flags : Double
+}
+pub impl @json.FromJson for TracingSpanContext
+pub impl @json.ToJson for TracingSpanContext
+
+pub(all) struct TracingSpanStatus {
+  code : TracingSpanStatusCode
+  message : String?
+}
+pub impl @json.FromJson for TracingSpanStatus
+pub impl @json.ToJson for TracingSpanStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TracingSpanStatusCode {
+  Unset
+  Ok
+  Error
+}
+pub impl @json.FromJson for TracingSpanStatusCode
+pub impl @json.ToJson for TracingSpanStatusCode
+
+#external
+pub type Workflow
+pub fn Workflow::as_js_value(Self) -> JsValue
+pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise CfError
+pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise CfError
+pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise CfError
+pub fn[E : EnvLike] Workflow::from_env(E, String) -> Self raise CfError
+pub fn Workflow::from_js_value(JsValue) -> Self
+pub async fn Workflow::get(Self, String) -> WorkflowInstance raise CfError
+
+#external
+pub type WorkflowInstance
+pub fn WorkflowInstance::as_js_value(Self) -> JsValue
+pub async fn WorkflowInstance::delete(Self) -> Unit raise CfError
+pub fn WorkflowInstance::from_js_value(JsValue) -> Self
+pub fn WorkflowInstance::id(Self) -> String raise CfError
+pub async fn WorkflowInstance::pause(Self) -> Unit raise CfError
+pub async fn WorkflowInstance::restart(Self, options? : @json.Json) -> Unit raise CfError
+pub async fn WorkflowInstance::resume_(Self) -> Unit raise CfError
+pub async fn WorkflowInstance::send_event(Self, @json.Json) -> Unit raise CfError
+pub async fn WorkflowInstance::status(Self) -> @json.Json raise CfError
+pub async fn WorkflowInstance::terminate(Self, options? : @json.Json) -> Unit raise CfError
+
+pub(all) struct WorkflowInstanceCreateOptions {
+  id : String?
+  params : @json.Json?
+  retention : @json.Json?
+  location_hint : WorkflowInstanceLocationHint?
+}
+pub fn WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint) -> Self
+pub impl @json.ToJson for WorkflowInstanceCreateOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkflowInstanceLocationHint {
+  Wnam
+  Enam
+  Sam
+  Weur
+  Eeur
+  Apac
+  ApacNe
+  ApacSe
+  Oc
+  Afr
+  Me
+}
+pub impl @json.FromJson for WorkflowInstanceLocationHint
+pub impl @json.ToJson for WorkflowInstanceLocationHint
+
+// Type aliases
+
+// Traits
+pub(open) trait EnvLike {
+  fn get_binding_js(Self, String) -> JsValue raise CfError
+}
+
+pub(open) trait SpanAttrValue {
+  fn to_js_attr(Self) -> JsValue raise CfError
+}
+pub impl SpanAttrValue for Bool
+pub impl SpanAttrValue for Int32
+pub impl SpanAttrValue for Int64
+pub impl SpanAttrValue for Double
+pub impl SpanAttrValue for String
+pub impl[T : @json.ToJson] SpanAttrValue for Array[T]
+pub impl SpanAttrValue for @json.Json

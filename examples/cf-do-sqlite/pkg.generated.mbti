@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/cf-do-sqlite"
+package "jmorrell/moonflare_examples/cf-do-sqlite"
 
 import {
-  "jmorrell/moonflare/examples/cf-do-sqlite/notes",
-  "jmorrell/moonflare/src/bindings",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare_examples/cf-do-sqlite/notes",
   "moonbitlang/core/json",
 }
 

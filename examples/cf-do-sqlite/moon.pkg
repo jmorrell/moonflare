@@ -1,8 +1,8 @@
 import {
-  "jmorrell/moonflare/examples/cf-do-sqlite/notes",
-  "jmorrell/moonflare/src/bindings",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/router",
-  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare_examples/cf-do-sqlite/notes",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/runtime",
   "moonbitlang/core/json",
 }

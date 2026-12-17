@@ -1,11 +1,11 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/cf-do-rpc"
+package "jmorrell/moonflare_examples/cf-do-rpc"
 
 import {
-  "jmorrell/moonflare/examples/cf-do-rpc/counter",
-  "jmorrell/moonflare/src/bindings",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare_examples/cf-do-rpc/counter",
   "moonbitlang/core/json",
 }
 

@@ -142,7 +142,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
         hasWasmFetchImport ||
         containsAsciiOrUtf16LE(buf, '"fetch"') ||
         containsAsciiOrUtf16LE(buf, "fetch\0") ||
-        containsAsciiOrUtf16LE(buf, "src/bindings/fetch") ||
+        containsAsciiOrUtf16LE(buf, "bindings/fetch") ||
         containsAsciiOrUtf16LE(buf, "bindings5fetch")
       ) {
         used.add("fetch");

@@ -7,9 +7,9 @@
  *   2. Extract allowlisted interfaces, classes, singletons, and data structs into a
  *      language-neutral intermediate representation (`tools/cf-sys-gen/ir.json`).
  *   3. Emit:
- *      - `src/cf_sys/types.generated.mbt`       (shared handles & data structs)
- *      - `src/cf_sys/bindings_js.generated.mbt` (--target js direct `extern "js"`)
- *      - `src/cf_sys/bindings_wasm_gc.generated.mbt` (--target wasm-gc `externref` + `wasm:js-string`)
+ *      - `packages/cf_sys/types.generated.mbt`       (shared handles & data structs)
+ *      - `packages/cf_sys/bindings_js.generated.mbt` (--target js direct `extern "js"`)
+ *      - `packages/cf_sys/bindings_wasm_gc.generated.mbt` (--target wasm-gc `externref` + `wasm:js-string`)
  *      - `runtime-js/cf-sys-bridge.generated.mjs`    (tree-shakeable ESM `"cf_sys"` import bridge)
  */
 
@@ -1227,11 +1227,11 @@ function emitSharedTypes(ir) {
   // Env binding constructors
   for (const eb of ir.envBindings) {
     out.push(...emitDocLines(eb.doc));
-    out.push(`pub fn ${eb.type}::${eb.ctorName}(`);
-    out.push(`  env : @runtime.Env,`);
+    out.push(`pub fn[E : EnvLike] ${eb.type}::${eb.ctorName}(`);
+    out.push(`  env : E,`);
     out.push(`  binding : String,`);
-    out.push(`) -> ${eb.type} raise @runtime.HostError {`);
-    out.push(`  ${eb.type}::from_js_value(env_binding(env, binding))`);
+    out.push(`) -> ${eb.type} raise CfError {`);
+    out.push(`  ${eb.type}::from_js_value(env.get_binding_js(binding))`);
     out.push(`}`);
     out.push("");
   }
@@ -1290,7 +1290,7 @@ function emitSharedTypes(ir) {
   // Module singletons
   for (const s of ir.singletons) {
     out.push(...emitDocLines(s.doc));
-    out.push(`pub fn ${s.moonbitName}() -> ${s.type} raise @runtime.HostError {`);
+    out.push(`pub fn ${s.moonbitName}() -> ${s.type} raise CfError {`);
     out.push(`  ${s.type}::from_js_value(cf_workers_export(${JSON.stringify(s.exportName)}))`);
     out.push(`}`);
     out.push("");
@@ -1337,7 +1337,7 @@ function emitJsBindings(ir) {
       out.push(`  #| }`);
       out.push("");
       out.push(...emitDocLines(prop.doc));
-      out.push(`pub fn ${typeName}::${prop.mbtName}(self : ${typeName}) -> ${mbtType(prop.type)} raise @runtime.HostError {`);
+      out.push(`pub fn ${typeName}::${prop.mbtName}(self : ${typeName}) -> ${mbtType(prop.type)} raise CfError {`);
       out.push(`  let raw = unwrap_sync_envelope(${ffiName}(self))`);
       out.push(`  ${unmarshalJsValue("raw", prop.type)}`);
       out.push(`}`);
@@ -1386,14 +1386,14 @@ function emitJsBindings(ir) {
       out.push(...emitDocLines(m.doc));
       if (isAsync) {
         out.push(
-          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise @runtime.HostError {`,
+          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
         );
         out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
         out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
         out.push(`}`);
       } else {
         out.push(
-          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise @runtime.HostError {`,
+          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
         );
         out.push(`  let raw = unwrap_sync_envelope(${ffiName}(${callArgsMbt.join(", ")}))`);
         out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
@@ -1441,7 +1441,7 @@ function emitWasmGcBindings(ir) {
       out.push(`fn ${ffiName}(self : ${typeName}) -> JsValue = "cf_sys" ${JSON.stringify(importName)}`);
       out.push("");
       out.push(...emitDocLines(prop.doc));
-      out.push(`pub fn ${typeName}::${prop.mbtName}(self : ${typeName}) -> ${mbtType(prop.type)} raise @runtime.HostError {`);
+      out.push(`pub fn ${typeName}::${prop.mbtName}(self : ${typeName}) -> ${mbtType(prop.type)} raise CfError {`);
       out.push(`  let raw = check_sync_result(${ffiName}(self))`);
       out.push(`  ${unmarshalJsValue("raw", prop.type)}`);
       out.push(`}`);
@@ -1479,14 +1479,14 @@ function emitWasmGcBindings(ir) {
       out.push(...emitDocLines(m.doc));
       if (isAsync) {
         out.push(
-          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise @runtime.HostError {`,
+          `pub async fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
         );
         out.push(`  let raw = await_promise(${ffiName}(${callArgsMbt.join(", ")}))`);
         out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
         out.push(`}`);
       } else {
         out.push(
-          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise @runtime.HostError {`,
+          `pub fn${tp} ${typeName}::${m.mbtName}(${pubParams.join(", ")}) -> ${mbtType(innerRet)} raise CfError {`,
         );
         out.push(`  let raw = check_sync_result(${ffiName}(${callArgsMbt.join(", ")}))`);
         out.push(`  ${unmarshalJsValue("raw", innerRet)}`);
@@ -1661,7 +1661,7 @@ function main() {
 
   fs.writeFileSync(IR_PATH, `${JSON.stringify(ir, null, 2)}\n`, "utf8");
 
-  const cfSysDir = path.join(ROOT, "src", "cf_sys");
+  const cfSysDir = path.join(ROOT, "packages", "cf_sys");
   fs.mkdirSync(cfSysDir, { recursive: true });
   fs.writeFileSync(path.join(cfSysDir, "types.generated.mbt"), emitSharedTypes(ir), "utf8");
   fs.writeFileSync(path.join(cfSysDir, "bindings_js.generated.mbt"), emitJsBindings(ir), "utf8");
@@ -1678,7 +1678,7 @@ function main() {
 
   const methodCount = ir.interfaces.reduce((sum, i) => sum + i.methods.length + i.properties.length, 0);
   console.log(
-    `[cf-sys-gen] Extracted ${ir.interfaces.length} interfaces (${methodCount} methods/getters), ${(ir.enums || []).length} enum(s), ${ir.dataStructs.length} data structs, ${(ir.optionStructs || []).length} option structs, ${ir.singletons.length} singleton(s) -> src/cf_sys/ + runtime-js/cf-sys-bridge.generated.mjs`,
+    `[cf-sys-gen] Extracted ${ir.interfaces.length} interfaces (${methodCount} methods/getters), ${(ir.enums || []).length} enum(s), ${ir.dataStructs.length} data structs, ${(ir.optionStructs || []).length} option structs, ${ir.singletons.length} singleton(s) -> packages/cf_sys/ + runtime-js/cf-sys-bridge.generated.mjs`,
   );
 }
 

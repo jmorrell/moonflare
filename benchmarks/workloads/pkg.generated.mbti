@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/benchmarks/workloads"
+package "jmorrell/moonflare_benchmarks/workloads"
 
 // Values
 pub fn compute_json(Int32, String) -> String

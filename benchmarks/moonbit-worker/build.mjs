@@ -70,6 +70,20 @@ export function moonVersion() {
   return result.status === 0 ? result.stdout.trim().split("\n")[0] : "unknown";
 }
 
+function parseArtifactPath(stdout, target) {
+  const ext = target === "js" ? "js" : "wasm";
+  const matches = [];
+  for (const line of String(stdout || "").split(/\r?\n/)) {
+    const m = line.match(
+      /^\s+\S.*?\s+(?:js|wasm-gc|wasm)\s+(\S+\.(?:js|wasm))\s*$/,
+    );
+    if (m && m[1].trim().endsWith(`.${ext}`)) {
+      matches.push(m[1].trim());
+    }
+  }
+  return matches.length > 0 ? matches[matches.length - 1] : null;
+}
+
 function gzipSize(buffer) {
   return zlib.gzipSync(buffer, { level: 9 }).length;
 }
@@ -213,7 +227,7 @@ export async function buildWorkers({
       artifact: (root) =>
         path.join(
           root,
-          "_build/js/release/build/benchmarks/moonbit-worker/moonbit-worker.js",
+          "_build/js/release/build/jmorrell/moonflare_benchmarks/moonbit-worker/moonbit-worker.js",
         ),
     },
     {
@@ -223,14 +237,21 @@ export async function buildWorkers({
       artifact: (root) =>
         path.join(
           root,
-          "_build/wasm-gc/release/build/benchmarks/moonbit-worker/moonbit-worker.wasm",
+          "_build/wasm-gc/release/build/jmorrell/moonflare_benchmarks/moonbit-worker/moonbit-worker.wasm",
         ),
     },
   ];
 
   for (const spec of specs) {
-    runMoon(["build", "--release", "--target", spec.target, MOONBIT_PKG]);
-    const artifactPath = spec.artifact(ROOT);
+    const buildStdout = runMoon([
+      "build",
+      "--release",
+      "--target",
+      spec.target,
+      MOONBIT_PKG,
+    ]);
+    const artifactPath =
+      parseArtifactPath(buildStdout, spec.target) || spec.artifact(ROOT);
     if (!fs.existsSync(artifactPath)) {
       throw new Error(`MoonBit build artifact not found: ${artifactPath}`);
     }

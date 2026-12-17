@@ -51,7 +51,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DO_RPC_DIR = path.join(ROOT, "examples", "cf-do-rpc");
 const DO_SQLITE_DIR = path.join(ROOT, "examples", "cf-do-sqlite");
-const MODULE_NAME = "jmorrell/moonflare";
+const EXAMPLES_ROOT = path.join(ROOT, "examples");
+const MODULE_NAME = "jmorrell/moonflare_examples";
 
 describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
   it("moonflareJs returns a native-JS Vite plugin", () => {
@@ -128,7 +129,7 @@ describe(".mbti parser", () => {
 
   it("discoverPackage finds the Counter DO with RPC methods + alarm", () => {
     const { handlers, durableObjects } = discoverPackage({
-      moduleRoot: ROOT,
+      moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
       pkgDir: DO_RPC_DIR,
     });
@@ -151,7 +152,7 @@ describe(".mbti parser", () => {
 
   it("discoverPackage finds the Notes DO with typed RPC methods", () => {
     const { durableObjects } = discoverPackage({
-      moduleRoot: ROOT,
+      moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
       pkgDir: DO_SQLITE_DIR,
     });
@@ -169,7 +170,7 @@ describe(".mbti parser", () => {
 describe("renderDurableObjectMoonbitCode single-flight init", () => {
   it("emits a double-checked block_concurrency_while instance getter", () => {
     const { durableObjects } = discoverPackage({
-      moduleRoot: ROOT,
+      moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
       pkgDir: DO_SQLITE_DIR,
     });
@@ -192,7 +193,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
 
   it("uses generic @json.from_json / ToJson::to_json marshaling", () => {
     const { durableObjects } = discoverPackage({
-      moduleRoot: ROOT,
+      moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
       pkgDir: DO_SQLITE_DIR,
     });
@@ -221,9 +222,9 @@ describe("generateMoonflareTypes", () => {
       [
         "import {",
         '  "testprobe/notes",',
-        '  "jmorrell/moonflare/src/bindings",',
-        '  "jmorrell/moonflare/src/runtime",',
-        '  "jmorrell/moonflare/src/http",',
+        '  "jmorrell/moonflare/bindings",',
+        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/http",',
         '  "moonbitlang/core/json",',
         "}",
         "",
@@ -244,7 +245,7 @@ describe("generateMoonflareTypes", () => {
     fs.mkdirSync(path.join(dir, "notes"));
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
@@ -371,10 +372,10 @@ describe("generateMoonflareTypes", () => {
 // Real regression tests (Wave 2 hardening)
 // ---------------------------------------------------------------------------
 
-describe(".mbti parser parses all public functions in src/bindings/pkg.generated.mbti", () => {
+describe(".mbti parser parses all public functions in packages/moonflare/bindings/pkg.generated.mbti", () => {
   it("parses 100% of public functions incl. tuple & labelled-optional params", () => {
     const text = fs.readFileSync(
-      path.join(ROOT, "src", "bindings", "pkg.generated.mbti"),
+      path.join(ROOT, "packages", "moonflare", "bindings", "pkg.generated.mbti"),
       "utf8",
     );
     const expectedCount = text
@@ -538,7 +539,7 @@ describe("source is authoritative over stale .mbti + static methods are excluded
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-counter-"));
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "counter.mbt"),
@@ -566,7 +567,7 @@ describe("source is authoritative over stale .mbti + static methods are excluded
       [
         'package "stale/counter"',
         "import {",
-        '  "jmorrell/moonflare/src/bindings",',
+        '  "jmorrell/moonflare/bindings",',
         "}",
         "// Types and methods",
         "pub struct Counter {",
@@ -625,16 +626,16 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     const name = `moonflare_w2_probe_${process.pid}_${Math.random()
       .toString(36)
       .slice(2, 8)}`;
-    const dir = path.join(ROOT, name);
+    const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(path.join(dir, "notes"), { recursive: true });
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
       [
         "import {",
-        `  "jmorrell/moonflare/${name}/notes",`,
-        '  "jmorrell/moonflare/src/bindings",',
-        '  "jmorrell/moonflare/src/runtime",',
-        '  "jmorrell/moonflare/src/http",',
+        `  "jmorrell/moonflare_examples/${name}/notes",`,
+        '  "jmorrell/moonflare/bindings",',
+        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/http",',
         "}",
       ].join("\n"),
     );
@@ -652,7 +653,7 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     );
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
@@ -698,17 +699,17 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
         for (const target of ["js", "wasm-gc"]) {
           generateMoonflareTypes({
             pkgDir: dir,
-            moduleRoot: ROOT,
+            moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
             target,
           });
 
           const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
-            discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
+            discoverPackage({ moduleRoot: EXAMPLES_ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
           expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
 
           const wrapper = createZeroBoilerplateWrapper({
-            moduleRoot: ROOT,
+            moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
             pkgDir: dir,
             target,
@@ -718,7 +719,7 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
             importedAliases,
           });
           try {
-            const pkgRes = runMoonCheck(path.basename(dir), target);
+            const pkgRes = runMoonCheck(path.relative(ROOT, dir), target);
             expect(
               pkgRes.status,
               `moon check ${target} probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
@@ -747,15 +748,15 @@ describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
     const name = `moonflare_w2_sock_${process.pid}_${Math.random()
       .toString(36)
       .slice(2, 8)}`;
-    const dir = path.join(ROOT, name);
+    const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
       [
         "import {",
-        '  "jmorrell/moonflare/src/http",',
-        '  "jmorrell/moonflare/src/runtime",',
-        '  "jmorrell/moonflare/src/bindings",',
+        '  "jmorrell/moonflare/http",',
+        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/bindings",',
         "}",
       ].join("\n"),
     );
@@ -802,7 +803,7 @@ describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
 describe("moonfmt `with fn` trait impl syntax", () => {
   function createMoonfmtDo() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-moonfmt-"));
-    fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+    fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
     fs.writeFileSync(
       path.join(dir, "alarm.mbt"),
       [
@@ -878,7 +879,7 @@ describe("source is authoritative over stale .mbti (structural)", () => {
   it("drops deleted structs/traits and never rewrites Array[Int]/Int? from a stale .mbti", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-stale2-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
@@ -934,7 +935,7 @@ describe("source is authoritative over stale .mbti (structural)", () => {
   it("enriches bare Json → @json.Json but never changes Array[Int] → Array[String]", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-enrich-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
@@ -986,7 +987,7 @@ describe("string literals & target gating do not leak into discovery", () => {
   it("ignores a string literal that looks like a handler/struct", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-str-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
@@ -1012,7 +1013,7 @@ describe("string literals & target gating do not leak into discovery", () => {
   it("excludes #cfg-gated items for other targets", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "gated.mbt"),
         [
@@ -1067,9 +1068,9 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
     const imports = [
       '  "probe/notes",',
-      '  "jmorrell/moonflare/src/bindings",',
-      '  "jmorrell/moonflare/src/runtime",',
-      '  "jmorrell/moonflare/src/http",',
+      '  "jmorrell/moonflare/bindings",',
+      '  "jmorrell/moonflare/runtime",',
+      '  "jmorrell/moonflare/http",',
       '  "moonbitlang/core/json",',
     ];
     if (withModelsImport) imports.splice(1, 0, '  "probe/models" @models,');
@@ -1090,7 +1091,7 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     fs.mkdirSync(path.join(dir, "notes"));
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/src/bindings",\n  "probe/models" @models,\n}\n',
+      'import {\n  "jmorrell/moonflare/bindings",\n  "probe/models" @models,\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
@@ -1151,9 +1152,9 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
         [
           "import {",
           '  "probe/library" @lib,',
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/http",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/http",',
           "}",
         ].join("\n"),
       );
@@ -1288,7 +1289,7 @@ describe("cloudflare.config token-aware parsing", () => {
 describe("standalone .mbt?wasm compute mode", () => {
   function createComputeProbe() {
     const name = `moonflare_w2_compute_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-    const dir = path.join(ROOT, name);
+    const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
@@ -1484,7 +1485,7 @@ describe("atomic wrapper dirs & generated-file marker", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
       );
       fs.writeFileSync(path.join(dir, "worker.mbt"), "// no handlers\n");
       fs.writeFileSync(path.join(dir, "moonflare.generated.mbt"), "// user-owned file\n");
@@ -1507,15 +1508,15 @@ describe("atomic wrapper dirs & generated-file marker", () => {
 describe("detectUsedBindings cache.open + independent fetch detection", () => {
   function createCacheProbe() {
     const name = `moonflare_w2_cache_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-    const dir = path.join(ROOT, name);
+    const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
       [
         "import {",
-        '  "jmorrell/moonflare/src/http",',
-        '  "jmorrell/moonflare/src/runtime",',
-        '  "jmorrell/moonflare/src/bindings",',
+        '  "jmorrell/moonflare/http",',
+        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/bindings",',
         "}",
       ].join("\n"),
     );
@@ -1569,16 +1570,16 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
 
   function createRichProbePackage() {
     const name = `moonflare_w2_rich_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-    const dir = path.join(ROOT, name);
+    const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(path.join(dir, "notes"), { recursive: true });
     fs.writeFileSync(
       path.join(dir, "moon.pkg"),
       [
         "import {",
-        `  "jmorrell/moonflare/${name}/notes",`,
-        '  "jmorrell/moonflare/src/bindings",',
-        '  "jmorrell/moonflare/src/runtime",',
-        '  "jmorrell/moonflare/src/http",',
+        `  "jmorrell/moonflare_examples/${name}/notes",`,
+        '  "jmorrell/moonflare/bindings",',
+        '  "jmorrell/moonflare/runtime",',
+        '  "jmorrell/moonflare/http",',
         "}",
       ].join("\n"),
     );
@@ -1610,7 +1611,7 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
     );
     fs.writeFileSync(
       path.join(dir, "notes", "moon.pkg"),
-      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      'import {\n  "jmorrell/moonflare/bindings",\n}\n',
     );
     fs.writeFileSync(
       path.join(dir, "notes", "notes.mbt"),
@@ -1658,20 +1659,20 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
         for (const target of ["js", "wasm-gc"]) {
           generateMoonflareTypes({
             pkgDir: dir,
-            moduleRoot: ROOT,
+            moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
             target,
           });
 
           const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
-            discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
+            discoverPackage({ moduleRoot: EXAMPLES_ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
           expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
           expect(serviceEntrypoints.map((s) => s.name)).toEqual(["Greeter"]);
           expect(handlers.fetchUsesAppEnv).toBe(true);
           expect(handlers.scheduledUsesAppEnv).toBe(true);
 
           const wrapper = createZeroBoilerplateWrapper({
-            moduleRoot: ROOT,
+            moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
             pkgDir: dir,
             target,
@@ -1681,7 +1682,7 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
             importedAliases,
           });
           try {
-            const pkgRes = runMoonCheck(path.basename(dir), target);
+            const pkgRes = runMoonCheck(path.relative(ROOT, dir), target);
             expect(
               pkgRes.status,
               `moon check ${target} rich probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
@@ -1732,7 +1733,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-qual-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
@@ -1765,7 +1766,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
   it("P1-R3-03: strict isReceiverParam rejects foreign @other.Counter, labelled/optional/defaulted, and untyped non-self", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-recv-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/bindings",\n}\n');
       fs.writeFileSync(
         path.join(dir, "counter.mbt"),
         [
@@ -1795,7 +1796,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
         [
-          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/http", "jmorrell/moonflare/src/runtime" }',
+          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/http", "jmorrell/moonflare/runtime" }',
           'options(targets: { "js_only.mbt": ["js"], "non_js.mbt": ["not", "js"] })',
         ].join("\n"),
       );
@@ -1869,7 +1870,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
   it("P1-R3-05: masks nested MoonBit string interpolations in \"...\" and $|...", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-interp-"));
     try {
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import { "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import { "jmorrell/moonflare/bindings" }\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
@@ -1894,13 +1895,13 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir1, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir1, "moon.pkg"),
-        'import {\n  "probe/notes",\n  "jmorrell/moonflare/src/bindings",\n}\n',
+        'import {\n  "probe/notes",\n  "jmorrell/moonflare/bindings",\n}\n',
       );
       fs.writeFileSync(path.join(dir1, "worker.mbt"), "pub using @notes { type Notes }\n");
       fs.mkdirSync(path.join(dir1, "notes"));
       fs.writeFileSync(
         path.join(dir1, "notes", "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/bindings",\n  "probe/models" @models,\n}\n',
+        'import {\n  "jmorrell/moonflare/bindings",\n  "probe/models" @models,\n}\n',
       );
       fs.writeFileSync(
         path.join(dir1, "notes", "notes.mbt"),
@@ -1943,7 +1944,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir2, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir2, "moon.pkg"),
-        'import {\n  "probe/library" @mf_user,\n  "jmorrell/moonflare/src/http",\n  "jmorrell/moonflare/src/runtime",\n}\n',
+        'import {\n  "probe/library" @mf_user,\n  "jmorrell/moonflare/http",\n  "jmorrell/moonflare/runtime",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir2, "worker.mbt"),
@@ -1982,8 +1983,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
           '  "probe/sub_a",',
           '  "probe/sub_b",',
           '  "probe/v2/models" @models,',
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json",',
           "}",
         ].join("\n"),
@@ -1995,7 +1996,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.mkdirSync(path.join(dir3, "sub_a"));
       fs.writeFileSync(
         path.join(dir3, "sub_a", "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "probe/v1/models" @models }\n',
+        'import { "jmorrell/moonflare/bindings", "probe/v1/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(dir3, "sub_a", "a.mbt"),
@@ -2008,7 +2009,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.mkdirSync(path.join(dir3, "sub_b"));
       fs.writeFileSync(
         path.join(dir3, "sub_b", "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "probe/v2/models" @models }\n',
+        'import { "jmorrell/moonflare/bindings", "probe/v2/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(dir3, "sub_b", "b.mbt"),
@@ -2041,7 +2042,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir4, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir4, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/runtime" @rt,\n  "jmorrell/moonflare/src/http",\n}\n',
+        'import {\n  "jmorrell/moonflare/runtime" @rt,\n  "jmorrell/moonflare/http",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir4, "worker.mbt"),
@@ -2058,7 +2059,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       try {
         const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
         const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
-        const runtimeImports = pkg.split('"jmorrell/moonflare/src/runtime"').length - 1;
+        const runtimeImports = pkg.split('"jmorrell/moonflare/runtime"').length - 1;
         expect(runtimeImports).toBe(1);
         expect(entry).toContain("@runtime.AppEnv::from(raw_env)");
         expect(entry).not.toContain("@rt.");
@@ -2073,7 +2074,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     const dir5 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-unres-"));
     try {
       fs.writeFileSync(path.join(dir5, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir5, "moon.pkg"), 'import { "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(path.join(dir5, "moon.pkg"), 'import { "jmorrell/moonflare/bindings" }\n');
       fs.writeFileSync(
         path.join(dir5, "worker.mbt"),
         [
@@ -2156,7 +2157,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "demo"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/bindings",\n  "jmorrell/moonflare/src/runtime",\n  "moonbitlang/core/json",\n}\n',
+        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
@@ -2199,7 +2200,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-hdr-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/runtime",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/runtime",\n}\n');
       fs.writeFileSync(path.join(dir, "worker.mbt"), "// empty\n");
 
       // Legacy header from pre-R3 must upgrade cleanly.
@@ -2238,7 +2239,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       } catch (e) {
         errMsg = e.message;
       }
-      expect(errMsg).toContain('"jmorrell/moonflare/src/runtime" @runtime,');
+      expect(errMsg).toContain('"jmorrell/moonflare/runtime" @runtime,');
       expect(errMsg).not.toContain(" as @");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -2276,9 +2277,9 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       const modJson = path.join(rootDir, "moon.mod.json");
       fs.writeFileSync(modJson, JSON.stringify({ name: "ws" }));
       const workerPkg = path.join(workerDir, "moon.pkg");
-      fs.writeFileSync(workerPkg, 'import { "ws/apps/api/counter", "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(workerPkg, 'import { "ws/apps/api/counter", "jmorrell/moonflare/bindings" }\n');
       const subPkg = path.join(subDir, "moon.pkg");
-      fs.writeFileSync(subPkg, 'import { "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(subPkg, 'import { "jmorrell/moonflare/bindings" }\n');
       const cfCfg = path.join(workerDir, "cloudflare.config.ts");
       fs.writeFileSync(cfCfg, "export default { worker: { name: 'api' } };\n");
       fs.writeFileSync(path.join(workerDir, "worker.mbt"), "pub using @counter { type Counter }\n");
@@ -2432,9 +2433,9 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/http",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
         ].join("\n") + "\n",
@@ -2488,7 +2489,7 @@ export default defineConfig({
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-cfg-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/http",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/http",\n}\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
@@ -2523,7 +2524,7 @@ export default defineConfig({
           "",
           "import {",
           '  "probe/notes",',
-          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/bindings",',
           "}",
         ].join("\n") + "\n",
       );
@@ -2531,7 +2532,7 @@ export default defineConfig({
       fs.mkdirSync(path.join(dir, "notes"));
       fs.writeFileSync(
         path.join(dir, "notes", "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+        'import {\n  "jmorrell/moonflare/bindings",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "notes", "notes.mbt"),
@@ -2619,7 +2620,7 @@ export default defineConfig({
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
       );
       fs.writeFileSync(
         path.join(dir, "moonflare.generated.mbt"),
@@ -2759,7 +2760,7 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-cfg-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
-      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/http",\n}\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/http",\n}\n');
       fs.writeFileSync(
         path.join(dir, "worker.mbt"),
         [
@@ -2791,9 +2792,9 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/http",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
         ].join("\n") + "\n",
@@ -2847,8 +2848,8 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(appDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/helper",',
           "}",
@@ -3030,8 +3031,8 @@ describe("Wave 2 Round 7 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/sub",',
           "}",
@@ -3039,7 +3040,7 @@ describe("Wave 2 Round 7 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(subDir, "moon.pkg"),
-        'import {\n  "jmorrell/moonflare/src/bindings",\n  "jmorrell/moonflare/src/runtime",\n}\n',
+        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n}\n',
       );
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
@@ -3125,8 +3126,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/sub",',
           "}",
@@ -3136,8 +3137,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @codec,',
           "}",
         ].join("\n") + "\n",
@@ -3341,8 +3342,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @codec,',
           '  "probe/sub" @sub,',
           "}",
@@ -3352,8 +3353,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "probe/custom" @codec,',
           "}",
         ].join("\n") + "\n",
@@ -3457,8 +3458,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/custom" @json,',
           '  "probe/sub" @sub,',
@@ -3469,8 +3470,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "probe/custom" @json,',
           "}",
         ].join("\n") + "\n",
@@ -3732,8 +3733,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "probe/custom" @json,',
           '  "probe/sub" @sub,',
           "}",
@@ -3743,8 +3744,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @j,',
           '  "probe/custom" @json,',
           "}",
@@ -3958,8 +3959,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "probe/custom" @j,',
           '  "probe/sub" @sub,',
           "}",
@@ -3969,8 +3970,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @j,',
           "}",
         ].join("\n") + "\n",
@@ -4033,8 +4034,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json",',
           '  "probe/custom" @j,',
           '  "probe/sub" @sub,',
@@ -4188,8 +4189,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirRev, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json",',
           '  "probe/custom" @j,',
           "}",
@@ -4199,8 +4200,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(customDir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "moonbitlang/core/json" @j,',
           "}",
         ].join("\n") + "\n",
@@ -4265,8 +4266,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirSib, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
           '  "probe/sub1",',
           '  "probe/sub2",',
           "}",
@@ -4274,7 +4275,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(sub1, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "moonbitlang/core/json" @j }\n',
+        'import { "jmorrell/moonflare/bindings", "moonbitlang/core/json" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub1, "do1.mbt"),
@@ -4286,7 +4287,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(sub2, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "probe/custom" @j }\n',
+        'import { "jmorrell/moonflare/bindings", "probe/custom" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub2, "do2.mbt"),
@@ -4368,7 +4369,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirOptSpread, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirOptSpread, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" }\n',
       );
       fs.writeFileSync(
         path.join(dirOptSpread, "worker.mbt"),
@@ -4509,11 +4510,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirMultiJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirMultiJson, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
@@ -4526,7 +4527,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @j, "moonbitlang/core/json" @codec }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @j, "moonbitlang/core/json" @codec }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
@@ -4570,11 +4571,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirPrivJ, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirPrivJ, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
       );
       fs.writeFileSync(
         path.join(sub, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/custom" @j }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/custom" @j }\n',
       );
       fs.writeFileSync(
         path.join(sub, "svc.mbt"),
@@ -4723,11 +4724,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirJson, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirJson, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @http }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
@@ -4739,7 +4740,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
@@ -4782,11 +4783,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         fs.writeFileSync(path.join(dirPro, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
         fs.writeFileSync(
           path.join(dirPro, "moon.pkg"),
-          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
+          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @j, "probe/sub" }\n',
         );
         fs.writeFileSync(
           path.join(subDir, "moon.pkg"),
-          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/custom" @j }\n',
+          'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/custom" @j }\n',
         );
         fs.writeFileSync(
           path.join(subDir, "svc.mbt"),
@@ -4834,11 +4835,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirAlias, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json, "probe/sub2" }\n',
       );
       fs.writeFileSync(
         path.join(s1, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @http }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http }\n',
       );
       fs.writeFileSync(
         path.join(s1, "s1.mbt"),
@@ -4850,7 +4851,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(s2, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models }\n',
       );
       fs.writeFileSync(
         path.join(s2, "s2.mbt"),
@@ -4877,7 +4878,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       // 2. Adding `probe/models` + `core/json @codec` lets `generateMoonflareTypes` pick `@codec` (never `@http`!).
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @codec, "probe/models" @models, "probe/sub1" @json, "probe/sub2" }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models, "probe/sub1" @json, "probe/sub2" }\n',
       );
       const gen = generateMoonflareTypes({ pkgDir: dirAlias, moduleRoot: dirAlias, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@codec.from_json");
@@ -4888,7 +4889,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirAlias, "worker.mbt"), "pub using @json { type Svc1 }\n");
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "probe/sub1" @json }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "probe/sub1" @json }\n',
       );
       const discSyn = discoverPackage({ moduleRoot: dirAlias, moduleName: "probe", pkgDir: dirAlias, target: "js" });
       const wrapSyn = createZeroBoilerplateWrapper({
@@ -4923,9 +4924,9 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirWs, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/http",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           '  "probe/models" @models,',
           '  "probe/sub",',
@@ -4934,7 +4935,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(subDir, "moon.pkg"),
-        'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/runtime", "moonbitlang/core/json" @http, "probe/models" @m }\n',
+        'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @http, "probe/models" @m }\n',
       );
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
@@ -5049,9 +5050,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "moon.pkg"),
         [
           "import {",
-          '  "jmorrell/moonflare/src/bindings",',
-          '  "jmorrell/moonflare/src/runtime",',
-          '  "jmorrell/moonflare/src/http",',
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/http",',
           '  "moonbitlang/core/json",',
           "}",
           "",

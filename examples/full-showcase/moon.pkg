@@ -1,9 +1,9 @@
 import {
-  "jmorrell/moonflare/src/runtime",
-  "jmorrell/moonflare/src/host_ffi",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/router",
-  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/host_ffi",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/bindings",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
 }

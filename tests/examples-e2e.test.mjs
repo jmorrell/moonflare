@@ -196,8 +196,8 @@ describe("generated moonflare.generated.mbt drift check", () => {
       const committed = fs.readFileSync(generatedPath, "utf8");
       const res = generateMoonflareTypes({
         pkgDir,
-        moduleRoot: ROOT,
-        moduleName: "jmorrell/moonflare",
+        moduleRoot: path.join(ROOT, "examples"),
+        moduleName: "jmorrell/moonflare_examples",
         write: false,
       });
       expect(res.content).toBe(committed);

@@ -1,0 +1,25 @@
+import {
+  "jmorrell/moonflare/runtime",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+warnings = "-29-67-24"
+
+options(
+  targets: {
+    "url_js.mbt": [ "js" ],
+    "url_wasm.mbt": [ "wasm-gc" ],
+    "request_js.mbt": [ "js" ],
+    "request_wasm.mbt": [ "wasm-gc" ],
+    "response_js.mbt": [ "js" ],
+    "response_wasm.mbt": [ "wasm-gc" ],
+    "fetch_js.mbt": [ "js" ],
+    "fetch_wasm.mbt": [ "wasm-gc" ],
+    "stream_js.mbt": [ "js" ],
+    "stream_wasm.mbt": [ "wasm-gc" ],
+  },
+)

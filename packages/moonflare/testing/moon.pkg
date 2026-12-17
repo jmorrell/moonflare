@@ -1,0 +1,18 @@
+import {
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/bindings",
+}
+
+import {
+  "jmorrell/moonflare/router",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+options(
+  targets: {
+    "mock_host_js.mbt": [ "js" ],
+    "mock_host_wasm.mbt": [ "wasm-gc" ],
+    "testing_js_wbtest.mbt": [ "js" ],
+  },
+)

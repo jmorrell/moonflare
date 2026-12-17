@@ -1,6 +1,6 @@
 import {
-  "jmorrell/moonflare/src/runtime",
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/bindings",
   "moonbitlang/core/json",
 }

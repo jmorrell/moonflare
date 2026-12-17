@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/hello"
+package "jmorrell/moonflare_examples/hello"
 
 // Values
 pub fn mf_dispatch(Int32, Int32) -> Unit

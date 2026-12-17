@@ -1,0 +1,6 @@
+members = [
+  "./packages/cf_sys",
+  "./packages/moonflare",
+  "./examples",
+  "./benchmarks",
+]

@@ -1,3 +1,3 @@
 import {
-  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/bindings",
 }

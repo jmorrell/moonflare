@@ -277,7 +277,7 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const ownerAliases = spec.importMap || importedAliases || {};
   const preferredJsonAlias = sharedJsonAlias;
   const hasHttpImport =
-    importedAliases?.http === "jmorrell/moonflare/src/http";
+    importedAliases?.http === "jmorrell/moonflare/http";
   const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
   const items = [
     `pub struct ${stubName} {
@@ -495,9 +495,9 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const masked = maskMoonbitLiteralsAndComments(content);
   const usesJsonFromJson = /@json\s*\.\s*from_json\b/.test(masked);
   const KNOWN = {
-    runtime: "jmorrell/moonflare/src/runtime",
-    bindings: "jmorrell/moonflare/src/bindings",
-    http: "jmorrell/moonflare/src/http",
+    runtime: "jmorrell/moonflare/runtime",
+    bindings: "jmorrell/moonflare/bindings",
+    http: "jmorrell/moonflare/http",
   };
   // Only treat `@json` as defaulting to `moonbitlang/core/json` when the
   // generated file actually calls `@json.from_json` (avoiding spurious

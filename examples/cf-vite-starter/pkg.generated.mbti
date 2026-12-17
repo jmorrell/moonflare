@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/cf-vite-starter"
+package "jmorrell/moonflare_examples/cf-vite-starter"
 
 import {
-  "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/runtime",
 }
 
 // Values

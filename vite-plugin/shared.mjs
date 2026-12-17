@@ -3797,9 +3797,9 @@ export function createZeroBoilerplateWrapper({
 
   const usesCfSys =
     target !== "js" &&
-    (Object.values(importedAliases || {}).includes("jmorrell/moonflare/src/cf_sys") ||
+    (Object.values(importedAliases || {}).includes("jmorrell/cf_sys") ||
       allSpecs.some((s) =>
-        Object.values(s.importMap || {}).includes("jmorrell/moonflare/src/cf_sys"),
+        Object.values(s.importMap || {}).includes("jmorrell/cf_sys"),
       ));
 
   const rawEntryBody = `${helpersPrefix}///|
@@ -3899,11 +3899,11 @@ options(
  * canonical package path (rewriting secondary aliases in `entry.mbt`).
  */
 const WRAPPER_KNOWN_IMPORTS = {
-  runtime: "jmorrell/moonflare/src/runtime",
-  host_ffi: "jmorrell/moonflare/src/host_ffi",
-  http: "jmorrell/moonflare/src/http",
-  bindings: "jmorrell/moonflare/src/bindings",
-  mf_cf_sys: "jmorrell/moonflare/src/cf_sys",
+  runtime: "jmorrell/moonflare/runtime",
+  host_ffi: "jmorrell/moonflare/host_ffi",
+  http: "jmorrell/moonflare/http",
+  bindings: "jmorrell/moonflare/bindings",
+  mf_cf_sys: "jmorrell/cf_sys",
 };
 
 /**

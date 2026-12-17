@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/examples/cf-service-rpc/compute"
+package "jmorrell/moonflare_examples/cf-service-rpc/compute"
 
 // Values
 pub fn checksum(String) -> Int32
