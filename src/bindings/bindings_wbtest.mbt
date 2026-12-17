@@ -606,11 +606,11 @@ test "durable object server registration and dispatch" {
     seen_body.val = @runtime.decode_utf8_lossy(req.body)
     let out = meta_map()
     out.set("ok", Json::boolean(true))
-    {
-      status: 200,
-      headers: [("content-type", "application/json")],
-      body: encode_utf8(Json::object(out).stringify()),
-    }
+    DurableObjectResponse::new(
+      encode_utf8(Json::object(out).stringify()),
+      status=200,
+      headers=[("content-type", "application/json")],
+    )
   })
   on_durable_object_alarm("Counter", async fn(ctx) {
     let _ = ctx.storage.get("__async_probe") catch { _ => None }
@@ -940,5 +940,119 @@ test "outbound fetch binding and error propagation" {
   assert_eq(metas.val[1].contains("\"authorization\",\"Bearer t\""), true)
   assert_eq(@runtime.decode_utf8_lossy(bodies.val[1]), "abc")
   assert_eq(error_msg.val, Some("network down"))
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "durable object storage transaction raises explicit error on wasm" {
+  @runtime.reset_runtime_for_test()
+  @runtime.set_mock_host(
+    Some(fn(_op, _meta, _body) {
+      Ok(mock_host_response("{}", b""))
+    }),
+  )
+  let err_msg : Ref[String?] = { val: None, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let storage : DurableObjectStorage = {
+      do_id: "do-1",
+      sql: { do_id: "do-1" },
+    }
+    let _ = storage.transaction(async fn(_tx) { 42 }) catch {
+      @runtime.HostError(msg) => {
+        err_msg.val = Some(msg)
+        -1
+      }
+      _ => -1
+    }
+  })
+  match err_msg.val {
+    Some(msg) => {
+      assert_eq(msg.contains("not yet supported on Wasm targets"), true)
+    }
+    None => fail("transaction must raise an explicit error on Wasm")
+  }
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "tcp socket connect metadata and read/write error propagation" {
+  @runtime.reset_runtime_for_test()
+  let ops : Ref[Array[String]] = { val: [], }
+  let metas : Ref[Array[String]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      ops.val.push(op)
+      metas.val.push(meta)
+      match op {
+        "sockets.connect" => Ok(mock_host_response("{\"handle\":7}", b""))
+        "sockets.write" | "sockets.read" | "sockets.close" =>
+          Err("socket io failure")
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let write_err : Ref[Bool] = { val: false, }
+  let read_err : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let sock = connect_tcp("example.com", 443, secure_transport="on") catch {
+      @runtime.HostError(_) => TcpSocket::{ handle: 0 }
+    }
+    let _ = sock.write(b"hello") catch {
+      @runtime.HostError(_) => write_err.val = true
+    }
+    let _ : Bytes? = sock.read() catch {
+      @runtime.HostError(_) => {
+        read_err.val = true
+        None
+      }
+    }
+  })
+  assert_eq(ops.val[0], "sockets.connect")
+  assert_eq(metas.val[0].contains("\"hostname\":\"example.com\""), true)
+  assert_eq(metas.val[0].contains("\"port\":443"), true)
+  assert_eq(metas.val[0].contains("\"secureTransport\":\"on\""), true)
+  assert_eq(write_err.val, true)
+  assert_eq(read_err.val, true)
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+test "r2 onlyIf sends etagMatches and distinguishes precondition failure" {
+  @runtime.reset_runtime_for_test()
+  let metas : Ref[Array[String]] = { val: [], }
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      match op {
+        "r2.get" => {
+          metas.val.push(meta)
+          Ok(
+            mock_host_response(
+              "{\"found\":true,\"key\":\"k\",\"size\":0,\"etag\":\"\",\"preconditionFailed\":true}",
+              b"",
+            ),
+          )
+        }
+        _ => Ok(mock_host_response("{}", b""))
+      }
+    }),
+  )
+  let precondition_failed : Ref[Bool] = { val: false, }
+  let body_len : Ref[Int32] = { val: -1, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let env = @runtime.Env::new()
+    let bucket = r2(env, "BUCKET")
+    let obj = bucket.get("k", only_if_etag="abc") catch { _ => None }
+    match obj {
+      Some(o) => {
+        precondition_failed.val = o.precondition_failed
+        body_len.val = o.body.length()
+      }
+      None => ()
+    }
+  })
+  assert_eq(metas.val[0].contains("\"etagMatches\":\"abc\""), true)
+  assert_eq(metas.val[0].contains("\"etag\":\"abc\""), false)
+  assert_eq(precondition_failed.val, true)
+  assert_eq(body_len.val, 0)
   @runtime.reset_runtime_for_test()
 }

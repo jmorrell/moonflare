@@ -1,5 +1,15 @@
 import { getBinding, headersToArray, ok, toHeaders } from "./common.mjs";
-import { allocHandle, getHandle } from "./handles.mjs";
+import { allocHandle, getHandle, takeHandle } from "./handles.mjs";
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 function getDoState(context, meta, op) {
   const doId = meta.doId === undefined || meta.doId === null ? "" : String(meta.doId);
@@ -89,14 +99,17 @@ export async function dispatchDoOp(op, meta, body, context) {
       }
       const stub = getStub(ns, id, meta);
       const methodName = String(meta.method || "");
-      if (typeof stub[methodName] !== "function") {
-        throw new Error(
-          `[moonflare] Durable Object stub has no RPC method "${methodName}"`,
-        );
-      }
       const args = Array.isArray(meta.args) ? meta.args : [];
       const result = await stub[methodName](...args);
-      return ok({ result: result === undefined ? null : result });
+      const res = ok({ result: result === undefined ? null : result });
+      if (result != null && typeof result[Symbol.dispose] === "function") {
+        try {
+          result[Symbol.dispose]();
+        } catch {
+          // ignore dispose errors
+        }
+      }
+      return res;
     }
     case "do.new_unique_id": {
       const ns = getBinding(context, meta.binding, op);
@@ -250,6 +263,31 @@ export async function dispatchDoOp(op, meta, body, context) {
         );
       }
       return ok({ databaseSize: Number(state.storage.sql.databaseSize || 0) });
+    }
+    case "do.block_concurrency_while_begin": {
+      const state = getDoState(context, meta, op);
+      const gate = createDeferred();
+      if (state && typeof state.blockConcurrencyWhile === "function") {
+        const blockPromise = state.blockConcurrencyWhile(() => gate.promise);
+        gate.blockPromise = blockPromise;
+        blockPromise.catch(() => {});
+      } else {
+        // Fallback: no input gate to block (e.g. a unit-test mock).
+        gate.resolve();
+        gate.blockPromise = Promise.resolve();
+      }
+      const gateId = allocHandle(gate);
+      return ok({ gateId });
+    }
+    case "do.block_concurrency_while_end": {
+      const gate = takeHandle(meta.gateId);
+      if (gate) {
+        if (typeof gate.resolve === "function") gate.resolve();
+        if (gate.blockPromise && typeof gate.blockPromise.then === "function") {
+          await gate.blockPromise;
+        }
+      }
+      return ok({ ok: true });
     }
     default:
       return undefined;

@@ -1,24 +1,48 @@
 ///|
 extern "js" fn js_ws_pair() -> @runtime.JsAny =
-  #| () => Promise.resolve().then(() => new WebSocketPair())
+  #| () => {
+  #|   try {
+  #|     return new WebSocketPair();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_accept(ws : @runtime.JsAny) -> @runtime.JsAny =
-  #| (ws) => Promise.resolve().then(() => { ws.accept(); })
+  #| (ws) => {
+  #|   try {
+  #|     ws.accept();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_send_text(
   ws : @runtime.JsAny,
   text : String,
 ) -> @runtime.JsAny =
-  #| (ws, text) => Promise.resolve().then(() => { ws.send(text); })
+  #| (ws, text) => {
+  #|   try {
+  #|     ws.send(text);
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_send_bytes(
   ws : @runtime.JsAny,
   data : Bytes,
 ) -> @runtime.JsAny =
-  #| (ws, data) => Promise.resolve().then(() => { ws.send(data); })
+  #| (ws, data) => {
+  #|   try {
+  #|     ws.send(data);
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_close(
@@ -26,20 +50,38 @@ extern "js" fn js_ws_close(
   code : Int32,
   reason : String,
 ) -> @runtime.JsAny =
-  #| (ws, code, reason) => Promise.resolve().then(() => { ws.close(code, reason); })
+  #| (ws, code, reason) => {
+  #|   try {
+  #|     ws.close(code, reason);
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_serialize_attachment(
   ws : @runtime.JsAny,
   value : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (ws, value) => Promise.resolve().then(() => { ws.serializeAttachment(value); })
+  #| (ws, value) => {
+  #|   try {
+  #|     ws.serializeAttachment(value);
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_deserialize_attachment(
   ws : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (ws) => Promise.resolve().then(() => ws.deserializeAttachment())
+  #| (ws) => {
+  #|   try {
+  #|     return ws.deserializeAttachment();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_ws_msg_is_string(msg : @runtime.JsAny) -> Bool =
@@ -136,37 +178,4 @@ fn websocket_upgrade_response_impl(
   headers : @http.Headers,
 ) -> @http.Response {
   @http.Response::from_websocket_js(client.raw_js(), headers~)
-}
-
-///|
-let next_ws_upgrade_token : Ref[Int32] = { val: 1, }
-
-///|
-let ws_upgrade_registry : Map[String, @runtime.JsAny] = Map([])
-
-///|
-fn register_ws_upgrade(raw : @runtime.JsAny) -> String {
-  let n = next_ws_upgrade_token.val
-  next_ws_upgrade_token.val = if n >= 2147483647 { 1 } else { n + 1 }
-  let token = n.to_string()
-  ws_upgrade_registry.set(token, raw)
-  token
-}
-
-///|
-fn take_ws_upgrade(token : String) -> @runtime.JsAny? {
-  let value = ws_upgrade_registry.get(token)
-  ws_upgrade_registry.remove(token)
-  value
-}
-
-///|
-/// Build a `DurableObjectResponse` that upgrades the request to `client`.
-pub fn DurableObjectResponse::websocket_upgrade(
-  client : WebSocket,
-  headers~ : @http.Headers = @http.Headers::new(),
-) -> DurableObjectResponse {
-  let pairs = headers.entries()
-  pairs.push((ws_upgrade_header_name(), register_ws_upgrade(client.raw_js())))
-  { status: 101, headers: pairs, body: b"" }
 }

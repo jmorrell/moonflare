@@ -7,7 +7,13 @@ extern "js" fn js_tcp_connect(
   #| (hostname, port, secureTransport) => (async () => {
   #|   const modName = "cloudflare:sockets";
   #|   const mod = await import(/* @vite-ignore */ modName);
-  #|   const socket = mod.connect(hostname, port, { secureTransport });
+  #|   const opts = {};
+  #|   if (secureTransport != null && String(secureTransport) !== "") {
+  #|     opts.secureTransport = String(secureTransport);
+  #|   }
+  #|   const socket = mod.connect({ hostname, port: port | 0 }, opts);
+  #|   await socket.opened;
+  #|   socket.closed.catch(() => {});
   #|   const state = (globalThis.__mf_tcp_sockets ||= { nextId: 1, sockets: new Map() });
   #|   if (state.nextId > 0x7ffffff0) state.nextId = 1;
   #|   let id = state.nextId++;
@@ -48,12 +54,12 @@ extern "js" fn js_tcp_close(handle : Int32) -> @runtime.JsAny =
   #|   if (!entry) return;
   #|   state.sockets.delete(id);
   #|   try {
-  #|     if (entry.writer) await entry.writer.close();
+  #|     if (entry.reader) await entry.reader.cancel().catch(() => {});
   #|   } catch {
-  #|     // ignore writer close errors
+  #|     // ignore reader cancel errors
   #|   }
   #|   try {
-  #|     entry.socket.close();
+  #|     await entry.socket.close();
   #|   } catch {
   #|     // ignore socket close errors
   #|   }
@@ -70,33 +76,31 @@ pub async fn connect_tcp(
 }
 
 ///|
-pub async fn TcpSocket::write(self : TcpSocket, data : Bytes) -> Unit {
-  let _ = @runtime.await_js(js_tcp_write(self.handle, data)) catch {
-    _ => @runtime.js_undefined()
-  }
+pub async fn TcpSocket::write(
+  self : TcpSocket,
+  data : Bytes,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(js_tcp_write(self.handle, data))
   ()
 }
 
 ///|
-pub async fn TcpSocket::read(self : TcpSocket) -> Bytes? {
-  let raw : @runtime.JsAny? = Some(@runtime.await_js(js_tcp_read(self.handle))) catch {
-    _ => None
-  }
-  match raw {
-    Some(v) =>
-      if @runtime.js_is_nullish(v) {
-        None
-      } else {
-        Some(@runtime.js_as_bytes(v))
-      }
-    None => None
+pub async fn TcpSocket::read(
+  self : TcpSocket,
+) -> Bytes? raise @runtime.HostError {
+  let raw = @runtime.await_js(js_tcp_read(self.handle))
+  if @runtime.js_is_nullish(raw) {
+    // Clean EOF: the remote peer closed the connection.
+    None
+  } else {
+    Some(@runtime.js_as_bytes(raw))
   }
 }
 
 ///|
-pub async fn TcpSocket::close(self : TcpSocket) -> Unit {
-  let _ = @runtime.await_js(js_tcp_close(self.handle)) catch {
-    _ => @runtime.js_undefined()
-  }
+pub async fn TcpSocket::close(
+  self : TcpSocket,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(js_tcp_close(self.handle))
   ()
 }

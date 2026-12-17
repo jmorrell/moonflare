@@ -21,41 +21,36 @@ pub async fn connect_tcp(
 }
 
 ///|
-pub async fn TcpSocket::write(self : TcpSocket, data : Bytes) -> Unit {
-  let _ = @runtime.host_call("sockets.write", tcp_meta(self), body=data) catch {
-    _ => { meta: "", body: b"" }
-  }
+pub async fn TcpSocket::write(
+  self : TcpSocket,
+  data : Bytes,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.host_call("sockets.write", tcp_meta(self), body=data)
   ()
 }
 
 ///|
-pub async fn TcpSocket::read(self : TcpSocket) -> Bytes? {
-  let resp : @runtime.HostResponse? = Some(
-    @runtime.host_call("sockets.read", tcp_meta(self)),
-  ) catch {
-    _ => None
+pub async fn TcpSocket::read(
+  self : TcpSocket,
+) -> Bytes? raise @runtime.HostError {
+  let r = @runtime.host_call("sockets.read", tcp_meta(self))
+  let parsed = @runtime.parse_json(r.meta) catch { _ => Json::null() }
+  let obj = match parsed {
+    Object(m) => m
+    _ => Map([])
   }
-  match resp {
-    Some(r) => {
-      let parsed = @runtime.parse_json(r.meta) catch { _ => Json::null() }
-      let obj = match parsed {
-        Object(m) => m
-        _ => Map([])
-      }
-      if obj_get_bool_or(obj, "found", true) {
-        Some(r.body)
-      } else {
-        None
-      }
-    }
-    None => None
+  if obj_get_bool_or(obj, "found", true) {
+    Some(r.body)
+  } else {
+    // Clean EOF: the remote peer closed the connection.
+    None
   }
 }
 
 ///|
-pub async fn TcpSocket::close(self : TcpSocket) -> Unit {
-  let _ = @runtime.host_call("sockets.close", tcp_meta(self)) catch {
-    _ => { meta: "", body: b"" }
-  }
+pub async fn TcpSocket::close(
+  self : TcpSocket,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.host_call("sockets.close", tcp_meta(self))
   ()
 }

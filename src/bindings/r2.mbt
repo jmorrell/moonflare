@@ -66,7 +66,7 @@ pub async fn R2Bucket::get(
   match only_if_etag {
     Some(etag) => {
       let only_if = meta_map()
-      only_if.set("etag", Json::string(etag))
+      only_if.set("etagMatches", Json::string(etag))
       m.set("onlyIf", Json::object(only_if))
     }
     None => ()
@@ -76,7 +76,13 @@ pub async fn R2Bucket::get(
   if !obj_get_bool_or(obj, "found", true) {
     None
   } else {
-    Some({ head: parse_r2_head_obj(obj, key), body: resp.body, })
+    Some(
+      {
+        head: parse_r2_head_obj(obj, key),
+        body: resp.body,
+        precondition_failed: obj_get_bool_or(obj, "preconditionFailed", false),
+      },
+    )
   }
 }
 

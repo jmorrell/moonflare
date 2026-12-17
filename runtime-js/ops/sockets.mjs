@@ -16,11 +16,19 @@ export async function dispatchSocketsOp(op, meta, body) {
       const mod = await import(/* @vite-ignore */ modName);
       const secureTransport =
         meta.secureTransport === undefined || meta.secureTransport === null
-          ? "off"
+          ? ""
           : String(meta.secureTransport);
-      const socket = mod.connect(String(meta.hostname), Number(meta.port) | 0, {
-        secureTransport,
-      });
+      const options = {};
+      if (secureTransport !== "") options.secureTransport = secureTransport;
+      if (meta.allowHalfOpen !== undefined && meta.allowHalfOpen !== null) {
+        options.allowHalfOpen = Boolean(meta.allowHalfOpen);
+      }
+      const socket = mod.connect(
+        { hostname: String(meta.hostname), port: Number(meta.port) | 0 },
+        options,
+      );
+      await socket.opened;
+      socket.closed.catch(() => {});
       const handle = allocHandle({ socket, writer: null, reader: null });
       return ok({ handle });
     }
@@ -39,6 +47,12 @@ export async function dispatchSocketsOp(op, meta, body) {
       }
       const res = await entry.reader.read();
       if (res.done || res.value === null || res.value === undefined) {
+        // Clean EOF: release the reader lock before returning.
+        try {
+          entry.reader.releaseLock();
+        } catch {
+          // ignore release errors
+        }
         return ok({ found: false }, emptyBody());
       }
       return ok({ found: true }, normalizeBody(res.value));
@@ -46,17 +60,17 @@ export async function dispatchSocketsOp(op, meta, body) {
     case "sockets.close": {
       const entry = getHandle(meta.handle);
       if (!entry) return ok({ ok: true });
-      releaseHandle(meta.handle);
       try {
-        if (entry.writer) await entry.writer.close();
+        if (entry.reader) await entry.reader.cancel().catch(() => {});
       } catch {
-        // ignore writer close errors
+        // ignore reader cancel errors
       }
       try {
-        entry.socket.close();
+        await entry.socket.close();
       } catch {
         // ignore socket close errors
       }
+      releaseHandle(meta.handle);
       return ok({ ok: true });
     }
     default:

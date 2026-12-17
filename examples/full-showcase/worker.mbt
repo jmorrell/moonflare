@@ -28,11 +28,11 @@ fn do_json_response(
   status : Int32,
   value : Json,
 ) -> @bindings.DurableObjectResponse {
-  {
-    status,
-    headers: [("content-type", "application/json; charset=utf-8")],
-    body: @utf8.encode(value.stringify()),
-  }
+  @bindings.DurableObjectResponse::new(
+    @utf8.encode(value.stringify()),
+    status~,
+    headers=[("content-type", "application/json; charset=utf-8")],
+  )
 }
 
 ///|

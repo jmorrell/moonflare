@@ -45,6 +45,7 @@ pub(all) struct R2ObjectHead {
 pub(all) struct R2Object {
   head : R2ObjectHead
   body : Bytes
+  precondition_failed : Bool
 }
 
 ///|
@@ -104,56 +105,43 @@ pub(all) struct DurableObjectRequest {
 }
 
 ///|
-pub(all) struct DurableObjectResponse {
+pub struct DurableObjectResponse {
   status : Int32
   headers : Array[(String, String)]
   body : Bytes
+  priv ws_upgrade : WebSocket?
 }
 
 ///|
-/// Convert an `@http.Response` into a `DurableObjectResponse`.
-pub fn DurableObjectResponse::from_http(
-  resp : @http.Response,
+/// Construct a plain (non-upgrade) Durable Object response.
+pub fn DurableObjectResponse::new(
+  body : Bytes,
+  status~ : Int32 = 200,
+  headers~ : Array[(String, String)] = [],
 ) -> DurableObjectResponse {
-  let ev = resp.to_event_result()
-  let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
-  let headers : Array[(String, String)] = []
-  let mut ws_token : String? = None
-  match parsed {
-    Object(obj) => {
-      match obj.get("headers") {
-        Some(Array(entries)) =>
-          for entry in entries {
-            match entry {
-              Array(pair) =>
-                if pair.length() >= 2 {
-                  match (pair[0], pair[1]) {
-                    (String(k), String(v)) => headers.push((k, v))
-                    _ => ()
-                  }
-                }
-              _ => ()
-            }
-          }
-        _ => ()
-      }
-      match obj.get("webSocketHandle") {
-        Some(Number(n, ..)) => {
-          let h = n.to_int()
-          if h != 0 {
-            ws_token = Some(h.to_string())
-          }
-        }
-        _ => ()
-      }
-    }
-    _ => ()
+  { status, headers, body, ws_upgrade: None }
+}
+
+///|
+/// Return the pending WebSocket upgrade on this response, if any.
+pub fn DurableObjectResponse::websocket(
+  self : DurableObjectResponse,
+) -> WebSocket? {
+  self.ws_upgrade
+}
+
+///|
+/// Build a `DurableObjectResponse` that upgrades the request to `client`.
+pub fn DurableObjectResponse::websocket_upgrade(
+  client : WebSocket,
+  headers~ : @http.Headers = @http.Headers::new(),
+) -> DurableObjectResponse {
+  {
+    status: 101,
+    headers: headers.entries(),
+    body: b"",
+    ws_upgrade: Some(client),
   }
-  match ws_token {
-    Some(t) => headers.push((ws_upgrade_header_name(), t))
-    None => ()
-  }
-  { status: resp.status, headers, body: resp.body_bytes() }
 }
 
 ///|
@@ -185,11 +173,11 @@ pub(open) trait DurableObject {
 
 ///|
 impl DurableObject with fetch(_self, _req) {
-  {
-    status: 501,
-    headers: [("content-type", "text/plain; charset=utf-8")],
-    body: @runtime.encode_utf8("Durable Object does not implement fetch()"),
-  }
+  DurableObjectResponse::new(
+    @runtime.encode_utf8("Durable Object does not implement fetch()"),
+    status=501,
+    headers=[("content-type", "text/plain; charset=utf-8")],
+  )
 }
 
 ///|

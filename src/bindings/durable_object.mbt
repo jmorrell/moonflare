@@ -284,10 +284,13 @@ pub async fn DurableObjectStorage::delete_alarm(
 ///|
 pub async fn[T] DurableObjectStorage::transaction(
   self : DurableObjectStorage,
-  work : async () -> T raise Error,
+  work : async (DurableObjectStorage) -> T raise Error,
 ) -> T raise Error {
   let _ = self
-  work()
+  let _ = work
+  raise @runtime.HostError(
+    "DurableObjectStorage.transaction is not yet supported on Wasm targets; use ctx.storage.sql.exec with SQLite transactions or the JS target",
+  )
 }
 
 ///|
@@ -315,64 +318,6 @@ fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
   let sql : SqlStorage = { do_id, }
   let storage : DurableObjectStorage = { do_id, sql, }
   { class_name, do_id, do_name, storage, }
-}
-
-///|
-priv struct DoAsyncMutex {
-  mut locked : Bool
-  mut waiters : Array[() -> Unit]
-}
-
-///|
-let do_async_mutexes : Map[String, DoAsyncMutex] = Map([])
-
-///|
-fn do_mutex_for(do_id : String) -> DoAsyncMutex {
-  match do_async_mutexes.get(do_id) {
-    Some(m) => m
-    None => {
-      let m : DoAsyncMutex = { locked: false, waiters: [] }
-      do_async_mutexes.set(do_id, m)
-      m
-    }
-  }
-}
-
-///|
-async fn[T, E : Error] do_async_suspend(
-  callback : ((T) -> Unit, (E) -> Unit) -> Unit,
-) -> T raise E = "%async.suspend"
-
-///|
-async fn DoAsyncMutex::acquire(self : DoAsyncMutex) -> Unit noraise {
-  if !self.locked {
-    self.locked = true
-    return
-  }
-  let _ = do_async_suspend(fn(
-    wake : (Unit) -> Unit,
-    _fail : (Error) -> Unit,
-  ) {
-    self.waiters.push(fn() { wake(()) })
-  }) catch {
-    _ => ()
-  }
-}
-
-///|
-fn DoAsyncMutex::release(self : DoAsyncMutex) -> Unit {
-  if self.waiters.length() > 0 {
-    let next = self.waiters[0]
-    let rest : Array[() -> Unit] = []
-    let len = self.waiters.length()
-    for i = 1; i < len; i = i + 1 {
-      rest.push(self.waiters[i])
-    }
-    self.waiters = rest
-    next()
-  } else {
-    self.locked = false
-  }
 }
 
 ///|
@@ -456,10 +401,37 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
   self : DurableObjectContext,
   work : async () -> T raise Error,
 ) -> T raise Error {
-  let mutex = do_mutex_for(self.do_id)
-  mutex.acquire()
-  defer mutex.release()
-  work()
+  let begin_m = meta_map()
+  begin_m.set("doId", Json::string(self.do_id))
+  let begin_resp = @runtime.host_call(
+    "do.block_concurrency_while_begin",
+    Json::object(begin_m),
+  )
+  let begin_obj = parse_meta_object(begin_resp.meta)
+  let gate_id = obj_get_int_or(begin_obj, "gateId", 0)
+  let work_result = try {
+    Ok(work())
+  } catch {
+    err => Err(err)
+  }
+  let end_m = meta_map()
+  end_m.set("doId", Json::string(self.do_id))
+  end_m.set("gateId", Json::number(gate_id.to_double()))
+  let end_result = try {
+    Ok(
+      @runtime.host_call("do.block_concurrency_while_end", Json::object(end_m)),
+    )
+  } catch {
+    err => Err(err)
+  }
+  match work_result {
+    Err(err) => raise err
+    Ok(value) =>
+      match end_result {
+        Err(err) => raise err
+        Ok(_) => value
+      }
+  }
 }
 
 ///|
@@ -472,20 +444,59 @@ pub fn DurableObjectContext::wait_until(
 }
 
 ///|
+/// Convert an `@http.Response` into a `DurableObjectResponse` (Wasm targets).
+pub fn DurableObjectResponse::from_http(
+  resp : @http.Response,
+) -> DurableObjectResponse {
+  let ev = resp.to_event_result()
+  let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
+  let headers : Array[(String, String)] = []
+  let mut ws_upgrade : WebSocket? = None
+  match parsed {
+    Object(obj) => {
+      match obj.get("headers") {
+        Some(Array(entries)) =>
+          for entry in entries {
+            match entry {
+              Array(pair) =>
+                if pair.length() >= 2 {
+                  match (pair[0], pair[1]) {
+                    (String(k), String(v)) => headers.push((k, v))
+                    _ => ()
+                  }
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+      match obj.get("webSocketHandle") {
+        Some(Number(n, ..)) => {
+          let h = n.to_int()
+          if h != 0 {
+            ws_upgrade = Some(WebSocket::from_handle(h))
+          }
+        }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+  { status: resp.status, headers, body: resp.body_bytes(), ws_upgrade }
+}
+
+///|
 fn do_response_result(resp : DurableObjectResponse) -> @runtime.EventResult {
-  let (clean_headers, ws_token) = split_ws_upgrade_headers(resp.headers)
   let out = meta_map()
   out.set("status", Json::number(resp.status.to_double()))
-  out.set("headers", pairs_to_json(clean_headers))
-  match ws_token {
-    Some(t) =>
-      match @runtime.parse_int(t) {
-        Some(h) =>
-          if h != 0 {
-            out.set("webSocketHandle", Json::number(h.to_double()))
-          }
-        None => ()
+  out.set("headers", pairs_to_json(resp.headers))
+  match resp.ws_upgrade {
+    Some(ws) => {
+      let h = ws.handle_id()
+      if h != 0 {
+        out.set("webSocketHandle", Json::number(h.to_double()))
       }
+    }
     None => ()
   }
   { meta: @runtime.stringify_json(Json::object(out)), body: resp.body, }
