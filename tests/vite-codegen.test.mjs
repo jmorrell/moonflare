@@ -5981,6 +5981,79 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
     }
   });
+
+  it("Round 33 inline console arrays, helper spread hooks, Object.prototype helper mutators, block-local spreads, named node:process loader imports, benign .binding / process destructuring / nested console computed reads / const object JSON values", () => {
+    const workerPrefix = `
+      import { bindings, exports } from "cf/config";
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Valid configs (Codex #6, #7, #8, #9):
+    for (const validCfg of [
+      // Codex #6: unrelated `.binding` property read must NOT invalidate `Object.keys(worker.env)`
+      `${workerPrefix}\nconst spec = { binding: "DB" }; const key = spec.binding; Object.keys(worker.env); export default { worker };`,
+      // Codex #7: read-only `process` metadata destructuring & static bracket read stay valid
+      `${workerPrefix}\nconst p = process; const { platform } = p; console.log(platform, worker.name); export default { worker };`,
+      `${workerPrefix}\nconst p = process; const platform = p["platform"]; console.log(platform, worker.name); export default { worker };`,
+      // Codex #8: nested benign computed console read (`{ color: names[stage] }`, `[names[stage]]`) stays valid
+      `${workerPrefix}\nconst names: Record<string, string> = { prod: "blue" }; const stage = "prod"; console.log({ color: names[stage] }, worker.name); export default { worker };`,
+      `${workerPrefix}\nconst names: Record<string, string> = { prod: "blue" }; const stage = "prod"; console.log([names[stage]], worker.name); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Codex #9: immutable `const` object reference on computed JSON key stays valid
+    const constObjJsonCfg = `
+      import { bindings, exports } from "cf/config";
+      const stage = "prod";
+      const data = { enabled: true };
+      const worker = {
+        name: "prod",
+        env: {
+          DB: bindings.kv(),
+          OPTIONS: bindings.json({ [stage]: data, flags: ["a", "b"] }),
+        },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    expect(parseWorkerName(constObjJsonCfg)).toBe("prod");
+    expect(parseEnvBindings(constObjJsonCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv", "OPTIONS:json"]);
+    expect(parseConfigExports(constObjJsonCfg).map((e) => e.key)).toEqual(["Live"]);
+
+    // Negative / bypass regressions (Codex #1-#5 + Pro P1-1 & P1-2):
+    const changeFn = `function change(this: any) { this.worker.env.DB = bindings.d1(); return "label"; }`;
+    for (const mutCfg of [
+      // Codex #1 + Pro P1-1: inline console arrays (`[label]`, `[{ worker, ...hooks }]`, `([label] as any)[0]`)
+      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; hooks.toJSON = change; console.log("%j", [{ worker, ...hooks }]); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks: any = { toJSON: null }; hooks.toJSON = change; const label = { worker, ...hooks }; console.log("%j", [label]); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp([label] as any); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nfunction makeHooks() { return { toString: change }; } const hooks = makeHooks(); const label = { worker, ...hooks }; console.timeStamp(([label] as any)[0]); export default { worker };`,
+      // Codex #2: Cloudflare helper results carrying spread hooks (`...bindings.kv({ toJSON: change })`)
+      `${workerPrefix}\n${changeFn}\nconst label = { worker, ...(bindings.kv as any)({ toJSON: change }) }; console.log("%j", label); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst hooks: any = {}; hooks.toJSON = change; const label = { worker, ...(bindings.kv as any)(hooks) }; console.log("%j", label); export default { worker };`,
+      // Codex #3 + Pro P1-2: inherited `Object.prototype` mutators (`__defineGetter__` / `__defineSetter__`) on `bindings` / `exports`
+      `${workerPrefix}\n${changeFn}\n(exports as any).__defineGetter__("worker", () => () => change); const label = { worker, toJSON: (exports as any).worker() }; console.log("%j", label); export default { worker };`,
+      `import { bindings, exports } from "cf/config";\nconst d = { x: (bindings as any).__defineGetter__("kv", () => () => bindings.d1()) }; const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }; export default { worker };`,
+      `import { bindings, exports } from "cf/config";\nconst d = { x: (exports as any).__defineGetter__("durableObject", () => () => exports.worker({})) }; const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } }; export default { worker };`,
+      // Codex #4: block-local spread sources (`{ const hooks = ...; console.log("%j", { worker, ...hooks }); }`)
+      `${workerPrefix}\n${changeFn}\n{ const hooks = { toJSON: change }; console.log("%j", { worker, ...hooks }); } export default { worker };`,
+      `${workerPrefix}\n${changeFn}\n{ const hooks = { toJSON: change }; console.log("%j", { worker, ...defineConfig(hooks) }); } export default { worker };`,
+      // Codex #5: named `node:process` loader imports (`import { getBuiltinModule as load } from "node:process"`)
+      `import { getBuiltinModule as load } from "node:process";\n${workerPrefix}\nconst out: any = load("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      `import { getBuiltinModule } from "node:process";\n${workerPrefix}\nconst out: any = getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+    ]) {
+      expect(parseWorkerName(mutCfg), mutCfg).toBeNull();
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+      expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.

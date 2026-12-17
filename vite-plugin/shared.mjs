@@ -2183,21 +2183,60 @@ function collectMutatedObjectNames(
   const GLOBAL_CONSOLE_KEY = Symbol("mf_global_console");
   const GLOBAL_OBJECT_PROTO_KEY = Symbol("mf_global_object_proto");
   const COERCION_HOOK_KEYS = new Set(["toString", "valueOf", "toJSON"]);
+  // Reject every inherited `Object.prototype` property (`constructor`, `__defineGetter__`,
+  // `__defineSetter__`, `__lookupGetter__`, `__lookupSetter__`, `hasOwnProperty`,
+  // `isPrototypeOf`, `propertyIsEnumerable`, `toString`, `valueOf`, `toLocaleString`,
+  // `__proto__`) plus `prototype` and `toJSON` on `bindings.*` / `exports.*`.
   const BLOCKED_HELPER_PROPS = new Set([
-    "constructor",
-    "__proto__",
+    ...Object.getOwnPropertyNames(Object.prototype),
     "prototype",
-    "toString",
-    "valueOf",
+    "__proto__",
     "toJSON",
   ]);
+  // Node built-in module loaders unique to `process` (note: `"binding"` is intentionally
+  // checked ONLY on `isProcessObjExpr(...)` so Cloudflare `{ binding: "DB" }` configs stay valid).
   const PROCESS_MODULE_LOADER_PROPS = new Set([
     "getBuiltinModule",
-    "binding",
     "_linkedBinding",
     "dlopen",
     "mainModule",
   ]);
+  // Strictly primitive read-only `process` metadata properties safe for destructuring (`const { platform } = p`).
+  const READONLY_PROCESS_META_PROPS = new Set([
+    "platform",
+    "arch",
+    "version",
+    "argv0",
+    "execPath",
+    "pid",
+    "ppid",
+    "title",
+  ]);
+  const READONLY_PROCESS_PROPS = new Set([
+    ...READONLY_PROCESS_META_PROPS,
+    "env",
+    "versions",
+    "argv",
+    "execArgv",
+    "release",
+    "features",
+  ]);
+  const READONLY_PROCESS_METHODS = new Set([
+    "cwd",
+    "uptime",
+    "hrtime",
+    "memoryUsage",
+    "cpuUsage",
+  ]);
+  const pureNonCallableDecls = new Set();
+  const escapeProcessLoaders = () => {
+    deepEscaped.add(GLOBAL_PROCESS_KEY);
+    deepEscaped.add(GLOBAL_CONSOLE_KEY);
+    deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
+    deepEscaped.add("Object");
+    deepEscaped.add("Function");
+    deepEscaped.add("Reflect");
+  };
   const registerNodeProcessAlias = (localName) => {
     if (!localName) return;
     nodeProcessNames.add(localName);
@@ -2242,11 +2281,25 @@ function collectMutatedObjectNames(
           if (expName === "default" && CLOUDFLARE_CONFIG_MODULE_RE.test(rawSource)) {
             registerCfFacade(source, spec.local.name);
           }
-          if (expName === "default" && isNodeProcessMod) {
-            registerNodeProcessAlias(spec.local.name);
+          if (isNodeProcessMod) {
+            if (expName === "default") {
+              registerNodeProcessAlias(spec.local.name);
+            } else if (PROCESS_MODULE_LOADER_PROPS.has(expName) || expName === "binding") {
+              escapeProcessLoaders();
+              addDirectAlias(spec.local.name, GLOBAL_PROCESS_KEY);
+            } else if (
+              !READONLY_PROCESS_PROPS.has(expName) &&
+              !READONLY_PROCESS_METHODS.has(expName)
+            ) {
+              addDirectAlias(spec.local.name, GLOBAL_PROCESS_KEY);
+            }
           }
-          if (expName === "default" && isNodeConsoleMod) {
-            registerNodeConsoleAlias(spec.local.name);
+          if (isNodeConsoleMod) {
+            if (expName === "default") {
+              registerNodeConsoleAlias(spec.local.name);
+            } else {
+              addDirectAlias(spec.local.name, GLOBAL_CONSOLE_KEY);
+            }
           }
         }
       } else if (spec.type === "ImportDefaultSpecifier") {
@@ -2416,29 +2469,6 @@ function collectMutatedObjectNames(
     "freeze",
     "seal",
     "preventExtensions",
-  ]);
-  const READONLY_PROCESS_PROPS = new Set([
-    "env",
-    "platform",
-    "arch",
-    "version",
-    "versions",
-    "argv",
-    "argv0",
-    "execPath",
-    "execArgv",
-    "pid",
-    "ppid",
-    "title",
-    "release",
-    "features",
-  ]);
-  const READONLY_PROCESS_METHODS = new Set([
-    "cwd",
-    "uptime",
-    "hrtime",
-    "memoryUsage",
-    "cpuUsage",
   ]);
   const isProcessObjExpr = (expr, shadowed) => {
     const cur = unwrapMemberExpr(expr);
@@ -2762,15 +2792,14 @@ function collectMutatedObjectNames(
         // Accessing `.constructor`, `.__proto__`, `.prototype`, OR a dynamic
         // computed property (`obj[k]`, `Math["con" + "structor"]`) can reach
         // `Object` / `Function` / intrinsic `Object.prototype` on any value;
-        // accessing Node built-in loaders (`getBuiltinModule`/`binding`/`mainModule`)
-        // can reach `node:console` / `node:vm` even when extracted or spread off `process`.
-        if (staticProp && PROCESS_MODULE_LOADER_PROPS.has(staticProp)) {
-          deepEscaped.add(GLOBAL_PROCESS_KEY);
-          deepEscaped.add(GLOBAL_CONSOLE_KEY);
-          deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
-          deepEscaped.add("Object");
-          deepEscaped.add("Function");
-          deepEscaped.add("Reflect");
+        // accessing Node built-in loaders (`getBuiltinModule`/`_linkedBinding`/`dlopen`/`mainModule`,
+        // or `process.binding`) can reach `node:console` / `node:vm`.
+        if (
+          staticProp &&
+          (PROCESS_MODULE_LOADER_PROPS.has(staticProp) ||
+            (staticProp === "binding" && isProcessObjExpr(node.object, shadowed)))
+        ) {
+          escapeProcessLoaders();
         } else if (
           staticProp === "constructor" ||
           staticProp === "__proto__" ||
@@ -2796,10 +2825,21 @@ function collectMutatedObjectNames(
           }
         }
       }
-      if (skipSafeHelperCallees && !isWriteTarget && !node.computed && node.property?.type === "Identifier") {
-        if (isProcessObjExpr(node.object, shadowed) && READONLY_PROCESS_PROPS.has(node.property.name)) {
+      if (skipSafeHelperCallees && !isWriteTarget) {
+        const staticReadProp = node.computed
+          ? extractStaticKeyName(node.property)
+          : node.property?.type === "Identifier"
+            ? node.property.name
+            : null;
+        if (
+          staticReadProp &&
+          isProcessObjExpr(node.object, shadowed) &&
+          READONLY_PROCESS_PROPS.has(staticReadProp)
+        ) {
           return;
         }
+      }
+      if (skipSafeHelperCallees && !isWriteTarget && !node.computed && node.property?.type === "Identifier") {
         const obj = unwrapMemberExpr(node.object);
         if (obj?.type === "Identifier") {
           // Pure metadata reads on CommonJS `module` (`module.path`, `module.filename`,
@@ -3032,6 +3072,9 @@ function collectMutatedObjectNames(
       return;
     }
     if (node.type === "VariableDeclarator") {
+      if (skipSafeHelperCallees && tryHandleSafeProcessPropDestructure(node, shadowed)) {
+        return;
+      }
       // Only walk init & pattern defaults/computed keys, NOT the declared identifier name itself.
       if (node.id && node.id.type !== "Identifier") {
         walkPatternDefaultsFreeIdents(node.id, shadowed, inFunction, onIdent, skipSafeHelperCallees);
@@ -3162,6 +3205,13 @@ function collectMutatedObjectNames(
       return true;
     }
     if (
+      val.type === "Identifier" &&
+      !shadowed.has(val.name) &&
+      pureNonCallableDecls.has(val.name)
+    ) {
+      return true;
+    }
+    if (
       val.type === "CallExpression" &&
       isSafeHelperCallee(unwrapMemberExpr(val.callee), shadowed)
     ) {
@@ -3174,8 +3224,10 @@ function collectMutatedObjectNames(
   // variable being initialized, or `null` when inside an export/callback).
   // `isDirectValue` is true at the direct RHS of `const ownerName = <expr>`
   // (or `defineConfig(<expr>)`), false once nested inside `{ ... }` / `{ k: ... }`.
-  const walkSafeExpr = (expr, shadowed, ownerName, isDirectValue) => {
-    const n = unwrapStaticTsExpr(expr);
+  // When `inConsoleArg` is true, pure property/indexed reads (like `names[stage]`
+  // or `{ color: names[stage] }`) are allowed without falsely escaping `Object`.
+  const walkSafeExpr = (expr, shadowed, ownerName, isDirectValue, inConsoleArg = false) => {
+    const n = inConsoleArg ? unwrapMemberExpr(expr) : unwrapStaticTsExpr(expr);
     if (!n || typeof n !== "object") return;
     if (n.type === "Literal") return;
     if (n.type === "TemplateLiteral") {
@@ -3197,12 +3249,19 @@ function collectMutatedObjectNames(
       for (const el of n.elements || []) {
         if (!el) continue;
         if (el.type === "SpreadElement") walkUnsafe(el.argument, shadowed, false);
-        else walkSafeExpr(el, shadowed, ownerName, false);
+        else walkSafeExpr(el, shadowed, ownerName, false, inConsoleArg);
       }
       return;
     }
     if (n.type === "Identifier") {
-      if (!shadowed.has(n.name) && ownerName) {
+      if (shadowed.has(n.name)) {
+        if (ownerName && isDirectValue) {
+          maybeProtoObjects.add(ownerName);
+          maybeHookObjects.add(ownerName);
+        }
+        return;
+      }
+      if (ownerName) {
         if (
           isDirectValue &&
           !reassigned.has(ownerName) &&
@@ -3216,6 +3275,35 @@ function collectMutatedObjectNames(
         if (isDirectValue) addDirectAlias(ownerName, n.name);
         else addContains(ownerName, n.name);
       }
+      return;
+    }
+    if (inConsoleArg && n.type === "MemberExpression") {
+      const staticProp = n.computed
+        ? extractStaticKeyName(n.property)
+        : n.property?.type === "Identifier"
+          ? n.property.name
+          : null;
+      if (
+        staticProp &&
+        (PROCESS_MODULE_LOADER_PROPS.has(staticProp) ||
+          (staticProp === "binding" && isProcessObjExpr(n.object, shadowed)))
+      ) {
+        escapeProcessLoaders();
+      } else if (
+        n.computed ||
+        staticProp === "constructor" ||
+        staticProp === "__proto__" ||
+        staticProp === "prototype"
+      ) {
+        // Property/indexed read directly inside `console.*(...)` (including nested
+        // `{ color: names[stage] }`, `([label] as any)[0]`, or `process.constructor.name`)
+        // cannot mutate `Object`/`Object.prototype` unless `console` is patched.
+        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
+        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
+        addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, GLOBAL_OBJECT_PROTO_KEY);
+      }
+      walkSafeExpr(n.object, shadowed, ownerName, false, true);
+      if (n.computed) walkSafeExpr(n.property, shadowed, ownerName, false, true);
       return;
     }
     if (
@@ -3293,6 +3381,11 @@ function collectMutatedObjectNames(
             if (!shadowed.has(spreadArg.name)) {
               addDirected(spreadContainsRev, spreadArg.name, objKey);
               addContains(objKey, spreadArg.name);
+            } else {
+              // Shadowed/block-local spread source is opaque to top-level tracking:
+              // conservatively mark `objKey` as potentially carrying hooks/`__proto__`.
+              maybeProtoObjects.add(objKey);
+              maybeHookObjects.add(objKey);
             }
           } else {
             // Propagate hooks/`__proto__` across inline/nested/wrapped spreads
@@ -3302,11 +3395,11 @@ function collectMutatedObjectNames(
             knownPureObjDecls.add(spreadKey);
             addDirected(spreadContainsRev, spreadKey, objKey);
             addContains(objKey, spreadKey);
-            walkSafeExpr(prop.argument, shadowed, spreadKey, true);
+            walkSafeExpr(prop.argument, shadowed, spreadKey, true, inConsoleArg);
           }
         } else if (prop.type === "Property") {
           if (prop.computed) walkUnsafe(prop.key, shadowed, false);
-          walkSafeExpr(prop.value, shadowed, objKey, false);
+          walkSafeExpr(prop.value, shadowed, objKey, false, inConsoleArg);
         }
       }
       return;
@@ -3326,7 +3419,7 @@ function collectMutatedObjectNames(
           } else if (idx === 0) {
             recordHelperArgRefs("defineConfig", arg, shadowed);
             if (ownerName) addDirected(helperArgRefs, "defineConfig", ownerName);
-            walkSafeExpr(arg, shadowed, ownerName, isDirectValue);
+            walkSafeExpr(arg, shadowed, ownerName, isDirectValue, inConsoleArg);
           } else {
             // `defineConfig` only returns its first argument; any extra ignored
             // argument must NOT attach `ownerName` / `isDirectValue` aliases!
@@ -3341,10 +3434,37 @@ function collectMutatedObjectNames(
         // to the owning container (`ownerName`) so patched helpers escape siblings!
         if (ownerName) addDirected(helperArgRefs, helperObj, ownerName);
         for (const arg of n.arguments || []) {
-          if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
-          else {
+          if (arg.type === "SpreadElement") {
+            if (ownerName && isDirectValue) {
+              maybeProtoObjects.add(ownerName);
+              maybeHookObjects.add(ownerName);
+            }
+            walkUnsafe(arg.argument, shadowed, false);
+          } else {
             recordHelperArgRefs(helperObj, arg, shadowed);
-            walkSafeExpr(arg, shadowed, ownerName, false);
+            // `bindings.*(opts)` / `exports.*(opts)` copies own properties from `opts`
+            // onto its returned descriptor — when directly spread/assigned (`isDirectValue`),
+            // propagate hooks/`__proto__` from `arg` into `ownerName`!
+            if (ownerName && isDirectValue) {
+              const u = unwrapStaticTsExpr(arg);
+              if (u?.type === "Identifier") {
+                if (!shadowed.has(u.name)) {
+                  addDirected(spreadContainsRev, u.name, ownerName);
+                  addContains(ownerName, u.name);
+                } else {
+                  maybeProtoObjects.add(ownerName);
+                  maybeHookObjects.add(ownerName);
+                }
+              } else {
+                const argKey = Symbol(`mf_helper_arg_${anonAssignSeq++}`);
+                knownPureObjDecls.add(argKey);
+                addDirected(spreadContainsRev, argKey, ownerName);
+                addContains(ownerName, argKey);
+                walkSafeExpr(arg, shadowed, argKey, true, inConsoleArg);
+              }
+            } else {
+              walkSafeExpr(arg, shadowed, ownerName, false, inConsoleArg);
+            }
           }
         }
         return;
@@ -3384,10 +3504,10 @@ function collectMutatedObjectNames(
             addDirected(helperArgRefs, "Object", assignOwner);
             if (u.type === "Identifier") {
               addDirected(assignTargetsBySource, u.name, assignOwner);
-              walkSafeExpr(srcArg, shadowed, assignOwner, false);
+              walkSafeExpr(srcArg, shadowed, assignOwner, false, inConsoleArg);
             } else {
               // Inline `Object.assign({}, { ... })` copies properties directly onto `assignOwner`.
-              walkSafeExpr(srcArg, shadowed, assignOwner, true);
+              walkSafeExpr(srcArg, shadowed, assignOwner, true, inConsoleArg);
             }
             return;
           }
@@ -3435,61 +3555,14 @@ function collectMutatedObjectNames(
     walkUnsafe(n, shadowed, false);
   };
 
-  // Safe read-only expression for `console.*(...)` arguments (allows pure
-  // property/indexed reads like `console.log(names[stage], worker.name)` in
-  // addition to `console.log(cfg)` while recording `consoleArgNodes` so any
-  // coercion hook or opaque spread reaching `console.*` escapes sibling refs).
+  // Safe read-only expression for `console.*(...)` arguments: creates a tracked
+  // `consoleRoot` node so EVERY nested object, array, call, member read, and
+  // identifier inside `console.*(...)` becomes reachable via `consoleReachable`.
   const walkSafeConsoleArg = (expr, shadowed) => {
-    const n = unwrapMemberExpr(expr);
-    if (!n || typeof n !== "object") return;
-    if (n.type === "Identifier") {
-      if (!shadowed.has(n.name)) consoleArgNodes.add(n.name);
-      return;
-    }
-    if (n.type === "MemberExpression") {
-      if (!n.computed) {
-        if (n.property?.type === "Identifier") {
-          if (PROCESS_MODULE_LOADER_PROPS.has(n.property.name)) {
-            deepEscaped.add(GLOBAL_PROCESS_KEY);
-            deepEscaped.add(GLOBAL_CONSOLE_KEY);
-            deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
-            deepEscaped.add("Object");
-            deepEscaped.add("Function");
-            deepEscaped.add("Reflect");
-          } else if (
-            n.property.name === "constructor" ||
-            n.property.name === "__proto__" ||
-            n.property.name === "prototype"
-          ) {
-            // Reading `.constructor`/`.__proto__`/`.prototype` inside `console.log(...)`
-            // only exposes `Object`/`Function`/`Object.prototype` if `console` is patched;
-            // benign `console.log(process.constructor.name)` stays valid.
-            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
-            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
-            addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, GLOBAL_OBJECT_PROTO_KEY);
-          }
-        }
-        walkSafeConsoleArg(n.object, shadowed);
-        return;
-      }
-      // Computed property read directly inside `console.*(...)` (e.g. `console.log(names[stage], worker.name)`):
-      // reading `names[stage]` cannot mutate `Object`/`Object.prototype` unless `console` is patched
-      // or `names`/`stage` carries a getter/coercion hook.
-      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Object");
-      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, "Function");
-      addDirected(helperArgRefs, GLOBAL_CONSOLE_KEY, GLOBAL_OBJECT_PROTO_KEY);
-      walkSafeConsoleArg(n.object, shadowed);
-      walkSafeConsoleArg(n.property, shadowed);
-      return;
-    }
-    if (n.type === "ObjectExpression" || n.type === "CallExpression") {
-      const consoleKey = Symbol(`mf_console_arg_${anonAssignSeq++}`);
-      knownPureObjDecls.add(consoleKey);
-      consoleArgNodes.add(consoleKey);
-      walkSafeExpr(n, shadowed, consoleKey, true);
-      return;
-    }
-    walkSafeExpr(n, shadowed, null, false);
+    const consoleRoot = Symbol(`mf_console_arg_${anonAssignSeq++}`);
+    knownPureObjDecls.add(consoleRoot);
+    consoleArgNodes.add(consoleRoot);
+    walkSafeExpr(expr, shadowed, consoleRoot, false, true);
   };
 
   // Check if an ExpressionStatement is a pure direct depth-1 shallow property
@@ -3594,9 +3667,32 @@ function collectMutatedObjectNames(
     return false;
   };
 
-  // Pre-pass top-level `const { ownKeys, has, isExtensible } = Reflect;` and
-  // `const p = globalThis.process;` BEFORE walking statements so hoisted
-  // `FunctionDeclaration` bodies see them regardless of declaration order.
+  // Allow benign destructuring of strictly primitive read-only `process` metadata
+  // (`const { platform, arch } = p;` / `const { ["platform"]: os } = process;`).
+  const tryHandleSafeProcessPropDestructure = (decl, shadowed = new Set()) => {
+    if (!decl?.init || decl.id?.type !== "ObjectPattern") return false;
+    if (!isProcessObjExpr(decl.init, shadowed)) return false;
+    const props = decl.id.properties || [];
+    return (
+      props.length > 0 &&
+      props.every((p) => {
+        if (p.type !== "Property" || p.value?.type !== "Identifier") return false;
+        const k = p.computed
+          ? extractStaticKeyName(p.key)
+          : p.key?.type === "Identifier"
+            ? p.key.name
+            : p.key?.type === "Literal"
+              ? String(p.key.value)
+              : null;
+        return Boolean(k && READONLY_PROCESS_META_PROPS.has(k));
+      })
+    );
+  };
+
+  // Pre-pass top-level `const { ownKeys, has, isExtensible } = Reflect;`,
+  // `const p = process` / `globalThis.process`, and immutable non-callable `const`
+  // declarations BEFORE walking statements so hoisted functions and computed JSON
+  // keys see them regardless of declaration order.
   for (const stmt of program.body || []) {
     if (!stmt || typeof stmt !== "object" || stmt.declare) continue;
     const inner =
@@ -3614,6 +3710,24 @@ function collectMutatedObjectNames(
         declNameCounts.get(d.id.name) === 1
       ) {
         const init = unwrapStaticTsExpr(d.init);
+        if (
+          isConst &&
+          init &&
+          (init.type === "Literal" ||
+            init.type === "TemplateLiteral" ||
+            init.type === "ObjectExpression" ||
+            init.type === "ArrayExpression" ||
+            (init.type === "UnaryExpression" &&
+              (init.operator === "!" ||
+                init.operator === "+" ||
+                init.operator === "-" ||
+                init.operator === "~" ||
+                init.operator === "typeof" ||
+                init.operator === "void")) ||
+            (init.type === "Identifier" && pureNonCallableDecls.has(init.name)))
+        ) {
+          pureNonCallableDecls.add(d.id.name);
+        }
         if (
           init?.type === "Identifier" &&
           ((init.name === "process" &&
@@ -3671,6 +3785,7 @@ function collectMutatedObjectNames(
         for (const d of inner.declarations || []) {
           if (tryHandleImportDestructureDecl(d, inner.kind === "const")) continue;
           if (tryHandleSafeReflectKeyDestructure(d, inner.kind === "const")) continue;
+          if (tryHandleSafeProcessPropDestructure(d)) continue;
           if (d.id?.type === "Identifier" && d.init) {
             if (!reassigned.has(d.id.name) && declNameCounts.get(d.id.name) === 1) {
               knownPureObjDecls.add(d.id.name);
@@ -3695,6 +3810,7 @@ function collectMutatedObjectNames(
       for (const d of stmt.declarations || []) {
         if (tryHandleImportDestructureDecl(d, stmt.kind === "const")) continue;
         if (tryHandleSafeReflectKeyDestructure(d, stmt.kind === "const")) continue;
+        if (tryHandleSafeProcessPropDestructure(d)) continue;
         if (d.id?.type === "Identifier" && d.init) {
           if (!reassigned.has(d.id.name) && declNameCounts.get(d.id.name) === 1) {
             knownPureObjDecls.add(d.id.name);
