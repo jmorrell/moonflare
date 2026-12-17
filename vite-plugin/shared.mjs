@@ -48,8 +48,9 @@ export function isWrapperGeneratedPath(file) {
 
 /**
  * Merge MoonFlare's watch-ignore globs into the resolved Vite config. Preserves
- * `server.watch: null` (disabled watching) and normalizes a non-array
- * `watch.ignored` (string | RegExp) into an array.
+ * `server.watch: null` (disabled watching) and only returns ignore patterns not
+ * already present in `userConfig.server.watch.ignored` (avoiding duplicates
+ * when Vite merges the returned config with `userConfig`).
  */
 export function applyServerWatchConfig(result, userConfig) {
   const watch = userConfig?.server?.watch;
@@ -63,12 +64,32 @@ export function applyServerWatchConfig(result, userConfig) {
     : existingRaw != null
       ? [existingRaw]
       : [];
-  result.server = {
-    watch: {
-      ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
-    },
-  };
+  const existingSet = new Set(existing);
+  const toAdd = WATCH_IGNORE_PATTERNS.filter((p) => !existingSet.has(p));
+  if (toAdd.length > 0) {
+    result.server = {
+      watch: {
+        ignored: toAdd,
+      },
+    };
+  }
   return result;
+}
+
+export const CLOUDFLARE_CONFIG_FILENAMES = [
+  "cloudflare.config.ts",
+  "cloudflare.config.mts",
+  "cloudflare.config.js",
+  "cloudflare.config.mjs",
+  "cloudflare.config.cjs",
+];
+
+export function findCloudflareConfig(pkgDir) {
+  for (const file of CLOUDFLARE_CONFIG_FILENAMES) {
+    const p = path.join(pkgDir, file);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
 }
 
 export function withMoonPath(env = process.env) {
@@ -337,21 +358,164 @@ export function stripMoonbitComments(source) {
 }
 
 /**
+ * Mask a MoonBit `\{ ... }` interpolation body starting just after `\{`
+ * (brace depth = 1), returning `[nextIndex, maskedText]`. Recurses into nested
+ * `"..."` strings (which may themselves contain `\{ ... }` or `}`), char
+ * literals `'...'`, comments, and nested `{ ... }` blocks so inner quotes or
+ * braces never prematurely terminate masking.
+ */
+function maskMoonbitInterpExpr(source, i) {
+  const n = source.length;
+  let out = "";
+  let depth = 1;
+  while (i < n && depth > 0) {
+    const c = source[i];
+    if (c === "/" && source[i + 1] === "/") {
+      while (i < n && source[i] !== "\n") {
+        out += " ";
+        i++;
+      }
+      continue;
+    }
+    if (c === '"') {
+      const [ni, masked] = maskMoonbitDoubleString(source, i, { keepQuotes: false });
+      out += masked;
+      i = ni;
+      continue;
+    }
+    if (c === "'") {
+      out += " ";
+      i++;
+      while (i < n) {
+        const cc = source[i];
+        if (cc === "\\" && i + 1 < n) {
+          out += "  ";
+          i += 2;
+          continue;
+        }
+        out += cc === "\n" ? "\n" : " ";
+        i++;
+        if (cc === "'") break;
+      }
+      continue;
+    }
+    if (c === "{") {
+      depth++;
+      out += " ";
+      i++;
+      continue;
+    }
+    if (c === "}") {
+      depth--;
+      out += " ";
+      i++;
+      continue;
+    }
+    out += c === "\n" ? "\n" : c === "\r" ? "\r" : " ";
+    i++;
+  }
+  return [i, out];
+}
+
+/**
+ * Mask a MoonBit double-quoted string starting at `source[i] === '"'`,
+ * handling escapes and recursive `\{ ... }` interpolations.
+ */
+function maskMoonbitDoubleString(source, i, { keepQuotes = true } = {}) {
+  const n = source.length;
+  let out = keepQuotes ? '"' : " ";
+  i++;
+  while (i < n) {
+    const c = source[i];
+    if (c === "\\" && i + 1 < n) {
+      if (source[i + 1] === "{") {
+        out += "  ";
+        i += 2;
+        const [ni, masked] = maskMoonbitInterpExpr(source, i);
+        out += masked;
+        i = ni;
+        continue;
+      }
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    if (c === '"') {
+      out += keepQuotes ? '"' : " ";
+      i++;
+      break;
+    }
+    out += c === "\n" ? "\n" : c === "\r" ? "\r" : " ";
+    i++;
+  }
+  return [i, out];
+}
+
+/**
+ * Mask a single `$|...` interpolated multiline string line (from just after
+ * `$|` through the end of its line, recursively consuming any `\{ ... }`
+ * interpolation expressions).
+ */
+function maskMoonbitDollarLine(source, i) {
+  const n = source.length;
+  let out = "";
+  while (i < n && source[i] !== "\n") {
+    const c = source[i];
+    if (c === "\\" && i + 1 < n) {
+      if (source[i + 1] === "{") {
+        out += "  ";
+        i += 2;
+        const [ni, masked] = maskMoonbitInterpExpr(source, i);
+        out += masked;
+        i = ni;
+        continue;
+      }
+      out += "  ";
+      i += 2;
+      continue;
+    }
+    out += c === "\r" ? "\r" : " ";
+    i++;
+  }
+  return [i, out];
+}
+
+/**
  * Mask MoonBit string/char/multiline literal contents (replacing non-newline
  * characters with spaces, preserving quotes and line count) and strip `//`
- * comments. Unlike `stripMoonbitComments`, the INSIDES of literals are blanked
- * out so a string like `let s = "pub async fn fetch(req, env : AppEnv, ctx)"`
- * can NEVER trigger handler/struct/trait discovery.
+ * comments. Unlike `stripMoonbitComments`, the INSIDES of literals (including
+ * nested `\{ ... }` string interpolations) are blanked out so a string like
+ * `let s = "pub async fn fetch(req, env : AppEnv, ctx)"` or
+ * `let s = "value=\{"pub fn register()"}"` can NEVER trigger handler/struct/
+ * trait discovery.
  *
  * `#export_name("...")` and `#cfg(...)` attributes are preserved verbatim so
  * `#export_name("mf_init")` detection and `#cfg` target-gating still work.
+ * Line-start `///|` separators are preserved (stripping any trailing comment
+ * text on the same line) so `#cfg` item-boundary detection can stop at `///|`.
  */
 export function maskMoonbitLiteralsAndComments(source) {
   let out = "";
   let i = 0;
   const n = source.length;
+  let atLineStart = true;
   while (i < n) {
     const ch = source[i];
+
+    // Preserve line-start `///|` block separators (stripping trailing comment text).
+    if (
+      atLineStart &&
+      ch === "/" &&
+      source[i + 1] === "/" &&
+      source[i + 2] === "/" &&
+      source[i + 3] === "|"
+    ) {
+      out += "///|";
+      i += 4;
+      while (i < n && source[i] !== "\n") i++;
+      atLineStart = false;
+      continue;
+    }
 
     // `//` line comment → strip (preserve the following newline).
     if (ch === "/" && source[i + 1] === "/") {
@@ -369,6 +533,7 @@ export function maskMoonbitLiteralsAndComments(source) {
         if (close >= 0) {
           out += source.slice(i, close + 1);
           i = close + 1;
+          atLineStart = false;
           continue;
         }
       }
@@ -376,6 +541,7 @@ export function maskMoonbitLiteralsAndComments(source) {
 
     // Multiline `#|` string: mask this line and every following `#|` line.
     if (ch === "#" && source[i + 1] === "|") {
+      out += "  ";
       i += 2;
       while (i < n && source[i] !== "\n") {
         out += source[i] === "\r" ? "\r" : " ";
@@ -396,38 +562,47 @@ export function maskMoonbitLiteralsAndComments(source) {
           break;
         }
       }
+      atLineStart = false;
       continue;
     }
 
-    // Multiline `$|` string (interpolated): mask like `#|`.
+    // Multiline `$|` string (interpolated): mask line + recursive `\{ ... }`.
     if (ch === "$" && source[i + 1] === "|") {
+      out += "  ";
       i += 2;
-      while (i < n && source[i] !== "\n") {
-        out += source[i] === "\r" ? "\r" : " ";
-        i++;
-      }
+      const [ni, firstMasked] = maskMoonbitDollarLine(source, i);
+      out += firstMasked;
+      i = ni;
       while (i < n) {
         let j = i;
         while (j < n && (source[j] === "\n" || source[j] === "\r")) j++;
         let k = j;
         while (k < n && (source[k] === " " || source[k] === "\t")) k++;
         if (source[k] === "$" && source[k + 1] === "|") {
-          out += source.slice(i, k);
-          let end = k + 2;
-          while (end < n && source[end] !== "\n") end++;
-          for (let x = k; x < end; x++) out += source[x] === "\r" ? "\r" : " ";
-          i = end;
+          out += source.slice(i, k) + "  ";
+          const [nextIdx, maskedLine] = maskMoonbitDollarLine(source, k + 2);
+          out += maskedLine;
+          i = nextIdx;
         } else {
           break;
         }
       }
+      atLineStart = false;
       continue;
     }
 
-    // String / char literal: mask contents, preserve quotes.
-    if (ch === '"' || ch === "'") {
-      const quote = ch;
-      out += quote;
+    // Double-quoted string literal (supports `\{ ... }` interpolation).
+    if (ch === '"') {
+      const [ni, masked] = maskMoonbitDoubleString(source, i, { keepQuotes: true });
+      out += masked;
+      i = ni;
+      atLineStart = false;
+      continue;
+    }
+
+    // Char literal: mask contents, preserve quotes.
+    if (ch === "'") {
+      out += "'";
       i++;
       while (i < n) {
         const c = source[i];
@@ -436,18 +611,21 @@ export function maskMoonbitLiteralsAndComments(source) {
           i += 2;
           continue;
         }
-        if (c === quote) {
-          out += quote;
+        if (c === "'") {
+          out += "'";
           i++;
           break;
         }
         out += c === "\n" ? "\n" : " ";
         i++;
       }
+      atLineStart = false;
       continue;
     }
 
     out += ch;
+    if (ch === "\n") atLineStart = true;
+    else if (ch !== " " && ch !== "\t" && ch !== "\r") atLineStart = false;
     i++;
   }
   return out;
@@ -482,22 +660,86 @@ function findNextCfg(source, from) {
   return -1;
 }
 
-/** Return the index just past the (brace-bodied) top-level item starting at `from`. */
+const TOP_LEVEL_ITEM_START_RE =
+  /^(?:\/\/\/\||#[A-Za-z_]|(?:(?:pub(?:\([^)]*\))?|priv)\s+)?(?:async\s+)?(?:fn|struct|enum|trait|impl|type|suberror|typealias|fnalias|traitalias|let|const|extern|using|test)\b)/;
+
+/**
+ * Return the index just past the top-level item starting after `#cfg(...)` at
+ * `from`. Handles both brace-bodied items (`fn`, `struct { ... }`, `enum`,
+ * `impl`, `trait`, `let x = { ... }`, `using { ... }`) AND brace-less items
+ * (`let`, `const`, `type`, `suberror`, `extern`, tuple `struct Foo(...)`),
+ * stopping before the next top-level declaration, `///|` separator, or `#attr`
+ * (such as `#cfg(...)`) so an inactive brace-less item never swallows the
+ * following unconditional item.
+ */
 function findItemEnd(source, from) {
-  for (let i = from; i < source.length; i++) {
-    if (source[i] === "{") {
-      let depth = 1;
-      for (let j = i + 1; j < source.length; j++) {
-        if (source[j] === "{") depth++;
-        else if (source[j] === "}") {
-          depth--;
-          if (depth === 0) return j + 1;
+  const n = source.length;
+  let i = from;
+  let seenDecl = false;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+
+  while (i < n) {
+    // Advance to the start of the current line (or current offset on first iteration).
+    let lineStart = i;
+    let lineEnd = source.indexOf("\n", lineStart);
+    if (lineEnd < 0) lineEnd = n;
+    const line = source.slice(lineStart, lineEnd);
+    const trimmed = line.trim();
+
+    if (parenDepth === 0 && bracketDepth === 0) {
+      if (!seenDecl) {
+        if (!trimmed) {
+          i = lineEnd < n ? lineEnd + 1 : n;
+          continue;
         }
+        // `///|` or another `#cfg(` before any declaration: nothing attached.
+        if (trimmed.startsWith("///|") || /^#cfg\s*\(/.test(trimmed)) {
+          return lineStart;
+        }
+        // Stacked non-`#cfg` attribute (e.g. `#derive(...)`, `#export_name(...)`)
+        // belongs to the same item.
+        if (/^#[A-Za-z_]/.test(trimmed)) {
+          // Consume balanced parens if the attribute spans multiple lines.
+          for (let k = lineStart; k < lineEnd; k++) {
+            if (source[k] === "(") parenDepth++;
+            else if (source[k] === ")" && parenDepth > 0) parenDepth--;
+          }
+          i = lineEnd < n ? lineEnd + 1 : n;
+          continue;
+        }
+        seenDecl = true;
+      } else if (trimmed && TOP_LEVEL_ITEM_START_RE.test(trimmed)) {
+        // Reached the next top-level declaration / `///|` / `#attr` while still
+        // brace-less at depth 0 → previous item ended before this line.
+        return lineStart;
       }
-      return source.length;
     }
+
+    // Scan characters on this line for delimiters.
+    for (let k = lineStart; k < lineEnd; k++) {
+      const c = source[k];
+      if (c === "(") parenDepth++;
+      else if (c === ")" && parenDepth > 0) parenDepth--;
+      else if (c === "[") bracketDepth++;
+      else if (c === "]" && bracketDepth > 0) bracketDepth--;
+      else if (c === "{" && parenDepth === 0 && bracketDepth === 0) {
+        let braceDepth = 1;
+        for (let j = k + 1; j < n; j++) {
+          if (source[j] === "{") braceDepth++;
+          else if (source[j] === "}") {
+            braceDepth--;
+            if (braceDepth === 0) return j + 1;
+          }
+        }
+        return n;
+      }
+    }
+
+    i = lineEnd < n ? lineEnd + 1 : n;
   }
-  return source.length;
+
+  return n;
 }
 
 /**
@@ -587,7 +829,8 @@ export function stripComments(source) {
  * Scan a string-literal-aware balanced delimiter body. Starting just after the
  * opening delimiter at `openIndex`, returns the text up to (and excluding) the
  * matching close, respecting `'...'`, `"..."` and `` `...` `` string literals
- * (with `\` escapes). `open`/`close` default to `{`/`}`.
+ * (including `\` escapes and nested `${...}` template interpolations via
+ * `skipJsString`). `open`/`close` default to `{`/`}`.
  */
 export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
   let depth = 1;
@@ -596,20 +839,9 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
   while (i < text.length && depth > 0) {
     const ch = text[i];
     if (ch === '"' || ch === "'" || ch === "`") {
-      const quote = ch;
-      out += ch;
-      i++;
-      while (i < text.length) {
-        const c = text[i];
-        out += c;
-        if (c === "\\" && i + 1 < text.length) {
-          out += text[i + 1];
-          i += 2;
-          continue;
-        }
-        i++;
-        if (c === quote) break;
-      }
+      const end = skipJsString(text, i);
+      out += text.slice(i, end);
+      i = end;
       continue;
     }
     if (ch === open) depth++;
@@ -635,11 +867,18 @@ function skipJsString(text, i) {
 export { skipJsString };
 
 /**
- * Token-aware search for `key : {` at or after `start`, skipping string literals
- * and comments, returning the block body between the braces (or `null`).
+ * Skip a TypeScript generic argument list `<...>` starting at `text[openAngleIdx] === '<'`,
+ * returning the index just past its matching `>` (or `-1` if unbalanced).
+ * Handles nested `<>`, `{}`, `()`, `[]`, arrow functions `=>`, comments, and
+ * JS string/template literals.
  */
-function findBlockAfterKeyAt(text, key, start = 0) {
-  let i = start;
+export function skipTsGenericArgs(text, openAngleIdx) {
+  if (text[openAngleIdx] !== "<") return -1;
+  let angleDepth = 1;
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let bracketDepth = 0;
+  let i = openAngleIdx + 1;
   const n = text.length;
   while (i < n) {
     const ch = text[i];
@@ -657,9 +896,78 @@ function findBlockAfterKeyAt(text, key, start = 0) {
       i += 2;
       continue;
     }
+    if (ch === "(") parenDepth++;
+    else if (ch === ")" && parenDepth > 0) parenDepth--;
+    else if (ch === "{") braceDepth++;
+    else if (ch === "}" && braceDepth > 0) braceDepth--;
+    else if (ch === "[") bracketDepth++;
+    else if (ch === "]" && bracketDepth > 0) bracketDepth--;
+    else if (ch === "=" && text[i + 1] === ">") {
+      // TypeScript arrow function type `(x: T) => U` — `>` is not a closing angle bracket.
+      i += 2;
+      continue;
+    } else if (parenDepth === 0 && braceDepth === 0 && bracketDepth === 0) {
+      if (ch === "<") angleDepth++;
+      else if (ch === ">") {
+        angleDepth--;
+        if (angleDepth === 0) return i + 1;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
+function prevNonWhitespaceChar(text, idx) {
+  let j = idx - 1;
+  while (j >= 0 && /\s/.test(text[j])) j--;
+  return j >= 0 ? text[j] : "";
+}
+
+/**
+ * Token-aware search for `key : {` (or quoted `"key" : {` / `'key' : {`) at or
+ * after `start`, skipping string literals and comments, returning the block
+ * body between the braces (or `null`).
+ */
+function findBlockAfterKeyAt(text, key, start = 0) {
+  let i = start;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      if (ch === '"' || ch === "'") {
+        const quoted = `${ch}${key}${ch}`;
+        if (
+          text.startsWith(quoted, i) &&
+          prevNonWhitespaceChar(text, i) !== "?"
+        ) {
+          let j = i + quoted.length;
+          while (j < n && /\s/.test(text[j])) j++;
+          if (text[j] === ":") {
+            let k = j + 1;
+            while (k < n && /\s/.test(text[k])) k++;
+            if (text[k] === "{") {
+              return extractBalancedBlock(text, k);
+            }
+          }
+        }
+      }
+      i = skipJsString(text, i);
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
     if (text.startsWith(key, i)) {
       const before = i === 0 ? "" : text[i - 1];
-      if (!/[A-Za-z0-9_$]/.test(before)) {
+      if (!/[A-Za-z0-9_$]/.test(before) && prevNonWhitespaceChar(text, i) !== "?") {
         let j = i + key.length;
         while (j < n && /\s/.test(text[j])) j++;
         if (text[j] === ":") {
@@ -672,6 +980,158 @@ function findBlockAfterKeyAt(text, key, start = 0) {
       }
     }
     i++;
+  }
+  return null;
+}
+
+/**
+ * Decode a standalone JS string literal (`"..."`, `'...'`, or a static
+ * template literal without `${...}` interpolation). Returns the decoded string
+ * or `null` if `raw` is not a plain string literal (e.g. an identifier).
+ */
+function decodeStaticJsStringLiteral(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  const q = s[0];
+  if (q !== '"' && q !== "'" && q !== "`") return null;
+  if (skipJsString(s, 0) !== s.length) return null;
+  if (q === "`") {
+    // Reject templates with `${...}` interpolations as non-static.
+    for (let i = 1; i < s.length - 1; i++) {
+      if (s[i] === "\\") {
+        i++;
+        continue;
+      }
+      if (s[i] === "$" && s[i + 1] === "{") return null;
+    }
+  }
+  // Unescape common JS escapes.
+  let out = "";
+  for (let i = 1; i < s.length - 1; i++) {
+    const c = s[i];
+    if (c === "\\" && i + 1 < s.length - 1) {
+      const next = s[i + 1];
+      if (next === "n") out += "\n";
+      else if (next === "r") out += "\r";
+      else if (next === "t") out += "\t";
+      else out += next;
+      i++;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * Split a JS/TS object literal body into top-level comma-separated property
+ * slices, respecting nested `{}`, `()`, `[]`, comments, and string/template
+ * literals.
+ */
+function splitJsTopLevelCommas(body) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  const n = body.length;
+  for (let i = 0; i < n; ) {
+    const ch = body[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(body, i);
+      continue;
+    }
+    if (ch === "/" && body[i + 1] === "/") {
+      while (i < n && body[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && body[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(body[i] === "*" && body[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") depth++;
+    else if ((ch === "}" || ch === ")" || ch === "]") && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      const seg = body.slice(start, i).trim();
+      if (seg) parts.push(seg);
+      start = i + 1;
+    }
+    i++;
+  }
+  const tail = body.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+/**
+ * Parse the TOP-LEVEL properties of a JS/TS object literal body into a
+ * `Map<key, { raw: string, stringValue: string | null }>`.
+ *
+ * Supports unquoted keys (`worker: "remote"`), quoted keys (`"worker": "remote"`),
+ * and ES6 shorthand properties (`{ worker }` → `{ raw: "worker", stringValue: null }`).
+ * Nested object properties (e.g. `props: { service: "other" }`) are never
+ * promoted to top-level keys.
+ */
+export function parseTopLevelObjectProps(objBody) {
+  const props = new Map();
+  const clean = stripJsComments(String(objBody || ""));
+  for (const entry of splitJsTopLevelCommas(clean)) {
+    if (!entry || entry.startsWith("...")) continue;
+    let key = null;
+    let restIdx = -1;
+    const ch = entry[0];
+    if (ch === '"' || ch === "'") {
+      const end = skipJsString(entry, 0);
+      key = decodeStaticJsStringLiteral(entry.slice(0, end));
+      let j = end;
+      while (j < entry.length && /\s/.test(entry[j])) j++;
+      if (entry[j] !== ":") continue;
+      restIdx = j + 1;
+    } else {
+      const idMatch = entry.match(/^([A-Za-z_$][A-Za-z0-9_$]*)/);
+      if (!idMatch) continue;
+      key = idMatch[1];
+      let j = idMatch[0].length;
+      while (j < entry.length && /\s/.test(entry[j])) j++;
+      if (j === entry.length) {
+        // ES6 shorthand property `{ worker }` — non-literal identifier value.
+        props.set(key, { raw: key, stringValue: null });
+        continue;
+      }
+      if (entry[j] !== ":") continue;
+      restIdx = j + 1;
+    }
+    if (key === null || restIdx < 0) continue;
+    const raw = entry.slice(restIdx).trim();
+    props.set(key, { raw, stringValue: decodeStaticJsStringLiteral(raw) });
+  }
+  return props;
+}
+
+/**
+ * Parse top-level properties from the first `{ ... }` object argument in a
+ * config helper call (e.g. `bindings.worker({ worker: remote, exportName: "G" })`).
+ */
+export function parseCallObjectProps(args) {
+  const a = stripJsComments(String(args || "")).trim();
+  if (!a.startsWith("{")) return new Map();
+  const body = extractBalancedBlock(a, 0, "{", "}");
+  return parseTopLevelObjectProps(body);
+}
+
+/**
+ * Parse the worker's own `name` string from `cloudflare.config.{ts,mts,js,mjs,cjs}`.
+ */
+export function parseWorkerName(cfgText) {
+  const clean = stripJsComments(String(cfgText || ""));
+  const workerBody = findBlockAfterKeyAt(clean, "worker", 0);
+  if (workerBody !== null) {
+    return parseTopLevelObjectProps(workerBody).get("name")?.stringValue ?? null;
+  }
+  const openBrace = clean.indexOf("{");
+  if (openBrace >= 0) {
+    const body = extractBalancedBlock(clean, openBrace, "{", "}");
+    return parseTopLevelObjectProps(body).get("name")?.stringValue ?? null;
   }
   return null;
 }
@@ -791,9 +1251,19 @@ export function buildClassSpecs({
   return { doSpecs, svcSpecs };
 }
 
+export const JS_RESERVED_WORDS = new Set([
+  "default", "class", "function", "var", "let", "const", "import", "export",
+  "return", "if", "else", "for", "while", "switch", "case", "break",
+  "continue", "new", "delete", "typeof", "instanceof", "in", "of", "this",
+  "super", "null", "undefined", "true", "false", "void", "yield", "await",
+  "async", "static", "get", "set", "do", "try", "catch", "finally", "throw",
+  "with", "debugger", "enum", "implements", "interface", "package", "private",
+  "protected", "public", "arguments", "eval",
+]);
+
 export function validateJsIdentifiers(specs, label) {
   for (const name of specs.keys()) {
-    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) {
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) || JS_RESERVED_WORDS.has(name)) {
       throw new Error(
         `[moonflare/vite] ${label} class name "${name}" is not a valid JS identifier`,
       );
@@ -813,6 +1283,94 @@ export function resolveWasmTarget(options = {}) {
   return target;
 }
 
+/**
+ * Merge multiple `{ alias: packagePath }` maps while recording any alias that
+ * maps to MORE THAN ONE distinct package path in `conflicts` instead of
+ * silently overwriting earlier entries.
+ */
+export function mergePackageAliases(maps) {
+  const aliasToPath = new Map();
+  const conflicts = new Map();
+  for (const m of maps) {
+    if (!m) continue;
+    const entries = m instanceof Map ? m.entries() : Object.entries(m);
+    for (const [alias, pkgPath] of entries) {
+      if (!alias || !pkgPath) continue;
+      const existing = aliasToPath.get(alias);
+      if (!existing) {
+        aliasToPath.set(alias, pkgPath);
+      } else if (existing !== pkgPath) {
+        let set = conflicts.get(alias);
+        if (!set) {
+          set = new Set([existing]);
+          conflicts.set(alias, set);
+        }
+        set.add(pkgPath);
+      }
+    }
+  }
+  return { aliasToPath, conflicts };
+}
+
+function pickUserAlias(takenAliases) {
+  if (!takenAliases.has("mf_user")) return "mf_user";
+  let n = 1;
+  while (takenAliases.has(`mf_user_${n}`)) n++;
+  return `mf_user_${n}`;
+}
+
+/**
+ * Replace `@fromAlias.` references with `@toAlias.` in generated MoonBit code
+ * outside of string literals and `//` comments.
+ */
+function replaceMoonbitAlias(source, fromAlias, toAlias) {
+  let out = "";
+  let i = 0;
+  const n = source.length;
+  const target = `@${fromAlias}`;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === "/" && source[i + 1] === "/") {
+      while (i < n && source[i] !== "\n") {
+        out += source[i];
+        i++;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = source[i];
+        out += c;
+        if (c === "\\" && i + 1 < n) {
+          out += source[i + 1];
+          i += 2;
+          continue;
+        }
+        i++;
+        if (c === '"') break;
+      }
+      continue;
+    }
+    if (ch === "@" && source.startsWith(target, i)) {
+      const afterAlias = i + target.length;
+      if (!/[A-Za-z0-9_]/.test(source[afterAlias] || "")) {
+        let j = afterAlias;
+        while (j < n && (source[j] === " " || source[j] === "\t")) j++;
+        if (source[j] === ".") {
+          out += `@${toAlias}`;
+          i = afterAlias;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 export function createZeroBoilerplateWrapper({
   moduleRoot,
   moduleName,
@@ -825,13 +1383,23 @@ export function createZeroBoilerplateWrapper({
 }) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
   const userImport = rel && rel !== "." ? `${moduleName}/${rel}` : moduleName;
-  // Always import the user package under a fixed alias. This prevents collisions
-  // when the user package's last path segment is `http`, `runtime`, `host_ffi`,
-  // `bindings`, `json`, etc.
-  const userAlias = "mf_user";
+
+  // Pick a collision-free alias for the worker package (`@mf_user`, or
+  // `@mf_user_1`, `@mf_user_2`, … if the worker or any subpackage already uses
+  // `@mf_user` for another package).
+  const takenAliases = new Set(Object.keys(WRAPPER_KNOWN_IMPORTS));
+  const addTaken = (alias, p) => {
+    if (alias && p !== userImport) takenAliases.add(alias);
+  };
+  for (const [a, p] of Object.entries(importedAliases || {})) addTaken(a, p);
+  for (const spec of [...(durableObjects || []), ...(serviceEntrypoints || [])]) {
+    if (spec.pkgAlias && spec.importPath) addTaken(spec.pkgAlias, spec.importPath);
+    for (const [a, p] of Object.entries(spec.importMap || {})) addTaken(a, p);
+  }
+  const userAlias = pickUserAlias(takenAliases);
 
   // Resolve the `AppEnv::from` qualifier from the discovered env type owner:
-  // bare `AppEnv` → `@mf_user.AppEnv`, `@other.AppEnv` → `@other.AppEnv`.
+  // bare `AppEnv` → `@<userAlias>.AppEnv`, `@other.AppEnv` → `@other.AppEnv`.
   const appEnvFrom = (ownerKey) => {
     const owner = handlers[`${ownerKey}AppEnvOwner`];
     return owner ? `@${owner}.AppEnv::from` : `@${userAlias}.AppEnv::from`;
@@ -881,7 +1449,7 @@ export function createZeroBoilerplateWrapper({
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
 
-  const entryBody = `${helpersPrefix}///|
+  const rawEntryBody = `${helpersPrefix}///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
 ${initLines.join("\n")}
@@ -900,10 +1468,12 @@ pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
 }
 `;
 
-  const imports = computeWrapperImports(entryBody, {
+  const { imports, entryBody } = resolveWrapperImports(rawEntryBody, {
     userAlias,
     userImport,
     importedAliases,
+    durableObjects,
+    serviceEntrypoints,
   });
 
   // Exclusive, atomic wrapper directory creation. `mkdtempSync` guarantees
@@ -952,7 +1522,9 @@ options(
 /**
  * Determine which packages the wrapper `moon.pkg` must import, by scanning the
  * generated `entry.mbt` for `@alias.` references and resolving each alias to a
- * package import path. This avoids unused-package warnings.
+ * canonical package import path. Merges worker + subpackage `importMap`s with
+ * conflict detection, throws on unresolved aliases, and deduplicates imports by
+ * canonical package path (rewriting secondary aliases in `entry.mbt`).
  */
 const WRAPPER_KNOWN_IMPORTS = {
   runtime: "jmorrell/moonflare/src/runtime",
@@ -962,28 +1534,96 @@ const WRAPPER_KNOWN_IMPORTS = {
   json: "moonbitlang/core/json",
 };
 
-function computeWrapperImports(entryText, { userAlias, userImport, importedAliases }) {
+function resolveWrapperImports(
+  entryText,
+  {
+    userAlias,
+    userImport,
+    importedAliases = {},
+    durableObjects = [],
+    serviceEntrypoints = [],
+  },
+) {
+  const masked = maskMoonbitLiteralsAndComments(entryText);
   const aliases = new Set();
   const re = /@([A-Za-z_][A-Za-z0-9_]*)\s*\./g;
   let m;
-  while ((m = re.exec(entryText))) aliases.add(m[1]);
+  while ((m = re.exec(masked))) aliases.add(m[1]);
 
-  const resolved = new Map();
+  const aliasSources = [WRAPPER_KNOWN_IMPORTS, importedAliases];
+  for (const spec of [...durableObjects, ...serviceEntrypoints]) {
+    if (spec.pkgAlias && spec.importPath) {
+      aliasSources.push({ [spec.pkgAlias]: spec.importPath });
+    }
+    if (spec.importMap) aliasSources.push(spec.importMap);
+  }
+  const { aliasToPath, conflicts } = mergePackageAliases(aliasSources);
+
+  // Map each referenced alias to its canonical package path.
+  const aliasResolved = new Map();
   for (const alias of aliases) {
-    if (alias === userAlias) resolved.set(alias, userImport);
-    else if (WRAPPER_KNOWN_IMPORTS[alias]) resolved.set(alias, WRAPPER_KNOWN_IMPORTS[alias]);
-    else if (importedAliases && importedAliases[alias]) resolved.set(alias, importedAliases[alias]);
+    if (alias === userAlias) {
+      aliasResolved.set(alias, userImport);
+      continue;
+    }
+    if (conflicts.has(alias)) {
+      const paths = [...conflicts.get(alias)].sort().join(", ");
+      throw new Error(
+        `[moonflare/vite] Conflicting package alias "@${alias}" referenced in generated wrapper: ` +
+          `maps to multiple packages (${paths}). Use distinct import aliases in your moon.pkg files.`,
+      );
+    }
+    const p = aliasToPath.get(alias);
+    if (!p) {
+      throw new Error(
+        `[moonflare/vite] Generated wrapper entry.mbt references unresolved package alias "@${alias}.". ` +
+          `Ensure the package is imported in moon.pkg.`,
+      );
+    }
+    aliasResolved.set(alias, p);
+  }
+
+  // Group referenced aliases by canonical package path so `wrapper/moon.pkg`
+  // never imports the same package twice under two aliases.
+  const pathToAliases = new Map();
+  for (const [alias, p] of aliasResolved.entries()) {
+    let list = pathToAliases.get(p);
+    if (!list) {
+      list = [];
+      pathToAliases.set(p, list);
+    }
+    list.push(alias);
+  }
+
+  let resolvedEntryBody = entryText;
+  const deduped = [];
+  for (const [p, aliasList] of pathToAliases.entries()) {
+    const defaultAlias = p.split("/").filter(Boolean).pop();
+    let canonical = aliasList[0];
+    if (p === userImport && aliasList.includes(userAlias)) {
+      canonical = userAlias;
+    } else {
+      const knownMatch = aliasList.find((a) => WRAPPER_KNOWN_IMPORTS[a] === p);
+      if (knownMatch) canonical = knownMatch;
+      else if (aliasList.includes(defaultAlias)) canonical = defaultAlias;
+    }
+    for (const alt of aliasList) {
+      if (alt !== canonical) {
+        resolvedEntryBody = replaceMoonbitAlias(resolvedEntryBody, alt, canonical);
+      }
+    }
+    deduped.push([canonical, p]);
   }
 
   // Emit `"path"` when the alias is the path's default (last segment), else
-  // `"path" @alias` (MoonBit's moon.pkg import-alias syntax). The user package
-  // is only imported when `@mf_user.` is actually referenced in `entry.mbt`
-  // (no unconditional import → no unused import warnings on hookless DOs).
-  return [...resolved.entries()].map(([alias, p]) => {
+  // `"path" @alias` (MoonBit's moon.pkg import-alias syntax).
+  const imports = deduped.map(([alias, p]) => {
     const defaultAlias = p.split("/").filter(Boolean).pop();
     if (alias === defaultAlias) return `  ${JSON.stringify(p)},`;
     return `  ${JSON.stringify(p)} @${alias},`;
   });
+
+  return { imports, entryBody: resolvedEntryBody };
 }
 
 /**
@@ -1026,12 +1666,21 @@ export function compileMoonbitPackage({
     handlers = { explicit: false };
     durableObjects = [];
     serviceEntrypoints = [];
-    watchFiles = listMoonbitSources(pkgDir);
+    watchFiles = [...listMoonbitSources(pkgDir)];
+    const pkgManifest = path.join(pkgDir, "moon.pkg");
+    if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
+    for (const mf of ["moon.mod", "moon.mod.json"]) {
+      const p = path.join(moduleRoot, mf);
+      if (fs.existsSync(p)) watchFiles.push(p);
+    }
     importedAliases = {};
   } else {
     ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
       discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
   }
+  const workManifest = path.join(buildRoot, "moon.work");
+  if (fs.existsSync(workManifest)) watchFiles.push(workManifest);
+  watchFiles = [...new Set(watchFiles)];
 
   let wrapper = null;
   try {

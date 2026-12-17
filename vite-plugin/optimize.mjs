@@ -6,6 +6,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -72,6 +73,21 @@ function containsAsciiOrUtf16LE(buf, needle) {
   return false;
 }
 
+const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
+const WASM_GC_FETCH_IMPORT_BYTES = Buffer.from(
+  "\x18wasm:js/string-constants\x05fetch",
+  "utf8",
+);
+
+function readWasmImportsSafe(buf) {
+  if (buf.length < 8 || !buf.subarray(0, 4).equals(WASM_MAGIC)) return [];
+  try {
+    return WebAssembly.Module.imports(new WebAssembly.Module(buf));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Detect which Cloudflare binding opcode groups are referenced in a compiled
  * MoonBit `.js` or `.wasm` artifact.
@@ -82,6 +98,7 @@ function containsAsciiOrUtf16LE(buf, needle) {
  */
 export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
   const buf = fs.readFileSync(artifactPath);
+  const wasmImports = readWasmImportsSafe(buf);
   const used = new Set(["core"]);
 
   const checks = [
@@ -106,12 +123,23 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
   for (const [group, needles] of checks) {
     if (group === "fetch") {
       // The outbound `fetch` opcode string is literally `"fetch"`. Detect it
-      // precisely via the mangled `bindings5fetch` symbol (present on JS, Wasm
-      // and WasmGC when `@bindings.fetch` survives DCE) plus the quoted/null-
-      // terminated spellings. Do NOT trigger on the generic `host_call` /
-      // `mf_host` transport markers — every host op carries those, so they
-      // would defeat tree-shaking.
+      // via:
+      //  1. Parsed Wasm imports (`wasm:js/string-constants` `"fetch"` global,
+      //     which survives `--release --target wasm-gc` + `wasm-opt -Oz` even
+      //     after debug names and mangled symbols are stripped), plus a raw
+      //     binary encoding fallback if the host V8 cannot compile the module.
+      //  2. The mangled `bindings5fetch` symbol and quoted/null-terminated
+      //     spellings (JS and linear Wasm data segments).
+      // Do NOT trigger on the generic `host_call` / `mf_host` transport
+      // markers — every host op carries those, so they would defeat
+      // tree-shaking.
+      const hasWasmFetchImport =
+        wasmImports.some(
+          (imp) =>
+            imp.module === "wasm:js/string-constants" && imp.name === "fetch",
+        ) || buf.includes(WASM_GC_FETCH_IMPORT_BYTES);
       if (
+        hasWasmFetchImport ||
         containsAsciiOrUtf16LE(buf, '"fetch"') ||
         containsAsciiOrUtf16LE(buf, "fetch\0") ||
         containsAsciiOrUtf16LE(buf, "src/bindings/fetch") ||
@@ -175,7 +203,7 @@ export function optimizeWasm(wasmPath, { enabled = true } = {}) {
     ...process.env,
     PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || ""}`,
   };
-  const tmpOut = `${wasmPath}.opt.tmp`;
+  const tmpOut = `${wasmPath}.opt.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
   const res = spawnSync(
     "wasm-opt",
     [...WASM_OPT_FLAGS, wasmPath, "-o", tmpOut],

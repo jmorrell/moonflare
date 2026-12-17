@@ -18,12 +18,36 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  extractBalancedBlock,
+  findBlockAfterKey,
+  findCloudflareConfig,
   maskInactiveTargetItems,
   maskMoonbitLiteralsAndComments,
   scanBalancedParens,
   splitTopLevelCommas,
   stripMoonbitComments,
 } from "./shared.mjs";
+
+/**
+ * Evaluate a parsed `moon.pkg` `targets` entry expression against `target`.
+ * Supports positive arrays (`["js"]`, `["wasm", "wasm-gc"]`), negative arrays
+ * (`["not", "js"]`, `["not", "js", "native"]`), and nested boolean expressions
+ * (`["and", ...]`, `["or", ...]`).
+ */
+function evalMoonPkgTargetExpr(expr, target) {
+  if (typeof expr === "string") return expr === target;
+  if (!Array.isArray(expr) || expr.length === 0) return false;
+  if (expr[0] === "not") {
+    return !expr.slice(1).some((sub) => evalMoonPkgTargetExpr(sub, target));
+  }
+  if (expr[0] === "and") {
+    return expr.slice(1).every((sub) => evalMoonPkgTargetExpr(sub, target));
+  }
+  if (expr[0] === "or") {
+    return expr.slice(1).some((sub) => evalMoonPkgTargetExpr(sub, target));
+  }
+  return expr.some((sub) => evalMoonPkgTargetExpr(sub, target));
+}
 
 function listMbtFiles(dir, target) {
   const targetMap = target ? parseMoonPkgTargets(dir) : null;
@@ -39,10 +63,11 @@ function listMbtFiles(dir, target) {
       )
       .filter((e) => {
         if (!targetMap) return true;
-        const allowed = targetMap.get(e.name);
-        // A file listed in `options(targets: { ... })` is only included when the
-        // current target is in its list; unlisted files apply to every target.
-        return !allowed || allowed.has(target);
+        const expr = targetMap.get(e.name);
+        // A file listed in `options(targets: { ... })` is only included when its
+        // target expression matches the current target; unlisted files apply to
+        // every target.
+        return !expr || evalMoonPkgTargetExpr(expr, target);
       })
       .map((e) => path.join(dir, e.name));
   } catch {
@@ -51,21 +76,34 @@ function listMbtFiles(dir, target) {
 }
 
 /**
- * Parse `options(targets: { "file.mbt": ["js"], ... })` from `moon.pkg` into a
- * `Map<fileName, Set<target>>`.
+ * Parse `options(targets: { "file.mbt": ["js"], ... })` (single-line or
+ * multi-line, positive or `["not", ...]` negative arrays) from `moon.pkg` into
+ * a `Map<fileName, TargetExpr>`.
  */
 function parseMoonPkgTargets(pkgDir) {
   const map = new Map();
   const pkgFile = path.join(pkgDir, "moon.pkg");
   if (!fs.existsSync(pkgFile)) return map;
-  const text = fs.readFileSync(pkgFile, "utf8");
-  const m = text.match(/targets\s*:\s*\{([\s\S]*?)\n\s*\}/);
-  if (!m) return map;
-  const entryRe = /"([^"]+\.mbt)"\s*:\s*\[\s*([^\]]*)\]/g;
+  const clean = stripMoonbitComments(fs.readFileSync(pkgFile, "utf8"));
+  const body = findBlockAfterKey(clean, "targets");
+  if (body === null) return map;
+
+  const entryRe = /"([^"]+\.mbt)"\s*:\s*\[/g;
   let e;
-  while ((e = entryRe.exec(m[1])) !== null) {
-    const targets = [...e[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
-    map.set(e[1], new Set(targets));
+  while ((e = entryRe.exec(body)) !== null) {
+    const openBracket = e.index + e[0].length - 1;
+    const inner = extractBalancedBlock(body, openBracket, "[", "]");
+    const jsonLike = `[${inner}]`.replace(/,\s*([\]}])/g, "$1");
+    let parsed = null;
+    try {
+      parsed = JSON.parse(jsonLike);
+    } catch {
+      parsed = [...inner.matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    }
+    if (Array.isArray(parsed)) {
+      map.set(e[1], parsed);
+    }
+    entryRe.lastIndex = openBracket + inner.length + 2;
   }
   return map;
 }
@@ -314,7 +352,7 @@ function mbtiParamType(paramStr) {
 function canonicalTypeString(t) {
   return String(t || "")
     .replace(/\s+/g, "")
-    .replace(/@[A-Za-z_][A-Za-z0-9_]*\./g, "");
+    .replace(/@[A-Za-z_][A-Za-z0-9_/-]*\./g, "");
 }
 
 function sameTypeStructure(a, b) {
@@ -323,34 +361,120 @@ function sameTypeStructure(a, b) {
   return Boolean(sa) && Boolean(sb) && sa === sb;
 }
 
+function unwrapOuterTuple(t) {
+  if (!t.startsWith("(") || !t.endsWith(")")) return null;
+  if (scanBalancedParens(t, 0) !== t.length - 1) return null;
+  return t.slice(1, -1).trim();
+}
+
+function splitGenericType(t) {
+  const openIdx = t.indexOf("[");
+  if (openIdx <= 0 || !t.endsWith("]")) return null;
+  let depth = 1;
+  let closeIdx = -1;
+  for (let i = openIdx + 1; i < t.length; i++) {
+    if (t[i] === "[") depth++;
+    else if (t[i] === "]") {
+      depth--;
+      if (depth === 0) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+  if (closeIdx !== t.length - 1) return null;
+  const head = t.slice(0, openIdx).trim();
+  if (!/^(?:@[A-Za-z_][A-Za-z0-9_/-]*\.)?[A-Za-z_][A-Za-z0-9_]*$/.test(head)) {
+    return null;
+  }
+  const args = splitTopLevelCommas(t.slice(openIdx + 1, closeIdx));
+  return { head, args };
+}
+
+function enrichTypeAtom(srcAtom, mbtiAtom) {
+  const s = String(srcAtom || "").trim();
+  const m = String(mbtiAtom || "").trim();
+  if (!s) return m;
+  if (!m) return s;
+  // NEVER replace any node in `srcType` that already has `@alias.`.
+  if (s.startsWith("@")) return s;
+  if (m.startsWith("@")) {
+    const lastDot = m.lastIndexOf(".");
+    if (lastDot >= 0 && m.slice(lastDot + 1) === s) return m;
+  }
+  return s;
+}
+
+function enrichTypeRecursive(s, m) {
+  // Optional suffix `T?`
+  const sOpt = s.endsWith("?");
+  const mOpt = m.endsWith("?");
+  if (sOpt || mOpt) {
+    if (sOpt && mOpt) {
+      return `${enrichTypeRecursive(s.slice(0, -1).trim(), m.slice(0, -1).trim())}?`;
+    }
+    return s;
+  }
+
+  // Function types (`(T) -> R`, `async () -> R`) stay verbatim from source.
+  if (/^(?:async\s+)?\(/.test(s) && /->/.test(s)) return s;
+
+  // Tuple `(A, B, ...)`
+  const sTuple = unwrapOuterTuple(s);
+  const mTuple = unwrapOuterTuple(m);
+  if (sTuple !== null || mTuple !== null) {
+    if (sTuple === null || mTuple === null) return s;
+    if (!sTuple && !mTuple) return s;
+    const sParts = splitTopLevelCommas(sTuple);
+    const mParts = splitTopLevelCommas(mTuple);
+    if (sParts.length !== mParts.length) return s;
+    return `(${sParts.map((sp, idx) => enrichTypeRecursive(sp, mParts[idx])).join(", ")})`;
+  }
+
+  // Generic `Head[Arg1, Arg2, ...]`
+  const sGen = splitGenericType(s);
+  const mGen = splitGenericType(m);
+  if (sGen || mGen) {
+    if (!sGen || !mGen || sGen.args.length !== mGen.args.length) return s;
+    const head = enrichTypeAtom(sGen.head, mGen.head);
+    const args = sGen.args.map((sa, idx) => enrichTypeRecursive(sa, mGen.args[idx]));
+    return `${head}[${args.join(", ")}]`;
+  }
+
+  return enrichTypeAtom(s, m);
+}
+
 /**
  * Reconcile a source type string with the (possibly stale) `.mbti` type. The
- * source wins unless the `.mbti` type is merely a more-qualified spelling of
- * the SAME structural type (e.g. `Json` → `@json.Json`), in which case the
- * qualified form is adopted. Optionality, tuple arity, and generic arguments
- * are compared exactly.
+ * source wins unless the `.mbti` type has the exact same structural shape AND
+ * adds qualification to a BARE node in `srcType` (e.g. `Json` → `@json.Json`,
+ * `Array[Json?]` → `Array[@json.Json?]`). Any node in `srcType` that already
+ * has an explicit `@alias.` qualifier (top-level or nested, such as
+ * `Array[@current.Item?]`) is NEVER replaced.
  */
-function enrichType(srcType, mbtiType) {
+export function enrichType(srcType, mbtiType) {
   const s = String(srcType || "").trim();
   const m = String(mbtiType || "").trim();
   if (!m) return s;
   if (!s) return m;
-  return sameTypeStructure(s, m) ? m : s;
+  if (!sameTypeStructure(s, m)) return s;
+  return enrichTypeRecursive(s, m);
 }
 
 /**
- * Is a source method parameter a genuine instance receiver? Accepts:
- *  - `Self`, `<StructName>`, or `@<alias>.<StructName>` as the exact type; OR
- *  - a bare `self` with NO type annotation (`p.type === ""`).
- * Rejects `StructName?`, `@other.StructName` (different struct), and
- * `self : Int32`.
+ * Is a source method parameter a genuine instance receiver? Accepts ONLY:
+ *  - an unlabelled, non-optional, non-defaulted param whose type is `Self` or
+ *    the exact unqualified `<StructName>`; OR
+ *  - an untyped positional param literally named `self` (`p.type === ""`).
+ * Rejects labelled/optional/defaulted params (`self~`, `self?`, `self~ = ...`),
+ * foreign `@other.<StructName>`, `StructName?`, untyped params not named `self`,
+ * and `self : Int32`.
  */
 function isReceiverParam(p, structName) {
+  if (!p || p.label || p.optional || p.hasDefault) return false;
   const type = String(p.type || "").trim();
-  if (type === "") return true; // bare `self` (no annotation)
-  if (type === "Self" || type === structName) return true;
-  const re = new RegExp(`^@[A-Za-z_][A-Za-z0-9_]*\\.${structName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-  return re.test(type);
+  if (type === "") return p.name === "self";
+  return type === "Self" || type === structName;
 }
 
 /**
@@ -493,10 +617,13 @@ function discoverStructsInDir(pkgDir, owner, target) {
   const watchFiles = [];
   const files = listMbtFiles(pkgDir, target);
   watchFiles.push(...files);
-  const combined = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  // Mask string literals/comments and blank out `#cfg`-gated items for other
-  // targets so discovery is immune to string content and target-specific code.
-  const cleanCombined = prepareSourceForDiscovery(combined, target);
+  const pkgManifest = path.join(pkgDir, "moon.pkg");
+  if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
+  // Mask string literals/comments and blank out `#cfg`-gated items PER FILE so
+  // an inactive item at the end of one file can never spill into the next file.
+  const cleanCombined = files
+    .map((f) => prepareSourceForDiscovery(fs.readFileSync(f, "utf8"), target))
+    .join("\n");
 
   const mbtiPath = path.join(pkgDir, "pkg.generated.mbti");
   let mbti = null;
@@ -654,8 +781,15 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
 
   const pkgFiles = listMbtFiles(pkgDir, target);
   watchFiles.push(...pkgFiles);
-  const pkgCombined = pkgFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  const cleanPkg = prepareSourceForDiscovery(pkgCombined, target);
+  for (const mf of ["moon.mod", "moon.mod.json"]) {
+    const p = path.join(moduleRoot, mf);
+    if (fs.existsSync(p)) watchFiles.push(p);
+  }
+  const cfgPath = findCloudflareConfig(pkgDir);
+  if (cfgPath) watchFiles.push(cfgPath);
+  const cleanPkg = pkgFiles
+    .map((f) => prepareSourceForDiscovery(fs.readFileSync(f, "utf8"), target))
+    .join("\n");
 
   detectHandlers({ cleanCombined: cleanPkg, handlers });
 
@@ -702,7 +836,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
     handlers,
     durableObjects,
     serviceEntrypoints,
-    watchFiles,
+    watchFiles: [...new Set(watchFiles)],
     importedAliases: Object.fromEntries(pkgImports),
   };
 }

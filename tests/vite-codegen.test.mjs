@@ -6,7 +6,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { moonflare, moonflareJs, moonflareWasm } from "../vite-plugin/index.mjs";
-import { parseMbti, discoverPackage, parseMoonPkgImports, appEnvOwnerAlias } from "../vite-plugin/mbti.mjs";
+import {
+  parseMbti,
+  discoverPackage,
+  parseMoonPkgImports,
+  appEnvOwnerAlias,
+  enrichType,
+} from "../vite-plugin/mbti.mjs";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
 import {
   parseConfigExports,
@@ -18,6 +24,7 @@ import {
 } from "../vite-plugin/durable-objects.mjs";
 import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
 import {
+  applyServerWatchConfig,
   compileMoonbitPackage,
   createZeroBoilerplateWrapper,
   withMoonPath,
@@ -25,8 +32,11 @@ import {
   maskInactiveTargetItems,
   stripJsComments,
   findWorkerScopedBlock,
+  validateJsIdentifiers,
+  WATCH_IGNORE_PATTERNS,
 } from "../vite-plugin/shared.mjs";
 import { readWasmModuleInfo, renderStandaloneWasmModule } from "../vite-plugin/wasm.mjs";
+import { mergeConfig } from "vite";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -167,10 +177,13 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
     const source = helperBlocks.join("\n\n");
     expect(source).toContain("block_concurrency_while");
     expect(source).toContain("mf_do_Notes_instances.get(ctx.do_id)");
-    // The getter double-checks the cache INSIDE block_concurrency_while so
-    // concurrent requests never run init() twice.
+    // The getter double-checks the cache INSIDE block_concurrency_while AND
+    // compares incarnation so recreated DO instances re-run init().
     const occurrences = source.split("mf_do_Notes_instances.get(ctx.do_id)").length - 1;
     expect(occurrences).toBeGreaterThanOrEqual(2);
+    const incChecks = source.split("if inc == ctx.incarnation => inst").length - 1;
+    expect(incChecks).toBeGreaterThanOrEqual(2);
+    expect(source).toContain("mf_do_Notes_instances.set(ctx.do_id, (ctx.incarnation, inst))");
     expect(source).toContain("@bindings.DurableObject::init(ctx, env)");
   });
 
@@ -677,46 +690,48 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
 
   it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc/wasm", () => {
     const { dir } = createProbePackage();
-    let wrapper = null;
     try {
-      generateMoonflareTypes({
-        pkgDir: dir,
-        moduleRoot: ROOT,
-        moduleName: MODULE_NAME,
-      });
-
-      const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
-        discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir });
-      expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
-
-      wrapper = createZeroBoilerplateWrapper({
-        moduleRoot: ROOT,
-        moduleName: MODULE_NAME,
-        pkgDir: dir,
-        target: "js",
-        handlers,
-        durableObjects,
-        serviceEntrypoints,
-        importedAliases,
-      });
-
       for (const target of ["js", "wasm-gc", "wasm"]) {
-        const pkgRes = runMoonCheck(path.basename(dir), target);
-        expect(
-          pkgRes.status,
-          `moon check ${target} probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
-        ).toBe(0);
-        const wrapRes = runMoonCheck(
-          path.relative(ROOT, wrapper.wrapperDir),
+        generateMoonflareTypes({
+          pkgDir: dir,
+          moduleRoot: ROOT,
+          moduleName: MODULE_NAME,
           target,
-        );
-        expect(
-          wrapRes.status,
-          `moon check ${target} wrapper:\n${wrapRes.stdout}${wrapRes.stderr}`,
-        ).toBe(0);
+        });
+
+        const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
+          discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
+        expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
+
+        const wrapper = createZeroBoilerplateWrapper({
+          moduleRoot: ROOT,
+          moduleName: MODULE_NAME,
+          pkgDir: dir,
+          target,
+          handlers,
+          durableObjects,
+          serviceEntrypoints,
+          importedAliases,
+        });
+        try {
+          const pkgRes = runMoonCheck(path.basename(dir), target);
+          expect(
+            pkgRes.status,
+            `moon check ${target} probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
+          ).toBe(0);
+          const wrapRes = runMoonCheck(
+            path.relative(ROOT, wrapper.wrapperDir),
+            target,
+          );
+          expect(
+            wrapRes.status,
+            `moon check ${target} wrapper:\n${wrapRes.stdout}${wrapRes.stderr}`,
+          ).toBe(0);
+        } finally {
+          wrapper.cleanup();
+        }
       }
     } finally {
-      if (wrapper) wrapper.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -753,21 +768,21 @@ describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
     return { dir, name };
   }
 
-  it("detects fetch and sockets groups from compiled Wasm/WasmGC artifacts", () => {
+  it("detects fetch and sockets groups from compiled Wasm/WasmGC artifacts (including release + wasm-opt)", () => {
     const { dir } = createSocketProbe();
     try {
       for (const target of ["wasm-gc", "wasm"]) {
         const result = compileMoonbitPackage({
           pkgDir: dir,
           target,
-          release: false,
-          wasmOpt: false,
+          release: true,
+          wasmOpt: true,
         });
         const groups = detectUsedBindings(result.artifact, {
           durableObjects: [],
         });
-        expect(groups).toContain("fetch");
-        expect(groups).toContain("sockets");
+        expect(groups, `target=${target} release+wasmOpt groups`).toContain("fetch");
+        expect(groups, `target=${target} release+wasmOpt groups`).toContain("sockets");
       }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -1185,6 +1200,8 @@ describe("cloudflare.config token-aware parsing", () => {
   it("skips strings, supports quoted keys + generics, and classifies migration states", () => {
     const cfg = [
       'import { bindings, defineConfig, exports } from "cf/config";',
+      'const host = "example.com";',
+      "const url = `https://${host}/path`;",
       "export default defineConfig({",
       "  worker: {",
       '    name: "demo",',
@@ -1200,8 +1217,6 @@ describe("cloudflare.config token-aware parsing", () => {
       '      Expecting: exports.durableObject({ state: "expecting-transfer", transferFrom: "a", storage: "sqlite" }),',
       "    },",
       "  },",
-      '  const host = "example.com";',
-      "  const url = `https://${host}/path`;",
       "});",
     ].join("\n");
 
@@ -1288,7 +1303,10 @@ describe("standalone .mbt?wasm compute mode", () => {
     fs.writeFileSync(
       path.join(dir, "compute.mbt"),
       [
+        '#export_name("fetch")',
         "pub fn fetch() -> Int32 { 42 }",
+        '#export_name("add")',
+        "pub fn add(a : Int32, b : Int32) -> Int32 { a + b }",
         'pub fn greet(name : String) -> String { "hello " + name }',
       ].join("\n"),
     );
@@ -1308,9 +1326,11 @@ describe("standalone .mbt?wasm compute mode", () => {
       expect(result.artifact).not.toContain("moonflare_entry_");
       expect(result.durableObjects).toEqual([]);
       expect(result.serviceEntrypoints).toEqual([]);
-      // js-string builtins are allowed → render must not throw.
+      // js-string builtins are allowed → render must not throw and exports functions.
       const out = renderStandaloneWasmModule(result.artifact);
       expect(out).toContain("new WebAssembly.Instance(wasmModule)");
+      expect(out).toContain("export const fetch = __exports.fetch;");
+      expect(out).toContain("export const add = __exports.add;");
       expect(out).not.toContain("createWorker");
       expect(out).toContain("export default __exports;");
     } finally {
@@ -1318,16 +1338,16 @@ describe("standalone .mbt?wasm compute mode", () => {
     }
   });
 
-  it("readWasmModuleInfo accepts js-string builtins and rejects mf imports", () => {
-    const bytes = buildWasmModule({
+  it("readWasmModuleInfo accepts valid js-string builtins and rejects invalid builtins + mf imports", () => {
+    const validBytes = buildWasmModule({
       imports: [
-        { module: "wasm:js-string", name: "foo" },
-        { module: "wasm:js/string-constants", name: "bar" },
+        { module: "wasm:js-string", name: "length", kind: "function", params: [0x6f], results: [0x7f] },
+        { module: "wasm:js/string-constants", name: "bar", kind: "global", valType: 0x6f, mutable: false },
       ],
       exports: ["add"],
     });
     const tmp = path.join(os.tmpdir(), `moonflare-wasm-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmp, bytes);
+    fs.writeFileSync(tmp, validBytes);
     try {
       const info = readWasmModuleInfo(tmp);
       const mods = info.imports.map((i) => i.module);
@@ -1336,6 +1356,58 @@ describe("standalone .mbt?wasm compute mode", () => {
       expect(() => renderStandaloneWasmModule(tmp)).not.toThrow();
     } finally {
       fs.rmSync(tmp, { force: true });
+    }
+
+    // Invalid wasm:js-string function name ("foo") must be rejected.
+    const badFnBytes = buildWasmModule({
+      imports: [{ module: "wasm:js-string", name: "foo", kind: "function" }],
+      exports: ["add"],
+    });
+    const tmpBadFn = path.join(os.tmpdir(), `moonflare-wasm-badfn-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
+    fs.writeFileSync(tmpBadFn, badFnBytes);
+    try {
+      expect(() => renderStandaloneWasmModule(tmpBadFn)).toThrow(/unsupported builtin imports/);
+    } finally {
+      fs.rmSync(tmpBadFn, { force: true });
+    }
+
+    // Invalid wasm:js/string-constants encoded as a function (not immutable externref global) must be rejected.
+    const badConstFnBytes = buildWasmModule({
+      imports: [{ module: "wasm:js/string-constants", name: "bar", kind: "function" }],
+      exports: ["add"],
+    });
+    const tmpBadConstFn = path.join(os.tmpdir(), `moonflare-wasm-badcfn-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
+    fs.writeFileSync(tmpBadConstFn, badConstFnBytes);
+    try {
+      expect(() => renderStandaloneWasmModule(tmpBadConstFn)).toThrow(/Unable to parse|unsupported builtin/);
+    } finally {
+      fs.rmSync(tmpBadConstFn, { force: true });
+    }
+
+    // Invalid wasm:js/string-constants as mutable global or i32 global must be rejected.
+    const badConstMutBytes = buildWasmModule({
+      imports: [{ module: "wasm:js/string-constants", name: "bar", kind: "global", valType: 0x6f, mutable: true }],
+      exports: ["add"],
+    });
+    const tmpBadMut = path.join(os.tmpdir(), `moonflare-wasm-badmut-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
+    fs.writeFileSync(tmpBadMut, badConstMutBytes);
+    try {
+      expect(() => renderStandaloneWasmModule(tmpBadMut)).toThrow(/Unable to parse|unsupported builtin/);
+    } finally {
+      fs.rmSync(tmpBadMut, { force: true });
+    }
+
+    // Invalid wasm:js-string.length with wrong signature () -> () must be rejected.
+    const badSigBytes = buildWasmModule({
+      imports: [{ module: "wasm:js-string", name: "length", kind: "function" }],
+      exports: ["add"],
+    });
+    const tmpBadSig = path.join(os.tmpdir(), `moonflare-wasm-badsig-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
+    fs.writeFileSync(tmpBadSig, badSigBytes);
+    try {
+      expect(() => renderStandaloneWasmModule(tmpBadSig)).toThrow(/Unable to parse|signature/);
+    } finally {
+      fs.rmSync(tmpBadSig, { force: true });
     }
 
     const mfBytes = buildWasmModule({
@@ -1351,10 +1423,10 @@ describe("standalone .mbt?wasm compute mode", () => {
     }
   });
 
-  it("guards reserved/invalid JS export names", () => {
+  it("guards reserved/invalid JS export names including wasmModule, __instance, and WebAssembly", () => {
     const bytes = buildWasmModule({
       imports: [],
-      exports: ["add", "default", "eval", "__exports", "1bad"],
+      exports: ["add", "default", "eval", "__exports", "wasmModule", "__instance", "WebAssembly", "1bad"],
     });
     const tmp = path.join(os.tmpdir(), `moonflare-wasm-resv-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
     fs.writeFileSync(tmp, bytes);
@@ -1364,6 +1436,9 @@ describe("standalone .mbt?wasm compute mode", () => {
       expect(out).not.toContain("export const default");
       expect(out).not.toContain("export const eval");
       expect(out).not.toContain("export const __exports");
+      expect(out).not.toContain("export const wasmModule");
+      expect(out).not.toContain("export const __instance");
+      expect(out).not.toContain("export const WebAssembly");
       expect(out).not.toContain("export const 1bad");
     } finally {
       fs.rmSync(tmp, { force: true });
@@ -1453,15 +1528,15 @@ describe("detectUsedBindings cache.open + independent fetch detection", () => {
     return { dir };
   }
 
-  it("detects cache.open without falsely triggering outbound fetch", () => {
+  it("detects cache.open without falsely triggering outbound fetch (including release + wasm-opt)", () => {
     const { dir } = createCacheProbe();
     try {
       for (const target of ["wasm-gc", "wasm"]) {
         const result = compileMoonbitPackage({
           pkgDir: dir,
           target,
-          release: false,
-          wasmOpt: false,
+          release: true,
+          wasmOpt: true,
         });
         const groups = detectUsedBindings(result.artifact, { durableObjects: [] });
         expect(groups).toContain("cache");
@@ -1574,55 +1649,678 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
 
   it("compiles cross-package types, WorkerEntrypoint, AppEnv on fetch+scheduled, and optional-labelled RPC params", () => {
     const { dir } = createRichProbePackage();
-    let wrapper = null;
     try {
-      generateMoonflareTypes({
-        pkgDir: dir,
-        moduleRoot: ROOT,
-        moduleName: MODULE_NAME,
-      });
-
-      const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
-        discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir });
-      expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
-      expect(serviceEntrypoints.map((s) => s.name)).toEqual(["Greeter"]);
-      expect(handlers.fetchUsesAppEnv).toBe(true);
-      expect(handlers.scheduledUsesAppEnv).toBe(true);
-
-      wrapper = createZeroBoilerplateWrapper({
-        moduleRoot: ROOT,
-        moduleName: MODULE_NAME,
-        pkgDir: dir,
-        target: "js",
-        handlers,
-        durableObjects,
-        serviceEntrypoints,
-        importedAliases,
-      });
-
       for (const target of ["js", "wasm-gc", "wasm"]) {
-        const pkgRes = runMoonCheck(path.basename(dir), target);
-        expect(
-          pkgRes.status,
-          `moon check ${target} rich probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
-        ).toBe(0);
-        const wrapRes = runMoonCheck(
-          path.relative(ROOT, wrapper.wrapperDir),
+        generateMoonflareTypes({
+          pkgDir: dir,
+          moduleRoot: ROOT,
+          moduleName: MODULE_NAME,
           target,
-        );
-        expect(
-          wrapRes.status,
-          `moon check ${target} rich wrapper:\n${wrapRes.stdout}${wrapRes.stderr}`,
-        ).toBe(0);
+        });
+
+        const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
+          discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir, target });
+        expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
+        expect(serviceEntrypoints.map((s) => s.name)).toEqual(["Greeter"]);
+        expect(handlers.fetchUsesAppEnv).toBe(true);
+        expect(handlers.scheduledUsesAppEnv).toBe(true);
+
+        const wrapper = createZeroBoilerplateWrapper({
+          moduleRoot: ROOT,
+          moduleName: MODULE_NAME,
+          pkgDir: dir,
+          target,
+          handlers,
+          durableObjects,
+          serviceEntrypoints,
+          importedAliases,
+        });
+        try {
+          const pkgRes = runMoonCheck(path.basename(dir), target);
+          expect(
+            pkgRes.status,
+            `moon check ${target} rich probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
+          ).toBe(0);
+          const wrapRes = runMoonCheck(
+            path.relative(ROOT, wrapper.wrapperDir),
+            target,
+          );
+          expect(
+            wrapRes.status,
+            `moon check ${target} rich wrapper:\n${wrapRes.stdout}${wrapRes.stderr}`,
+          ).toBe(0);
+        } finally {
+          wrapper.cleanup();
+        }
       }
     } finally {
-      if (wrapper) wrapper.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
+// ---------------------------------------------------------------------------
+// Wave 2 Round 4 regression tests (P1-R3-01 .. P1-R3-10 + P2 polish)
+// ---------------------------------------------------------------------------
+
+describe("Wave 2 Round 4 hardening regressions", () => {
+  it("P1-R3-01: detects WasmGC string-constant fetch import via raw binary fallback", () => {
+    const tmp = path.join(os.tmpdir(), `moonflare-opt-fallback-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
+    // Invalid/uncompilable Wasm buffer that contains the raw WasmGC string-constant fetch import bytes.
+    fs.writeFileSync(tmp, Buffer.concat([Buffer.from("\x00asm\x99\x00\x00\x00"), Buffer.from("\x18wasm:js/string-constants\x05fetch", "utf8")]));
+    try {
+      expect(detectUsedBindings(tmp)).toContain("fetch");
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  });
+
+  it("P1-R3-02: recursive enrichType preserves explicit @alias. qualifiers while enriching bare nodes", () => {
+    expect(enrichType("@current.Item", "@old.Item")).toBe("@current.Item");
+    expect(enrichType("Array[@current.Item?]", "Array[@old.Item?]")).toBe("Array[@current.Item?]");
+    expect(enrichType("(@current.Item, Json)", "(@old.Item, @json.Json)")).toBe("(@current.Item, @json.Json)");
+    expect(enrichType("@current.Box[Json]", "@old.Box[@json.Json]")).toBe("@current.Box[@json.Json]");
+    expect(enrichType("Array[Json?]", "Array[@json.Json?]")).toBe("Array[@json.Json?]");
+    expect(enrichType("Box[@current.Item]", "@pkg.Box[@old.Item]")).toBe("@pkg.Box[@current.Item]");
+    expect(enrichType("Array[@current.Item]", "Array[@old.Item]?")).toBe("Array[@current.Item]");
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-qual-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(
+        path.join(dir, "counter.mbt"),
+        [
+          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub async fn Counter::get_items(self : Counter, one : @current.Item) -> Array[@current.Item?] raise Error {",
+          "  let _ = (self, one)",
+          "  []",
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "pkg.generated.mbti"),
+        [
+          'package "p/counter"',
+          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub async fn Counter::get_items(Self, @old.Item) -> Array[@old.Item?]",
+          "pub impl @bindings.DurableObject for Counter",
+        ].join("\n"),
+      );
+      const { durableObjects } = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir });
+      const m = durableObjects[0].rpcMethods.find((x) => x.name === "get_items");
+      expect(m.params[1].type).toBe("@current.Item");
+      expect(m.returnType).toBe("Array[@current.Item?]");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-03: strict isReceiverParam rejects foreign @other.Counter, labelled/optional/defaulted, and untyped non-self", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-recv-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/bindings",\n}\n');
+      fs.writeFileSync(
+        path.join(dir, "counter.mbt"),
+        [
+          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub fn Counter::from_other(other : @old.Counter) -> Int32 { let _ = other; 1 }",
+          "pub fn Counter::labelled(self~ : Counter) -> Int32 { let _ = self; 1 }",
+          "pub fn Counter::optional(self? : Counter) -> Int32 { let _ = self; 1 }",
+          "pub fn Counter::defaulted(self~ : Counter = fail(\"x\")) -> Int32 { let _ = self; 1 }",
+          "pub fn Counter::untyped_other(other) -> Int32 { let _ = other; 1 }",
+          "pub fn Counter::untyped_self(self) -> Int32 { let _ = self; 1 }",
+          "pub async fn Counter::real_rpc(self : Counter) -> Int32 { let _ = self; 2 }",
+        ].join("\n"),
+      );
+      const { durableObjects } = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir });
+      const names = durableObjects[0].rpcMethods.map((m) => m.name).sort();
+      expect(names).toEqual(["real_rpc", "untyped_self"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-04: single-line moon.pkg targets, negative ['not', 'js'], per-file masking, and brace-less #cfg items", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-targets-"));
+    try {
+      // Compact single-line targets syntax emitted by moonfmt + negative target array.
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          'import { "jmorrell/moonflare/src/bindings", "jmorrell/moonflare/src/http", "jmorrell/moonflare/src/runtime" }',
+          'options(targets: { "js_only.mbt": ["js"], "non_js.mbt": ["not", "js"] })',
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "js_only.mbt"),
+        [
+          "pub struct JsOnly { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for JsOnly with init(ctx, _env) { { ctx, } }",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "non_js.mbt"),
+        [
+          "pub struct NonJs { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for NonJs with init(ctx, _env) { { ctx, } }",
+        ].join("\n"),
+      );
+      // Brace-less #cfg items in a_braceless.mbt MUST NOT swallow following items or next file b_live.mbt!
+      fs.writeFileSync(
+        path.join(dir, "a_braceless.mbt"),
+        [
+          '#cfg(target="js")',
+          "const JS_CONST : Int = 1",
+          "///|",
+          '#cfg(target="js")',
+          'extern "js" fn js_ext() -> Int = "() => 1"',
+          '#cfg(target="js")',
+          "pub type JsAlias Int",
+          '#cfg(target="js")',
+          "pub suberror JsErr String",
+          '#cfg(target="js")',
+          "pub struct JsTuple(Int, String)",
+          '#cfg(target="js")',
+          "let js_val : Int = 42",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "b_live.mbt"),
+        [
+          "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response {",
+          "  let _ = (req, env, ctx)",
+          "  @http.Response::not_found()",
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "c_samefile.mbt"),
+        [
+          '#cfg(target="js")',
+          "const ONLY_JS : Int = 1",
+          "pub fn register() -> Unit { () }",
+        ].join("\n"),
+      );
+
+      const js = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir, target: "js" });
+      expect(js.durableObjects.map((d) => d.name)).toEqual(["JsOnly"]);
+      expect(js.handlers.fetch).toBe(true);
+      expect(js.handlers.register).toBe(true);
+
+      for (const t of ["wasm-gc", "wasm"]) {
+        const w = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir, target: t });
+        expect(w.durableObjects.map((d) => d.name)).toEqual(["NonJs"]);
+        expect(w.handlers.fetch).toBe(true);
+        expect(w.handlers.register).toBe(true);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-05: masks nested MoonBit string interpolations in \"...\" and $|...", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-interp-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import { "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          'let s = "value=\\{"pub fn register()"}"',
+          'let t = "nested=\\{if true { "}" } else { "pub async fn fetch(req, env : AppEnv, ctx)" }}"',
+          "let u =",
+          '  $|multi=\\{"pub fn register()"}',
+        ].join("\n"),
+      );
+      const { handlers } = discoverPackage({ moduleRoot: dir, moduleName: "p", pkgDir: dir });
+      expect(handlers.register).toBe(false);
+      expect(handlers.fetch).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, resolves bare subpackage AppEnv, and rejects unresolved aliases", () => {
+    // 1. Subpackage imports @models (worker does NOT import @models): wrapper merges spec.importMap.
+    const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-subimp-"));
+    try {
+      fs.writeFileSync(path.join(dir1, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir1, "moon.pkg"),
+        'import {\n  "probe/notes",\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      );
+      fs.writeFileSync(path.join(dir1, "worker.mbt"), "pub using @notes { type Notes }\n");
+      fs.mkdirSync(path.join(dir1, "notes"));
+      fs.writeFileSync(
+        path.join(dir1, "notes", "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/bindings",\n  "probe/models" @models,\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir1, "notes", "notes.mbt"),
+        [
+          "pub struct AppEnv { env : @runtime.Env }",
+          "pub fn AppEnv::from(env : @runtime.Env) -> AppEnv { { env, } }",
+          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Notes with init(ctx, _env : AppEnv) { { ctx, } }",
+          "pub async fn Notes::get_item(self : Notes, item : @models.Item) -> @models.Item raise Error {",
+          "  let _ = self; item",
+          "}",
+        ].join("\n"),
+      );
+      const disc = discoverPackage({ moduleRoot: dir1, moduleName: "probe", pkgDir: dir1 });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir1,
+        moduleName: "probe",
+        pkgDir: dir1,
+        target: "js",
+        ...disc,
+      });
+      try {
+        const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entry).toContain("@models.Item");
+        // Bare AppEnv in subpackage `notes` resolves to `@notes.AppEnv::from(env)`, not `@mf_user`.
+        expect(entry).toContain("@notes.AppEnv::from(env)");
+        expect(pkg).toContain('"probe/models",');
+        expect(pkg).toContain('"probe/notes",');
+      } finally {
+        wrapper.cleanup();
+      }
+    } finally {
+      fs.rmSync(dir1, { recursive: true, force: true });
+    }
+
+    // 2. Worker imports `"probe/library" @mf_user` and uses `@mf_user.AppEnv` -> picks `@mf_user_1`.
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-mfuser-"));
+    try {
+      fs.writeFileSync(path.join(dir2, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir2, "moon.pkg"),
+        'import {\n  "probe/library" @mf_user,\n  "jmorrell/moonflare/src/http",\n  "jmorrell/moonflare/src/runtime",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir2, "worker.mbt"),
+        "pub async fn fetch(req : @http.Request, env : @mf_user.AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response {\n  let _ = (req, env, ctx)\n  @http.Response::not_found()\n}\n",
+      );
+      const disc = discoverPackage({ moduleRoot: dir2, moduleName: "probe", pkgDir: dir2 });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir2,
+        moduleName: "probe",
+        pkgDir: dir2,
+        target: "js",
+        ...disc,
+      });
+      try {
+        expect(wrapper.userAlias).toBe("mf_user_1");
+        const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        expect(entry).toContain("@mf_user_1.fetch(req, @mf_user.AppEnv::from(raw_env), ctx)");
+        expect(pkg).toContain('"probe/library" @mf_user,');
+        expect(pkg).toContain('"probe" @mf_user_1,');
+      } finally {
+        wrapper.cleanup();
+      }
+    } finally {
+      fs.rmSync(dir2, { recursive: true, force: true });
+    }
+
+    // 3. Conflicting @models across two subpackages throws in BOTH generateMoonflareTypes & createZeroBoilerplateWrapper.
+    const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-conflict-"));
+    try {
+      fs.writeFileSync(path.join(dir3, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir3, "moon.pkg"),
+        [
+          "import {",
+          '  "probe/sub_a",',
+          '  "probe/sub_b",',
+          '  "probe/v2/models" @models,',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "moonbitlang/core/json",',
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir3, "worker.mbt"),
+        "pub using @sub_a { type DoA }\npub using @sub_b { type DoB }\n",
+      );
+      fs.mkdirSync(path.join(dir3, "sub_a"));
+      fs.writeFileSync(
+        path.join(dir3, "sub_a", "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "probe/v1/models" @models }\n',
+      );
+      fs.writeFileSync(
+        path.join(dir3, "sub_a", "a.mbt"),
+        [
+          "pub struct DoA { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for DoA with init(ctx, _env) { { ctx, } }",
+          "pub async fn DoA::get(self : DoA, item : @models.Item) -> @models.Item { let _ = self; item }",
+        ].join("\n"),
+      );
+      fs.mkdirSync(path.join(dir3, "sub_b"));
+      fs.writeFileSync(
+        path.join(dir3, "sub_b", "moon.pkg"),
+        'import { "jmorrell/moonflare/src/bindings", "probe/v2/models" @models }\n',
+      );
+      fs.writeFileSync(
+        path.join(dir3, "sub_b", "b.mbt"),
+        [
+          "pub struct DoB { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for DoB with init(ctx, _env) { { ctx, } }",
+          "pub async fn DoB::get(self : DoB, item : @models.Item) -> @models.Item { let _ = self; item }",
+        ].join("\n"),
+      );
+      expect(() =>
+        generateMoonflareTypes({ pkgDir: dir3, moduleRoot: dir3, moduleName: "probe" }),
+      ).toThrow(/conflicting package alias "@models"/i);
+      const disc = discoverPackage({ moduleRoot: dir3, moduleName: "probe", pkgDir: dir3 });
+      expect(() =>
+        createZeroBoilerplateWrapper({
+          moduleRoot: dir3,
+          moduleName: "probe",
+          pkgDir: dir3,
+          target: "js",
+          ...disc,
+        }),
+      ).toThrow(/conflicting package alias "@models"/i);
+    } finally {
+      fs.rmSync(dir3, { recursive: true, force: true });
+    }
+
+    // 4. Deduplicate wrapper/moon.pkg imports by canonical package path (never import runtime twice!).
+    const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-dedup-"));
+    try {
+      fs.writeFileSync(path.join(dir4, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir4, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/runtime" @rt,\n  "jmorrell/moonflare/src/http",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir4, "worker.mbt"),
+        "pub async fn fetch(req : @http.Request, env : @rt.AppEnv, ctx : @rt.ExecutionContext) -> @http.Response {\n  let _ = (req, env, ctx)\n  @http.Response::not_found()\n}\n",
+      );
+      const disc = discoverPackage({ moduleRoot: dir4, moduleName: "probe", pkgDir: dir4 });
+      const wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: dir4,
+        moduleName: "probe",
+        pkgDir: dir4,
+        target: "js",
+        ...disc,
+      });
+      try {
+        const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
+        const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
+        const runtimeImports = pkg.split('"jmorrell/moonflare/src/runtime"').length - 1;
+        expect(runtimeImports).toBe(1);
+        expect(entry).toContain("@runtime.AppEnv::from(raw_env)");
+        expect(entry).not.toContain("@rt.");
+      } finally {
+        wrapper.cleanup();
+      }
+    } finally {
+      fs.rmSync(dir4, { recursive: true, force: true });
+    }
+
+    // 5. Unresolved @alias. in entry.mbt throws loudly.
+    const dir5 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-unres-"));
+    try {
+      fs.writeFileSync(path.join(dir5, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(path.join(dir5, "moon.pkg"), 'import { "jmorrell/moonflare/src/bindings" }\n');
+      fs.writeFileSync(
+        path.join(dir5, "worker.mbt"),
+        [
+          "pub struct Counter { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub async fn Counter::boom(self : Counter, x : @ghost.Thing) -> @ghost.Thing { let _ = self; x }",
+        ].join("\n"),
+      );
+      const disc = discoverPackage({ moduleRoot: dir5, moduleName: "probe", pkgDir: dir5 });
+      expect(() =>
+        createZeroBoilerplateWrapper({
+          moduleRoot: dir5,
+          moduleName: "probe",
+          pkgDir: dir5,
+          target: "js",
+          ...disc,
+        }),
+      ).toThrow(/unresolved package alias "@ghost\."/);
+    } finally {
+      fs.rmSync(dir5, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-08 & P1-R3-09: quoted structural keys, nested TS generics, template ${`}`}, and remote vs local worker/DO classification", () => {
+    const cfg = [
+      'import { bindings, defineConfig, exports } from "cf/config";',
+      "const remote = { name: 'other' };",
+      "export default defineConfig({",
+      '  "worker": {',
+      '    "name": "demo",',
+      '    "env": {',
+      '      "KEY": bindings.secret(),',
+      "      NESTED_Q: bindings.queue<Envelope<Message>>(),",
+      "      FN_Q: bindings.queue<{ id: string; cb: (x: Map<string, number>) => boolean }>(),",
+      "      TPL: bindings.text(`prefix ${`}`}`),",
+      "      AFTER_TPL: bindings.kv(),",
+      "      REMOTE_IDENT: bindings.worker({ worker: remote, exportName: \"Greeter\" }),",
+      '      REMOTE_QUOTED: bindings.worker({ "worker": "remote", exportName: "Greeter" }),',
+      '      LOCAL_NESTED_PROPS: bindings.worker({ exportName: "Greeter", props: { service: "other" } }),',
+      '      LOCAL_BY_NAME: bindings.worker({ worker: "demo", exportName: "Greeter" }),',
+      '      LOCAL_SELF: bindings.worker({ "worker": "self", "exportName": "Greeter" }),',
+      '      REMOTE_DO_STR: bindings.durableObject({ worker: "other", exportName: "Notes" }),',
+      '      REMOTE_DO_IDENT: bindings.durableObject({ worker: remote, exportName: "Notes" }),',
+      '      LOCAL_DO_NAME: bindings.durableObject({ worker: "demo", exportName: "Notes" }),',
+      '      LOCAL_DO_OMITTED: bindings.durableObject({ exportName: "Notes" }),',
+      "    },",
+      '    "exports": {',
+      '      Broken: exports.worker(),',
+      '      Historical: exports.durableObject({ "state": "deleted" }),',
+      '      Historical2: exports.durableObject({ "deleted": true }),',
+      "    },",
+      "  },",
+      "});",
+    ].join("\n");
+
+    const env = parseEnvBindings(cfg);
+    expect(env.map((e) => e.key)).toEqual([
+      "KEY",
+      "NESTED_Q",
+      "FN_Q",
+      "TPL",
+      "AFTER_TPL",
+      "REMOTE_IDENT",
+      "REMOTE_QUOTED",
+      "LOCAL_NESTED_PROPS",
+      "LOCAL_BY_NAME",
+      "LOCAL_SELF",
+      "REMOTE_DO_STR",
+      "REMOTE_DO_IDENT",
+      "LOCAL_DO_NAME",
+      "LOCAL_DO_OMITTED",
+    ]);
+    expect(env.find((e) => e.key === "KEY").kind).toBe("secret");
+    expect(env.find((e) => e.key === "NESTED_Q").kind).toBe("queue");
+    expect(env.find((e) => e.key === "FN_Q").kind).toBe("queue");
+    expect(env.find((e) => e.key === "AFTER_TPL").kind).toBe("kv");
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-cfg-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "demo"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/bindings",\n  "jmorrell/moonflare/src/runtime",\n  "moonbitlang/core/json",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub async fn Greeter::hi(self : Greeter) -> String { let _ = self; \"hi\" }",
+        ].join("\n"),
+      );
+      fs.writeFileSync(path.join(dir, "cloudflare.config.ts"), cfg);
+
+      // Historical quoted `"state": "deleted"` and `"deleted": true` are skipped,
+      // while quoted `"exports"` catches missing `Broken` WorkerEntrypoint!
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Notes"], serviceEntrypointNames: ["Greeter"] }),
+      ).toThrow(/declares WorkerEntrypoint export "Broken"/);
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Notes"], serviceEntrypointNames: ["Greeter", "Broken"] }),
+      ).not.toThrow();
+
+      // Generated AppEnv accessors classify remote vs local accurately!
+      const { content } = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "demo" });
+      expect(content).toContain("pub fn AppEnv::remote_ident(self : AppEnv) -> @bindings.ServiceFetcher");
+      expect(content).toContain("pub fn AppEnv::remote_quoted(self : AppEnv) -> @bindings.ServiceFetcher");
+      expect(content).toContain("pub fn AppEnv::local_nested_props(self : AppEnv) -> GreeterClient");
+      expect(content).toContain("pub fn AppEnv::local_by_name(self : AppEnv) -> GreeterClient");
+      expect(content).toContain("pub fn AppEnv::local_self(self : AppEnv) -> GreeterClient");
+      expect(content).toContain("pub fn AppEnv::remote_do_str(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      expect(content).toContain("pub fn AppEnv::remote_do_ident(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      expect(content).toContain("pub fn AppEnv::local_do_name(self : AppEnv) -> NotesNamespace");
+      expect(content).toContain("pub fn AppEnv::local_do_omitted(self : AppEnv) -> NotesNamespace");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R3-10: exact line-1 generated header guard (accepts current + legacy, rejects MoonFlareTools) and valid @alias diagnostic", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-hdr-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/runtime",\n}\n');
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "// empty\n");
+
+      // Legacy header from pre-R3 must upgrade cleanly.
+      fs.writeFileSync(
+        path.join(dir, "moonflare.generated.mbt"),
+        "// Generated by moonflare/vite — DO NOT EDIT.\n// old\n",
+      );
+      const upgraded = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
+      expect(upgraded.changed).toBe(true);
+      expect(upgraded.content.split("\n")[0]).toBe("// Generated by MoonFlare — DO NOT EDIT.");
+
+      // Current exact header overwrites cleanly.
+      fs.writeFileSync(
+        path.join(dir, "moonflare.generated.mbt"),
+        "// Generated by MoonFlare — DO NOT EDIT.\n// stale\n",
+      );
+      expect(() =>
+        generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
+      ).not.toThrow();
+
+      // Unrelated header starting with same prefix MUST be rejected.
+      fs.writeFileSync(
+        path.join(dir, "moonflare.generated.mbt"),
+        "// Generated by MoonFlareTools\n// custom\n",
+      );
+      expect(() =>
+        generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
+      ).toThrow(/not generated by MoonFlare/);
+
+      // Missing-import diagnostic must show `"path" @alias,` (NOT `as @alias`).
+      fs.writeFileSync(path.join(dir, "moon.pkg"), "import {}\n");
+      fs.unlinkSync(path.join(dir, "moonflare.generated.mbt"));
+      let errMsg = "";
+      try {
+        generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
+      } catch (e) {
+        errMsg = e.message;
+      }
+      expect(errMsg).toContain('"jmorrell/moonflare/src/runtime" @runtime,');
+      expect(errMsg).not.toContain(" as @");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P2 polish: reserved words in validateJsIdentifiers, no duplicate watch.ignored, watch dependencies, and optional-labelled nullable RPC rejection", () => {
+    // 1. validateJsIdentifiers rejects JS reserved words.
+    for (const bad of ["default", "class", "return", "eval", "123bad"]) {
+      expect(() => validateJsIdentifiers(new Map([[bad, {}]]), "Durable Object")).toThrow(
+        /not a valid JS identifier/,
+      );
+    }
+    expect(() => validateJsIdentifiers(new Map([["Counter", {}]]), "Durable Object")).not.toThrow();
+
+    // 2. applyServerWatchConfig does not duplicate userConfig.server.watch.ignored when merged by Vite.
+    for (const userIgnored of [["**/custom/**"], "**/custom/**", /custom/]) {
+      const userConfig = { server: { watch: { ignored: userIgnored } } };
+      const patch = applyServerWatchConfig({}, userConfig);
+      const merged = mergeConfig(userConfig, patch);
+      const ignored = merged.server.watch.ignored;
+      expect(ignored.length).toBe(1 + WATCH_IGNORE_PATTERNS.length);
+      expect(ignored[0]).toEqual(Array.isArray(userIgnored) ? userIgnored[0] : userIgnored);
+    }
+    // Preserves watch: null.
+    const nullPatch = applyServerWatchConfig({}, { server: { watch: null } });
+    expect(nullPatch.server.watch).toBeNull();
+
+    // 3. Watch dependencies include ancestor moon.mod/moon.mod.json, subpackage moon.pkg, and cloudflare.config.*.
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-watch-"));
+    try {
+      const workerDir = path.join(rootDir, "apps", "api");
+      const subDir = path.join(rootDir, "apps", "api", "counter");
+      fs.mkdirSync(subDir, { recursive: true });
+      const modJson = path.join(rootDir, "moon.mod.json");
+      fs.writeFileSync(modJson, JSON.stringify({ name: "ws" }));
+      const workerPkg = path.join(workerDir, "moon.pkg");
+      fs.writeFileSync(workerPkg, 'import { "ws/apps/api/counter", "jmorrell/moonflare/src/bindings" }\n');
+      const subPkg = path.join(subDir, "moon.pkg");
+      fs.writeFileSync(subPkg, 'import { "jmorrell/moonflare/src/bindings" }\n');
+      const cfCfg = path.join(workerDir, "cloudflare.config.ts");
+      fs.writeFileSync(cfCfg, "export default { worker: { name: 'api' } };\n");
+      fs.writeFileSync(path.join(workerDir, "worker.mbt"), "pub using @counter { type Counter }\n");
+      fs.writeFileSync(
+        path.join(subDir, "counter.mbt"),
+        "pub struct Counter { ctx : @bindings.DurableObjectContext }\npub impl @bindings.DurableObject for Counter with init(ctx, _env) { { ctx, } }\n",
+      );
+
+      const { watchFiles } = discoverPackage({
+        moduleRoot: rootDir,
+        moduleName: "ws",
+        pkgDir: workerDir,
+      });
+      expect(watchFiles).toContain(modJson);
+      expect(watchFiles).toContain(workerPkg);
+      expect(watchFiles).toContain(subPkg);
+      expect(watchFiles).toContain(cfCfg);
+    } finally {
+      fs.rmSync(rootDir, { recursive: true, force: true });
+    }
+
+    // 4. Optional-labelled nullable RPC params (`x? : Json`, `x? : Int32?`) are rejected.
+    expect(() =>
+      renderDurableObjectMoonbitCode({
+        userAlias: "mf_user",
+        durableObjects: [
+          {
+            name: "Counter",
+            rpcMethods: [
+              {
+                name: "set_meta",
+                params: [
+                  { name: "self", type: "Counter", label: false, optional: false, hasDefault: false },
+                  { name: "meta", type: "Json", label: true, optional: true, hasDefault: false },
+                ],
+                returnType: "Unit",
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/optional-labelled nullable parameter/);
+  });
+});
+
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
+// Supports typed function imports (`kind: "function"`, custom `params`/`results`)
+// and global imports (`kind: "global"`, `valType`, `mutable`).
 function buildWasmModule({ imports = [], exports = [] } = {}) {
   const enc = [];
   const u32 = (n) => {
@@ -1648,18 +2346,51 @@ function buildWasmModule({ imports = [], exports = [] } = {}) {
     enc.push(...payload);
   };
   enc.push(0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00);
+
+  // Build type table: type 0 is always `() -> ()`; custom function import signatures get subsequent indices.
+  const types = [{ params: [], results: [] }];
+  const funcImportTypeIndices = [];
+  let funcImportCount = 0;
+  for (const imp of imports) {
+    if ((imp.kind || "function") === "function") {
+      funcImportCount++;
+      const params = imp.params || [];
+      const results = imp.results || [];
+      if (params.length === 0 && results.length === 0) {
+        funcImportTypeIndices.push(0);
+      } else {
+        funcImportTypeIndices.push(types.length);
+        types.push({ params, results });
+      }
+    } else {
+      funcImportTypeIndices.push(-1);
+    }
+  }
+
   section(1, () => {
-    u32(1);
-    enc.push(0x60, 0x00, 0x00); // () -> ()
+    u32(types.length);
+    for (const t of types) {
+      enc.push(0x60);
+      u32(t.params.length);
+      for (const p of t.params) enc.push(p);
+      u32(t.results.length);
+      for (const r of t.results) enc.push(r);
+    }
   });
   if (imports.length) {
     section(2, () => {
       u32(imports.length);
-      for (const { module, name } of imports) {
-        str(module);
-        str(name);
-        enc.push(0x00, 0x00); // kind=func, type 0
-      }
+      imports.forEach((imp, idx) => {
+        str(imp.module);
+        str(imp.name);
+        const kind = imp.kind || "function";
+        if (kind === "global") {
+          enc.push(0x03, imp.valType ?? 0x6f, imp.mutable ? 0x01 : 0x00);
+        } else {
+          enc.push(0x00);
+          u32(funcImportTypeIndices[idx]);
+        }
+      });
     });
   }
   if (exports.length) {
@@ -1672,7 +2403,7 @@ function buildWasmModule({ imports = [], exports = [] } = {}) {
       exports.forEach((name, i) => {
         str(name);
         enc.push(0x00); // func
-        u32(imports.length + i);
+        u32(funcImportCount + i);
       });
     });
     section(10, () => {
