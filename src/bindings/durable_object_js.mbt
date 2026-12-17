@@ -35,14 +35,22 @@ extern "js" fn js_do_stub_rpc(
   #|   const opts = locationHint != null ? { locationHint: String(locationHint) } : undefined;
   #|   const stub = opts ? ns.get(doId, opts) : ns.get(doId);
   #|   return Promise.resolve(stub[methodName](...args)).then((result) => {
-  #|     if (result != null && typeof result[Symbol.dispose] === "function") {
-  #|       try {
-  #|         result[Symbol.dispose]();
-  #|       } catch {
-  #|         // ignore dispose errors
+  #|     if (result == null) return null;
+  #|     let snapshot;
+  #|     try {
+  #|       // Snapshot BEFORE disposing so the RPC value's contents survive.
+  #|       const json = JSON.stringify(result);
+  #|       snapshot = json === undefined ? null : JSON.parse(json);
+  #|     } finally {
+  #|       if (typeof result[Symbol.dispose] === "function") {
+  #|         try {
+  #|           result[Symbol.dispose]();
+  #|         } catch {
+  #|           // ignore dispose errors
+  #|         }
   #|       }
   #|     }
-  #|     return result;
+  #|     return snapshot;
   #|   });
   #| }
 
@@ -313,7 +321,15 @@ extern "js" fn js_make_do_response(
   headers : @runtime.JsAny,
   body : Bytes,
 ) -> @runtime.JsAny =
-  #| (status, headers, body) => new Response(status === 204 || status === 304 ? null : body, { status, headers })
+  #| (status, headers, body) => new Response(status === 204 || status === 205 || status === 304 ? null : body, { status, headers })
+
+///|
+extern "js" fn js_make_do_response_stream(
+  status : Int32,
+  headers : @runtime.JsAny,
+  stream : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (status, headers, stream) => new Response(stream, { status, headers })
 
 ///|
 extern "js" fn js_make_do_response_ws(
@@ -321,6 +337,51 @@ extern "js" fn js_make_do_response_ws(
   ws : @runtime.JsAny,
 ) -> @runtime.JsAny =
   #| (headers, ws) => new Response(null, { status: 101, headers, webSocket: ws })
+
+///|
+/// A Durable Object response carrying an optional streaming body or WebSocket
+/// upgrade (JS target). `stream_js` preserves the native `ReadableStream` so
+/// forwarded SSE/streaming bodies are not dropped to an empty buffer.
+pub struct DurableObjectResponse {
+  status : Int32
+  headers : Array[(String, String)]
+  body : Bytes
+  priv ws_upgrade : WebSocket?
+  priv stream_js : @runtime.JsAny?
+}
+
+///|
+/// Construct a plain (non-upgrade) Durable Object response.
+pub fn DurableObjectResponse::new(
+  body : Bytes,
+  status~ : Int32 = 200,
+  headers~ : Array[(String, String)] = [],
+) -> DurableObjectResponse {
+  { status, headers, body, ws_upgrade: None, stream_js: None }
+}
+
+///|
+/// Return the pending WebSocket upgrade on this response, if any.
+pub fn DurableObjectResponse::websocket(
+  self : DurableObjectResponse,
+) -> WebSocket? {
+  self.ws_upgrade
+}
+
+///|
+/// Build a `DurableObjectResponse` that upgrades the request to `client`.
+pub fn DurableObjectResponse::websocket_upgrade(
+  client : WebSocket,
+  headers~ : @http.Headers = @http.Headers::new(),
+) -> DurableObjectResponse {
+  {
+    status: 101,
+    headers: headers.entries(),
+    body: b"",
+    ws_upgrade: Some(client),
+    stream_js: None,
+  }
+}
 
 ///|
 pub struct DurableObjectNamespace {
@@ -439,6 +500,10 @@ extern "js" fn js_resp_websocket(resp : @runtime.JsAny) -> @runtime.JsAny =
   #| (resp) => resp.webSocket
 
 ///|
+extern "js" fn js_resp_body(resp : @runtime.JsAny) -> @runtime.JsAny =
+  #| (resp) => (resp && resp.body != null ? resp.body : undefined)
+
+///|
 /// Forward an HTTP request (including WebSocket 101 upgrades) to this Durable Object
 /// and return the `@http.Response` directly.
 pub async fn DurableObjectStub::fetch_http(
@@ -483,8 +548,14 @@ pub async fn DurableObjectStub::fetch_http(
       headers=out_headers,
     )
   }
-  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
-  @http.Response::new(bytes, status=js_resp_status(resp), headers=out_headers)
+  let status = js_resp_status(resp)
+  let raw_body = js_resp_body(resp)
+  let null_body = status == 204 || status == 205 || status == 304
+  if !null_body && !@runtime.js_is_nullish(raw_body) {
+    // Preserve the streaming body directly (never buffer it away).
+    return @http.Response::from_stream_js(raw_body, status=status, headers=out_headers)
+  }
+  @http.Response::new(b"", status=status, headers=out_headers)
 }
 
 ///|
@@ -671,7 +742,9 @@ pub async fn[T] DurableObjectStorage::transaction(
   let promise = js_do_storage_transaction(self.raw_storage, fn(txn) {
     let tx_storage : DurableObjectStorage = {
       do_id: self.do_id,
-      sql: { do_id: self.do_id, raw_storage: txn },
+      // `txn.sql` is undefined in workerd; keep SQLite pointing at the real
+      // storage backend while key/value reads/writes go through the txn.
+      sql: self.sql,
       raw_storage: txn,
     }
     @runtime.run_js_promise(async fn() {
@@ -863,15 +936,36 @@ pub fn DurableObjectContext::wait_until(
 pub fn DurableObjectResponse::from_http(
   resp : @http.Response,
 ) -> DurableObjectResponse {
-  let native = resp.to_js_response()
-  let ws_raw = js_obj_prop(native, "webSocket")
-  let ws_upgrade : WebSocket? = if @runtime.js_is_nullish(ws_raw) {
-    None
-  } else {
-    Some(WebSocket::from_js(ws_raw))
+  let ws_upgrade : WebSocket? = match resp.websocket_js() {
+    Some(raw) => Some(WebSocket::from_js(raw))
+    None => None
   }
-  let headers = js_headers_to_pairs(js_resp_headers(native))
-  { status: resp.status, headers, body: resp.body_bytes(), ws_upgrade }
+  let stream_js = resp.stream_js()
+  // Extract headers without materializing (and without locking) the stream.
+  let ev = resp.to_event_result()
+  let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
+  let headers : Array[(String, String)] = []
+  match parsed {
+    Object(obj) =>
+      match obj.get("headers") {
+        Some(Array(entries)) =>
+          for entry in entries {
+            match entry {
+              Array(pair) =>
+                if pair.length() >= 2 {
+                  match (pair[0], pair[1]) {
+                    (String(k), String(v)) => headers.push((k, v))
+                    _ => ()
+                  }
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+  { status: resp.status, headers, body: resp.body_bytes(), ws_upgrade, stream_js }
 }
 
 ///|
@@ -879,11 +973,20 @@ fn js_make_do_response_from(resp : DurableObjectResponse) -> @runtime.JsAny {
   match resp.ws_upgrade {
     Some(ws) => js_make_do_response_ws(js_pairs_to_js_headers(resp.headers), ws.raw_js())
     None =>
-      js_make_do_response(
-        resp.status,
-        js_pairs_to_js_headers(resp.headers),
-        resp.body,
-      )
+      match resp.stream_js {
+        Some(stream) =>
+          js_make_do_response_stream(
+            resp.status,
+            js_pairs_to_js_headers(resp.headers),
+            stream,
+          )
+        None =>
+          js_make_do_response(
+            resp.status,
+            js_pairs_to_js_headers(resp.headers),
+            resp.body,
+          )
+      }
   }
 }
 

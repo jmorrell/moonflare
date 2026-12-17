@@ -25,15 +25,17 @@ export async function dispatchServiceOp(op, meta, body, context) {
       // stubs are Proxies, so extracting the function and calling `.apply`
       // breaks `this`/proxy semantics, and `typeof` always reports "function".
       const result = await svc[methodName](...args);
-      const res = ok({ result: result === undefined ? null : result });
-      if (result != null && typeof result[Symbol.dispose] === "function") {
-        try {
-          result[Symbol.dispose]();
-        } catch {
-          // ignore dispose errors
+      try {
+        return ok({ result: result === undefined ? null : result });
+      } finally {
+        if (result != null && typeof result[Symbol.dispose] === "function") {
+          try {
+            result[Symbol.dispose]();
+          } catch {
+            // ignore dispose errors
+          }
         }
       }
-      return res;
     }
     default:
       return undefined;

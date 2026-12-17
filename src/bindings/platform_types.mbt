@@ -251,11 +251,6 @@ pub fn hyperdrive(env : @runtime.Env, binding : String) -> Hyperdrive {
 }
 
 ///|
-pub struct TcpSocket {
-  priv handle : Int32
-}
-
-///|
 pub struct AnalyticsEngine {
   binding : String
   priv env : @runtime.Env

@@ -27,8 +27,10 @@ export async function dispatchSocketsOp(op, meta, body, context) {
         { hostname: String(meta.hostname), port: Number(meta.port) | 0 },
         options,
       );
-      await socket.opened;
+      // Attach BEFORE awaiting `opened` so an immediate remote close/error is
+      // never left as an unhandled promise rejection.
       socket.closed.catch(() => {});
+      await socket.opened;
       const handle = allocHandle(
         { socket, writer: null, reader: null },
         {
@@ -91,17 +93,22 @@ export async function dispatchSocketsOp(op, meta, body, context) {
       const entry = getHandle(meta.handle, "tcp-socket");
       if (!entry) return ok({ ok: true });
       try {
-        try {
-          if (entry.reader) await entry.reader.cancel().catch(() => {});
-        } catch {
-          // ignore reader cancel errors
+        // Release the reader lock first (fire-and-forget) but do NOT await
+        // reader.cancel(): Cloudflare's socket.close() forcibly closes both
+        // stream sides, and awaiting cancel() can stall forever.
+        if (entry.reader) {
+          try {
+            entry.reader.releaseLock();
+          } catch {
+            // ignore release errors
+          }
+          entry.reader = null;
         }
-        try {
-          await entry.socket.close();
-        } catch {
-          // ignore socket close errors
-        }
+        // Propagate genuine socket.close() errors to the caller as HostError.
+        await entry.socket.close();
       } finally {
+        entry.reader = null;
+        entry.writer = null;
         releaseHandle(meta.handle);
       }
       return ok({ ok: true });

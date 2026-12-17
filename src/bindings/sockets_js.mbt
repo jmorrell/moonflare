@@ -1,68 +1,66 @@
 ///|
+/// A Cloudflare `connect()` TCP socket backed directly by the native JS socket.
+pub struct TcpSocket {
+  priv state : @runtime.JsAny
+}
+
+///|
 extern "js" fn js_tcp_connect(
   hostname : String,
   port : Int32,
   secure_transport : String,
+  allow_half_open : Bool,
 ) -> @runtime.JsAny =
-  #| (hostname, port, secureTransport) => (async () => {
+  #| (hostname, port, secureTransport, allowHalfOpen) => (async () => {
   #|   const modName = "cloudflare:sockets";
   #|   const mod = await import(/* @vite-ignore */ modName);
   #|   const opts = {};
   #|   if (secureTransport != null && String(secureTransport) !== "") {
   #|     opts.secureTransport = String(secureTransport);
   #|   }
+  #|   if (allowHalfOpen === true) {
+  #|     opts.allowHalfOpen = true;
+  #|   }
   #|   const socket = mod.connect({ hostname, port: port | 0 }, opts);
-  #|   await socket.opened;
+  #|   // Attach BEFORE awaiting `opened` so an immediate remote close/error is
+  #|   // never left as an unhandled promise rejection.
   #|   socket.closed.catch(() => {});
-  #|   const state = (globalThis.__mf_tcp_sockets ||= { nextId: 1, sockets: new Map() });
-  #|   if (state.nextId > 0x7ffffff0) state.nextId = 1;
-  #|   let id = state.nextId++;
-  #|   while (state.sockets.has(id)) id = state.nextId++;
-  #|   state.sockets.set(id, { socket, writer: null, reader: null });
-  #|   return id;
+  #|   await socket.opened;
+  #|   return { socket, reader: null, writer: null, closed: false };
   #| })();
 
 ///|
-extern "js" fn js_tcp_write(handle : Int32, data : Bytes) -> @runtime.JsAny =
-  #| (handle, data) => (async () => {
-  #|   const state = globalThis.__mf_tcp_sockets;
-  #|   const entry = state && state.sockets.get(Number(handle));
-  #|   if (!entry) throw new Error("TCP socket is not open");
-  #|   if (!entry.writer) entry.writer = entry.socket.writable.getWriter();
-  #|   await entry.writer.write(data);
+extern "js" fn js_tcp_write(state : @runtime.JsAny, data : Bytes) -> @runtime.JsAny =
+  #| (state, data) => (async () => {
+  #|   if (!state || state.closed) throw new Error("TCP socket is not open");
+  #|   if (!state.writer) state.writer = state.socket.writable.getWriter();
+  #|   await state.writer.write(data);
   #| })();
 
 ///|
-extern "js" fn js_tcp_read(handle : Int32) -> @runtime.JsAny =
-  #| (handle) => (async () => {
-  #|   const state = globalThis.__mf_tcp_sockets;
-  #|   const entry = state && state.sockets.get(Number(handle));
-  #|   if (!entry) throw new Error("TCP socket is not open");
-  #|   if (!entry.reader) entry.reader = entry.socket.readable.getReader();
-  #|   const res = await entry.reader.read();
+extern "js" fn js_tcp_read(state : @runtime.JsAny) -> @runtime.JsAny =
+  #| (state) => (async () => {
+  #|   if (!state || state.closed) throw new Error("TCP socket is not open");
+  #|   if (!state.reader) state.reader = state.socket.readable.getReader();
+  #|   const res = await state.reader.read();
   #|   if (res.done || res.value === null || res.value === undefined) return null;
   #|   return res.value instanceof Uint8Array ? res.value : new Uint8Array(res.value);
   #| })();
 
 ///|
-extern "js" fn js_tcp_close(handle : Int32) -> @runtime.JsAny =
-  #| (handle) => (async () => {
-  #|   const state = globalThis.__mf_tcp_sockets;
-  #|   if (!state) return;
-  #|   const id = Number(handle);
-  #|   const entry = state.sockets.get(id);
-  #|   if (!entry) return;
-  #|   state.sockets.delete(id);
+extern "js" fn js_tcp_close(state : @runtime.JsAny) -> @runtime.JsAny =
+  #| (state) => (async () => {
+  #|   if (!state || state.closed) return;
+  #|   state.closed = true;
   #|   try {
-  #|     if (entry.reader) await entry.reader.cancel().catch(() => {});
+  #|     // Cloudflare's socket.close() forcibly closes both stream sides; do NOT
+  #|     // await reader.cancel() first (it can stall forever waiting on the peer).
+  #|     if (state.reader) state.reader.cancel().catch(() => {});
   #|   } catch {
-  #|     // ignore reader cancel errors
+  #|     // ignore reader cancel errors (fire-and-forget)
   #|   }
-  #|   try {
-  #|     await entry.socket.close();
-  #|   } catch {
-  #|     // ignore socket close errors
-  #|   }
+  #|   // Propagate genuine socket.close() errors to the caller as HostError.
+  #|   await state.socket.close();
   #| })();
 
 ///|
@@ -70,9 +68,12 @@ pub async fn connect_tcp(
   hostname : String,
   port : Int32,
   secure_transport~ : String = "off",
+  allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @runtime.HostError {
-  let raw = @runtime.await_js(js_tcp_connect(hostname, port, secure_transport))
-  { handle: @runtime.js_as_int(raw) }
+  let raw = @runtime.await_js(
+    js_tcp_connect(hostname, port, secure_transport, allow_half_open),
+  )
+  { state: raw }
 }
 
 ///|
@@ -80,7 +81,7 @@ pub async fn TcpSocket::write(
   self : TcpSocket,
   data : Bytes,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_tcp_write(self.handle, data))
+  let _ = @runtime.await_js(js_tcp_write(self.state, data))
   ()
 }
 
@@ -88,7 +89,7 @@ pub async fn TcpSocket::write(
 pub async fn TcpSocket::read(
   self : TcpSocket,
 ) -> Bytes? raise @runtime.HostError {
-  let raw = @runtime.await_js(js_tcp_read(self.handle))
+  let raw = @runtime.await_js(js_tcp_read(self.state))
   if @runtime.js_is_nullish(raw) {
     // Clean EOF: the remote peer closed the connection.
     None
@@ -101,6 +102,6 @@ pub async fn TcpSocket::read(
 pub async fn TcpSocket::close(
   self : TcpSocket,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_tcp_close(self.handle))
+  let _ = @runtime.await_js(js_tcp_close(self.state))
   ()
 }

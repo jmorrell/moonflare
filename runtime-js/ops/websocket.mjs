@@ -35,6 +35,19 @@ export async function dispatchWebSocketOp(op, meta, body, context) {
       const ws = requireHandle(meta, op);
       ws.accept();
       persistHandle(meta.handle);
+      // Non-hibernating accepted sockets are not tracked by Durable Object
+      // hibernation, so release their persistent handle when the socket
+      // closes or errors instead of leaking it forever.
+      if (typeof ws.addEventListener === "function") {
+        let released = false;
+        const releaseOnce = () => {
+          if (released) return;
+          released = true;
+          releaseHandle(meta.handle);
+        };
+        ws.addEventListener("close", releaseOnce);
+        ws.addEventListener("error", releaseOnce);
+      }
       return ok({ ok: true });
     }
     case "ws.send_text": {
@@ -49,9 +62,19 @@ export async function dispatchWebSocketOp(op, meta, body, context) {
     }
     case "ws.close": {
       const ws = requireHandle(meta, op);
+      let shouldRelease = true;
       try {
         ws.close(meta.code ?? 1000, meta.reason ?? "");
-      } finally {
+      } catch (err) {
+        // ws.close() throws (e.g. RangeError for an invalid close code) while
+        // leaving the socket open. Only release the handle if the socket
+        // actually entered CLOSING/CLOSED.
+        shouldRelease = ws.readyState !== undefined && ws.readyState >= 2;
+        if (!shouldRelease) {
+          throw err;
+        }
+      }
+      if (shouldRelease) {
         releaseHandle(meta.handle);
       }
       return ok({ ok: true });
