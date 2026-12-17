@@ -1,15 +1,13 @@
 import {
   "jmorrell/moonflare/src/runtime",
   "jmorrell/moonflare/src/http",
-  "jmorrell/moonflare/src/bindings",
-  "moonbitlang/core/json",
 }
 
 import {
+  "jmorrell/moonflare/src/bindings",
   "jmorrell/moonflare/src/router",
+  "moonbitlang/core/async",
 } for "wbtest"
-
-warnings = "-29"
 
 options(
   targets: {

@@ -22,6 +22,8 @@ pub struct TestEnv {
     String,
     Map[String, (Int32, Array[(String, String)], Bytes)],
   ]
+  priv mut sql_handler : ((String, Array[Json]) -> Array[Json])?
+  priv sql_rows : Array[(String, Array[Json])]
 }
 
 ///|
@@ -36,6 +38,8 @@ pub fn TestEnv::new() -> TestEnv {
     fetch_mock: None,
     d1_mocks: Map([]),
     cache_entries: Map([]),
+    sql_handler: None,
+    sql_rows: [],
   }
 }
 
@@ -167,6 +171,159 @@ pub fn TestEnv::do_storage_get(
 }
 
 ///|
+pub fn TestEnv::do_storage_put(
+  self : TestEnv,
+  do_id : String,
+  key : String,
+  value : Json,
+) -> Unit {
+  let _ = self.with_do_storage(do_id)
+  match self.do_storage.get(do_id) {
+    Some(store) => store.set(key, value)
+    None => ()
+  }
+}
+
+///|
+pub fn TestEnv::do_storage_delete(
+  self : TestEnv,
+  do_id : String,
+  key : String,
+) -> Bool {
+  match self.do_storage.get(do_id) {
+    Some(store) =>
+      if store.contains(key) {
+        store.remove(key)
+        true
+      } else {
+        false
+      }
+    None => false
+  }
+}
+
+///|
+pub fn TestEnv::do_storage_list(
+  self : TestEnv,
+  do_id : String,
+  prefix~ : String = "",
+  limit~ : Int32 = 1000,
+) -> Array[(String, Json)] {
+  let out : Array[(String, Json)] = []
+  match self.do_storage.get(do_id) {
+    Some(store) => {
+      let keys = sorted_keys(store)
+      for k in keys {
+        if out.length() >= limit {
+          break
+        }
+        if k.has_prefix(prefix) {
+          match store.get(k) {
+            Some(v) => out.push((k, v))
+            None => ()
+          }
+        }
+      }
+    }
+    None => ()
+  }
+  out
+}
+
+///|
+pub fn TestEnv::do_storage_delete_all(self : TestEnv, do_id : String) -> Unit {
+  match self.do_storage.get(do_id) {
+    Some(store) => store.clear()
+    None => ()
+  }
+}
+
+///|
+pub fn TestEnv::do_alarm_set(
+  self : TestEnv,
+  do_id : String,
+  scheduled_time_ms : Int64,
+) -> Unit {
+  self.do_alarms.set(do_id, scheduled_time_ms)
+}
+
+///|
+pub fn TestEnv::do_alarm_get(self : TestEnv, do_id : String) -> Int64? {
+  self.do_alarms.get(do_id)
+}
+
+///|
+pub fn TestEnv::do_alarm_delete(self : TestEnv, do_id : String) -> Unit {
+  self.do_alarms.remove(do_id)
+}
+
+///|
+pub fn TestEnv::with_sql_handler(
+  self : TestEnv,
+  handler : (String, Array[Json]) -> Array[Json],
+) -> TestEnv {
+  self.sql_handler = Some(handler)
+  self
+}
+
+///|
+pub fn TestEnv::with_sql_rows(
+  self : TestEnv,
+  query_substr : String,
+  rows : Array[Json],
+) -> TestEnv {
+  self.sql_rows.push((query_substr, rows))
+  self
+}
+
+///|
+/// Look up configured SQL rows for a query, or `None` when unconfigured.
+fn TestEnv::call_sql_mock(
+  self : TestEnv,
+  query : String,
+  params : Array[Json],
+) -> Array[Json]? {
+  match self.sql_handler {
+    Some(handler) => Some(handler(query, params))
+    None => {
+      for (substr, rows) in self.sql_rows {
+        if query.contains(substr) {
+          return Some(rows)
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Run a SQL query against the configured SQL mock (target-agnostic).
+/// Raises `HostError` when no mock is configured for this query.
+pub fn TestEnv::sql_exec(
+  self : TestEnv,
+  do_id : String,
+  query : String,
+  params : Array[Json],
+) -> Array[Json] raise @runtime.HostError {
+  let _ = do_id
+  match self.call_sql_mock(query, params) {
+    Some(rows) => rows
+    None =>
+      raise @runtime.HostError(
+        "No SQL mock configured for query: \{query} (call TestEnv::with_sql_rows / with_sql_handler)",
+      )
+  }
+}
+
+///|
+fn[T] sorted_keys(m : Map[String, T]) -> Array[String] {
+  let keys : Array[String] = []
+  m.each(fn(k, _v) { keys.push(k) })
+  keys.sort()
+  keys
+}
+
+///|
 pub fn TestEnv::with_fetch_mock(
   self : TestEnv,
   handler : (
@@ -266,6 +423,14 @@ fn env_json_string_or(
   match obj.get(key) {
     Some(String(s)) => s
     _ => default
+  }
+}
+
+///|
+fn env_json_opt_json(obj : Map[String, Json], key : String) -> Json {
+  match obj.get(key) {
+    Some(v) => v
+    _ => Json::null()
   }
 }
 ///|
