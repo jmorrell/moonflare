@@ -64,8 +64,10 @@ Declare your MoonFlare imports in `moon.pkg` (use `"path" @alias` whenever you w
 import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
-  // Optional standalone Cloudflare types:
-  // "jmorrell/cf_sys",
+  "jmorrell/moonflare/bindings",
+  // Cloudflare platform bindings live in standalone jmorrell/cf_sys
+  // (KV, D1, R2, Queue producer, AI, Vectorize, Hyperdrive, ...):
+  "jmorrell/cf_sys",
   // Aliased import example:
   // "my-org/my-worker/notes" @notes,
 }
@@ -160,7 +162,7 @@ export default defineConfig({
 
 ## Building a MoonBit Library Against Cloudflare Types
 
-You do **not** need MoonFlare, npm, or Vite to write a MoonBit library that accepts Cloudflare Workers types. The standalone **`jmorrell/cf_sys`** module (`packages/cf_sys/`) depends only on `moonbitlang/core/json` — **zero dependency on `jmorrell/moonflare`** — and ships **39 Cloudflare & Web interfaces**, **12 literal-union enums**, **15 typed option structs**, singletons/globals, and Web constructors for both `js` and `wasm-gc`.
+You do **not** need MoonFlare, npm, or Vite to write a MoonBit library that accepts Cloudflare Workers types. The standalone **`jmorrell/cf_sys`** module (`packages/cf_sys/`) depends only on `moonbitlang/core/json` — **zero dependency on `jmorrell/moonflare`** — and is the **single source of truth for all Cloudflare platform bindings** (KV, D1, R2, Queue producer, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows client, Tracing, Pipelines, Secrets Store, Stream, Container, DispatchNamespace, SendEmail, WorkerLoader, Crypto, and Web `fetch`/`Request`/`Response`/`Headers`). It is auto-generated from `@cloudflare/workers-types` with thin pure-MoonBit ergonomic extensions (`packages/cf_sys/extensions.mbt`) and ships **39 Cloudflare & Web interfaces**, **12 literal-union enums**, **15 typed option structs** plus typed result structs, singletons/globals, and Web constructors for both `js` and `wasm-gc`. MoonFlare's `jmorrell/moonflare/bindings` package stays focused on entrypoint wiring, traits, and runtime bridges (Durable Objects, `WorkerEntrypoint` / `WorkflowEntrypoint`, handlers, WebSockets, TCP Sockets, and outbound `fetch`).
 
 For example, a third-party JSON-RPC library can depend only on `jmorrell/cf_sys`:
 
@@ -201,7 +203,7 @@ pub fn handle(
 }
 ```
 
-- **Only CF types needed?** Depend on `jmorrell/cf_sys` alone: `Headers`, `Request`, `Response`, `KVNamespace`, `R2Bucket`, `D1Database`, `Fetcher`, `Tracing`, `Queue`, `RateLimit`, `Container`, `WorkerLoader`, and the rest of the 39-interface surface, with `CfError` errors.
+- **Only CF types needed?** Depend on `jmorrell/cf_sys` alone: `Headers`, `Request`, `Response`, `KVNamespace`, `R2Bucket`, `D1Database`, `Fetcher`, `Tracing`, `Queue`, `Ai`, `Vectorize`, `Hyperdrive`, `AnalyticsEngineDataset`, `RateLimit`, `Cache` / `CacheStorage`, `ImagesBinding`, `Workflow`, `Pipeline`, `SecretsStoreSecret`, `StreamBinding`, `Container`, `DispatchNamespace`, `SendEmail`, `WorkerLoader`, `Crypto` / `SubtleCrypto`, and the rest of the 39-interface surface, with `CfError` errors.
 - **Need idiomatic HTTP helpers too?** Use `@http` from the pure-MoonBit `jmorrell/moonflare/http` package (`Request`, `Response`, `Headers`, `Url`, `Method`, streams, cookies, `FormData`) — still zero npm/Vite required; those are only needed when bundling/deploying a Worker for `workerd`.
 - **Environment access:** interface constructors accept any `E : @cf_sys.EnvLike` via `Type::from_env(env, "BINDING")`. `EnvLike` is implemented for raw `JsValue` **and** for MoonFlare's `@runtime.Env`, so the same library works in workers and standalone host code. Singletons are available as `@cf_sys.tracing()`, `@cf_sys.cache()`, `@cf_sys.crypto()`, `@cf_sys.caches()`, plus `@cf_sys.fetch(...)` / `@cf_sys.fetch_request(...)`.
 
@@ -228,14 +230,14 @@ cf deploy
 
 ## 3. Testing (`moon test` + `@cloudflare/vitest-plugin`)
 
-Check and unit-test your pure MoonBit logic across both targets using the in-memory `TestEnv` mocks in `jmorrell/moonflare/testing` (`packages/moonflare/testing`):
+Check and unit-test your pure MoonBit logic across both targets using the slim in-memory `TestEnv` doubles in `jmorrell/moonflare/testing` (`packages/moonflare/testing`) for HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage / SQLite / alarms:
 
 ```bash
 moon check --target js && moon check --target wasm-gc
 moon test --target js && moon test --target wasm-gc
 ```
 
-For real `workerd` end-to-end and Durable Object tests (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`), pair `moonflareJs()` / `moonflareWasm()` with `@cloudflare/vitest-plugin` (`cloudflare:test`) in `vitest.config.ts` — see [docs/testing.md](testing.md) and the runnable test suites in [examples/cf-do-sqlite/worker.test.ts](../examples/cf-do-sqlite/worker.test.ts), [examples/cf-do-rpc/worker.test.ts](../examples/cf-do-rpc/worker.test.ts), and [examples/cf-service-rpc/worker.test.ts](../examples/cf-service-rpc/worker.test.ts).
+For real `workerd` tests of Cloudflare bindings (KV, D1, R2, Queues, Cache, Workflows, Tracing, etc.), end-to-end flows, and Durable Objects (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`), pair `moonflareJs()` / `moonflareWasm()` with `@cloudflare/vitest-plugin` (`cloudflare:test`) in `vitest.config.ts` — see [docs/testing.md](testing.md) and the runnable test suites in [examples/cf-do-sqlite/worker.test.ts](../examples/cf-do-sqlite/worker.test.ts), [examples/cf-do-rpc/worker.test.ts](../examples/cf-do-rpc/worker.test.ts), [examples/cf-service-rpc/worker.test.ts](../examples/cf-service-rpc/worker.test.ts), and [examples/cf-sys-demo/worker.test.ts](../examples/cf-sys-demo/worker.test.ts).
 
 ---
 
@@ -252,4 +254,4 @@ For real `workerd` end-to-end and Durable Object tests (`SELF.fetch`, direct DO 
 
 ---
 
-See the [Vite + `cf` guide](vite.md) for all plugin options and `.mbt?wasm` compute modules, the [Dual-target guide](dual-target.md) for backend details, and the [Bindings reference](bindings.md) for the full API (KV, D1, R2, Durable Objects + SQLite + WebSocket Hibernation, Queues, Cron, Streaming & SSE, and more).
+See the [Vite + `cf` guide](vite.md) for all plugin options and `.mbt?wasm` compute modules, the [Dual-target guide](dual-target.md) for backend details, and the [Bindings reference](bindings.md) for the full API (`@cf_sys` platform bindings such as KV, D1, R2, Queue producer, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows, Tracing, plus Durable Objects + SQLite + WebSocket Hibernation, Queues consumer, Cron, Streaming & SSE, and more).

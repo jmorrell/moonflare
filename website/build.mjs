@@ -65,7 +65,7 @@ const PAGES = [
     title: "Bindings Reference",
     navTitle: "Bindings",
     description:
-      "Complete API reference for HTTP, Router, Env/context, KV, D1, R2 streaming, Durable Objects, loopback ctx.exports + WorkerEntrypoint RPC/fetch, Cloudflare Workflows (WorkflowEntrypoint + WorkflowStep), auto-generated @cf_sys, Queues, Cron, outbound fetch/fetch_stream, and structured logging.",
+      "Complete API reference for HTTP, Router, Env/context, standalone @cf_sys platform bindings (KV, D1, R2 streaming, Queue producer, AI, Vectorize, Hyperdrive, Analytics, Rate Limit, Cache, Images, Workflows, Tracing, ...), Durable Objects, loopback ctx.exports + WorkerEntrypoint RPC/fetch, Cloudflare Workflows (WorkflowEntrypoint + WorkflowStep), Queues consumer, Cron, outbound fetch/fetch_stream, and structured logging.",
   },
   {
     id: "testing",
@@ -1075,7 +1075,7 @@ function architectureSvg() {
 
   <rect class="arch-box orange" x="250" y="16" width="460" height="68" rx="12"/>
   <text class="arch-title" x="480" y="44" text-anchor="middle">Shared MoonBit Worker</text>
-  <text class="arch-sub" x="480" y="64" text-anchor="middle">pure MoonBit · @http · @router · @bindings · @runtime</text>
+  <text class="arch-sub" x="480" y="64" text-anchor="middle">pure MoonBit · @http · @router · @bindings · @cf_sys · @runtime</text>
 
   <path class="arch-line" d="M480 84V112" marker-end="url(#arch-arrow)"/>
 
@@ -1159,42 +1159,42 @@ const FEATURES = [
     title: "Typed AppEnv, AppExports & Codegen",
     tag: "generateTypes: true",
     href: "./vite.html#generated-types",
-    desc: "moonflare/vite generates moonflare.generated.mbt with type-safe AppEnv, AppExports (ctx.exports), <DO>Namespace, <DO>Stub, and <Svc>Client, plus bindings.json(...) -> Env::var_json — zero env self-binding duplication.",
+    desc: "moonflare/vite generates moonflare.generated.mbt with type-safe AppEnv (returning @cf_sys.* types for all platform bindings, and @bindings.* for DOs/services/assets), AppExports (ctx.exports), <DO>Namespace, <DO>Stub, and <Svc>Client, plus bindings.json(...) -> Env::var_json — zero env self-binding duplication.",
   },
   {
     icon: "code",
-    title: "Standalone jmorrell/cf_sys Bindings",
+    title: "Standalone jmorrell/cf_sys Platform Bindings",
     tag: "39 interfaces · 12 enums · 15 option structs",
     href: "./bindings.html#auto-generated-cf_sys-bindings",
-    desc: "Standalone MoonBit module with zero MoonFlare dependency (core/json only): 39 Cloudflare & Web interfaces (Web/Fetch/Streams/WebSocket/Crypto + Tracing, ImagesBinding, KVNamespace, CacheContext, Workflow, R2Bucket, D1Database, Fetcher, Ai, Vectorize, Queue, Hyperdrive, RateLimit, Container, WorkerLoader, ...), 12 literal-union enums, 15 typed option structs, singletons/globals (tracing(), cache(), crypto(), caches(), fetch(), fetch_request()), Web constructors (Headers::new, Request::new, Response::new, Response::from_json, Response::redirect), CfError, EnvLike, and SpanAttrValue.",
+    desc: "Single source of truth for Cloudflare platform bindings with zero MoonFlare dependency (core/json only): auto-generated from @cloudflare/workers-types plus pure-MoonBit ergonomic extensions (extensions.mbt). 39 Cloudflare & Web interfaces (Web/Fetch/Streams/WebSocket/Crypto + KV, D1, R2, Queue, AI, Vectorize, Hyperdrive, AnalyticsEngineDataset, RateLimit, Cache, ImagesBinding, Workflow, Tracing, Pipeline, SecretsStoreSecret, StreamBinding, Container, DispatchNamespace, SendEmail, WorkerLoader), 12 literal-union enums, 15 typed option structs plus typed result structs, singletons/globals (tracing(), cache(), crypto(), caches(), fetch(), fetch_request()), Web constructors, CfError, EnvLike, and SpanAttrValue.",
   },
   {
     icon: "kv",
     title: "Workers KV",
-    tag: "@bindings.kv",
+    tag: "@cf_sys.KVNamespace",
     href: "./bindings.html#workers-kv",
-    desc: "KvNamespace with get, get_bytes, get_json, get_as, put, put_bytes, put_value, delete and cursor-paginated list across JS and WasmGC.",
+    desc: "KVNamespace with get_text, get_json, get_as, get_bytes, put_text, put_value, put_bytes, delete, and typed list() -> KVNamespaceListResult (KVNamespaceListKey) across JS and WasmGC.",
   },
   {
     icon: "db",
     title: "D1 SQLite",
-    tag: "@bindings.d1",
+    tag: "@cf_sys.D1Database",
     href: "./bindings.html#d1-sqlite",
-    desc: "Prepared statements with bind, bind_one, all, first, first_as, run, exec and batch, plus typed rows_as and D1Meta changes and last_row_id.",
+    desc: "D1PreparedStatement with bind_values, bind_one, all, first, first_col, first_as, run, raw, plus db.prepare, batch, exec() -> D1ExecResult, typed rows_as, and full D1Meta (changes, last_row_id, rows_read/written, timings).",
   },
   {
     icon: "bucket",
     title: "R2 Object Storage & Streaming",
-    tag: "@bindings.r2",
+    tag: "@cf_sys.R2Bucket",
     href: "./bindings.html#r2-object-storage",
-    desc: "R2Bucket buffered get/put/list with byte ranges and only_if_etag, plus unbuffered get_stream / put_stream via R2StreamObject, R2ObjectMeta, and ReadableStream on JS and WasmGC.",
+    desc: "R2Bucket / R2Object / R2ObjectBody with put_text, put_bytes, put (streams/JsValue), get, get_text, get_bytes, head, delete, delete_many, list(R2ListOptions), http_metadata(), custom_metadata(), read_bytes(), and body() -> @cf_sys.ReadableStream bridged zero-copy to @http.ReadableStream::from_cf_sys / to_cf_sys.",
   },
   {
     icon: "queue",
     title: "Queues",
-    tag: "@bindings.queue · on_queue",
+    tag: "@cf_sys.Queue · @bindings.on_queue",
     href: "./bindings.html#queues",
-    desc: "QueueProducer send, send_batch and send_value on the producer side, and MessageBatch ack, retry, ack_all, retry_all plus body_as on the consumer side.",
+    desc: "Queue producer (send, send_batch, send_value with typed QueueSendOptions/QueueContentType) in @cf_sys, and consumer on_queue with MessageBatch ack, retry, ack_all, retry_all plus QueueMessage::body_as in @bindings.",
   },
   {
     icon: "clock",
@@ -1220,16 +1220,16 @@ const FEATURES = [
   {
     icon: "http",
     title: "Full Platform Bindings",
-    tag: "Cache · AI · Vectorize · Sockets",
+    tag: "@cf_sys · Cache · AI · Vectorize · Tracing",
     href: "./bindings.html#full-platform-bindings",
-    desc: "Cache API, Assets, Workers AI, Vectorize, Hyperdrive, TCP Sockets, Analytics Engine, Rate Limiter, Tail & Email handlers, FormData, Cookies, and Request::cf().",
+    desc: "Cache API (caches().default_(), match_url, put_url, delete_url), Assets, Workers AI, Vectorize (typed VectorizeMatches), Hyperdrive (sync getters), TCP Sockets, Analytics Engine (sync write_data_point), Rate Limiter (RateLimitOutcome + is_allowed), Images, Workflows client (typed InstanceStatus), Tracing, Pipelines, Secrets Store, Stream, Container, DispatchNamespace, SendEmail, WorkerLoader, Crypto, Tail & Email handlers, FormData, Cookies, and Request::cf().",
   },
   {
     icon: "beaker",
     title: "Testing: moon test + cloudflare:test",
     tag: "@testing.TestEnv · @cloudflare/vitest-plugin",
     href: "./testing.html",
-    desc: "Fast pure-MoonBit TestEnv mocks plus real workerd E2E & Durable Object tests (SELF.fetch, direct DO RPC, runInDurableObject, runDurableObjectAlarm, evictDurableObject) on JS and WasmGC.",
+    desc: "Slim pure-MoonBit TestEnv doubles for HTTP handlers, routers, Env vars, fetch mocks, and DO storage/SQLite/alarms, plus real workerd tests for Cloudflare bindings (KV, D1, R2, Queues, Cache, Workflows, Tracing, ...) and Durable Objects via @cloudflare/vitest-plugin on JS and WasmGC.",
   },
 ];
 
@@ -1259,7 +1259,7 @@ function renderHomePage() {
   <div class="hero-copy">
     <div class="eyebrow"><span class="pulse-dot"></span> MoonBit v1.0-rc2 · CPS async · Zero JSPI · Zero Asyncify</div>
     <h1 class="hero-title">Cloudflare Workers in MoonBit. Compile to JS or WasmGC from one codebase.</h1>
-    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), streaming &amp; SSE, Queues, Cron, structured logging, and standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, zero MoonFlare dependency) — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
+    <p class="hero-sub">Write idiomatic MoonBit with full async Cloudflare bindings — fetch &amp; streaming <code>fetch_stream</code>, KV, D1, buffered &amp; streaming R2, Queue producer, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows client, Tracing, trait-based Durable Objects with embedded SQLite, WebSocket Hibernation, <code>WorkerEntrypoint</code> RPC/<code>fetch</code> + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), streaming &amp; SSE, Queues consumer, Cron, structured logging, and standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, zero MoonFlare dependency) — then compile to native JS or WasmGC (<code>wasm:js-string</code>) via <code>cf</code> + <code>moonflare/vite/js</code> &amp; <code>moonflare/vite/wasm</code>.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="./getting-started.html">Get Started ${iconSvg("arrow", "icon icon-xs")}</a>
       <a class="btn btn-secondary" href="./benchmarks.html">Benchmarks</a>
@@ -1349,7 +1349,7 @@ function renderHomePage() {
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
       <div class="stat-value">40+ <small>APIs &amp; bindings</small></div>
-      <p class="stat-desc">Fetch HTTP, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), KV, D1, R2 streaming, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs, zero MoonFlare dep), structured logging — plus MoonFlare's optional <code>@router</code> helper and pure-MoonBit <code>TestEnv</code>.</p>
+      <p class="stat-desc">Fetch HTTP, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint RPC/fetch + loopback <code>ctx.exports</code>, Cloudflare Workflows (<code>WorkflowEntrypoint</code> + <code>WorkflowStep</code>), and all platform bindings in standalone auto-generated <code>jmorrell/cf_sys</code> (39 interfaces, 12 enums, 15 option structs + typed results, zero MoonFlare dep): KV, D1, R2 streaming, Queue producer, Cache, Assets, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Images, Workflows client, Tracing, Pipelines, Secrets Store, Stream, Container, DispatchNamespace, SendEmail, WorkerLoader; plus TCP Sockets, Tail, Email, structured logging, MoonFlare's optional <code>@router</code> helper and slim pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
         <span>KV</span><span>D1</span><span>R2 Stream</span><span>DO+SQL</span><span>AppExports</span><span>SSE</span><span>WS</span><span>RPC</span><span>WorkflowStep</span><span>@cf_sys</span><span>fetch_stream</span><span>Logging</span><span>TestEnv</span>
       </div>

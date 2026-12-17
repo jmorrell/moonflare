@@ -215,7 +215,7 @@ describe("MoonFlare documentation website", () => {
     expect(html).toContain('id="workers-kv"');
     expect(html).toContain('id="typed-appenv-and-rpc-codegen"');
     expect(html).toContain('href="#typed-appenv-and-rpc-codegen"');
-    expect(html).toContain("KvNamespace::list");
+    expect(html).toContain("KVNamespace::list");
     expect(html).toContain("D1PreparedStatement::bind");
     expect(html).toContain("on_durable_object_alarm");
     expect(html).toContain("on_queue");

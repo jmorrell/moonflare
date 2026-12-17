@@ -2,8 +2,8 @@
 
 MoonFlare supports **two complementary testing layers** on both `js` and `wasm-gc`:
 
-1. **Fast pure-MoonBit unit tests (`moon test`)** using in-memory `TestEnv` doubles in `jmorrell/moonflare/testing` (`packages/moonflare/testing`) — zero Node/Vite/Miniflare startup.
-2. **Real `workerd` integration, E2E, and Durable Object tests (`vitest` + `@cloudflare/vitest-plugin`)** using Cloudflare's `cloudflare:test` runtime (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `listDurableObjectIds`, `reset`, `WorkerEntrypoint` service RPC, and `introspectWorkflowInstance` for Cloudflare Workflows).
+1. **Fast pure-MoonBit unit tests (`moon test`)** using slim in-memory `TestEnv` doubles in `jmorrell/moonflare/testing` (`packages/moonflare/testing`) for HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage / SQLite / alarms — zero Node/Vite/Miniflare startup.
+2. **Real `workerd` integration, binding, E2E, and Durable Object tests (`vitest` + `@cloudflare/vitest-plugin`)** using Cloudflare's `cloudflare:test` runtime (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`, `listDurableObjectIds`, `reset`, `WorkerEntrypoint` service RPC, `introspectWorkflowInstance` for Cloudflare Workflows, and real `@cf_sys` platform bindings such as KV, D1, R2, Queues, Cache, Workflows, Pipelines, Secrets Store, Images, and Tracing).
 
 ---
 
@@ -218,11 +218,13 @@ See the runnable suites in:
 
 ## 2. Pure MoonBit Unit Tests (`moon test` + `jmorrell/moonflare/testing`)
 
-For millisecond-fast unit tests of handlers, routers, and binding logic without spinning up `workerd`, use `@testing.TestEnv` from `jmorrell/moonflare/testing` (`packages/moonflare/testing`):
+For millisecond-fast unit tests of HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage / SQLite / alarms without spinning up `workerd`, use `@testing.TestEnv` from `jmorrell/moonflare/testing` (`packages/moonflare/testing`):
 
 ```bash
 moon test --target js
 moon test --target wasm-gc
 ```
 
-`TestEnv` provides in-memory doubles for KV (`with_kv`), D1 (`with_d1_mock`), R2 (`with_r2`), Queues (`with_queue`), Durable Object storage & SQL (`with_do_storage`, `with_sql_rows`), and helper runners (`run`, `dispatch_request`). See [docs/bindings.md](bindings.md) for the full `TestEnv` API.
+`TestEnv` is intentionally slim: it provides `with_var`, `with_fetch_mock`, `with_do_storage`, `do_context`, `with_sql_handler`, `with_sql_rows`, Durable Object state inspection helpers (`do_storage_put` / `do_storage_get` / `do_storage_list` / `do_storage_delete` / `do_storage_delete_all`, `do_alarm_set` / `do_alarm_get` / `do_alarm_delete`, `sql_exec`), and helper runners (`run`, `run_async`, `dispatch_request`). See [docs/bindings.md](bindings.md#testing-with-testenv) for the full `TestEnv` API.
+
+Real Cloudflare platform bindings live in standalone `@cf_sys` (`jmorrell/cf_sys`) and are tested directly in `workerd` via `@cloudflare/vitest-plugin` rather than mocked in `TestEnv` — see [examples/cf-sys-demo/worker.test.ts](../examples/cf-sys-demo/worker.test.ts) for KV, D1, R2, Queues, Cache, Workflows, Tracing, Pipelines, Secrets Store, Images, and more on both JS and WasmGC.

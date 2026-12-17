@@ -536,7 +536,7 @@ export function renderStandaloneWasmModule(artifact) {
       `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
         `host namespaces: ${[...unsupportedNamespaces].join(", ")}. Standalone \`.mbt?wasm\` compute modules ` +
         `must be pure/self-contained (only ${[...WORKERD_JS_STRING_BUILTINS].join(", ")} are ` +
-        `allowed). Remove host-binding usage (e.g. \`@bindings.fetch\`, \`@bindings.kv\`, ` +
+        `allowed). Remove host-binding usage (e.g. \`@bindings.fetch\`, \`@cf_sys.KVNamespace\`, ` +
         `Durable Objects) from the compute package.`,
     );
   }

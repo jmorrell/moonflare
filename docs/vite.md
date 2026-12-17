@@ -27,7 +27,7 @@ my-worker/
 └── package.json              # dev: "cf dev", build: "cf build", deploy: "cf deploy"
 ```
 
-In the MoonFlare repository itself, these packages are organized as a **`moon.work` workspace** with two MoonBit modules: `./packages/moonflare` (`jmorrell/moonflare/runtime`, `/http`, `/router`, `/bindings`, `/host_ffi`, `/testing`) and the standalone `./packages/cf_sys` (`jmorrell/cf_sys` — 39 Cloudflare & Web interfaces, 12 enums, 15 option structs, zero MoonFlare dependency). Pure MoonBit libraries can depend on `jmorrell/cf_sys` or `jmorrell/moonflare/http` without npm or Vite; Vite is only required for bundling/deploying Workers.
+In the MoonFlare repository itself, these packages are organized as a **`moon.work` workspace** with two MoonBit modules: `./packages/moonflare` (`jmorrell/moonflare/runtime`, `/http`, `/router`, `/bindings`, `/host_ffi`, `/testing`) and the standalone `./packages/cf_sys` (`jmorrell/cf_sys` — 39 Cloudflare & Web interfaces, 12 enums, 15 option structs plus typed result structs, zero MoonFlare dependency). `jmorrell/cf_sys` is the single source of truth for Cloudflare platform bindings (KV, D1, R2, Queue producer, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows client, Tracing, …), while `jmorrell/moonflare/bindings` stays focused on entrypoint wiring, traits, and runtime bridges (Durable Objects, `WorkerEntrypoint` / `WorkflowEntrypoint`, handlers, WebSockets, TCP Sockets, and outbound `fetch`). Pure MoonBit libraries can depend on `jmorrell/cf_sys` or `jmorrell/moonflare/http` without npm or Vite; Vite is only required for bundling/deploying Workers.
 
 ---
 
@@ -177,7 +177,24 @@ Struct-based **Durable Objects** (either in the worker package or re-exported vi
 
 With `generateTypes: true`, the plugin parses your `cloudflare.config.ts` `env` and `exports` blocks plus the discovered local DO / WorkerEntrypoint structs, then writes **`moonflare.generated.mbt`** next to your worker. It provides:
 
-- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; `bindings.json(...)` becomes `AppEnv::feature_flags() -> Json?` via `Env::var_json`; local Durable Object bindings return a typed `<Name>Namespace`. When `jmorrell/cf_sys` is imported in your package, `bindings.images()`, `bindings.workflow()`, and `bindings.browser()` generate typed `@cf_sys` accessors — `AppEnv::images() -> @cf_sys.ImagesBinding`, `AppEnv::workflow() -> @cf_sys.Workflow`, and `AppEnv::browser() -> @cf_sys.Fetcher`, each raising `@cf_sys.CfError`.
+- **`AppEnv`** — one snake_cased accessor per binding: `app_env.my_kv()`, `app_env.counter()`, `app_env.notes()`. Secrets/vars become `AppEnv::*()` methods that call `env.var_required`; `bindings.json(...)` becomes `AppEnv::feature_flags() -> Json?` via `Env::var_json`; local Durable Object bindings return a typed `<Name>Namespace`; remote services and assets return `@bindings.ServiceFetcher`. All Cloudflare platform bindings return `@cf_sys.*` types directly — import `"jmorrell/cf_sys"` (aliased `@cf_sys`) in your `moon.pkg` — each raising `@cf_sys.CfError`:
+  - KV (`bindings.kv()`) → `AppEnv::kv() -> @cf_sys.KVNamespace`
+  - D1 (`bindings.d1(...)`) → `@cf_sys.D1Database`, R2 (`bindings.r2(...)`) → `@cf_sys.R2Bucket`
+  - Queue producer (`bindings.queue(...)`) → `@cf_sys.Queue`, AI → `@cf_sys.Ai`, Vectorize → `@cf_sys.Vectorize`, Hyperdrive → `@cf_sys.Hyperdrive`
+  - Analytics Engine → `@cf_sys.AnalyticsEngineDataset`, Rate Limit → `@cf_sys.RateLimit`
+  - Images → `@cf_sys.ImagesBinding`, Workflow → `@cf_sys.Workflow`, Browser → `@cf_sys.Fetcher`, Pipeline → `@cf_sys.Pipeline`
+  - Secrets Store → `@cf_sys.SecretsStoreSecret`, Stream → `@cf_sys.StreamBinding`, Container → `@cf_sys.Container`, Dispatch Namespace → `@cf_sys.DispatchNamespace`, Send Email → `@cf_sys.SendEmail`, Worker Loader → `@cf_sys.WorkerLoader`
+
+  Each accessor is generated as `@cf_sys.<Type>::from_env(self.env, "BINDING")`, for example:
+
+  ```moonbit
+  pub fn AppEnv::my_kv(self : AppEnv) -> @cf_sys.KVNamespace raise @cf_sys.CfError {
+    @cf_sys.KVNamespace::from_env(self.env, "MY_KV")
+  }
+  pub fn AppEnv::jobs(self : AppEnv) -> @cf_sys.Queue raise @cf_sys.CfError {
+    @cf_sys.Queue::from_env(self.env, "JOBS")
+  }
+  ```
 - **`AppExports`** — generated from the `exports` block: `AppExports::from(ctx)` exposes loopback `ctx.exports` handles via `DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports` — no `env` self-binding duplication.
 - **`<Name>Namespace` + `<Name>Stub`** — per local Durable Object: `get_by_name`, `get_by_id`, `new_unique_id`, `fetch`, `fetch_http`, and strongly typed RPC methods.
 - **`<Svc>Client`** — per same-worker `WorkerEntrypoint` (loopback export or `worker` binding matching the current Worker's `name`): `fetch` and strongly typed RPC methods. Remote service bindings (`worker: "other-service"`) return `@bindings.ServiceFetcher`. When the entrypoint defines `Name::fetch`, the generated `Client::fetch` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`.
@@ -438,7 +455,7 @@ export default {
 };
 ```
 
-Compute packages must be **pure/self-contained** — only the `wasm:js-string` / `wasm:js/string-constants` builtins are permitted (and `cloudflare.config.ts` should include `compatibilityFlags: ["wasm_esm_integration_builtins"]` for WasmGC). If the package imports any host binding (`@bindings.fetch`, `@bindings.kv`, Durable Objects, …), the plugin fails with an explicit error. See [examples/cf-service-rpc](../examples/cf-service-rpc) for the full working example.
+Compute packages must be **pure/self-contained** — only the `wasm:js-string` / `wasm:js/string-constants` builtins are permitted (and `cloudflare.config.ts` should include `compatibilityFlags: ["wasm_esm_integration_builtins"]` for WasmGC). If the package imports any host binding (`@bindings.fetch`, `@cf_sys.KVNamespace`, Durable Objects, …), the plugin fails with an explicit error. See [examples/cf-service-rpc](../examples/cf-service-rpc) for the full working example.
 
 ---
 
