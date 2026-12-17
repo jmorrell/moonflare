@@ -1,7 +1,7 @@
 ///|
 priv struct R2Stored {
   body : Bytes
-  content_type : String
+  http_metadata : Map[String, String]
   custom_metadata : Map[String, String]
 }
 
@@ -105,7 +105,7 @@ pub fn TestEnv::r2_put(
   let _ = self.with_r2(binding)
   let stored : R2Stored = {
     body,
-    content_type: "application/octet-stream",
+    http_metadata: Map([("contentType", "application/octet-stream")]),
     custom_metadata: Map([]),
   }
   match self.r2_stores.get(binding) {

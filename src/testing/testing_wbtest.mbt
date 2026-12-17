@@ -340,8 +340,10 @@ test "TestEnv R2 parity: sorted list + prefix + range + conditional reads" {
 
   let got : Ref[String?] = { val: None }
   let head_etag : Ref[String?] = { val: None }
+  let other_etag : Ref[String?] = { val: None }
   let matched : Ref[Bool] = { val: false }
-  let not_matched : Ref[Bool] = { val: false }
+  let nomatch_precondition_failed : Ref[Bool] = { val: false }
+  let nomatch_empty_body : Ref[Bool] = { val: false }
   let ranged : Ref[String] = { val: "" }
   let listed : Ref[@bindings.R2ListResult] = {
     val: { objects: [], truncated: false, cursor: None, delimited_prefixes: [] }
@@ -363,17 +365,30 @@ test "TestEnv R2 parity: sorted list + prefix + range + conditional reads" {
       Some(h) => head_etag.val = Some(h.etag)
       None => ()
     }
-    let a_match = bucket.get("a.txt", only_if_etag="etag-5") catch { _ => None }
+    // Equal-length different content must produce a different content-hash ETag.
+    let same_len_head = bucket.put_text("same_len.txt", "ZZZZZ") catch {
+      _ => { key: "", size: 0, etag: "", http_metadata: Map([]), custom_metadata: Map([]) }
+    }
+    other_etag.val = Some(same_len_head.etag)
+    bucket.delete("same_len.txt") catch { _ => () }
+    let etag_for_a = match head_etag.val {
+      Some(e) => e
+      None => ""
+    }
+    let a_match = bucket.get("a.txt", only_if_etag=etag_for_a) catch { _ => None }
     match a_match {
-      Some(_) => matched.val = true
+      Some(obj) =>
+        if !obj.precondition_failed && obj.text() == "AAAAA" {
+          matched.val = true
+        }
       None => ()
     }
     let a_nomatch = bucket.get("a.txt", only_if_etag="etag-999") catch { _ => None }
     match a_nomatch {
-      Some(obj) =>
-        if !obj.precondition_failed {
-          not_matched.val = true
-        }
+      Some(obj) => {
+        nomatch_precondition_failed.val = obj.precondition_failed
+        nomatch_empty_body.val = obj.body.length() == 0
+      }
       None => ()
     }
     let a_range = bucket.get("a.txt", range_offset=1, range_length=3) catch { _ => None }
@@ -394,9 +409,11 @@ test "TestEnv R2 parity: sorted list + prefix + range + conditional reads" {
   })
 
   assert_eq(got.val, Some("AAAAA"))
-  assert_eq(head_etag.val, Some("etag-5"))
+  assert_eq(head_etag.val, Some("etag-5-d3c13aa8"))
+  assert_true(other_etag.val != head_etag.val)
   assert_eq(matched.val, true)
-  assert_eq(not_matched.val, false)
+  assert_eq(nomatch_precondition_failed.val, true)
+  assert_eq(nomatch_empty_body.val, true)
   assert_eq(ranged.val, "AAA")
 
   // keys after put("d.txt") + delete("c.txt"): a.txt, b.txt, d.txt
@@ -709,7 +726,20 @@ test "TestEnv SyncPromise chaining, throw, and all (js)" {
         _ => assert_true(false)
       }
       assert_eq(obj.get("thrown"), Some(Json::string("boom")))
+      assert_eq(obj.get("caught"), Some(Json::string("caught-err")))
+      assert_eq(obj.get("finallyRan"), Some(Json::boolean(true)))
+      assert_eq(obj.get("finallyVal"), Some(Json::number(7.0)))
       assert_eq(obj.get("allRejected"), Some(Json::string("nope")))
+      assert_eq(obj.get("nestedRejected"), Some(Json::string("nested-rej")))
+      match obj.get("setValues") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 2)
+          assert_eq(arr[0], Json::number(4.0))
+          assert_eq(arr[1], Json::number(5.0))
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("adoptedThenable"), Some(Json::number(99.0)))
       match obj.get("allValues") {
         Some(Array(arr)) => {
           assert_eq(arr.length(), 2)
@@ -855,4 +885,331 @@ test "TestEnv run preserves external mock host (wasm)" {
   })
   assert_eq(seen.val, "{\"ext\":true}")
   @runtime.set_mock_host(None)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "TestEnv cache match/put/delete and persistence via run (wasm)" {
+  let env = TestEnv::new().with_cache()
+  env.run(async fn(_env, _ctx) {
+    let cache = @bindings.cache_open("sync-cache")
+    cache.put_url(
+      "https://x/sync",
+      status=201,
+      headers=[("content-type", "text/plain")],
+      body=@runtime.encode_utf8("sync-cached"),
+    ) catch {
+      _ => ()
+    }
+  })
+  let body : Ref[String] = { val: "" }
+  let deleted : Ref[Bool] = { val: false }
+  let after_delete : Ref[Bool] = { val: false }
+  env.run(async fn(_env, _ctx) {
+    let cache = @bindings.cache_open("sync-cache")
+    match (cache.match_url("https://x/sync") catch { _ => None }) {
+      Some(resp) => body.val = resp.text()
+      None => ()
+    }
+    deleted.val = cache.delete_url("https://x/sync") catch { _ => false }
+    match (cache.match_url("https://x/sync") catch { _ => None }) {
+      Some(_) => after_delete.val = true
+      None => ()
+    }
+  })
+  assert_eq(body.val, "sync-cached")
+  assert_eq(deleted.val, true)
+  assert_eq(after_delete.val, false)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+async fn wb_suspend_wasm(
+  f : ((Unit) -> Unit, (Error) -> Unit) -> Unit,
+) -> Unit raise Error = "%async.suspend"
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "TestEnv run detects suspended wait_until on Wasm/WasmGC" {
+  let env = TestEnv::new()
+  let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let raised : Ref[Bool] = { val: false }
+  let _ = env.run(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(ok, _err) { saved_resume.val = Some(ok) }) catch {
+        _ => ()
+      }
+    })
+  }) catch {
+    @runtime.HostError(msg) => {
+      assert_true(msg.contains("wait_until"))
+      raised.val = true
+    }
+    _ => ()
+  }
+  assert_eq(raised.val, true)
+  assert_true(match saved_resume.val { Some(_) => true; None => false })
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+async test "TestEnv run_async detects suspended wait_until on Wasm" {
+  let env = TestEnv::new()
+  let saved_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let raised : Ref[Bool] = { val: false }
+  env.run_async(async fn(e, ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(ok, _err) { saved_resume.val = Some(ok) }) catch {
+        _ => ()
+      }
+    })
+  }) catch {
+    @runtime.HostError(msg) => {
+      assert_true(msg.contains("wait_until"))
+      raised.val = true
+    }
+    _ => ()
+  }
+  assert_eq(raised.val, true)
+  assert_true(match saved_resume.val { Some(_) => true; None => false })
+}
+
+///|
+test "TestEnv unconfigured DO storage, alarm, and SQL ops raise HostError (all targets)" {
+  let test_env = TestEnv::new().with_sql_rows(
+    "SELECT 1",
+    [Json::object(Map([("one", Json::number(1.0))]))],
+  )
+  let errs : Ref[Int32] = { val: 0 }
+  test_env.run(async fn(env, _ctx) {
+    let do_ctx = test_env.do_context(env, "unconfigured-do")
+    let storage = do_ctx.storage
+    let _ = storage.get("k") catch { @runtime.HostError(_) => { errs.val += 1; None } }
+    storage.put("k", Json::string("v")) catch { @runtime.HostError(_) => errs.val += 1 }
+    let _ = storage.delete("k") catch { @runtime.HostError(_) => { errs.val += 1; false } }
+    let _ = storage.list() catch { @runtime.HostError(_) => { errs.val += 1; [] } }
+    storage.set_alarm(123L) catch { @runtime.HostError(_) => errs.val += 1 }
+    let _ = storage.get_alarm() catch { @runtime.HostError(_) => { errs.val += 1; None } }
+    storage.delete_alarm() catch { @runtime.HostError(_) => errs.val += 1 }
+    let _ = storage.sql.exec("SELECT 1") catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        { rows: [], column_names: [], rows_read: 0, rows_written: 0 }
+      }
+    }
+    let _ = storage.sql.database_size() catch { @runtime.HostError(_) => { errs.val += 1; 0L } }
+  })
+  assert_eq(errs.val, 9)
+  assert_eq(test_env.do_alarm_get("unconfigured-do"), None)
+}
+
+///|
+async test "TestEnv unconfigured DO put in run_async does not poison env (all targets)" {
+  let test_env = TestEnv::new().with_kv("KV")
+  let put_err : Ref[Bool] = { val: false }
+  test_env.run_async(async fn(env, _ctx) {
+    let ns = @bindings.kv(env, "KV")
+    ns.put("before", "saved") catch { _ => () }
+    let do_ctx = test_env.do_context(env, "missing-do")
+    do_ctx.storage.put("x", Json::string("y")) catch {
+      @runtime.HostError(_) => put_err.val = true
+    }
+  }) catch {
+    _ => assert_true(false)
+  }
+  assert_eq(put_err.val, true)
+  assert_eq(test_env.kv_get("KV", "before"), Some("saved"))
+  // Subsequent run_async must not block or fail.
+  let after_read : Ref[String?] = { val: None }
+  test_env.run_async(async fn(env, _ctx) {
+    let ns = @bindings.kv(env, "KV")
+    after_read.val = ns.get("before") catch { _ => None }
+  }) catch {
+    _ => assert_true(false)
+  }
+  assert_eq(after_read.val, Some("saved"))
+}
+
+///|
+test "TestEnv negative limit rejected and limit=0 cursor parity (all targets)" {
+  let test_env = TestEnv::new()
+    .with_kv("KV")
+    .with_r2("R2")
+    .with_do_storage("do-1")
+  test_env.kv_put("KV", "a", "1")
+  test_env.kv_put("KV", "b", "2")
+  test_env.r2_put("R2", "a.txt", @runtime.encode_utf8("A"))
+  test_env.r2_put("R2", "b.txt", @runtime.encode_utf8("B"))
+  test_env.do_storage_put("do-1", "a", Json::number(1.0))
+
+  let kv_neg_err : Ref[Bool] = { val: false }
+  let r2_neg_err : Ref[Bool] = { val: false }
+  let do_neg_err : Ref[Bool] = { val: false }
+  let kv_zero_cursor : Ref[String?] = { val: Some("sentinel") }
+  let r2_zero_cursor : Ref[String?] = { val: Some("sentinel") }
+  let kv_zero_complete : Ref[Bool] = { val: true }
+  let r2_zero_truncated : Ref[Bool] = { val: false }
+
+  test_env.run(async fn(env, _ctx) {
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.list(limit=-1) catch {
+      @runtime.HostError(_) => {
+        kv_neg_err.val = true
+        { keys: [], list_complete: true, cursor: None }
+      }
+    }
+    let kv0 = ns.list(limit=0, cursor="a") catch {
+      _ => { keys: [], list_complete: true, cursor: Some("err") }
+    }
+    kv_zero_cursor.val = kv0.cursor
+    kv_zero_complete.val = kv0.list_complete
+
+    let bucket = @bindings.r2(env, "R2")
+    let _ = bucket.list(limit=-1) catch {
+      @runtime.HostError(_) => {
+        r2_neg_err.val = true
+        { objects: [], truncated: false, cursor: None, delimited_prefixes: [] }
+      }
+    }
+    let r20 = bucket.list(limit=0, cursor="a.txt") catch {
+      _ => { objects: [], truncated: false, cursor: Some("err"), delimited_prefixes: [] }
+    }
+    r2_zero_cursor.val = r20.cursor
+    r2_zero_truncated.val = r20.truncated
+
+    let do_ctx = test_env.do_context(env, "do-1")
+    let _ = do_ctx.storage.list(limit=-1) catch {
+      @runtime.HostError(_) => {
+        do_neg_err.val = true
+        []
+      }
+    }
+  })
+
+  assert_eq(kv_neg_err.val, true)
+  assert_eq(r2_neg_err.val, true)
+  assert_eq(do_neg_err.val, true)
+  assert_eq(kv_zero_cursor.val, None)
+  assert_eq(kv_zero_complete.val, false)
+  assert_eq(r2_zero_cursor.val, None)
+  assert_eq(r2_zero_truncated.val, true)
+}
+
+///|
+test "TestEnv D1 first on null row returns None (all targets)" {
+  let env = TestEnv::new().with_d1_mock("DB", fn(_sql, _params) { [Json::null()] })
+  let got_no_col : Ref[Json?] = { val: Some(Json::string("sentinel")) }
+  let got_with_col : Ref[Json?] = { val: Some(Json::string("sentinel")) }
+  env.run(async fn(env, _ctx) {
+    let db = @bindings.d1(env, "DB")
+    let stmt = db.prepare("SELECT NULL")
+    got_no_col.val = stmt.first() catch { _ => Some(Json::string("err")) }
+    got_with_col.val = stmt.first(column="a") catch { _ => Some(Json::string("err")) }
+  })
+  assert_eq(got_no_col.val, None)
+  assert_eq(got_with_col.val, None)
+}
+
+///|
+test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
+  let seen_methods : Array[String] = []
+  let seen_bodies : Array[Int32] = []
+  let env = TestEnv::new().with_fetch_mock(fn(_url, http_method, _headers, body) {
+    seen_methods.push(http_method)
+    seen_bodies.push(body.length())
+    (200, [], b"ok")
+  })
+  env.run(async fn(_env, _ctx) {
+    let _ = @bindings.fetch(
+      "https://example.com/a",
+      http_method="get",
+      body=@runtime.encode_utf8("ignored"),
+    ) catch {
+      _ => { status: 0, headers: [], body: b"" }
+    }
+    let _ = @bindings.fetch(
+      "https://example.com/b",
+      http_method="head",
+      body=@runtime.encode_utf8("ignored"),
+    ) catch {
+      _ => { status: 0, headers: [], body: b"" }
+    }
+    let _ = @bindings.fetch(
+      "https://example.com/c",
+      http_method="post",
+      body=@runtime.encode_utf8("kept"),
+    ) catch {
+      _ => { status: 0, headers: [], body: b"" }
+    }
+  })
+  assert_eq(seen_methods, ["GET", "HEAD", "POST"])
+  assert_eq(seen_bodies, [0, 0, 4])
+}
+
+///|
+test "TestEnv R2 httpMetadata preserved across runs (all targets)" {
+  let env = TestEnv::new().with_r2("R2")
+  env.run(async fn(env, _ctx) {
+    let bucket = @bindings.r2(env, "R2")
+    let _ = bucket.put_text("data.csv", "a,b", content_type="text/csv") catch {
+      _ => { key: "", size: 0, etag: "", http_metadata: Map([]), custom_metadata: Map([]) }
+    }
+    let _ = bucket.put_text("raw.bin", "xyz") catch {
+      _ => { key: "", size: 0, etag: "", http_metadata: Map([]), custom_metadata: Map([]) }
+    }
+  })
+  let csv_ct : Ref[String?] = { val: None }
+  let raw_ct : Ref[String?] = { val: None }
+  env.run(async fn(env, _ctx) {
+    let bucket = @bindings.r2(env, "R2")
+    match (bucket.head("data.csv") catch { _ => None }) {
+      Some(h) => csv_ct.val = h.http_metadata.get("contentType")
+      None => ()
+    }
+    match (bucket.head("raw.bin") catch { _ => None }) {
+      Some(h) => raw_ct.val = h.http_metadata.get("contentType")
+      None => ()
+    }
+  })
+  assert_eq(csv_ct.val, Some("text/csv"))
+  assert_eq(raw_ct.val, Some("application/octet-stream"))
+}
+
+///|
+async test "TestEnv nested run_async rejected without deadlock (all targets)" {
+  let env1 = TestEnv::new().with_kv("KV")
+  let env2 = TestEnv::new().with_kv("KV")
+  let nested_err : Ref[Bool] = { val: false }
+  env1.run_async(async fn(env, _ctx) {
+    let ns = @bindings.kv(env, "KV")
+    ns.put("outer", "ok") catch { _ => () }
+    env2.run_async(async fn(e2, _c2) {
+      let _ = e2.var_opt("_") catch { _ => None }
+    }) catch {
+      @runtime.HostError(_) => nested_err.val = true
+      _ => ()
+    }
+  }) catch {
+    _ => assert_true(false)
+  }
+  assert_eq(nested_err.val, true)
+  assert_eq(env1.kv_get("KV", "outer"), Some("ok"))
+}
+
+///|
+test "TestEnv run_async inside sync run rejected immediately (all targets)" {
+  let env1 = TestEnv::new().with_kv("KV")
+  let env2 = TestEnv::new().with_kv("KV")
+  let nested_err : Ref[Bool] = { val: false }
+  env1.run(async fn(_env, _ctx) {
+    env2.run_async(async fn(e2, _c2) {
+      let _ = e2.var_opt("_") catch { _ => None }
+    }) catch {
+      @runtime.HostError(_) => nested_err.val = true
+      _ => ()
+    }
+  })
+  assert_eq(nested_err.val, true)
 }

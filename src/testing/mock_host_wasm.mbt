@@ -68,8 +68,31 @@ fn bytes_slice(bytes : Bytes, start : Int32, length : Int32) -> Bytes {
 }
 
 ///|
+/// Deterministic 32-bit FNV-1a content-hash ETag matching JS `H.r2Etag`:
+/// `"etag-<byte_length>-<8-char-hex>"`.
+fn r2_etag_bytes(bytes : Bytes) -> String {
+  let mut h : UInt = 0x811c9dc5U
+  for i = 0; i < bytes.length(); i = i + 1 {
+    h = h ^ bytes[i].to_uint()
+    h = h * 0x01000193U
+  }
+  let hex_digits : FixedArray[Char] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+  ]
+  let buf = StringBuilder()
+  buf.write_string("etag-")
+  buf.write_string(bytes.length().to_string())
+  buf.write_char('-')
+  for shift = 28; shift >= 0; shift = shift - 4 {
+    let nibble = ((h >> shift) & 0xfU).reinterpret_as_int()
+    buf.write_char(hex_digits[nibble])
+  }
+  buf.to_string()
+}
+
+///|
 fn r2_etag(stored : R2Stored) -> String {
-  "etag-\{stored.body.length()}"
+  r2_etag_bytes(stored.body)
 }
 
 ///|
@@ -79,7 +102,10 @@ fn r2_head_meta(stored : R2Stored, key : String) -> Map[String, Json] {
   out.set("size", Json::number(stored.body.length().to_double()))
   out.set("etag", Json::string(r2_etag(stored)))
   let http_meta : Map[String, Json] = Map([])
-  http_meta.set("contentType", Json::string(stored.content_type))
+  if !stored.http_metadata.contains("contentType") {
+    http_meta.set("contentType", Json::string("application/octet-stream"))
+  }
+  stored.http_metadata.each(fn(k, v) { http_meta.set(k, Json::string(v)) })
   out.set("httpMetadata", Json::object(http_meta))
   let custom : Map[String, Json] = Map([])
   stored.custom_metadata.each(fn(k, v) { custom.set(k, Json::string(v)) })
@@ -125,11 +151,25 @@ fn kv_key_item(name : String) -> Json {
 }
 
 ///|
+fn wait_until_key(obj : Map[String, Json]) -> (String, Int32) {
+  let task_id = match obj.get("taskId") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  let bg_id = match obj.get("bgId") {
+    Some(Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+  ("\{task_id}:\{bg_id}", bg_id)
+}
+
+///|
 fn TestEnv::handle_mock_op(
   self : TestEnv,
   op : String,
   meta : String,
   body : Bytes,
+  pending_wait_until : Map[String, Int32],
 ) -> Result[@runtime.HostResponse, String] {
   let obj = env_parse_object(meta)
   match op {
@@ -223,6 +263,9 @@ fn TestEnv::handle_mock_op(
       if !self.kv_stores.contains(binding) {
         return Err(unconfigured_binding("KV", binding))
       }
+      if limit < 0 {
+        return Err("Invalid KV list limit: \{limit}")
+      }
       let matched : Array[String] = []
       match self.kv_stores.get(binding) {
         Some(store) => {
@@ -258,11 +301,7 @@ fn TestEnv::handle_mock_op(
       } else {
         match last_key {
           Some(k) => Json::string(k)
-          None =>
-            match cursor_in {
-              Some(c) => Json::string(c)
-              None => Json::null()
-            }
+          None => Json::null()
         }
       }
       let out : Map[String, Json] = Map([])
@@ -337,9 +376,19 @@ fn TestEnv::handle_mock_op(
       if !self.r2_stores.contains(binding) {
         return Err(unconfigured_binding("R2", binding))
       }
-      let content_type = match obj.get("httpMetadata") {
-        Some(Object(hm)) => env_json_string_or(hm, "contentType", "application/octet-stream")
-        _ => "application/octet-stream"
+      let http_metadata : Map[String, String] = Map([])
+      match obj.get("httpMetadata") {
+        Some(Object(hm)) =>
+          hm.each(fn(k, v) {
+            match v {
+              String(s) => http_metadata.set(k, s)
+              _ => ()
+            }
+          })
+        _ => ()
+      }
+      if !http_metadata.contains("contentType") {
+        http_metadata.set("contentType", "application/octet-stream")
       }
       let custom : Map[String, String] = Map([])
       match obj.get("customMetadata") {
@@ -352,7 +401,7 @@ fn TestEnv::handle_mock_op(
           })
         _ => ()
       }
-      let stored : R2Stored = { body, content_type, custom_metadata: custom }
+      let stored : R2Stored = { body, http_metadata, custom_metadata: custom }
       match self.r2_stores.get(binding) {
         Some(store) => store.set(key, stored)
         None => ()
@@ -412,6 +461,9 @@ fn TestEnv::handle_mock_op(
       }
       if !self.r2_stores.contains(binding) {
         return Err(unconfigured_binding("R2", binding))
+      }
+      if limit < 0 {
+        return Err("Invalid R2 list limit: \{limit}")
       }
       let objects : Array[Json] = []
       let delimited : Array[Json] = []
@@ -476,11 +528,7 @@ fn TestEnv::handle_mock_op(
       let cursor_out = if truncated {
         match last_key {
           Some(k) => Json::string(k)
-          None =>
-            match cursor_in {
-              Some(c) => Json::string(c)
-              None => Json::null()
-            }
+          None => Json::null()
         }
       } else {
         Json::null()
@@ -533,15 +581,20 @@ fn TestEnv::handle_mock_op(
                   }
                   None => out.set("found", Json::boolean(false))
                 }
+              Null => out.set("found", Json::boolean(false))
               _ => {
                 out.set("found", Json::boolean(true))
                 out.set("result", row)
               }
             }
-          _ => {
-            out.set("found", Json::boolean(true))
-            out.set("result", row)
-          }
+          _ =>
+            match row {
+              Null => out.set("found", Json::boolean(false))
+              _ => {
+                out.set("found", Json::boolean(true))
+                out.set("result", row)
+              }
+            }
         }
       }
       wasm_ok(out)
@@ -663,6 +716,9 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
+      if limit < 0 {
+        return Err("Invalid DO storage list limit: \{limit}")
+      }
       let entries : Array[Json] = []
       match self.do_storage.get(do_id) {
         Some(store) => {
@@ -721,6 +777,10 @@ fn TestEnv::handle_mock_op(
       wasm_ok(out)
     }
     "do.storage.sql.exec" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let query = env_json_string_or(obj, "query", "")
       let params = match obj.get("params") {
         Some(j) => env_json_array(j)
@@ -746,6 +806,10 @@ fn TestEnv::handle_mock_op(
       }
     }
     "do.storage.sql.database_size" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
       let out : Map[String, Json] = Map([])
       out.set("databaseSize", Json::number(0.0))
       wasm_ok(out)
@@ -808,16 +872,21 @@ fn TestEnv::handle_mock_op(
     }
     "fetch" => {
       let url = env_json_string_or(obj, "url", "")
-      let http_method = env_json_string_or(obj, "method", "GET")
+      let http_method = env_json_string_or(obj, "method", "GET").to_upper()
       let headers = match obj.get("headers") {
         Some(j) => env_json_pairs(j)
         None => []
+      }
+      let req_body = if http_method == "GET" || http_method == "HEAD" {
+        b""
+      } else {
+        body
       }
       let (status, resp_headers, resp_body) = self.call_fetch_mock(
         url,
         http_method,
         headers,
-        body,
+        req_body,
       )
       let out : Map[String, Json] = Map([])
       out.set("status", Json::number(status.to_double()))
@@ -911,7 +980,21 @@ fn TestEnv::handle_mock_op(
       out.set("deleted", Json::boolean(deleted))
       wasm_ok(out)
     }
-    "ctx.wait_until_start" | "ctx.wait_until_end" | "ctx.pass_through_on_exception" => {
+    "ctx.wait_until_start" => {
+      let (key, bg_id) = wait_until_key(obj)
+      pending_wait_until.set(key, bg_id)
+      let out : Map[String, Json] = Map([])
+      out.set("ok", Json::boolean(true))
+      wasm_ok(out)
+    }
+    "ctx.wait_until_end" => {
+      let (key, _bg_id) = wait_until_key(obj)
+      pending_wait_until.remove(key)
+      let out : Map[String, Json] = Map([])
+      out.set("ok", Json::boolean(true))
+      wasm_ok(out)
+    }
+    "ctx.pass_through_on_exception" => {
       let out : Map[String, Json] = Map([])
       out.set("ok", Json::boolean(true))
       wasm_ok(out)
@@ -931,6 +1014,15 @@ let wasm_scope_depth : Ref[Int32] = { val: 0 }
 let wasm_async_depth : Ref[Int32] = { val: 0 }
 
 ///|
+fn cancel_pending_wait_until(pending_wait_until : Map[String, Int32]) -> Unit {
+  pending_wait_until.each(fn(_key, bg_id) {
+    if bg_id != 0 {
+      @runtime.cancel_task(bg_id)
+    }
+  })
+}
+
+///|
 /// Run async Worker code against this in-memory TestEnv on Wasm/WasmGC.
 pub fn TestEnv::run(
   self : TestEnv,
@@ -945,12 +1037,16 @@ pub fn TestEnv::run(
   defer {
     wasm_scope_depth.val -= 1
   }
-  let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
+  let pending_wait_until : Map[String, Int32] = Map([])
+  let handler = fn(op, meta, body) {
+    self.handle_mock_op(op, meta, body, pending_wait_until)
+  }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
+    cancel_pending_wait_until(pending_wait_until)
     let _ = @runtime.exchange_mock_host(prev_handler)
   }
-  let err_msg : Ref[String?] = { val: None }
+  let work_err : Ref[Error?] = { val: None }
   let completed : Ref[Bool] = { val: false }
   @runtime.run_async_for_test(async fn() noraise {
     try {
@@ -959,12 +1055,17 @@ pub fn TestEnv::run(
       work(env, ctx)
       completed.val = true
     } catch {
-      err => err_msg.val = Some("\{err}")
+      err => work_err.val = Some(err)
     }
   })
-  match err_msg.val {
-    Some(msg) => raise @runtime.HostError(msg)
+  match work_err.val {
+    Some(err) => raise err
     None => ()
+  }
+  if pending_wait_until.length() > 0 {
+    raise @runtime.HostError(
+      "TestEnv: unresolved ctx.wait_until background task(s) still pending",
+    )
   }
   if !completed.val {
     raise @runtime.HostError(
@@ -992,14 +1093,30 @@ pub async fn TestEnv::run_async(
     wasm_async_depth.val -= 1
     wasm_scope_depth.val -= 1
   }
-  let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
+  let pending_wait_until : Map[String, Int32] = Map([])
+  let handler = fn(op, meta, body) {
+    self.handle_mock_op(op, meta, body, pending_wait_until)
+  }
   let prev_handler = @runtime.exchange_mock_host(Some(handler))
   defer {
+    cancel_pending_wait_until(pending_wait_until)
     let _ = @runtime.exchange_mock_host(prev_handler)
   }
   let env = @runtime.Env::new()
   let ctx = @runtime.ExecutionContext::new(1)
-  work(env, ctx)
+  let work_err : Ref[Error?] = { val: None }
+  work(env, ctx) catch {
+    err => work_err.val = Some(err)
+  }
+  match work_err.val {
+    Some(err) => raise err
+    None => ()
+  }
+  if pending_wait_until.length() > 0 {
+    raise @runtime.HostError(
+      "TestEnv: unresolved ctx.wait_until background task(s) still pending",
+    )
+  }
 }
 
 ///|
