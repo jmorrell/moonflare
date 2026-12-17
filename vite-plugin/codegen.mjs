@@ -203,9 +203,30 @@ function renderNamespace(spec) {
   ];
 }
 
-function renderTypedRpcMethod({ typeName, receiver, method, ownerAlias, importedAliases }) {
+function preferredJsonAliasFrom(importedAliases) {
+  if (!importedAliases) return null;
+  if (importedAliases.json === "moonbitlang/core/json") return "json";
+  for (const [alias, pkgPath] of Object.entries(importedAliases)) {
+    if (pkgPath === "moonbitlang/core/json") return alias;
+  }
+  return null;
+}
+
+function renderTypedRpcMethod({
+  typeName,
+  receiver,
+  method,
+  ownerAlias,
+  importedAliases,
+  preferredJsonAlias,
+}) {
   const rpcParams = validateRpcMethodParams(method, importedAliases);
-  const typeOpts = { ownerAlias, userAlias: null, importedAliases };
+  const typeOpts = {
+    ownerAlias,
+    userAlias: null,
+    importedAliases,
+    preferredJsonAlias,
+  };
   const decls = rpcParams.map((p) => {
     const t = qualifyType(p.type, typeOpts);
     return p.optional ? `${p.name}? : ${t}` : `${p.name} : ${t}`;
@@ -247,7 +268,8 @@ function renderStub(spec, importedAliases) {
   const name = spec.name;
   const stubName = `${name}Stub`;
   const ownerAlias = spec.pkgAlias;
-  const mergedAliases = { ...(importedAliases || {}), ...(spec.importMap || {}) };
+  const mergedAliases = { ...(spec.importMap || {}), ...(importedAliases || {}) };
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
   const hasHttpImport =
     importedAliases?.http === "jmorrell/moonflare/src/http";
   const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
@@ -287,6 +309,7 @@ function renderStub(spec, importedAliases) {
         method,
         ownerAlias,
         importedAliases: mergedAliases,
+        preferredJsonAlias,
       }),
     );
   }
@@ -297,7 +320,8 @@ function renderClient(spec, importedAliases) {
   const name = spec.name;
   const clientName = `${name}Client`;
   const ownerAlias = spec.pkgAlias;
-  const mergedAliases = { ...(importedAliases || {}), ...(spec.importMap || {}) };
+  const mergedAliases = { ...(spec.importMap || {}), ...(importedAliases || {}) };
+  const preferredJsonAlias = preferredJsonAliasFrom(importedAliases);
   const items = [
     `pub struct ${clientName} {
   priv svc : @bindings.ServiceFetcher
@@ -321,6 +345,7 @@ function renderClient(spec, importedAliases) {
         method,
         ownerAlias,
         importedAliases: mergedAliases,
+        preferredJsonAlias,
       }),
     );
   }
@@ -396,7 +421,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
     http: "jmorrell/moonflare/src/http",
     json: "moonbitlang/core/json",
   };
-  const aliasSources = [KNOWN];
+  const aliasSources = [KNOWN, Object.fromEntries(imports)];
   for (const spec of [...durableObjects, ...serviceEntrypoints]) {
     if (spec.pkgAlias && spec.importPath) {
       aliasSources.push({ [spec.pkgAlias]: spec.importPath });
