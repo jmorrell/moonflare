@@ -132,6 +132,19 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function withStepTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`Timed out after ${ms}ms during: ${label}`)),
+        ms,
+      );
+    }),
+  ]);
+}
+
 function waitForWsEvent(ws, eventName, timeoutMs = 5_000) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
@@ -254,18 +267,28 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(badCountStr.status).toBe(400);
 
           // 2. Real backpressure + early cancellation proof on /sse?count=200&pad=16384
-          const longSseResp = await mf.dispatchFetch(
-            "https://example.com/sse?count=200&pad=16384",
+          const longSseResp = await withStepTimeout(
+            mf.dispatchFetch("https://example.com/sse?count=200&pad=16384"),
+            15_000,
+            `GET /sse?count=200&pad=16384 (${target})`,
           );
           expect(longSseResp.status).toBe(200);
           const longReader = longSseResp.body.getReader();
-          const firstChunk = await longReader.read();
+          const firstChunk = await withStepTimeout(
+            longReader.read(),
+            15_000,
+            `longReader.read() (${target})`,
+          );
           expect(firstChunk.done).toBe(false);
 
           // Pause reading and verify the producer is genuinely paused by backpressure
           // (it must NOT have buffered all 200 events!).
           await sleep(120);
-          const pausedStatusResp = await mf.dispatchFetch("https://example.com/sse-status");
+          const pausedStatusResp = await withStepTimeout(
+            mf.dispatchFetch("https://example.com/sse-status"),
+            15_000,
+            `GET /sse-status paused (${target})`,
+          );
           expect(pausedStatusResp.status).toBe(200);
           const pausedStatus = await pausedStatusResp.json();
           expect(pausedStatus.sent).toBeGreaterThan(0);
@@ -274,7 +297,11 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
 
           // Cancel the reader early and confirm the producer observes cancellation
           // and terminates early.
-          await longReader.cancel("client cancelled early");
+          await withStepTimeout(
+            longReader.cancel("client cancelled early"),
+            15_000,
+            `longReader.cancel() (${target})`,
+          );
           const abortedStatus = await pollUntil(async () => {
             const resp = await mf.dispatchFetch("https://example.com/sse-status");
             const data = await resp.json();
@@ -284,7 +311,11 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(abortedStatus.sent).toBeLessThan(200);
 
           // Verify isolate/runtime remains healthy after early cancellation.
-          const afterCancel = await mf.dispatchFetch("https://example.com/sse?count=2");
+          const afterCancel = await withStepTimeout(
+            mf.dispatchFetch("https://example.com/sse?count=2"),
+            15_000,
+            `GET /sse?count=2 after cancel (${target})`,
+          );
           expect(afterCancel.status).toBe(200);
           expect(await afterCancel.text()).toBe(
             'event: tick\nid: 1\ndata: {"n":1}\n\n' +
@@ -293,42 +324,65 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
 
           // 3. POST /echo-stream — true streaming upload with ReadableStream + duplex:"half"
           //    where the second chunk is withheld until the first response chunk arrives.
+          //    Use synchronous `start()` + `async pull()` so `[[started]]` completes
+          //    immediately and undici flushes chunk 1 without waiting on `secondChunkGate`.
           const encoder = new TextEncoder();
           let releaseSecondChunk;
           const secondChunkGate = new Promise((resolve) => {
             releaseSecondChunk = resolve;
           });
+          let sentSecond = false;
           const uploadStream = new ReadableStream({
-            async start(controller) {
+            start(controller) {
               controller.enqueue(encoder.encode("stream-chunk-alpha|"));
+            },
+            async pull(controller) {
+              if (sentSecond) return;
+              sentSecond = true;
               await secondChunkGate;
               controller.enqueue(encoder.encode("stream-chunk-beta|moonflare"));
               controller.close();
             },
           });
-          const echoResp = await mf.dispatchFetch("https://example.com/echo-stream", {
-            method: "POST",
-            headers: { "content-type": "application/octet-stream" },
-            body: uploadStream,
-            duplex: "half",
-          });
-          expect(echoResp.status).toBe(200);
-          const echoReader = echoResp.body.getReader();
-          const echoDecoder = new TextDecoder();
-          const echoFirst = await echoReader.read();
-          expect(echoFirst.done).toBe(false);
-          let echoText = echoDecoder.decode(echoFirst.value, { stream: true });
-          expect(echoText).toContain("stream-chunk-alpha|");
-          // Now release the second chunk — proving the response streamed before
-          // the upload body completed!
-          releaseSecondChunk();
-          for (;;) {
-            const { done, value } = await echoReader.read();
-            if (done) break;
-            echoText += echoDecoder.decode(value, { stream: true });
+          try {
+            const echoResp = await withStepTimeout(
+              mf.dispatchFetch("https://example.com/echo-stream", {
+                method: "POST",
+                headers: { "content-type": "application/octet-stream" },
+                body: uploadStream,
+                duplex: "half",
+              }),
+              15_000,
+              `POST /echo-stream dispatch (${target})`,
+            );
+            expect(echoResp.status).toBe(200);
+            const echoReader = echoResp.body.getReader();
+            const echoDecoder = new TextDecoder();
+            const echoFirst = await withStepTimeout(
+              echoReader.read(),
+              15_000,
+              `POST /echo-stream first chunk (${target})`,
+            );
+            expect(echoFirst.done).toBe(false);
+            let echoText = echoDecoder.decode(echoFirst.value, { stream: true });
+            expect(echoText).toContain("stream-chunk-alpha|");
+            // Now release the second chunk — proving the response streamed before
+            // the upload body completed!
+            releaseSecondChunk();
+            for (;;) {
+              const { done, value } = await withStepTimeout(
+                echoReader.read(),
+                15_000,
+                `POST /echo-stream remaining chunks (${target})`,
+              );
+              if (done) break;
+              echoText += echoDecoder.decode(value, { stream: true });
+            }
+            echoText += echoDecoder.decode();
+            expect(echoText).toBe("stream-chunk-alpha|stream-chunk-beta|moonflare");
+          } finally {
+            releaseSecondChunk();
           }
-          echoText += echoDecoder.decode();
-          expect(echoText).toBe("stream-chunk-alpha|stream-chunk-beta|moonflare");
 
           // 4. GET /chunks (manual create_stream_pair)
           const chunksResp = await mf.dispatchFetch("https://example.com/chunks");
