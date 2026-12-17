@@ -10,8 +10,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   RUNTIME_JS_DIR,
+  WATCH_IGNORE_PATTERNS,
   buildClassSpecs,
   compileMoonbitPackage,
+  isWrapperGeneratedPath,
   listMoonbitSources,
   validateJsIdentifiers,
 } from "./shared.mjs";
@@ -34,24 +36,38 @@ export function moonflareJs(options = {}) {
     name: "moonflare:js",
     enforce: "pre",
 
-    config(_userConfig, { command }) {
+    config(userConfig, { command }) {
+      const result = {};
       if (command === "build" && minify) {
-        return {
-          environments: {
-            ssr: {
-              build: {
-                minify: true,
-              },
+        result.environments = {
+          ssr: {
+            build: {
+              minify: true,
             },
           },
         };
       }
-      return undefined;
+      // Never watch the generated wrapper dirs / build output: writing them
+      // must not trigger a dev rebuild loop.
+      const existing = Array.isArray(userConfig?.server?.watch?.ignored)
+        ? userConfig.server.watch.ignored
+        : [];
+      result.server = {
+        watch: {
+          ignored: [...existing, ...WATCH_IGNORE_PATTERNS],
+        },
+      };
+      return result;
     },
 
     load(id) {
-      const cleanId = id.split("?")[0];
+      const qIdx = id.indexOf("?");
+      const cleanId = qIdx >= 0 ? id.slice(0, qIdx) : id;
+      const query = qIdx >= 0 ? id.slice(qIdx + 1) : "";
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
+
+      // `moonflareJs` must never steal a `.mbt?wasm` import from `moonflareWasm`.
+      if (new URLSearchParams(query).has("wasm")) return null;
 
       entryIds.add(cleanId);
       const pkgDir = path.dirname(cleanId);
@@ -130,6 +146,7 @@ export function moonflareJs(options = {}) {
     },
 
     handleHotUpdate({ file, server }) {
+      if (isWrapperGeneratedPath(file)) return [];
       if (
         !file.endsWith(".mbt") &&
         path.basename(file) !== "moon.pkg" &&

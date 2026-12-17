@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +8,19 @@ import { fileURLToPath } from "node:url";
 import { moonflare, moonflareJs, moonflareWasm } from "../vite-plugin/index.mjs";
 import { parseMbti, discoverPackage } from "../vite-plugin/mbti.mjs";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
-import { renderDurableObjectMoonbitCode } from "../vite-plugin/durable-objects.mjs";
+import {
+  parseConfigExports,
+  parseEnvBindings,
+  qualifyType,
+  renderDurableObjectMoonbitCode,
+  validateCloudflareConfigExports,
+} from "../vite-plugin/durable-objects.mjs";
+import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
+import {
+  compileMoonbitPackage,
+  createZeroBoilerplateWrapper,
+  withMoonPath,
+} from "../vite-plugin/shared.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -326,6 +339,426 @@ describe("generateMoonflareTypes", () => {
       // accessor fallback is the generic namespace even though `NotesStub`
       // exists independently.
       expect(result.content).toContain("pub struct NotesStub {");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Real regression tests (Wave 2 hardening)
+// ---------------------------------------------------------------------------
+
+describe(".mbti parser parses all public functions in src/bindings/pkg.generated.mbti", () => {
+  it("parses 128/128 public functions incl. tuple & labelled-optional params", () => {
+    const text = fs.readFileSync(
+      path.join(ROOT, "src", "bindings", "pkg.generated.mbti"),
+      "utf8",
+    );
+    const parsed = parseMbti(text);
+    expect(parsed.values.length + parsed.methods.length).toBe(128);
+
+    const putUrl = parsed.methods.find(
+      (m) => m.struct === "Cache" && m.name === "put_url",
+    );
+    expect(putUrl).toBeTruthy();
+    expect(putUrl.params).toEqual([
+      "Self",
+      "String",
+      "status? : Int32",
+      "headers? : Array[(String, String)]",
+      "body? : Bytes",
+    ]);
+    expect(putUrl.returnType).toBe("Unit");
+
+    const stubFetch = parsed.methods.find(
+      (m) => m.struct === "DurableObjectStub" && m.name === "fetch",
+    );
+    expect(stubFetch.params).toEqual([
+      "Self",
+      "String",
+      "http_method? : String",
+      "headers? : Array[(String, String)]",
+      "body? : Bytes",
+    ]);
+
+    const sendBatch = parsed.methods.find(
+      (m) => m.struct === "QueueProducer" && m.name === "send_batch",
+    );
+    expect(sendBatch.params).toEqual(["Self", "Array[(@json.Json, String, Int32?)]"]);
+    expect(sendBatch.returnType).toBe("Unit");
+
+    // Generic methods are marked generic (and thus excluded as RPC methods).
+    const firstAs = parsed.methods.find((m) => m.name === "first_as");
+    expect(firstAs.generic).toBe(true);
+  });
+});
+
+describe("cloudflare.config.{ts,js} parser (real @cloudflare/config API)", () => {
+  it("parses the real examples (ENV_TAG, COUNTER, NOTES) with multiline bindings", () => {
+    const rpc = fs.readFileSync(path.join(DO_RPC_DIR, "cloudflare.config.ts"), "utf8");
+    const rpcEnv = parseEnvBindings(rpc);
+    expect(rpcEnv.map((e) => e.key).sort()).toEqual(["COUNTER", "ENV_TAG"]);
+    const counter = rpcEnv.find((e) => e.key === "COUNTER");
+    expect(counter.kind).toBe("durableObject");
+    expect(counter.args).toContain('exportName: "Counter"');
+
+    const sqlite = fs.readFileSync(
+      path.join(DO_SQLITE_DIR, "cloudflare.config.ts"),
+      "utf8",
+    );
+    const notes = parseEnvBindings(sqlite).find((e) => e.key === "NOTES");
+    expect(notes.kind).toBe("durableObject");
+    expect(notes.args).toContain('exportName: "Notes"');
+  });
+
+  it("supports bindings.worker/service, analyticsEngine aliases, URLs & migration entries", () => {
+    const cfg = [
+      'import { bindings, defineConfig, exports } from "cf/config";',
+      "export default defineConfig({",
+      "  worker: {",
+      '    name: "demo",',
+      "    env: {",
+      '      API_ORIGIN: bindings.text("https://api.example.com"),',
+      "      AUTH: bindings.worker({",
+      '        worker: "auth-worker",',
+      '        exportName: "AuthService",',
+      "      }),",
+      '      SVC: bindings.service({ entrypoint: "AuthService" }),',
+      '      ANALYTICS: bindings.analyticsEngineDataset({ name: "metrics" }),',
+      '      ANALYTICS2: bindings.analyticsEngine({ dataset: "metrics2" }),',
+      "    },",
+      "    exports: {",
+      '      AuthService: exports.worker({ cache: { enabled: true } }),',
+      '      Alt: exports.entrypoint({}),',
+      '      OldCounter: exports.durableObject({ state: "deleted" }),',
+      "      Gone: exports.durableObject({ deleted: true }),",
+      '      "Quoted": exports.durableObject({ storage: "sqlite" }),',
+      "    },",
+      "  },",
+      "});",
+    ].join("\n");
+
+    const env = parseEnvBindings(cfg);
+    expect(env.find((e) => e.key === "API_ORIGIN").args).toBe(
+      '"https://api.example.com"',
+    );
+    // bindings.worker({ exportName }) normalizes to `service`.
+    expect(env.find((e) => e.key === "AUTH").kind).toBe("service");
+    // bindings.service({ entrypoint }) normalizes to `service` too.
+    expect(env.find((e) => e.key === "SVC").kind).toBe("service");
+    // Analytics Engine aliases.
+    expect(env.find((e) => e.key === "ANALYTICS").kind).toBe("analyticsEngine");
+    expect(env.find((e) => e.key === "ANALYTICS2").kind).toBe("analyticsEngine");
+
+    const exportsParsed = parseConfigExports(cfg);
+    const kinds = exportsParsed.map((e) => [e.key, e.kind]);
+    expect(kinds).toContainEqual(["AuthService", "worker"]);
+    expect(kinds).toContainEqual(["Alt", "entrypoint"]);
+    expect(kinds).toContainEqual(["Quoted", "durableObject"]);
+    expect(kinds).toContainEqual(["OldCounter", "durableObject"]);
+    expect(kinds).toContainEqual(["Gone", "durableObject"]);
+  });
+
+  it("skips historical migration entries but validates live exports", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-exports-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { exports } from "cf/config";',
+          "export default {",
+          "  worker: {",
+          "    exports: {",
+          '      Live: exports.durableObject({ storage: "sqlite" }),',
+          '      OldCounter: exports.durableObject({ state: "deleted" }),',
+          "      Gone: exports.durableObject({ deleted: true }),",
+          "    },",
+          "  },",
+          "};",
+        ].join("\n"),
+      );
+      // `Live` is not implemented → throws.
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: [] }),
+      ).toThrow(/declares Durable Object export "Live"/);
+      // Once `Live` exists, the migration entries are skipped.
+      expect(() =>
+        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Live"] }),
+      ).not.toThrow();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("cross-package type qualification", () => {
+  it("qualifies custom types, generics, optionals and tuples; leaves primitives bare", () => {
+    const o = { ownerAlias: "notes", userAlias: "worker" };
+    expect(qualifyType("Note", o)).toBe("@notes.Note");
+    expect(qualifyType("Envelope[Note]", o)).toBe("@notes.Envelope[@notes.Note]");
+    expect(qualifyType("@models.Box[Note]", o)).toBe("@models.Box[@notes.Note]");
+    expect(qualifyType("Int16", o)).toBe("Int16");
+    expect(qualifyType("Map[String, Note]", o)).toBe("Map[String, @notes.Note]");
+    expect(qualifyType("Note?", o)).toBe("@notes.Note?");
+    expect(qualifyType("(String, Note)", o)).toBe("(String, @notes.Note)");
+    // Without an owner alias, custom types stay bare.
+    expect(qualifyType("Note", {})).toBe("Note");
+  });
+});
+
+describe("source is authoritative over stale .mbti + static methods are excluded", () => {
+  function createCounterPackage() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-counter-"));
+    fs.writeFileSync(
+      path.join(dir, "moon.pkg"),
+      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, "counter.mbt"),
+      [
+        "pub struct Counter {",
+        "  ctx : @bindings.DurableObjectContext",
+        "}",
+        "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+        "  { ctx, }",
+        "}",
+        "pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {",
+        "  let _ = (self, amount)",
+        "  0",
+        "}",
+        "// static helper: no instance receiver → NOT an RPC method",
+        "pub fn Counter::make(x : Int32) -> Counter {",
+        "  let _ = x",
+        "  fail(\"not implemented\")",
+        "}",
+      ].join("\n"),
+    );
+    // A STALE .mbti: wrong return type for `increment` and a deleted method.
+    fs.writeFileSync(
+      path.join(dir, "pkg.generated.mbti"),
+      [
+        'package "stale/counter"',
+        "import {",
+        '  "jmorrell/moonflare/src/bindings",',
+        "}",
+        "// Types and methods",
+        "pub struct Counter {",
+        "  ctx : @bindings.DurableObjectContext",
+        "}",
+        "pub async fn Counter::increment(Self, String) -> String",
+        "pub async fn Counter::deleted_method(Self) -> Int32",
+        "pub impl @bindings.DurableObject for Counter",
+      ].join("\n"),
+    );
+    return dir;
+  }
+
+  it("uses source types, drops deleted methods, and excludes static helpers", () => {
+    const dir = createCounterPackage();
+    try {
+      const { durableObjects } = discoverPackage({
+        moduleRoot: dir,
+        moduleName: "stale",
+        pkgDir: dir,
+      });
+      const counter = durableObjects.find((d) => d.name === "Counter");
+      expect(counter).toBeTruthy();
+
+      const names = counter.rpcMethods.map((m) => m.name);
+      expect(names).toEqual(["increment"]);
+      expect(names).not.toContain("make");
+      expect(names).not.toContain("deleted_method");
+
+      const increment = counter.rpcMethods.find((m) => m.name === "increment");
+      // The stale `.mbti` declares `String`/`-> String`; source `Int32` wins.
+      expect(increment.params[1].type).toBe("Int32");
+      expect(increment.returnType).toBe("Int32");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => {
+  function runMoonCheck(rel, target) {
+    const res = spawnSync(
+      "moon",
+      ["check", "--deny-warn", "--target", target, rel],
+      {
+        cwd: ROOT,
+        env: withMoonPath(),
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+      },
+    );
+    return res;
+  }
+
+  function createProbePackage() {
+    const name = `moonflare_w2_probe_${process.pid}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const dir = path.join(ROOT, name);
+    fs.mkdirSync(path.join(dir, "notes"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "moon.pkg"),
+      [
+        "import {",
+        `  "jmorrell/moonflare/${name}/notes",`,
+        '  "jmorrell/moonflare/src/bindings",',
+        '  "jmorrell/moonflare/src/runtime",',
+        '  "jmorrell/moonflare/src/http",',
+        "}",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(dir, "worker.mbt"),
+      [
+        "pub using @notes { type Notes }",
+        "",
+        "pub async fn fetch(req : @http.Request, env : AppEnv, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
+        '  let _ = @bindings.fetch("https://example.com")',
+        "  let _ = (req, env, ctx)",
+        "  @http.Response::not_found()",
+        "}",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(dir, "notes", "moon.pkg"),
+      'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, "notes", "notes.mbt"),
+      [
+        "pub struct Notes {",
+        "  ctx : @bindings.DurableObjectContext",
+        "}",
+        "pub impl @bindings.DurableObject for Notes with init(ctx, _env) {",
+        "  { ctx, }",
+        "}",
+        'pub async fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {',
+        '  let _ = self.ctx.storage.get("some_key")',
+        "  let _ = (title, body)",
+        "  Json::null()",
+        "}",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(dir, "cloudflare.config.ts"),
+      [
+        'import { bindings, defineConfig, exports } from "cf/config";',
+        "export default defineConfig({",
+        "  worker: {",
+        `    name: "${name}",`,
+        '    entrypoint: "./worker.mbt",',
+        "    env: {",
+        `      NOTES: bindings.durableObject({ worker: "${name}", exportName: "Notes" }),`,
+        "    },",
+        "    exports: {",
+        '      Notes: exports.durableObject({ storage: "sqlite" }),',
+        "    },",
+        "  },",
+        "});",
+      ].join("\n"),
+    );
+    return { dir, name };
+  }
+
+  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc/wasm", () => {
+    const { dir } = createProbePackage();
+    let wrapper = null;
+    try {
+      generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: ROOT,
+        moduleName: MODULE_NAME,
+      });
+
+      const { handlers, durableObjects, serviceEntrypoints, importedAliases } =
+        discoverPackage({ moduleRoot: ROOT, moduleName: MODULE_NAME, pkgDir: dir });
+      expect(durableObjects.map((d) => d.name)).toEqual(["Notes"]);
+
+      wrapper = createZeroBoilerplateWrapper({
+        moduleRoot: ROOT,
+        moduleName: MODULE_NAME,
+        pkgDir: dir,
+        target: "js",
+        handlers,
+        durableObjects,
+        serviceEntrypoints,
+        importedAliases,
+      });
+
+      for (const target of ["js", "wasm-gc", "wasm"]) {
+        const pkgRes = runMoonCheck(path.basename(dir), target);
+        expect(
+          pkgRes.status,
+          `moon check ${target} probe package:\n${pkgRes.stdout}${pkgRes.stderr}`,
+        ).toBe(0);
+        const wrapRes = runMoonCheck(
+          path.relative(ROOT, wrapper.wrapperDir),
+          target,
+        );
+        expect(
+          wrapRes.status,
+          `moon check ${target} wrapper:\n${wrapRes.stdout}${wrapRes.stderr}`,
+        ).toBe(0);
+      }
+    } finally {
+      if (wrapper) wrapper.cleanup();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
+  function createSocketProbe() {
+    const name = `moonflare_w2_sock_${process.pid}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const dir = path.join(ROOT, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "moon.pkg"),
+      [
+        "import {",
+        '  "jmorrell/moonflare/src/http",',
+        '  "jmorrell/moonflare/src/runtime",',
+        '  "jmorrell/moonflare/src/bindings",',
+        "}",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(dir, "worker.mbt"),
+      [
+        "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
+        '  let _ = @bindings.fetch("https://example.com")',
+        '  let _ = @bindings.connect_tcp("example.com", 443)',
+        "  let _ = (req, env, ctx)",
+        '  @http.Response::text("ok")',
+        "}",
+      ].join("\n"),
+    );
+    return { dir, name };
+  }
+
+  it("detects fetch and sockets groups from compiled Wasm/WasmGC artifacts", () => {
+    const { dir } = createSocketProbe();
+    try {
+      for (const target of ["wasm-gc", "wasm"]) {
+        const result = compileMoonbitPackage({
+          pkgDir: dir,
+          target,
+          release: false,
+          wasmOpt: false,
+        });
+        const groups = detectUsedBindings(result.artifact, {
+          durableObjects: [],
+        });
+        expect(groups).toContain("fetch");
+        expect(groups).toContain("sockets");
+      }
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
