@@ -598,18 +598,18 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
     );
   }
 
-  it("fails loudly if cloudflare.config.ts declares a DO export missing its DurableObject trait impl", () => {
-    expect(() =>
+  it("fails loudly if cloudflare.config.ts declares a DO export missing its DurableObject trait impl", async () => {
+    await expect(
       validateCloudflareDurableObjectExports({
         pkgDir: DO_SQLITE_DIR,
         allDoNames: [],
       }),
-    ).toThrow(/declares Durable Object export "Notes"/);
-    expect(() =>
+    ).rejects.toThrow(/declares Durable Object export "Notes"/);
+    await expect(
       validateCloudflareDurableObjectExports({
         pkgDir: DO_SQLITE_DIR,
         allDoNames: ["Notes"],
       }),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 });

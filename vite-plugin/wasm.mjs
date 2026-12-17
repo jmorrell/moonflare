@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { loadCloudflareWorkerConfig } from "./config-loader.mjs";
 import {
   JS_RESERVED_WORDS,
   RUNTIME_JS_DIR,
@@ -604,7 +605,7 @@ export function moonflareWasm(options = {}) {
       return applyServerWatchConfig(result, userConfig);
     },
 
-    load(id) {
+    async load(id) {
       const qIdx = id.indexOf("?");
       const cleanId = qIdx >= 0 ? id.slice(0, qIdx) : id;
       const query = qIdx >= 0 ? id.slice(qIdx + 1) : "";
@@ -634,7 +635,8 @@ export function moonflareWasm(options = {}) {
       }
       const buildRoot = findBuildRoot(pkgDir);
       watch(path.join(buildRoot, "moon.work"));
-      watch(findCloudflareConfig(pkgDir));
+      const cfgPath = findCloudflareConfig(pkgDir);
+      watch(cfgPath);
 
       // Standalone `?wasm` compute import: compile the package directly and
       // re-export its Wasm exports, no worker wrapper. Handled BEFORE Worker
@@ -663,10 +665,19 @@ export function moonflareWasm(options = {}) {
       }
 
       entryIds.add(cleanId);
+      const workerConfig = cfgPath
+        ? await loadCloudflareWorkerConfig(cfgPath)
+        : null;
+      for (const dep of workerConfig?.dependencies || []) watch(dep);
 
-      const result = withModuleBuildLock(buildRoot, () => {
+      const result = await withModuleBuildLock(buildRoot, async () => {
         if (generateTypes) {
-          generateMoonflareTypes({ pkgDir, target });
+          await generateMoonflareTypes({
+            pkgDir,
+            target,
+            config: workerConfig,
+            configPath: cfgPath,
+          });
         }
         return compileMoonbitPackage({
           pkgDir,
@@ -697,8 +708,10 @@ export function moonflareWasm(options = {}) {
 
       const allDoNames = Array.from(doSpecs.keys());
       const allSvcNames = Array.from(svcSpecs.keys());
-      validateCloudflareDurableObjectExports({
+      await validateCloudflareDurableObjectExports({
         pkgDir,
+        config: workerConfig,
+        configPath: cfgPath,
         allDoNames,
         serviceEntrypointNames: allSvcNames,
       });
@@ -772,22 +785,22 @@ export function moonflareWasm(options = {}) {
     handleHotUpdate({ file, server }) {
       if (isWrapperGeneratedPath(file)) return [];
       const base = path.basename(file);
-      if (
-        !file.endsWith(".mbt") &&
-        !file.endsWith(".mbti") &&
-        base !== "moon.pkg" &&
-        base !== "moon.mod" &&
-        base !== "moon.mod.json" &&
-        base !== "moon.work" &&
-        !/^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base)
-      ) {
-        return undefined;
-      }
       const resolvedFile = path.resolve(file);
       const isOwned =
         ownedWatchFiles.has(resolvedFile) ||
         ownedPkgDirs.has(path.dirname(resolvedFile));
       if (!isOwned) {
+        return undefined;
+      }
+      const isWatchableSource =
+        file.endsWith(".mbt") ||
+        file.endsWith(".mbti") ||
+        base === "moon.pkg" ||
+        base === "moon.mod" ||
+        base === "moon.mod.json" ||
+        base === "moon.work" ||
+        /^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base);
+      if (!isWatchableSource && !ownedWatchFiles.has(resolvedFile)) {
         return undefined;
       }
       for (const entryId of entryIds) {

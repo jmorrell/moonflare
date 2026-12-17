@@ -5,8 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
-import { parseEnvBindings } from "../vite-plugin/durable-objects.mjs";
-import { parseCallObjectProps, parseWorkerName } from "../vite-plugin/shared.mjs";
+import { loadCloudflareWorkerConfig } from "../vite-plugin/config-loader.mjs";
 import { readWasmModuleInfo } from "../vite-plugin/wasm.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,9 +48,10 @@ function runCf(args, target, cwd) {
   return `${res.stdout}\n${res.stderr}`;
 }
 
-function readExampleWorkerName(exampleDir) {
+async function readExampleWorkerName(exampleDir) {
   const cfgPath = path.join(exampleDir, "cloudflare.config.ts");
-  const name = parseWorkerName(fs.readFileSync(cfgPath, "utf8"));
+  const loaded = await loadCloudflareWorkerConfig(cfgPath);
+  const name = loaded.worker?.name;
   expect(name).toBeTruthy();
   return name;
 }
@@ -190,11 +190,11 @@ async function pollUntil(fn, { timeoutMs = 5_000, intervalMs = 50 } = {}) {
 
 describe("generated moonflare.generated.mbt drift check", () => {
   for (const name of ["cf-do-rpc", "cf-do-sqlite", "cf-ws-chat", "cf-service-rpc"]) {
-    it(`examples/${name}/moonflare.generated.mbt matches generateMoonflareTypes output`, () => {
+    it(`examples/${name}/moonflare.generated.mbt matches generateMoonflareTypes output`, async () => {
       const pkgDir = path.join(ROOT, "examples", name);
       const generatedPath = path.join(pkgDir, "moonflare.generated.mbt");
       const committed = fs.readFileSync(generatedPath, "utf8");
-      const res = generateMoonflareTypes({
+      const res = await generateMoonflareTypes({
         pkgDir,
         moduleRoot: path.join(ROOT, "examples"),
         moduleName: "jmorrell/moonflare_examples",
@@ -219,7 +219,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
           expect(wasmFiles.length).toBeGreaterThan(0);
         }
 
-        const workerName = readExampleWorkerName(STREAMING_DIR);
+        const workerName = await readExampleWorkerName(STREAMING_DIR);
         const mf = new Miniflare({
           workers: [
             {
@@ -550,7 +550,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
           expect(wasmFiles.length).toBeGreaterThan(0);
         }
 
-        const workerName = readExampleWorkerName(WS_CHAT_DIR);
+        const workerName = await readExampleWorkerName(WS_CHAT_DIR);
         const mf = new Miniflare({
           workers: [
             {
@@ -726,21 +726,19 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
         expect(allWasmExports.has("fib")).toBe(true);
         expect(allWasmExports.has("checksum")).toBe(true);
 
-        // Parse BOTH worker name AND MATH binding directly from the shipped
+        // Load BOTH worker name AND MATH binding directly from the shipped
         // `cloudflare.config.ts` so a broken `worker: "self"` cannot be masked!
-        const cfgText = fs.readFileSync(
+        const loaded = await loadCloudflareWorkerConfig(
           path.join(SERVICE_RPC_DIR, "cloudflare.config.ts"),
-          "utf8",
         );
-        const workerName = parseWorkerName(cfgText);
+        const workerName = loaded.worker.name;
         expect(workerName).toBe("moonflare-cf-service-rpc");
-        const mathBinding = parseEnvBindings(cfgText).find((b) => b.key === "MATH");
+        const mathBinding = loaded.worker.env.find((b) => b.key === "MATH");
         expect(mathBinding).toBeTruthy();
-        const mathProps = parseCallObjectProps(mathBinding.args);
-        const configuredMathWorker = mathProps.get("worker")?.stringValue;
-        const configuredMathExport = mathProps.get("exportName")?.stringValue;
-        expect(configuredMathWorker).toBe(workerName);
-        expect(configuredMathExport).toBe("MathService");
+        expect(mathBinding.worker).toBe(workerName);
+        expect(mathBinding.exportName).toBe("MathService");
+        const configuredMathWorker = mathBinding.worker;
+        const configuredMathExport = mathBinding.exportName;
 
         const mf = new Miniflare({
           workers: [

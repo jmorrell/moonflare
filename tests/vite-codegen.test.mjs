@@ -15,9 +15,8 @@ import {
   enrichType,
 } from "../vite-plugin/mbti.mjs";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
+import { loadCloudflareWorkerConfig } from "../vite-plugin/config-loader.mjs";
 import {
-  parseConfigExports,
-  parseEnvBindings,
   qualifyType,
   renderDurableObjectMoonbitCode,
   renderServiceEntrypointMoonbitCode,
@@ -34,13 +33,6 @@ import {
   withMoonPath,
   maskMoonbitLiteralsAndComments,
   maskInactiveTargetItems,
-  stripJsComments,
-  extractBalancedBlock,
-  extractCallArgs,
-  findBlockAfterKey,
-  findWorkerScopedBlock,
-  parseWorkerName,
-  parseCallObjectProps,
   validateJsIdentifiers,
   WATCH_IGNORE_PATTERNS,
 } from "../vite-plugin/shared.mjs";
@@ -53,6 +45,15 @@ const DO_RPC_DIR = path.join(ROOT, "examples", "cf-do-rpc");
 const DO_SQLITE_DIR = path.join(ROOT, "examples", "cf-do-sqlite");
 const EXAMPLES_ROOT = path.join(ROOT, "examples");
 const MODULE_NAME = "jmorrell/moonflare_examples";
+
+/** Temp dirs outside the repo need `node_modules` to resolve `cf/config`. */
+function linkRootNodeModules(dir) {
+  const nm = path.join(dir, "node_modules");
+  if (!fs.existsSync(nm)) {
+    fs.symlinkSync(path.join(ROOT, "node_modules"), nm, "dir");
+  }
+  return dir;
+}
 
 describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
   it("moonflareJs returns a native-JS Vite plugin", () => {
@@ -78,12 +79,12 @@ describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
     expect(() => moonflareWasm({ target: "js" })).toThrow(/wasm-gc/);
   });
 
-  it("load() ignores non-.mbt ids", () => {
+  it("load() ignores non-.mbt ids", async () => {
     const jsPlugin = moonflareJs();
     const wasmPlugin = moonflareWasm();
     const ctx = { addWatchFile() {} };
-    expect(jsPlugin.load.call(ctx, "/x/y.js")).toBeNull();
-    expect(wasmPlugin.load.call(ctx, "/x/y.ts")).toBeNull();
+    expect(await jsPlugin.load.call(ctx, "/x/y.js")).toBeNull();
+    expect(await wasmPlugin.load.call(ctx, "/x/y.ts")).toBeNull();
   });
 });
 
@@ -213,6 +214,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
 describe("generateMoonflareTypes", () => {
   function createScratchPackage() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-codegen-"));
+    linkRootNodeModules(dir);
     fs.writeFileSync(
       path.join(dir, "moon.mod"),
       'name = "testprobe"\nversion = "0.1.0"\n',
@@ -288,10 +290,10 @@ describe("generateMoonflareTypes", () => {
     return dir;
   }
 
-  it("produces typed AppEnv, NotesNamespace, and NotesStub with typed create_note", () => {
+  it("produces typed AppEnv, NotesNamespace, and NotesStub with typed create_note", async () => {
     const dir = createScratchPackage();
     try {
-      const result = generateMoonflareTypes({
+      const result = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "testprobe",
@@ -321,16 +323,16 @@ describe("generateMoonflareTypes", () => {
     }
   });
 
-  it("only overwrites the generated file when contents change", () => {
+  it("only overwrites the generated file when contents change", async () => {
     const dir = createScratchPackage();
     try {
-      const first = generateMoonflareTypes({
+      const first = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "testprobe",
       });
       expect(first.changed).toBe(true);
-      const second = generateMoonflareTypes({
+      const second = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "testprobe",
@@ -341,7 +343,7 @@ describe("generateMoonflareTypes", () => {
     }
   });
 
-  it("fallback to @bindings.DurableObjectNamespace when the DO is not discovered", () => {
+  it("fallback to @bindings.DurableObjectNamespace when the DO is not discovered", async () => {
     const dir = createScratchPackage();
     try {
       // Rename the exportName to an undiscovered class.
@@ -350,7 +352,7 @@ describe("generateMoonflareTypes", () => {
         path.join(dir, "cloudflare.config.ts"),
         cfg.replace('exportName: "Notes"', 'exportName: "Ghost"'),
       );
-      const result = generateMoonflareTypes({
+      const result = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "testprobe",
@@ -421,74 +423,311 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
   });
 });
 
-describe("cloudflare.config.{ts,js} parser (real @cloudflare/config API)", () => {
-  it("parses the real examples (ENV_TAG, COUNTER, NOTES) with multiline bindings", () => {
-    const rpc = fs.readFileSync(path.join(DO_RPC_DIR, "cloudflare.config.ts"), "utf8");
-    const rpcEnv = parseEnvBindings(rpc);
-    expect(rpcEnv.map((e) => e.key).sort()).toEqual(["COUNTER", "ENV_TAG"]);
-    const counter = rpcEnv.find((e) => e.key === "COUNTER");
-    expect(counter.kind).toBe("durableObject");
-    expect(counter.args).toContain('exportName: "Counter"');
+describe("cloudflare.config loading via @cloudflare/config", () => {
+  it("loads every real examples/*/cloudflare.config.ts with the official loader", async () => {
+    const exampleDirs = fs
+      .readdirSync(EXAMPLES_ROOT, { withFileTypes: true })
+      .filter(
+        (e) =>
+          e.isDirectory() &&
+          fs.existsSync(path.join(EXAMPLES_ROOT, e.name, "cloudflare.config.ts")),
+      )
+      .map((e) => e.name);
+    expect(exampleDirs.length).toBeGreaterThanOrEqual(8);
 
-    const sqlite = fs.readFileSync(
+    for (const example of exampleDirs) {
+      const cfgPath = path.join(EXAMPLES_ROOT, example, "cloudflare.config.ts");
+      const loaded = await loadCloudflareWorkerConfig(cfgPath);
+      expect(loaded.worker?.name, example).toBeTruthy();
+      expect(loaded.dependencies.size, example).toBeGreaterThan(0);
+      for (const dep of loaded.dependencies) {
+        expect(fs.existsSync(dep), `${example} dependency ${dep}`).toBe(true);
+      }
+    }
+
+    const rpc = await loadCloudflareWorkerConfig(
+      path.join(DO_RPC_DIR, "cloudflare.config.ts"),
+    );
+    expect(rpc.worker.name).toBe("moonflare-cf-do-rpc");
+    expect(rpc.worker.env.map((e) => e.key).sort()).toEqual(["COUNTER", "ENV_TAG"]);
+    const counter = rpc.worker.env.find((e) => e.key === "COUNTER");
+    expect(counter).toMatchObject({
+      kind: "durableObject",
+      exportName: "Counter",
+      worker: "moonflare-cf-do-rpc",
+      isLocal: true,
+    });
+    expect(rpc.worker.exports).toEqual([
+      { key: "Counter", kind: "durableObject", type: "durable-object", state: null },
+    ]);
+
+    const sqlite = await loadCloudflareWorkerConfig(
       path.join(DO_SQLITE_DIR, "cloudflare.config.ts"),
-      "utf8",
     );
-    const notes = parseEnvBindings(sqlite).find((e) => e.key === "NOTES");
-    expect(notes.kind).toBe("durableObject");
-    expect(notes.args).toContain('exportName: "Notes"');
+    expect(sqlite.worker.env.find((e) => e.key === "NOTES")).toMatchObject({
+      kind: "durableObject",
+      exportName: "Notes",
+      isLocal: true,
+    });
+
+    const exportsProps = await loadCloudflareWorkerConfig(
+      path.join(EXAMPLES_ROOT, "cf-exports-props", "cloudflare.config.ts"),
+    );
+    expect(exportsProps.worker.env).toEqual([
+      { key: "FEATURE_FLAGS", kind: "json", type: "json", value: { beta: true } },
+    ]);
+    expect(exportsProps.worker.exports.map((e) => [e.key, e.kind])).toEqual([
+      ["Counter", "durableObject"],
+      ["Greeter", "worker"],
+    ]);
+
+    const serviceRpc = await loadCloudflareWorkerConfig(
+      path.join(EXAMPLES_ROOT, "cf-service-rpc", "cloudflare.config.ts"),
+    );
+    expect(serviceRpc.worker.env.find((e) => e.key === "MATH")).toMatchObject({
+      kind: "service",
+      exportName: "MathService",
+      isLocal: true,
+    });
+
+    const starter = await loadCloudflareWorkerConfig(
+      path.join(EXAMPLES_ROOT, "cf-vite-starter", "cloudflare.config.ts"),
+    );
+    expect(starter.worker.env).toEqual([
+      { key: "GREETING", kind: "var", type: "text", value: "hello-from-cf-config" },
+    ]);
   });
 
-  it("supports bindings.worker/service, analyticsEngine aliases, URLs & migration entries", () => {
-    const cfg = [
-      'import { bindings, defineConfig, exports } from "cf/config";',
-      "export default defineConfig({",
-      "  worker: {",
-      '    name: "demo",',
-      "    env: {",
-      '      API_ORIGIN: bindings.text("https://api.example.com"),',
-      "      AUTH: bindings.worker({",
-      '        worker: "auth-worker",',
-      '        exportName: "AuthService",',
-      "      }),",
-      '      SVC: bindings.service({ entrypoint: "AuthService" }),',
-      '      ANALYTICS: bindings.analyticsEngineDataset({ name: "metrics" }),',
-      '      ANALYTICS2: bindings.analyticsEngine({ dataset: "metrics2" }),',
-      "    },",
-      "    exports: {",
-      '      AuthService: exports.worker({ cache: { enabled: true } }),',
-      '      Alt: exports.entrypoint({}),',
-      '      OldCounter: exports.durableObject({ state: "deleted" }),',
-      "      Gone: exports.durableObject({ deleted: true }),",
-      '      "Quoted": exports.durableObject({ storage: "sqlite" }),',
-      "    },",
-      "  },",
-      "});",
-    ].join("\n");
-
-    const env = parseEnvBindings(cfg);
-    expect(env.find((e) => e.key === "API_ORIGIN").args).toBe(
-      '"https://api.example.com"',
+  it("evaluates defineConfig(({ isPreview }) => ...) and all binding/export kinds", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-all-")),
     );
-    // bindings.worker({ exportName }) normalizes to `service`.
-    expect(env.find((e) => e.key === "AUTH").kind).toBe("service");
-    // bindings.service({ entrypoint }) normalizes to `service` too.
-    expect(env.find((e) => e.key === "SVC").kind).toBe("service");
-    // Analytics Engine aliases.
-    expect(env.find((e) => e.key === "ANALYTICS").kind).toBe("analyticsEngine");
-    expect(env.find((e) => e.key === "ANALYTICS2").kind).toBe("analyticsEngine");
+    try {
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "",
+          'const remoteWorker = "remote-worker";',
+          "",
+          "export default defineConfig(({ isPreview }) => {",
+          '  const name = isPreview ? "preview-name" : "prod-name";',
+          "  return {",
+          "    worker: {",
+          "      name,",
+          '      compatibilityDate: "2026-03-01",',
+          "      env: {",
+          "        KV: bindings.kv(),",
+          '        DB: bindings.d1({ name: "main-db" }),',
+          '        BUCKET: bindings.r2({ name: "files" }),',
+          '        JOBS: bindings.queue({ name: "jobs" }),',
+          "        AI: bindings.ai(),",
+          '        VEC: bindings.vectorize({ name: "idx" }),',
+          '        HD: bindings.hyperdrive({ id: "hd-1" }),',
+          '        AE: bindings.analyticsEngineDataset({ name: "metrics" }),',
+          '        RL: bindings.rateLimit({ namespace: "RL", simple: { limit: 10, period: 60 } }),',
+          "        ASSETS: bindings.assets(),",
+          '        GREETING: bindings.text("hello"),',
+          "        API_KEY: bindings.secret(),",
+          '        FLAGS: bindings.json({ beta: true }),',
+          "        IMAGES: bindings.images(),",
+          '        WORKFLOW: bindings.workflow({ name: "wf", worker: name, exportName: "MyWorkflow" }),',
+          "        BROWSER: bindings.browser(),",
+          '        NOTES: bindings.durableObject({ worker: name, exportName: "Notes" }),',
+          '        REMOTE_DO: bindings.durableObject({ worker: remoteWorker, exportName: "Remote" }),',
+          '        GREETER: bindings.worker({ worker: name, exportName: "Greeter" }),',
+          '        REMOTE_SVC: bindings.worker({ worker: remoteWorker, exportName: "Other" }),',
+          "      },",
+          "      exports: {",
+          '        Notes: exports.durableObject({ storage: "sqlite" }),',
+          '        Expecting: exports.durableObject({ state: "expecting-transfer", storage: "sqlite", transferFrom: "old" }),',
+          '        Deleted: exports.durableObject({ state: "deleted" }),',
+          '        Renamed: exports.durableObject({ state: "renamed", renamedTo: "Notes" }),',
+          '        Transferred: exports.durableObject({ state: "transferred", transferredTo: "other" }),',
+          "        Greeter: exports.worker(),",
+          '        MyWorkflow: exports.workflow({ name: "wf-name" }),',
+          "      },",
+          "    },",
+          "  };",
+          "});",
+          "",
+        ].join("\n"),
+      );
 
-    const exportsParsed = parseConfigExports(cfg);
-    const kinds = exportsParsed.map((e) => [e.key, e.kind]);
-    expect(kinds).toContainEqual(["AuthService", "worker"]);
-    expect(kinds).toContainEqual(["Alt", "entrypoint"]);
-    expect(kinds).toContainEqual(["Quoted", "durableObject"]);
-    expect(kinds).toContainEqual(["OldCounter", "durableObject"]);
-    expect(kinds).toContainEqual(["Gone", "durableObject"]);
+      const prod = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+      );
+      expect(prod.worker.name).toBe("prod-name");
+      expect(prod.config.worker.compatibilityDate).toBe("2026-03-01");
+
+      const envKinds = Object.fromEntries(
+        prod.worker.env.map((e) => [e.key, e.kind]),
+      );
+      expect(envKinds).toEqual({
+        KV: "kv",
+        DB: "d1",
+        BUCKET: "r2",
+        JOBS: "queue",
+        AI: "ai",
+        VEC: "vectorize",
+        HD: "hyperdrive",
+        AE: "analytics",
+        RL: "rateLimit",
+        ASSETS: "assets",
+        GREETING: "var",
+        API_KEY: "secret",
+        FLAGS: "json",
+        IMAGES: "images",
+        WORKFLOW: "workflow",
+        BROWSER: "browser",
+        NOTES: "durableObject",
+        REMOTE_DO: "durableObject",
+        GREETER: "service",
+        REMOTE_SVC: "service",
+      });
+      expect(prod.worker.env.find((e) => e.key === "NOTES")).toMatchObject({
+        worker: "prod-name",
+        exportName: "Notes",
+        isLocal: true,
+      });
+      expect(prod.worker.env.find((e) => e.key === "REMOTE_DO")).toMatchObject({
+        worker: "remote-worker",
+        exportName: "Remote",
+        isLocal: false,
+      });
+      expect(prod.worker.env.find((e) => e.key === "GREETER")).toMatchObject({
+        worker: "prod-name",
+        exportName: "Greeter",
+        isLocal: true,
+      });
+      expect(prod.worker.env.find((e) => e.key === "REMOTE_SVC")).toMatchObject({
+        worker: "remote-worker",
+        exportName: "Other",
+        isLocal: false,
+      });
+      expect(prod.worker.env.find((e) => e.key === "WORKFLOW")).toMatchObject({
+        kind: "workflow",
+        name: "wf",
+        worker: "prod-name",
+        exportName: "MyWorkflow",
+        isLocal: true,
+      });
+
+      // Historical DO migrations are excluded; expecting-transfer IS live.
+      expect(prod.worker.exports.map((e) => [e.key, e.kind])).toEqual([
+        ["Notes", "durableObject"],
+        ["Expecting", "durableObject"],
+        ["Greeter", "worker"],
+        ["MyWorkflow", "workflow"],
+      ]);
+      expect(
+        prod.worker.exports.find((e) => e.key === "Expecting").state,
+      ).toBe("expecting-transfer");
+      expect(prod.worker.exports.find((e) => e.key === "MyWorkflow").name).toBe(
+        "wf-name",
+      );
+
+      const preview = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+        { isPreview: true },
+      );
+      expect(preview.worker.name).toBe("preview-name");
+      expect(
+        preview.worker.env.find((e) => e.key === "NOTES"),
+      ).toMatchObject({ worker: "preview-name", isLocal: true });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
-  it("skips historical migration entries but validates live exports", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-exports-"));
+  it("falls back to raw evaluation for partial/dev configs", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-partial-")),
+    );
+    try {
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig } from "cf/config";',
+          "export default defineConfig(({ isPreview }) => ({",
+          "  worker: {",
+          '    name: isPreview ? "prev" : "dev",',
+          "    env: {",
+          "      KV: bindings.kv(),",
+          "    },",
+          "  },",
+          "}));",
+        ].join("\n"),
+      );
+      const loaded = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+      );
+      expect(loaded.worker.name).toBe("dev");
+      expect(loaded.worker.env).toEqual([
+        { key: "KV", kind: "kv", type: "kv" },
+      ]);
+
+      const plainDir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-plain-"));
+      try {
+        fs.writeFileSync(
+          path.join(plainDir, "cloudflare.config.ts"),
+          'export default { worker: { name: "plain" } };\n',
+        );
+        const plain = await loadCloudflareWorkerConfig(
+          path.join(plainDir, "cloudflare.config.ts"),
+        );
+        expect(plain.worker).toEqual({ name: "plain", env: [], exports: [] });
+      } finally {
+        fs.rmSync(plainDir, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("tracks imported helper files in dependencies for HMR", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-deps-")),
+    );
+    try {
+      const helperPath = path.join(dir, "config-helper.ts");
+      fs.writeFileSync(helperPath, 'export const REMOTE_WORKER = "remote-worker";\n');
+      const cfgPath = path.join(dir, "cloudflare.config.ts");
+      fs.writeFileSync(
+        cfgPath,
+        [
+          'import { bindings, defineConfig } from "cf/config";',
+          'import { REMOTE_WORKER } from "./config-helper.ts";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          "    env: {",
+          "      REMOTE_DO: bindings.durableObject({ worker: REMOTE_WORKER, exportName: \"Remote\" }),",
+          "    },",
+          "  },",
+          "});",
+        ].join("\n"),
+      );
+      const loaded = await loadCloudflareWorkerConfig(cfgPath);
+      expect(loaded.worker.env[0]).toMatchObject({
+        key: "REMOTE_DO",
+        worker: "remote-worker",
+        isLocal: false,
+      });
+      const deps = new Set(
+        [...loaded.dependencies].map((dep) => fs.realpathSync(dep)),
+      );
+      expect(deps.has(fs.realpathSync(cfgPath))).toBe(true);
+      expect(deps.has(fs.realpathSync(helperPath))).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("validates live exports while skipping historical DO migrations", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cfg-exports-")),
+    );
     try {
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
@@ -498,21 +737,47 @@ describe("cloudflare.config.{ts,js} parser (real @cloudflare/config API)", () =>
           "  worker: {",
           "    exports: {",
           '      Live: exports.durableObject({ storage: "sqlite" }),',
+          "      Svc: exports.worker(),",
           '      OldCounter: exports.durableObject({ state: "deleted" }),',
-          "      Gone: exports.durableObject({ deleted: true }),",
+          '      Renamed: exports.durableObject({ state: "renamed", renamedTo: "Live" }),',
+          '      Moved: exports.durableObject({ state: "transferred", transferredTo: "other" }),',
+          '      Expecting: exports.durableObject({ state: "expecting-transfer", storage: "sqlite", transferFrom: "old" }),',
           "    },",
           "  },",
           "};",
         ].join("\n"),
       );
-      // `Live` is not implemented → throws.
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: [] }),
-      ).toThrow(/declares Durable Object export "Live"/);
-      // Once `Live` exists, the migration entries are skipped.
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Live"] }),
-      ).not.toThrow();
+      const cfgPath = path.join(dir, "cloudflare.config.ts");
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          allDoNames: ["Expecting"],
+          serviceEntrypointNames: ["Svc"],
+        }),
+      ).rejects.toThrow(/declares Durable Object export "Live"/);
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          allDoNames: ["Live"],
+          serviceEntrypointNames: ["Svc"],
+        }),
+      ).rejects.toThrow(/declares Durable Object export "Expecting"/);
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          allDoNames: ["Live", "Expecting"],
+          serviceEntrypointNames: [],
+        }),
+      ).rejects.toThrow(/declares WorkerEntrypoint export "Svc"/);
+      const loaded = await loadCloudflareWorkerConfig(cfgPath);
+      await expect(
+        validateCloudflareConfigExports({
+          config: loaded,
+          configPath: cfgPath,
+          allDoNames: ["Live", "Expecting", "OldCounter", "Renamed", "Moved"],
+          serviceEntrypointNames: ["Svc"],
+        }),
+      ).resolves.toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -692,12 +957,12 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     return { dir, name };
   }
 
-  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc", () => {
-    withModuleBuildLock(ROOT, () => {
+  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc", async () => {
+    await withModuleBuildLock(ROOT, async () => {
       const { dir } = createProbePackage();
       try {
         for (const target of ["js", "wasm-gc"]) {
-          generateMoonflareTypes({
+          await generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
@@ -1117,10 +1382,10 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     return dir;
   }
 
-  it("records subpackage importMap and generates @models.Item-qualified stubs", () => {
+  it("records subpackage importMap and generates @models.Item-qualified stubs", async () => {
     const dir = createCrossPkg();
     try {
-      const result = generateMoonflareTypes({
+      const result = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "probe",
@@ -1132,12 +1397,12 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     }
   });
 
-  it("validateGeneratedImports throws a clear error on a missing exact alias", () => {
+  it("validateGeneratedImports throws a clear error on a missing exact alias", async () => {
     const dir = createCrossPkg({ withModelsImport: false });
     try {
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
-      ).toThrow(/@models/);
+      ).rejects.toThrow(/@models/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -1199,90 +1464,6 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
-});
-
-describe("cloudflare.config token-aware parsing", () => {
-  it("skips strings, supports quoted keys + generics, and classifies migration states", () => {
-    const cfg = [
-      'import { bindings, defineConfig, exports } from "cf/config";',
-      'const host = "example.com";',
-      "const url = `https://${host}/path`;",
-      "export default defineConfig({",
-      "  worker: {",
-      '    name: "demo",',
-      "    env: {",
-      '      "KV": bindings.kv(),',
-      "      Q: bindings.queue<Message>(),",
-      '      FAKE: bindings.text("FAKE: bindings.kv()"),',
-      "      SECRET: bindings.secret(),",
-      '      REMOTE: bindings.worker({ service: "remote", exportName: "X" }),',
-      "    },",
-      "    exports: {",
-      '      Old: exports.durableObject({ state: \'deleted\' }),',
-      '      Expecting: exports.durableObject({ state: "expecting-transfer", transferFrom: "a", storage: "sqlite" }),',
-      "    },",
-      "  },",
-      "});",
-    ].join("\n");
-
-    const env = parseEnvBindings(cfg);
-    expect(env.map((e) => e.key)).toEqual(["KV", "Q", "FAKE", "SECRET", "REMOTE"]);
-    expect(env.find((e) => e.key === "KV").kind).toBe("kv");
-    expect(env.find((e) => e.key === "Q").kind).toBe("queue");
-    expect(env.find((e) => e.key === "FAKE").kind).toBe("text");
-    expect(env.find((e) => e.key === "SECRET").kind).toBe("secret");
-    expect(env.find((e) => e.key === "REMOTE").kind).toBe("service");
-
-    // `${host}` template interpolation is preserved by stripJsComments.
-    expect(stripJsComments(cfg)).toContain("`https://${host}/path`");
-
-    const exported = parseConfigExports(cfg);
-    expect(exported.map((e) => e.key)).toEqual(["Old", "Expecting"]);
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-mig-"));
-    try {
-      fs.writeFileSync(
-        path.join(dir, "cloudflare.config.ts"),
-        [
-          'import { exports } from "cf/config";',
-          "export default {",
-          "  worker: {",
-          "    exports: {",
-          '      Old: exports.durableObject({ state: \'deleted\' }),',
-          '      Expecting: exports.durableObject({ state: "expecting-transfer", transferFrom: "a", storage: "sqlite" }),',
-          "    },",
-          "  },",
-          "};",
-        ].join("\n"),
-      );
-      // `Expecting` is live → validates (throws because it's not implemented).
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: [] }),
-      ).toThrow(/declares Durable Object export "Expecting"/);
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Expecting"] }),
-      ).not.toThrow();
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("prefers the worker: { ... } scope so strings outside it never match", () => {
-    const cfg = [
-      'const fake = "exports: { fake }";',
-      "export default {",
-      "  worker: {",
-      "    env: {",
-      "      KV: bindings.kv(),",
-      "    },",
-      "  },",
-      "};",
-    ].join("\n");
-    const env = parseEnvBindings(cfg);
-    expect(env.map((e) => e.key)).toEqual(["KV"]);
-    const exported = parseConfigExports(cfg);
-    expect(exported).toEqual([]);
   });
 });
 
@@ -1479,7 +1660,7 @@ describe("atomic wrapper dirs & generated-file marker", () => {
     }
   });
 
-  it("refuses to overwrite an unmarked moonflare.generated.mbt unless forced", () => {
+  it("refuses to overwrite an unmarked moonflare.generated.mbt unless forced", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-marker-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
@@ -1489,10 +1670,10 @@ describe("atomic wrapper dirs & generated-file marker", () => {
       );
       fs.writeFileSync(path.join(dir, "worker.mbt"), "// no handlers\n");
       fs.writeFileSync(path.join(dir, "moonflare.generated.mbt"), "// user-owned file\n");
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
-      ).toThrow(/not generated by MoonFlare/);
-      const forced = generateMoonflareTypes({
+      ).rejects.toThrow(/not generated by MoonFlare/);
+      const forced = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "probe",
@@ -1652,12 +1833,12 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
     return { dir, name };
   }
 
-  it("compiles cross-package types, WorkerEntrypoint, AppEnv on fetch+scheduled, and optional-labelled RPC params", () => {
-    withModuleBuildLock(ROOT, () => {
+  it("compiles cross-package types, WorkerEntrypoint, AppEnv on fetch+scheduled, and optional-labelled RPC params", async () => {
+    await withModuleBuildLock(ROOT, async () => {
       const { dir } = createRichProbePackage();
       try {
         for (const target of ["js", "wasm-gc"]) {
-          generateMoonflareTypes({
+          await generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: EXAMPLES_ROOT,
             moduleName: MODULE_NAME,
@@ -1888,7 +2069,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     }
   });
 
-  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, passes raw @runtime.Env to trait init, and rejects unresolved aliases", () => {
+  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, passes raw @runtime.Env to trait init, and rejects unresolved aliases", async () => {
     // 1. Subpackage imports @models (worker does NOT import @models): wrapper merges spec.importMap.
     const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-subimp-"));
     try {
@@ -2019,9 +2200,9 @@ describe("Wave 2 Round 4 hardening regressions", () => {
           "pub async fn DoB::get(self : DoB, item : @models.Item) -> @models.Item { let _ = self; item }",
         ].join("\n"),
       );
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir3, moduleRoot: dir3, moduleName: "probe" }),
-      ).toThrow(/conflicting package alias "@models"/i);
+      ).rejects.toThrow(/conflicting package alias "@models"/i);
       const disc = discoverPackage({ moduleRoot: dir3, moduleName: "probe", pkgDir: dir3 });
       expect(() =>
         createZeroBoilerplateWrapper({
@@ -2098,61 +2279,10 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     }
   });
 
-  it("P1-R3-08 & P1-R3-09: quoted structural keys, nested TS generics, template ${`}`}, and remote vs local worker/DO classification", () => {
-    const cfg = [
-      'import { bindings, defineConfig, exports } from "cf/config";',
-      "const remote = { name: 'other' };",
-      "export default defineConfig({",
-      '  "worker": {',
-      '    "name": "demo",',
-      '    "env": {',
-      '      "KEY": bindings.secret(),',
-      "      NESTED_Q: bindings.queue<Envelope<Message>>(),",
-      "      FN_Q: bindings.queue<{ id: string; cb: (x: Map<string, number>) => boolean }>(),",
-      "      TPL: bindings.text(`prefix ${`}`}`),",
-      "      AFTER_TPL: bindings.kv(),",
-      "      REMOTE_IDENT: bindings.worker({ worker: remote, exportName: \"Greeter\" }),",
-      '      REMOTE_QUOTED: bindings.worker({ "worker": "remote", exportName: "Greeter" }),',
-      '      LOCAL_NESTED_PROPS: bindings.worker({ exportName: "Greeter", props: { service: "other" } }),',
-      '      LOCAL_BY_NAME: bindings.worker({ worker: "demo", exportName: "Greeter" }),',
-      '      LOCAL_SELF: bindings.worker({ "worker": "self", "exportName": "Greeter" }),',
-      '      REMOTE_DO_STR: bindings.durableObject({ worker: "other", exportName: "Notes" }),',
-      '      REMOTE_DO_IDENT: bindings.durableObject({ worker: remote, exportName: "Notes" }),',
-      '      LOCAL_DO_NAME: bindings.durableObject({ worker: "demo", exportName: "Notes" }),',
-      '      LOCAL_DO_OMITTED: bindings.durableObject({ exportName: "Notes" }),',
-      "    },",
-      '    "exports": {',
-      '      Broken: exports.worker(),',
-      '      Historical: exports.durableObject({ "state": "deleted" }),',
-      '      Historical2: exports.durableObject({ "deleted": true }),',
-      "    },",
-      "  },",
-      "});",
-    ].join("\n");
-
-    const env = parseEnvBindings(cfg);
-    expect(env.map((e) => e.key)).toEqual([
-      "KEY",
-      "NESTED_Q",
-      "FN_Q",
-      "TPL",
-      "AFTER_TPL",
-      "REMOTE_IDENT",
-      "REMOTE_QUOTED",
-      "LOCAL_NESTED_PROPS",
-      "LOCAL_BY_NAME",
-      "LOCAL_SELF",
-      "REMOTE_DO_STR",
-      "REMOTE_DO_IDENT",
-      "LOCAL_DO_NAME",
-      "LOCAL_DO_OMITTED",
-    ]);
-    expect(env.find((e) => e.key === "KEY").kind).toBe("secret");
-    expect(env.find((e) => e.key === "NESTED_Q").kind).toBe("queue");
-    expect(env.find((e) => e.key === "FN_Q").kind).toBe("queue");
-    expect(env.find((e) => e.key === "AFTER_TPL").kind).toBe("kv");
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-cfg-"));
+  it("P1-R3-08 & P1-R3-09: remote vs local worker/DO bindings and export validation from real configs", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-cfg-")),
+    );
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "demo"\nversion = "0.1.0"\n');
       fs.writeFileSync(
@@ -2166,22 +2296,106 @@ describe("Wave 2 Round 4 hardening regressions", () => {
           "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
           "pub struct Greeter { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
-          "pub async fn Greeter::hi(self : Greeter) -> String { let _ = self; \"hi\" }",
+          'pub async fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
         ].join("\n"),
       );
-      fs.writeFileSync(path.join(dir, "cloudflare.config.ts"), cfg);
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          'const remote = { worker: "other", exportName: "Greeter" };',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "demo",',
+          "    env: {",
+          '      "KEY": bindings.secret(),',
+          '      NESTED_Q: bindings.queue({ name: "q" }),',
+          "      REMOTE_IDENT: bindings.worker({ ...remote }),",
+          '      REMOTE_QUOTED: bindings.worker({ "worker": "remote", exportName: "Greeter" }),',
+          '      LOCAL_NESTED_PROPS: bindings.worker({ worker: "demo", exportName: "Greeter", props: { service: "other" } }),',
+          '      LOCAL_BY_NAME: bindings.worker({ worker: "demo", exportName: "Greeter" }),',
+          '      LOCAL_SELF: bindings.worker({ "worker": "self", "exportName": "Greeter" }),',
+          '      REMOTE_DO_STR: bindings.durableObject({ worker: "other", exportName: "Notes" }),',
+          '      REMOTE_DO_IDENT: bindings.durableObject({ ...remote, exportName: "Notes" }),',
+          '      LOCAL_DO_NAME: bindings.durableObject({ worker: "demo", exportName: "Notes" }),',
+          '      LOCAL_DO_OMITTED: bindings.durableObject({ exportName: "Notes" }),',
+          "    },",
+          "    exports: {",
+          "      Broken: exports.worker(),",
+          '      Live: exports.durableObject({ storage: "sqlite" }),',
+          '      Historical: exports.durableObject({ state: "deleted" }),',
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
 
-      // Historical quoted `"state": "deleted"` and `"deleted": true` are skipped,
-      // while quoted `"exports"` catches missing `Broken` WorkerEntrypoint!
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Notes"], serviceEntrypointNames: ["Greeter"] }),
-      ).toThrow(/declares WorkerEntrypoint export "Broken"/);
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dir, allDoNames: ["Notes"], serviceEntrypointNames: ["Greeter", "Broken"] }),
-      ).not.toThrow();
+      const loaded = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+      );
+      const kinds = Object.fromEntries(
+        loaded.worker.env.map((e) => [e.key, e.kind]),
+      );
+      expect(kinds.KEY).toBe("secret");
+      expect(kinds.NESTED_Q).toBe("queue");
+      expect(loaded.worker.env.find((e) => e.key === "REMOTE_IDENT")).toMatchObject({
+        kind: "service",
+        worker: "other",
+        isLocal: false,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "REMOTE_QUOTED")).toMatchObject({
+        worker: "remote",
+        isLocal: false,
+      });
+      expect(
+        loaded.worker.env.find((e) => e.key === "LOCAL_NESTED_PROPS"),
+      ).toMatchObject({ worker: "demo", isLocal: true });
+      expect(loaded.worker.env.find((e) => e.key === "LOCAL_BY_NAME")).toMatchObject({
+        isLocal: true,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "LOCAL_SELF")).toMatchObject({
+        worker: "self",
+        isLocal: true,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "REMOTE_DO_STR")).toMatchObject({
+        kind: "durableObject",
+        isLocal: false,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "REMOTE_DO_IDENT")).toMatchObject({
+        kind: "durableObject",
+        isLocal: false,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "LOCAL_DO_NAME")).toMatchObject({
+        isLocal: true,
+      });
+      expect(loaded.worker.env.find((e) => e.key === "LOCAL_DO_OMITTED")).toMatchObject({
+        isLocal: true,
+      });
 
-      // Generated AppEnv accessors classify remote vs local accurately!
-      const { content } = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "demo" });
+      // Historical deleted export is skipped, while Broken / Live validate.
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          config: loaded,
+          allDoNames: ["Live"],
+          serviceEntrypointNames: ["Greeter"],
+        }),
+      ).rejects.toThrow(/declares WorkerEntrypoint export "Broken"/);
+      await expect(
+        validateCloudflareConfigExports({
+          pkgDir: dir,
+          config: loaded,
+          allDoNames: ["Live"],
+          serviceEntrypointNames: ["Greeter", "Broken"],
+        }),
+      ).resolves.toBeUndefined();
+
+      const { content } = await generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "demo",
+      });
       expect(content).toContain("pub fn AppEnv::remote_ident(self : AppEnv) -> @bindings.ServiceFetcher");
       expect(content).toContain("pub fn AppEnv::remote_quoted(self : AppEnv) -> @bindings.ServiceFetcher");
       expect(content).toContain("pub fn AppEnv::local_nested_props(self : AppEnv) -> GreeterClient");
@@ -2196,7 +2410,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     }
   });
 
-  it("P1-R3-10: exact line-1 generated header guard (accepts current + legacy, rejects MoonFlareTools) and valid @alias diagnostic", () => {
+  it("P1-R3-10: exact line-1 generated header guard (accepts current + legacy, rejects MoonFlareTools) and valid @alias diagnostic", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-hdr-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
@@ -2208,7 +2422,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "moonflare.generated.mbt"),
         "// Generated by moonflare/vite — DO NOT EDIT.\n// old\n",
       );
-      const upgraded = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
+      const upgraded = await generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
       expect(upgraded.changed).toBe(true);
       expect(upgraded.content.split("\n")[0]).toBe("// Generated by MoonFlare — DO NOT EDIT.");
 
@@ -2217,25 +2431,25 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "moonflare.generated.mbt"),
         "// Generated by MoonFlare — DO NOT EDIT.\n// stale\n",
       );
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
-      ).not.toThrow();
+      ).resolves.toBeTruthy();
 
       // Unrelated header starting with same prefix MUST be rejected.
       fs.writeFileSync(
         path.join(dir, "moonflare.generated.mbt"),
         "// Generated by MoonFlareTools\n// custom\n",
       );
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" }),
-      ).toThrow(/not generated by MoonFlare/);
+      ).rejects.toThrow(/not generated by MoonFlare/);
 
       // Missing-import diagnostic must show `"path" @alias,` (NOT `as @alias`).
       fs.writeFileSync(path.join(dir, "moon.pkg"), "import {}\n");
       fs.unlinkSync(path.join(dir, "moonflare.generated.mbt"));
       let errMsg = "";
       try {
-        generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
+        await generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe" });
       } catch (e) {
         errMsg = e.message;
       }
@@ -2425,8 +2639,10 @@ describe("Wave 2 Round 5 hardening regressions", () => {
     }
   });
 
-  it("P1-R4-05: spreads, computed keys, and non-literal binding args classify conservatively as remote", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-remote-"));
+  it("P1-R4-05: spreads and computed keys resolve to remote worker/DO bindings", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-remote-")),
+    );
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
@@ -2445,34 +2661,38 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         [
           "pub struct Greeter { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
-          "pub fn Greeter::hi(self : Greeter) -> String { let _ = self; \"hi\" }",
+          'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
           "pub struct Notes { ctx : @bindings.DurableObjectContext }",
           "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
-          "pub fn Notes::ping(self : Notes) -> String { let _ = self; \"pong\" }",
+          'pub fn Notes::ping(self : Notes) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `const remote = { worker: "elsewhere" };
-const key = "worker";
-export default defineConfig({
-  worker: {
-    name: "my-app",
-    env: {
-      SPREAD_SVC: bindings.worker({ exportName: "Greeter", ...remote }),
-      SPREAD_DO: bindings.durableObject({ exportName: "Notes", ...remote }),
-      COMP_SVC: bindings.worker({ exportName: "Greeter", [key]: "elsewhere" }),
-      COMP_DO: bindings.durableObject({ exportName: "Notes", [key]: "elsewhere" }),
-      LOCAL_DO: bindings.durableObject({ exportName: "Notes" }),
-    },
-    exports: {
-      Greeter: exports.worker(),
-      Notes: exports.durableObject(),
-    },
-  },
-});`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          'const remote = { worker: "elsewhere" };',
+          'const key = "worker";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "my-app",',
+          "    compatibilityDate: \"2026-03-01\",",
+          "    env: {",
+          '      SPREAD_SVC: bindings.worker({ exportName: "Greeter", ...remote }),',
+          '      SPREAD_DO: bindings.durableObject({ exportName: "Notes", ...remote }),',
+          '      COMP_SVC: bindings.worker({ exportName: "Greeter", [key]: "elsewhere" }),',
+          '      COMP_DO: bindings.durableObject({ exportName: "Notes", [key]: "elsewhere" }),',
+          '      LOCAL_DO: bindings.durableObject({ exportName: "Notes" }),',
+          "    },",
+          "    exports: {",
+          "      Greeter: exports.worker(),",
+          '      Notes: exports.durableObject({ storage: "sqlite" }),',
+          "    },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
-      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dir, target: "js" });
       expect(gen.content).toContain("pub fn AppEnv::spread_svc(self : AppEnv) -> @bindings.ServiceFetcher");
       expect(gen.content).toContain("pub fn AppEnv::spread_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
       expect(gen.content).toContain("pub fn AppEnv::comp_svc(self : AppEnv) -> @bindings.ServiceFetcher");
@@ -2551,7 +2771,7 @@ export default defineConfig({
     }
   });
 
-  it("P2-R4-02/03/04/05 & HMR scoping: rejects x?: Unit and @j.Json, depth-sensitive exports lookup, exact header match, contextual JS identifiers, and scoped handleHotUpdate", () => {
+  it("P2-R4-02/04/05 & HMR scoping: rejects x?: Unit and @j.Json, exact header match, contextual JS identifiers, and scoped handleHotUpdate", async () => {
     // 1. P2-R4-02: reject optional Unit and aliased @j.Json.
     expect(() =>
       renderDurableObjectMoonbitCode({
@@ -2597,24 +2817,7 @@ export default defineConfig({
       }),
     ).toThrow(/optional-labelled nullable parameter/);
 
-    // 2. P2-R4-03: depth-sensitive findWorkerScopedBlock ignores nested `props: { exports: {} }`.
-    const cfg = `
-      export default defineConfig({
-        worker: {
-          name: "my-app",
-          env: {
-            SVC: bindings.worker({ props: { exports: {} } }),
-          },
-          exports: {
-            RealService: exports.worker(),
-          },
-        },
-      });
-    `;
-    const exportsBlock = findWorkerScopedBlock(cfg, "exports");
-    expect(exportsBlock).toContain("RealService");
-
-    // 3. P2-R4-04: trailing whitespace on header line is rejected.
+    // 2. P2-R4-04: trailing whitespace on header line is rejected.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-hdr-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
@@ -2626,14 +2829,14 @@ export default defineConfig({
         path.join(dir, "moonflare.generated.mbt"),
         "// Generated by MoonFlare — DO NOT EDIT.   \n// user edit\n",
       );
-      expect(() => generateMoonflareTypes({ pkgDir: dir, target: "js" })).toThrow(
-        /Refusing to overwrite/,
-      );
+      await expect(
+        generateMoonflareTypes({ pkgDir: dir, target: "js" }),
+      ).rejects.toThrow(/Refusing to overwrite/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
 
-    // 4. P2-R4-05: contextual keywords (`get`, `set`, `async`) and `DurableObject` allowed; `__mf_*` & `extends` rejected.
+    // 3. P2-R4-05: contextual keywords (get, set, async) and DurableObject allowed; __mf_* & extends rejected.
     for (const ok of ["get", "set", "async", "DurableObject", "WorkerEntrypoint"]) {
       expect(() => validateJsIdentifiers(new Map([[ok, {}]]), "Durable Object")).not.toThrow();
     }
@@ -2643,7 +2846,7 @@ export default defineConfig({
       );
     }
 
-    // 5. Dual-plugin HMR scoping: moonflareJs returns `undefined` for an unowned sibling `.mbt` file.
+    // 4. Dual-plugin HMR scoping: moonflareJs returns undefined for an unowned sibling .mbt file.
     const jsPlugin = moonflareJs();
     const sent = [];
     const hmrRes = jsPlugin.handleHotUpdate({
@@ -2717,43 +2920,72 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     }
   });
 
-  it("P1-R5-03: callback defineConfig (destructured params and block-bodied returns) preserves worker name, bindings, and exports", () => {
-    const arrowCfg = `
-      export default defineConfig(({ mode }) => ({
-        worker: {
-          name: "cb-arrow-worker",
-          env: {
-            NOTES: bindings.durableObject({ exportName: "Notes" }),
-          },
-          exports: {
-            Notes: exports.durableObject(),
-          },
-        },
-      }));
-    `;
-    expect(parseWorkerName(arrowCfg)).toBe("cb-arrow-worker");
-    expect(findWorkerScopedBlock(arrowCfg, "env")).toContain("NOTES");
-    expect(findWorkerScopedBlock(arrowCfg, "exports")).toContain("Notes");
+  it("P1-R5-03: callback defineConfig (arrow and block-bodied async) preserves worker name, bindings, and exports", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-cb-")),
+    );
+    try {
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig(({ mode }) => ({",
+          "  worker: {",
+          '    name: mode === "prod" ? "cb-arrow-worker" : "cb-dev-worker",',
+          "    env: {",
+          '      NOTES: bindings.durableObject({ exportName: "Notes" }),',
+          "    },",
+          "    exports: {",
+          '      Notes: exports.durableObject({ storage: "sqlite" }),',
+          "    },",
+          "  },",
+          "}));",
+        ].join("\n"),
+      );
+      const arrow = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+        { mode: "prod" },
+      );
+      expect(arrow.worker.name).toBe("cb-arrow-worker");
+      expect(arrow.worker.env.map((e) => e.key)).toEqual(["NOTES"]);
+      expect(arrow.worker.exports.map((e) => e.key)).toEqual(["Notes"]);
 
-    const blockCfg = `
-      export default defineConfig(async ({ mode }) => {
-        const prefix = mode === "prod" ? "p" : "d";
-        return {
-          worker: {
-            name: "cb-block-worker",
-            env: {
-              MATH: bindings.worker({ worker: "cb-block-worker", exportName: "MathService" }),
-            },
-            exports: {
-              MathService: exports.worker(),
-            },
-          },
-        };
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig(async ({ mode }) => {",
+          '  const prefix = mode === "prod" ? "p" : "d";',
+          "  return {",
+          "    worker: {",
+          '      name: "cb-block-worker-" + prefix,',
+          "      env: {",
+          '        MATH: bindings.worker({ worker: "cb-block-worker-p", exportName: "MathService" }),',
+          "      },",
+          "      exports: {",
+          "        MathService: exports.worker(),",
+          "      },",
+          "    },",
+          "  };",
+          "});",
+        ].join("\n"),
+      );
+      const block = await loadCloudflareWorkerConfig(
+        path.join(dir, "cloudflare.config.ts"),
+        { mode: "prod" },
+      );
+      expect(block.worker.name).toBe("cb-block-worker-p");
+      expect(block.worker.env).toHaveLength(1);
+      expect(block.worker.env[0]).toMatchObject({
+        key: "MATH",
+        kind: "service",
+        exportName: "MathService",
+        isLocal: true,
       });
-    `;
-    expect(parseWorkerName(blockCfg)).toBe("cb-block-worker");
-    expect(findWorkerScopedBlock(blockCfg, "env")).toContain("MATH");
-    expect(findWorkerScopedBlock(blockCfg, "exports")).toContain("MathService");
+      expect(block.worker.exports.map((e) => e.key)).toEqual(["MathService"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("P1-R5-04: comment or blank line between #export_name(\"mf_init\") and inactive #cfg masks both", () => {
@@ -2784,8 +3016,10 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     }
   });
 
-  it("P1-R5-05: user DO RPC method named fetch_http is preserved and not shadowed by HTTP helper", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-fetchhttp-"));
+  it("P1-R5-05: user DO RPC method named fetch_http is preserved and not shadowed by HTTP helper", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-fetchhttp-")),
+    );
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
@@ -2811,16 +3045,19 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { FETCHER: bindings.durableObject({ exportName: "Fetcher" }) },
-            exports: { Fetcher: exports.durableObject() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    env: { FETCHER: bindings.durableObject({ exportName: "Fetcher" }) },',
+          '    exports: { Fetcher: exports.durableObject({ storage: "sqlite" }) },',
+          "  },",
+          "});",
+        ].join("\n"),
       );
-      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
-      // Must emit the user's RPC `fetch_http(self, url : String) -> Int32`, NOT the HTTP helper returning `@http.Response`.
+      const gen = await generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      // Must emit the user's RPC fetch_http(self, url : String) -> Int32, NOT the HTTP helper returning @http.Response.
       expect(gen.content).toContain("pub async fn FetcherStub::fetch_http(");
       expect(gen.content).toContain(") -> Int32 raise Error");
       expect(gen.content).not.toContain("self.stub.fetch_http(");
@@ -2829,20 +3066,15 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     }
   });
 
-  it("P2-R5-02/03/04/05: trailing member access, unicode-escaped keys, mixed @j.Json RPC, ancestor moon.work, and ordinary local-dep HMR watches", () => {
-    // 1. P2-R5-02: trailing expression after `{ ... }` and unicode-escaped `"work\u0065r"` key.
-    const trailing = parseCallObjectProps('{ exportName: "Notes", remote }.remote');
-    expect(trailing.hasDynamicProps).toBe(true);
-    const unicode = parseCallObjectProps('{ "work\\u0065r": "elsewhere", exportName: "Notes" }');
-    expect(unicode.get("worker")?.stringValue).toBe("elsewhere");
-
-    // 2. P2-R5-03: mixed `@j.Json` input + `String` return emits `@j.from_json` (not `@json.from_json`).
+  it("P2-R5-03/04/05: mixed @j.Json RPC, ancestor moon.work, and ordinary local-dep HMR watches", async () => {
+    // P2-R5-03: mixed @j.Json input + String return emits @j.from_json (not @json.from_json).
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-misc-"));
     try {
       fs.writeFileSync(path.join(dir, "moon.work"), 'members = ["app"]\n');
       const appDir = path.join(dir, "app");
       const helperDir = path.join(appDir, "helper");
       fs.mkdirSync(helperDir, { recursive: true });
+      linkRootNodeModules(appDir);
       fs.writeFileSync(path.join(appDir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
         path.join(appDir, "moon.pkg"),
@@ -2873,25 +3105,28 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(appDir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { SVC: bindings.worker({ worker: "probe", exportName: "Svc" }) },
-            exports: { Svc: exports.worker() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    env: { SVC: bindings.worker({ worker: "probe", exportName: "Svc" }) },',
+          "    exports: { Svc: exports.worker() },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
 
-      // P2-R5-04: findBuildRoot finds enclosing `moon.work` above member `moon.mod`.
+      // P2-R5-04: findBuildRoot finds enclosing moon.work above member moon.mod.
       expect(findBuildRoot(appDir)).toBe(path.resolve(dir));
       expect(findBuildRoot(helperDir)).toBe(path.resolve(dir));
 
-      // P2-R5-03: generateMoonflareTypes emits `@j.from_json` and passes import validation without `@json`.
-      const gen = generateMoonflareTypes({ pkgDir: appDir, target: "js" });
+      // P2-R5-03: generateMoonflareTypes emits @j.from_json and passes import validation without @json.
+      const gen = await generateMoonflareTypes({ pkgDir: appDir, target: "js" });
       expect(gen.content).toContain("@j.from_json");
       expect(gen.content).not.toContain("@json.from_json");
 
-      // P2-R5-05: discoverPackage watches ordinary imported helper package (`helper/helper.mbt` & `helper/moon.pkg`).
+      // P2-R5-05: discoverPackage watches ordinary imported helper package (helper/helper.mbt & helper/moon.pkg).
       const disc = discoverPackage({ moduleRoot: appDir, moduleName: "probe", pkgDir: appDir, target: "js" });
       expect(disc.watchFiles).toContain(path.join(helperDir, "helper.mbt"));
       expect(disc.watchFiles).toContain(path.join(helperDir, "moon.pkg"));
@@ -2900,7 +3135,7 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     }
   });
 
-  it("P2-R5-05 (post-load dual-plugin HMR): moonflareJs invalidates worker edits, passes compute edits through to moonflareWasm", () => {
+  it("P2-R5-05 (post-load dual-plugin HMR): moonflareJs invalidates worker edits, passes compute edits through to moonflareWasm", async () => {
     const svcRpcDir = path.join(ROOT, "examples", "cf-service-rpc");
     const workerMbt = path.join(svcRpcDir, "worker.mbt");
     const computeMbt = path.join(svcRpcDir, "compute", "compute.mbt");
@@ -2910,9 +3145,9 @@ describe("Wave 2 Round 6 hardening regressions", () => {
     const ctx = { addWatchFile() {} };
 
     // Load worker in moonflareJs and compute?wasm in moonflareWasm (real dual-plugin setup).
-    const jsOut = jsPlugin.load.call(ctx, workerMbt);
+    const jsOut = await jsPlugin.load.call(ctx, workerMbt);
     expect(jsOut).toContain("__mf_createNativeJsWorker");
-    const wasmOut = wasmPlugin.load.call(ctx, `${computeMbt}?wasm`);
+    const wasmOut = await wasmPlugin.load.call(ctx, `${computeMbt}?wasm`);
     expect(wasmOut).toContain("export const fib");
 
     const invalidated = [];
@@ -2925,7 +3160,7 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       ws: { send: (msg) => reloads.push(msg) },
     });
 
-    // Editing compute.mbt: moonflareJs returns `undefined` (does NOT short-circuit),
+    // Editing compute.mbt: moonflareJs returns undefined (does NOT short-circuit),
     // and moonflareWasm invalidates `${computeMbt}?wasm`!
     const jsResOnCompute = jsPlugin.handleHotUpdate({ file: computeMbt, server: makeServer() });
     expect(jsResOnCompute).toBeUndefined();
@@ -2977,52 +3212,11 @@ describe("Wave 2 Round 7 hardening regressions", () => {
     expect(masked2).not.toContain("#export_name");
   });
 
-  it("P1-R6-02: parenthesized default export followed by arrow export and function() with inline TS object return type parse accurately", () => {
-    const parenWithArrowBelow = `
-      export default ({
-        worker: {
-          name: "live",
-          env: { KV: bindings.kv() },
-          exports: { Missing: exports.durableObject() },
-        },
-      });
-      export const metadata = () => ({ name: "metadata" });
-    `;
-    expect(parseWorkerName(parenWithArrowBelow)).toBe("live");
-    expect(findWorkerScopedBlock(parenWithArrowBelow, "env")).toContain("KV");
-    expect(findWorkerScopedBlock(parenWithArrowBelow, "exports")).toContain("Missing");
 
-    const fnWithInlineObjReturn = `
-      export default defineConfig(function({ mode }: { mode: string }): { worker: { name: string } } {
-        return {
-          worker: {
-            name: "typed-fn-worker",
-            env: { NOTES: bindings.durableObject({ exportName: "Notes" }) },
-            exports: { Notes: exports.durableObject() },
-          },
-        };
-      });
-    `;
-    expect(parseWorkerName(fnWithInlineObjReturn)).toBe("typed-fn-worker");
-    expect(findWorkerScopedBlock(fnWithInlineObjReturn, "env")).toContain("NOTES");
-    expect(findWorkerScopedBlock(fnWithInlineObjReturn, "exports")).toContain("Notes");
-
-    const arrowWithParenInDefault = `
-      export default defineConfig(({ p = ")" }) => ({
-        worker: { name: "default-paren-worker" },
-      }));
-    `;
-    expect(parseWorkerName(arrowWithParenInDefault)).toBe("default-paren-worker");
-  });
-
-  it("P2-R6-02/03/04: `as const` assertions, unicode-escaped binding/export keys, and re-exported subpackage DO with root @j.Json alias", () => {
-    // 1. P2-R6-02: `{ state: "deleted" } as const` and local binding `as const` stay static.
-    const props = parseCallObjectProps('{ exportName: "Notes", state: "deleted" } as const');
-    expect(props.hasDynamicProps).toBe(false);
-    expect(props.get("state")?.stringValue).toBe("deleted");
-
-    // 2. P2-R6-03: `"S\\u0056C"` decodes cleanly to `"SVC"`.
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r7-misc-"));
+  it("P2-R6-03/04: unicode-escaped binding/export keys with root @j.Json alias", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r7-misc-")),
+    );
     try {
       const subDir = path.join(dir, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -3056,19 +3250,23 @@ describe("Wave 2 Round 7 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: {
-              "S\\u0056C": bindings.worker({ worker: "probe", exportName: "RemoteSvc" } as const),
-            },
-            exports: {
-              "Remote\\u0053vc": exports.worker(),
-            },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          '      "S\\u0056C": bindings.worker({ worker: "probe", exportName: "RemoteSvc" } as const),',
+          "    },",
+          "    exports: {",
+          '      "Remote\\u0053vc": exports.worker(),',
+          "    },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
-      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dir, target: "js" });
       expect(gen.content).toContain("pub fn AppEnv::svc(self : AppEnv) -> RemoteSvcClient");
       expect(gen.content).toContain("@j.from_json");
       expect(gen.content).not.toContain("@json.from_json");
@@ -3079,45 +3277,15 @@ describe("Wave 2 Round 7 hardening regressions", () => {
 });
 
 describe("Wave 2 Round 8 hardening regressions", () => {
-  it("P1-R7-01: rejects runtime operators chained after `as const` / `satisfies` assertions", () => {
-    const cond = parseCallObjectProps(
-      '{ worker: "self", exportName: "Svc" } as const !== null ? remote : fallback',
-    );
-    expect(cond.hasDynamicProps).toBe(true);
 
-    const orExpr = parseCallObjectProps('{ worker: "self", exportName: "Svc" } as any || fallback');
-    expect(orExpr.hasDynamicProps).toBe(true);
 
-    const pureAsConst = parseCallObjectProps('{ worker: "self", exportName: "Svc" } as const');
-    expect(pureAsConst.hasDynamicProps).toBe(false);
-
-    const pureSatisfies = parseCallObjectProps(
-      '{ worker: "self", exportName: "Svc" } satisfies Record<string, string>',
-    );
-    expect(pureSatisfies.hasDynamicProps).toBe(false);
-  });
-
-  it("P1-R7-02: export default takes priority over a secondary exported defineConfig helper", () => {
-    const cfg = `
-      export default ({
-        worker: {
-          name: "live",
-          env: { KV: bindings.kv() },
-          exports: { Missing: exports.durableObject() },
-        },
-      });
-      export const preview = () => defineConfig({ worker: { name: "preview" } });
-    `;
-    expect(parseWorkerName(cfg)).toBe("live");
-    expect(findWorkerScopedBlock(cfg, "env")).toContain("KV");
-    expect(findWorkerScopedBlock(cfg, "exports")).toContain("Missing");
-  });
-
-  it("P2-R7-01 & Pro P2s: subpackage @codec.Json normalizes to prelude Json, computeTarget rejects empty/invalid targets, and write:false does not mutate disk", () => {
+  it("P2-R7-01 & Pro P2s: subpackage @codec.Json normalizes to prelude Json, computeTarget rejects empty/invalid targets, and write:false does not mutate disk", async () => {
     expect(() => moonflareWasm({ computeTarget: "" })).toThrow(/Unknown target/);
     expect(() => moonflareWasm({ computeTarget: "js" })).toThrow(/Unknown target/);
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r8-codec-"));
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r8-codec-")),
+    );
     try {
       const subDir = path.join(dir, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -3154,26 +3322,29 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },
-            exports: { EchoSvc: exports.worker() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },',
+          "    exports: { EchoSvc: exports.worker() },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
       const genPath = path.join(dir, "moonflare.generated.mbt");
-      const dryRun = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
+      const dryRun = await generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
       expect(dryRun.changed).toBe(true);
       expect(fs.existsSync(genPath)).toBe(false);
       expect(dryRun.content).toContain("body : Json");
       expect(dryRun.content).not.toContain("@codec");
       expect(dryRun.content).toContain("@j.from_json");
 
-      // Also verify `write: false` leaves an existing stale file untouched on disk.
+      // Also verify write: false leaves an existing stale file untouched on disk.
       const stale = "// Generated by MoonFlare — DO NOT EDIT.\n// stale\n";
       fs.writeFileSync(genPath, stale);
-      const staleDry = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
+      const staleDry = await generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
       expect(staleDry.changed).toBe(true);
       expect(fs.readFileSync(genPath, "utf8")).toBe(stale);
     } finally {
@@ -3181,159 +3352,12 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("P1-R8-01 & P1-R8-02: recursive TS type assertion parser accepts MigrationAlias & function types while rejecting `<` comparisons/ternaries", () => {
-    const aliasName = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as MigrationAlias',
+
+
+  it("P2-R8-01 & P2-R9-04: root @codec -> core/json does not erase subpackage @codec -> probe/custom conflict (Unit return)", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-sub-codec-conflict-")),
     );
-    expect(aliasName.hasDynamicProps).toBe(false);
-    expect(aliasName.get("exportName")?.stringValue).toBe("EchoSvc");
-
-    const fnType = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } satisfies Record<string, () => void>',
-    );
-    expect(fnType.hasDynamicProps).toBe(false);
-    expect(fnType.get("exportName")?.stringValue).toBe("EchoSvc");
-
-    const chainedWithFn = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as MigrationAlias satisfies Record<string, (a: number) => Promise<void>>',
-    );
-    expect(chainedWithFn.hasDynamicProps).toBe(false);
-
-    const primitiveComparison = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as any < 1 ? remote : (flag > 0 ? remote : fallback)',
-    );
-    expect(primitiveComparison.hasDynamicProps).toBe(true);
-
-    const namedComparison = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as Foo < 1 ? remote : (flag > 0 ? remote : fallback)',
-    );
-    expect(namedComparison.hasDynamicProps).toBe(true);
-
-    // P1-R9-02: `typeof fn<"deleted">` generic instantiation expression is a valid static TS type.
-    const typeofGeneric = parseCallObjectProps(
-      '{ state: "deleted" } satisfies ReturnType<typeof migration<"deleted">>',
-    );
-    expect(typeofGeneric.hasDynamicProps).toBe(false);
-    expect(typeofGeneric.get("state")?.stringValue).toBe("deleted");
-
-    // Pro R9 P2-3: tuple type with multi-argument generics.
-    const tupleWithGen = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as [Record<string, number>, boolean]',
-    );
-    expect(tupleWithGen.hasDynamicProps).toBe(false);
-
-    // P2-R9-01: multiline comparison `as Foo\n < 1 > [remote]` must be dynamic.
-    const multilineCmp = parseCallObjectProps(
-      '{ worker: "self", exportName: "EchoSvc" } as Foo\n < 1 > [remote]',
-    );
-    expect(multilineCmp.hasDynamicProps).toBe(true);
-
-    // Pro R9 P2-4: malformed unclosed object/assertion must be dynamic.
-    expect(parseCallObjectProps('{ worker: "self", exportName: "E" } as { a: 1 < 2 ? 3 : 4').hasDynamicProps).toBe(true);
-    expect(parseCallObjectProps('{ worker: "self", exportName: "E"').hasDynamicProps).toBe(true);
-  });
-
-  it("P1-R8-03, P1-R9-01, P1-R9-03 & P2-R9-02: conditional/generic return types, parenthesized returns, explicit export default ident resolution, and regex literals", () => {
-    const condRet = `
-      export default defineConfig(function<T>(): T extends { mode: string } ? Config : never {
-        return {
-          worker: {
-            name: "live",
-            env: { LIVE_KV: bindings.kv() },
-          },
-        };
-      });
-      export const preview = () => defineConfig({
-        worker: {
-          name: "preview",
-          env: { PREVIEW_KV: bindings.kv() },
-        },
-      });
-    `;
-    expect(parseWorkerName(condRet)).toBe("live");
-    expect(findWorkerScopedBlock(condRet, "env")).toContain("LIVE_KV");
-    expect(findWorkerScopedBlock(condRet, "env")).not.toContain("PREVIEW_KV");
-
-    // Pro R9 P2-1: `=>` inside generic return type does not decrement angle depth.
-    const genericArrowRet = `
-      export default defineConfig(function(): Record<string, () => { a: number }> {
-        return {
-          worker: { name: "gen-arrow-ret", env: { GAR_KV: bindings.kv() } },
-        };
-      });
-    `;
-    expect(parseWorkerName(genericArrowRet)).toBe("gen-arrow-ret");
-    expect(findWorkerScopedBlock(genericArrowRet, "env")).toContain("GAR_KV");
-
-    // P1-R9-03: parenthesized `return (defineConfig(...))` inside block callback.
-    const parenReturnDefineConfig = `
-      export default () => {
-        return (defineConfig({
-          worker: {
-            name: "paren-ret-live",
-            env: { LIVE: bindings.kv() },
-          },
-        }));
-      };
-    `;
-    expect(parseWorkerName(parenReturnDefineConfig)).toBe("paren-ret-live");
-    expect(findWorkerScopedBlock(parenReturnDefineConfig, "env")).toContain("LIVE");
-
-    const arrowDefineConfig = `
-      export default () => defineConfig({
-        worker: { name: "arrow-dc", env: { DC_KV: bindings.kv() } },
-      });
-    `;
-    expect(parseWorkerName(arrowDefineConfig)).toBe("arrow-dc");
-    expect(findWorkerScopedBlock(arrowDefineConfig, "env")).toContain("DC_KV");
-
-    // P2-R9-02: regex literals with `/*` or `}` never corrupt comment stripping or block extraction.
-    const regexBeforeExport = `
-      const pattern = /export default {[^}]*}/;
-      const slashStar = /[/*]/;
-      export default defineConfig(() => {
-        const braceRe = /}/;
-        return {
-          worker: { name: "after-regex", env: { RX_KV: bindings.kv() } },
-        };
-      });
-    `;
-    expect(parseWorkerName(regexBeforeExport)).toBe("after-regex");
-    expect(findWorkerScopedBlock(regexBeforeExport, "env")).toContain("RX_KV");
-
-    // P1-R9-01: call ending in `as` (`buildAlias()`) and multiline ternary MUST NOT fall back to `preview`.
-    for (const badDefault of [
-      "export default buildDynamicConfig();",
-      "export default buildAlias();",
-      "export default production\n  ? getLive() : getDev();",
-    ]) {
-      const cfg = `
-        ${badDefault}
-        export const preview = () => defineConfig({
-          worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
-        });
-      `;
-      expect(parseWorkerName(cfg)).toBeNull();
-      expect(findWorkerScopedBlock(cfg, "env")).toBeNull();
-    }
-
-    // P1-R9-01 + P1-R9-03: `export default cfg` & `export default (cfg)` resolve `cfg` explicitly even after `preview`.
-    const previewBeforeIdentExport = `
-      export const preview = () => defineConfig({
-        worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
-      });
-      const cfg = defineConfig({
-        worker: { name: "ident-cfg", env: { ID_KV: bindings.kv() } },
-      });
-      export default (cfg);
-    `;
-    expect(parseWorkerName(previewBeforeIdentExport)).toBe("ident-cfg");
-    expect(findWorkerScopedBlock(previewBeforeIdentExport, "env")).toContain("ID_KV");
-    expect(findWorkerScopedBlock(previewBeforeIdentExport, "env")).not.toContain("PREVIEW_KV");
-  });
-
-  it("P2-R8-01 & P2-R9-04: root @codec -> core/json does not erase subpackage @codec -> probe/custom conflict (Unit return)", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-sub-codec-conflict-"));
     try {
       const subDir = path.join(dir, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -3370,86 +3394,29 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },
-            exports: { EchoSvc: exports.worker() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },',
+          "    exports: { EchoSvc: exports.worker() },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         generateMoonflareTypes({ pkgDir: dir, target: "js", write: false }),
-      ).toThrow(/conflicting package alias "@codec"/i);
+      ).rejects.toThrow(/conflicting package alias "@codec"/i);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("Round 11 OXC AST parser regressions: multi-declarators, ASI, reassigned lets, partial logical returns, block-comment newlines, regex props, unterminated calls, and custom @json + @j", () => {
-    // P1-R10-01: uninitialized/reassigned `let cfg: Config` never falls into `preview`.
-    const reassignedLet = `
-      let cfg: Config
-      export const preview = () => defineConfig({
-        worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
-      });
-      cfg = getLive();
-      export default (cfg);
-    `;
-    expect(parseWorkerName(reassignedLet)).toBeNull();
-    expect(findWorkerScopedBlock(reassignedLet, "env")).toBeNull();
-
-    // P1-R10-02: multi-declarator `const x = 1, cfg = defineConfig(...)` & semicolonless ASI export.
-    const multiDeclAsi = `
-      const x = 1, cfg = defineConfig({
-        worker: { name: "multi-decl-live", env: { LIVE_KV: bindings.kv() } },
-      })
-      export default cfg
-      const trailing = 42
-    `;
-    expect(parseWorkerName(multiDeclAsi)).toBe("multi-decl-live");
-    expect(findWorkerScopedBlock(multiDeclAsi, "env")).toContain("LIVE_KV");
-
-    // P1-R10-03: partial logical expression `return (defineConfig(previewLiteral) && getLive())` is dynamic.
-    const partialLogicalReturn = `
-      export default () => {
-        return (defineConfig({
-          worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
-        }) && getLive());
-      };
-    `;
-    expect(parseWorkerName(partialLogicalReturn)).toBeNull();
-    expect(findWorkerScopedBlock(partialLogicalReturn, "env")).toBeNull();
-
-    // P2-R10-01: block comment with newline preserves runtime comparison semantics.
-    expect(
-      parseCallObjectProps('{ worker: "self", exportName: "E" } as typeof opts /*\n*/ < 1 > [remote]')
-        .hasDynamicProps,
-    ).toBe(true);
-
-    // P2-R10-02: regex literals inside callbacks (`/{/`) and binding props (`/[/*]/.source`).
-    const regexCallback = `
-      export default () => {
-        const openBrace = /\\{/;
-        const rawBrace = /{/;
-        return { worker: { name: "rx-cb", env: { KV: bindings.kv() } } };
-      };
-    `;
-    expect(parseWorkerName(regexCallback)).toBe("rx-cb");
-    expect(findWorkerScopedBlock(regexCallback, "env")).toContain("KV");
-
-    const regexInProps = parseCallObjectProps(
-      '{ re: /[/*]/.source, worker: "remote", exportName: "E" }',
+  it("custom @json root alias + @j core/json subpackage alias validates and generates @j.from_json", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-custom-json-j-")),
     );
-    expect(regexInProps.hasDynamicProps).toBe(false);
-    expect(regexInProps.get("worker")?.stringValue).toBe("remote");
-
-    // P2-R10-03 & Pro R10 P1: unterminated `bindings.kv(` never throws TypeError.
-    const brokenCfg = 'export default { worker: { env: { KV: bindings.kv( } } }';
-    expect(() => parseEnvBindings(brokenCfg)).not.toThrow();
-
-    // P2-R10-04: both root & subpackage mapping `@json -> probe/custom` while core/json is `@j` validates cleanly.
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-custom-json-j-"));
     try {
       const subDir = path.join(dir, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -3487,19 +3454,23 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },
-            exports: { EchoSvc: exports.worker() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    compatibilityDate: "2026-03-01",',
+          '    env: { ECHO: bindings.worker({ worker: "probe", exportName: "EchoSvc" }) },',
+          "    exports: { EchoSvc: exports.worker() },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
-      const res = generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
+      const res = await generateMoonflareTypes({ pkgDir: dir, target: "js", write: false });
       expect(res.content).toContain("body : @json.Json");
       expect(res.content).toContain("@j.from_json");
 
-      // P1-3 / P2 R11-02: wrapper creation on the exact same custom `@json` + `@j` setup must ALSO succeed!
+      // Wrapper creation on the exact same custom @json + @j setup must also succeed.
       const disc = discoverPackage({
         moduleRoot: dir,
         moduleName: "probe",
@@ -3530,200 +3501,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 12 OXC AST scoping, exports, CJS, fragments, end-to-end block-comment ASI, and getter props", () => {
-    // P1-R11-01: local shadowing inside callback must NOT resolve outer `cfg`.
-    const shadowedInCb = `
-      const cfg = { worker: { name: "preview", env: { P: bindings.kv() } } };
-      export default defineConfig(() => {
-        const cfg = getLive();
-        return cfg;
-      });
-    `;
-    expect(parseWorkerName(shadowedInCb)).toBeNull();
-    expect(parseEnvBindings(shadowedInCb)).toEqual([]);
 
-    // P1-R11-01: shadowing reassignment in unrelated helper must NOT invalidate outer `const cfg`.
-    const shadowedHelperReassign = `
-      const cfg = defineConfig({ worker: { name: "real-const", env: { K: bindings.kv() } } });
-      function helper() { let cfg = 0; cfg = 1; }
-      export default cfg;
-    `;
-    expect(parseWorkerName(shadowedHelperReassign)).toBe("real-const");
-    expect(parseEnvBindings(shadowedHelperReassign).map((e) => e.key)).toEqual(["K"]);
-
-    // P1-R11-02: destructuring & for..of reassignments invalidate mutable `let cfg`.
-    for (const reassign of [
-      "({ cfg } = getLive());",
-      "[cfg] = [getLive()];",
-      "for (cfg of list) {}",
-    ]) {
-      const src = `
-        let cfg = { worker: { name: "preview", env: { P: bindings.kv() } } };
-        ${reassign}
-        export default cfg;
-      `;
-      expect(parseWorkerName(src)).toBeNull();
-      expect(parseEnvBindings(src)).toEqual([]);
-    }
-
-    // P1-R11-03 & Pro P1-4: `export { cfg as default }`, CJS `module.exports`, non-null `!`, and fragments.
-    const namedDefault = `
-      const defaults = { worker: { name: "preview" } };
-      const cfg = defineConfig({ worker: { name: "live-named-default", env: { L: bindings.kv() } } });
-      export { cfg as default };
-    `;
-    expect(parseWorkerName(namedDefault)).toBe("live-named-default");
-    expect(parseEnvBindings(namedDefault).map((e) => e.key)).toEqual(["L"]);
-
-    const cjsCfg = `
-      module.exports = defineConfig({ worker: { name: "cjs-worker", env: { CJS: bindings.kv() } } });
-    `;
-    expect(parseWorkerName(cjsCfg)).toBe("cjs-worker");
-    expect(parseEnvBindings(cjsCfg).map((e) => e.key)).toEqual(["CJS"]);
-
-    const nonNullCfg = `export default defineConfig({ worker: { name: "non-null" } })!;`;
-    expect(parseWorkerName(nonNullCfg)).toBe("non-null");
-
-    // Single-property & unbraced fragments + leading comment before `{ ... }`.
-    expect(parseWorkerName('{ worker: { name: "single" } }')).toBe("single");
-    expect(parseEnvBindings("{ env: { KV: bindings.kv() } }").map((e) => e.key)).toEqual(["KV"]);
-    expect(parseEnvBindings("worker: { env: { KV: bindings.kv() } }").map((e) => e.key)).toEqual(["KV"]);
-    expect(parseWorkerName('// leading comment\n{ worker: { name: "after-comment" } }')).toBe("after-comment");
-
-    // Step-2 fallback skips arbitrary helper objects and picks `defineConfig(...)`.
-    const step2 = `
-      const defaults = { timeout: 1000 };
-      export const config = defineConfig({ worker: { name: "real-step2", env: { S2: bindings.kv() } } });
-    `;
-    expect(parseWorkerName(step2)).toBe("real-step2");
-    expect(parseEnvBindings(step2).map((e) => e.key)).toEqual(["S2"]);
-
-    // Pro P1-2 / Codex R11-01: end-to-end block-comment newline ASI & comparison in `parseEnvBindings`.
-    const blockCommentAsi = `
-      const a = 1 /*\n*/ export default {
-        worker: {
-          name: "after-block-asi",
-          env: {
-            SVC: bindings.worker({ worker: "self", exportName: "E" } as typeof opts /*\n*/ < 1 > [remote]),
-          },
-        },
-      };
-    `;
-    expect(parseWorkerName(blockCommentAsi)).toBe("after-block-asi");
-    const envEntries = parseEnvBindings(blockCommentAsi);
-    expect(envEntries).toHaveLength(1);
-    expect(parseCallObjectProps(envEntries[0].args).hasDynamicProps).toBe(true);
-
-    // Pro P2-3 & P2-4: multi-statement injection, comment-only args, and getter properties.
-    expect(parseCallObjectProps('{ worker: "self" }); __mf_fn(').hasDynamicProps).toBe(true);
-    expect(parseCallObjectProps('{ worker: "self" }), dummy = other(').hasDynamicProps).toBe(true);
-    expect(parseCallObjectProps("/* comment only */").hasDynamicProps).toBe(false);
-    expect(parseCallObjectProps("// line comment only").hasDynamicProps).toBe(false);
-    expect(parseCallObjectProps('{ get worker() { return "remote"; }, exportName: "E" }').hasDynamicProps).toBe(true);
-    // Getter overriding earlier data property must NOT preserve the earlier value!
-    const getterOverride = parseCallObjectProps('{ state: "deleted", get state() { return "live"; } }');
-    expect(getterOverride.hasDynamicProps).toBe(true);
-    expect(getterOverride.get("state")).toBeUndefined();
-  });
-
-  it("Round 13 AST completeness: comments anywhere in env/exports, block/catch/loop shadowing, outer alias preservation, default-param & TS-LHS writes, re-exports, last module.exports, non-null props, and subpackage-only @j JSON", () => {
-    // P1-1: comments before/inside/after bindings & exports, `)` inside comment, trailing `//` comment.
-    const commentedCfg = `
-      export default {
-        worker: {
-          name: "commented",
-          env: {
-            K: /* note */ bindings.kv(),
-            SVC: bindings.worker /* note */ ({
-              // see #123 :)
-              worker: "self",
-              exportName: "EchoSvc",
-            } // trailing note
-            ),
-          },
-          exports: {
-            Old: /* note */ exports.durableObject({ /* TODO(v2) */ state: "deleted" }),
-          },
-        },
-      };
-    `;
-    const envE = parseEnvBindings(commentedCfg);
-    expect(envE.map((e) => e.key)).toEqual(["K", "SVC"]);
-    const svcProps = parseCallObjectProps(envE[1].args);
-    expect(svcProps.hasDynamicProps).toBe(false);
-    expect(svcProps.get("exportName")?.stringValue).toBe("EchoSvc");
-    const expE = parseConfigExports(commentedCfg);
-    expect(expE.map((e) => e.key)).toEqual(["Old"]);
-    expect(parseCallObjectProps(expE[0].args).get("state")?.stringValue).toBe("deleted");
-
-    // P1-2: nested block / catch / loop shadowing rejects outer cfg; outer alias `main` preserves outer `cfg`.
-    const nestedBlockShadow = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        if (cond) { const cfg = getLive(); return cfg; }
-      });
-    `;
-    expect(parseWorkerName(nestedBlockShadow)).toBeNull();
-
-    const catchShadow = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        try { return getLive(); } catch (cfg) { return cfg; }
-      });
-    `;
-    expect(parseWorkerName(catchShadow)).toBeNull();
-
-    const outerAliasPreserved = `
-      const cfg = { worker: { name: "outer-live", env: { L: bindings.kv() } } };
-      const main = cfg;
-      export default defineConfig((cfg) => main);
-    `;
-    expect(parseWorkerName(outerAliasPreserved)).toBe("outer-live");
-    expect(parseEnvBindings(outerAliasPreserved).map((e) => e.key)).toEqual(["L"]);
-
-    // P1-3: default-param write & TS-asserted LHS write invalidate mutable `let cfg`.
-    const defaultParamWrite = `
-      let cfg = { worker: { name: "preview" } };
-      function set(x = (cfg = getLive())) {}
-      set();
-      export default cfg;
-    `;
-    expect(parseWorkerName(defaultParamWrite)).toBeNull();
-
-    const tsAsLhsWrite = `
-      let cfg = { worker: { name: "preview" } };
-      (cfg as any) = getLive();
-      export default cfg;
-    `;
-    expect(parseWorkerName(tsAsLhsWrite)).toBeNull();
-
-    // P1-4: `export { default } from "./live"` blocks fallback; multiple `module.exports` takes last write.
-    const reExportDefault = `
-      export const preview = defineConfig({ worker: { name: "preview" } });
-      export { default } from "./live";
-    `;
-    expect(parseWorkerName(reExportDefault)).toBeNull();
-
-    const multiModuleExports = `
-      module.exports = defineConfig({ worker: { name: "preview" } });
-      module.exports = getLive();
-    `;
-    expect(parseWorkerName(multiModuleExports)).toBeNull();
-
-    // P2 #1 & #2: nested non-null assertions & `({ worker: { name: "live" } })` fragment.
-    expect(parseWorkerName('({ worker: { name: "paren-frag" } })')).toBe("paren-frag");
-    const nestedNonNull = `
-      export default defineConfig({
-        worker: ({
-          name: "nn-inner",
-          env: ({ KV: bindings.kv()! })!,
-        })!,
-      })!;
-    `;
-    expect(parseWorkerName(nestedNonNull)).toBe("nn-inner");
-    expect(parseEnvBindings(nestedNonNull).map((e) => e.key)).toEqual(["KV"]);
-
-    // P1-5: root maps `@json -> probe/custom` WITHOUT importing core/json, while subpackage maps `@j -> core/json`.
+  it("subpackage-only @j core/json alias wrapper succeeds", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-sub-only-j-"));
     try {
       const subDir = path.join(dir, "sub");
@@ -3785,172 +3564,10 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 14 AST & codegen completeness: literal spreads, loop/catch/computed-key writes, param shadowing, detached CJS exports.default, switch/var hoisting, export * as default, callee guard, non-null helper callees, Unicode line-comment terminators, and reverse @j JSON collision", () => {
-    // P1-1: literal spreads inside env and exports objects.
-    const literalSpreadCfg = `
-      export default defineConfig({
-        worker: {
-          name: "spread-demo",
-          env: {
-            ...{ KV: bindings.kv(), ...{ R2: bindings.r2() } },
-          },
-          exports: {
-            ...{ Missing: exports.worker(), ...{ OldDo: exports.durableObject({ state: "deleted" }) } },
-          },
-        },
-      });
-    `;
-    expect(parseEnvBindings(literalSpreadCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["KV:kv", "R2:r2"]);
-    expect(parseConfigExports(literalSpreadCfg).map((e) => `${e.key}:${e.kind}`)).toEqual([
-      "Missing:worker",
-      "OldDo:durableObject",
-    ]);
-
-    // P1-2 & P2 #1: loop destructuring defaults, computed property keys, catch defaults, and left-to-right param shadowing.
-    const loopDefaultWrite = `
-      let cfg = { worker: { name: "preview" } };
-      for (const [x = (cfg = getLive())] of [[]]) {}
-      export default cfg;
-    `;
-    expect(parseWorkerName(loopDefaultWrite)).toBeNull();
-
-    const computedKeyWrite = `
-      let cfg = { worker: { name: "preview" } };
-      const { [cfg = getLive()]: a } = obj;
-      export default cfg;
-    `;
-    expect(parseWorkerName(computedKeyWrite)).toBeNull();
-
-    const catchDefaultWrite = `
-      let cfg = { worker: { name: "preview" } };
-      try { throw {}; } catch ({ x = (cfg = getLive()) }) {}
-      export default cfg;
-    `;
-    expect(parseWorkerName(catchDefaultWrite)).toBeNull();
-
-    // Left-to-right destructured parameter shadowing: `cfg` is bound BEFORE `x = (cfg = live)` runs,
-    // so outer `let cfg` is NOT mutated!
-    const paramSelfShadow = `
-      let cfg = { worker: { name: "outer-safe" } };
-      function f({ cfg, x = (cfg = live) }) { return x; }
-      export default cfg;
-    `;
-    expect(parseWorkerName(paramSelfShadow)).toBe("outer-safe");
-
-    // Reversed order: `x = (cfg = live)` evaluates BEFORE `cfg` param binding -> mutates outer `let cfg` (or TDZ in JS; conservatively invalidated).
-    const paramBeforeBind = `
-      let cfg = { worker: { name: "preview" } };
-      function f(x = (cfg = live), cfg2) { return [x, cfg2]; }
-      export default cfg;
-    `;
-    expect(parseWorkerName(paramBeforeBind)).toBeNull();
-
-    // P1-3: detached `exports.default` after `module.exports` is ignored; parenthesized & bracket CJS forms work.
-    const detachedExportsDefault = `
-      module.exports = { worker: { name: "live-cjs" } };
-      exports.default = { worker: { name: "detached-preview" } };
-    `;
-    expect(parseWorkerName(detachedExportsDefault)).toBe("live-cjs");
-
-    const bracketCjs = `
-      (module)["exports"] = { worker: { name: "bracket-cjs" } };
-      (exports)["default"] = { worker: { name: "ignored-cjs" } };
-    `;
-    expect(parseWorkerName(bracketCjs)).toBe("bracket-cjs");
-
-    const exportsDefaultOnly = `
-      (exports)["default"] = { worker: { name: "exports-only" } };
-    `;
-    expect(parseWorkerName(exportsDefaultOnly)).toBe("exports-only");
-
-    // P1-5: switch lexical declarations, function-scoped var hoisting, single-return catch/loop shadowing.
-    const switchLexicalShadow = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        switch (true) {
-          default:
-            const cfg = getLive();
-            return cfg;
-        }
-      });
-    `;
-    expect(parseWorkerName(switchLexicalShadow)).toBeNull();
-
-    const hoistedVarInForOf = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        for (var cfg of [getLive()]) {}
-        return cfg;
-      });
-    `;
-    expect(parseWorkerName(hoistedVarInForOf)).toBeNull();
-
-    const singleReturnCatchShadow = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        try { doWork(); } catch (cfg) { return cfg; }
-      });
-    `;
-    expect(parseWorkerName(singleReturnCatchShadow)).toBeNull();
-
-    const singleReturnForOfShadow = `
-      const cfg = { worker: { name: "preview" } };
-      export default defineConfig(() => {
-        for (const cfg of [getLive()]) { return cfg; }
-      });
-    `;
-    expect(parseWorkerName(singleReturnForOfShadow)).toBeNull();
-
-    // P1-6: `export * as default from "./live"` blocks fallback to named `preview`.
-    const exportAllDefault = `
-      export const preview = defineConfig({ worker: { name: "preview" } });
-      export * as default from "./live";
-    `;
-    expect(parseWorkerName(exportAllDefault)).toBeNull();
-
-    // P2 #2: parseCallObjectProps callee identity check rejects chained calls and member chains.
-    expect(parseCallObjectProps('{worker:"remote"})({worker:"self"}').hasDynamicProps).toBe(true);
-    expect(parseCallObjectProps('{worker:"remote"}).next({worker:"self"}').hasDynamicProps).toBe(true);
-
-    // P2 #3: non-null assertions on helper callees (`bindings.kv!()`, `exports.worker!()`).
-    const nonNullCallees = `
-      export default {
-        worker: {
-          name: "nn-callees",
-          env: {
-            K: bindings.kv!(),
-            R: (bindings!).r2!(),
-          },
-          exports: {
-            Svc: exports.worker!(),
-          },
-        },
-      };
-    `;
-    expect(parseEnvBindings(nonNullCallees).map((e) => `${e.key}:${e.kind}`)).toEqual(["K:kv", "R:r2"]);
-    expect(parseConfigExports(nonNullCallees).map((e) => `${e.key}:${e.kind}`)).toEqual(["Svc:worker"]);
-
-    // P2 #4: CR (`\r`), U+2028, and U+2029 terminate `//` line comments in low-level scanners.
-    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
-      "const a = 1;",
+  it("reverse @j JSON alias collision: wrapper and codegen fall back to @json.from_json", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-rev-j-collision-")),
     );
-    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
-      "const b = 2;",
-    );
-    expect(stripJsComments("// c1\rconst a = 1;\u2028// c2\u2028const b = 2;\u2029// c3\u2029const c = 3;")).toContain(
-      "const c = 3;",
-    );
-    const crBlock = "{ // }\r a: 1 }";
-    expect(extractBalancedBlock(crBlock, 0)).toBe(" // }\r a: 1 ");
-    const lsArgs = "(// )\u2028{ worker: 'self' })";
-    expect(extractCallArgs(lsArgs, 0)?.trim()).toContain("worker: 'self'");
-    const psArgs = "(// )\u2029{ worker: 'self' })";
-    expect(extractCallArgs(psArgs, 0)?.trim()).toContain("worker: 'self'");
-
-    // P1-4: Reverse JSON alias collision — root maps `"probe/custom" @j` (no core/json),
-    // subpackage maps `"moonbitlang/core/json" @j`, RPC method on both DO & WorkerEntrypoint.
-    // Wrapper AND codegen must fall back to `@json.from_json` (not conflicting `@j.from_json`).
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-rev-j-collision-"));
     try {
       const subDir = path.join(dir, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -3993,19 +3610,23 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(dir, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: {
-              COUNTER: bindings.durableObject({ exportName: "CounterDo" }),
-              ECHO: bindings.worker({ worker: "self", exportName: "EchoSvc" }),
-            },
-            exports: {
-              CounterDo: exports.durableObject(),
-              EchoSvc: exports.worker(),
-            },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          '      COUNTER: bindings.durableObject({ exportName: "CounterDo" }),',
+          '      ECHO: bindings.worker({ worker: "self", exportName: "EchoSvc" }),',
+          "    },",
+          "    exports: {",
+          '      CounterDo: exports.durableObject({ storage: "sqlite" }),',
+          "      EchoSvc: exports.worker(),",
+          "    },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
       const disc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
       const wrapper = createZeroBoilerplateWrapper({
@@ -4029,7 +3650,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         wrapper.cleanup();
       }
 
-      // Now add `"moonbitlang/core/json"` to root moon.pkg and verify generateMoonflareTypes also uses `@json.from_json`.
+      // Now add core/json to root moon.pkg and verify generateMoonflareTypes also uses @json.from_json.
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
         [
@@ -4042,7 +3663,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
           "}",
         ].join("\n") + "\n",
       );
-      const gen = generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe", target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dir, moduleRoot: dir, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@json.from_json");
       expect(gen.content).not.toContain("@j.from_json");
     } finally {
@@ -4050,137 +3671,56 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 15 scoping, spreads, CJS/ESM precedence, migration spread validation, and subpackage @j JSON filtering", () => {
-    const shared = `
-      const A = { worker: { name: "preview", env: { DB: bindings.kv() } } };
-      const B = { worker: { name: "live", env: { DB: bindings.d1() } } };
-    `;
-
-    // Codex P1-1 + Pro P1-2: switch/block/branch/destructuring `var` at module level never shadows module `var`.
-    for (const body of [
-      `var cfg = A; switch (1) { case 0: var cfg; break; default: cfg = B; } export default cfg;`,
-      `var cfg = A; { var cfg = B; } export default cfg;`,
-      `var cfg = A; if (cond) { var cfg = B; } export default cfg;`,
-      `var cfg = A; if (cond) var cfg = B; export default cfg;`,
-      `var cfg = A; switch (x) { case 1: var cfg = B; } export default cfg;`,
-      `var cfg = A; try { var cfg = B; } catch {} export default cfg;`,
-      `var cfg = A; for (let i = 0; i < 1; i++) { var cfg = B; } export default cfg;`,
-      `var cfg = A; var [cfg] = [B]; export default cfg;`,
-    ]) {
-      expect(parseWorkerName(`${shared}\n${body}`)).toBeNull();
-      expect(parseEnvBindings(`${shared}\n${body}`)).toEqual([]);
-    }
-
-    // Codex P1-2 + Pro P1-1: MemberExpression assignment / update / for-of LHS targets catch nested reassignments.
-    for (const body of [
-      `let cfg = A; const byName = {}; byName[(cfg = B).worker.name] = 1; export default cfg;`,
-      `let cfg = A; ({ a: obj[cfg = B] } = src); export default cfg;`,
-      `let cfg = A; obj[cfg = B]++; export default cfg;`,
-      `let cfg = A; for (obj[cfg = B] of [1]) {} export default cfg;`,
-      `let cfg = A; getObj(cfg = B).x = 1; export default cfg;`,
-    ]) {
-      expect(parseWorkerName(`${shared}\n${body}`)).toBeNull();
-    }
-
-    // Codex P1-3: ESM default takes precedence over local `module`; imperative module writes bail out cleanly.
-    const esmWithLocalModule = `${shared}\nexport default B; const module = {};`;
-    expect(parseWorkerName(esmWithLocalModule)).toBe("live");
-    expect(parseEnvBindings(esmWithLocalModule).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:d1"]);
-
-    const localModuleOnly = `${shared}\nconst module = {}; module["exports"] = A;`;
-    expect(parseWorkerName(localModuleOnly)).toBeNull();
-
-    const reassignedDefaultFn = `${shared}\nexport default function cfg() { return A; }\ncfg = () => B;`;
-    expect(parseWorkerName(reassignedDefaultFn)).toBeNull();
-
-    // Imperative top-level loops, try/catch, and function calls bail out cleanly instead of mis-parsing.
-    for (const body of [
-      `let cfg = B; for (let { set = v => cfg = v, cfg } of [{}]) { set(A); } export default cfg;`,
-      `let cfg = B; try { throw {}; } catch ({ set = v => cfg = v, cfg }) { set(A); } export default cfg;`,
-      `let cfg = B; function f(set = v => cfg = v, cfg = {}) { set(A); } f(); export default cfg;`,
-      `let cfg = B; function f([set = v => cfg = v, cfg = {}] = []) { set(A); } f(); export default cfg;`,
-    ]) {
-      expect(parseWorkerName(`${shared}\n${body}`)).toBeNull();
-      expect(parseEnvBindings(`${shared}\n${body}`)).toEqual([]);
-    }
-
-    // Codex P1-5 + Pro P2-2: literal & immutable spreads overriding worker/name/env/exports.
-    const spreadOverrideEnv = `
-      export default {
-        worker: {
-          name: "preview",
-          ...{ name: "live" },
-          env: { DB: bindings.kv() },
-          ...{ env: { DB: bindings.d1() } },
-        },
-      };
-    `;
-    expect(parseWorkerName(spreadOverrideEnv)).toBe("live");
-    expect(parseEnvBindings(spreadOverrideEnv).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:d1"]);
-
-    const spreadWholeWorker = `
-      export default defineConfig({
-        ...{
-          worker: {
-            name: "spread-worker",
-            env: { KV: bindings.kv() },
-            exports: { Missing: exports.durableObject() },
-          },
-        },
-      });
-    `;
-    expect(parseWorkerName(spreadWholeWorker)).toBe("spread-worker");
-    expect(parseEnvBindings(spreadWholeWorker).map((e) => e.key)).toEqual(["KV"]);
-    expect(parseConfigExports(spreadWholeWorker).map((e) => e.key)).toEqual(["Missing"]);
-
-    const spreadConstObjects = `
-      const base = { worker: { name: "preview", env: { DB: bindings.kv() } } };
-      const extra = { ...{ worker: { name: "live", env: { DB: bindings.d1() } } } };
-      export default { ...base, ...extra };
-    `;
-    expect(parseWorkerName(spreadConstObjects)).toBe("live");
-    expect(parseEnvBindings(spreadConstObjects).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:d1"]);
-
+  it("Round 15 migration spread validation and subpackage @j JSON filtering", async () => {
     // Codex P1-6: migration validation with literal spreads & overriding spreads in exports.durableObject.
-    const dirMig = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r15-mig-"));
+    const dirMig = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r15-mig-")),
+    );
     try {
       fs.writeFileSync(
         path.join(dirMig, "cloudflare.config.ts"),
-        `export default { worker: { exports: { ...{ Old: exports.durableObject({ ...{ state: "deleted" } }) } } } };`,
+        [
+          'import { exports } from "cf/config";',
+          'const gone = { state: "deleted" };',
+          "export default { worker: { exports: { ...{ Old: exports.durableObject({ ...gone }) } } } };",
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         validateCloudflareConfigExports({ pkgDir: dirMig, allDoNames: [], serviceEntrypointNames: [] }),
-      ).not.toThrow();
+      ).resolves.toBeUndefined();
 
       fs.writeFileSync(
         path.join(dirMig, "cloudflare.config.ts"),
-        `export default { worker: { exports: { Live: exports.durableObject({ state: "deleted", ...{ state: "created", storage: "sqlite" } }) } } };`,
+        [
+          'import { exports } from "cf/config";',
+          'const live = { state: "created", storage: "sqlite" };',
+          "export default { worker: { name: \"live\", exports: { Live: exports.durableObject({ state: \"deleted\", ...live }) } } };",
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         validateCloudflareConfigExports({ pkgDir: dirMig, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "Live"/);
+      ).rejects.toThrow(/declares Durable Object export "Live"/);
 
-      // Dynamic spread after `state: "deleted"` must NOT preserve stale `"deleted"`.
+      // Dynamic spread after deleted must NOT preserve stale deleted.
       fs.writeFileSync(
         path.join(dirMig, "cloudflare.config.ts"),
-        `export default { worker: { exports: { DynLive: exports.durableObject({ state: "deleted", ...liveOpts }) } } };`,
+        [
+          'import { exports } from "cf/config";',
+          'const liveOpts = { state: "created", storage: "sqlite" };',
+          'export default { worker: { name: "live", exports: { DynLive: exports.durableObject({ state: "deleted", ...liveOpts }) } } };',
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         validateCloudflareConfigExports({ pkgDir: dirMig, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "DynLive"/);
+      ).rejects.toThrow(/declares Durable Object export "DynLive"/);
     } finally {
       fs.rmSync(dirMig, { recursive: true, force: true });
     }
 
-    // Pro P2-3: CR/U+2028/U+2029 line-comment terminators in findBlockAfterKey & block comments.
-    expect(findBlockAfterKey("// fake\renv: { A: 1 }", "env")?.trim()).toBe("A: 1");
-    expect(findBlockAfterKey("// fake\u2028env: { B: 2 }", "env")?.trim()).toBe("B: 2");
-    expect(stripJsComments("a/*\u2028*/b")).toBe("a\nb");
-
-    // Codex P1-7: root imports `"probe/custom" @j` + `"moonbitlang/core/json"`, re-exports `pub using @j { type EchoSvc }`,
-    // while `probe/custom` imports `"moonbitlang/core/json" @j` and uses `Payload` + `@j.Json`.
-    // Both wrapper creation AND typed codegen must succeed cleanly with `@json.from_json` and `@j.Payload`.
-    const dirRev = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r15-rev-j-"));
+    // Codex P1-7: root imports probe/custom @j + moonbitlang/core/json, re-exports EchoSvc; both wrapper and codegen use @json.from_json + @j.Payload.
+    const dirRev = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r15-rev-j-")),
+    );
     try {
       const customDir = path.join(dirRev, "custom");
       fs.mkdirSync(customDir, { recursive: true });
@@ -4218,13 +3758,17 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirRev, "worker.mbt"), "pub using @j { type EchoSvc }\n");
       fs.writeFileSync(
         path.join(dirRev, "cloudflare.config.ts"),
-        `export default defineConfig({
-          worker: {
-            name: "probe",
-            env: { ECHO: bindings.worker({ worker: "self", exportName: "EchoSvc" }) },
-            exports: { EchoSvc: exports.worker() },
-          },
-        });`,
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "probe",',
+          '    compatibilityDate: "2026-03-01",',
+          '    env: { ECHO: bindings.worker({ worker: "self", exportName: "EchoSvc" }) },',
+          "    exports: { EchoSvc: exports.worker() },",
+          "  },",
+          "});",
+        ].join("\n"),
       );
       const disc = discoverPackage({ moduleRoot: dirRev, moduleName: "probe", pkgDir: dirRev, target: "js" });
       const wrapper = createZeroBoilerplateWrapper({
@@ -4245,7 +3789,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       } finally {
         wrapper.cleanup();
       }
-      const gen = generateMoonflareTypes({ pkgDir: dirRev, moduleRoot: dirRev, moduleName: "probe", target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dirRev, moduleRoot: dirRev, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@json.from_json");
       expect(gen.content).toContain("@j.Payload");
       expect(gen.content).not.toContain("@j.from_json");
@@ -4253,8 +3797,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirRev, { recursive: true, force: true });
     }
 
-    // Pro P2-1: sibling subpackages `sub1` (`core/json @j`) and `sub2` (`probe/custom @j`)
-    // when root imports neither `core/json` nor `@j` -> both fall back to `@json.from_json`.
+    // Pro P2-1: sibling subpackages sub1 (core/json @j) and sub2 (probe/custom @j) with root importing neither -> both fall back to @json.from_json.
     const dirSib = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r15-sib-j-"));
     try {
       const sub1 = path.join(dirSib, "sub1");
@@ -4324,47 +3867,11 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("Round 16 spread scope/mutation/fn/hoist guards, worker shorthand without root fallback, computed-key overrides, TS ambient/type-only CJS, static-block var, var redecl, and multi-alias JSON fallback", () => {
-    const shared = `
-      const A = { worker: { name: "preview", env: { DB: bindings.kv() } } };
-      const B = { worker: { name: "live", env: { DB: bindings.d1() } } };
-    `;
-
-    // Codex P1-1 + Pro P1-1: spread resolution respects lexical callback & block shadowing.
-    const shadowedBlockSpread = `${shared}
-      const cfg = A;
-      export default defineConfig(() => {
-        const cfg = B;
-        return { ...cfg };
-      });
-    `;
-    expect(parseWorkerName(shadowedBlockSpread)).toBeNull();
-    expect(parseEnvBindings(shadowedBlockSpread)).toEqual([]);
-
-    const shadowedParamSpread = `
-      const base = { worker: { name: "stale-outer", env: { FAKE: bindings.kv() } } };
-      export default defineConfig((base) => ({ ...base }));
-    `;
-    expect(parseWorkerName(shadowedParamSpread)).toBeNull();
-    expect(parseEnvBindings(shadowedParamSpread)).toEqual([]);
-
-    // Codex P1-2: mutated spread objects never retain stale properties.
-    const mutatedEnvSpread = `
-      const env = { DB: bindings.kv() };
-      env.DB = bindings.d1();
-      export default { worker: { env: { ...env } } };
-    `;
-    expect(parseEnvBindings(mutatedEnvSpread)).toEqual([]);
-
-    const mutatedViaAssign = `
-      const env = { DB: bindings.kv() };
-      Object.assign(env, { DB: bindings.d1() });
-      export default { worker: { env: { ...env } } };
-    `;
-    expect(parseEnvBindings(mutatedViaAssign)).toEqual([]);
-
-    // Codex P1-3: immutable helper-option spreads work in BOTH migration validation AND typed codegen!
-    const dirOptSpread = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-optspread-"));
+  it("Round 16 helper-option spreads, computed-key overrides, and multi-alias JSON fallback", async () => {
+    // Codex P1-3: immutable helper-option spreads work in BOTH migration validation AND typed codegen.
+    const dirOptSpread = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-optspread-")),
+    );
     try {
       fs.writeFileSync(path.join(dirOptSpread, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
@@ -4376,131 +3883,55 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct Svc { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
-          "pub fn Svc::ping(self : Svc) -> String { let _ = self; \"pong\" }",
+          'pub fn Svc::ping(self : Svc) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
         path.join(dirOptSpread, "cloudflare.config.ts"),
-        `const gone = { state: "deleted" } as const;
-        const svcOpts = { worker: "live", exportName: "Svc" } as const;
-        export default {
-          worker: {
-            name: "live",
-            env: { SVC: bindings.worker({ ...svcOpts }) },
-            exports: { Old: exports.durableObject({ ...gone }), Svc: exports.worker() },
-          },
-        };`,
+        [
+          'import { bindings, exports } from "cf/config";',
+          'const gone = { state: "deleted" } as const;',
+          'const svcOpts = { worker: "live", exportName: "Svc" } as const;',
+          "export default {",
+          "  worker: {",
+          '    name: "live",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: { SVC: bindings.worker({ ...svcOpts }) },",
+          "    exports: { Old: exports.durableObject({ ...gone }), Svc: exports.worker() },",
+          "  },",
+          "};",
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: ["Svc"] }),
-      ).not.toThrow();
-      const gen = generateMoonflareTypes({ pkgDir: dirOptSpread, moduleRoot: dirOptSpread, moduleName: "probe", target: "js" });
+      ).resolves.toBeUndefined();
+      const gen = await generateMoonflareTypes({ pkgDir: dirOptSpread, moduleRoot: dirOptSpread, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("pub fn AppEnv::svc(self : AppEnv) -> SvcClient");
 
-      // Imperative mutation on option object bails out of static config parsing cleanly (no stale `deleted` info).
-      const mutatedOptCfg = `const gone = { state: "deleted" };
-        gone.state = "created";
-        export default { worker: { exports: { LiveMut: exports.durableObject({ ...gone }) } } };`;
-      expect(parseConfigExports(mutatedOptCfg)).toEqual([]);
-
-      // Codex P1-4 + Pro P1-4: computed property keys inside literal spreads clear prior stale migration state.
+      // Codex P1-4: computed property keys inside literal spreads clear prior stale migration state.
       fs.writeFileSync(
         path.join(dirOptSpread, "cloudflare.config.ts"),
-        `const key = "state";
-        export default {
-          worker: {
-            exports: {
-              CompLive: exports.durableObject({ ...{ state: "deleted", [key]: "created", storage: "sqlite" } }),
-            },
-          },
-        };`,
+        [
+          'import { exports } from "cf/config";',
+          'const key = "state";',
+          "export default {",
+          "  worker: {",
+          "    exports: {",
+          '      CompLive: exports.durableObject({ ...{ state: "deleted", [key]: "created", storage: "sqlite" } }),',
+          "    },",
+          "  },",
+          "};",
+        ].join("\n"),
       );
-      expect(() =>
+      await expect(
         validateCloudflareConfigExports({ pkgDir: dirOptSpread, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "CompLive"/);
+      ).rejects.toThrow(/declares Durable Object export "CompLive"/);
     } finally {
       fs.rmSync(dirOptSpread, { recursive: true, force: true });
     }
 
-    // Pro P1-3: `worker: workerCfg` and `env` shorthand resolve immutable objects, and dynamic `worker` NEVER falls back to root!
-    const shorthandWorkerEnv = `
-      const env = { LIVE_DB: bindings.d1() };
-      const workerCfg = { name: "live", env };
-      export default {
-        name: "wrong-root",
-        env: { WRONG_ROOT: bindings.kv() },
-        worker: workerCfg,
-      };
-    `;
-    expect(parseWorkerName(shorthandWorkerEnv)).toBe("live");
-    expect(parseEnvBindings(shorthandWorkerEnv).map((e) => `${e.key}:${e.kind}`)).toEqual(["LIVE_DB:d1"]);
-
-    const dynamicWorkerNoRootFallback = `
-      export default {
-        name: "wrong-root",
-        env: { WRONG_ROOT: bindings.kv() },
-        worker: getDynamicWorker(),
-      };
-    `;
-    expect(parseWorkerName(dynamicWorkerNoRootFallback)).toBeNull();
-    expect(parseEnvBindings(dynamicWorkerNoRootFallback)).toEqual([]);
-
-    // Pro P1-4: computed key in worker/env clears stale earlier static key.
-    expect(parseWorkerName(`const k = "name"; export default { worker: { name: "preview", [k]: "live" } };`)).toBeNull();
-    expect(parseEnvBindings(`const k = "DB"; export default { worker: { env: { DB: bindings.kv(), [k]: bindings.d1() } } };`)).toEqual([]);
-
-    // Codex P2-5: TS ambient `declare const module` / `import type` / `export type` do not suppress CJS exports.
-    const ambientDeclareCjs = `${shared}
-      declare const module: { exports: unknown };
-      import type { Foo as exports } from "./types";
-      export type { Foo as default } from "./types";
-      module.exports = B;
-    `;
-    expect(parseWorkerName(ambientDeclareCjs)).toBe("live");
-
-    // Codex P2-7: named default function reassigning itself is invalidated.
-    const selfReassignDefaultFn = `${shared}
-      export default function cfg() {
-        cfg = () => B;
-        return A;
-      }
-      cfg();
-    `;
-    expect(parseWorkerName(selfReassignDefaultFn)).toBeNull();
-
-    // Codex P2-8 + Pro P1-2: spreading a function does NOT evaluate its return value.
-    const spreadFunction = `${shared}
-      const f = () => A;
-      export default { ...B, ...f };
-    `;
-    expect(parseWorkerName(spreadFunction)).toBeNull();
-
-    // Codex P2-9: hoisted `var` spread declared AFTER reference does not resolve stale initializer.
-    const hoistedVarSpread = `${shared}
-      const cfg = { ...B, ...preview };
-      var preview = A;
-      export default cfg;
-    `;
-    expect(parseWorkerName(hoistedVarSpread)).toBeNull();
-
-    // Top-level class declaration with static block is imperative and bails out cleanly.
-    const staticBlockVar = `${shared}
-      let cfg = B;
-      class C { static { var cfg = A; } }
-      export default cfg;
-    `;
-    expect(parseWorkerName(staticBlockVar)).toBeNull();
-
-    // Codex P2-11: uninitialized `var cfg;` before sole `var cfg = B;` preserves `B`.
-    const uninitVarThenInit = `${shared}
-      var cfg;
-      var cfg = B;
-      export default cfg;
-    `;
-    expect(parseWorkerName(uninitVarThenInit)).toBe("live");
-
-    // Codex P2-6: root imports `probe/sub1 @json`, `sub1` maps `core/json @j`,
-    // `sub2` maps `probe/sub1 @j` and `core/json @codec` -> wrapper picks `@codec.from_json` cleanly!
+    // Codex P2-6: root imports probe/sub1 @json, sub1 maps core/json @j,
+    // sub2 maps probe/sub1 @j and core/json @codec -> wrapper picks @codec.from_json cleanly.
     const dirMultiJson = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-multijson-"));
     try {
       const s1 = path.join(dirMultiJson, "sub1");
@@ -4563,8 +3994,10 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirMultiJson, { recursive: true, force: true });
     }
 
-    // Pro P2-1: root maps `core/json @j` while subpackage privately imports `probe/custom @j` without using `@j.` in RPCs.
-    const dirPrivJ = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-privj-"));
+    // Pro P2-1: root maps core/json @j while subpackage privately imports probe/custom @j without using @j. in RPCs.
+    const dirPrivJ = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r16-privj-")),
+    );
     try {
       const sub = path.join(dirPrivJ, "sub");
       fs.mkdirSync(sub, { recursive: true });
@@ -4588,7 +4021,17 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.writeFileSync(path.join(dirPrivJ, "worker.mbt"), "pub using @sub { type Svc }\n");
       fs.writeFileSync(
         path.join(dirPrivJ, "cloudflare.config.ts"),
-        `export default { worker: { name: "probe", env: { S: bindings.worker({ worker: "self", exportName: "Svc" }) }, exports: { Svc: exports.worker() } } };`,
+        [
+          'import { bindings, exports } from "cf/config";',
+          "export default {",
+          "  worker: {",
+          '    name: "probe",',
+          '    compatibilityDate: "2026-03-01",',
+          '    env: { S: bindings.worker({ worker: "self", exportName: "Svc" }) },',
+          "    exports: { Svc: exports.worker() },",
+          "  },",
+          "};",
+        ].join("\n"),
       );
       const disc = discoverPackage({ moduleRoot: dirPrivJ, moduleName: "probe", pkgDir: dirPrivJ, target: "js" });
       const wrapper = createZeroBoilerplateWrapper({
@@ -4607,114 +4050,21 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       } finally {
         wrapper.cleanup();
       }
-      const gen = generateMoonflareTypes({ pkgDir: dirPrivJ, moduleRoot: dirPrivJ, moduleName: "probe", target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dirPrivJ, moduleRoot: dirPrivJ, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@j.from_json");
     } finally {
       fs.rmSync(dirPrivJ, { recursive: true, force: true });
     }
   });
 
-  it("Round 17 root/alias/chain mutation tracking, callback inCallback propagation, TS enum/declare-global/interface, scalar shorthands, reserved JSON aliases, spaced @models .Item, and MoonBit U+2028 comments", () => {
-    // Codex P1-1 + Pro P1-1: mutated root config (`cfg.worker.env.DB = ...`, `cfg.worker.name = ...`).
-    const mutatedRoot = `
-      const env = { DB: bindings.kv() };
-      const cfg = { worker: { name: "preview", env } };
-      cfg.worker.env.DB = bindings.d1();
-      export default cfg;
-    `;
-    expect(parseWorkerName(mutatedRoot)).toBeNull();
-    expect(parseEnvBindings(mutatedRoot)).toEqual([]);
-
-    // Imperative mutations, deletes, and TS enums bail out of static config parsing cleanly.
-    const dirMut = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-mut-"));
-    try {
-      for (const imperativeCfg of [
-        `const opts = { state: "deleted" };
-        const alias = opts;
-        alias.state = "created";
-        export default { worker: { exports: { Live: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
-        `const opts = { state: "deleted" };
-        delete opts?.state;
-        export default { worker: { exports: { LiveChain: exports.durableObject({ ...opts, storage: "sqlite" }) } } };`,
-        `const Options = { state: "deleted" };
-        export default defineConfig(() => {
-          enum Options { state = "created" }
-          return { worker: { exports: { LiveEnum: exports.durableObject({ ...Options, storage: "sqlite" }) } } };
-        });`,
-      ]) {
-        expect(parseConfigExports(imperativeCfg)).toEqual([]);
-      }
-
-      // Codex P1-3 + Pro P1-2: callback referencing module-level object with forward `var` spread preserves `inCallback: false`.
-      fs.writeFileSync(
-        path.join(dirMut, "cloudflare.config.ts"),
-        `const opts = { state: "created", storage: "sqlite", ...late };
-        var late = { state: "deleted" };
-        export default defineConfig(() => ({ worker: { exports: { LiveLate: exports.durableObject(opts) } } }));`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
-      ).toThrow(/declares Durable Object export "LiveLate"/);
-
-      const cbLateOuter = `
-        const outer = { ...lateVar };
-        export default () => ({ ...outer });
-        var lateVar = { worker: { name: "stale" } };
-      `;
-      expect(parseWorkerName(cbLateOuter)).toBeNull();
-
-      // Codex P2-4: immutable scalar shorthands (`const state = "deleted"`, `const exportName = "Svc"`).
-      fs.writeFileSync(
-        path.join(dirMut, "cloudflare.config.ts"),
-        `const state = "deleted";
-        export default { worker: { exports: { OldScalar: exports.durableObject({ state }) } } };`,
-      );
-      expect(() =>
-        validateCloudflareConfigExports({ pkgDir: dirMut, allDoNames: [], serviceEntrypointNames: [] }),
-      ).not.toThrow();
-    } finally {
-      fs.rmSync(dirMut, { recursive: true, force: true });
-    }
-
-    // Uncalled function declarations are allowed (for named defineConfig callbacks); imperative Object.assign bails out.
-    const cleanShadowFn = `
-      const env = { DB: bindings.kv() };
-      function clean(env) { delete env.DB; }
-      export default { worker: { env: { ...env } } };
-    `;
-    expect(parseEnvBindings(cleanShadowFn).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
-
-    const assignSourceReadOnly = `
-      const env = { DB: bindings.kv() };
-      const copy = Object.assign({}, env);
-      export default { worker: { env: { ...env } } };
-    `;
-    expect(parseEnvBindings(assignSourceReadOnly)).toEqual([]);
-
-    // Codex P2-2: forward ESM live binding `export { cfg as default }; var cfg = ...`.
-    const forwardLiveExport = `
-      export { cfg as default };
-      var cfg = { worker: { name: "live" } };
-    `;
-    expect(parseWorkerName(forwardLiveExport)).toBe("live");
-
-    // Codex P2-3 + Pro P1-4: `declare global { var module }`, `declare namespace`, and `export default interface` do NOT suppress CJS exports.
-    for (const prefix of [
-      `declare global { var module: { exports: unknown }; }`,
-      `declare namespace Types { var module: unknown }`,
-      `export default interface Settings { name: string }`,
-    ]) {
-      expect(parseWorkerName(`${prefix}\nmodule.exports = { worker: { name: "live-cjs" } };`)).toBe("live-cjs");
-    }
-
-    // Codex P2-7: MoonBit `///|` comment does NOT terminate on U+2028 / U+2029.
+  it("Round 17 MoonBit U+2028 comments and reserved wrapper JSON alias filtering", () => {
+    // Codex P2-7: MoonBit ///| comment does NOT terminate on U+2028 / U+2029.
     const maskedU2028 = maskMoonbitLiteralsAndComments("///| Example\u2028pub fn register() { () }\n");
     expect(maskedU2028).not.toContain("register");
 
-    // Codex P2-5 + P2-6 + Pro P1-3:
-    // (a) reserved wrapper alias `@http` is NOT selected as fallback JSON alias (picks `@codec` instead);
-    // (b) spaced `@models .Item` keeps `models` import;
-    // (c) root `core/json @j` + subpackage `probe/custom @j` (`@j.Item`) cleanly emits `@json.from_json` + `@j.Item` in wrapper.
+    // (a) reserved wrapper alias @http is NOT selected as fallback JSON alias (picks @codec instead);
+    // (b) spaced @models .Item keeps models import;
+    // (c) root core/json @j + subpackage probe/custom @j (@j.Item) cleanly emits @json.from_json + @j.Item in wrapper.
     const dirJson = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-json-"));
     try {
       const s1 = path.join(dirJson, "sub1");
@@ -4747,7 +4097,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
-          "pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); \"ok\" }",
+          'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
@@ -4775,7 +4125,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         wrapper.cleanup();
       }
 
-      // Pro P1-3: root maps `core/json @j`, subpackage maps `probe/custom @j` and uses `@j.Item` in RPC.
+      // Pro P1-3: root maps core/json @j, subpackage maps probe/custom @j and uses @j.Item in RPC.
       const dirPro = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r17-pro-p13-"));
       try {
         const subDir = path.join(dirPro, "sub");
@@ -4794,7 +4144,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
           [
             "pub struct Svc { ctx : @runtime.ExecutionContext }",
             "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
-            "pub fn Svc::echo(self : Svc, item : @j.Item) -> String { let _ = (self, item); \"ok\" }",
+            'pub fn Svc::echo(self : Svc, item : @j.Item) -> String { let _ = (self, item); "ok" }',
           ].join("\n") + "\n",
         );
         fs.writeFileSync(path.join(dirPro, "worker.mbt"), "pub using @sub { type Svc }\n");
@@ -4825,8 +4175,10 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     }
   });
 
-  it("spaced @alias .Type in codegen/DO, KNOWN alias blocking, synthetic @mf_json fallback, and multiline alias dedup", () => {
-    const dirAlias = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r18-alias-"));
+  it("spaced @alias .Type in codegen/DO, KNOWN alias blocking, synthetic @mf_json fallback, and multiline alias dedup", async () => {
+    const dirAlias = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r18-alias-")),
+    );
     try {
       const s1 = path.join(dirAlias, "sub1");
       const s2 = path.join(dirAlias, "sub2");
@@ -4858,7 +4210,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct Svc2 { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
-          "pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); \"ok\" }",
+          'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
       fs.writeFileSync(
@@ -4867,25 +4219,28 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(dirAlias, "cloudflare.config.ts"),
-        `export default { worker: { name: "probe", exports: { Svc1: exports.worker(), Svc2: exports.worker() } } };`,
+        [
+          'import { exports } from "cf/config";',
+          "export default { worker: { name: \"probe\", compatibilityDate: \"2026-03-01\", exports: { Svc1: exports.worker(), Svc2: exports.worker() } } };",
+        ].join("\n"),
       );
 
-      // 1. Missing `@models` in root `moon.pkg` MUST be caught even with space `@models .Item`!
-      expect(() =>
+      // 1. Missing @models in root moon.pkg MUST be caught even with space @models .Item.
+      await expect(
         generateMoonflareTypes({ pkgDir: dirAlias, moduleRoot: dirAlias, moduleName: "probe", target: "js" }),
-      ).toThrow(/"probe\/models" @models/);
+      ).rejects.toThrow(/"probe\/models" @models/);
 
-      // 2. Adding `probe/models` + `core/json @codec` lets `generateMoonflareTypes` pick `@codec` (never `@http`!).
+      // 2. Adding probe/models + core/json @codec lets generateMoonflareTypes pick @codec (never @http).
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
         'import { "jmorrell/moonflare/bindings", "jmorrell/moonflare/runtime", "moonbitlang/core/json" @codec, "probe/models" @models, "probe/sub1" @json, "probe/sub2" }\n',
       );
-      const gen = generateMoonflareTypes({ pkgDir: dirAlias, moduleRoot: dirAlias, moduleName: "probe", target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dirAlias, moduleRoot: dirAlias, moduleName: "probe", target: "js" });
       expect(gen.content).toContain("@codec.from_json");
       expect(gen.content).not.toContain("@http .Json");
       expect(gen.content).not.toContain("@http.from_json");
 
-      // 3. Synthetic `@mf_json` wrapper fallback when ONLY `sub1` (`@json` occupied by root, `@http` reserved by wrapper)!
+      // 3. Synthetic @mf_json wrapper fallback when ONLY sub1 (@json occupied by root, @http reserved by wrapper).
       fs.writeFileSync(path.join(dirAlias, "worker.mbt"), "pub using @json { type Svc1 }\n");
       fs.writeFileSync(
         path.join(dirAlias, "moon.pkg"),
@@ -4915,7 +4270,9 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       fs.rmSync(dirAlias, { recursive: true, force: true });
     }
 
-    const dirWs = fs.mkdtempSync(path.join(os.tmpdir(), "mf-r19-ws-"));
+    const dirWs = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mf-r19-ws-")),
+    );
     try {
       const subDir = path.join(dirWs, "sub");
       fs.mkdirSync(subDir, { recursive: true });
@@ -4956,7 +4313,10 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       );
       fs.writeFileSync(
         path.join(dirWs, "cloudflare.config.ts"),
-        `export default { worker: { name: "probe", exports: { Svc: exports.worker(), RootDo: exports.durableObject() } } };`,
+        [
+          'import { exports } from "cf/config";',
+          "export default { worker: { name: \"probe\", compatibilityDate: \"2026-03-01\", exports: { Svc: exports.worker(), RootDo: exports.durableObject({ storage: \"sqlite\" }) } } };",
+        ].join("\n"),
       );
       const disc = discoverPackage({ moduleRoot: dirWs, moduleName: "probe", pkgDir: dirWs, target: "js" });
       const wrapper = createZeroBoilerplateWrapper({
@@ -4980,7 +4340,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       } finally {
         wrapper.cleanup();
       }
-      // Also verify `generateMoonflareTypes` does not hit a false `@http` conflict on `@http . Json`!
+      // Also verify generateMoonflareTypes does not hit a false @http conflict on @http . Json.
       fs.writeFileSync(
         path.join(subDir, "svc.mbt"),
         [
@@ -4989,61 +4349,20 @@ describe("Wave 2 Round 8 hardening regressions", () => {
           "pub fn Svc::echo(self : Svc, v : @http . Json) -> @http . Json { let _ = self; v }",
         ].join("\n") + "\n",
       );
-      const gen = generateMoonflareTypes({ pkgDir: dirWs, moduleRoot: dirWs, moduleName: "probe", target: "js" });
+      const gen = await generateMoonflareTypes({ pkgDir: dirWs, moduleRoot: dirWs, moduleName: "probe", target: "js" });
       expect(gen.content).not.toContain("@http . Json");
     } finally {
       fs.rmSync(dirWs, { recursive: true, force: true });
     }
   });
 
-  it("declarative-only cloudflare.config.ts parsing accepts declarative configs and bails out cleanly on imperative code", () => {
-    const workerPrefix = `
-      import { defineConfig, bindings, exports } from "cf/config";
-      const worker = {
-        name: "prod",
-        env: { DB: bindings.kv() },
-        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
-      };
-    `;
-
-    // Pure declarative configs parse cleanly (ESM, CJS, defineConfig, callbacks, spreads, TS types, JSON).
-    for (const validCfg of [
-      `${workerPrefix}\nexport default { worker };`,
-      `${workerPrefix}\nexport default defineConfig({ worker });`,
-      `${workerPrefix}\nexport default defineConfig(() => ({ worker }));`,
-      `${workerPrefix}\nfunction config() { return { worker }; }\nexport default defineConfig(config);`,
-      `${workerPrefix}\nconst baseEnv = { DB: bindings.kv() };\nconst extra = { CACHE: bindings.kv() } as const;\nexport default { worker: { ...worker, env: { ...baseEnv, ...extra } } };`,
-      `${workerPrefix}\ntype Cfg = { worker: typeof worker };\nconst cfg: Cfg = { worker };\nexport default cfg;`,
-      `const worker = { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } };\nmodule.exports = { worker };`,
-      `import { bindings, exports } from "cf/config";\nconst stage = "prod";\nconst data = { enabled: true };\nconst worker = { name: "prod", env: { DB: bindings.kv(), OPTIONS: bindings.json({ [stage]: data, flags: ["a", "b"] }) }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } };\nexport default { worker };`,
-    ]) {
-      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
-      expect(parseEnvBindings(validCfg).some((e) => e.key === "DB" && e.kind === "kv"), validCfg).toBe(true);
-      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
-    }
-
-    // Imperative top-level statements & arbitrary calls bail out cleanly without mis-parsing.
-    for (const imperativeCfg of [
-      `${workerPrefix}\nworker.env.DB = bindings.d1();\nexport default { worker };`,
-      `${workerPrefix}\nconst copy = Object.assign({}, worker); copy.env.DB = bindings.d1();\nexport default { worker };`,
-      `${workerPrefix}\nconsole.log(worker);\nexport default { worker };`,
-      `${workerPrefix}\nObject.keys(worker.env);\nexport default { worker };`,
-      `${workerPrefix}\nif (true) { worker.name = "staging"; }\nexport default { worker };`,
-      `${workerPrefix}\nfor (const k of ["DB"]) { delete (worker.env as any)[k]; }\nexport default { worker };`,
-      `${workerPrefix}\n(() => { worker.env.DB = bindings.d1(); })();\nexport default { worker };`,
-      `${workerPrefix}\nclass Mutator { static { worker.env.DB = bindings.d1(); } }\nexport default { worker };`,
-      `${workerPrefix}\nnamespace Setup { worker.env.DB = bindings.d1(); }\nexport default { worker };`,
-    ]) {
-      expect(parseWorkerName(imperativeCfg), imperativeCfg).toBeNull();
-      expect(parseEnvBindings(imperativeCfg), imperativeCfg).toEqual([]);
-      expect(parseConfigExports(imperativeCfg), imperativeCfg).toEqual([]);
-    }
-  });
 });
 
 describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.json", () => {
-  it("discovers WorkerEntrypoint fetch(), renders on_service_fetch, and generates AppExports", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-exports-props-"));
+  it("discovers WorkerEntrypoint fetch(), renders on_service_fetch, and generates AppExports", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-exports-props-")),
+    );
     try {
       fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
       fs.writeFileSync(
@@ -5124,7 +4443,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       expect(init).toContain("@mf_user.Greeter::fetch(inst, req)");
       expect(init).toContain("@bindings.on_service_rpc(\"Greeter\"");
 
-      const gen = generateMoonflareTypes({
+      const gen = await generateMoonflareTypes({
         pkgDir: dir,
         moduleRoot: dir,
         moduleName: "probe",
@@ -5156,6 +4475,119 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         "pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {",
       );
       expect(gen.content).toContain('self.env.var_json("FEATURE_FLAGS")');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("emits @cf_sys AppEnv accessors for images/workflow/browser, saves exports.workflow name, and supports conditional defineConfig", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cf-sys-codegen-")),
+    );
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/cf_sys",',
+          '  "moonbitlang/core/json",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig(({ isPreview }) => {",
+          '  const name = isPreview ? "preview-name" : "prod-name";',
+          "  return {",
+          "    worker: {",
+          "      name,",
+          '      compatibilityDate: "2026-03-01",',
+          "      env: {",
+          "        IMAGES: bindings.images(),",
+          '        WORKFLOW: bindings.workflow({ name: "wf", worker: name, exportName: "MyWorkflow" }),',
+          "        BROWSER: bindings.browser(),",
+          '        GREETER: bindings.worker({ worker: name, exportName: "Greeter" }),',
+          "      },",
+          "      exports: {",
+          '        MyWorkflow: exports.workflow({ name: "wf-name" }),',
+          "        Greeter: exports.worker(),",
+          "      },",
+          "    },",
+          "  };",
+          "});",
+        ].join("\n"),
+      );
+
+      const prod = await generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "probe",
+        target: "js",
+        write: false,
+      });
+      // prod-name is local for WORKFLOW/GREETER bindings.
+      expect(prod.content).toContain("pub fn AppEnv::greeter(self : AppEnv) -> GreeterClient");
+      expect(prod.content).toContain(
+        "pub fn AppEnv::images(self : AppEnv) -> @cf_sys.ImagesBinding raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain(
+        '@cf_sys.ImagesBinding::from_env(self.env, "IMAGES")',
+      );
+      expect(prod.content).toContain(
+        "pub fn AppEnv::workflow(self : AppEnv) -> @cf_sys.Workflow raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Workflow::from_env(self.env, "WORKFLOW")');
+      expect(prod.content).toContain(
+        "pub fn AppEnv::browser(self : AppEnv) -> @cf_sys.Fetcher raise @cf_sys.CfError",
+      );
+      expect(prod.content).toContain('@cf_sys.Fetcher::from_env(self.env, "BROWSER")');
+      expect(prod.configExports).toContainEqual({
+        key: "MyWorkflow",
+        kind: "workflow",
+        type: "workflow",
+        name: "wf-name",
+      });
+      // Workflow exports are not emitted as AppExports service/DO accessors yet.
+      expect(prod.content).not.toContain("AppExports::my_workflow");
+
+      // Preview context classifies bindings against preview-name too.
+      const preview = await generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "probe",
+        target: "js",
+        write: false,
+        configContext: { isPreview: true },
+      });
+      expect(preview.content).toContain("pub fn AppEnv::greeter(self : AppEnv) -> GreeterClient");
+      expect(preview.workerName).toBe("preview-name");
+
+      // Without a cf_sys import, cf_sys-backed accessors are skipped cleanly.
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
+      );
+      const withoutCfSys = await generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "probe",
+        target: "js",
+        write: false,
+      });
+      expect(withoutCfSys.content).not.toContain("@cf_sys.");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -19,7 +19,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   extractBalancedBlock,
-  findBlockAfterKey,
   findCloudflareConfig,
   maskInactiveTargetItems,
   maskMoonbitLiteralsAndComments,
@@ -27,6 +26,46 @@ import {
   splitTopLevelCommas,
   stripMoonbitComments,
 } from "./shared.mjs";
+
+/**
+ * Token-aware search for `key: { ... }` at top level of a comment-stripped
+ * `moon.pkg`, skipping string literals. Returns the block body or `null`.
+ */
+function findBlockAfterKey(text, key) {
+  let i = 0;
+  const n = text.length;
+  const isIdentChar = (ch) => /[A-Za-z0-9_$]/.test(ch || "");
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      i++;
+      while (i < n) {
+        if (text[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (text[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (text.startsWith(key, i) && !isIdentChar(text[i - 1])) {
+      let j = i + key.length;
+      while (j < n && /\s/.test(text[j])) j++;
+      if (text[j] === ":") {
+        j++;
+        while (j < n && /\s/.test(text[j])) j++;
+        if (text[j] === "{") return extractBalancedBlock(text, j);
+      }
+    }
+    i++;
+  }
+  return null;
+}
 
 /**
  * Evaluate a parsed `moon.pkg` `targets` entry expression against `target`.

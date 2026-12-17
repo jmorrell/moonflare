@@ -18,6 +18,9 @@
     "gen:cf-sys": "node tools/cf-sys-gen/generate.mjs",
     "bench:local": "node benchmarks/run-bench.mjs"
   },
+  "dependencies": {
+    "@cloudflare/config": "^1.2.0"
+  },
   "peerDependencies": {
     "vite": "^8.0.0"
   },

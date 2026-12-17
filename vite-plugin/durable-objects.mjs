@@ -14,14 +14,12 @@
  *  - `cloudflare.config.{ts,mts,js,mjs}` env/exports cross-validation
  */
 
-import fs from "node:fs";
 import path from "node:path";
+import { loadCloudflareWorkerConfig } from "./config-loader.mjs";
 import {
   MOONBIT_PRIMITIVES,
   collectNonJsonAliases,
-  extractConfigHelperEntries,
   findCloudflareConfig,
-  parseCallObjectProps,
   selectSharedJsonAlias,
   splitTopLevelCommas,
 } from "./shared.mjs";
@@ -431,76 +429,44 @@ ${arms.join("\n")}
 }
 
 // ---------------------------------------------------------------------------
-// cloudflare.config.{ts,mts,js,mjs} parsing + cross-validation
+// cloudflare.config cross-validation
 // ---------------------------------------------------------------------------
-
-function normalizeBindingKind(kind) {
-  switch (kind) {
-    case "worker":
-    case "service":
-      return "service";
-    case "analyticsEngineDataset":
-    case "analyticsEngine":
-      return "analyticsEngine";
-    default:
-      return kind;
-  }
-}
-
-/** Parse `env: { KEY: bindings.<kind>(...) }` entries via Vite's OXC AST parser. */
-export function parseEnvBindings(cfgText) {
-  return extractConfigHelperEntries(cfgText, "env", "bindings").map((e) => ({
-    key: e.key,
-    kind: normalizeBindingKind(e.kind),
-    args: e.args,
-    props: e.props,
-  }));
-}
-
-/** Is a `exports.durableObject({...})` entry a historical migration entry? */
-export function isMigrationEntry(args, resolvedProps = null) {
-  // Only `deleted`, `renamed`, and `transferred` are historical (per
-  // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Supports
-  // both quoted (`"state": "deleted"`) and unquoted top-level properties.
-  const props = resolvedProps || parseCallObjectProps(args);
-  if (props.get("deleted")?.raw === "true") return true;
-  const state = props.get("state")?.stringValue;
-  return state === "deleted" || state === "renamed" || state === "transferred";
-}
-
-/**
- * Parse `exports: { Name: exports.<kind>(...) }` entries via Vite's OXC AST
- * parser (quoted keys, comments anywhere, and multi-line arguments supported).
- */
-export function parseConfigExports(cfgText) {
-  return extractConfigHelperEntries(cfgText, "exports", "exports");
-}
 
 /**
  * Cross-check Durable Object / WorkerEntrypoint exports declared in
  * `cloudflare.config.{ts,mts,js,mjs,cjs}` against the structs actually exported
- * by the MoonBit worker package. Only live (non-migration) exports are
- * validated.
+ * by the MoonBit worker package.
+ *
+ * Accepts an already-loaded config (`config` from `loadCloudflareWorkerConfig`)
+ * to avoid evaluating the config twice, or loads it from `configPath`/`pkgDir`.
  */
-export function validateCloudflareConfigExports({
+export async function validateCloudflareConfigExports({
   pkgDir,
+  config,
+  configPath,
   allDoNames,
   serviceEntrypointNames = [],
 }) {
-  const cfgPath = findCloudflareConfig(pkgDir);
-  if (!cfgPath) return;
+  let loaded = config;
+  let cfgPath = configPath || (pkgDir ? findCloudflareConfig(pkgDir) : null);
+  if (!loaded) {
+    if (!cfgPath) return;
+    loaded = await loadCloudflareWorkerConfig(cfgPath);
+  }
+  if (!loaded) return;
+  if (!cfgPath) cfgPath = loaded.configPath || null;
+  if (!cfgPath && !loaded.worker) return;
 
-  const text = fs.readFileSync(cfgPath, "utf8");
-  const exportedDo = new Set(allDoNames);
-  const exportedSvc = new Set(serviceEntrypointNames);
+  const cfgName = cfgPath ? path.basename(cfgPath) : "cloudflare.config.ts";
+  const exportedDo = new Set(allDoNames || []);
+  const exportedSvc = new Set(serviceEntrypointNames || []);
 
-  for (const entry of parseConfigExports(text)) {
+  for (const entry of loaded.worker?.exports || []) {
     if (entry.key === "default") continue;
     if (entry.kind === "durableObject") {
-      if (isMigrationEntry(entry.args, entry.props)) continue;
       if (!exportedDo.has(entry.key)) {
         throw new Error(
-          `[moonflare/vite] ${path.basename(cfgPath)} declares Durable Object export "${entry.key}", ` +
+          `[moonflare/vite] ${cfgName} declares Durable Object export "${entry.key}", ` +
             `but no struct implementing @bindings.DurableObject was found in "${pkgDir}". ` +
             `Add \`pub impl @bindings.DurableObject for ${entry.key} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
@@ -508,7 +474,7 @@ export function validateCloudflareConfigExports({
     } else if (entry.kind === "worker" || entry.kind === "entrypoint") {
       if (!exportedSvc.has(entry.key)) {
         throw new Error(
-          `[moonflare/vite] ${path.basename(cfgPath)} declares WorkerEntrypoint export "${entry.key}", ` +
+          `[moonflare/vite] ${cfgName} declares WorkerEntrypoint export "${entry.key}", ` +
             `but no struct implementing @bindings.WorkerEntrypoint was found in "${pkgDir}". ` +
             `Add \`pub impl @bindings.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
         );
@@ -521,14 +487,12 @@ export function validateCloudflareConfigExports({
  * Backward-compatible alias: validate Durable Object (and WorkerEntrypoint)
  * exports declared in `cloudflare.config.*` against discovered classes.
  */
-export function validateCloudflareDurableObjectExports({
-  pkgDir,
-  allDoNames,
-  serviceEntrypointNames = [],
-}) {
-  return validateCloudflareConfigExports({
-    pkgDir,
-    allDoNames,
-    serviceEntrypointNames,
-  });
+export function validateCloudflareDurableObjectExports(opts) {
+  return validateCloudflareConfigExports(opts);
 }
+
+/**
+ * Backward-compatible alias for callers that still use the older name.
+ */
+export const validateExportedClassesAgainstConfig = validateCloudflareConfigExports;
+export const validateDurableObjectsAgainstConfig = validateCloudflareConfigExports;
