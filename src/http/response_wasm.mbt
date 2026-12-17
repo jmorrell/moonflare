@@ -9,6 +9,12 @@ pub struct Response {
 }
 
 ///|
+/// Whether an HTTP status forbids a response body (and stream).
+fn is_null_body_status(status : Int32) -> Bool {
+  status == 204 || status == 205 || status == 304
+}
+
+///|
 pub fn Response::new(
   body : Bytes,
   status~ : Int32 = 200,
@@ -194,7 +200,7 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])
   meta_obj.set("status", @json.Json::number(self.status.to_double()))
   meta_obj.set("headers", self.headers.to_json())
-  if self.stream_handle_id != 0 {
+  if self.stream_handle_id != 0 && !is_null_body_status(self.status) {
     meta_obj.set(
       "streamHandle",
       @json.Json::number(self.stream_handle_id.to_double()),
@@ -208,6 +214,10 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   }
   {
     meta: @runtime.stringify_json(@json.Json::object(meta_obj)),
-    body: self.body,
+    body: if is_null_body_status(self.status) {
+      b""
+    } else {
+      self.body
+    },
   }
 }

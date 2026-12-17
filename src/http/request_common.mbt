@@ -4,6 +4,8 @@
 #derive(Eq, Debug)
 pub(all) enum BodyState {
   Unread
-  Streaming
+  Reading
   Buffered
+  Streaming
+  Failed
 }

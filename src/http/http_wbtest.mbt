@@ -916,7 +916,7 @@ test "parse_cookies first-wins and unquotes values" {
 ///|
 test "SetCookie sanitizes injection and validates SameSite" {
   let injected = SetCookie::new("session", "abc; Path=/evil; HttpOnly")
-  assert_eq(injected.to_header_value(), "session=abc Path=/evil HttpOnly")
+  assert_eq(injected.to_header_value(), "session=abcPath=/evilHttpOnly")
   let bad_name = SetCookie::new("na;me", "v")
   assert_eq(bad_name.to_header_value(), "name=v")
   let bad_same_site = SetCookie::new("a", "b", same_site="Invalid")
@@ -1093,4 +1093,179 @@ test "Request bytes then body_stream replays buffered body on wasm" {
     }
   })
   assert_eq(replayed.val, "replay me")
+}
+
+///|
+test "Request text() then bytes() preserves original bytes with malformed UTF-8" {
+  let raw_bytes = Bytes::from_array([b'a', b'\xFF', b'b'])
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/"),
+    body=raw_bytes,
+  )
+  let text_ref : Ref[String] = { val: "", }
+  let bytes_ref : Ref[Bytes] = { val: b"", }
+  @runtime.run_async_for_test(async fn() noraise {
+    text_ref.val = req.text() catch { _ => "" }
+    bytes_ref.val = req.bytes() catch { _ => b"" }
+  })
+  assert_true(text_ref.val.contains("\u{FFFD}"))
+  assert_eq(bytes_ref.val, raw_bytes)
+}
+
+///|
+test "Response null-body statuses emit empty bodies" {
+  for status in [204, 205, 304] {
+    let resp = Response::text("should-not-appear", status=status)
+    let er = resp.to_event_result()
+    assert_eq(er.body.length(), 0)
+  }
+}
+
+///|
+test "Request::form_data accepts an optional multipart preamble" {
+  let raw = "optional preamble\r\n--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--\r\n"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let form_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    form_ref.val = req.form_data() catch { _ => { entries: [] } }
+  })
+  assert_eq(form_ref.val.get_text("field"), Some("value"))
+}
+
+///|
+test "Request::form_data rejects --boundary--junk closing delimiter" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--junk\r\n"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let failed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    failed.val = try {
+      let _ = req.form_data()
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_true(failed.val)
+}
+
+///|
+test "Request::form_data rejects a body with no opening boundary" {
+  let raw = "no boundary delimiter anywhere in this body"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let failed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    failed.val = try {
+      let _ = req.form_data()
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_true(failed.val)
+}
+
+///|
+test "Request::form_data rejects an oversized Content-Length before reading" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--\r\n"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  headers.set("content-length", "20000000")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let failed : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    failed.val = try {
+      let _ = req.form_data()
+      false
+    } catch {
+      _ => true
+    }
+  })
+  assert_true(failed.val)
+}
+
+///|
+test "SetCookie checked rejects empty name, non-ASCII value, and comma value" {
+  let empty_name = try {
+    let _ = SetCookie::new("", "v").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(empty_name)
+  let non_ascii = try {
+    let _ = SetCookie::new("a", "caf\u{00E9}").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(non_ascii)
+  let comma = try {
+    let _ = SetCookie::new("a", "b,c").to_header_value_checked()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(comma)
+}
+
+///|
+test "Url percent_decode is lossy and duplicate query params are first-wins" {
+  assert_eq(percent_decode("a%FFb"), "a\u{FFFD}b")
+  let url = Url::parse("https://example.com/?a=1&a=2&b=3")
+  assert_eq(url.query_get("a"), Some("1"))
+  assert_eq(url.query_get("b"), Some("3"))
+}
+
+///|
+#cfg(target="js")
+extern "js" fn js_mock_raw_request(bytes : Bytes) -> @runtime.JsAny =
+  #| (bytes) => ({
+  #|   method: "POST",
+  #|   url: "https://example.com/",
+  #|   headers: new Headers(),
+  #|   body: null,
+  #|   cf: null,
+  #|   arrayBuffer: () => Promise.resolve(
+  #|     bytes instanceof Uint8Array
+  #|       ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  #|       : new ArrayBuffer(0)
+  #|   ),
+  #| })
+
+///|
+#cfg(target="js")
+async test "Request from_js preserves raw bytes when text() precedes bytes()" {
+  let raw_bytes = Bytes::from_array([b'a', b'\xFF', b'b'])
+  let req = Request::from_js(js_mock_raw_request(raw_bytes))
+  let text = req.text() catch { _ => "" }
+  let bytes = req.bytes() catch { _ => b"" }
+  assert_true(text.contains("\u{FFFD}"))
+  assert_eq(bytes, raw_bytes)
 }

@@ -42,6 +42,14 @@ extern "js" fn js_stream_read_value(res : @runtime.JsAny) -> @runtime.JsAny =
   #| (res) => (res ? res.value : undefined)
 
 ///|
+extern "js" fn js_reader_release_lock(reader : @runtime.JsAny) -> Unit =
+  #| (reader) => {
+  #|   if (reader && typeof reader.releaseLock === "function") {
+  #|     try { reader.releaseLock(); } catch (_) {}
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_stream_cancel(
   raw : @runtime.JsAny,
   reader : @runtime.JsAny,
@@ -99,7 +107,9 @@ pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
 }
 
 ///|
-/// Read the next chunk from the stream, returning `None` on EOF.
+/// Read the next chunk from the stream, returning `None` on EOF. The reader
+/// lock is released on EOF, error, and cancellation so the underlying stream
+/// is never left locked.
 pub async fn ReadableStream::read(
   self : ReadableStream,
 ) -> Bytes? raise @runtime.HostError {
@@ -111,8 +121,14 @@ pub async fn ReadableStream::read(
       r
     }
   }
+  errdefer {
+    js_reader_release_lock(reader)
+    self.reader = None
+  }
   let res = @runtime.await_js(js_stream_read(reader))
   if js_stream_read_done(res) {
+    js_reader_release_lock(reader)
+    self.reader = None
     None
   } else {
     Some(@runtime.js_as_bytes(js_stream_read_value(res)))
@@ -167,6 +183,7 @@ pub async fn ReadableStream::cancel(
     None => @runtime.js_undefined()
   }
   let _ = @runtime.await_js(js_stream_cancel(self.raw, reader))
+  js_reader_release_lock(reader)
   self.reader = None
   ()
 }
@@ -253,6 +270,8 @@ pub fn Request::body_stream(
 ) -> ReadableStream? raise @runtime.HostError {
   match self.body_state {
     Streaming => raise @runtime.HostError("Body already used")
+    Reading => raise @runtime.HostError("Body already used")
+    Failed => raise @runtime.HostError("Body read failed")
     Buffered =>
       match self.cached_bytes {
         Some(bytes) =>
@@ -263,7 +282,12 @@ pub fn Request::body_stream(
           }
         None =>
           match self.cached_text {
-            Some(s) => Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+            Some(s) =>
+              if s.length() > 0 {
+                Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+              } else {
+                None
+              }
             None => None
           }
       }

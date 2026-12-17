@@ -1,9 +1,8 @@
 ///|
-/// Decode UTF-8 bytes into a String (empty on malformed input).
+/// Decode UTF-8 bytes into a String, replacing malformed sequences with U+FFFD
+/// (matching the JS target's lossy `TextDecoder` behavior).
 pub fn decode_utf8_lossy(bytes : Bytes) -> String {
-  @utf8.decode(bytes) catch {
-    _ => ""
-  }
+  @utf8.decode_lossy(bytes)
 }
 
 ///|

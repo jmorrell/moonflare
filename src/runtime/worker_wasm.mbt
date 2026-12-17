@@ -53,11 +53,9 @@ pub fn ExecutionContext::wait_until(
   work : async () -> Unit noraise,
 ) -> Unit {
   let task_id = self.task_id
-  run_async_raw(async fn() noraise {
+  spawn_background_with_id(async fn(bg_id : Int32) {
     let m : Map[String, Json] = Map([])
     m.set("taskId", Json::number(task_id.to_double()))
-    let bg_id = next_call_id.val
-    next_call_id.val = bg_id + 1
     m.set("bgId", Json::number(bg_id.to_double()))
     let _ = Some(host_call("ctx.wait_until_start", Json::object(m))) catch {
       _ => None

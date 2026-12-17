@@ -243,7 +243,14 @@ pub fn Request::body_stream(
 ) -> ReadableStream? raise @runtime.HostError {
   match self.body_state {
     Streaming => raise @runtime.HostError("Body already used")
-    Buffered => Some(ReadableStream::from_bytes(self.body))
+    Reading => raise @runtime.HostError("Body already used")
+    Failed => raise @runtime.HostError("Body read failed")
+    Buffered =>
+      if self.body.length() > 0 {
+        Some(ReadableStream::from_bytes(self.body))
+      } else {
+        None
+      }
     Unread =>
       if self.body_stream_handle != 0 {
         self.body_state = Streaming

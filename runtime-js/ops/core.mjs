@@ -1,5 +1,24 @@
 import { ok } from "./common.mjs";
 
+/**
+ * Settle and clear every pending `wait_until` entry in a `waitUntilMap` so no
+ * `ctx.waitUntil(promise)` ever hangs (e.g. during Wasm trap recovery).
+ */
+export function settleAllWaitUntil(waitUntilMap) {
+  if (!waitUntilMap || typeof waitUntilMap.size !== "number") return;
+  const entries = Array.from(waitUntilMap.values());
+  waitUntilMap.clear();
+  for (const entry of entries) {
+    if (entry && typeof entry.resolve === "function") {
+      try {
+        entry.resolve();
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 function waitUntilKey(meta) {
   const hasBg = meta.bgId !== undefined && meta.bgId !== null;
   const hasTask = meta.taskId !== undefined && meta.taskId !== null;

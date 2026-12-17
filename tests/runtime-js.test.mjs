@@ -5,6 +5,8 @@ import { bindings, exports as cfExports } from "cf/config";
 import { executeHostOp } from "../runtime-js/cf-dispatch.mjs";
 import { createJsEngine } from "../runtime-js/js-host.mjs";
 import { createWasmEngine } from "../runtime-js/wasm-host.mjs";
+import { createWasmEngineWith } from "../runtime-js/wasm-engine.mjs";
+import { settleAllWaitUntil } from "../runtime-js/ops/core.mjs";
 import {
   createWorker,
   createDurableObjectClass,
@@ -1316,6 +1318,111 @@ function buildWasmModule(kind) {
   ]);
 }
 
+// A module whose mf_dispatch makes host_call(7) and then traps with
+// `unreachable` when kind === 0 (so a replacement dispatch can run normally).
+function buildTrapModule() {
+  const types = [
+    [0x60, 0x00, 0x01, 0x7f],
+    [0x60, 0x01, 0x7f, 0x01, 0x7f],
+    [0x60, 0x01, 0x7f, 0x00],
+    [0x60, 0x02, 0x7f, 0x7f, 0x00],
+    [0x60, 0x00, 0x00],
+  ];
+  const typeSection = section(1, vec(types));
+
+  const importDefs = [
+    ["in_meta_len", 0],
+    ["in_meta_u32", 1],
+    ["in_body_len", 0],
+    ["in_body_u32", 1],
+    ["out_meta_reset", 2],
+    ["out_meta_u32", 3],
+    ["out_body_reset", 2],
+    ["out_body_u32", 3],
+    ["host_call", 2],
+    ["task_done", 3],
+  ];
+  const imports = importDefs.map(([name, typeIdx]) => [
+    ...wasmString("mf"),
+    ...wasmString(name),
+    0x00,
+    ...uleb(typeIdx),
+  ]);
+  const importSection = section(2, vec(imports));
+
+  const functionSection = section(3, vec([4, 3, 3].map((t) => uleb(t))));
+  const globalSection = section(6, [0x01, 0x7f, 0x01, 0x41, 0x00, 0x0b]);
+
+  const exports = [
+    [...wasmString("mf_init"), 0x00, ...uleb(10)],
+    [...wasmString("mf_dispatch"), 0x00, ...uleb(11)],
+    [...wasmString("mf_resolve"), 0x00, ...uleb(12)],
+  ];
+  const exportSection = section(7, vec(exports));
+
+  const copyMeta = copyInToOut(
+    IMP.in_meta_len,
+    IMP.in_meta_u32,
+    IMP.out_meta_reset,
+    IMP.out_meta_u32,
+  );
+  const copyBody = copyInToOut(
+    IMP.in_body_len,
+    IMP.in_body_u32,
+    IMP.out_body_reset,
+    IMP.out_body_u32,
+  );
+
+  const bodies = [
+    // mf_init: no-op
+    { locals: [], instrs: [] },
+    // mf_dispatch: save taskId, host_call(7), trap if kind === 0
+    {
+      locals: [],
+      instrs: [
+        0x20, 0, // local.get taskId
+        0x24, 0, // global.set 0
+        0x41, ...sleb(7),
+        ...callInstr(IMP.host_call),
+        0x20, 1, // local.get kind
+        0x45, // i32.eqz
+        0x04, 0x40, // if (empty block)
+        0x00, // unreachable
+        0x0b, // end
+      ],
+    },
+    // mf_resolve: copy meta/body, task_done(savedTaskId, ok)
+    {
+      locals: [0x01, 0x02, 0x7f],
+      instrs: [
+        ...copyMeta,
+        ...copyBody,
+        0x23, 0, // global.get 0
+        0x20, 1, // local.get ok
+        ...callInstr(IMP.task_done),
+      ],
+    },
+  ];
+
+  const codeEntries = bodies.map(({ locals, instrs }) => {
+    const localDecls = locals.length === 0 ? [0x00] : locals;
+    const bodyBytes = [...localDecls, ...instrs, 0x0b];
+    return [...uleb(bodyBytes.length), ...bodyBytes];
+  });
+  const codeSection = section(10, vec(codeEntries));
+
+  return Uint8Array.from([
+    0x00, 0x61, 0x73, 0x6d,
+    0x01, 0x00, 0x00, 0x00,
+    ...typeSection,
+    ...importSection,
+    ...functionSection,
+    ...globalSection,
+    ...exportSection,
+    ...codeSection,
+  ]);
+}
+
 function writeChunksToHost(imports, which, bytes) {
   const reset = imports.mf[`${which}_reset`];
   const write = imports.mf[`${which}_u32`];
@@ -2052,7 +2159,6 @@ describe("Miniflare integration", () => {
 
 describe("handles.mjs", () => {
   it("allocates unique handles and validates kind", () => {
-    const before = handleCount();
     const a = allocHandle({ x: 1 });
     const b = allocHandle({ y: 2 });
     expect(a).not.toBe(0);
@@ -2068,12 +2174,13 @@ describe("handles.mjs", () => {
 
     releaseHandle(a);
     releaseHandle(b);
-    expect(handleCount()).toBe(before);
+    expect(handleCount()).toBe(0);
   });
 
   it("allocHandle returns 0 for null/undefined", () => {
     expect(allocHandle(null)).toBe(0);
     expect(allocHandle(undefined)).toBe(0);
+    expect(handleCount()).toBe(0);
   });
 
   it("getOrAllocHandle deduplicates persistent objects", () => {
@@ -2084,6 +2191,7 @@ describe("handles.mjs", () => {
     expect(hasHandle(h1)).toBe(true);
     releaseHandleForObject(ws);
     expect(hasHandle(h1)).toBe(false);
+    expect(handleCount()).toBe(0);
   });
 
   it("releaseHandleForObject only releases persistent handles", () => {
@@ -2092,21 +2200,20 @@ describe("handles.mjs", () => {
     expect(hasHandle(h)).toBe(true);
     releaseHandleForObject(ws);
     expect(hasHandle(h)).toBe(false);
+    expect(handleCount()).toBe(0);
   });
 
   it("runWithHandleScope cleans up non-persistent handles on thrown errors", async () => {
-    const before = handleCount();
     await expect(
       runWithHandleScope(() => {
         allocHandle({}, { kind: "stream-readable" });
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
-    expect(handleCount()).toBe(before);
+    expect(handleCount()).toBe(0);
   });
 
   it("endHandleScope releases non-persistent but keeps persistent handles", () => {
-    const before = handleCount();
     const scope = beginHandleScope();
     const np = allocHandle({}, { kind: "stream-readable" });
     const p = allocHandle({}, { kind: "stream-writer", persistent: true });
@@ -2114,7 +2221,7 @@ describe("handles.mjs", () => {
     expect(hasHandle(np)).toBe(false);
     expect(hasHandle(p)).toBe(true);
     releaseHandle(p);
-    expect(handleCount()).toBe(before);
+    expect(handleCount()).toBe(0);
   });
 });
 
@@ -2182,6 +2289,7 @@ describe("ops/stream.mjs", () => {
     await closePromise;
     expect(hasHandle(writerHandle)).toBe(false);
     expect(hasHandle(readableHandle)).toBe(false);
+    expect(handleCount()).toBe(0);
   });
 
   it("stream.write applies backpressure (write blocks until read)", async () => {
@@ -2213,6 +2321,21 @@ describe("ops/stream.mjs", () => {
     expect(decoder.decode(r1.body)).toBe("a");
     await writePromise;
     expect(settled).toBe(true);
+
+    // Clean up the writer + readable so no handles leak.
+    await dispatchStreamOp(
+      "stream.close",
+      { handle: writerHandle },
+      new Uint8Array(0),
+      {},
+    );
+    await dispatchStreamOp(
+      "stream.read",
+      { handle: readableHandle },
+      new Uint8Array(0),
+      {},
+    );
+    expect(handleCount()).toBe(0);
   });
 
   it("client cancel releases writerHandle and stops the producer", async () => {
@@ -2240,6 +2363,7 @@ describe("ops/stream.mjs", () => {
         {},
       ),
     ).rejects.toThrow(/invalid handle/);
+    expect(handleCount()).toBe(0);
   });
 
   it("aborted stream rejects reader.read and releases the readable handle", async () => {
@@ -2266,6 +2390,7 @@ describe("ops/stream.mjs", () => {
       ),
     ).rejects.toThrow();
     expect(hasHandle(readableHandle)).toBe(false);
+    expect(handleCount()).toBe(0);
   });
 });
 
@@ -2314,6 +2439,7 @@ describe("native-js-worker.mjs", () => {
 
 describe("shim createDurableObjectClass WebSocket", () => {
   it("slices binary WebSocket message with non-zero byteOffset", async () => {
+    const ws = {};
     const engine = {
       calls: [],
       async dispatch(kind, metaStr, body) {
@@ -2327,15 +2453,16 @@ describe("shim createDurableObjectClass WebSocket", () => {
     const instance = new Cls(makeDoState());
     const full = new Uint8Array([9, 9, 9, 1, 2, 3]);
     const view = new Uint8Array(full.buffer, 3, 3);
-    await instance.webSocketMessage({}, view);
+    await instance.webSocketMessage(ws, view);
     const call = engine.calls[0];
     expect(call.kind).toBe(6);
     expect(call.meta.isBinary).toBe(true);
     expect(Array.from(call.body)).toEqual([1, 2, 3]);
+    await instance.webSocketClose(ws, 1000, "", true);
+    expect(handleCount()).toBe(0);
   });
 
   it("releases the persistent WebSocket handle on close", async () => {
-    const before = handleCount();
     const ws = {};
     const engine = {
       async dispatch(kind, metaStr) {
@@ -2349,8 +2476,286 @@ describe("shim createDurableObjectClass WebSocket", () => {
     });
     const instance = new Cls(makeDoState());
     await instance.webSocketMessage(ws, "hello");
-    expect(handleCount()).toBe(before + 1);
+    expect(handleCount()).toBe(1);
     await instance.webSocketClose(ws, 1000, "bye", true);
-    expect(handleCount()).toBe(before);
+    expect(handleCount()).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Wasm trap recovery / generation isolation
+// ---------------------------------------------------------------------------
+
+describe("wasm-engine trap recovery", () => {
+  it("stale completions from a trapped generation never resolve in the replacement generation", async () => {
+    const pending = [];
+    const hostDispatch = (op, metaJson, body, ctx) => {
+      const meta = JSON.parse(metaJson);
+      return new Promise((resolve) => {
+        pending.push({
+          op,
+          meta,
+          ctx,
+          resolve: () =>
+            resolve({
+              meta: JSON.stringify({
+                value: ctx && ctx.env ? ctx.env[meta.name] ?? null : null,
+              }),
+              body: new Uint8Array(0),
+            }),
+        });
+      });
+    };
+    const engine = createWasmEngineWith(buildTrapModule(), hostDispatch);
+
+    // Dispatch kind 0: makes host_call(7), then traps (unreachable).
+    writeChunksToHost(
+      engine.imports,
+      "out_meta",
+      encoder.encode('env.var\n{"name":"TAG"}'),
+    );
+    await expect(
+      engine.dispatch(0, "", new Uint8Array(0), { env: { TAG: "one" } }),
+    ).rejects.toThrow();
+    expect(pending.length).toBe(1);
+    const stale = pending[0];
+
+    // Dispatch kind 1: the replacement generation (no trap).
+    writeChunksToHost(
+      engine.imports,
+      "out_meta",
+      encoder.encode('env.var\n{"name":"TAG"}'),
+    );
+    const gen2 = engine.dispatch(1, "", new Uint8Array(0), { env: { TAG: "two" } });
+    expect(pending.length).toBe(2);
+    pending[1].resolve();
+    const result = await gen2;
+    expect(parseMeta(result)).toEqual({ value: "two" });
+
+    // Resolving the stale completion from the trapped generation must be a
+    // no-op and must not corrupt the replacement generation.
+    stale.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handleCount()).toBe(0);
+  });
+
+  it("settleAllWaitUntil resolves and clears every pending entry", () => {
+    const map = new Map();
+    let settled = 0;
+    map.set("k1", {
+      resolve: () => {
+        settled += 1;
+      },
+      promise: Promise.resolve(),
+    });
+    map.set("k2", {
+      resolve: () => {
+        settled += 1;
+      },
+      promise: Promise.resolve(),
+    });
+    settleAllWaitUntil(map);
+    expect(settled).toBe(2);
+    expect(map.size).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shim.mjs streaming / scope lifetime
+// ---------------------------------------------------------------------------
+
+describe("shim streaming scope lifetime", () => {
+  it("real async SSE streams 2 events, survives a slow consumer, and cleans up on cancel", async () => {
+    const engine = {
+      async dispatch(kind, metaStr, body, context) {
+        const created = await dispatchStreamOp(
+          "stream.create",
+          {},
+          new Uint8Array(0),
+          context,
+        );
+        const { readableHandle, writerHandle } = JSON.parse(created.meta);
+        const producer = (async () => {
+          await dispatchStreamOp(
+            "stream.write",
+            { handle: writerHandle },
+            encoder.encode("event: a\ndata: 1\n\n"),
+            context,
+          );
+          await dispatchStreamOp(
+            "stream.write",
+            { handle: writerHandle },
+            encoder.encode("event: b\ndata: 2\n\n"),
+            context,
+          );
+          // Producer stays alive (hanging) — the client will cancel.
+        })();
+        producer.catch(() => {});
+        return {
+          meta: JSON.stringify({
+            status: 200,
+            headers: [["content-type", "text/event-stream"]],
+            streamHandle: readableHandle,
+          }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const worker = createWorker({ engine });
+    const response = await worker.fetch(
+      new Request("https://example.com/"),
+      {},
+      {},
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+
+    const reader = response.body.getReader();
+    const first = await reader.read();
+    const second = await reader.read();
+    expect(decoder.decode(first.value)).toContain("event: a");
+    expect(decoder.decode(second.value)).toContain("event: b");
+
+    // Client cancels before the producer finishes.
+    await reader.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handleCount()).toBe(0);
+  });
+
+  it("abandoned stream.create unblocks a backpressured write when the scope ends", async () => {
+    const scope = beginHandleScope();
+    const created = await dispatchStreamOp(
+      "stream.create",
+      {},
+      new Uint8Array(0),
+      { handleScope: scope },
+    );
+    const { writerHandle } = JSON.parse(created.meta);
+    const writePromise = dispatchStreamOp(
+      "stream.write",
+      { handle: writerHandle },
+      encoder.encode("x"),
+      {},
+    );
+    // The write is backpressured (nothing has read from the stream).
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Ending the scope abandons the readable, which aborts the writer and
+    // unblocks the pending write.
+    endHandleScope(scope);
+    await expect(writePromise).rejects.toThrow();
+    expect(handleCount()).toBe(0);
+  });
+
+  it("204 status with a stream cancels the writer and throws", async () => {
+    const engine = {
+      async dispatch(kind, metaStr, body, context) {
+        const created = await dispatchStreamOp(
+          "stream.create",
+          {},
+          new Uint8Array(0),
+          context,
+        );
+        const { readableHandle } = JSON.parse(created.meta);
+        return {
+          meta: JSON.stringify({ status: 204, headers: [], streamHandle: readableHandle }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const worker = createWorker({ engine });
+    await expect(
+      worker.fetch(new Request("https://example.com/"), {}, {}),
+    ).rejects.toThrow(/must not have a stream/);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handleCount()).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Kind-mismatch + scope-isolation protections
+// ---------------------------------------------------------------------------
+
+describe("stream kind-mismatch protection", () => {
+  it("stream.read/close with a live WebSocket handle rejects without deleting it", async () => {
+    const ws = {};
+    const wsHandle = allocHandle(ws, { kind: "websocket", persistent: true });
+    await expect(
+      dispatchStreamOp("stream.read", { handle: wsHandle }, new Uint8Array(0), {}),
+    ).rejects.toThrow(/not a stream-readable/);
+    await expect(
+      dispatchStreamOp("stream.close", { handle: wsHandle }, new Uint8Array(0), {}),
+    ).rejects.toThrow(/not a stream-writer/);
+    expect(hasHandle(wsHandle)).toBe(true);
+    releaseHandleForObject(ws);
+    expect(handleCount()).toBe(0);
+  });
+
+  it("overlapping handle-scope dispatches do not cross-contaminate", async () => {
+    async function dispatchOnce(tag) {
+      const scope = beginHandleScope();
+      try {
+        allocHandle({ tag }, { kind: "stream-readable", scope });
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        allocHandle({ tag }, { kind: "stream-writer", scope });
+      } finally {
+        endHandleScope(scope);
+      }
+    }
+    await Promise.all([dispatchOnce("A"), dispatchOnce("B")]);
+    expect(handleCount()).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shim.mjs addServerTiming + WebSocket
+// ---------------------------------------------------------------------------
+
+describe("shim addServerTiming with WebSocket", () => {
+  it("preserves a 101 WebSocket response and does not add server-timing", async () => {
+    // Node's Response rejects status 101; emulate workerd's WebSocket upgrade
+    // so we can exercise makeResponse + addServerTiming.
+    const OriginalResponse = globalThis.Response;
+    globalThis.Response = class extends OriginalResponse {
+      constructor(body, init = {}) {
+        if (init.status === 101) {
+          super(null, { status: 200, headers: init.headers });
+          Object.defineProperty(this, "status", {
+            value: 101,
+            configurable: true,
+          });
+          this.webSocket = init.webSocket;
+        } else {
+          super(body, init);
+        }
+      }
+    };
+    try {
+      const ws = { accept() {}, send() {} };
+      const engine = {
+        async dispatch() {
+          const wsHandle = allocHandle(ws, { kind: "websocket", persistent: true });
+          return {
+            meta: JSON.stringify({
+              status: 101,
+              headers: [],
+              webSocketHandle: wsHandle,
+            }),
+            body: new Uint8Array(0),
+          };
+        },
+      };
+      const worker = createWorker({ engine, addServerTiming: true });
+      const response = await worker.fetch(
+        new Request("https://example.com/"),
+        {},
+        {},
+      );
+      expect(response.status).toBe(101);
+      expect(response.webSocket).toBe(ws);
+      expect(response.headers.get("server-timing")).toBeNull();
+      expect(handleCount()).toBe(0);
+    } finally {
+      globalThis.Response = OriginalResponse;
+    }
   });
 });

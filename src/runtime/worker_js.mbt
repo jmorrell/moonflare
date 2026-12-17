@@ -16,7 +16,13 @@ extern "js" fn js_as_string_raw(v : JsAny) -> String =
 
 ///|
 extern "js" fn js_as_bytes_raw(v : JsAny) -> Bytes =
-  #| (v) => v instanceof Uint8Array ? v : new Uint8Array(v)
+  #| (v) => {
+  #|   if (v instanceof Uint8Array) return v;
+  #|   if (ArrayBuffer.isView(v)) {
+  #|     return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  #|   }
+  #|   return new Uint8Array(v);
+  #| }
 
 ///|
 extern "js" fn js_as_int_raw(v : JsAny) -> Int32 =

@@ -53,6 +53,18 @@ pub fn set_mock_host(
 }
 
 ///|
+/// Install a new mock host handler and return the previously installed one, so
+/// `src/testing` (and other callers) can preserve an externally installed mock
+/// host across their own setup/teardown.
+pub fn exchange_mock_host(
+  handler : ((String, String, Bytes) -> Result[HostResponse, String])?,
+) -> ((String, String, Bytes) -> Result[HostResponse, String])? {
+  let old = mock_host.val
+  mock_host.val = handler
+  old
+}
+
+///|
 /// Clear all pending calls and reset mock host (for unit tests).
 pub fn reset_runtime_for_test() -> Unit {
   mock_host.val = None
@@ -91,12 +103,25 @@ pub fn cancel_task(task_id : Int32) -> Unit {
 /// `fetch` finishes and calls `cancel_task`. When `f` completes or raises, the
 /// background task's own pending host calls are cleaned up.
 pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
+  spawn_background_with_id(async fn(_bg_id : Int32) { f() })
+}
+
+///|
+/// Run `f` as a detached background task under its own independent task ID,
+/// passing that background task ID to `f`. Because the task runs with a fresh
+/// task ID (never equal to a host-assigned `task_id`), its suspended host calls
+/// are NOT cancelled when the originating `fetch` finishes and calls
+/// `cancel_task`. When `f` completes or raises, the background task's own
+/// pending host calls are cleaned up.
+fn spawn_background_with_id(
+  f : async (Int32) -> Unit raise Error,
+) -> Unit {
   let bg_id = alloc_background_task_id()
   let prev = active_task_id.val
   active_task_id.val = bg_id
   run_async_raw(async fn() noraise {
     let _ = try {
-      f()
+      f(bg_id)
     } catch {
       _ => ()
     }

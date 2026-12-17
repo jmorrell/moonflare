@@ -65,6 +65,12 @@ extern "js" fn js_response_websocket_headers(
   #| (ws, headers) => new Response(null, { status: 101, headers, webSocket: ws })
 
 ///|
+/// Whether an HTTP status forbids a response body (and stream).
+fn is_null_body_status(status : Int32) -> Bool {
+  status == 204 || status == 205 || status == 304
+}
+
+///|
 /// Outgoing HTTP response optimized for zero-overhead native JS `Response` construction.
 pub struct Response {
   status : Int32
@@ -333,6 +339,22 @@ pub fn Response::body_text(self : Response) -> String {
 ///|
 /// Convert directly into a native Cloudflare Workers JS `Response`.
 pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
+  // Null-body statuses (204/205/304) must never carry a body or stream.
+  if is_null_body_status(self.status) {
+    let js_h = js_headers_new()
+    match self.content_type {
+      Some(ct) => js_headers_append(js_h, "content-type", ct)
+      None => ()
+    }
+    match self.extra_headers {
+      Some(h) =>
+        for pair in h.items {
+          js_headers_append(js_h, pair.0, pair.1)
+        }
+      None => ()
+    }
+    return js_response_empty_headers(self.status, js_h)
+  }
   // Fast path: single content-type header, no extra_headers allocation!
   match (self.extra_headers, self.content_type) {
     (None, Some(ct)) =>
@@ -366,9 +388,6 @@ pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
     Some(stream) => return js_response_stream_headers(stream, self.status, js_h)
     None => ()
   }
-  if self.status == 204 || self.status == 304 {
-    return js_response_empty_headers(self.status, js_h)
-  }
   match self.text_body {
     Some(s) => js_response_text_headers(s, self.status, js_h)
     None =>
@@ -388,6 +407,10 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   meta_obj.set("headers", headers.to_json())
   {
     meta: @runtime.stringify_json(@json.Json::object(meta_obj)),
-    body: self.body_bytes(),
+    body: if is_null_body_status(self.status) {
+      b""
+    } else {
+      self.body_bytes()
+    },
   }
 }
