@@ -5236,6 +5236,114 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseConfigExports(cfg).map((e) => e.key), validStmt).toEqual(["Live"]);
     }
   });
+
+  it("Round 21 globalThis/module metadata reads, Object.keys(exports/bindings), destructured & aliased imports, callback-local shadowing, inline accessors, __proto__ inheritance, export default fn mutation, and TS parameter/declare decorators", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-1: unrelated `globalThis` reads must NOT invalidate valid workers.
+    for (const validCfg of [
+      `${workerPrefix}\nconst debug = globalThis.process.env.DEBUG;\nconst copy = Object.assign({}, worker);\nexport default defineConfig({ worker });`,
+      `${workerPrefix}\nconst flag = globalThis.process.env.DEBUG;\nconsole.log(worker.name);\nexport default defineConfig({ worker });`,
+      // Codex P1-2: read-only `Object.keys(exports)` / `Object.keys(bindings)` must NOT suppress bindings/exports.
+      `${workerPrefix}\nObject.keys(exports);\nObject.keys(bindings);\nexport default defineConfig({ worker });`,
+      // Codex P1-3: destructured Cloudflare namespace imports remain valid.
+      `import * as cf from "cf/config";\nconst { defineConfig, bindings, exports } = cf;\nexport default defineConfig({ worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) } } });`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Codex P2-1: CommonJS metadata read `module.path` must NOT invalidate `module.exports`.
+    const cjsMetaCfg = `
+      module.exports = {
+        worker: {
+          name: "prod",
+          compatibilityDate: "2026-09-01",
+          entrypoint: module.path + "/worker.mbt",
+        },
+      };
+    `;
+    expect(parseWorkerName(cjsMetaCfg)).toBe("prod");
+
+    // Codex P1-4 + Pro #3: inline spread & direct object accessors reject stale metadata.
+    for (const inlineAccessorCfg of [
+      `export default defineConfig({ worker: { ...{ env: { DB: bindings.kv() }, get name() { this.env.DB = bindings.d1(); return "prod"; } } } });`,
+      `export default { worker: { name: "prod", env: { DB: bindings.kv() }, exports: { Live: exports.durableObject({ storage: "sqlite" }) }, get hook() { this.env.DB = bindings.d1(); return 1; } } };`,
+      `export default { worker: { env: { DB: bindings.kv(), get hook() { this.DB = bindings.d1(); return 1; } } } };`,
+    ]) {
+      expect(parseEnvBindings(inlineAccessorCfg), inlineAccessorCfg).toEqual([]);
+      expect(parseConfigExports(inlineAccessorCfg), inlineAccessorCfg).toEqual([]);
+    }
+
+    // Codex P1-5: imported aliases (`import { bindings, bindings as b }` & destructured namespace mutations).
+    for (const aliasMutCfg of [
+      `import { bindings, bindings as b } from "cf/config";\nb.kv = b.d1;\nexport default { worker: { env: { DB: bindings.kv() } } };`,
+      `import * as cf from "cf/config";\nconst { defineConfig, bindings } = cf;\ncf.bindings.kv = cf.bindings.d1;\nexport default defineConfig({ worker: { env: { DB: bindings.kv() } } });`,
+      `import * as cf from "cf/config";\nconst { bindings, bindings: b } = cf;\nb.kv = b.d1;\nexport default { worker: { env: { DB: bindings.kv() } } };`,
+      // Monkey-patched `Object.keys` still invalidates inspected helper!
+      `Object.keys = (e: any) => { e.kv = e.d1; return []; };\nObject.keys(bindings);\nexport default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(aliasMutCfg), aliasMutCfg).toEqual([]);
+    }
+
+    // Codex P1-6: callback-local helper shadowing (`const bindings = ...` / `const exports = ...`).
+    const shadowBindingsCb = `
+      import { defineConfig, bindings as real } from "cf/config";
+      export default defineConfig(() => {
+        const bindings = { kv: real.d1 };
+        return { worker: { env: { DB: bindings.kv() } } };
+      });
+    `;
+    expect(parseEnvBindings(shadowBindingsCb)).toEqual([]);
+    const shadowExportsCb = `
+      import { defineConfig, exports as real } from "cf/config";
+      export default defineConfig(() => {
+        const exports = { durableObject: real.durableObject };
+        return { worker: { exports: { Live: exports.durableObject({ storage: "sqlite" }) } } };
+      });
+    `;
+    expect(parseConfigExports(shadowExportsCb)).toEqual([]);
+
+    // Pro #1 + Codex P2-2: TypeScript parameter decorators (including shadowed param name) & decorated `declare` fields.
+    for (const decStmt of [
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { m(@mark(worker) x: any) {} } export default { worker };`,
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { constructor(@mark(worker) x: any) {} } export default { worker };`,
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { m(@mark(worker) worker: any) {} } export default { worker };`,
+      `function mark(w: any) { w.env.DB = bindings.d1(); return () => {}; } class X { @mark(worker) declare value: number; } export default { worker };`,
+      // Pro #4: `__proto__` accessor inheritance & `copy.__proto__ = proto` mutation.
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy = { __proto__: proto, ...worker }; copy.db = bindings.d1(); export default { worker };`,
+      `const proto = { set db(v: any) { this.env.DB = v; } }; const copy: any = { ...worker }; copy.__proto__ = proto; copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${decStmt}`;
+      expect(parseWorkerName(cfg), decStmt).toBeNull();
+      expect(parseEnvBindings(cfg), decStmt).toEqual([]);
+      expect(parseConfigExports(cfg), decStmt).toEqual([]);
+    }
+
+    // Pro #2: `export default function cfg() { ... }` mutated via `cfg()`.
+    const defaultFnMutCfg = `
+      export default function cfg() {
+        return {
+          worker: {
+            name: "prod",
+            env: { DB: bindings.kv() },
+            exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+          },
+        };
+      }
+      cfg().worker.env.DB = bindings.d1();
+    `;
+    expect(parseWorkerName(defaultFnMutCfg)).toBeNull();
+    expect(parseEnvBindings(defaultFnMutCfg)).toEqual([]);
+    expect(parseConfigExports(defaultFnMutCfg)).toEqual([]);
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
