@@ -11,15 +11,34 @@ MoonFlare is a **MoonBit library + Vite plugin** that compiles the exact same Mo
 | Tool | Why you need it | Check |
 | --- | --- | --- |
 | **MoonBit** (`moon`, `moonc`) | Compiles your Worker for `js`, `wasm-gc`, and `wasm`. | `moon version` |
-| **Node.js 22+** | Runs Vite 7/8 and Cloudflare's `cf` CLI. | `node --version` |
+| **Node.js** (`^22.23.0 \|\| ^24.22.0 \|\| ^26.12.0`) | Runs Vite 8 (`^20.19.0 \|\| >=22.12.0`) and Cloudflare's `cf` CLI. | `node --version` |
 | **`cf` + `@cloudflare/vite-plugin` v2** | Local `workerd`, Local Explorer, `.cloudflare/output/v1/` builds, and deployment. | `npx cf --version` |
 | **Binaryen (`wasm-opt`)** *(optional)* | Shrinks `.wasm` / WasmGC binaries by ~25% automatically when installed. | `wasm-opt --version` |
+
+Install the JS toolchain in your project directory:
+
+```bash
+npm install -D vite @cloudflare/vite-plugin cf moonflare
+```
 
 ---
 
 ## 1. Create a Worker
 
 See [examples/cf-vite-starter](../examples/cf-vite-starter) for a complete runnable project.
+
+### `moon.pkg`
+
+Declare your MoonFlare imports in `moon.pkg` (use `"path" @alias` whenever you want an explicit alias, e.g. for local sub-packages):
+
+```moonbit
+import {
+  "jmorrell/moonflare/src/runtime",
+  "jmorrell/moonflare/src/http",
+  // Aliased import example:
+  // "my-org/my-worker/notes" @notes,
+}
+```
 
 ### `worker.mbt`
 
@@ -73,7 +92,9 @@ export default defineConfig({
 
 ### `vite.config.ts`
 
-Use the dedicated **`moonflare/vite/js`** plugin for the fastest builds and native V8 JS execution (the recommended default for Cloudflare Workers):
+Choose either a **fixed single-backend** config or an **env-selectable dual-target** config:
+
+- **Fixed native JS** (`moonflareJs` is fixed to `--target js`; setting `MOONFLARE_TARGET` does **not** switch it):
 
 ```ts
 import { defineConfig } from "vite";
@@ -81,16 +102,30 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [
-    moonflareJs({
-      generateTypes: true,
-    }),
-    cloudflare(),
-  ],
+  plugins: [moonflareJs({ generateTypes: true }), cloudflare()],
 });
 ```
 
-Prefer WasmGC or linear Wasm instead? Swap in `moonflareWasm` from `moonflare/vite/wasm` — see the [Vite guide](vite.md) for both plugins and their options.
+- **Env-selectable dual-target** (switch between `js`, `wasm-gc`, and `wasm` with `MOONFLARE_TARGET`, matching [examples/cf-do-rpc](../examples/cf-do-rpc) and [examples/cf-do-sqlite](../examples/cf-do-sqlite); keep `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts` when targeting `wasm-gc`):
+
+```ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareJs } from "moonflare/vite/js";
+import { moonflareWasm } from "moonflare/vite/wasm";
+
+const target = process.env.MOONFLARE_TARGET || "js";
+const moonflarePlugin =
+  target === "wasm-gc" || target === "wasm"
+    ? moonflareWasm({ target, generateTypes: true })
+    : moonflareJs({ generateTypes: true });
+
+export default defineConfig({
+  plugins: [moonflarePlugin, cloudflare()],
+});
+```
+
+You can also use the `moonflare({ target: ... })` wrapper from `moonflare/vite` (see [examples/cf-vite-starter](../examples/cf-vite-starter) and the [Vite guide](vite.md)).
 
 ---
 
@@ -101,7 +136,9 @@ Prefer WasmGC or linear Wasm instead? Swap in `moonflareWasm` from `moonflare/vi
 cf dev
 
 # Production builds into .cloudflare/output/v1/
-cf build                              # Native JS (moonflare/vite/js)
+cf build                              # Native JS (default)
+
+# With the env-selectable vite.config.ts (or moonflare() wrapper) above:
 MOONFLARE_TARGET=wasm-gc cf build     # WasmGC with zero-copy wasm:js-string builtins
 MOONFLARE_TARGET=wasm cf build        # Linear-memory Wasm
 

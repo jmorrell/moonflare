@@ -275,7 +275,9 @@ function rewriteMarkdownHref(href) {
   }
   if (pathPart.startsWith("../")) {
     const rel = pathPart.replace(/^\.\.\//, "");
-    return `${GITHUB_URL}/blob/main/${rel}${hash ? `#${hash}` : ""}`;
+    const abs = path.join(ROOT, rel);
+    const kind = fs.existsSync(abs) && fs.statSync(abs).isDirectory() ? "tree" : "blob";
+    return `${GITHUB_URL}/${kind}/main/${rel}${hash ? `#${hash}` : ""}`;
   }
   if (/\.(json|mjs|mbt|toml|md)$/.test(pathPart)) {
     return `${GITHUB_URL}/blob/main/${pathPart.replace(/^\.\//, "")}${hash ? `#${hash}` : ""}`;
@@ -786,6 +788,7 @@ const moonbitJs = localRuntimes["moonbit-js"];
 const moonbitGc = localRuntimes["moonbit-wasm-gc"];
 const moonbitWasm = localRuntimes["moonbit-wasm"];
 const moonbitList = [moonbitJs, moonbitGc, moonbitWasm].filter(Boolean);
+const tsGzipKb = bundleTotalKb(ts);
 const wasmGzipKb = bundleTotalKb(moonbitWasm || moonbitGc);
 const jsGzipKb = bundleTotalKb(moonbitJs);
 const gcGzipKb = bundleTotalKb(moonbitGc);
@@ -828,20 +831,16 @@ const bestLiveJson = liveKeys
 // ---------------------------------------------------------------------------
 
 const HERO_WORKER_CODE = String.raw`///|
-/// Typed AppEnv + streaming SSE + typed RPC — from one worker.mbt.
-/// moonflare/vite (generateTypes: true) writes moonflare.generated.mbt.
-#derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct Note {
-  id : Int
-  title : String
-}
+/// Typed AppEnv + streaming SSE + typed SQLite DO RPC — from one worker.mbt.
+/// Matches examples/cf-do-sqlite/ (generateTypes: true writes moonflare.generated.mbt).
+pub using @notes { type Notes }
 
 pub async fn fetch(
   req : @http.Request,
   env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
-  let app = AppEnv::from(env)   // typed accessors: app.notes(), app.api(), ...
+  let app = AppEnv::from(env)   // typed accessors: app.notes(), ...
   match req.url.pathname {
     "/stream" =>
       @http.Response::sse(async fn(sse) {
@@ -851,9 +850,18 @@ pub async fn fetch(
         sse.close()
       })
     "/notes" => {
-      // Typed Durable Object RPC — JSON marshalling handled for you.
-      let note : Note = app.notes().get_by_name("board").create_note("hello")
-      @http.Response::json_value(note)
+      // Typed Durable Object RPC — @notes.Note marshals over JSON automatically.
+      let stub = app.notes().get_by_name("board")
+      let _ = stub.create_note("hello", "from MoonFlare")
+      let notes : Array[@notes.Note] = stub.all_notes()
+      @http.Response::json_value(notes)
+    }
+    "/notes/1" => {
+      let stub = app.notes().get_by_name("board")
+      match stub.find_note(1) {
+        Some(note) => @http.Response::json_value(note)
+        None => @http.Response::not_found()
+      }
     }
     _ => @http.Response::text("Hello, MoonFlare!")
   }
@@ -882,20 +890,27 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, _ws,
   match msg {
     @bindings.WebSocketMessage::Text(text) =>
       for peer in self.ctx.get_websockets(tag="room") {
-        peer.send_text(text)
+        peer.send_text(text) catch { _ => () }
       }
     @bindings.WebSocketMessage::Binary(_) => ()
   }
+}
+
+///| Acknowledge close frames so hibernation close handshakes never hang.
+pub impl @bindings.DurableObject for ChatRoom with web_socket_close(_self, ws, code, reason, _was_clean) {
+  ws.close(code=if code == 1005 || code == 1006 { 1000 } else { code }, reason~) catch { _ => () }
 }`;
 
 const HERO_DO_SQLITE_CODE = String.raw`///|
-/// SQLite-backed Durable Object with typed RPC — #derive(ToJson, FromJson)
-/// structs flow through Workers RPC with zero manual JSON.
-#derive(ToJson, FromJson, Eq, Debug)
+/// SQLite-backed Durable Object (examples/cf-do-sqlite/notes/notes.mbt).
+/// SQLite returns INTEGER 0/1 columns as JSON numbers, so use done : Int32
+/// in #derive(FromJson) structs (check note.done != 0 for a Bool).
+#derive(ToJson, FromJson, Eq)
 pub(all) struct Note {
-  id : Int
+  id : Int32
   title : String
-  done : Bool
+  body : String
+  done : Int32
 }
 
 pub struct Notes {
@@ -908,6 +923,7 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
     #| CREATE TABLE IF NOT EXISTS notes (
     #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
     #|   title TEXT NOT NULL,
+    #|   body TEXT NOT NULL,
     #|   done INTEGER NOT NULL DEFAULT 0
     #| )
   let _ = ctx.storage.sql.exec(schema)
@@ -915,35 +931,49 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
 }
 
 ///| Public methods automatically become Cloudflare Workers RPC methods.
-pub async fn Notes::create_note(self : Notes, title : String) -> Note raise Error {
+pub async fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {
   let query =
-    #| INSERT INTO notes (title)
-    #| VALUES (?)
-    #| RETURNING id, title, done
-  let res = self.ctx.storage.sql.exec(query, params=[Json::string(title)])
-  match res.one_as() {
-    Some(note) => note
-    None => fail("insert returned no row")
-  }
+    #| INSERT INTO notes (title, body) VALUES (?, ?)
+    #| RETURNING id, title, body, done
+  let res = self.ctx.storage.sql.exec(query, params=[Json::string(title), Json::string(body)])
+  res.one().unwrap_or(Json::null())
+}
+
+pub async fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+  let res = self.ctx.storage.sql.exec(
+    "SELECT id, title, body, done FROM notes WHERE id = ?",
+    params=[Json::number(id.to_double())],
+  )
+  res.one_as()
+}
+
+pub async fn Notes::all_notes(self : Notes) -> Array[Note] raise Error {
+  let res = self.ctx.storage.sql.exec(
+    "SELECT id, title, body, done FROM notes ORDER BY id ASC",
+  )
+  res.rows_as()
 }`;
 
-const HERO_VITE_CODE = `// vite.config.ts — split moonflare/vite/js & moonflare/vite/wasm,
-// plus standalone .mbt?wasm compute modules for pure MoonBit Wasm kernels.
+const HERO_VITE_CODE = `// vite.config.ts — env-selectable JS / WasmGC / Wasm, plus standalone
+// ./compute/compute.mbt?wasm kernels alongside a native JS worker.
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 import { moonflareWasm } from "moonflare/vite/wasm";
 
-export default defineConfig({
-  plugins: [
-    // Native V8 JS execution — zero Wasm toolchain, fastest builds.
-    moonflareJs({ generateTypes: true }),
-    // WasmGC (wasm:js-string) / linear Wasm + wasm-opt -Oz, and
-    //   import { sieve } from "./compute.mbt?wasm"  in any JS/TS worker.
-    moonflareWasm({ target: "wasm-gc" }),
-    cloudflare(),
-  ],
-});`;
+const target = process.env.MOONFLARE_TARGET || "js";
+const plugins =
+  target === "wasm-gc" || target === "wasm"
+    // Add compatibilityFlags: ["wasm_esm_integration_builtins"] in cloudflare.config.ts for wasm-gc.
+    ? [moonflareWasm({ target, generateTypes: true }), cloudflare()]
+    : [
+        moonflareJs({ generateTypes: true }),
+        // Handles ./compute/compute.mbt?wasm foreign_library compute packages.
+        moonflareWasm({ target: "wasm-gc" }),
+        cloudflare(),
+      ];
+
+export default defineConfig({ plugins });`;
 
 function architectureSvg() {
   return `<svg class="arch-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 536" role="img" aria-label="MoonFlare architecture: shared MoonBit Worker source flows through the target-agnostic CPS async runtime into either the JS zero-copy host transport or the Wasm bulk linear-memory transport, then runtime-js and Cloudflare workerd.">
@@ -1088,7 +1118,7 @@ const FEATURES = [
     title: "Pure MoonBit TestEnv Mocks",
     tag: "@testing.TestEnv",
     href: "./bindings.html#testing-with-testenv",
-    desc: "In-memory TestEnv doubles (with_kv, with_d1, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on JS, WasmGC, and Wasm.",
+    desc: "In-memory TestEnv doubles (with_kv, with_d1_mock, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on JS, WasmGC, and Wasm.",
   },
 ];
 
@@ -1170,10 +1200,11 @@ function renderHomePage() {
   </div>
   <div class="stat-grid">
     <article class="stat-card" data-metric="bundle-size">
-      <div class="stat-top"><span class="stat-kicker">Bundle Size vs Rust &amp; SharpFlare</span><span class="stat-pill">gzip</span></div>
+      <div class="stat-top"><span class="stat-kicker">Smallest Wasm target vs Rust &amp; SharpFlare</span><span class="stat-pill">gzip</span></div>
       <div class="stat-value">${num(wasmGzipKb, 2)} <small>KB</small></div>
-      <p class="stat-desc">MoonBit Wasm total upload payload. Rust is ${num(rustGzipKb, 2)} KB, SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB, and SharpFlare .NET 12 WASI is ${num(wasiGzipKb, 2)} KB (${allMeasuredSameRun ? "all built &amp; measured in the same run" : "external reference snapshot"}).</p>
+      <p class="stat-desc">MoonBit Wasm total upload payload (${num(wasmGzipKb, 2)} KB); WasmGC is ${num(gcGzipKb, 2)} KB, MoonBit JS is ${num(jsGzipKb, 2)} KB, and TypeScript is ${num(tsGzipKb, 2)} KB. Rust is ${num(rustGzipKb, 2)} KB, SharpFlare NetWasm is ${num(netWasmGzipKb, 2)} KB, and SharpFlare .NET 12 WASI is ${num(wasiGzipKb, 2)} KB (${allMeasuredSameRun ? "all built &amp; measured in the same run" : "external reference snapshot"}).</p>
       <div class="stat-mini-bars" aria-hidden="true">
+        <div class="mini-bar-row"><span>MoonBit JS</span><span class="mini-track"><span class="mini-fill bar-js" style="width:${Math.max(3, (jsGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(jsGzipKb, 2)}</span></div>
         <div class="mini-bar-row"><span>MoonBit Wasm</span><span class="mini-track"><span class="mini-fill bar-wasm" style="width:${Math.max(3, (wasmGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(wasmGzipKb, 2)}</span></div>
         <div class="mini-bar-row"><span>Rust Wasm</span><span class="mini-track"><span class="mini-fill bar-rust" style="width:${Math.max(3, (rustGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(rustGzipKb, 2)}</span></div>
         <div class="mini-bar-row"><span>SharpFlare</span><span class="mini-track"><span class="mini-fill bar-nf" style="width:${Math.max(3, (netWasmGzipKb / Math.max(wasmGzipKb, rustGzipKb, netWasmGzipKb, wasiGzipKb)) * 100).toFixed(1)}%"></span></span><span>${num(netWasmGzipKb, 2)}</span></div>
@@ -1202,10 +1233,10 @@ function renderHomePage() {
     </article>
     <article class="stat-card" data-metric="bindings">
       <div class="stat-top"><span class="stat-kicker">Full Cloudflare bindings matrix</span><span class="stat-pill">typed</span></div>
-      <div class="stat-value">8 <small>surfaces</small></div>
-      <p class="stat-desc">HTTP &amp; Router, KV, D1, R2, Durable Objects &amp; Alarms, Queues, Cron, and outbound fetch — all behind one target-agnostic async runtime.</p>
+      <div class="stat-value">20+ <small>APIs &amp; bindings</small></div>
+      <p class="stat-desc">HTTP &amp; Router, Streaming/SSE, WebSockets &amp; DO Hibernation, Durable Objects + SQLite + RPC, WorkerEntrypoint Service RPC, KV, D1, R2, Queues, Cron, Cache, Assets, AI, Vectorize, Hyperdrive, TCP Sockets, Analytics, Rate Limiter, Tail, Email, and pure-MoonBit <code>TestEnv</code>.</p>
       <div class="binding-chips" aria-hidden="true">
-        <span>KV</span><span>D1</span><span>R2</span><span>DO</span><span>Queues</span><span>Cron</span><span>fetch</span><span>Router</span>
+        <span>KV</span><span>D1</span><span>R2</span><span>DO+SQL</span><span>SSE</span><span>WS</span><span>RPC</span><span>Queues</span><span>AI</span><span>Cache</span><span>Sockets</span><span>TestEnv</span>
       </div>
       <div class="stat-foot"><a href="./bindings.html">Browse the bindings reference ${iconSvg("arrow", "icon icon-xs")}</a></div>
     </article>
@@ -1224,7 +1255,7 @@ function renderHomePage() {
   <div class="target-grid">
     <a class="target-card" href="./dual-target.html">
       <div class="target-head"><span class="target-badge orange">JS</span><code>--target js</code></div>
-      <p>Native ES module talking directly to V8 <code>Request</code>/<code>Response</code>/<code>Promise</code> and Cloudflare bindings — zero host shim, beats TypeScript on plaintext, JSON, KV, and echo.</p>
+      <p>Native ES module talking directly to V8 <code>Request</code>/<code>Response</code>/<code>Promise</code> and Cloudflare bindings — zero host shim, matches TypeScript within 2–4% on plaintext/JSON and matches or beats TypeScript on KV, compute, markdown, and 1 KB echo.</p>
     </a>
     <a class="target-card" href="./dual-target.html#wasmgc-wasmjs-string-builtins-on-workerd">
       <div class="target-head"><span class="target-badge magenta">WasmGC</span><code>--target wasm-gc</code></div>
@@ -1568,9 +1599,9 @@ function renderBenchmarksPage() {
 <section class="section" id="headline">
   <div class="stat-grid benchmark-stats">
     <article class="stat-card" data-metric="bundle">
-      <div class="stat-top"><span class="stat-kicker">Smallest MoonBit bundle</span><span class="stat-pill">total gzip</span></div>
+      <div class="stat-top"><span class="stat-kicker">Smallest Wasm target</span><span class="stat-pill">total gzip</span></div>
       <div class="stat-value">${num(wasmGzipKb, 2)} <small>KB</small></div>
-      <p class="stat-desc">MoonBit Wasm total upload payload. MoonBit JS is ${num(jsGzipKb, 2)} KB; WasmGC is ${num(gcGzipKb, 2)} KB.</p>
+      <p class="stat-desc">MoonBit Wasm total upload payload. MoonBit JS is ${num(jsGzipKb, 2)} KB (smallest overall MoonBit bundle); WasmGC is ${num(gcGzipKb, 2)} KB.</p>
     </article>
     <article class="stat-card" data-metric="compute">
       <div class="stat-top"><span class="stat-kicker">CPU Sieve 100k leader</span><span class="stat-pill">local workerd</span></div>
@@ -1580,7 +1611,7 @@ function renderBenchmarksPage() {
     <article class="stat-card" data-metric="live">
       <div class="stat-top"><span class="stat-kicker">Live Cloudflare Workers</span><span class="stat-pill">*.workers.dev</span></div>
       <div class="stat-value">${num(bestLiveCompute?.rps, 1)} <small>RPS</small></div>
-      <p class="stat-desc">Best live CPU Sieve 100k (${escapeHtml(bestLiveCompute ? runtimeLabel(bestLiveCompute.key, bestLiveCompute.runtime) : "—")}). 2 ms Worker startup time across live deployments.</p>
+      <p class="stat-desc">Best live CPU Sieve 100k (${escapeHtml(bestLiveCompute ? runtimeLabel(bestLiveCompute.key, bestLiveCompute.runtime) : "—")}). 1 ms MoonBit Worker startup time vs 3 ms for Rust on live deployments.</p>
     </article>
     <article class="stat-card" data-metric="reference">
       <div class="stat-top"><span class="stat-kicker">${allMeasuredSameRun ? "Rust &amp; SharpFlare (C#)" : "External reference context"}</span><span class="stat-pill">${allMeasuredSameRun ? "same run" : "separate run"}</span></div>
@@ -1649,7 +1680,7 @@ function renderBenchmarksPage() {
   <div class="section-head">
     <span class="section-kicker">Live edge</span>
     <h2>Live Cloudflare Workers Results</h2>
-    <p>Deployed Workers on Cloudflare's network (<code>*.workers.dev</code>), 2 ms Worker startup time, measured over HTTP with the same canonical output verification and interleaving.</p>
+    <p>Deployed Workers on Cloudflare's network (<code>*.workers.dev</code>), 1 ms MoonBit Worker startup time (vs 3 ms for Rust), measured over HTTP with the same pre-timing canonical output verification and interleaving.</p>
   </div>
   <div class="endpoint-grid">
     ${liveEndpoints}
@@ -1696,7 +1727,7 @@ function renderBenchmarksPage() {
     </article>
     <article class="method-card">
       <h3>7-runtime same-machine parity</h3>
-      <p>TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved in the same <code>workerd</code> process.</p>
+      <p>TypeScript, MoonBit (JS / WasmGC / Wasm), Rust (<code>workers-rs</code>), and C# (SharpFlare <code>net10.0-netwasm</code> &amp; <code>net12.0-wasi</code>) were all built locally and benchmarked interleaved across isolated local Miniflare 5 / <code>workerd</code> instances running the exact same engine version.</p>
     </article>
   </div>
 
@@ -1719,7 +1750,7 @@ function renderBenchmarksPage() {
         <div><dt>Platform</dt><dd>${escapeHtml(liveEnv.platform || "—")}</dd></div>
         <div><dt>Node</dt><dd>${escapeHtml(liveEnv.node || "—")}</dd></div>
         <div><dt>Config</dt><dd>${escapeHtml(resultsLive.config?.rounds ?? "—")} round(s) · ${escapeHtml(resultsLive.config?.requestsPerWorkload ?? "—")} requests/workload</dd></div>
-        <div><dt>Startup time</dt><dd>2 ms Worker startup time</dd></div>
+        <div><dt>Startup time</dt><dd>1 ms MoonBit Worker startup time (vs 3 ms Rust)</dd></div>
         <div><dt>KV status</dt><dd>${Object.values(resultsLive.kvStatus || {}).every((s) => s?.ok) ? "all ok" : "check run"}</dd></div>
       </dl>
     </div>
@@ -1749,7 +1780,7 @@ function renderBenchmarksPage() {
 
   <div class="repro-card">
     <h3>Reproduce</h3>
-    ${codeBlock(`node benchmarks/run-bench.mjs\nnode benchmarks/run-bench.mjs --mode live\n\n# or via npm\nnpm run bench:local`, "bash")}
+    ${codeBlock(`# Local workerd benchmark (builds, verifies parity, runs interleaved rounds)\nnode benchmarks/run-bench.mjs\n\n# Emit deployable bundles, deploy them, then benchmark live URLs\nnode benchmarks/run-bench.mjs --emit-dist\nnode benchmarks/run-bench.mjs --mode live --urls '{"typescript":"https://...","moonbit-js":"https://...","moonbit-wasm-gc":"https://...","moonbit-wasm":"https://..."}'\n\n# or via npm\nnpm run bench:local`, "bash")}
     <p class="chart-note">See <a href="./dual-target.html">Dual-Target Compilation</a> for how the same source runs on all three backends, and <a href="${GITHUB_URL}/blob/main/docs/benchmarks.md" target="_blank" rel="noopener noreferrer">docs/benchmarks.md</a> for the full methodology.</p>
   </div>
 </section>`;
@@ -1795,7 +1826,7 @@ function build() {
       (html) =>
         html.replace(
           '<h2 id="prerequisites">',
-          `<div class="callout"><p><strong>Zero-boilerplate library + Vite plugin:</strong> write <code>pub async fn fetch(...)</code> in <code>worker.mbt</code>, point <code>cloudflare.config.ts</code> directly at it, and run standard <code>cf dev</code> / <code>cf build</code> / <code>cf deploy</code>.</p></div>\n${codeBlock(HERO_WORKER_CODE, "moonbit")}\n<h2 id="prerequisites">`,
+          `<div class="callout"><p><strong>Zero-boilerplate library + Vite plugin:</strong> write <code>pub async fn fetch(...)</code> in <code>worker.mbt</code>, point <code>cloudflare.config.ts</code> directly at it, and run standard <code>cf dev</code> / <code>cf build</code> / <code>cf deploy</code>.</p></div>\n<h2 id="prerequisites">`,
         ),
     ),
     "dual-target.html": renderDocFromMarkdown("dual-target", "dual-target.md", (html) =>
