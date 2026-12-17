@@ -153,7 +153,6 @@ pub fn TestEnv::queue_messages(
 pub fn TestEnv::with_do_storage(self : TestEnv, do_id : String) -> TestEnv {
   if !self.do_storage.contains(do_id) {
     self.do_storage.set(do_id, Map([]))
-    self.do_alarms.remove(do_id)
   }
   self
 }

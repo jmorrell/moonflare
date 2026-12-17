@@ -245,8 +245,10 @@ fn TestEnv::handle_mock_op(
         None => ()
       }
       let keys : Array[Json] = []
+      let mut last_key : String? = None
       let mut i = start
       while i < matched.length() && keys.length() < limit {
+        last_key = Some(matched[i])
         keys.push(kv_key_item(matched[i]))
         i = i + 1
       }
@@ -254,7 +256,14 @@ fn TestEnv::handle_mock_op(
       let cursor_out = if list_complete {
         Json::null()
       } else {
-        Json::string(matched[i - 1])
+        match last_key {
+          Some(k) => Json::string(k)
+          None =>
+            match cursor_in {
+              Some(c) => Json::string(c)
+              None => Json::null()
+            }
+        }
       }
       let out : Map[String, Json] = Map([])
       out.set("keys", Json::array(keys))
@@ -428,8 +437,10 @@ fn TestEnv::handle_mock_op(
         None => ()
       }
       let mut i = start
+      let mut last_key : String? = None
       while i < matched.length() && objects.length() < limit {
         let k = matched[i]
+        last_key = Some(k)
         let stored_opt : R2Stored? = match self.r2_stores.get(binding) {
           Some(store) => store.get(k)
           None => None
@@ -463,7 +474,14 @@ fn TestEnv::handle_mock_op(
       }
       let truncated = i < matched.length()
       let cursor_out = if truncated {
-        Json::string(matched[i - 1])
+        match last_key {
+          Some(k) => Json::string(k)
+          None =>
+            match cursor_in {
+              Some(c) => Json::string(c)
+              None => Json::null()
+            }
+        }
       } else {
         Json::null()
       }
@@ -508,6 +526,7 @@ fn TestEnv::handle_mock_op(
             match row {
               Object(row_obj) =>
                 match row_obj.get(col) {
+                  Some(Null) => out.set("found", Json::boolean(false))
                   Some(v) => {
                     out.set("found", Json::boolean(true))
                     out.set("result", v)
@@ -731,6 +750,16 @@ fn TestEnv::handle_mock_op(
       out.set("databaseSize", Json::number(0.0))
       wasm_ok(out)
     }
+    "do.block_concurrency_while_begin" => {
+      let out : Map[String, Json] = Map([])
+      out.set("gateId", Json::number(0.0))
+      wasm_ok(out)
+    }
+    "do.block_concurrency_while_end" => {
+      let out : Map[String, Json] = Map([])
+      out.set("ok", Json::boolean(true))
+      wasm_ok(out)
+    }
     "queue.send" => {
       let binding = env_json_string_or(obj, "binding", "")
       if !self.queue_sent.contains(binding) {
@@ -892,18 +921,14 @@ fn TestEnv::handle_mock_op(
 }
 
 ///|
-let test_host_stack : Array[
-  (String, String, Bytes) -> Result[@runtime.HostResponse, String],
-] = []
+/// Active TestEnv scope depth (0 = none). Guards against overlapping /
+/// concurrent scopes that would clobber each other's mock host.
+let wasm_scope_depth : Ref[Int32] = { val: 0 }
 
 ///|
-fn restore_test_host() -> Unit {
-  let _ = test_host_stack.pop()
-  match test_host_stack.last() {
-    Some(previous) => @runtime.set_mock_host(Some(previous))
-    None => @runtime.set_mock_host(None)
-  }
-}
+/// Nonzero while a `run_async` scope is active. Async scopes must not overlap
+/// or nest (they interleave at `await` points and would clobber the host).
+let wasm_async_depth : Ref[Int32] = { val: 0 }
 
 ///|
 /// Run async Worker code against this in-memory TestEnv on Wasm/WasmGC.
@@ -911,16 +936,28 @@ pub fn TestEnv::run(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
+  if wasm_async_depth.val > 0 {
+    raise @runtime.HostError(
+      "TestEnv::run cannot start while a TestEnv::run_async scope is active",
+    )
+  }
+  wasm_scope_depth.val += 1
+  defer {
+    wasm_scope_depth.val -= 1
+  }
   let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
-  test_host_stack.push(handler)
-  @runtime.set_mock_host(Some(handler))
-  defer restore_test_host()
+  let prev_handler = @runtime.exchange_mock_host(Some(handler))
+  defer {
+    let _ = @runtime.exchange_mock_host(prev_handler)
+  }
   let err_msg : Ref[String?] = { val: None }
+  let completed : Ref[Bool] = { val: false }
   @runtime.run_async_for_test(async fn() noraise {
     try {
       let env = @runtime.Env::new()
       let ctx = @runtime.ExecutionContext::new(1)
       work(env, ctx)
+      completed.val = true
     } catch {
       err => err_msg.val = Some("\{err}")
     }
@@ -928,6 +965,11 @@ pub fn TestEnv::run(
   match err_msg.val {
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
+  }
+  if !completed.val {
+    raise @runtime.HostError(
+      "TestEnv::run detected unresolved async work (a suspended continuation). Use TestEnv::run_async for genuinely async test blocks.",
+    )
   }
 }
 
@@ -939,13 +981,40 @@ pub async fn TestEnv::run_async(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
+  if wasm_scope_depth.val > 0 {
+    raise @runtime.HostError(
+      "TestEnv::run_async cannot start while another TestEnv scope is active (overlapping / concurrent scopes are not supported)",
+    )
+  }
+  wasm_scope_depth.val += 1
+  wasm_async_depth.val += 1
+  defer {
+    wasm_async_depth.val -= 1
+    wasm_scope_depth.val -= 1
+  }
   let handler = fn(op, meta, body) { self.handle_mock_op(op, meta, body) }
-  test_host_stack.push(handler)
-  @runtime.set_mock_host(Some(handler))
-  defer restore_test_host()
+  let prev_handler = @runtime.exchange_mock_host(Some(handler))
+  defer {
+    let _ = @runtime.exchange_mock_host(prev_handler)
+  }
   let env = @runtime.Env::new()
   let ctx = @runtime.ExecutionContext::new(1)
   work(env, ctx)
+}
+
+///|
+/// Construct a real `@bindings.DurableObjectContext` for this TestEnv on
+/// Wasm/WasmGC. The returned context must be used inside a surrounding
+/// `run` / `run_async` scope so its storage ops hit the installed mock host.
+pub fn TestEnv::do_context(
+  self : TestEnv,
+  env : @runtime.Env,
+  do_id : String,
+  class_name~ : String = "TestDO",
+  do_name~ : String? = None,
+) -> @bindings.DurableObjectContext {
+  let _ = (self, env)
+  @bindings.DurableObjectContext::from_id(class_name, do_id, do_name=do_name)
 }
 
 ///|

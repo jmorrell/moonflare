@@ -528,14 +528,12 @@ test "TestEnv SQL mock configured + unconfigured raises (all targets)" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
-test "TestEnv cache match/put/delete via binding (wasm)" {
+async test "TestEnv cache match/put/delete via binding (all targets)" {
   let env = TestEnv::new().with_cache()
   let body : Ref[String] = { val: "" }
   let deleted : Ref[Bool] = { val: false }
   let gone : Ref[Bool] = { val: false }
-  env.run(async fn(env, ctx) {
-    let _ = (env, ctx)
+  env.run_async(async fn(_env, _ctx) {
     let cache = @bindings.cache_open("test")
     cache.put_url(
       "https://x/1",
@@ -556,10 +554,42 @@ test "TestEnv cache match/put/delete via binding (wasm)" {
       Some(_) => gone.val = true
       None => ()
     }
-  })
+  }) catch {
+    _ => ()
+  }
   assert_eq(body.val, "hello")
   assert_eq(deleted.val, true)
   assert_eq(gone.val, false)
+}
+
+///|
+async test "TestEnv cache persists across two runs (all targets)" {
+  let env = TestEnv::new().with_cache()
+  env.run_async(async fn(_env, _ctx) {
+    let cache = @bindings.cache_open("test")
+    cache.put_url(
+      "https://x/persisted",
+      status=201,
+      headers=[("content-type", "text/plain")],
+      body=@runtime.encode_utf8("cached-body"),
+    ) catch {
+      _ => ()
+    }
+  }) catch {
+    _ => ()
+  }
+  let body : Ref[String] = { val: "" }
+  env.run_async(async fn(_env, _ctx) {
+    let cache = @bindings.cache_open("test")
+    let m = cache.match_url("https://x/persisted") catch { _ => None }
+    match m {
+      Some(resp) => body.val = resp.text()
+      None => ()
+    }
+  }) catch {
+    _ => ()
+  }
+  assert_eq(body.val, "cached-body")
 }
 
 ///|
@@ -578,79 +608,189 @@ async test "TestEnv run_async awaits work" {
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
-test "TestEnv run_async + wait_until on the mock host (wasm)" {
+async test "TestEnv run_async drains nested wait_until (all targets)" {
   let env = TestEnv::new().with_kv("KV")
   env.kv_put("KV", "k", "v")
-  let got : Ref[String?] = { val: None }
-  let wait_done : Ref[Bool] = { val: false }
-  @runtime.run_async_for_test(async fn() noraise {
-    env.run_async(async fn(env, ctx) {
-      let ns = @bindings.kv(env, "KV")
-      got.val = ns.get("k") catch { _ => None }
+  let outer : Ref[Bool] = { val: false }
+  let inner : Ref[Bool] = { val: false }
+  env.run_async(async fn(env, ctx) {
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.get("k") catch { _ => None }
+    ctx.wait_until(async fn() noraise {
+      let _ = ns.get("k") catch { _ => None }
       ctx.wait_until(async fn() noraise {
         let _ = ns.get("k") catch { _ => None }
-        wait_done.val = true
+        inner.val = true
       })
-    }) catch {
-      _ => ()
-    }
-  })
-  assert_eq(got.val, Some("v"))
-  assert_eq(wait_done.val, true)
+      outer.val = true
+    })
+  }) catch {
+    _ => ()
+  }
+  assert_eq(outer.val, true)
+  assert_eq(inner.val, true)
+}
+
+///|
+async test "TestEnv run_async extracts state even when work raises (all targets)" {
+  let env = TestEnv::new().with_kv("KV")
+  let mutated : Ref[Bool] = { val: false }
+  let raised : Ref[Bool] = { val: false }
+  env.run_async(async fn(env, ctx) {
+    let _ = ctx
+    let ns = @bindings.kv(env, "KV")
+    ns.put("k", "v") catch { _ => () }
+    mutated.val = true
+    raise @runtime.HostError("boom")
+  }) catch {
+    _ => raised.val = true
+  }
+  assert_eq(raised.val, true)
+  assert_eq(mutated.val, true)
+  assert_eq(env.kv_get("KV", "k"), Some("v"))
 }
 
 ///|
 #cfg(target="js")
-test "TestEnv globals restored after a raising run (js)" {
+test "TestEnv globals clean after normal and throwing runs (js)" {
   let env = TestEnv::new().with_kv("KV")
-  env.kv_put("KV", "bad", "{not json")
-  // Trigger a raise inside `run` and confirm globals are restored afterward.
+  env.kv_put("KV", "k", "v")
   env.run(async fn(env, ctx) {
     let _ = ctx
     let ns = @bindings.kv(env, "KV")
-    let _ = ns.get_json("bad") catch {
-      @runtime.HostError(_) => None
-    }
+    let _ = ns.get("k") catch { _ => None }
   })
+  assert_eq(js_globals_clean(), true)
+  let raised : Ref[Bool] = { val: false }
+  let _ = env.run(async fn(env, ctx) {
+    let _ = ctx
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.get("k") catch { _ => None }
+    raise @runtime.HostError("boom")
+  }) catch {
+    _ => raised.val = true
+  }
+  assert_eq(raised.val, true)
   assert_eq(js_globals_clean(), true)
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
-test "TestEnv DO storage binding routes through mock host (wasm)" {
-  let env = TestEnv::new().with_do_storage("do-1")
-  env.run(async fn(env, ctx) {
-    let _ = (env, ctx)
-    let storage : @bindings.DurableObjectStorage = {
-      do_id: "do-1",
-      sql: { do_id: "do-1" },
-    }
-    storage.put("k", Json::string("v")) catch { _ => () }
-    storage.set_alarm(123L) catch { _ => () }
-  })
-  assert_eq(env.do_storage_get("do-1", "k"), Some(Json::string("v")))
-  assert_eq(env.do_alarm_get("do-1"), Some(123L))
+#cfg(target="js")
+async test "TestEnv run_async globals clean after throwing run (js)" {
+  let env = TestEnv::new().with_kv("KV")
+  let raised : Ref[Bool] = { val: false }
+  env.run_async(async fn(env, ctx) {
+    let _ = ctx
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.get("k") catch { _ => None }
+    raise @runtime.HostError("boom")
+  }) catch {
+    _ => raised.val = true
+  }
+  assert_eq(raised.val, true)
+  assert_eq(js_globals_clean(), true)
 }
 
 ///|
-#cfg(any(target="wasm", target="wasm-gc"))
-test "TestEnv SQL binding raises on unconfigured query (wasm)" {
-  let env = TestEnv::new()
+#cfg(target="js")
+test "TestEnv SyncPromise chaining, throw, and all (js)" {
+  let raw = js_sync_promise_probe()
+  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  match parsed {
+    Object(obj) => {
+      match obj.get("chain") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 1)
+          match arr[0] {
+            Number(n, ..) => assert_eq(n.to_int(), 20)
+            _ => assert_true(false)
+          }
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("thrown"), Some(Json::string("boom")))
+      assert_eq(obj.get("allRejected"), Some(Json::string("nope")))
+      match obj.get("allValues") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 2)
+          assert_eq(arr[0], Json::number(2.0))
+          assert_eq(arr[1], Json::number(3.0))
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("propagated"), Some(Json::string("r")))
+    }
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "TestEnv kv.list and r2.list limit=0 do not panic (all targets)" {
+  let env = TestEnv::new().with_kv("KV").with_r2("R2")
+  env.kv_put("KV", "a", "1")
+  env.r2_put("R2", "a.txt", @runtime.encode_utf8("A"))
+  let kv_listed : Ref[Bool] = { val: false }
+  let r2_listed : Ref[Bool] = { val: false }
+  env.run(async fn(env, ctx) {
+    let _ = ctx
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.list(limit=0) catch {
+      _ => { keys: [], list_complete: true, cursor: None }
+    }
+    kv_listed.val = true
+    let bucket = @bindings.r2(env, "R2")
+    let _ = bucket.list(limit=0) catch {
+      _ => { objects: [], truncated: false, cursor: None, delimited_prefixes: [] }
+    }
+    r2_listed.val = true
+  })
+  assert_eq(kv_listed.val, true)
+  assert_eq(r2_listed.val, true)
+}
+
+///|
+test "TestEnv DO storage via do_context binding (all targets)" {
+  let test_env = TestEnv::new().with_do_storage("do-1")
+  test_env.do_storage_put("do-1", "seed", Json::string("s"))
+  let got : Ref[Json?] = { val: None }
+  let deleted : Ref[Bool] = { val: false }
+  let alarm : Ref[Int64?] = { val: None }
+  test_env.run(async fn(env, ctx) {
+    let _ = ctx
+    let do_ctx = test_env.do_context(env, "do-1")
+    let storage = do_ctx.storage
+    got.val = storage.get("seed") catch { _ => None }
+    storage.put("k", Json::string("v")) catch { _ => () }
+    deleted.val = storage.delete("seed") catch { _ => false }
+    storage.set_alarm(123L) catch { _ => () }
+    alarm.val = storage.get_alarm() catch { _ => None }
+  })
+  assert_eq(got.val, Some(Json::string("s")))
+  assert_eq(deleted.val, true)
+  assert_eq(test_env.do_storage_get("do-1", "k"), Some(Json::string("v")))
+  assert_eq(test_env.do_storage_get("do-1", "seed"), None)
+  assert_eq(alarm.val, Some(123L))
+  assert_eq(test_env.do_alarm_get("do-1"), Some(123L))
+}
+
+///|
+test "TestEnv DO SQL via do_context binding (all targets)" {
+  let test_env = TestEnv::new()
     .with_do_storage("do-1")
     .with_sql_rows(
       "SELECT 1",
-      [Json::object(Map([("x", Json::number(1.0))]))],
+      [Json::object(Map([("one", Json::number(1.0))]))],
     )
-  let got : Ref[Int32] = { val: 0 }
+  let rows_count : Ref[Int32] = { val: 0 }
   let raised : Ref[Bool] = { val: false }
-  env.run(async fn(env, ctx) {
-    let _ = (env, ctx)
-    let sql : @bindings.SqlStorage = { do_id: "do-1" }
+  test_env.run(async fn(env, ctx) {
+    let _ = ctx
+    let do_ctx = test_env.do_context(env, "do-1")
+    let sql = do_ctx.storage.sql
     let res = sql.exec("SELECT 1") catch {
       _ => { rows: [], column_names: [], rows_read: 0, rows_written: 0 }
     }
-    got.val = res.rows.length()
+    rows_count.val = res.rows.length()
     let _ = sql.exec("SELECT nope") catch {
       @runtime.HostError(_) => {
         raised.val = true
@@ -658,6 +798,61 @@ test "TestEnv SQL binding raises on unconfigured query (wasm)" {
       }
     }
   })
-  assert_eq(got.val, 1)
+  assert_eq(rows_count.val, 1)
   assert_eq(raised.val, true)
+}
+
+///|
+test "TestEnv DO block_concurrency_while via do_context (all targets)" {
+  let test_env = TestEnv::new().with_do_storage("do-1")
+  let result : Ref[Int32] = { val: 0 }
+  test_env.run(async fn(env, ctx) {
+    let _ = ctx
+    let do_ctx = test_env.do_context(env, "do-1")
+    let r = do_ctx.block_concurrency_while(async fn() {
+      let _ = do_ctx.storage.get("k") catch { _ => None }
+      42
+    }) catch {
+      _ => -1
+    }
+    result.val = r
+  })
+  assert_eq(result.val, 42)
+}
+
+///|
+test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
+  let test_env = TestEnv::new().with_do_storage("do-1")
+  test_env.do_alarm_set("do-1", 999L)
+  test_env.run(async fn(env, ctx) {
+    let _ = ctx
+    let do_ctx = test_env.do_context(env, "do-1")
+    do_ctx.storage.delete_alarm() catch { _ => () }
+  })
+  assert_eq(test_env.do_alarm_get("do-1"), None)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "TestEnv run preserves external mock host (wasm)" {
+  let env = TestEnv::new().with_kv("KV")
+  let external_handler = fn(op, meta, body) -> Result[@runtime.HostResponse, String] {
+    let _ = (op, meta)
+    Ok({ meta: "{\"ext\":true}", body, })
+  }
+  @runtime.set_mock_host(Some(external_handler))
+  env.run(async fn(env, ctx) {
+    let _ = ctx
+    let ns = @bindings.kv(env, "KV")
+    let _ = ns.get("k") catch { _ => None }
+  })
+  let seen : Ref[String] = { val: "" }
+  @runtime.run_async_for_test(async fn() noraise {
+    let resp = @runtime.host_call("probe.op", Json::object(Map([]))) catch {
+      _ => { meta: "ERR", body: b"" }
+    }
+    seen.val = resp.meta
+  })
+  assert_eq(seen.val, "{\"ext\":true}")
+  @runtime.set_mock_host(None)
 }

@@ -139,73 +139,118 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|       this._val = undefined;
   #|       this._cbs = [];
   #|       const self = this;
-  #|       const resolve = (value) => {
+  #|       const settle = (ok, value) => {
   #|         if (self._settled) return;
   #|         self._settled = true;
-  #|         self._ok = true;
+  #|         self._ok = ok;
   #|         self._val = value;
   #|         const cbs = self._cbs;
   #|         self._cbs = [];
-  #|         for (const cb of cbs) cb(value);
-  #|       };
-  #|       const reject = (err) => {
-  #|         if (self._settled) return;
-  #|         self._settled = true;
-  #|         self._ok = false;
-  #|         self._val = err;
-  #|         const cbs = self._cbs;
-  #|         self._cbs = [];
-  #|         for (const cb of cbs) cb(err);
+  #|         for (const cb of cbs) cb();
   #|       };
   #|       try {
-  #|         executor(resolve, (msg) => reject(new Error(String(msg))));
+  #|         executor(
+  #|           (value) => settle(true, value),
+  #|           (msg) => settle(false, msg instanceof Error ? msg : new Error(String(msg))),
+  #|         );
   #|       } catch (err) {
-  #|         reject(err);
+  #|         settle(false, err);
   #|       }
   #|     }
+  #|     const adopt = (value) => (value && typeof value.then === "function"
+  #|       ? value
+  #|       : new SyncPromise((resolve) => resolve(value)));
   #|     SyncPromise.prototype.then = function (onOk, onErr) {
-  #|       if (this._settled) {
-  #|         if (this._ok) return onOk ? onOk(this._val) : this._val;
-  #|         return onErr ? onErr(this._val) : this._val;
-  #|       }
   #|       const self = this;
-  #|       this._cbs.push((value) => {
+  #|       const run = () => {
   #|         if (self._ok) {
-  #|           if (onOk) onOk(value);
-  #|         } else if (onErr) {
-  #|           onErr(self._val);
+  #|           if (typeof onOk === "function") {
+  #|             try {
+  #|               return adopt(onOk(self._val));
+  #|             } catch (e) {
+  #|               return SyncPromise.reject(e);
+  #|             }
+  #|           }
+  #|           return adopt(self._val);
   #|         }
+  #|         if (typeof onErr === "function") {
+  #|           try {
+  #|             return adopt(onErr(self._val));
+  #|           } catch (e) {
+  #|             return SyncPromise.reject(e);
+  #|           }
+  #|         }
+  #|         return SyncPromise.reject(self._val);
+  #|       };
+  #|       if (self._settled) return run();
+  #|       return new SyncPromise((resolve, reject) => {
+  #|         self._cbs.push(() => {
+  #|           let next;
+  #|           try {
+  #|             next = run();
+  #|           } catch (e) {
+  #|             reject(e);
+  #|             return;
+  #|           }
+  #|           if (next && typeof next.then === "function") {
+  #|             next.then(resolve, reject);
+  #|           } else {
+  #|             resolve(next);
+  #|           }
+  #|         });
   #|       });
-  #|       return this;
   #|     };
   #|     SyncPromise.resolve = function (value) {
-  #|       if (value && typeof value.then === "function") return value;
-  #|       return {
-  #|         then(onOk) {
-  #|           return onOk ? onOk(value) : value;
-  #|         },
-  #|       };
+  #|       return adopt(value);
   #|     };
   #|     SyncPromise.reject = function (err) {
-  #|       return {
-  #|         then(_onOk, onErr) {
-  #|           return onErr ? onErr(err) : err;
-  #|         },
-  #|       };
+  #|       return new SyncPromise((_resolve, reject) => reject(err));
   #|     };
   #|     SyncPromise.all = function (values) {
-  #|       return {
-  #|         then(onOk) {
-  #|           return onOk ? onOk(values) : values;
-  #|         },
-  #|       };
+  #|       return new SyncPromise((resolve, reject) => {
+  #|         const arr = Array.isArray(values) ? values : [];
+  #|         const out = new Array(arr.length);
+  #|         let remaining = arr.length;
+  #|         let failed = false;
+  #|         const done = () => {
+  #|           if (!failed && remaining === 0) resolve(out);
+  #|         };
+  #|         if (remaining === 0) {
+  #|           resolve(out);
+  #|           return;
+  #|         }
+  #|         for (let i = 0; i < arr.length; i++) {
+  #|           const v = arr[i];
+  #|           const onOk = (val) => {
+  #|             if (failed) return;
+  #|             out[i] = val;
+  #|             remaining -= 1;
+  #|             done();
+  #|           };
+  #|           const onErr = (err) => {
+  #|             if (failed) return;
+  #|             failed = true;
+  #|             reject(err);
+  #|           };
+  #|           if (v && typeof v.then === "function") {
+  #|             v.then(onOk, onErr);
+  #|           } else {
+  #|             onOk(v);
+  #|           }
+  #|         }
+  #|       });
   #|     };
   #|     SyncPromise.__mf_sync_mock = true;
   #|     return SyncPromise;
   #|   };
   #|   H.makeDoStorage = (doId, state, sqlCb) => {
   #|     const ensure = () => {
-  #|       if (!state.do_storage.has(doId)) state.do_storage.set(doId, new Map());
+  #|       if (!state.do_storage.has(doId)) {
+  #|         throw new Error(
+  #|           "No Durable Object storage '" + doId +
+  #|           "' configured in TestEnv (register it via TestEnv::with_do_storage first)",
+  #|         );
+  #|       }
   #|       return state.do_storage.get(doId);
   #|     };
   #|     return {
@@ -278,6 +323,7 @@ extern "js" fn js_define_test_helpers() -> Unit =
   #|       },
   #|     };
   #|   };
+  #|   if (!H.__mf_scope_lock) H.__mf_scope_lock = Promise.resolve();
   #|   globalThis.__mf_test = H;
   #| }
 
@@ -553,6 +599,17 @@ extern "js" fn js_build_test_env(
   #|   for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
   #|     state.do_alarms.set(doId, Number(ms));
   #|   }
+  #|   for (const [name, entries] of Object.entries(spec.cache || {})) {
+  #|     const map = new Map();
+  #|     for (const [url, raw] of Object.entries(entries)) {
+  #|       map.set(url, {
+  #|         status: (raw && raw.status) | 0,
+  #|         headers: (raw && raw.headers) || [],
+  #|         body: H.toBytes((raw && raw.body) || []),
+  #|       });
+  #|     }
+  #|     state.cache.set(name, map);
+  #|   }
   #|   Object.defineProperty(env, "__mf_test_state", {
   #|     value: state,
   #|     enumerable: false,
@@ -643,10 +700,13 @@ extern "js" fn js_make_fetch_result(
 extern "js" fn js_begin_scope(env : @runtime.JsAny, use_sync : Bool) -> @runtime.JsAny =
   #| (env, useSync) => {
   #|   const H = globalThis.__mf_test;
+  #|   const save = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
+  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
+  #|     : { had: false, desc: null });
   #|   const prev = {
-  #|     fetch: globalThis.fetch,
-  #|     caches: globalThis.caches,
-  #|     Promise: globalThis.Promise,
+  #|     fetch: save("fetch"),
+  #|     caches: save("caches"),
+  #|     Promise: save("Promise"),
   #|   };
   #|   globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
   #|   globalThis.caches = H.makeCachesMock(env.__mf_test_state);
@@ -657,9 +717,52 @@ extern "js" fn js_begin_scope(env : @runtime.JsAny, use_sync : Bool) -> @runtime
 ///|
 extern "js" fn js_end_scope(prev : @runtime.JsAny) -> Unit =
   #| (prev) => {
-  #|   globalThis.fetch = prev.fetch;
-  #|   globalThis.caches = prev.caches;
-  #|   globalThis.Promise = prev.Promise;
+  #|   const restore = (name, saved) => {
+  #|     if (saved && saved.had) {
+  #|       Object.defineProperty(globalThis, name, saved.desc);
+  #|     } else {
+  #|       delete globalThis[name];
+  #|     }
+  #|   };
+  #|   restore("fetch", prev.fetch);
+  #|   restore("caches", prev.caches);
+  #|   restore("Promise", prev.Promise);
+  #| }
+
+///|
+/// Acquire the global TestEnv scope lock. `run_async` scopes serialize on this
+/// lock so two concurrent `run_async` calls (the MoonBit async test driver runs
+/// `async test` blocks concurrently) never clobber each other's `fetch` /
+/// `caches` globals. Resolves with a `release` function.
+extern "js" fn js_acquire_scope() -> @runtime.JsAny =
+  #| () => {
+  #|   const key = "__mf_test_scope_lock";
+  #|   if (!globalThis[key]) {
+  #|     Object.defineProperty(globalThis, key, {
+  #|       value: { tail: Promise.resolve(), pending: 0 },
+  #|       enumerable: false,
+  #|       configurable: true,
+  #|       writable: true,
+  #|     });
+  #|   }
+  #|   const holder = globalThis[key];
+  #|   holder.pending += 1;
+  #|   const prev = holder.tail;
+  #|   let release;
+  #|   holder.tail = new Promise((r) => { release = r; });
+  #|   return prev.then(() => () => {
+  #|     holder.pending -= 1;
+  #|     if (holder.pending === 0 && globalThis[key] === holder) {
+  #|       delete globalThis[key];
+  #|     }
+  #|     release();
+  #|   });
+  #| }
+
+///|
+extern "js" fn js_release_scope(release : @runtime.JsAny) -> Unit =
+  #| (release) => {
+  #|   if (typeof release === "function") release();
   #| }
 
 ///|
@@ -673,20 +776,30 @@ extern "js" fn js_run_sync_scope(
 ) -> Unit =
   #| (env, work, onError) => {
   #|   const H = globalThis.__mf_test;
-  #|   const prevFetch = globalThis.fetch;
-  #|   const prevCaches = globalThis.caches;
-  #|   const prevPromise = globalThis.Promise;
-  #|   globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
-  #|   globalThis.caches = H.makeCachesMock(env.__mf_test_state);
-  #|   globalThis.Promise = H.makeSyncPromise();
+  #|   const save = (name) => (Object.prototype.hasOwnProperty.call(globalThis, name)
+  #|     ? { had: true, desc: Object.getOwnPropertyDescriptor(globalThis, name) }
+  #|     : { had: false, desc: null });
+  #|   const restore = (name, saved) => {
+  #|     if (saved.had) {
+  #|       Object.defineProperty(globalThis, name, saved.desc);
+  #|     } else {
+  #|       delete globalThis[name];
+  #|     }
+  #|   };
+  #|   const savedFetch = save("fetch");
+  #|   const savedCaches = save("caches");
+  #|   const savedPromise = save("Promise");
   #|   try {
+  #|     globalThis.fetch = H.makeFetchMock(env.__mf_fetch_cb);
+  #|     globalThis.caches = H.makeCachesMock(env.__mf_test_state);
+  #|     globalThis.Promise = H.makeSyncPromise();
   #|     work();
   #|   } catch (e) {
   #|     onError(e && e.message ? String(e.message) : String(e));
   #|   } finally {
-  #|     globalThis.fetch = prevFetch;
-  #|     globalThis.caches = prevCaches;
-  #|     globalThis.Promise = prevPromise;
+  #|     restore("fetch", savedFetch);
+  #|     restore("caches", savedCaches);
+  #|     restore("Promise", savedPromise);
   #|   }
   #| }
 
@@ -695,7 +808,8 @@ extern "js" fn js_globals_clean_raw() -> Bool =
   #| () => {
   #|   return !(globalThis.Promise && globalThis.Promise.__mf_sync_mock) &&
   #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
-  #|     !(globalThis.fetch && globalThis.fetch.__mf_mock);
+  #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
+  #|     !("__mf_test" in globalThis);
   #| }
 
 ///|
@@ -704,6 +818,119 @@ extern "js" fn js_globals_clean_raw() -> Bool =
 /// restored after a run (even one that raised). JS target only.
 pub fn js_globals_clean() -> Bool {
   js_globals_clean_raw()
+}
+
+///|
+extern "js" fn js_delete_test_helpers() -> Unit =
+  #| () => {
+  #|   delete globalThis.__mf_test;
+  #| }
+
+///|
+/// Drain all `ctx.wait_until` promises registered on the JS test context,
+/// looping so `wait_until` calls made *during* draining are also awaited.
+/// Returns a native Promise; the first background rejection (if any) is
+/// re-thrown after the full drain so it surfaces cleanly.
+extern "js" fn js_drain_wait_until(ctx : @runtime.JsAny) -> @runtime.JsAny =
+  #| (ctx) => (async () => {
+  #|   let firstErr = null;
+  #|   while (ctx && Array.isArray(ctx.__pending) && ctx.__pending.length > 0) {
+  #|     const batch = ctx.__pending.splice(0, ctx.__pending.length);
+  #|     const results = await Promise.allSettled(batch);
+  #|     for (const r of results) {
+  #|       if (r.status === "rejected" && firstErr == null) {
+  #|         firstErr = r.reason && r.reason.message
+  #|           ? String(r.reason.message)
+  #|           : String(r.reason);
+  #|       }
+  #|     }
+  #|   }
+  #|   if (firstErr != null) throw new Error(firstErr);
+  #| })();
+
+///|
+/// Count unresolved promises still queued on the JS test context's
+/// `wait_until` list. On the synchronous (`run`) path these are `SyncPromise`
+/// instances, so an unresolved `wait_until` is detectable via `_settled`.
+extern "js" fn js_pending_unresolved(ctx : @runtime.JsAny) -> Int32 =
+  #| (ctx) => {
+  #|   if (!ctx || !Array.isArray(ctx.__pending)) return 0;
+  #|   let n = 0;
+  #|   for (const p of ctx.__pending) {
+  #|     if (p && typeof p.then === "function" && p._settled !== true) n += 1;
+  #|   }
+  #|   return n;
+  #| }
+
+///|
+/// Build a mock Durable Object `state` object backed by this TestEnv's storage
+/// so `@bindings.DurableObjectContext::from_js_state` can construct a real DO
+/// context on the JS target.
+extern "js" fn js_make_do_state(
+  env : @runtime.JsAny,
+  do_id : String,
+  do_name : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (env, doId, doName) => {
+  #|   const storage = env.__mf_make_do_storage(String(doId));
+  #|   return {
+  #|     id: {
+  #|       toString() { return String(doId); },
+  #|       name: doName,
+  #|     },
+  #|     storage,
+  #|     blockConcurrencyWhile(fn) { return fn(); },
+  #|     waitUntil() {},
+  #|   };
+  #| }
+
+///|
+extern "js" fn js_sync_promise_probe_raw() -> String =
+  #| () => {
+  #|   const H = globalThis.__mf_test;
+  #|   const SyncPromise = H.makeSyncPromise();
+  #|   const out = {};
+  #|   const chain = [];
+  #|   SyncPromise.resolve(1)
+  #|     .then((x) => x + 1)
+  #|     .then((x) => x * 10)
+  #|     .then((x) => chain.push(x));
+  #|   out.chain = chain;
+  #|   let thrown = null;
+  #|   SyncPromise.resolve(1).then(() => { throw new Error("boom"); }).then(
+  #|     () => {},
+  #|     (e) => { thrown = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.thrown = thrown;
+  #|   let allRejected = null;
+  #|   SyncPromise.all([SyncPromise.resolve(1), SyncPromise.reject(new Error("nope"))]).then(
+  #|     () => {},
+  #|     (e) => { allRejected = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.allRejected = allRejected;
+  #|   let allValues = null;
+  #|   SyncPromise.all([SyncPromise.resolve(2), SyncPromise.resolve(3)]).then(
+  #|     (vals) => { allValues = vals; },
+  #|     () => {},
+  #|   );
+  #|   out.allValues = allValues;
+  #|   let propagated = null;
+  #|   SyncPromise.reject(new Error("r")).then((x) => x).then(
+  #|     () => {},
+  #|     (e) => { propagated = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.propagated = propagated;
+  #|   return JSON.stringify(out);
+  #| }
+
+///|
+/// Exercise the synchronous `SyncPromise` shim and return a JSON summary of
+/// the chaining / throw / `all` behaviors. JS target only.
+pub fn js_sync_promise_probe() -> String {
+  js_define_test_helpers()
+  let out = js_sync_promise_probe_raw()
+  js_delete_test_helpers()
+  out
 }
 
 ///|
@@ -919,13 +1146,15 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
     _ => ()
   }
   match root.get("doAlarms") {
-    Some(Object(do_alarms_obj)) =>
+    Some(Object(do_alarms_obj)) => {
+      self.do_alarms.clear()
       do_alarms_obj.each(fn(do_id, val) {
         match val {
           Number(n, ..) => self.do_alarms.set(do_id, n.to_int64())
           _ => ()
         }
       })
+    }
     _ => ()
   }
 }
@@ -936,15 +1165,19 @@ fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
 }
 
 ///|
-/// Run async Worker code against this in-memory TestEnv on the JS target.
-/// Uses a synchronous Promise shim so all mocked host ops resolve inline, and
-/// FAILS LOUDLY if a native unresolved Promise suspends the task (a false-pass
-/// hazard). Globals are always restored via a JS-side `try/finally`.
-pub fn TestEnv::run(
-  self : TestEnv,
-  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit raise Error {
-  js_define_test_helpers()
+/// Active TestEnv scope depth (0 = none). Guards against overlapping /
+/// concurrent scopes that would clobber each other's global mocks.
+let js_scope_depth : Ref[Int32] = { val: 0 }
+
+///|
+/// Nonzero while a `run_async` scope is active. Async scopes must not overlap
+/// or nest (they interleave at `await` points and would clobber globals).
+let js_async_depth : Ref[Int32] = { val: 0 }
+
+///|
+/// Build the mock JS `env` object (with all configured bindings, state, and
+/// callbacks) for a TestEnv run on the JS target.
+fn TestEnv::build_js_env(self : TestEnv) -> @runtime.JsAny {
   let d1_cb = fn(binding : String, sql : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
@@ -981,9 +1214,35 @@ pub fn TestEnv::run(
       resp_body,
     )
   }
-  let js_env = js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
+  js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
+}
+
+///|
+/// Run async Worker code against this in-memory TestEnv on the JS target.
+/// Uses a synchronous Promise shim so all mocked host ops resolve inline, and
+/// FAILS LOUDLY if a native unresolved Promise suspends the task (a false-pass
+/// hazard). Globals are always restored via a JS-side `try/finally`.
+pub fn TestEnv::run(
+  self : TestEnv,
+  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+) -> Unit raise Error {
+  if js_async_depth.val > 0 {
+    raise @runtime.HostError(
+      "TestEnv::run cannot start while a TestEnv::run_async scope is active",
+    )
+  }
+  js_scope_depth.val += 1
+  defer {
+    js_scope_depth.val -= 1
+    if js_scope_depth.val == 0 {
+      js_delete_test_helpers()
+    }
+  }
+  js_define_test_helpers()
+  let js_env = self.build_js_env()
   let env = @runtime.Env::from_js(js_env)
-  let ctx = @runtime.ExecutionContext::from_js(js_make_test_ctx())
+  let ctx_js = js_make_test_ctx()
+  let ctx = @runtime.ExecutionContext::from_js(ctx_js)
   let completed : Ref[Bool] = { val: false }
   let err_msg : Ref[String?] = { val: None }
   js_run_sync_scope(js_env, fn() {
@@ -1000,13 +1259,14 @@ pub fn TestEnv::run(
   })
   let extracted = js_extract_env_state(js_env)
   self.load_js_state_json(extracted)
+  let pending = js_pending_unresolved(ctx_js)
   match err_msg.val {
     Some(msg) => raise @runtime.HostError(msg)
     None => ()
   }
-  if !completed.val {
+  if !completed.val || pending > 0 {
     raise @runtime.HostError(
-      "TestEnv::run detected unresolved async work (a native Promise suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
+      "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
     )
   }
 }
@@ -1014,62 +1274,66 @@ pub fn TestEnv::run(
 ///|
 /// Run async Worker code with a genuinely awaited async block on the JS
 /// target (no `globalThis.Promise` replacement). `work` is awaited for real,
-/// any `ctx.wait_until` promises are drained, and globals are restored in a
-/// `finally`.
+/// any `ctx.wait_until` promises are drained (including nested ones), state is
+/// extracted on BOTH success and error paths, and globals are restored in a
+/// `finally` (via `defer`). Concurrent `run_async` scopes serialize on a JS
+/// lock so they never clobber each other's `fetch` / `caches` globals.
 pub async fn TestEnv::run_async(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
+  let release = @runtime.await_js(js_acquire_scope())
+  defer js_release_scope(release)
+  js_scope_depth.val += 1
+  js_async_depth.val += 1
+  defer {
+    js_async_depth.val -= 1
+    js_scope_depth.val -= 1
+    if js_scope_depth.val == 0 {
+      js_delete_test_helpers()
+    }
+  }
   js_define_test_helpers()
-  let d1_cb = fn(binding : String, sql : String, params_json : String) {
-    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
-    let params = env_json_array(parsed)
-    let rows = self.call_d1_mock(binding, sql, params)
-    @runtime.json_to_js_val(Json::array(rows))
-  }
-  let sql_cb = fn(query : String, params_json : String) {
-    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
-    let params = env_json_array(parsed)
-    match self.call_sql_mock(query, params) {
-      Some(rows) => @runtime.json_to_js_val(Json::array(rows))
-      None => @runtime.json_to_js_val(Json::null())
-    }
-  }
-  let fetch_cb = fn(
-    url : String,
-    http_method : String,
-    headers_json : String,
-    body : Bytes,
-  ) {
-    let parsed_headers = @runtime.parse_json(headers_json) catch {
-      _ => Json::null()
-    }
-    let headers = env_json_pairs(parsed_headers)
-    let (status, resp_headers, resp_body) = self.call_fetch_mock(
-      url,
-      http_method,
-      headers,
-      body,
-    )
-    js_make_fetch_result(
-      status,
-      js_pairs_json_string(resp_headers),
-      resp_body,
-    )
-  }
-  let js_env = js_build_test_env(self.to_js_spec_json(), d1_cb, sql_cb, fetch_cb)
+  let js_env = self.build_js_env()
   let env = @runtime.Env::from_js(js_env)
   let ctx_js = js_make_test_ctx()
   let ctx = @runtime.ExecutionContext::from_js(ctx_js)
   let prev = js_begin_scope(js_env, false)
-  defer js_end_scope(prev)
-  work(env, ctx)
-  // Synchronous `ctx.wait_until` work runs inline in the Promise executor, so
-  // there is nothing left to drain for the mocked bindings. Genuinely async
-  // wait_until work is not supported on the JS target (native multi-hop
-  // Promise resumption is not driven by the test runner).
-  let extracted = js_extract_env_state(js_env)
-  self.load_js_state_json(extracted)
+  defer {
+    let extracted = js_extract_env_state(js_env)
+    self.load_js_state_json(extracted)
+    js_end_scope(prev)
+  }
+  let work_err : Ref[Error?] = { val: None }
+  work(env, ctx) catch {
+    e => work_err.val = Some(e)
+  }
+  let _ = @runtime.await_js(js_drain_wait_until(ctx_js))
+  match work_err.val {
+    Some(e) => raise e
+    None => ()
+  }
+}
+
+///|
+/// Construct a real `@bindings.DurableObjectContext` for this TestEnv on the
+/// JS target, backed by the mock DO storage created from `env`. The returned
+/// context must be used inside a surrounding `run` / `run_async` scope so its
+/// storage ops hit the installed mock host.
+pub fn TestEnv::do_context(
+  self : TestEnv,
+  env : @runtime.Env,
+  do_id : String,
+  class_name~ : String = "TestDO",
+  do_name~ : String? = None,
+) -> @bindings.DurableObjectContext {
+  let _ = self
+  let do_name_js = match do_name {
+    Some(n) => @runtime.json_to_js_val(Json::string(n))
+    None => @runtime.js_undefined()
+  }
+  let state = js_make_do_state(env.raw_js(), do_id, do_name_js)
+  @bindings.DurableObjectContext::from_js_state(class_name, state)
 }
 
 ///|
