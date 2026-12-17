@@ -19,7 +19,8 @@ import path from "node:path";
 import {
   MOONBIT_PRIMITIVES,
   extractCallArgs,
-  findBlockAfterKey,
+  findWorkerScopedBlock,
+  skipJsString,
   splitTopLevelCommas,
   stripJsComments,
 } from "./shared.mjs";
@@ -146,22 +147,30 @@ function renderRpcArms(methods, userAlias, typeOpts) {
   const arms = [];
   for (const method of methods) {
     const rpcParams = method.params.slice(1);
-    // Reject labelled arguments: they have no positional JSON wire mapping.
+    // Required labelled (`foo~`) and defaulted (`foo~ : T = ...`) parameters have
+    // no positional JSON wire mapping → reject with a clear, actionable error.
     for (const p of rpcParams) {
-      if (p.label) {
+      if ((p.label && !p.optional) || p.hasDefault) {
+        const kind = p.hasDefault ? "defaulted" : "required labelled";
         throw new Error(
-          `[moonflare/vite] RPC method "${method.name}" has a labelled parameter ` +
-            `"${p.name}~" which cannot be marshalled over Workers RPC. ` +
-            `Use a positional parameter instead.`,
+          `[moonflare/vite] RPC method "${method.name}" has a ${kind} parameter ` +
+            `"${p.name}${p.hasDefault ? "~ : T = ..." : "~"}" which cannot be marshalled ` +
+            `over Workers RPC. Use a positional or optional-labelled (\`${p.name}? : T\`) ` +
+            `parameter instead.`,
         );
       }
     }
     const argBindings = rpcParams.map((p, idx) => {
-      const optional = Boolean(p.optional) || String(p.type || "").endsWith("?");
-      const expr = decodeArgExpr(p.type, argAtExpr(idx, optional), typeOpts);
-      return `        let arg_${idx} = ${expr}`;
+      // Optional-labelled (`foo? : T`) decodes as `T?` and is invoked `foo?=arg`.
+      const optionalLabelled = Boolean(p.optional);
+      const type = optionalLabelled ? `${p.type}?` : p.type;
+      const expr = decodeArgExpr(type, argAtExpr(idx, optionalLabelled), typeOpts);
+      const ann = optionalLabelled ? ` : ${qualifyType(p.type, typeOpts)}?` : "";
+      return `        let arg_${idx}${ann} = ${expr}`;
     });
-    const callArgs = rpcParams.map((_, idx) => `arg_${idx}`).join(", ");
+    const callArgs = rpcParams
+      .map((p, idx) => (p.optional ? `${p.name}?=arg_${idx}` : `arg_${idx}`))
+      .join(", ");
     const callExpr = `inst.${method.name}(${callArgs})`;
     const encoded = encodeReturnExpr(method.returnType, "res", typeOpts);
     arms.push(
@@ -203,7 +212,9 @@ export function renderDurableObjectMoonbitCode({
     const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
     const initEnv = spec.initUsesAppEnv
-      ? `@${userAlias}.AppEnv::from(env)`
+      ? spec.initAppEnvOwner
+        ? `@${spec.initAppEnvOwner}.AppEnv::from(env)`
+        : `@${userAlias}.AppEnv::from(env)`
       : "env";
 
     helperBlocks.push(`///|
@@ -306,7 +317,9 @@ export function renderServiceEntrypointMoonbitCode({
 
     const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
     const initEnv = spec.initUsesAppEnv
-      ? `@${userAlias}.AppEnv::from(env)`
+      ? spec.initAppEnvOwner
+        ? `@${spec.initAppEnvOwner}.AppEnv::from(env)`
+        : `@${userAlias}.AppEnv::from(env)`
       : "env";
     initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
@@ -345,35 +358,86 @@ function extractStringArg(args, key) {
   return m ? m[1] : null;
 }
 
+/**
+ * Token-aware scan of a config block body for `KEY : <prefix>.<kind>(...)`
+ * entries. Skips string literals and comments so a `bindings.text("FAKE:
+ * bindings.kv()")` argument can never be mis-parsed as a binding, while still
+ * supporting quoted keys (`"KV": bindings.kv()`) and TypeScript generics
+ * (`bindings.queue<Message>()`).
+ */
+function scanConfigEntries(body, prefix) {
+  const entries = [];
+  const re = new RegExp(
+    `([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\\s*:\\s*${prefix}\\.([A-Za-z_$][A-Za-z0-9_$]*)\\s*(<[^>]*>)?\\s*\\(`,
+    "g",
+  );
+  let i = 0;
+  const n = body.length;
+  while (i < n) {
+    const ch = body[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // Try to match a quoted KEY first; otherwise skip the string literal.
+      re.lastIndex = i;
+      const m = re.exec(body);
+      if (m && m.index === i) {
+        const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
+        const kind = m[4];
+        const openParen = i + m[0].length - 1;
+        const args = extractCallArgs(body, openParen);
+        entries.push({ key, kind, args: args.trim() });
+        i = openParen + 1;
+        continue;
+      }
+      i = skipJsString(body, i);
+      continue;
+    }
+    if (ch === "/" && body[i + 1] === "/") {
+      while (i < n && body[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && body[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(body[i] === "*" && body[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    re.lastIndex = i;
+    const m = re.exec(body);
+    if (m && m.index === i) {
+      const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
+      const kind = m[4];
+      const openParen = i + m[0].length - 1;
+      const args = extractCallArgs(body, openParen);
+      entries.push({ key, kind, args: args.trim() });
+      i = openParen + 1;
+      continue;
+    }
+    i++;
+  }
+  return entries;
+}
+
 /** Parse `env: { KEY: bindings.<kind>(...) }` entries (multi-line safe). */
 export function parseEnvBindings(cfgText) {
   const clean = stripJsComments(cfgText);
-  const envBody = findBlockAfterKey(clean, "env");
+  const envBody = findWorkerScopedBlock(clean, "env");
   if (envBody === null) return [];
-  const entries = [];
-  const re = /([A-Za-z_$][A-Za-z0-9_$]*)\s*:\s*bindings\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
-  let m;
-  while ((m = re.exec(envBody)) !== null) {
-    const args = extractCallArgs(envBody, m.index + m[0].length - 1);
-    entries.push({
-      key: m[1],
-      kind: normalizeBindingKind(m[2]),
-      args: args.trim(),
-    });
-  }
-  return entries;
+  return scanConfigEntries(envBody, "bindings").map((e) => ({
+    key: e.key,
+    kind: normalizeBindingKind(e.kind),
+    args: e.args,
+  }));
 }
 
 /** Is a `exports.durableObject({...})` entry a historical migration entry? */
 function isMigrationEntry(args) {
   const a = String(args || "");
+  // Only `deleted`, `renamed`, and `transferred` are historical (per
+  // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Handles both
+  // single and double quotes.
   return (
     /\bdeleted\s*:\s*true\b/.test(a) ||
-    /\brenamedFrom\b/.test(a) ||
-    /\brenamedTo\b/.test(a) ||
-    /\btransferredTo\b/.test(a) ||
-    /\btransferFrom\b/.test(a) ||
-    /\bstate\s*:\s*"(deleted|renamed|transferred|expecting-transfer)"/.test(a)
+    /\bstate\s*:\s*["'](?:deleted|renamed|transferred)["']/.test(a)
   );
 }
 
@@ -383,20 +447,9 @@ function isMigrationEntry(args) {
  */
 export function parseConfigExports(cfgText) {
   const clean = stripJsComments(cfgText);
-  const exportsBody = findBlockAfterKey(clean, "exports");
+  const exportsBody = findWorkerScopedBlock(clean, "exports");
   if (exportsBody === null) return [];
-
-  const result = [];
-  const re =
-    /([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\s*:\s*exports\.([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g;
-  let m;
-  while ((m = re.exec(exportsBody)) !== null) {
-    const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
-    const kind = m[4];
-    const args = extractCallArgs(exportsBody, m.index + m[0].length - 1);
-    result.push({ key, kind, args: args.trim() });
-  }
-  return result;
+  return scanConfigEntries(exportsBody, "exports");
 }
 
 /**

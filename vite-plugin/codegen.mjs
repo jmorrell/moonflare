@@ -50,6 +50,13 @@ function safeAccessorName(name) {
   return name;
 }
 
+/** snake_case a binding key into a valid MoonBit method name (digit-prefix safe). */
+function snakeCaseAccessor(key) {
+  let name = toSnakeCase(key);
+  if (/^[0-9]/.test(name)) name = `_${name}`;
+  return safeAccessorName(name);
+}
+
 function findCloudflareConfig(pkgDir) {
   for (const file of [
     "cloudflare.config.ts",
@@ -97,10 +104,10 @@ const LABELLED_KINDS = {
 };
 
 function renderAppEnvAccessor({ entry, doNames, svcNames }) {
-  const method = safeAccessorName(toSnakeCase(entry.key));
+  const method = snakeCaseAccessor(entry.key);
   const binding = entry.key;
 
-  if (entry.kind === "text") {
+  if (entry.kind === "text" || entry.kind === "secret") {
     return `pub async fn AppEnv::${method}(self : AppEnv) -> String raise @runtime.HostError {
   self.env.var_required(${JSON.stringify(binding)})
 }`;
@@ -120,9 +127,13 @@ function renderAppEnvAccessor({ entry, doNames, svcNames }) {
 
   if (entry.kind === "service") {
     // Support both `bindings.worker({ exportName })` and
-    // `bindings.service({ entrypoint })`.
+    // `bindings.service({ entrypoint })`. Only classify a binding as a LOCAL
+    // `<X>Client` when the target worker is absent/self; a remote worker
+    // (`service: "other"` / `worker: "other"`) falls back to ServiceFetcher.
     const entrypoint = extractStringArgAny(entry.args, ["entrypoint", "exportName"]);
-    if (entrypoint && svcNames.has(entrypoint)) {
+    const remote = extractStringArgAny(entry.args, ["service", "worker"]);
+    const isLocal = !remote || remote === "self";
+    if (isLocal && entrypoint && svcNames.has(entrypoint)) {
       return `pub fn AppEnv::${method}(self : AppEnv) -> ${entrypoint}Client {
   { svc: @bindings.service(self.env, ${JSON.stringify(binding)}), }
 }`;
@@ -180,21 +191,32 @@ function renderNamespace(spec) {
 
 function renderTypedRpcMethod({ typeName, receiver, method, ownerAlias }) {
   const rpcParams = method.params.slice(1);
+  // Required labelled (`foo~`) and defaulted params are not marshalable.
   for (const p of rpcParams) {
-    if (p.label) {
+    if ((p.label && !p.optional) || p.hasDefault) {
+      const kind = p.hasDefault ? "defaulted" : "required labelled";
       throw new Error(
-        `[moonflare/vite] RPC method "${method.name}" has a labelled parameter ` +
-          `"${p.name}~" which cannot be marshalled over Workers RPC. Use a ` +
-          `positional parameter instead.`,
+        `[moonflare/vite] RPC method "${method.name}" has a ${kind} parameter ` +
+          `"${p.name}${p.hasDefault ? "~ : T = ..." : "~"}" which cannot be marshalled ` +
+          `over Workers RPC. Use a positional or optional-labelled (\`${p.name}? : T\`) ` +
+          `parameter instead.`,
       );
     }
   }
-  const decls = rpcParams.map(
-    (p) => `${p.name} : ${qualifyType(p.type, { ownerAlias, userAlias: null })}`,
-  );
-  const encodings = rpcParams.map((p) =>
-    encodeReturnExpr(p.type, p.name, { ownerAlias, userAlias: null }),
-  );
+  const decls = rpcParams.map((p) => {
+    const t = qualifyType(p.type, { ownerAlias, userAlias: null });
+    return p.optional ? `${p.name}? : ${t}` : `${p.name} : ${t}`;
+  });
+  const encodings = rpcParams.map((p) => {
+    if (p.optional) {
+      // `match foo { Some(v) => ToJson::to_json(v); None => Json::null() }`
+      return `(match ${p.name} { Some(v) => ${encodeReturnExpr(p.type, "v", {
+        ownerAlias,
+        userAlias: null,
+      })}; None => Json::null() })`;
+    }
+    return encodeReturnExpr(p.type, p.name, { ownerAlias, userAlias: null });
+  });
   const argsExpr = encodings.length ? `args=[${encodings.join(", ")}]` : "";
   const rpcCall = argsExpr
     ? `self.${receiver}.rpc(${JSON.stringify(method.name)}, ${argsExpr})`
@@ -240,6 +262,7 @@ function renderStub(spec) {
 }`,
   ];
   for (const method of spec.rpcMethods) {
+    if (method.name === "fetch") continue; // avoid duplicate `fetch` on the stub
     items.push(
       renderTypedRpcMethod({ typeName: stubName, receiver: "stub", method, ownerAlias }),
     );
@@ -266,6 +289,7 @@ function renderClient(spec) {
 }`,
   ];
   for (const method of spec.rpcMethods) {
+    if (method.name === "fetch") continue; // avoid duplicate `fetch` on `<Svc>Client`
     items.push(
       renderTypedRpcMethod({ typeName: clientName, receiver: "svc", method, ownerAlias }),
     );
@@ -292,6 +316,21 @@ function assembleContent({
   self.env
 }`);
 
+  // Guard against AppEnv accessor name collisions (e.g. `FOO_BAR` and `FooBar`
+  // both snake_case to `foo_bar`).
+  const seen = new Map();
+  for (const entry of envBindings) {
+    const method = snakeCaseAccessor(entry.key);
+    const prev = seen.get(method);
+    if (prev && prev !== entry.key) {
+      throw new Error(
+        `[moonflare/vite] AppEnv binding keys "${prev}" and "${entry.key}" both map to ` +
+          `method "${method}". Rename one of the bindings to avoid a collision.`,
+      );
+    }
+    seen.set(method, entry.key);
+  }
+
   for (const entry of envBindings) {
     const accessor = renderAppEnvAccessor({ entry, doNames, svcNames });
     if (accessor) items.push(accessor);
@@ -305,20 +344,18 @@ function assembleContent({
     items.push(...renderClient(spec));
   }
 
-  return `// Generated by moonflare/vite — DO NOT EDIT.
+  return `// Generated by MoonFlare (moonflare/vite) — DO NOT EDIT.
 ${items.map((item) => `///|\n${item}`).join("\n\n")}
 `;
 }
 
 /**
- * Validate that every `@alias.` reference in the generated file resolves to a
- * package imported by the user's `moon.pkg` (default alias) or a discovered
- * subpackage alias. Throws a clear, actionable error naming missing imports.
+ * Validate that every `@alias.` reference in the generated file resolves to the
+ * EXACT package path imported by the user's `moon.pkg` (or a discovered
+ * subpackage alias). Throws a clear, actionable error naming missing aliases.
  */
 function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntrypoints }) {
   const imports = parseMoonPkgImports(pkgDir); // Map<alias, path>
-  const byPath = new Map();
-  for (const [alias, p] of imports) byPath.set(p, alias);
 
   const KNOWN = {
     runtime: "jmorrell/moonflare/src/runtime",
@@ -329,6 +366,9 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const aliasToPath = {};
   for (const spec of [...durableObjects, ...serviceEntrypoints]) {
     if (spec.pkgAlias && spec.importPath) aliasToPath[spec.pkgAlias] = spec.importPath;
+    // Include the subpackage's own imports so re-exported types referencing
+    // e.g. `@models.Item` (imported by `notes/moon.pkg`) resolve.
+    if (spec.importMap) Object.assign(aliasToPath, spec.importMap);
   }
 
   const aliases = new Set();
@@ -338,15 +378,26 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
 
   const missing = [];
   for (const alias of aliases) {
-    const p = KNOWN[alias] || aliasToPath[alias];
-    if (!p) continue;
-    if (!byPath.has(p)) missing.push(p);
+    const expectedPath = KNOWN[alias] || aliasToPath[alias];
+    if (!expectedPath) {
+      throw new Error(
+        `[moonflare/vite] moonflare.generated.mbt references "@${alias}." which has no known ` +
+          `import path. Add the package to the \`import { ... }\` block in ` +
+          `${path.join(pkgDir, "moon.pkg")}.`,
+      );
+    }
+    if (imports.get(alias) !== expectedPath) {
+      missing.push({ alias, expectedPath });
+    }
   }
   if (missing.length) {
     throw new Error(
-      `[moonflare/vite] moonflare.generated.mbt references packages that are not imported in ` +
-        `${path.join(pkgDir, "moon.pkg")}. Add the missing import(s) to the \`import { ... }\` block:\n` +
-        missing.map((p) => `  ${JSON.stringify(p)},`).join("\n"),
+      `[moonflare/vite] moonflare.generated.mbt references packages that are not imported ` +
+        `(under the exact expected alias) in ${path.join(pkgDir, "moon.pkg")}. Add the missing ` +
+        `import(s) to the \`import { ... }\` block:\n` +
+        missing
+          .map(({ alias, expectedPath }) => `  ${JSON.stringify(expectedPath)} as @${alias},`)
+          .join("\n"),
     );
   }
 }
@@ -354,9 +405,12 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
 /**
  * Generate (or refresh) `moonflare.generated.mbt` in `pkgDir`.
  *
+ * @param {object} opts
+ * @param {boolean} [opts.force] Overwrite an existing non-MoonFlare-generated file.
+ * @param {string} [opts.target] Compilation target (target-gates discovery).
  * @returns {{ generatedPath, content, changed, envBindings, durableObjects, serviceEntrypoints }}
  */
-export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName }) {
+export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force = false, target }) {
   const root = moduleRoot || findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const name = moduleName || readModuleName(root);
 
@@ -369,6 +423,7 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName }) {
     moduleRoot: root,
     moduleName: name,
     pkgDir,
+    target,
   });
 
   const doNames = new Set(durableObjects.map((d) => d.name));
@@ -385,10 +440,17 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName }) {
   validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntrypoints });
 
   const generatedPath = path.join(pkgDir, "moonflare.generated.mbt");
+  const GENERATED_MARKER = "// Generated by MoonFlare";
   let changed = false;
   const existing = fs.existsSync(generatedPath)
     ? fs.readFileSync(generatedPath, "utf8")
     : null;
+  if (existing !== null && !existing.startsWith(GENERATED_MARKER) && force !== true) {
+    throw new Error(
+      `[moonflare/vite] Refusing to overwrite ${generatedPath}: the file was not generated by ` +
+        `MoonFlare. Delete it, or pass { force: true } to overwrite it.`,
+    );
+  }
   if (existing !== content) {
     fs.writeFileSync(generatedPath, content, "utf8");
     changed = true;

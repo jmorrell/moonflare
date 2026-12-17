@@ -18,12 +18,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  maskInactiveTargetItems,
+  maskMoonbitLiteralsAndComments,
   scanBalancedParens,
   splitTopLevelCommas,
   stripMoonbitComments,
 } from "./shared.mjs";
 
-function listMbtFiles(dir) {
+function listMbtFiles(dir, target) {
+  const targetMap = target ? parseMoonPkgTargets(dir) : null;
   try {
     return fs
       .readdirSync(dir, { withFileTypes: true })
@@ -34,10 +37,43 @@ function listMbtFiles(dir) {
           !e.name.endsWith("_test.mbt") &&
           !e.name.endsWith("_wbtest.mbt"),
       )
+      .filter((e) => {
+        if (!targetMap) return true;
+        const allowed = targetMap.get(e.name);
+        // A file listed in `options(targets: { ... })` is only included when the
+        // current target is in its list; unlisted files apply to every target.
+        return !allowed || allowed.has(target);
+      })
       .map((e) => path.join(dir, e.name));
   } catch {
     return [];
   }
+}
+
+/**
+ * Parse `options(targets: { "file.mbt": ["js"], ... })` from `moon.pkg` into a
+ * `Map<fileName, Set<target>>`.
+ */
+function parseMoonPkgTargets(pkgDir) {
+  const map = new Map();
+  const pkgFile = path.join(pkgDir, "moon.pkg");
+  if (!fs.existsSync(pkgFile)) return map;
+  const text = fs.readFileSync(pkgFile, "utf8");
+  const m = text.match(/targets\s*:\s*\{([\s\S]*?)\n\s*\}/);
+  if (!m) return map;
+  const entryRe = /"([^"]+\.mbt)"\s*:\s*\[\s*([^\]]*)\]/g;
+  let e;
+  while ((e = entryRe.exec(m[1])) !== null) {
+    const targets = [...e[2].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+    map.set(e[1], new Set(targets));
+  }
+  return map;
+}
+
+/** Mask literals/comments, then blank out `#cfg`-gated items for other targets. */
+function prepareSourceForDiscovery(source, target) {
+  const masked = maskMoonbitLiteralsAndComments(source);
+  return target ? maskInactiveTargetItems(masked, target) : masked;
 }
 
 function cleanReturnType(raw) {
@@ -197,8 +233,8 @@ export function parseMbti(text) {
 
 /**
  * Parse the `import { ... }` block of a `moon.pkg` into a `Map<alias, path>`.
- * Each entry is `"pkg/path"` or `"pkg/path" as @alias`; the alias defaults to
- * the last path segment.
+ * Each entry is `"pkg/path"` or `"pkg/path" @alias`; the alias defaults to the
+ * last path segment.
  */
 export function parseMoonPkgImports(pkgDir) {
   const pkgFile = path.join(pkgDir, "moon.pkg");
@@ -210,7 +246,7 @@ export function parseMoonPkgImports(pkgDir) {
   if (!blockMatch) return imports;
 
   const body = blockMatch[1];
-  const entryRe = /"([^"]+)"(?:\s+as\s+@?([A-Za-z_][A-Za-z0-9_]*))?/g;
+  const entryRe = /"([^"]+)"(?:\s+@([A-Za-z_][A-Za-z0-9_]*))?/g;
   let m;
   while ((m = entryRe.exec(body)) !== null) {
     const importPath = m[1];
@@ -245,7 +281,7 @@ function parseParam(raw) {
   if (colonIdx < 0) {
     return {
       name: body.replace(/[?~]$/, ""),
-      label: body.endsWith("~"),
+      label: /[?~]$/.test(body),
       optional: body.endsWith("?"),
       hasDefault,
       type: "",
@@ -255,7 +291,7 @@ function parseParam(raw) {
   const type = body.slice(colonIdx + 1).trim();
   return {
     name: rawName.replace(/[?~]$/, ""),
-    label: rawName.endsWith("~"),
+    label: /[?~]$/.test(rawName),
     optional: rawName.endsWith("?"),
     hasDefault,
     type,
@@ -269,51 +305,61 @@ function mbtiParamType(paramStr) {
   return colon < 0 ? s : s.slice(colon + 1).trim();
 }
 
-/** The head identifier of a type string (`@json.Json` → `Json`, `Note?` → `Note`). */
-function baseTypeName(t) {
-  let s = String(t || "").trim();
-  s = s.replace(/^@[A-Za-z_][A-Za-z0-9_.]*\./, "");
-  s = s.replace(/\?+$/, "");
-  const b = s.indexOf("[");
-  if (b >= 0) s = s.slice(0, b);
-  s = s.replace(/^\(/, "").replace(/\)$/, "");
-  return s.trim();
+/**
+ * Structural type comparison ignoring `@pkg.` qualification. Two type strings
+ * match only when their optionality (`?` suffix), tuple arity, generic head and
+ * (recursive) type arguments are identical — `Array[Int]` ≠ `Array[String]`,
+ * `Int?` ≠ `Int`, `@json.Json` ≡ `Json`.
+ */
+function canonicalTypeString(t) {
+  return String(t || "")
+    .replace(/\s+/g, "")
+    .replace(/@[A-Za-z_][A-Za-z0-9_]*\./g, "");
 }
 
-function sameBaseName(a, b) {
-  const sa = baseTypeName(a);
-  const sb = baseTypeName(b);
+function sameTypeStructure(a, b) {
+  const sa = canonicalTypeString(a);
+  const sb = canonicalTypeString(b);
   return Boolean(sa) && Boolean(sb) && sa === sb;
 }
 
 /**
  * Reconcile a source type string with the (possibly stale) `.mbti` type. The
  * source wins unless the `.mbti` type is merely a more-qualified spelling of
- * the same base type (e.g. `Json` → `@json.Json`), in which case the qualified
- * form is adopted.
+ * the SAME structural type (e.g. `Json` → `@json.Json`), in which case the
+ * qualified form is adopted. Optionality, tuple arity, and generic arguments
+ * are compared exactly.
  */
 function enrichType(srcType, mbtiType) {
   const s = String(srcType || "").trim();
   const m = String(mbtiType || "").trim();
   if (!m) return s;
   if (!s) return m;
-  return sameBaseName(s, m) ? m : s;
-}
-
-/** Is a source method parameter an instance receiver (`self` / `Self` / the type)? */
-function isReceiverParam(p, structName) {
-  const name = String(p.name || "").toLowerCase();
-  if (name === "self") return true;
-  const t = baseTypeName(p.type);
-  return t === "Self" || t === structName;
+  return sameTypeStructure(s, m) ? m : s;
 }
 
 /**
- * Extract RPC methods from `.mbt` source for a struct, filtering out static
- * constructors/helpers (no instance receiver) and unconstrained generic methods.
+ * Is a source method parameter a genuine instance receiver? Accepts:
+ *  - `Self`, `<StructName>`, or `@<alias>.<StructName>` as the exact type; OR
+ *  - a bare `self` with NO type annotation (`p.type === ""`).
+ * Rejects `StructName?`, `@other.StructName` (different struct), and
+ * `self : Int32`.
+ */
+function isReceiverParam(p, structName) {
+  const type = String(p.type || "").trim();
+  if (type === "") return true; // bare `self` (no annotation)
+  if (type === "Self" || type === structName) return true;
+  const re = new RegExp(`^@[A-Za-z_][A-Za-z0-9_]*\\.${structName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  return re.test(type);
+}
+
+/**
+ * Extract RPC methods from (masked) `.mbt` source for a struct, filtering out
+ * static constructors/helpers (no instance receiver) and unconstrained generic
+ * methods.
  */
 function extractMethodsForStruct(sourceText, structName) {
-  const clean = stripMoonbitComments(sourceText);
+  const clean = sourceText;
   const methods = [];
   const re = new RegExp(
     `\\bpub\\s+(?:(async)\\s+)?fn\\s+${structName}::([A-Za-z_][A-Za-z0-9_]*)\\s*\\(`,
@@ -348,14 +394,7 @@ function extractMethodsForStruct(sourceText, structName) {
   return methods;
 }
 
-function detectTrait({ mbti, cleanCombined, name }) {
-  if (mbti) {
-    for (const impl of mbti.impls) {
-      if (impl.struct !== name) continue;
-      if (impl.trait === "DurableObject") return "DurableObject";
-      if (impl.trait === "WorkerEntrypoint") return "WorkerEntrypoint";
-    }
-  }
+function detectTrait({ cleanCombined, name }) {
   if (
     new RegExp(
       `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\b`,
@@ -375,8 +414,10 @@ function detectTrait({ mbti, cleanCombined, name }) {
 
 function detectDurableObjectLifecycle(cleanCombined, name) {
   const found = new Set();
+  // `moonfmt` formats trait method impls as `with fn alarm(self)` — the `fn`
+  // keyword is optional, so match it when present.
   const withRe = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\s+with\\s+([A-Za-z_][A-Za-z0-9_]*)`,
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?([A-Za-z_][A-Za-z0-9_]*)`,
     "g",
   );
   let m;
@@ -384,19 +425,23 @@ function detectDurableObjectLifecycle(cleanCombined, name) {
   return found;
 }
 
-/** Detect whether a DO/Service `init`'s `env` parameter is typed `AppEnv`. */
-function detectInitAppEnv(cleanCombined, name, trait) {
+/**
+ * Return the `AppEnv` owner alias of a DO/Service `init`'s `env` parameter:
+ * `""` for a bare `AppEnv`, `"other"` for `@other.AppEnv`, or `null` when the
+ * parameter is not typed `AppEnv`.
+ */
+function detectInitAppEnvOwner(cleanCombined, name, trait) {
   const traitName = trait === "DurableObject" ? "DurableObject" : "WorkerEntrypoint";
   const re = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?${traitName}\\s+for\\s+${name}\\s+with\\s+init\\s*\\(`,
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?${traitName}\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?init\\s*\\(`,
   );
   const m = re.exec(cleanCombined);
-  if (!m) return false;
+  if (!m) return null;
   const openIdx = m.index + m[0].length - 1;
   const closeIdx = scanBalancedParens(cleanCombined, openIdx);
-  if (closeIdx < 0) return false;
+  if (closeIdx < 0) return null;
   const params = splitTopLevelCommas(cleanCombined.slice(openIdx + 1, closeIdx));
-  return isAppEnvType(paramTypeOf(params[1]));
+  return appEnvOwnerAlias(paramTypeOf(params[1]));
 }
 
 const DO_LIFECYCLE = new Set([
@@ -444,12 +489,14 @@ function extractRpcMethods({ mbti, source, name, trait }) {
  * @param {object|null} owner Cross-package ownership info for re-exported types.
  *   `null` means the struct is defined in the worker package itself.
  */
-function discoverStructsInDir(pkgDir, owner) {
+function discoverStructsInDir(pkgDir, owner, target) {
   const watchFiles = [];
-  const files = listMbtFiles(pkgDir);
+  const files = listMbtFiles(pkgDir, target);
   watchFiles.push(...files);
   const combined = files.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  const cleanCombined = stripMoonbitComments(combined);
+  // Mask string literals/comments and blank out `#cfg`-gated items for other
+  // targets so discovery is immune to string content and target-specific code.
+  const cleanCombined = prepareSourceForDiscovery(combined, target);
 
   const mbtiPath = path.join(pkgDir, "pkg.generated.mbti");
   let mbti = null;
@@ -458,15 +505,18 @@ function discoverStructsInDir(pkgDir, owner) {
     watchFiles.push(mbtiPath);
   }
 
+  // Struct names come EXCLUSIVELY from `.mbt` source — a stale `.mbti` never
+  // resurrects deleted structs.
   const names = new Set();
-  if (mbti) for (const n of mbti.structs) names.add(n);
   const structRe = /\bpub(?:\([^)]*\))?\s+struct\s+([A-Z][A-Za-z0-9_]*)\b/g;
   let sm;
   while ((sm = structRe.exec(cleanCombined)) !== null) names.add(sm[1]);
 
+  const importMap = Object.fromEntries(parseMoonPkgImports(pkgDir));
+
   const structs = [];
   for (const name of names) {
-    const trait = detectTrait({ mbti, cleanCombined, name });
+    const trait = detectTrait({ cleanCombined, name });
     if (!trait) continue;
 
     const spec = {
@@ -475,9 +525,12 @@ function discoverStructsInDir(pkgDir, owner) {
       pkgPath: owner ? owner.pkgPath : null,
       pkgAlias: owner ? owner.pkgAlias : null,
       importPath: owner ? owner.importPath : null,
-      rpcMethods: extractRpcMethods({ mbti, source: combined, name, trait }),
+      importMap,
+      rpcMethods: extractRpcMethods({ mbti, source: cleanCombined, name, trait }),
     };
-    spec.initUsesAppEnv = detectInitAppEnv(cleanCombined, name, trait);
+    const initOwner = detectInitAppEnvOwner(cleanCombined, name, trait);
+    spec.initUsesAppEnv = initOwner !== null;
+    spec.initAppEnvOwner = initOwner;
     if (trait === "DurableObject") {
       const lifecycle = detectDurableObjectLifecycle(cleanCombined, name);
       spec.hasFetch = lifecycle.has("fetch");
@@ -496,10 +549,22 @@ function discoverStructsInDir(pkgDir, owner) {
 
 /** Positively identify an `AppEnv` env type (bare `AppEnv` or `@pkg.AppEnv`). */
 export function isAppEnvType(t) {
+  return appEnvOwnerAlias(t) !== null;
+}
+
+/**
+ * Return the owner alias of an `AppEnv` type: `""` for bare `AppEnv`,
+ * `"other"` for `@other.AppEnv`, or `null` when the type is not `AppEnv`.
+ */
+export function appEnvOwnerAlias(t) {
   const s = String(t || "").trim().replace(/\?+$/, "");
-  if (s === "AppEnv") return true;
+  if (s === "AppEnv") return "";
   const lastDot = s.lastIndexOf(".");
-  return lastDot >= 0 && s.slice(lastDot + 1) === "AppEnv";
+  if (lastDot >= 0 && s.slice(lastDot + 1) === "AppEnv") {
+    const head = s.slice(0, lastDot);
+    return head.startsWith("@") ? head.slice(1) : head;
+  }
+  return null;
 }
 
 function paramTypeOf(param) {
@@ -542,48 +607,59 @@ function detectHandlers({ cleanCombined, handlers }) {
     handlers[key] = re.test(cleanCombined);
   }
 
-  // AppEnv detection from `.mbt` source is authoritative.
+  // AppEnv detection from `.mbt` source is authoritative; capture the owner
+  // alias so `@other.AppEnv` handlers wrap with `@other.AppEnv::from`.
   for (const key of ["fetch", "scheduled", "queue", "tail", "email"]) {
     if (!handlers[key]) continue;
     const sig = findFnSignature(cleanCombined, key, { async: true });
     const parts = sig ? splitTopLevelCommas(sig) : [];
     const envType = paramTypeOf(parts[1]);
-    handlers[`${key}UsesAppEnv`] = isAppEnvType(envType);
+    const owner = appEnvOwnerAlias(envType);
+    handlers[`${key}UsesAppEnv`] = owner !== null;
+    handlers[`${key}AppEnvOwner`] = owner;
   }
 }
 
 /**
  * Discover handlers, Durable Objects, and WorkerEntrypoints for a worker package.
  *
+ * @param {string} [target] Compilation target (`js`, `wasm-gc`, `wasm`). When
+ *   set, target-gated files/items (via `moon.pkg` `options(targets:)` and
+ *   `#cfg(...)`) are excluded.
  * @returns {{ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases }}
  */
-export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
+export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
   const watchFiles = [];
   const handlers = {
     explicit: false,
     fetch: false,
     fetchUsesAppEnv: false,
+    fetchAppEnvOwner: null,
     scheduled: false,
     scheduledUsesAppEnv: false,
+    scheduledAppEnvOwner: null,
     queue: false,
     queueUsesAppEnv: false,
+    queueAppEnvOwner: null,
     tail: false,
     tailUsesAppEnv: false,
+    tailAppEnvOwner: null,
     email: false,
     emailUsesAppEnv: false,
+    emailAppEnvOwner: null,
     register: false,
   };
   const durableObjects = [];
   const serviceEntrypoints = [];
 
-  const pkgFiles = listMbtFiles(pkgDir);
+  const pkgFiles = listMbtFiles(pkgDir, target);
   watchFiles.push(...pkgFiles);
   const pkgCombined = pkgFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n");
-  const cleanPkg = stripMoonbitComments(pkgCombined);
+  const cleanPkg = prepareSourceForDiscovery(pkgCombined, target);
 
   detectHandlers({ cleanCombined: cleanPkg, handlers });
 
-  const local = discoverStructsInDir(pkgDir, null);
+  const local = discoverStructsInDir(pkgDir, null, target);
   watchFiles.push(...local.watchFiles);
   const seen = new Set();
   for (const spec of local.structs) {
@@ -602,7 +678,11 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir }) {
     const subDir = resolveSubpackageDir({ moduleRoot, moduleName, importPath });
     if (!subDir) continue;
 
-    const sub = discoverStructsInDir(subDir, { pkgPath: importPath, pkgAlias: alias, importPath });
+    const sub = discoverStructsInDir(
+      subDir,
+      { pkgPath: importPath, pkgAlias: alias, importPath },
+      target,
+    );
     watchFiles.push(...sub.watchFiles);
 
     const typeRe = /\btype\s+([A-Z][A-Za-z0-9_]*)\b/g;
