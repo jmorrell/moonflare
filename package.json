@@ -12,6 +12,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:workers": "vitest run tests/cloudflare-test.test.mjs",
     "test:moon": "moon test --target js && moon test --target wasm-gc",
     "check:moon": "moon check --target js && moon check --target wasm-gc",
     "bench:local": "node benchmarks/run-bench.mjs"
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.1.1",
+    "@cloudflare/vitest-plugin": "^1.12.1",
     "cf": "^1.1.0",
     "esbuild": "^0.28.0",
     "miniflare": "^5.20261210.1",

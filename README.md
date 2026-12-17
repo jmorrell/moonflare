@@ -109,9 +109,9 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`, `send_value`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`) and `QueueMessage` (`body_as`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch`** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) |
-| **Pure MoonBit testing** | `src/testing` → in-memory `TestEnv` mocks (`with_kv`, `with_d1_mock`, `with_r2`, `with_queue`, `with_cache`, `with_do_storage`, `with_sql_rows`, `do_context`, `run`, `run_async`) running on JS, WasmGC, and Wasm |
+| **Testing (`moon test` + `cloudflare:test`)** | Pure MoonBit `TestEnv` doubles in `src/testing` (`moon test`) **plus** real `workerd` E2E & Durable Object tests via `@cloudflare/vitest-plugin` (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`) |
 | **Env & background work** | `Env::var_opt` / `Env::var_required` for secrets and vars, `ExecutionContext::wait_until` for `ctx.waitUntil` work |
-| **Dual-target JS / WasmGC / Wasm** | One codebase, one async runtime: `--target js`, `--target wasm-gc`, `--target wasm` |
+| **Dual-target JS / WasmGC** | One codebase, one async runtime: `--target js` (`moonflare/vite/js`) and `--target wasm-gc` (`moonflare/vite/wasm`) |
 
 ---
 
@@ -195,6 +195,7 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 - [Getting Started](docs/getting-started.md) — prerequisites, project setup, building JS and WasmGC targets, local dev, and deploy.
 - [Vite Plugins & `cf` CLI](docs/vite.md) — `moonflare/vite/js`, `moonflare/vite/wasm`, `.mbt?wasm` compute modules, generated types, and package exports.
 - [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Streaming/SSE, WebSockets, Router, Env/context, KV, D1, R2, Durable Objects + SQLite + Hibernation, `WorkerEntrypoint` RPC, Queues, Cron, platform bindings, and outbound `fetch`.
+- [Testing Guide](docs/testing.md) — real `workerd` E2E & Durable Object tests via `@cloudflare/vitest-plugin` (`cloudflare:test`) plus fast pure-MoonBit `TestEnv` unit tests (`moon test`).
 - [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across both targets.
 - [Benchmark Methodology](docs/benchmarks.md) — workloads, interleaved runs, checksum verification, bundle-size accounting, and local/live reproduction.
 

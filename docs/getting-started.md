@@ -168,14 +168,16 @@ cf deploy
 
 ---
 
-## 3. Testing with `moon test`
+## 3. Testing (`moon test` + `@cloudflare/vitest-plugin`)
 
-Check and test your pure MoonBit logic across both targets directly, including the in-memory `TestEnv` mocks from `src/testing`:
+Check and unit-test your pure MoonBit logic across both targets using the in-memory `TestEnv` mocks in `src/testing`:
 
 ```bash
 moon check --target js && moon check --target wasm-gc
 moon test --target js && moon test --target wasm-gc
 ```
+
+For real `workerd` end-to-end and Durable Object tests (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`), pair `moonflareJs()` / `moonflareWasm()` with `@cloudflare/vitest-plugin` (`cloudflare:test`) in `vitest.config.ts` — see [docs/testing.md](testing.md) and the runnable test suites in [examples/cf-do-sqlite/worker.test.ts](../examples/cf-do-sqlite/worker.test.ts), [examples/cf-do-rpc/worker.test.ts](../examples/cf-do-rpc/worker.test.ts), and [examples/cf-service-rpc/worker.test.ts](../examples/cf-service-rpc/worker.test.ts).
 
 ---
 

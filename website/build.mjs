@@ -1150,10 +1150,10 @@ const FEATURES = [
   },
   {
     icon: "beaker",
-    title: "Pure MoonBit TestEnv Mocks",
-    tag: "@testing.TestEnv",
-    href: "./bindings.html#testing-with-testenv",
-    desc: "In-memory TestEnv doubles (with_kv, with_d1_mock, with_r2, with_queue, with_do_storage, with_sql_rows, run, dispatch_request) that run on both JS and WasmGC.",
+    title: "Testing: moon test + cloudflare:test",
+    tag: "@testing.TestEnv · @cloudflare/vitest-plugin",
+    href: "./getting-started.html#3-testing-moon-test-cloudflaretest",
+    desc: "Fast pure-MoonBit TestEnv mocks plus real workerd E2E & Durable Object tests (SELF.fetch, direct DO RPC, runInDurableObject, runDurableObjectAlarm, evictDurableObject) on JS and WasmGC.",
   },
 ];
 
