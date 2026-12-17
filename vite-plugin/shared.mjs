@@ -2176,8 +2176,8 @@ function collectMutatedObjectNames(
       }
     }
   };
-  const GLOBAL_PROCESS_KEY = "__mf_global_process__";
-  const GLOBAL_CONSOLE_KEY = "__mf_global_console__";
+  const GLOBAL_PROCESS_KEY = Symbol("mf_global_process");
+  const GLOBAL_CONSOLE_KEY = Symbol("mf_global_console");
   const registerNodeProcessAlias = (localName) => {
     if (!localName) return;
     nodeProcessNames.add(localName);
@@ -2748,6 +2748,18 @@ function collectMutatedObjectNames(
           ) {
             return;
           }
+          // Bare `globalThis.process` (when NOT a read-only property/method handled
+          // above) exposes the mutable `process` object itself — escape ONLY
+          // `GLOBAL_PROCESS_KEY` so `process.env[k]` invalidates `Object` without
+          // falsely escaping `globalThis` / `Object` for unrelated configs.
+          if (
+            GLOBAL_ALIAS_NAMES.has(obj.name) &&
+            isGlobalUnshadowed(obj.name, shadowed) &&
+            node.property.name === "process"
+          ) {
+            deepEscaped.add(GLOBAL_PROCESS_KEY);
+            return;
+          }
           // Reading whitelisted read-only global roots off `globalThis`
           // (`globalThis.process.env.DEBUG`) cannot alias `Object`/`console`/`constructor`.
           if (
@@ -3085,14 +3097,34 @@ function collectMutatedObjectNames(
       }
     }
     if (n.type === "ObjectExpression") {
-      const hasAccessorOrProto = (n.properties || []).some(
-        (prop) =>
-          prop.type === "Property" &&
-          (prop.kind !== "init" || isNonNullProtoProp(prop, { includeComputed: true })),
-      );
+      const COERCION_HOOK_KEYS = new Set(["toString", "valueOf", "toJSON"]);
+      const hasAccessorOrProto = (n.properties || []).some((prop) => {
+        if (prop.type !== "Property") return false;
+        if (prop.kind !== "init" || isNonNullProtoProp(prop, { includeComputed: true })) return true;
+        const k = prop.computed
+          ? extractStaticKeyName(prop.key)
+          : prop.key?.type === "Identifier"
+            ? prop.key.name
+            : prop.key?.type === "Literal"
+              ? String(prop.key.value)
+              : null;
+        if (k && COERCION_HOOK_KEYS.has(k)) return true;
+        // Computed symbol coercion hooks like `[Symbol.toPrimitive]() {}` or
+        // `[util.inspect.custom]() {}` can execute on `console.*` / string coercion.
+        if (
+          prop.computed &&
+          k === null &&
+          (prop.method ||
+            prop.value?.type === "FunctionExpression" ||
+            prop.value?.type === "ArrowFunctionExpression")
+        ) {
+          return true;
+        }
+        return false;
+      });
       if (hasAccessorOrProto) {
-        // Accessor getters/setters and non-null `__proto__` properties (including
-        // computed `["__proto__"]`) conservatively escape both owner and refs.
+        // Accessor getters/setters, coercion hooks (`toString`/`valueOf`/symbol hooks),
+        // and non-null `__proto__` properties conservatively escape owner and refs.
         if (ownerName) {
           deepEscaped.add(ownerName);
           maybeProtoObjects.add(ownerName);
@@ -3189,7 +3221,7 @@ function collectMutatedObjectNames(
                   (!p.computed || extractStaticKeyName(p.key) !== null),
               ));
           if (isSafeSingleSource) {
-            const assignOwner = ownerName || `__mf_anon_assign_${anonAssignSeq++}`;
+            const assignOwner = ownerName || Symbol(`mf_anon_assign_${anonAssignSeq++}`);
             recordHelperArgRefs("Object", srcArg, shadowed);
             if (u.type === "Identifier") {
               addDirected(assignTargetsBySource, u.name, assignOwner);

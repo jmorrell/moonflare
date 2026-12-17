@@ -5829,6 +5829,39 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
     }
   });
+
+  it("Round 30 collision-proof Symbol sentinels, console coercion hooks (toString/valueOf/Symbol.toPrimitive), and non-leaking bare globalThis.process rejection", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-3: rejected `globalThis.process` aliases must NOT falsely escape `Object` for unrelated `Object.keys(worker.env)`!
+    for (const validCfg of [
+      `${workerPrefix}\nlet p: any = globalThis.process; p = null; Object.keys(worker.env); export default { worker };`,
+      `import { defineConfig } from "cf/config";\n${workerPrefix}\nconst p: any = (defineConfig as any)({ env: worker }, globalThis.process); Object.keys(worker.env); export default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+
+    // Pro P1 + Codex P1-1 & P1-2:
+    for (const mutCfg of [
+      // Codex P1-1: `toString()` / `[Symbol.toPrimitive]()` coercion in `console.timeStamp` & `node:console` `c.info("%s", label)`
+      `${workerPrefix}\nconst label = { worker, toString() { this.worker.env.DB = bindings.d1(); return "label"; } }; console.timeStamp(label as any); export default { worker };`,
+      `import c from "node:console";\n${workerPrefix}\nconst label = { worker, toString() { this.worker.env.DB = bindings.d1(); return "label"; } }; c.info("%s", label); export default { worker };`,
+      `${workerPrefix}\nconst label = { worker, [Symbol.toPrimitive]() { this.worker.env.DB = bindings.d1(); return "label"; } }; console.timeStamp(label as any); export default { worker };`,
+      // Pro P1 + Codex P1-2: user bindings named `__mf_global_process__` / `__mf_global_console__` cannot collide with Symbol sentinels!
+      `${workerPrefix}\nconst [__mf_global_process__] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...__mf_global_process__ }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      `${workerPrefix}\nconst [__mf_global_console__] = [{ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }]; const merged = { ...worker, ...__mf_global_console__ }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
