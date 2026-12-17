@@ -130,7 +130,7 @@ describe(".mbti parser", () => {
       pkgDir: DO_RPC_DIR,
     });
     expect(handlers.fetch).toBe(true);
-    expect(handlers.fetchUsesAppEnv).toBe(false);
+    expect(handlers.fetchUsesAppEnv).toBe(true);
     const counter = durableObjects.find((d) => d.name === "Counter");
     expect(counter).toBeTruthy();
     expect(counter.hasAlarm).toBe(true);

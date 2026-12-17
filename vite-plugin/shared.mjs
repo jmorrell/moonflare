@@ -1640,6 +1640,73 @@ function resolveWrapperImports(
  *   completely bypass Worker discovery and wrapper generation (never wrap a
  *   compute package even if it defines `pub fn fetch` / `pub fn register`).
  */
+const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepSyncMs(ms) {
+  Atomics.wait(LOCK_SLEEP_BUF, 0, 0, ms);
+}
+
+/**
+ * Serialize temporary wrapper creation + `moon build` + wrapper cleanup within
+ * a MoonBit module/workspace root so concurrent Vite/Vitest processes cannot
+ * delete a sibling wrapper directory while `moon` is scanning module packages.
+ */
+function withModuleBuildLock(lockRoot, fn) {
+  const lockDir = path.join(lockRoot, "_build");
+  fs.mkdirSync(lockDir, { recursive: true });
+  const lockPath = path.join(lockDir, ".moonflare_build.lock");
+  const deadline = Date.now() + 120_000;
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(lockPath, "wx");
+      fs.writeFileSync(fd, `${process.pid}\n`);
+    } catch (err) {
+      if (err && err.code !== "EEXIST") throw err;
+      // Recover stale lock if owner process no longer exists or lock is old.
+      try {
+        const stat = fs.statSync(lockPath);
+        const ownerPid = Number(fs.readFileSync(lockPath, "utf8").trim());
+        let ownerAlive = false;
+        if (Number.isInteger(ownerPid) && ownerPid > 0) {
+          try {
+            process.kill(ownerPid, 0);
+            ownerAlive = true;
+          } catch (e) {
+            ownerAlive = e && e.code === "EPERM";
+          }
+        }
+        if (!ownerAlive || Date.now() - stat.mtimeMs > 120_000) {
+          fs.rmSync(lockPath, { force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(
+          `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+        );
+      }
+      sleepSyncMs(25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // ignore
+    }
+    try {
+      fs.rmSync(lockPath, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function compileMoonbitPackage({
   pkgDir,
   target,
@@ -1682,96 +1749,98 @@ export function compileMoonbitPackage({
   if (fs.existsSync(workManifest)) watchFiles.push(workManifest);
   watchFiles = [...new Set(watchFiles)];
 
-  let wrapper = null;
-  try {
-    let buildPkgDir = pkgDir;
-    if (!computeMode && !handlers.explicit) {
-      const hasEntry =
-        handlers.fetch ||
-        handlers.scheduled ||
-        handlers.queue ||
-        handlers.tail ||
-        handlers.email ||
-        handlers.register ||
-        durableObjects.length > 0 ||
-        serviceEntrypoints.length > 0;
-      if (!hasEntry) {
-        if (!allowCompute) {
-          throw new Error(
-            `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
-              "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint struct), " +
-              'or declare explicit #export_name("mf_init").',
-          );
+  return withModuleBuildLock(buildRoot, () => {
+    let wrapper = null;
+    try {
+      let buildPkgDir = pkgDir;
+      if (!computeMode && !handlers.explicit) {
+        const hasEntry =
+          handlers.fetch ||
+          handlers.scheduled ||
+          handlers.queue ||
+          handlers.tail ||
+          handlers.email ||
+          handlers.register ||
+          durableObjects.length > 0 ||
+          serviceEntrypoints.length > 0;
+        if (!hasEntry) {
+          if (!allowCompute) {
+            throw new Error(
+              `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
+                "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint struct), " +
+                'or declare explicit #export_name("mf_init").',
+            );
+          }
+        } else {
+          wrapper = createZeroBoilerplateWrapper({
+            moduleRoot,
+            moduleName,
+            pkgDir,
+            target,
+            handlers,
+            durableObjects,
+            serviceEntrypoints,
+            importedAliases,
+          });
+          buildPkgDir = wrapper.wrapperDir;
         }
-      } else {
-        wrapper = createZeroBoilerplateWrapper({
-          moduleRoot,
-          moduleName,
-          pkgDir,
-          target,
-          handlers,
-          durableObjects,
-          serviceEntrypoints,
-          importedAliases,
-        });
-        buildPkgDir = wrapper.wrapperDir;
       }
-    }
 
-    const rel = path.relative(buildRoot, buildPkgDir).split(path.sep).join("/");
-    const pkgArg = rel === "" ? "." : rel;
-    const args = ["build"];
-    if (release) args.push("--release");
-    args.push("--target", target, pkgArg);
+      const rel = path.relative(buildRoot, buildPkgDir).split(path.sep).join("/");
+      const pkgArg = rel === "" ? "." : rel;
+      const args = ["build"];
+      if (release) args.push("--release");
+      args.push("--target", target, pkgArg);
 
-    const res = spawnSync("moon", args, {
-      cwd: buildRoot,
-      env: withMoonPath(),
-      encoding: "utf8",
-      maxBuffer: 32 * 1024 * 1024,
-    });
-    if (res.error) {
-      throw new Error(
-        `[moonflare/vite] Failed to run "moon ${args.join(" ")}": ${res.error.message}`,
-      );
-    }
-    if (res.status !== 0) {
-      const output = [res.stdout, res.stderr].filter(Boolean).join("\n");
-      throw new Error(
-        `[moonflare/vite] moon build failed for target "${target}" (exit ${res.status}):\n${output}`,
-      );
-    }
-
-    const ext = target === "js" ? "js" : "wasm";
-    const matches = [];
-    for (const line of (res.stdout || "").split(/\r?\n/)) {
-      const m = line.match(
-        new RegExp(`^\\s+\\S.*?\\s+(?:js|wasm-gc|wasm)\\s+(\\S+\\.${ext})\\s*$`),
-      );
-      if (m && fs.existsSync(m[1].trim())) {
-        matches.push(m[1].trim());
+      const res = spawnSync("moon", args, {
+        cwd: buildRoot,
+        env: withMoonPath(),
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+      });
+      if (res.error) {
+        throw new Error(
+          `[moonflare/vite] Failed to run "moon ${args.join(" ")}": ${res.error.message}`,
+        );
       }
-    }
-    if (matches.length === 0) {
-      throw new Error(
-        `[moonflare/vite] Could not locate compiled .${ext} artifact from moon output:\n${res.stdout}`,
-      );
-    }
+      if (res.status !== 0) {
+        const output = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        throw new Error(
+          `[moonflare/vite] moon build failed for target "${target}" (exit ${res.status}):\n${output}`,
+        );
+      }
 
-    const artifact = matches[matches.length - 1];
-    if (target !== "js" && wasmOpt) {
-      optimizeWasm(artifact, { enabled: true });
+      const ext = target === "js" ? "js" : "wasm";
+      const matches = [];
+      for (const line of (res.stdout || "").split(/\r?\n/)) {
+        const m = line.match(
+          new RegExp(`^\\s+\\S.*?\\s+(?:js|wasm-gc|wasm)\\s+(\\S+\\.${ext})\\s*$`),
+        );
+        if (m && fs.existsSync(m[1].trim())) {
+          matches.push(m[1].trim());
+        }
+      }
+      if (matches.length === 0) {
+        throw new Error(
+          `[moonflare/vite] Could not locate compiled .${ext} artifact from moon output:\n${res.stdout}`,
+        );
+      }
+
+      const artifact = matches[matches.length - 1];
+      if (target !== "js" && wasmOpt) {
+        optimizeWasm(artifact, { enabled: true });
+      }
+      return {
+        artifact,
+        moduleRoot,
+        buildRoot,
+        handlers,
+        durableObjects,
+        serviceEntrypoints,
+        watchFiles,
+      };
+    } finally {
+      if (wrapper) wrapper.cleanup();
     }
-    return {
-      artifact,
-      moduleRoot,
-      buildRoot,
-      handlers,
-      durableObjects,
-      serviceEntrypoints,
-      watchFiles,
-    };
-  } finally {
-    if (wrapper) wrapper.cleanup();
-  }
+  });
 }
