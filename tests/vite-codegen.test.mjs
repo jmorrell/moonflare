@@ -27,12 +27,15 @@ import {
   applyServerWatchConfig,
   compileMoonbitPackage,
   createZeroBoilerplateWrapper,
+  findBuildRoot,
   withModuleBuildLock,
   withMoonPath,
   maskMoonbitLiteralsAndComments,
   maskInactiveTargetItems,
   stripJsComments,
   findWorkerScopedBlock,
+  parseWorkerName,
+  parseCallObjectProps,
   validateJsIdentifiers,
   WATCH_IGNORE_PATTERNS,
 } from "../vite-plugin/shared.mjs";
@@ -2323,18 +2326,18 @@ describe("Wave 2 Round 5 hardening regressions", () => {
   it("P1-R4-01 & P2-R4-01: withModuleBuildLock is re-entrant, does not steal a live old lock, recovers dead-PID locks, and enforces timeouts", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-lock-"));
     try {
-      const lockPath = path.join(dir, "_build", ".moonflare_build.lock");
-      // 1. Re-entrant within the same process.
+      const lockPath = path.join(dir, "_build", ".moonflare_build.lock.d");
+      // 1. Re-entrant within the same process (including symlinked vs realpath root).
       const res = withModuleBuildLock(dir, () => {
         expect(fs.existsSync(lockPath)).toBe(true);
-        return withModuleBuildLock(dir, () => 42);
+        return withModuleBuildLock(fs.realpathSync(dir), () => 42);
       });
       expect(res).toBe(42);
       expect(fs.existsSync(lockPath)).toBe(false);
 
-      // 2. Recovers a lock owned by a provably dead PID.
-      fs.mkdirSync(path.join(dir, "_build"), { recursive: true });
-      fs.writeFileSync(lockPath, "99999999\ndead-token\n", "utf8");
+      // 2. Recovers a lock directory owned by a provably dead PID.
+      fs.mkdirSync(lockPath, { recursive: true });
+      fs.writeFileSync(path.join(lockPath, "owner.99999999.dead_token"), "99999999\ndead_token\n", "utf8");
       const recovered = withModuleBuildLock(dir, () => "recovered", { timeoutMs: 2_000 });
       expect(recovered).toBe("recovered");
       expect(fs.existsSync(lockPath)).toBe(false);
@@ -2342,15 +2345,17 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       // 3. Never steals a lock owned by a live process even when mtime is > 120s old.
       // Simulate another live process using PID 1 (init/launchd) or parent PID.
       const livePid = process.ppid > 1 ? process.ppid : 1;
-      fs.writeFileSync(lockPath, `${livePid}\nlive-other-owner\n`, "utf8");
+      const liveOwnerFile = path.join(lockPath, `owner.${livePid}.live_other_owner`);
+      fs.mkdirSync(lockPath, { recursive: true });
+      fs.writeFileSync(liveOwnerFile, `${livePid}\nlive_other_owner\n`, "utf8");
       const oldTime = new Date(Date.now() - 300_000);
-      fs.utimesSync(lockPath, oldTime, oldTime);
+      fs.utimesSync(liveOwnerFile, oldTime, oldTime);
       expect(() =>
         withModuleBuildLock(dir, () => "should-not-run", { timeoutMs: 120 }),
       ).toThrow(/Timed out waiting for build lock/);
-      // Original owner's lockfile must still exist intact!
-      expect(fs.readFileSync(lockPath, "utf8")).toBe(`${livePid}\nlive-other-owner\n`);
-      fs.unlinkSync(lockPath);
+      // Original owner's lock file must still exist intact!
+      expect(fs.readFileSync(liveOwnerFile, "utf8")).toBe(`${livePid}\nlive_other_owner\n`);
+      fs.rmSync(lockPath, { recursive: true, force: true });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -2644,6 +2649,301 @@ export default defineConfig({
     });
     expect(hmrRes).toBeUndefined();
     expect(sent.length).toBe(0);
+  });
+});
+
+describe("Wave 2 Round 6 hardening regressions", () => {
+  it("P1-R5-02: binary Wasm validator rejects non-final, supertype, and rec-grouped wasm:js-string builtin types identically on Node 22 and Node 26", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-wasm-"));
+    try {
+      // Hand-craft a valid WasmGC module with a NON-FINAL (`0x50 0x00`) `wasm:js-string.length`
+      // function type `(externref) -> i32`. Must be rejected on BOTH Node 22 and Node 26.
+      const nonFinalLen = path.join(dir, "nonfinal-length.wasm");
+      const modName = Buffer.from("wasm:js-string", "utf8");
+      const fnName = Buffer.from("length", "utf8");
+      // Type section: 1 type = sub (0x50), 0 supertypes (0x00), func (0x60), 1 param externref (0x6f), 1 result i32 (0x7f)
+      const typePayload = [0x01, 0x50, 0x00, 0x60, 0x01, 0x6f, 0x01, 0x7f];
+      const impPayload = [0x01, modName.length, ...modName, fnName.length, ...fnName, 0x00, 0x00];
+      fs.writeFileSync(
+        nonFinalLen,
+        Buffer.from([
+          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+          0x01, typePayload.length, ...typePayload,
+          0x02, impPayload.length, ...impPayload,
+        ]),
+      );
+      expect(() => renderStandaloneWasmModule(nonFinalLen)).toThrow(/unsupported|invalid|Unable to parse/i);
+
+      // Multi-type rec group (`0x4e 0x02`) containing `wasm:js-string.length` -> rejected on BOTH Node 22 & 26.
+      const recGroupedLen = path.join(dir, "recgrouped-length.wasm");
+      const recTypePayload = [
+        0x01, 0x4e, 0x02,
+        0x60, 0x01, 0x6f, 0x01, 0x7f, // type 0: (externref) -> i32 (in rec group of size 2!)
+        0x60, 0x00, 0x00, // type 1: () -> ()
+      ];
+      fs.writeFileSync(
+        recGroupedLen,
+        Buffer.from([
+          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+          0x01, recTypePayload.length, ...recTypePayload,
+          0x02, impPayload.length, ...impPayload,
+        ]),
+      );
+      expect(() => renderStandaloneWasmModule(recGroupedLen)).toThrow(/unsupported|invalid|Unable to parse/i);
+
+      // Non-final mutable i16 array used by `wasm:js-string.fromCharCodeArray` -> rejected.
+      const nonFinalArr = path.join(dir, "nonfinal-arr.wasm");
+      const fcaName = Buffer.from("fromCharCodeArray", "utf8");
+      const arrTypePayload = [
+        0x02,
+        0x50, 0x00, 0x5e, 0x77, 0x01, // type 0: non-final (array (mut i16))
+        0x60, 0x03, 0x63, 0x00, 0x7f, 0x7f, 0x01, 0x64, 0x6f, // type 1: ((ref null 0), i32, i32) -> (ref extern)
+      ];
+      const arrImpPayload = [0x01, modName.length, ...modName, fcaName.length, ...fcaName, 0x00, 0x01];
+      fs.writeFileSync(
+        nonFinalArr,
+        Buffer.from([
+          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+          0x01, arrTypePayload.length, ...arrTypePayload,
+          0x02, arrImpPayload.length, ...arrImpPayload,
+        ]),
+      );
+      expect(() => renderStandaloneWasmModule(nonFinalArr)).toThrow(/unsupported|invalid|Unable to parse/i);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R5-03: callback defineConfig (destructured params and block-bodied returns) preserves worker name, bindings, and exports", () => {
+    const arrowCfg = `
+      export default defineConfig(({ mode }) => ({
+        worker: {
+          name: "cb-arrow-worker",
+          env: {
+            NOTES: bindings.durableObject({ exportName: "Notes" }),
+          },
+          exports: {
+            Notes: exports.durableObject(),
+          },
+        },
+      }));
+    `;
+    expect(parseWorkerName(arrowCfg)).toBe("cb-arrow-worker");
+    expect(findWorkerScopedBlock(arrowCfg, "env")).toContain("NOTES");
+    expect(findWorkerScopedBlock(arrowCfg, "exports")).toContain("Notes");
+
+    const blockCfg = `
+      export default defineConfig(async ({ mode }) => {
+        const prefix = mode === "prod" ? "p" : "d";
+        return {
+          worker: {
+            name: "cb-block-worker",
+            env: {
+              MATH: bindings.worker({ worker: "cb-block-worker", exportName: "MathService" }),
+            },
+            exports: {
+              MathService: exports.worker(),
+            },
+          },
+        };
+      });
+    `;
+    expect(parseWorkerName(blockCfg)).toBe("cb-block-worker");
+    expect(findWorkerScopedBlock(blockCfg, "env")).toContain("MATH");
+    expect(findWorkerScopedBlock(blockCfg, "exports")).toContain("MathService");
+  });
+
+  it("P1-R5-04: comment or blank line between #export_name(\"mf_init\") and inactive #cfg masks both", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-cfg-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/http",\n}\n');
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          '#export_name("mf_init")',
+          "// JS-only custom init",
+          "",
+          '#cfg(target="js")',
+          "pub fn init_for_js() -> Unit { () }",
+          "",
+          "///|",
+          "pub fn register() -> Unit { () }",
+        ].join("\n") + "\n",
+      );
+      const jsDisc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
+      expect(jsDisc.handlers.explicit).toBe(true);
+      const gcDisc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "wasm-gc" });
+      expect(gcDisc.handlers.explicit).toBe(false);
+      expect(gcDisc.handlers.register).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R5-05: user DO RPC method named fetch_http is preserved and not shadowed by HTTP helper", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-fetchhttp-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/http",',
+          '  "moonbitlang/core/json",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Fetcher { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Fetcher with init(ctx, _env) { { ctx, } }",
+          "pub async fn Fetcher::fetch_http(self : Fetcher, url : String) -> Int32 raise Error {",
+          "  let _ = (self, url); 200",
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: { FETCHER: bindings.durableObject({ exportName: "Fetcher" }) },
+            exports: { Fetcher: exports.durableObject() },
+          },
+        });`,
+      );
+      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      // Must emit the user's RPC `fetch_http(self, url : String) -> Int32`, NOT the HTTP helper returning `@http.Response`.
+      expect(gen.content).toContain("pub async fn FetcherStub::fetch_http(");
+      expect(gen.content).toContain(") -> Int32 raise Error");
+      expect(gen.content).not.toContain("self.stub.fetch_http(");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P2-R5-02/03/04/05: trailing member access, unicode-escaped keys, mixed @j.Json RPC, ancestor moon.work, and ordinary local-dep HMR watches", () => {
+    // 1. P2-R5-02: trailing expression after `{ ... }` and unicode-escaped `"work\u0065r"` key.
+    const trailing = parseCallObjectProps('{ exportName: "Notes", remote }.remote');
+    expect(trailing.hasDynamicProps).toBe(true);
+    const unicode = parseCallObjectProps('{ "work\\u0065r": "elsewhere", exportName: "Notes" }');
+    expect(unicode.get("worker")?.stringValue).toBe("elsewhere");
+
+    // 2. P2-R5-03: mixed `@j.Json` input + `String` return emits `@j.from_json` (not `@json.from_json`).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-misc-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.work"), 'members = ["app"]\n');
+      const appDir = path.join(dir, "app");
+      const helperDir = path.join(appDir, "helper");
+      fs.mkdirSync(helperDir, { recursive: true });
+      fs.writeFileSync(path.join(appDir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "moonbitlang/core/json" @j,',
+          '  "probe/helper",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(helperDir, "moon.pkg"),
+        "import {}\n",
+      );
+      fs.writeFileSync(
+        path.join(helperDir, "helper.mbt"),
+        'pub fn greeting() -> String { "hi" }\n',
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Svc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          'pub fn Svc::echo(self : Svc, payload : @j.Json) -> String { let _ = (self, payload); @helper.greeting() }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: { SVC: bindings.worker({ worker: "probe", exportName: "Svc" }) },
+            exports: { Svc: exports.worker() },
+          },
+        });`,
+      );
+
+      // P2-R5-04: findBuildRoot finds enclosing `moon.work` above member `moon.mod`.
+      expect(findBuildRoot(appDir)).toBe(path.resolve(dir));
+      expect(findBuildRoot(helperDir)).toBe(path.resolve(dir));
+
+      // P2-R5-03: generateMoonflareTypes emits `@j.from_json` and passes import validation without `@json`.
+      const gen = generateMoonflareTypes({ pkgDir: appDir, target: "js" });
+      expect(gen.content).toContain("@j.from_json");
+      expect(gen.content).not.toContain("@json.from_json");
+
+      // P2-R5-05: discoverPackage watches ordinary imported helper package (`helper/helper.mbt` & `helper/moon.pkg`).
+      const disc = discoverPackage({ moduleRoot: appDir, moduleName: "probe", pkgDir: appDir, target: "js" });
+      expect(disc.watchFiles).toContain(path.join(helperDir, "helper.mbt"));
+      expect(disc.watchFiles).toContain(path.join(helperDir, "moon.pkg"));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P2-R5-05 (post-load dual-plugin HMR): moonflareJs invalidates worker edits, passes compute edits through to moonflareWasm", () => {
+    const svcRpcDir = path.join(ROOT, "examples", "cf-service-rpc");
+    const workerMbt = path.join(svcRpcDir, "worker.mbt");
+    const computeMbt = path.join(svcRpcDir, "compute", "compute.mbt");
+
+    const jsPlugin = moonflareJs({ release: false });
+    const wasmPlugin = moonflareWasm({ release: false, wasmOpt: false });
+    const ctx = { addWatchFile() {} };
+
+    // Load worker in moonflareJs and compute?wasm in moonflareWasm (real dual-plugin setup).
+    const jsOut = jsPlugin.load.call(ctx, workerMbt);
+    expect(jsOut).toContain("__mf_createNativeJsWorker");
+    const wasmOut = wasmPlugin.load.call(ctx, `${computeMbt}?wasm`);
+    expect(wasmOut).toContain("export const fib");
+
+    const invalidated = [];
+    const reloads = [];
+    const makeServer = () => ({
+      moduleGraph: {
+        getModuleById: (id) => ({ id }),
+        invalidateModule: (mod) => invalidated.push(mod.id),
+      },
+      ws: { send: (msg) => reloads.push(msg) },
+    });
+
+    // Editing compute.mbt: moonflareJs returns `undefined` (does NOT short-circuit),
+    // and moonflareWasm invalidates `${computeMbt}?wasm`!
+    const jsResOnCompute = jsPlugin.handleHotUpdate({ file: computeMbt, server: makeServer() });
+    expect(jsResOnCompute).toBeUndefined();
+    expect(invalidated.length).toBe(0);
+
+    const wasmResOnCompute = wasmPlugin.handleHotUpdate({ file: computeMbt, server: makeServer() });
+    expect(wasmResOnCompute).toEqual([]);
+    expect(invalidated).toContain(`${computeMbt}?wasm`);
+    expect(reloads.length).toBe(1);
+
+    // Editing worker.mbt: moonflareJs invalidates workerMbt, while moonflareWasm ignores it.
+    invalidated.length = 0;
+    reloads.length = 0;
+    const wasmResOnWorker = wasmPlugin.handleHotUpdate({ file: workerMbt, server: makeServer() });
+    expect(wasmResOnWorker).toBeUndefined();
+    expect(invalidated.length).toBe(0);
+
+    const jsResOnWorker = jsPlugin.handleHotUpdate({ file: workerMbt, server: makeServer() });
+    expect(jsResOnWorker).toEqual([]);
+    expect(invalidated).toContain(workerMbt);
+    expect(reloads.length).toBe(1);
   });
 });
 

@@ -788,6 +788,28 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
   }
 
   const pkgImports = parseMoonPkgImports(pkgDir);
+
+  // Recursively collect watch files for all locally imported packages within
+  // the same module (not only `pub using` re-exports) so HMR invalidates when
+  // an ordinary imported helper package's `.mbt` or `moon.pkg` changes.
+  const visitedLocalDirs = new Set([path.resolve(pkgDir)]);
+  const collectLocalDepWatches = (importsMap) => {
+    for (const importPath of importsMap.values()) {
+      const subDir = resolveSubpackageDir({ moduleRoot, moduleName, importPath });
+      if (!subDir) continue;
+      const resolvedSub = path.resolve(subDir);
+      if (visitedLocalDirs.has(resolvedSub)) continue;
+      visitedLocalDirs.add(resolvedSub);
+      for (const f of listMbtFiles(subDir, target)) watchFiles.push(f);
+      const subManifest = path.join(subDir, "moon.pkg");
+      if (fs.existsSync(subManifest)) watchFiles.push(subManifest);
+      const subMbti = path.join(subDir, "pkg.generated.mbti");
+      if (fs.existsSync(subMbti)) watchFiles.push(subMbti);
+      collectLocalDepWatches(parseMoonPkgImports(subDir));
+    }
+  };
+  collectLocalDepWatches(pkgImports);
+
   const usingRe = /\bpub\s+using\s+@([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]+)\}/g;
   let um;
   while ((um = usingRe.exec(cleanPkg)) !== null) {

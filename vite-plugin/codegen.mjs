@@ -250,6 +250,7 @@ function renderStub(spec, importedAliases) {
   const mergedAliases = { ...(importedAliases || {}), ...(spec.importMap || {}) };
   const hasHttpImport =
     importedAliases?.http === "jmorrell/moonflare/src/http";
+  const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
   const items = [
     `pub struct ${stubName} {
   priv stub : @bindings.DurableObjectStub
@@ -264,7 +265,7 @@ function renderStub(spec, importedAliases) {
   self.stub.fetch(url, http_method~, headers~, body~)
 }`,
   ];
-  if (hasHttpImport) {
+  if (hasHttpImport && !hasUserFetchHttpRpc) {
     items.push(
       `pub async fn ${stubName}::fetch_http(
   self : ${stubName},
@@ -278,7 +279,7 @@ function renderStub(spec, importedAliases) {
     );
   }
   for (const method of spec.rpcMethods) {
-    if (method.name === "fetch" || (hasHttpImport && method.name === "fetch_http")) continue;
+    if (method.name === "fetch") continue;
     items.push(
       renderTypedRpcMethod({
         typeName: stubName,

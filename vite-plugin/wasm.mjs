@@ -195,11 +195,14 @@ function parseWasmTypesAndImports(bytes) {
       else readU32();
     }
   };
-  const readSubType = () => {
+  const readSubType = (recGroupSize) => {
     let b = readByte();
+    let isFinal = true;
+    const superTypes = [];
     if (b === 0x50 || b === 0x4f) {
+      isFinal = b === 0x4f;
       const supCount = readU32();
-      for (let i = 0; i < supCount; i++) readU32();
+      for (let i = 0; i < supCount; i++) superTypes.push(readU32());
       b = readByte();
     }
     if (b === 0x60) {
@@ -209,7 +212,7 @@ function parseWasmTypesAndImports(bytes) {
       const rCount = readU32();
       const results = [];
       for (let i = 0; i < rCount; i++) results.push(readValType());
-      return { kind: "func", params, results };
+      return { kind: "func", params, results, isFinal, superTypes, recGroupSize };
     }
     if (b === 0x5f) {
       const fCount = readU32();
@@ -217,12 +220,12 @@ function parseWasmTypesAndImports(bytes) {
         readStorageType();
         readByte(); // mutability
       }
-      return { kind: "struct" };
+      return { kind: "struct", isFinal, superTypes, recGroupSize };
     }
     if (b === 0x5e) {
       const elem = readStorageType();
       const mut = readByte();
-      return { kind: "array", elem, mutable: mut !== 0 };
+      return { kind: "array", elem, mutable: mut !== 0, isFinal, superTypes, recGroupSize };
     }
     throw new Error(`Unsupported Wasm type opcode 0x${b.toString(16)}`);
   };
@@ -242,9 +245,9 @@ function parseWasmTypesAndImports(bytes) {
         if (bytes[pos] === 0x4e) {
           pos++;
           const subCount = readU32();
-          for (let j = 0; j < subCount; j++) types.push(readSubType());
+          for (let j = 0; j < subCount; j++) types.push(readSubType(subCount));
         } else {
-          types.push(readSubType());
+          types.push(readSubType(1));
         }
       }
     } else if (secId === 2) {
@@ -304,10 +307,20 @@ function isExternResult(t) {
 function isI32(t) {
   return Boolean(t && t.kind === "i32");
 }
+function isCanonicalSingletonFinal(def) {
+  return Boolean(
+    def &&
+      def.isFinal === true &&
+      Array.isArray(def.superTypes) &&
+      def.superTypes.length === 0 &&
+      def.recGroupSize === 1,
+  );
+}
 function isI16ArrayRef(t, types, { requireMutable = false } = {}) {
   if (!t || t.kind !== "ref" || !t.nullable) return false;
   const def = types[t.typeIdx];
   if (!def || def.kind !== "array" || def.elem?.kind !== "i16") return false;
+  if (!isCanonicalSingletonFinal(def)) return false;
   if (requireMutable && !def.mutable) return false;
   return true;
 }
@@ -407,7 +420,12 @@ function validateJsStringBuiltinsBinary(wasmBytes) {
       const checkSig = JS_STRING_BUILTIN_SIGS[imp.name];
       if (imp.kind !== "function" || !checkSig) {
         errors.push(`${imp.module}.${imp.name} (${imp.kind})`);
-      } else if (!imp.funcType || imp.funcType.kind !== "func" || !checkSig(imp.funcType, types)) {
+      } else if (
+        !imp.funcType ||
+        imp.funcType.kind !== "func" ||
+        !isCanonicalSingletonFinal(imp.funcType) ||
+        !checkSig(imp.funcType, types)
+      ) {
         errors.push(`${imp.module}.${imp.name} (invalid builtin function signature)`);
       }
     }
@@ -629,6 +647,7 @@ export function moonflareWasm(options = {}) {
         entryIds.add(id); // track the full resolved id (with query)
         for (const extraFile of result.watchFiles) {
           watch(extraFile);
+          ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
         }
         return renderStandaloneWasmModule(result.artifact);
       }
@@ -648,6 +667,7 @@ export function moonflareWasm(options = {}) {
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
+        ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
       }
 
       const { doSpecs, svcSpecs } = buildClassSpecs({

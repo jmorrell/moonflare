@@ -99,6 +99,7 @@ export function moonflareJs(options = {}) {
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
+        ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
       }
 
       const { doSpecs, svcSpecs } = buildClassSpecs({

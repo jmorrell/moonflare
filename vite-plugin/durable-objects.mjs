@@ -121,6 +121,16 @@ function isJsonType(type, importedAliases = null) {
   return false;
 }
 
+function jsonDecodePrefix(importedAliases = null) {
+  if (importedAliases) {
+    if (importedAliases.json === "moonbitlang/core/json") return "@json";
+    for (const [alias, pkgPath] of Object.entries(importedAliases)) {
+      if (pkgPath === "moonbitlang/core/json") return `@${alias}`;
+    }
+  }
+  return "@json";
+}
+
 /**
  * Decode a JSON `Json` value into a MoonBit typed value (RPC argument decoding
  * and typed-stub return decoding share this).
@@ -138,7 +148,8 @@ export function decodeArgExpr(type, jsonExpr, opts) {
     // Checked: reject fractional numbers instead of silently truncating.
     return `(match ${jsonExpr} { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })`;
   }
-  return `(@json.from_json(${jsonExpr}) : ${qualifyType(t, o)})`;
+  const jp = jsonDecodePrefix(o.importedAliases);
+  return `(${jp}.from_json(${jsonExpr}) : ${qualifyType(t, o)})`;
 }
 
 /**

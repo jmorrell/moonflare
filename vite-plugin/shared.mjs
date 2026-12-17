@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { discoverPackage } from "./mbti.mjs";
+import { discoverPackage, parseMoonPkgImports } from "./mbti.mjs";
 import {
   renderDurableObjectMoonbitCode,
   renderServiceEntrypointMoonbitCode,
@@ -764,7 +764,14 @@ function findLeadingAttrGroupStart(maskedOut, pos) {
     const trimmed = rawLine.trim();
 
     if (revParenDepth === 0) {
-      if (!trimmed || trimmed.startsWith("///|")) break;
+      if (trimmed.startsWith("///|")) break;
+      // Blank lines (including comment lines masked to spaces by
+      // `maskMoonbitLiteralsAndComments`) can appear between stacked attributes
+      // like `#export_name("mf_init")\n// note\n#cfg(target="js")`.
+      if (!trimmed) {
+        cursor = prevLineStart;
+        continue;
+      }
       if (/^#[A-Za-z_]/.test(trimmed)) {
         groupStart = prevLineStart;
         cursor = prevLineStart;
@@ -1076,17 +1083,66 @@ function decodeStaticJsStringLiteral(raw) {
       if (s[i] === "$" && s[i + 1] === "{") return null;
     }
   }
-  // Unescape common JS escapes.
+  // Unescape JS escapes including `\xXX`, `\uXXXX`, and `\u{XXXXX}`.
   let out = "";
   for (let i = 1; i < s.length - 1; i++) {
     const c = s[i];
     if (c === "\\" && i + 1 < s.length - 1) {
       const next = s[i + 1];
-      if (next === "n") out += "\n";
-      else if (next === "r") out += "\r";
-      else if (next === "t") out += "\t";
-      else out += next;
-      i++;
+      if (next === "n") {
+        out += "\n";
+        i++;
+      } else if (next === "r") {
+        out += "\r";
+        i++;
+      } else if (next === "t") {
+        out += "\t";
+        i++;
+      } else if (next === "b") {
+        out += "\b";
+        i++;
+      } else if (next === "f") {
+        out += "\f";
+        i++;
+      } else if (next === "v") {
+        out += "\v";
+        i++;
+      } else if (next === "0" && !/[0-9]/.test(s[i + 2] || "")) {
+        out += "\0";
+        i++;
+      } else if (next === "x" && i + 3 < s.length - 1) {
+        const hex = s.slice(i + 2, i + 4);
+        if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+          out += String.fromCharCode(parseInt(hex, 16));
+          i += 3;
+        } else {
+          return null;
+        }
+      } else if (next === "u") {
+        if (s[i + 2] === "{") {
+          const closeBrace = s.indexOf("}", i + 3);
+          if (closeBrace < 0 || closeBrace >= s.length - 1) return null;
+          const hex = s.slice(i + 3, closeBrace);
+          if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
+          const cp = parseInt(hex, 16);
+          if (cp > 0x10ffff) return null;
+          out += String.fromCodePoint(cp);
+          i = closeBrace;
+        } else if (i + 5 < s.length - 1) {
+          const hex = s.slice(i + 2, i + 6);
+          if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+            out += String.fromCharCode(parseInt(hex, 16));
+            i += 5;
+          } else {
+            return null;
+          }
+        } else {
+          return null;
+        }
+      } else {
+        out += next;
+        i++;
+      }
       continue;
     }
     out += c;
@@ -1225,6 +1281,15 @@ export function parseCallObjectProps(args) {
     dyn.hasDynamicProps = true;
     return dyn;
   }
+  // Ensure the object literal is not followed by property access / operators
+  // such as `{ exportName: "Notes", remote }.remote` or `|| fallback`.
+  const closeIdx = body.length + 1;
+  const trailing = a.slice(closeIdx + 1).trim();
+  if (trailing && !trailing.startsWith(",")) {
+    const dyn = new Map();
+    dyn.hasDynamicProps = true;
+    return dyn;
+  }
   return parseTopLevelObjectProps(body);
 }
 
@@ -1244,8 +1309,152 @@ function findTopLevelObjectBlock(objBody, key) {
 }
 
 /**
+ * Extract the `{ ... }` body of a top-level `return { ... }` or `return ({ ... })`
+ * statement inside a function block body.
+ */
+function extractReturnedObjectFromBlock(blockBody) {
+  const n = blockBody.length;
+  let depth = 0;
+  for (let i = 0; i < n; ) {
+    const ch = blockBody[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(blockBody, i);
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === "}" || ch === ")" || ch === "]") {
+      if (depth > 0) depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0 && blockBody.startsWith("return", i)) {
+      const before = i === 0 ? "" : blockBody[i - 1];
+      const after = blockBody[i + 6] || "";
+      if (!/[A-Za-z0-9_$]/.test(before) && !/[A-Za-z0-9_$]/.test(after)) {
+        let j = i + 6;
+        while (j < n && /\s/.test(blockBody[j])) j++;
+        if (blockBody[j] === "(") {
+          const inner = extractBalancedBlock(blockBody, j, "(", ")");
+          if (inner !== null && inner.trim().startsWith("{")) {
+            return extractBalancedBlock(inner.trim(), 0, "{", "}");
+          }
+        } else if (blockBody[j] === "{") {
+          return extractBalancedBlock(blockBody, j, "{", "}");
+        }
+      }
+    }
+    i++;
+  }
+  return null;
+}
+
+/**
+ * Extract the root config object literal `{ ... }` from an expression that may
+ * be an object literal (`{ ... }`), a parenthesized object (`({ ... })`), an
+ * arrow function (`({ mode }) => ({ ... })` or `async ({ mode }) => { return { ... }; }`),
+ * or a `function(...) { return { ... }; }` expression.
+ */
+function extractConfigObjectFromExpr(expr) {
+  let s = String(expr || "").trim();
+  if (!s) return null;
+
+  // Strip leading `async` keyword on callback configs.
+  if (/^async\b/.test(s)) {
+    const rest = s.slice(5).trim();
+    if (rest.startsWith("(") || rest.startsWith("function") || /^[A-Za-z_$]/.test(rest)) {
+      s = rest;
+    }
+  }
+
+  // `function [name](...) [: RetType] { ... return { ... }; }`
+  if (/^function\b/.test(s)) {
+    const openParen = s.indexOf("(");
+    if (openParen < 0) return null;
+    const closeParen = scanBalancedParens(s, openParen);
+    if (closeParen < 0) return null;
+    const braceIdx = s.indexOf("{", closeParen + 1);
+    if (braceIdx < 0) return null;
+    const body = extractBalancedBlock(s, braceIdx, "{", "}");
+    return body !== null ? extractReturnedObjectFromBlock(body) : null;
+  }
+
+  // Direct object literal `{ ... }`
+  if (s.startsWith("{")) {
+    return extractBalancedBlock(s, 0, "{", "}");
+  }
+
+  // Parenthesized expression `({ ... })` OR arrow function `(...) [: Ret] => ...`
+  if (s.startsWith("(")) {
+    const closeParen = scanBalancedParens(s, 0);
+    if (closeParen < 0) return null;
+    // Check if an arrow `=>` follows the parameter list (skipping optional `: ReturnType`).
+    let j = closeParen + 1;
+    let angle = 0;
+    let paren = 0;
+    let brace = 0;
+    let arrowIdx = -1;
+    while (j < s.length) {
+      const c = s[j];
+      if (c === '"' || c === "'" || c === "`") {
+        j = skipJsString(s, j);
+        continue;
+      }
+      if (c === "(") paren++;
+      else if (c === ")" && paren > 0) paren--;
+      else if (c === "{") brace++;
+      else if (c === "}" && brace > 0) brace--;
+      else if (c === "<") angle++;
+      else if (c === ">" && angle > 0) angle--;
+      else if (paren === 0 && brace === 0 && angle === 0 && c === "=" && s[j + 1] === ">") {
+        arrowIdx = j;
+        break;
+      }
+      j++;
+    }
+    if (arrowIdx >= 0) {
+      const rhs = s.slice(arrowIdx + 2).trim();
+      if (rhs.startsWith("(")) {
+        const inner = extractBalancedBlock(rhs, 0, "(", ")");
+        if (inner !== null && inner.trim().startsWith("{")) {
+          return extractBalancedBlock(inner.trim(), 0, "{", "}");
+        }
+      } else if (rhs.startsWith("{")) {
+        const blockBody = extractBalancedBlock(rhs, 0, "{", "}");
+        return blockBody !== null ? extractReturnedObjectFromBlock(blockBody) : null;
+      }
+      return null;
+    }
+    // Not an arrow function — unwrap parenthesized expression `({ ... })`.
+    const inner = s.slice(1, closeParen).trim();
+    return extractConfigObjectFromExpr(inner);
+  }
+
+  // Single-identifier arrow function: `env => ({ ... })` or `env => { return { ... }; }`
+  const singleArrow = s.match(/^[A-Za-z_$][A-Za-z0-9_$]*\s*=>/);
+  if (singleArrow) {
+    const rhs = s.slice(singleArrow[0].length).trim();
+    if (rhs.startsWith("(")) {
+      const inner = extractBalancedBlock(rhs, 0, "(", ")");
+      if (inner !== null && inner.trim().startsWith("{")) {
+        return extractBalancedBlock(inner.trim(), 0, "{", "}");
+      }
+    } else if (rhs.startsWith("{")) {
+      const blockBody = extractBalancedBlock(rhs, 0, "{", "}");
+      return blockBody !== null ? extractReturnedObjectFromBlock(blockBody) : null;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Locate the root config object literal `{ ... }` inside a Cloudflare config
  * file (supporting `defineConfig({ ... })`, `defineConfig(() => ({ ... }))`,
+ * `defineConfig(({ mode }) => ({ ... }))`, block-bodied callbacks,
  * `export default { ... }`, and plain `{ ... }` fragments).
  */
 function findConfigRootObjectBody(clean) {
@@ -1272,14 +1481,8 @@ function findConfigRootObjectBody(clean) {
         if (clean[j] === "(") {
           const argBody = extractBalancedBlock(clean, j, "(", ")");
           if (argBody !== null) {
-            const trimmed = argBody.trim();
-            if (trimmed.startsWith("{")) {
-              return extractBalancedBlock(trimmed, 0, "{", "}");
-            }
-            const braceIdx = trimmed.indexOf("{");
-            if (braceIdx >= 0) {
-              return extractBalancedBlock(trimmed, braceIdx, "{", "}");
-            }
+            const obj = extractConfigObjectFromExpr(argBody);
+            if (obj !== null) return obj;
           }
         }
       }
@@ -1287,7 +1490,7 @@ function findConfigRootObjectBody(clean) {
     i++;
   }
 
-  // 2. Look for `export default { ... }` or `export default ({ ... })`.
+  // 2. Look for `export default ...`.
   i = 0;
   while (i < n) {
     const ch = clean[i];
@@ -1304,14 +1507,8 @@ function findConfigRootObjectBody(clean) {
         if (clean.startsWith("default", j) && !/[A-Za-z0-9_$]/.test(clean[j + 7] || "")) {
           j += 7;
           while (j < n && /\s/.test(clean[j])) j++;
-          if (clean[j] === "(") {
-            const inner = extractBalancedBlock(clean, j, "(", ")");
-            if (inner !== null && inner.trim().startsWith("{")) {
-              return extractBalancedBlock(inner.trim(), 0, "{", "}");
-            }
-          } else if (clean[j] === "{") {
-            return extractBalancedBlock(clean, j, "{", "}");
-          }
+          const obj = extractConfigObjectFromExpr(clean.slice(j));
+          if (obj !== null) return obj;
         }
       }
     }
@@ -1884,67 +2081,48 @@ function isPidAlive(pid) {
   }
 }
 
-function tryReapStaleLock(lockPath) {
-  const reapPath = `${lockPath}.reap`;
-  let reapFd = null;
+function tryCleanDeadOwners(lockPath) {
+  let cleaned = false;
   try {
-    reapFd = fs.openSync(reapPath, "wx", 0o600);
-    fs.writeFileSync(reapFd, `${process.pid}\n`);
-  } catch (err) {
-    if (err && err.code === "EEXIST") {
-      // Recover an abandoned reap file only if its owner process is dead.
-      try {
-        const raw = fs.readFileSync(reapPath, "utf8");
-        const reapPid = Number(raw.split(/\r?\n/, 1)[0].trim());
-        const st = fs.statSync(reapPath);
-        if (
-          (Number.isInteger(reapPid) && reapPid > 0 && !isPidAlive(reapPid)) ||
-          (!raw.trim() && Date.now() - st.mtimeMs > 5_000)
-        ) {
-          fs.rmSync(reapPath, { force: true });
+    const entries = fs.readdirSync(lockPath);
+    if (entries.length === 0) return true;
+    for (const entry of entries) {
+      const m = entry.match(/^owner\.(\d+)\.(.+)$/);
+      if (!m) continue;
+      const ownerPid = Number(m[1]);
+      if (Number.isInteger(ownerPid) && ownerPid > 0 && !isPidAlive(ownerPid)) {
+        // Only unlinks THIS exact dead owner's token-named file — can never
+        // touch a live owner's differently named file even under arbitrary races.
+        try {
+          fs.unlinkSync(path.join(lockPath, entry));
+          cleaned = true;
+        } catch (err) {
+          if (!err || err.code !== "ENOENT") throw err;
         }
-      } catch {
-        // ignore
       }
     }
+  } catch (err) {
+    if (err && err.code === "ENOENT") return true;
     return false;
   }
-
-  try {
-    const raw = fs.readFileSync(lockPath, "utf8");
-    const ownerPid = Number(raw.split(/\r?\n/, 1)[0].trim());
-    if (Number.isInteger(ownerPid) && ownerPid > 0 && !isPidAlive(ownerPid)) {
-      fs.unlinkSync(lockPath);
-      return true;
-    }
-    // An empty/corrupt lock file can only occur from an external/legacy writer;
-    // never unlink immediately — require a grace period so we never race creation.
-    if (!raw.trim()) {
-      const st = fs.statSync(lockPath);
-      if (Date.now() - st.mtimeMs > 5_000) {
-        fs.unlinkSync(lockPath);
-        return true;
-      }
-    }
-    return false;
-  } catch {
-    return false;
-  } finally {
-    try {
-      fs.closeSync(reapFd);
-    } catch {
-      // ignore
-    }
-    try {
-      fs.rmSync(reapPath, { force: true });
-    } catch {
-      // ignore
-    }
-  }
+  return cleaned;
 }
 
+/**
+ * Find the enclosing MoonBit workspace/build root for `pkgDir`.
+ * Prefers an enclosing `moon.work` anywhere up the ancestor chain (so workspace
+ * members share one workspace manifest and build lock), falling back to the
+ * nearest `moon.mod` / `moon.mod.json`.
+ */
 export function findBuildRoot(pkgDir) {
-  return findDirUp(pkgDir, ["moon.work", "moon.mod", "moon.mod.json"]);
+  let cur = path.resolve(pkgDir);
+  for (;;) {
+    if (fs.existsSync(path.join(cur, "moon.work"))) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
 }
 
 /**
@@ -1953,14 +2131,22 @@ export function findBuildRoot(pkgDir) {
  * concurrent Vite/Vitest processes cannot overwrite `moonflare.generated.mbt`
  * or delete a sibling wrapper directory while `moon` is scanning packages.
  *
- * Uses atomic temp-file + `linkSync` publication, inode/token-verified release,
- * and serialized dead-PID stale recovery so a live owner's lock can never be
- * stolen or unlinked by a competitor. Re-entrant within the same process.
+ * Uses POSIX-atomic non-empty directory publication (`renameSync(tmpDir, lockPath)`)
+ * containing a unique `owner.<pid>.<nonce>` file:
+ * - POSIX `rename` refuses to overwrite a non-empty directory (`ENOTEMPTY`/`EEXIST`),
+ *   so a live owner's lock can never be overwritten.
+ * - Dead-PID stale recovery only unlinks the dead owner's exact token-named file
+ *   (`owner.<deadPid>.<deadNonce>`), so concurrent contenders can never unlink or
+ *   steal a replacement live owner's lock.
+ * - Release unlinks only our own token-named file and attempts `rmdirSync(lockPath)`
+ *   (which fails harmlessly with `ENOTEMPTY` if another owner already claimed it).
+ * Re-entrant within the same process (canonicalized via `realpathSync`).
  */
 export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) {
-  const lockDir = path.join(path.resolve(lockRoot), "_build");
-  fs.mkdirSync(lockDir, { recursive: true });
-  const lockPath = path.join(lockDir, ".moonflare_build.lock");
+  const rawLockDir = path.join(path.resolve(lockRoot), "_build");
+  fs.mkdirSync(rawLockDir, { recursive: true });
+  const lockDir = fs.realpathSync(rawLockDir);
+  const lockPath = path.join(lockDir, ".moonflare_build.lock.d");
 
   const depth = ACTIVE_BUILD_LOCKS.get(lockPath) || 0;
   if (depth > 0) {
@@ -1972,48 +2158,57 @@ export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) 
     }
   }
 
-  const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}:${++lockSeq}`;
-  const payload = `${process.pid}\n${token}\n`;
-  const tmpPath = path.join(
-    lockDir,
-    `.moonflare_build.lock.tmp.${process.pid}.${lockSeq}.${Math.random().toString(36).slice(2)}`,
+  const nonce = `${Date.now()}_${++lockSeq}_${Math.random().toString(36).slice(2)}`;
+  const ownerFileName = `owner.${process.pid}.${nonce}`;
+  const tmpDir = path.join(lockDir, `.moonflare_build.tmp.${process.pid}.${nonce}`);
+  fs.mkdirSync(tmpDir, { mode: 0o700 });
+  fs.writeFileSync(
+    path.join(tmpDir, ownerFileName),
+    `${process.pid}\n${nonce}\n`,
+    { flag: "wx", mode: 0o600 },
   );
-  fs.writeFileSync(tmpPath, payload, { flag: "wx", mode: 0o600 });
-  const ownedStat = fs.statSync(tmpPath);
 
   const deadline = Date.now() + timeoutMs;
   let acquired = false;
   try {
-    while (!acquired) {
+    for (;;) {
       try {
-        fs.linkSync(tmpPath, lockPath);
+        fs.renameSync(tmpDir, lockPath);
         acquired = true;
         break;
       } catch (err) {
-        if (err && err.code !== "EEXIST") throw err;
-        const reaped = tryReapStaleLock(lockPath);
-        if (reaped) {
-          // Retry immediately after reaping a confirmed-dead owner's lock.
-          if (Date.now() > deadline) {
-            throw new Error(
-              `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
-            );
-          }
+        if (
+          !err ||
+          (err.code !== "ENOTEMPTY" && err.code !== "EEXIST" && err.code !== "EPERM")
+        ) {
+          throw err;
+        }
+        const cleaned = tryCleanDeadOwners(lockPath);
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) {
+          throw new Error(
+            `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+          );
+        }
+        if (cleaned) {
+          // Dead owner file removed (or lock dir already empty); retry before sleeping.
           continue;
         }
+        sleepSyncMs(Math.min(25, remaining));
         if (Date.now() > deadline) {
           throw new Error(
             `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
           );
         }
-        sleepSyncMs(25);
       }
     }
   } finally {
-    try {
-      fs.unlinkSync(tmpPath);
-    } catch {
-      // ignore
+    if (!acquired) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -2023,16 +2218,14 @@ export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) 
   } finally {
     ACTIVE_BUILD_LOCKS.delete(lockPath);
     try {
-      const currentStat = fs.statSync(lockPath);
-      if (
-        currentStat.dev === ownedStat.dev &&
-        currentStat.ino === ownedStat.ino &&
-        fs.readFileSync(lockPath, "utf8") === payload
-      ) {
-        fs.unlinkSync(lockPath);
-      }
+      fs.unlinkSync(path.join(lockPath, ownerFileName));
     } catch {
       // ignore
+    }
+    try {
+      fs.rmdirSync(lockPath);
+    } catch {
+      // ignore (ENOTEMPTY if another process already claimed the vacated lock)
     }
   }
 }
@@ -2056,7 +2249,8 @@ export function compileMoonbitPackage({
     let watchFiles;
     let importedAliases;
     if (computeMode) {
-      // Pure/self-contained compute module: no discovery, no wrapper.
+      // Pure/self-contained compute module: no discovery, no wrapper, but
+      // still watch locally imported module subpackages for HMR.
       handlers = { explicit: false };
       durableObjects = [];
       serviceEntrypoints = [];
@@ -2067,6 +2261,26 @@ export function compileMoonbitPackage({
         const p = path.join(moduleRoot, mf);
         if (fs.existsSync(p)) watchFiles.push(p);
       }
+      const visited = new Set([path.resolve(pkgDir)]);
+      const walkLocalDeps = (dir) => {
+        for (const impPath of parseMoonPkgImports(dir).values()) {
+          let subDir = null;
+          if (impPath === moduleName) subDir = moduleRoot;
+          else if (impPath.startsWith(`${moduleName}/`)) {
+            const candidate = path.join(moduleRoot, impPath.slice(moduleName.length + 1));
+            if (fs.existsSync(candidate)) subDir = candidate;
+          }
+          if (!subDir) continue;
+          const resolved = path.resolve(subDir);
+          if (visited.has(resolved)) continue;
+          visited.add(resolved);
+          for (const f of listMoonbitSources(subDir)) watchFiles.push(f);
+          const subPkg = path.join(subDir, "moon.pkg");
+          if (fs.existsSync(subPkg)) watchFiles.push(subPkg);
+          walkLocalDeps(subDir);
+        }
+      };
+      walkLocalDeps(pkgDir);
       importedAliases = {};
     } else {
       ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
