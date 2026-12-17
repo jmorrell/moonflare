@@ -17,6 +17,24 @@ pub const KIND_DO_ALARM : Int32 = 4
 pub const KIND_DO_RPC : Int32 = 5
 
 ///|
+pub const KIND_DO_WS_MESSAGE : Int32 = 6
+
+///|
+pub const KIND_DO_WS_CLOSE : Int32 = 7
+
+///|
+pub const KIND_DO_WS_ERROR : Int32 = 8
+
+///|
+pub const KIND_TAIL : Int32 = 9
+
+///|
+pub const KIND_EMAIL : Int32 = 10
+
+///|
+pub const KIND_SERVICE_RPC : Int32 = 11
+
+///|
 pub(all) struct EventPayload {
   meta : String
   body : Bytes

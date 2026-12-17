@@ -5,6 +5,8 @@
  * protocol and hand them to either a JS or Wasm/WasmGC engine.
  */
 
+import { allocHandle, takeHandle } from "./ops/handles.mjs";
+
 const waitUntilMapsByEngine = new WeakMap();
 
 function sharedWaitUntilMap(engine) {
@@ -83,6 +85,14 @@ function makeResponse(result) {
       ? meta.status
       : 200;
   const headers = arrayToHeaders(meta.headers);
+  if (meta.webSocketHandle) {
+    const webSocket = takeHandle(meta.webSocketHandle);
+    return new Response(null, { status: 101, headers, webSocket });
+  }
+  if (meta.streamHandle) {
+    const stream = takeHandle(meta.streamHandle);
+    return new Response(stream || null, { status, headers });
+  }
   const body = status === 204 || status === 304 ? null : result.body ?? null;
   return new Response(body, { status, headers });
 }
@@ -92,7 +102,11 @@ async function requestBodyBytes(request) {
   return new Uint8Array(await request.arrayBuffer());
 }
 
-export function createWorker({ engine, addServerTiming = false }) {
+export function createWorker({
+  engine,
+  addServerTiming = false,
+  streamRequestBody = false,
+}) {
   if (!engine || typeof engine.dispatch !== "function") {
     throw new Error("[moonflare] createWorker requires an engine with dispatch()");
   }
@@ -100,12 +114,20 @@ export function createWorker({ engine, addServerTiming = false }) {
   return {
     async fetch(request, env, ctx) {
       const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-      const body = await requestBodyBytes(request);
+      let body;
+      let bodyStreamHandle = 0;
+      if (streamRequestBody && request && request.body) {
+        body = new Uint8Array(0);
+        bodyStreamHandle = allocHandle(request.body);
+      } else {
+        body = await requestBodyBytes(request);
+      }
       const meta = JSON.stringify({
         method: request.method,
         url: request.url,
         headers: headersToArray(request.headers),
         cf: request.cf || {},
+        ...(bodyStreamHandle ? { bodyStreamHandle } : {}),
       });
       const result = await engine.dispatch(
         0,
@@ -209,7 +231,92 @@ export function createWorker({ engine, addServerTiming = false }) {
         }
       }
     },
+
+    async tail(events, env, ctx) {
+      const meta = JSON.stringify({
+        events: Array.isArray(events) ? events : [],
+      });
+      await engine.dispatch(
+        9,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, env, ctx),
+      );
+    },
+
+    async email(message, env, ctx) {
+      const rawBytes =
+        message && message.raw
+          ? new Uint8Array(await new Response(message.raw).arrayBuffer())
+          : new Uint8Array(0);
+      const meta = JSON.stringify({
+        from: message && message.from ? String(message.from) : "",
+        to: message && message.to ? String(message.to) : "",
+        headers: headersToArray(message && message.headers),
+        rawSize: message && typeof message.rawSize === "number" ? message.rawSize : rawBytes.byteLength,
+      });
+      const result = await engine.dispatch(
+        10,
+        meta,
+        rawBytes,
+        makeContext(engine, env, ctx),
+      );
+      const parsed = parseResultMeta(result);
+      if (parsed && parsed.reject && typeof message.setReject === "function") {
+        message.setReject(String(parsed.reject));
+      }
+      if (parsed && parsed.forward && typeof message.forward === "function") {
+        await message.forward(String(parsed.forward));
+      }
+    },
   };
+}
+
+export function createWorkerEntrypointClass(
+  className,
+  getEngine,
+  { baseClass, rpcMethods = [] } = {},
+) {
+  const Base =
+    typeof baseClass === "function"
+      ? baseClass
+      : class {
+          constructor(ctx, env) {
+            this.ctx = ctx;
+            this.env = env;
+          }
+        };
+
+  class MoonFlareWorkerEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+  }
+
+  for (const methodName of rpcMethods) {
+    MoonFlareWorkerEntrypoint.prototype[methodName] = async function (...args) {
+      const engine = getEngine();
+      const meta = JSON.stringify({
+        className,
+        method: methodName,
+        args,
+      });
+      const result = await engine.dispatch(
+        11,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, this.env, this.ctx),
+      );
+      const parsed = parseResultMeta(result);
+      return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
+        ? parsed.result
+        : null;
+    };
+  }
+
+  return MoonFlareWorkerEntrypoint;
 }
 
 function durableObjectBase() {
@@ -222,7 +329,7 @@ function durableObjectBase() {
 export function createDurableObjectClass(
   className,
   getEngine,
-  { baseClass, rpcMethods = [] } = {},
+  { baseClass, rpcMethods = [], hasWebSocket = false } = {},
 ) {
   if (typeof getEngine !== "function") {
     throw new Error(
@@ -320,6 +427,79 @@ export function createDurableObjectClass(
       return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
         ? parsed.result
         : null;
+    };
+  }
+
+  if (hasWebSocket) {
+    MoonFlareDurableObject.prototype.webSocketMessage = async function (
+      ws,
+      message,
+    ) {
+      const engine = getEngine();
+      const wsHandle = allocHandle(ws);
+      const isBinary = typeof message !== "string";
+      const body = isBinary
+        ? new Uint8Array(message instanceof ArrayBuffer ? message : message.buffer ?? message)
+        : new TextEncoder().encode(message);
+      const meta = JSON.stringify({
+        className,
+        doId: this.__moonflareDoId,
+        doName: this.__moonflareDoName,
+        wsHandle,
+        isBinary,
+      });
+      await engine.dispatch(
+        6,
+        meta,
+        body,
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
+    };
+
+    MoonFlareDurableObject.prototype.webSocketClose = async function (
+      ws,
+      code,
+      reason,
+      wasClean,
+    ) {
+      const engine = getEngine();
+      const wsHandle = allocHandle(ws);
+      const meta = JSON.stringify({
+        className,
+        doId: this.__moonflareDoId,
+        doName: this.__moonflareDoName,
+        wsHandle,
+        code: code | 0,
+        reason: String(reason ?? ""),
+        wasClean: Boolean(wasClean),
+      });
+      await engine.dispatch(
+        7,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
+    };
+
+    MoonFlareDurableObject.prototype.webSocketError = async function (
+      ws,
+      error,
+    ) {
+      const engine = getEngine();
+      const wsHandle = allocHandle(ws);
+      const meta = JSON.stringify({
+        className,
+        doId: this.__moonflareDoId,
+        doName: this.__moonflareDoName,
+        wsHandle,
+        error: error && error.message ? String(error.message) : String(error ?? ""),
+      });
+      await engine.dispatch(
+        8,
+        meta,
+        new Uint8Array(0),
+        makeContext(engine, this.env, this.state, { doState: this.state }),
+      );
     };
   }
 

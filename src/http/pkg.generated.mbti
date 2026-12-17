@@ -67,6 +67,8 @@ pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String) -> Self
 pub fn Response::error(String, status? : Int32) -> Self
+pub fn Response::from_stream_js(@runtime.JsAny, status? : Int32, headers? : Headers) -> Self
+pub fn Response::from_websocket_js(@runtime.JsAny, headers? : Headers) -> Self
 pub fn Response::header(Self, String) -> String?
 pub fn Response::html(String, status? : Int32) -> Self
 pub fn Response::json(@json.Json, status? : Int32) -> Self

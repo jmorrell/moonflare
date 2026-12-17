@@ -50,6 +50,21 @@ extern "js" fn js_response_empty_headers(
   #| (status, headers) => new Response(null, { status, headers })
 
 ///|
+extern "js" fn js_response_stream_headers(
+  stream : @runtime.JsAny,
+  status : Int32,
+  headers : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (stream, status, headers) => new Response(stream, { status, headers })
+
+///|
+extern "js" fn js_response_websocket_headers(
+  ws : @runtime.JsAny,
+  headers : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (ws, headers) => new Response(null, { status: 101, headers, webSocket: ws })
+
+///|
 /// Outgoing HTTP response optimized for zero-overhead native JS `Response` construction.
 pub struct Response {
   status : Int32
@@ -57,6 +72,8 @@ pub struct Response {
   priv extra_headers : Headers?
   priv text_body : String?
   priv bytes_body : Bytes?
+  priv stream_body : @runtime.JsAny?
+  priv ws_body : @runtime.JsAny?
 }
 
 ///|
@@ -71,6 +88,41 @@ pub fn Response::new(
     extra_headers: Some(headers),
     text_body: None,
     bytes_body: Some(body),
+    stream_body: None,
+    ws_body: None,
+  }
+}
+
+///|
+pub fn Response::from_stream_js(
+  stream : @runtime.JsAny,
+  status~ : Int32 = 200,
+  headers~ : Headers = Headers::new(),
+) -> Response {
+  {
+    status,
+    content_type: None,
+    extra_headers: Some(headers),
+    text_body: None,
+    bytes_body: None,
+    stream_body: Some(stream),
+    ws_body: None,
+  }
+}
+
+///|
+pub fn Response::from_websocket_js(
+  ws : @runtime.JsAny,
+  headers~ : Headers = Headers::new(),
+) -> Response {
+  {
+    status: 101,
+    content_type: None,
+    extra_headers: Some(headers),
+    text_body: None,
+    bytes_body: None,
+    stream_body: None,
+    ws_body: Some(ws),
   }
 }
 
@@ -82,6 +134,8 @@ pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
     extra_headers: None,
     text_body: Some(text),
     bytes_body: None,
+    stream_body: None,
+    ws_body: None,
   }
 }
 
@@ -93,6 +147,8 @@ pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
     extra_headers: None,
     text_body: Some(html),
     bytes_body: None,
+    stream_body: None,
+    ws_body: None,
   }
 }
 
@@ -109,6 +165,8 @@ pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
     extra_headers: None,
     text_body: Some(raw),
     bytes_body: None,
+    stream_body: None,
+    ws_body: None,
   }
 }
 
@@ -124,6 +182,8 @@ pub fn Response::bytes(
     extra_headers: None,
     text_body: None,
     bytes_body: Some(value),
+    stream_body: None,
+    ws_body: None,
   }
 }
 
@@ -176,6 +236,8 @@ pub fn Response::with_header(
     extra_headers: Some(headers),
     text_body: self.text_body,
     bytes_body: self.bytes_body,
+    stream_body: self.stream_body,
+    ws_body: self.ws_body,
   }
 }
 
@@ -254,6 +316,14 @@ pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
       for pair in h.items {
         js_headers_append(js_h, pair.0, pair.1)
       }
+    None => ()
+  }
+  match self.ws_body {
+    Some(ws) => return js_response_websocket_headers(ws, js_h)
+    None => ()
+  }
+  match self.stream_body {
+    Some(stream) => return js_response_stream_headers(stream, self.status, js_h)
     None => ()
   }
   if self.status == 204 || self.status == 304 {

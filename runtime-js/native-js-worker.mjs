@@ -73,13 +73,70 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
       }
       await h.queue(batch, env, ctx);
     },
+
+    async tail(events, env, ctx) {
+      const h = getHandlers();
+      if (!h.tail) {
+        throw new Error("No tail handler registered");
+      }
+      await h.tail(events, env, ctx);
+    },
+
+    async email(message, env, ctx) {
+      const h = getHandlers();
+      if (!h.email) {
+        throw new Error("No email handler registered");
+      }
+      await h.email(message, env, ctx);
+    },
   };
+}
+
+export function createNativeWorkerEntrypointClass(
+  className,
+  getHandlers,
+  { baseClass, rpcMethods = [] } = {},
+) {
+  const Base =
+    typeof baseClass === "function"
+      ? baseClass
+      : class {
+          constructor(ctx, env) {
+            this.ctx = ctx;
+            this.env = env;
+          }
+        };
+
+  class MoonFlareNativeWorkerEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+  }
+
+  for (const methodName of rpcMethods) {
+    MoonFlareNativeWorkerEntrypoint.prototype[methodName] = async function (
+      ...args
+    ) {
+      const h = getHandlers();
+      const fn = h.serviceRpc && h.serviceRpc[className];
+      if (!fn) {
+        throw new Error(
+          `No WorkerEntrypoint RPC handler registered for ${className}.${methodName}`,
+        );
+      }
+      return fn(methodName, args, this.env, this.ctx);
+    };
+  }
+
+  return MoonFlareNativeWorkerEntrypoint;
 }
 
 export function createNativeDurableObjectClass(
   className,
   getHandlers,
-  { baseClass, rpcMethods = [] } = {},
+  { baseClass, rpcMethods = [], hasWebSocket = false } = {},
 ) {
   const Base =
     typeof baseClass === "function"
@@ -135,6 +192,38 @@ export function createNativeDurableObjectClass(
         );
       }
       return fn(this.state, methodName, args, this.env);
+    };
+  }
+
+  if (hasWebSocket) {
+    MoonFlareNativeDurableObject.prototype.webSocketMessage = async function (
+      ws,
+      message,
+    ) {
+      const h = getHandlers();
+      const fn = h.doWsMessage && h.doWsMessage[className];
+      if (fn) await fn(this.state, ws, message, this.env);
+    };
+    MoonFlareNativeDurableObject.prototype.webSocketClose = async function (
+      ws,
+      code,
+      reason,
+      wasClean,
+    ) {
+      const h = getHandlers();
+      const fn = h.doWsClose && h.doWsClose[className];
+      if (fn) await fn(this.state, ws, code | 0, String(reason ?? ""), Boolean(wasClean), this.env);
+    };
+    MoonFlareNativeDurableObject.prototype.webSocketError = async function (
+      ws,
+      error,
+    ) {
+      const h = getHandlers();
+      const fn = h.doWsError && h.doWsError[className];
+      if (fn) {
+        const msg = error && error.message ? String(error.message) : String(error ?? "");
+        await fn(this.state, ws, msg, this.env);
+      }
     };
   }
 

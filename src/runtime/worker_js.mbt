@@ -66,6 +66,14 @@ extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_ctx_pass_through(ctx : JsAny) -> Unit =
+  #| (ctx) => {
+  #|   if (ctx && typeof ctx.passThroughOnException === "function") {
+  #|     ctx.passThroughOnException();
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_set_sink_fetch(
   handler : (JsAny, JsAny, JsAny) -> JsAny,
 ) -> Unit =
@@ -125,6 +133,72 @@ extern "js" fn js_set_sink_do_rpc(
   #|   const sink = globalThis.__mf_js_sink;
   #|   if (sink) {
   #|     (sink.doRpc ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_do_ws_message(
+  class_name : String,
+  handler : (JsAny, JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doWsMessage ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_do_ws_close(
+  class_name : String,
+  handler : (JsAny, JsAny, Int32, String, Bool, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doWsClose ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_do_ws_error(
+  class_name : String,
+  handler : (JsAny, JsAny, String, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.doWsError ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_tail(
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.tail = h;
+  #| }
+
+///|
+extern "js" fn js_set_sink_email(
+  handler : (JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.email = h;
+  #| }
+
+///|
+extern "js" fn js_set_sink_service_rpc(
+  class_name : String,
+  handler : (String, JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.serviceRpc ||= Object.create(null))[cls] = h;
   #|   }
   #| }
 
@@ -288,6 +362,14 @@ pub fn ExecutionContext::wait_until(
 }
 
 ///|
+/// Fall back to origin on unhandled exceptions (`ctx.passThroughOnException()`).
+pub fn ExecutionContext::pass_through_on_exception(
+  self : ExecutionContext,
+) -> Unit {
+  js_ctx_pass_through(self.raw)
+}
+
+///|
 /// Register the native JS fetch handler directly with the Worker entrypoint sink.
 pub fn register_js_fetch(
   handler : async (JsAny, Env, ExecutionContext) -> JsAny raise Error,
@@ -359,6 +441,99 @@ pub fn register_js_do_rpc(
   js_set_sink_do_rpc(class_name, fn(state, method_name, args, env) {
     run_js_promise(async fn() {
       handler(state, method_name, args, Env::from_js(env))
+    })
+  })
+}
+
+///|
+/// Register a native JS Durable Object WebSocket Hibernation message handler.
+pub fn register_js_do_ws_message(
+  class_name : String,
+  handler : async (JsAny, JsAny, JsAny, Env) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_do_ws_message(class_name, fn(state, ws, msg, env) {
+    run_js_promise(async fn() {
+      handler(state, ws, msg, Env::from_js(env))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Durable Object WebSocket Hibernation close handler.
+pub fn register_js_do_ws_close(
+  class_name : String,
+  handler : async (JsAny, JsAny, Int32, String, Bool, Env) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_do_ws_close(class_name, fn(
+    state,
+    ws,
+    code,
+    reason,
+    was_clean,
+    env,
+  ) {
+    run_js_promise(async fn() {
+      handler(state, ws, code, reason, was_clean, Env::from_js(env))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Durable Object WebSocket Hibernation error handler.
+pub fn register_js_do_ws_error(
+  class_name : String,
+  handler : async (JsAny, JsAny, String, Env) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_do_ws_error(class_name, fn(state, ws, err_msg, env) {
+    run_js_promise(async fn() {
+      handler(state, ws, err_msg, Env::from_js(env))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Tail Worker handler.
+pub fn register_js_tail(
+  handler : async (JsAny, Env, ExecutionContext) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_tail(fn(events, env, ctx) {
+    run_js_promise(async fn() {
+      handler(events, Env::from_js(env), ExecutionContext::from_js(ctx))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS Email Routing handler.
+pub fn register_js_email(
+  handler : async (JsAny, Env, ExecutionContext) -> Unit raise Error,
+) -> Unit {
+  js_set_sink_email(fn(message, env, ctx) {
+    run_js_promise(async fn() {
+      handler(message, Env::from_js(env), ExecutionContext::from_js(ctx))
+      js_undef()
+    })
+  })
+}
+
+///|
+/// Register a native JS WorkerEntrypoint RPC dispatcher by class name.
+pub fn register_js_service_rpc(
+  class_name : String,
+  handler : async (String, JsAny, Env, ExecutionContext) -> JsAny raise Error,
+) -> Unit {
+  js_set_sink_service_rpc(class_name, fn(method_name, args, env, ctx) {
+    run_js_promise(async fn() {
+      handler(
+        method_name,
+        args,
+        Env::from_js(env),
+        ExecutionContext::from_js(ctx),
+      )
     })
   })
 }

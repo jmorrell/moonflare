@@ -70,6 +70,21 @@ pub fn ExecutionContext::wait_until(
 }
 
 ///|
+/// Fall back to origin on unhandled exceptions (`ctx.passThroughOnException()`).
+pub fn ExecutionContext::pass_through_on_exception(
+  self : ExecutionContext,
+) -> Unit {
+  let task_id = self.task_id
+  run_async_raw(async fn() noraise {
+    let m : Map[String, Json] = Map([])
+    m.set("taskId", Json::number(task_id.to_double()))
+    let _ = Some(host_call("ctx.pass_through_on_exception", Json::object(m))) catch {
+      _ => None
+    }
+  })
+}
+
+///|
 let fetch_handler : Ref[
   (async (EventPayload, Env, ExecutionContext) -> EventResult raise Error)?,
 ] = { val: None, }
@@ -100,6 +115,40 @@ let do_alarm_handlers : Map[
 let do_rpc_handlers : Map[
   String,
   async (EventPayload, Env) -> EventResult raise Error,
+] = Map([])
+
+///|
+let do_ws_message_handlers : Map[
+  String,
+  async (EventPayload, Env) -> EventResult raise Error,
+] = Map([])
+
+///|
+let do_ws_close_handlers : Map[
+  String,
+  async (EventPayload, Env) -> EventResult raise Error,
+] = Map([])
+
+///|
+let do_ws_error_handlers : Map[
+  String,
+  async (EventPayload, Env) -> EventResult raise Error,
+] = Map([])
+
+///|
+let tail_handler : Ref[
+  (async (EventPayload, Env, ExecutionContext) -> EventResult raise Error)?,
+] = { val: None, }
+
+///|
+let email_handler : Ref[
+  (async (EventPayload, Env, ExecutionContext) -> EventResult raise Error)?,
+] = { val: None, }
+
+///|
+let service_rpc_handlers : Map[
+  String,
+  async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
 ] = Map([])
 
 ///|
@@ -151,6 +200,58 @@ pub fn register_raw_do_rpc(
   handler : async (EventPayload, Env) -> EventResult raise Error,
 ) -> Unit {
   do_rpc_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a Durable Object WebSocket message handler by class name.
+pub fn register_raw_do_ws_message(
+  class_name : String,
+  handler : async (EventPayload, Env) -> EventResult raise Error,
+) -> Unit {
+  do_ws_message_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a Durable Object WebSocket close handler by class name.
+pub fn register_raw_do_ws_close(
+  class_name : String,
+  handler : async (EventPayload, Env) -> EventResult raise Error,
+) -> Unit {
+  do_ws_close_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a Durable Object WebSocket error handler by class name.
+pub fn register_raw_do_ws_error(
+  class_name : String,
+  handler : async (EventPayload, Env) -> EventResult raise Error,
+) -> Unit {
+  do_ws_error_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a Tail Worker handler.
+pub fn register_raw_tail(
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  tail_handler.val = Some(handler)
+}
+
+///|
+/// Register an Email Routing handler.
+pub fn register_raw_email(
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  email_handler.val = Some(handler)
+}
+
+///|
+/// Register a WorkerEntrypoint RPC handler by class name.
+pub fn register_raw_service_rpc(
+  class_name : String,
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  service_rpc_handlers.set(class_name, handler)
 }
 
 ///|
@@ -219,6 +320,44 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
           match do_rpc_handlers.get(cls) {
             Some(h) => Ok(h(payload, env))
             None => Err("No Durable Object RPC handler registered for \{cls}")
+          }
+        }
+        6 => {
+          let cls = extract_class_name(meta)
+          match do_ws_message_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env))
+            None => Err("No Durable Object WS message handler registered for \{cls}")
+          }
+        }
+        7 => {
+          let cls = extract_class_name(meta)
+          match do_ws_close_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env))
+            None => Err("No Durable Object WS close handler registered for \{cls}")
+          }
+        }
+        8 => {
+          let cls = extract_class_name(meta)
+          match do_ws_error_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env))
+            None => Err("No Durable Object WS error handler registered for \{cls}")
+          }
+        }
+        9 =>
+          match tail_handler.val {
+            Some(h) => Ok(h(payload, env, ctx))
+            None => Err("No tail handler registered")
+          }
+        10 =>
+          match email_handler.val {
+            Some(h) => Ok(h(payload, env, ctx))
+            None => Err("No email handler registered")
+          }
+        11 => {
+          let cls = extract_class_name(meta)
+          match service_rpc_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env, ctx))
+            None => Err("No WorkerEntrypoint RPC handler registered for \{cls}")
           }
         }
         _ => Err("Unknown dispatch kind: \{kind}")

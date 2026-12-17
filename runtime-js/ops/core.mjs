@@ -42,6 +42,12 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       }
       return ok({ ok: true });
     }
+    case "ctx.pass_through_on_exception": {
+      if (context && context.ctx && typeof context.ctx.passThroughOnException === "function") {
+        context.ctx.passThroughOnException();
+      }
+      return ok({ ok: true });
+    }
     default:
       return undefined;
   }

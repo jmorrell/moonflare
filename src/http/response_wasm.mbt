@@ -1,9 +1,11 @@
 ///|
 /// Outgoing HTTP response.
-pub(all) struct Response {
+pub struct Response {
   status : Int32
   headers : Headers
   body : Bytes
+  priv stream_handle : Int32
+  priv ws_handle : Int32
 }
 
 ///|
@@ -12,7 +14,24 @@ pub fn Response::new(
   status~ : Int32 = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
-  { status, headers, body, }
+  { status, headers, body, stream_handle: 0, ws_handle: 0 }
+}
+
+///|
+pub fn Response::from_stream_handle(
+  stream_handle : Int32,
+  status~ : Int32 = 200,
+  headers~ : Headers = Headers::new(),
+) -> Response {
+  { status, headers, body: b"", stream_handle, ws_handle: 0 }
+}
+
+///|
+pub fn Response::from_websocket_handle(
+  ws_handle : Int32,
+  headers~ : Headers = Headers::new(),
+) -> Response {
+  { status: 101, headers, body: b"", stream_handle: 0, ws_handle }
 }
 
 ///|
@@ -100,7 +119,13 @@ pub fn Response::with_header(
     headers.append(pair.0, pair.1)
   }
   headers.set(name, value)
-  { status: self.status, headers, body: self.body, }
+  {
+    status: self.status,
+    headers,
+    body: self.body,
+    stream_handle: self.stream_handle,
+    ws_handle: self.ws_handle,
+  }
 }
 
 ///|
@@ -127,6 +152,18 @@ pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = Map([])
   meta_obj.set("status", @json.Json::number(self.status.to_double()))
   meta_obj.set("headers", self.headers.to_json())
+  if self.stream_handle != 0 {
+    meta_obj.set(
+      "streamHandle",
+      @json.Json::number(self.stream_handle.to_double()),
+    )
+  }
+  if self.ws_handle != 0 {
+    meta_obj.set(
+      "webSocketHandle",
+      @json.Json::number(self.ws_handle.to_double()),
+    )
+  }
   {
     meta: @runtime.stringify_json(@json.Json::object(meta_obj)),
     body: self.body,
