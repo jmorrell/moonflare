@@ -647,7 +647,14 @@ export function moonflareWasm(options = {}) {
         entryIds.add(id); // track the full resolved id (with query)
         for (const extraFile of result.watchFiles) {
           watch(extraFile);
-          ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
+          const extraBase = path.basename(extraFile);
+          if (
+            extraFile.endsWith(".mbt") ||
+            extraFile.endsWith(".mbti") ||
+            extraBase === "moon.pkg"
+          ) {
+            ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
+          }
         }
         return renderStandaloneWasmModule(result.artifact);
       }
@@ -667,7 +674,14 @@ export function moonflareWasm(options = {}) {
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
-        ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
+        const extraBase = path.basename(extraFile);
+        if (
+          extraFile.endsWith(".mbt") ||
+          extraFile.endsWith(".mbti") ||
+          extraBase === "moon.pkg"
+        ) {
+          ownedPkgDirs.add(path.dirname(path.resolve(extraFile)));
+        }
       }
 
       const { doSpecs, svcSpecs } = buildClassSpecs({

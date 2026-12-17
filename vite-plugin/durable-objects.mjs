@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   MOONBIT_PRIMITIVES,
+  decodeStaticJsStringLiteral,
   extractCallArgs,
   findCloudflareConfig,
   findWorkerScopedBlock,
@@ -121,7 +122,9 @@ function isJsonType(type, importedAliases = null) {
   return false;
 }
 
-function jsonDecodePrefix(importedAliases = null) {
+function jsonDecodePrefix(o) {
+  if (o.preferredJsonAlias) return `@${o.preferredJsonAlias}`;
+  const importedAliases = o.importedAliases;
   if (importedAliases) {
     if (importedAliases.json === "moonbitlang/core/json") return "@json";
     for (const [alias, pkgPath] of Object.entries(importedAliases)) {
@@ -148,7 +151,7 @@ export function decodeArgExpr(type, jsonExpr, opts) {
     // Checked: reject fractional numbers instead of silently truncating.
     return `(match ${jsonExpr} { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })`;
   }
-  const jp = jsonDecodePrefix(o.importedAliases);
+  const jp = jsonDecodePrefix(o);
   return `(${jp}.from_json(${jsonExpr}) : ${qualifyType(t, o)})`;
 }
 
@@ -422,7 +425,9 @@ function scanConfigEntries(body, prefix) {
     }
     if (body[j] !== "(") return null;
     const key =
-      m[1].startsWith('"') || m[1].startsWith("'") ? m[2] || m[3] : m[1];
+      m[1].startsWith('"') || m[1].startsWith("'")
+        ? (decodeStaticJsStringLiteral(m[1]) ?? (m[2] || m[3]))
+        : m[1];
     const kind = m[4];
     const args = extractCallArgs(body, j);
     const nextPos = Math.min(n, j + args.length + 2);

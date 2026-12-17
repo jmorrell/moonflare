@@ -2947,6 +2947,134 @@ describe("Wave 2 Round 6 hardening regressions", () => {
   });
 });
 
+describe("Wave 2 Round 7 hardening regressions", () => {
+  it("P1-R6-01: leading comment or blank line before #export_name + inactive #cfg terminates cleanly without hanging", () => {
+    const srcWithComment = [
+      "// Copyright",
+      '#export_name("mf_init")',
+      "// JS only",
+      "",
+      '#cfg(target="js")',
+      "pub fn init_for_js() -> Unit { () }",
+      "",
+      "///|",
+      "pub fn register() -> Unit { () }",
+    ].join("\n");
+    const masked1 = maskInactiveTargetItems(maskMoonbitLiteralsAndComments(srcWithComment), "wasm-gc");
+    expect(masked1).not.toContain("#export_name");
+    expect(masked1).toContain("pub fn register");
+
+    const srcLeadingNewline = [
+      "",
+      '#export_name("mf_init")',
+      '#cfg(target="js")',
+      "pub fn init_for_js() -> Unit { () }",
+    ].join("\n");
+    const masked2 = maskInactiveTargetItems(maskMoonbitLiteralsAndComments(srcLeadingNewline), "wasm-gc");
+    expect(masked2).not.toContain("#export_name");
+  });
+
+  it("P1-R6-02: parenthesized default export followed by arrow export and function() with inline TS object return type parse accurately", () => {
+    const parenWithArrowBelow = `
+      export default ({
+        worker: {
+          name: "live",
+          env: { KV: bindings.kv() },
+          exports: { Missing: exports.durableObject() },
+        },
+      });
+      export const metadata = () => ({ name: "metadata" });
+    `;
+    expect(parseWorkerName(parenWithArrowBelow)).toBe("live");
+    expect(findWorkerScopedBlock(parenWithArrowBelow, "env")).toContain("KV");
+    expect(findWorkerScopedBlock(parenWithArrowBelow, "exports")).toContain("Missing");
+
+    const fnWithInlineObjReturn = `
+      export default defineConfig(function({ mode }: { mode: string }): { worker: { name: string } } {
+        return {
+          worker: {
+            name: "typed-fn-worker",
+            env: { NOTES: bindings.durableObject({ exportName: "Notes" }) },
+            exports: { Notes: exports.durableObject() },
+          },
+        };
+      });
+    `;
+    expect(parseWorkerName(fnWithInlineObjReturn)).toBe("typed-fn-worker");
+    expect(findWorkerScopedBlock(fnWithInlineObjReturn, "env")).toContain("NOTES");
+    expect(findWorkerScopedBlock(fnWithInlineObjReturn, "exports")).toContain("Notes");
+
+    const arrowWithParenInDefault = `
+      export default defineConfig(({ p = ")" }) => ({
+        worker: { name: "default-paren-worker" },
+      }));
+    `;
+    expect(parseWorkerName(arrowWithParenInDefault)).toBe("default-paren-worker");
+  });
+
+  it("P2-R6-02/03/04: `as const` assertions, unicode-escaped binding/export keys, and re-exported subpackage DO with root @j.Json alias", () => {
+    // 1. P2-R6-02: `{ state: "deleted" } as const` and local binding `as const` stay static.
+    const props = parseCallObjectProps('{ exportName: "Notes", state: "deleted" } as const');
+    expect(props.hasDynamicProps).toBe(false);
+    expect(props.get("state")?.stringValue).toBe("deleted");
+
+    // 2. P2-R6-03: `"S\\u0056C"` decodes cleanly to `"SVC"`.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r7-misc-"));
+    try {
+      const subDir = path.join(dir, "sub");
+      fs.mkdirSync(subDir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "moonbitlang/core/json" @j,',
+          '  "probe/sub",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(subDir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/bindings",\n  "jmorrell/moonflare/src/runtime",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(subDir, "svc.mbt"),
+        [
+          "pub struct RemoteSvc { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for RemoteSvc with init(ctx, _env) { { ctx, } }",
+          'pub fn RemoteSvc::greet(self : RemoteSvc, who : String) -> String { let _ = self; who }',
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        "pub using @sub { type RemoteSvc }\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `export default defineConfig({
+          worker: {
+            name: "probe",
+            env: {
+              "S\\u0056C": bindings.worker({ worker: "probe", exportName: "RemoteSvc" } as const),
+            },
+            exports: {
+              "Remote\\u0053vc": exports.worker(),
+            },
+          },
+        });`,
+      );
+      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      expect(gen.content).toContain("pub fn AppEnv::svc(self : AppEnv) -> RemoteSvcClient");
+      expect(gen.content).toContain("@j.from_json");
+      expect(gen.content).not.toContain("@json.from_json");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
 // Supports typed function imports (`kind: "function"`, custom `params`/`results`)
 // and global imports (`kind: "global"`, `valType`, `mutable`).

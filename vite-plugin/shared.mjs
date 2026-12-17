@@ -759,7 +759,9 @@ function findLeadingAttrGroupStart(maskedOut, pos) {
 
   while (cursor > 0) {
     const prevLineEnd = cursor - 1; // index of `\n`
-    const prevLineStart = maskedOut.lastIndexOf("\n", prevLineEnd - 1) + 1;
+    const prevLineStart =
+      prevLineEnd === 0 ? 0 : maskedOut.lastIndexOf("\n", prevLineEnd - 1) + 1;
+    if (prevLineStart >= cursor) break;
     const rawLine = maskedOut.slice(prevLineStart, prevLineEnd);
     const trimmed = rawLine.trim();
 
@@ -1067,7 +1069,7 @@ function findBlockAfterKeyAt(text, key, start = 0) {
  * template literal without `${...}` interpolation). Returns the decoded string
  * or `null` if `raw` is not a plain string literal (e.g. an identifier).
  */
-function decodeStaticJsStringLiteral(raw) {
+export function decodeStaticJsStringLiteral(raw) {
   const s = String(raw || "").trim();
   if (!s) return null;
   const q = s[0];
@@ -1283,9 +1285,15 @@ export function parseCallObjectProps(args) {
   }
   // Ensure the object literal is not followed by property access / operators
   // such as `{ exportName: "Notes", remote }.remote` or `|| fallback`.
+  // Allow static TypeScript assertions (`as const`, `as Type`, `satisfies Type`)
+  // and trailing argument separators (`,`).
   const closeIdx = body.length + 1;
   const trailing = a.slice(closeIdx + 1).trim();
-  if (trailing && !trailing.startsWith(",")) {
+  if (
+    trailing &&
+    !trailing.startsWith(",") &&
+    !/^(?:as|satisfies)\b/.test(trailing)
+  ) {
     const dyn = new Map();
     dyn.hasDynamicProps = true;
     return dyn;
@@ -1353,6 +1361,86 @@ function extractReturnedObjectFromBlock(blockBody) {
 }
 
 /**
+ * JS string-aware balanced delimiter scanner for `(` / `)` (unlike MoonBit's
+ * `scanBalancedParens`, skips `"..."`, `'...'`, and `` `...` `` literals so a
+ * default parameter like `({ p = ")" }) => ...` does not close prematurely).
+ */
+function scanBalancedJsParens(text, openIdx) {
+  let depth = 0;
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(text, i) - 1;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Starting at `:` of a TypeScript return type annotation, advance past the
+ * return type until hitting `stopToken` (`"{"` for `function` bodies or `"=>"`
+ * for arrow functions) at nesting depth 0. Stops cleanly at `;` or EOF so it
+ * never scans into a subsequent statement. Returns the index of `stopToken` or
+ * `-1`.
+ */
+function skipTsReturnTypeUntil(s, colonIdx, stopToken) {
+  let i = colonIdx + 1;
+  const n = s.length;
+  let paren = 0;
+  let brace = 0;
+  let bracket = 0;
+  let angle = 0;
+  while (i < n) {
+    const c = s[i];
+    if (c === '"' || c === "'" || c === "`") {
+      i = skipJsString(s, i);
+      continue;
+    }
+    if (paren === 0 && brace === 0 && bracket === 0 && angle === 0) {
+      if (c === ";") return -1;
+      if (stopToken === "=>" && c === "=" && s[i + 1] === ">") {
+        // An arrow inside a function-type return annotation would appear after
+        // `(` at paren === 0 only if it's a type like `() => T`; we want the
+        // outer arrow function's `=>`, which is the first top-level `=>`.
+        return i;
+      }
+      if (stopToken === "{" && c === "{") {
+        // Distinguish an object return type `: { worker: ... } { return ... }`
+        // from the function body `{ ... }`: if after this `{ ... }` there is
+        // another `{` (possibly separated by `| ...` or `& ...`), this `{ ... }`
+        // is part of the return type annotation, NOT the function body!
+        const inner = extractBalancedBlock(s, i, "{", "}");
+        if (inner === null) return -1;
+        const afterBlock = i + inner.length + 2;
+        let k = afterBlock;
+        while (k < n && /\s/.test(s[k])) k++;
+        if (s[k] === "{" || s[k] === "|" || s[k] === "&" || s[k] === "[") {
+          i = afterBlock;
+          continue;
+        }
+        return i;
+      }
+    }
+    if (c === "(") paren++;
+    else if (c === ")" && paren > 0) paren--;
+    else if (c === "{") brace++;
+    else if (c === "}" && brace > 0) brace--;
+    else if (c === "[") bracket++;
+    else if (c === "]" && bracket > 0) bracket--;
+    else if (c === "<") angle++;
+    else if (c === ">" && angle > 0) angle--;
+    i++;
+  }
+  return -1;
+}
+
+/**
  * Extract the root config object literal `{ ... }` from an expression that may
  * be an object literal (`{ ... }`), a parenthesized object (`({ ... })`), an
  * arrow function (`({ mode }) => ({ ... })` or `async ({ mode }) => { return { ... }; }`),
@@ -1374,9 +1462,16 @@ function extractConfigObjectFromExpr(expr) {
   if (/^function\b/.test(s)) {
     const openParen = s.indexOf("(");
     if (openParen < 0) return null;
-    const closeParen = scanBalancedParens(s, openParen);
+    const closeParen = scanBalancedJsParens(s, openParen);
     if (closeParen < 0) return null;
-    const braceIdx = s.indexOf("{", closeParen + 1);
+    let j = closeParen + 1;
+    while (j < s.length && /\s/.test(s[j])) j++;
+    let braceIdx = -1;
+    if (s[j] === ":") {
+      braceIdx = skipTsReturnTypeUntil(s, j, "{");
+    } else if (s[j] === "{") {
+      braceIdx = j;
+    }
     if (braceIdx < 0) return null;
     const body = extractBalancedBlock(s, braceIdx, "{", "}");
     return body !== null ? extractReturnedObjectFromBlock(body) : null;
@@ -1389,31 +1484,17 @@ function extractConfigObjectFromExpr(expr) {
 
   // Parenthesized expression `({ ... })` OR arrow function `(...) [: Ret] => ...`
   if (s.startsWith("(")) {
-    const closeParen = scanBalancedParens(s, 0);
+    const closeParen = scanBalancedJsParens(s, 0);
     if (closeParen < 0) return null;
-    // Check if an arrow `=>` follows the parameter list (skipping optional `: ReturnType`).
     let j = closeParen + 1;
-    let angle = 0;
-    let paren = 0;
-    let brace = 0;
+    while (j < s.length && /\s/.test(s[j])) j++;
     let arrowIdx = -1;
-    while (j < s.length) {
-      const c = s[j];
-      if (c === '"' || c === "'" || c === "`") {
-        j = skipJsString(s, j);
-        continue;
-      }
-      if (c === "(") paren++;
-      else if (c === ")" && paren > 0) paren--;
-      else if (c === "{") brace++;
-      else if (c === "}" && brace > 0) brace--;
-      else if (c === "<") angle++;
-      else if (c === ">" && angle > 0) angle--;
-      else if (paren === 0 && brace === 0 && angle === 0 && c === "=" && s[j + 1] === ">") {
-        arrowIdx = j;
-        break;
-      }
-      j++;
+    if (s[j] === "=" && s[j + 1] === ">") {
+      arrowIdx = j;
+    } else if (s[j] === ":") {
+      // Only scan for `=>` inside an explicit `: ReturnType` annotation;
+      // never scan past `;` or into a following `export const ... = () => ...`!
+      arrowIdx = skipTsReturnTypeUntil(s, j, "=>");
     }
     if (arrowIdx >= 0) {
       const rhs = s.slice(arrowIdx + 2).trim();
@@ -2170,10 +2251,33 @@ export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) 
 
   const deadline = Date.now() + timeoutMs;
   let acquired = false;
+  let attempts = 0;
   try {
     for (;;) {
+      if (attempts > 0 && Date.now() >= deadline) {
+        throw new Error(
+          `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+        );
+      }
+      attempts++;
       try {
         fs.renameSync(tmpDir, lockPath);
+        if (attempts > 1 && Date.now() >= deadline) {
+          // A slow retry crossed the deadline; release immediately and time out.
+          try {
+            fs.unlinkSync(path.join(lockPath, ownerFileName));
+          } catch {
+            // ignore
+          }
+          try {
+            fs.rmdirSync(lockPath);
+          } catch {
+            // ignore
+          }
+          throw new Error(
+            `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+          );
+        }
         acquired = true;
         break;
       } catch (err) {
@@ -2195,7 +2299,7 @@ export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) 
           continue;
         }
         sleepSyncMs(Math.min(25, remaining));
-        if (Date.now() > deadline) {
+        if (Date.now() >= deadline) {
           throw new Error(
             `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
           );
