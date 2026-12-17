@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/cf-ws-chat"
+
+import {
+  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/src/http",
+  "jmorrell/moonflare/src/runtime",
+}
+
+// Values
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+
+// Errors
+
+// Types and methods
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
+
+pub struct ChatRoom {
+  ctx : @bindings.DurableObjectContext
+}
+pub async fn ChatRoom::get_connection_count(Self) -> Int32
+pub impl @bindings.DurableObject for ChatRoom
+
+pub struct ChatRoomNamespace {
+  // private fields
+}
+pub fn ChatRoomNamespace::get_by_id(Self, String, location_hint? : String) -> ChatRoomStub
+pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> ChatRoomStub
+pub async fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
+
+pub struct ChatRoomStub {
+  // private fields
+}
+pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
+pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
+
+// Type aliases
+
+// Traits

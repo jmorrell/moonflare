@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/examples/cf-service-rpc"
+
+import {
+  "jmorrell/moonflare/src/bindings",
+  "jmorrell/moonflare/src/http",
+  "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
+
+// Errors
+
+// Types and methods
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::math(Self) -> MathServiceClient
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct CalcInput {
+  op : String
+  a : Int32
+  b : Int32
+}
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+pub(all) struct CalcResult {
+  op : String
+  value : Int32
+  label : String
+}
+
+pub struct MathService {
+  ctx : @runtime.ExecutionContext
+}
+pub fn MathService::add(Self, Int32, Int32) -> Int32
+pub fn MathService::compute(Self, CalcInput) -> CalcResult raise
+pub impl @bindings.WorkerEntrypoint for MathService
+
+pub struct MathServiceClient {
+  // private fields
+}
+pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
+pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
+pub async fn MathServiceClient::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
+
+// Type aliases
+
+// Traits

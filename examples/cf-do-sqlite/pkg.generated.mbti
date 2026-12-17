@@ -3,16 +3,43 @@ package "jmorrell/moonflare/examples/cf-do-sqlite"
 
 import {
   "jmorrell/moonflare/examples/cf-do-sqlite/notes",
+  "jmorrell/moonflare/src/bindings",
   "jmorrell/moonflare/src/http",
   "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
 
 // Errors
 
 // Types and methods
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::from(@runtime.Env) -> Self
+pub fn AppEnv::notes(Self) -> NotesNamespace
+
+pub struct NotesNamespace {
+  // private fields
+}
+pub fn NotesNamespace::get_by_id(Self, String, location_hint? : String) -> NotesStub
+pub fn NotesNamespace::get_by_name(Self, String, location_hint? : String) -> NotesStub
+pub async fn NotesNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
+
+pub struct NotesStub {
+  // private fields
+}
+pub async fn NotesStub::all_notes(Self) -> Array[@notes.Note]
+pub async fn NotesStub::create_note(Self, String, String) -> @json.Json
+pub async fn NotesStub::delete_note(Self, Int32) -> Bool
+pub async fn NotesStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
+pub async fn NotesStub::find_note(Self, Int32) -> @notes.Note?
+pub async fn NotesStub::list_notes(Self) -> Array[@json.Json]
+pub async fn NotesStub::stats(Self) -> @json.Json
+pub async fn NotesStub::toggle_note(Self, Int32) -> @json.Json?
 
 // Type aliases
 pub using @notes {type Notes}
