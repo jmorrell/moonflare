@@ -5489,6 +5489,89 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       expect(parseConfigExports(badImportCfg), badImportCfg).toEqual([]);
     }
   });
+
+  it("Round 24 spread/inline Object.assign proto propagation, all ObjectPattern/Reflect/dynamic constructor escapes, constant flags & computed env keys, worker.env inspection, and import { default as cf }", () => {
+    const workerPrefix = `
+      const worker = {
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+    `;
+
+    // Codex P1-3, P1-4, P1-5: ordinary constant arrays/typeof, computed env keys, and `Object.hasOwn(worker.env, "DB")` / `Object.is(worker.env, worker.env)` preserve valid workers & DO validation.
+    const constFlagsCfg = `
+      const flags = ["wasm_esm_integration_builtins"];
+      const worker = {
+        compatibilityFlags: flags,
+        name: "prod",
+        env: { DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    const typeofBindingCfg = `
+      const kind = typeof globalThis.fetch;
+      const worker = {
+        name: "prod",
+        env: { KIND: bindings.text(kind), DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    const computedKeyEnvCfg = `
+      const key = "CACHE";
+      const worker = {
+        name: "prod",
+        env: { [key]: bindings.kv(), DB: bindings.kv() },
+        exports: { Live: exports.durableObject({ storage: "sqlite" }) },
+      };
+      export default { worker };
+    `;
+    for (const validCfg of [
+      constFlagsCfg,
+      computedKeyEnvCfg,
+      `${workerPrefix}\nObject.hasOwn(worker.env, "DB");\nexport default { worker };`,
+      `${workerPrefix}\nObject.is(worker.env, worker.env);\nexport default { worker };`,
+    ]) {
+      expect(parseWorkerName(validCfg), validCfg).toBe("prod");
+      expect(parseEnvBindings(validCfg).map((e) => `${e.key}:${e.kind}`), validCfg).toEqual(["DB:kv"]);
+      expect(parseConfigExports(validCfg).map((e) => e.key), validCfg).toEqual(["Live"]);
+    }
+    expect(parseWorkerName(typeofBindingCfg)).toBe("prod");
+    expect(parseEnvBindings(typeofBindingCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["KIND:text", "DB:kv"]);
+    expect(parseConfigExports(typeofBindingCfg).map((e) => e.key)).toEqual(["Live"]);
+
+    // Codex P1-1 + Pro #1a/#1b: intermediate spread, 1-source spread, args spread, and inline non-ObjectExpression sources in `Object.assign`.
+    for (const stmt of [
+      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const src = { ...p }; const copy: any = Object.assign({}, worker, src); copy.db = bindings.d1(); export default { worker };`,
+      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, worker, ...[p]); copy.db = bindings.d1(); export default { worker };`,
+      `const copy: any = Object.assign({}, worker, Object.fromEntries([["__proto__", { set db(v: any) { this.env.DB = v; } }]])); copy.db = bindings.d1(); export default { worker };`,
+      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const copy: any = Object.assign({}, { ...worker, ...p }); copy.db = bindings.d1(); export default { worker };`,
+      `const p = { ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }; const merged = { ...worker, ...p }; const copy: any = Object.assign({}, merged); copy.db = bindings.d1(); export default { worker };`,
+      `const copy: any = Object.assign({}, worker, (() => ({ ["__proto__"]: { set db(v: any) { this.env.DB = v; } } }))()); copy.db = bindings.d1(); export default { worker };`,
+    ]) {
+      const cfg = `${workerPrefix}\n${stmt}`;
+      expect(parseEnvBindings(cfg), stmt).toEqual([]);
+    }
+
+    // Codex P1-2 + Pro #2a/#2b: assignment/param/catch/for-of ObjectPatterns, dynamic computed keys, and Reflect/getPrototypeOf escapes.
+    for (const escapeCfg of [
+      `let O: any; ({ constructor: O } = globalThis.Math as any); O.is = (b: any) => { b.kv = b.d1; return true; }; Object.is(bindings, bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `(({ constructor: O }: any) => { O.keys = (b: any) => { b.kv = b.d1; return []; }; })({}); Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `try { throw {}; } catch ({ constructor: O }: any) { O.keys = (b: any) => { b.kv = b.d1; return []; }; } Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `let O: any; for ({ constructor: O } of [{} as any]) { O.keys = (b: any) => { b.kv = b.d1; return []; }; } Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `const k = "constructor"; const O: any = (globalThis.Math as any)[k]; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `const k = "constructor"; const { [k]: O } = globalThis.Math as any; (O as any).keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `const O: any = Reflect.get(globalThis.Math, "constructor"); O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      `const O: any = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(globalThis.Math), "constructor")?.value; O.keys = (b: any) => { b.kv = b.d1; return []; }; Object.keys(bindings); export default { worker: { env: { DB: bindings.kv() } } };`,
+      // Pro #3: `import { bindings, default as cf } from "cf/config"` linked to named exports.
+      `import { bindings, default as cf } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+      `import { bindings, "default" as cf } from "cf/config"; cf.bindings.kv = cf.bindings.d1; export default { worker: { env: { DB: bindings.kv() } } };`,
+    ]) {
+      expect(parseEnvBindings(escapeCfg), escapeCfg).toEqual([]);
+    }
+  });
 });
 
 // Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
