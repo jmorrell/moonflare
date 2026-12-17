@@ -18,12 +18,14 @@ import {
   applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
+  findBuildRoot,
   findCloudflareConfig,
   findDirUp,
   isWrapperGeneratedPath,
   listMoonbitSources,
   resolveWasmTarget,
   validateJsIdentifiers,
+  withModuleBuildLock,
 } from "./shared.mjs";
 import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
@@ -81,8 +83,341 @@ function supportsJsStringBuiltins() {
   return cachedJsStringBuiltinSupport;
 }
 
+/**
+ * Parse the WebAssembly Type (id 1) and Import (id 2) sections directly from
+ * raw bytes so `wasm:js-string` function signatures and
+ * `wasm:js/string-constants` global types/mutability are validated
+ * deterministically across all Node versions (including Node 22 without
+ * V8 JS-string-builtins flags).
+ */
+function parseWasmTypesAndImports(bytes) {
+  let pos = 0;
+  const len = bytes.length;
+  if (
+    len < 8 ||
+    bytes[0] !== 0x00 ||
+    bytes[1] !== 0x61 ||
+    bytes[2] !== 0x73 ||
+    bytes[3] !== 0x6d
+  ) {
+    throw new Error("Invalid WebAssembly binary header");
+  }
+  pos = 8;
+
+  const readByte = () => {
+    if (pos >= len) throw new Error("Unexpected EOF in Wasm binary");
+    return bytes[pos++];
+  };
+  const readU32 = () => {
+    let result = 0;
+    let shift = 0;
+    for (;;) {
+      const b = readByte();
+      result |= (b & 0x7f) << shift;
+      if ((b & 0x80) === 0) return result >>> 0;
+      shift += 7;
+      if (shift > 35) throw new Error("Invalid LEB128 u32 in Wasm binary");
+    }
+  };
+  const readU64Skip = () => {
+    let shift = 0;
+    for (;;) {
+      const b = readByte();
+      if ((b & 0x80) === 0) return;
+      shift += 7;
+      if (shift > 70) throw new Error("Invalid LEB128 u64 in Wasm binary");
+    }
+  };
+  const readS33 = () => {
+    let result = 0;
+    let shift = 0;
+    let b;
+    for (;;) {
+      b = readByte();
+      result += (b & 0x7f) * 2 ** shift;
+      shift += 7;
+      if ((b & 0x80) === 0) break;
+      if (shift > 35) throw new Error("Invalid LEB128 s33 in Wasm binary");
+    }
+    if (shift < 33 && (b & 0x40) !== 0) {
+      result -= 2 ** shift;
+    } else if (shift >= 33 && (b & 0x40) !== 0) {
+      result -= 2 ** shift;
+    }
+    return result;
+  };
+  const readName = () => {
+    const n = readU32();
+    if (pos + n > len) throw new Error("Unexpected EOF reading Wasm name");
+    const s = Buffer.from(bytes.buffer, bytes.byteOffset + pos, n).toString("utf8");
+    pos += n;
+    return s;
+  };
+  const readValType = () => {
+    const b = readByte();
+    if (b === 0x7f) return { kind: "i32" };
+    if (b === 0x7e) return { kind: "i64" };
+    if (b === 0x7d) return { kind: "f32" };
+    if (b === 0x7c) return { kind: "f64" };
+    if (b === 0x7b) return { kind: "v128" };
+    if (b === 0x6f) return { kind: "externref", nullable: true };
+    if (b === 0x63 || b === 0x64) {
+      const nullable = b === 0x63;
+      const ht = readS33();
+      // Abstract heaptype `extern` is 0x6f -> signed s7 = -17.
+      if (ht === -17) return { kind: "externref", nullable };
+      if (ht >= 0) return { kind: "ref", nullable, typeIdx: ht };
+      return { kind: "other-ref", nullable, heapType: ht };
+    }
+    return { kind: "other", opcode: b };
+  };
+  const readStorageType = () => {
+    if (pos >= len) throw new Error("Unexpected EOF reading Wasm storage type");
+    const peek = bytes[pos];
+    if (peek === 0x78) {
+      pos++;
+      return { kind: "i8" };
+    }
+    if (peek === 0x77) {
+      pos++;
+      return { kind: "i16" };
+    }
+    return readValType();
+  };
+  const readLimits = () => {
+    const flags = readByte();
+    const is64 = (flags & 0x04) !== 0;
+    const hasMax = (flags & 0x01) !== 0;
+    if (is64) readU64Skip();
+    else readU32();
+    if (hasMax) {
+      if (is64) readU64Skip();
+      else readU32();
+    }
+  };
+  const readSubType = () => {
+    let b = readByte();
+    if (b === 0x50 || b === 0x4f) {
+      const supCount = readU32();
+      for (let i = 0; i < supCount; i++) readU32();
+      b = readByte();
+    }
+    if (b === 0x60) {
+      const pCount = readU32();
+      const params = [];
+      for (let i = 0; i < pCount; i++) params.push(readValType());
+      const rCount = readU32();
+      const results = [];
+      for (let i = 0; i < rCount; i++) results.push(readValType());
+      return { kind: "func", params, results };
+    }
+    if (b === 0x5f) {
+      const fCount = readU32();
+      for (let i = 0; i < fCount; i++) {
+        readStorageType();
+        readByte(); // mutability
+      }
+      return { kind: "struct" };
+    }
+    if (b === 0x5e) {
+      const elem = readStorageType();
+      const mut = readByte();
+      return { kind: "array", elem, mutable: mut !== 0 };
+    }
+    throw new Error(`Unsupported Wasm type opcode 0x${b.toString(16)}`);
+  };
+
+  const types = [];
+  const imports = [];
+
+  while (pos < len) {
+    const secId = readByte();
+    const secSize = readU32();
+    const secEnd = pos + secSize;
+    if (secEnd > len) throw new Error("Truncated Wasm section");
+
+    if (secId === 1) {
+      const count = readU32();
+      for (let i = 0; i < count; i++) {
+        if (bytes[pos] === 0x4e) {
+          pos++;
+          const subCount = readU32();
+          for (let j = 0; j < subCount; j++) types.push(readSubType());
+        } else {
+          types.push(readSubType());
+        }
+      }
+    } else if (secId === 2) {
+      const count = readU32();
+      for (let i = 0; i < count; i++) {
+        const mod = readName();
+        const name = readName();
+        const desc = readByte();
+        if (desc === 0x00) {
+          const typeIdx = readU32();
+          imports.push({
+            module: mod,
+            name,
+            kind: "function",
+            typeIdx,
+            funcType: types[typeIdx] || null,
+          });
+        } else if (desc === 0x01) {
+          readValType();
+          readLimits();
+          imports.push({ module: mod, name, kind: "table" });
+        } else if (desc === 0x02) {
+          readLimits();
+          imports.push({ module: mod, name, kind: "memory" });
+        } else if (desc === 0x03) {
+          const valType = readValType();
+          const mut = readByte();
+          imports.push({
+            module: mod,
+            name,
+            kind: "global",
+            valType,
+            mutable: mut !== 0,
+          });
+        } else if (desc === 0x04) {
+          readByte();
+          readU32();
+          imports.push({ module: mod, name, kind: "tag" });
+        } else {
+          throw new Error(`Unknown Wasm import descriptor 0x${desc.toString(16)}`);
+        }
+      }
+    }
+
+    pos = secEnd;
+  }
+
+  return { types, imports };
+}
+
+function isExternParam(t) {
+  return Boolean(t && t.kind === "externref" && t.nullable);
+}
+function isExternResult(t) {
+  return Boolean(t && t.kind === "externref" && !t.nullable);
+}
+function isI32(t) {
+  return Boolean(t && t.kind === "i32");
+}
+function isI16ArrayRef(t, types, { requireMutable = false } = {}) {
+  if (!t || t.kind !== "ref" || !t.nullable) return false;
+  const def = types[t.typeIdx];
+  if (!def || def.kind !== "array" || def.elem?.kind !== "i16") return false;
+  if (requireMutable && !def.mutable) return false;
+  return true;
+}
+
+const JS_STRING_BUILTIN_SIGS = {
+  cast: (ft) =>
+    ft.params.length === 1 &&
+    isExternParam(ft.params[0]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  test: (ft) =>
+    ft.params.length === 1 &&
+    isExternParam(ft.params[0]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  fromCharCodeArray: (ft, types) =>
+    ft.params.length === 3 &&
+    isI16ArrayRef(ft.params[0], types, { requireMutable: true }) &&
+    isI32(ft.params[1]) &&
+    isI32(ft.params[2]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  intoCharCodeArray: (ft, types) =>
+    ft.params.length === 3 &&
+    isExternParam(ft.params[0]) &&
+    isI16ArrayRef(ft.params[1], types, { requireMutable: true }) &&
+    isI32(ft.params[2]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  fromCharCode: (ft) =>
+    ft.params.length === 1 &&
+    isI32(ft.params[0]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  fromCodePoint: (ft) =>
+    ft.params.length === 1 &&
+    isI32(ft.params[0]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  charCodeAt: (ft) =>
+    ft.params.length === 2 &&
+    isExternParam(ft.params[0]) &&
+    isI32(ft.params[1]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  codePointAt: (ft) =>
+    ft.params.length === 2 &&
+    isExternParam(ft.params[0]) &&
+    isI32(ft.params[1]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  length: (ft) =>
+    ft.params.length === 1 &&
+    isExternParam(ft.params[0]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  concat: (ft) =>
+    ft.params.length === 2 &&
+    isExternParam(ft.params[0]) &&
+    isExternParam(ft.params[1]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  substring: (ft) =>
+    ft.params.length === 3 &&
+    isExternParam(ft.params[0]) &&
+    isI32(ft.params[1]) &&
+    isI32(ft.params[2]) &&
+    ft.results.length === 1 &&
+    isExternResult(ft.results[0]),
+  equals: (ft) =>
+    ft.params.length === 2 &&
+    isExternParam(ft.params[0]) &&
+    isExternParam(ft.params[1]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+  compare: (ft) =>
+    ft.params.length === 2 &&
+    isExternParam(ft.params[0]) &&
+    isExternParam(ft.params[1]) &&
+    ft.results.length === 1 &&
+    isI32(ft.results[0]),
+};
+
+function validateJsStringBuiltinsBinary(wasmBytes) {
+  const { types, imports } = parseWasmTypesAndImports(wasmBytes);
+  const errors = [];
+  for (const imp of imports) {
+    if (imp.module === "wasm:js/string-constants") {
+      if (imp.kind !== "global") {
+        errors.push(`${imp.module}.${imp.name} (${imp.kind}: expected immutable externref global)`);
+      } else if (imp.mutable || imp.valType?.kind !== "externref") {
+        errors.push(
+          `${imp.module}.${imp.name} (invalid string-constant global: mutable=${imp.mutable}, type=${imp.valType?.kind})`,
+        );
+      }
+    } else if (imp.module === "wasm:js-string") {
+      const checkSig = JS_STRING_BUILTIN_SIGS[imp.name];
+      if (imp.kind !== "function" || !checkSig) {
+        errors.push(`${imp.module}.${imp.name} (${imp.kind})`);
+      } else if (!imp.funcType || imp.funcType.kind !== "func" || !checkSig(imp.funcType, types)) {
+        errors.push(`${imp.module}.${imp.name} (invalid builtin function signature)`);
+      }
+    }
+  }
+  return errors;
+}
+
 export function readWasmModuleInfo(wasmPath) {
   const wasmBytes = fs.readFileSync(wasmPath);
+  const binaryBuiltinErrors = validateJsStringBuiltinsBinary(wasmBytes);
   if (supportsJsStringBuiltins()) {
     // Compile with JS-string builtins enabled and RETHROW real compile errors
     // (e.g. bad builtin signature, non-global/mutable string constant, corrupt
@@ -100,6 +435,7 @@ export function readWasmModuleInfo(wasmPath) {
       exports: WebAssembly.Module.exports(modWithBuiltins).map((e) => e.name),
       imports: declaredImports,
       unresolvedImports,
+      binaryBuiltinErrors,
     };
   }
   const plainMod = new WebAssembly.Module(wasmBytes);
@@ -107,6 +443,7 @@ export function readWasmModuleInfo(wasmPath) {
     exports: WebAssembly.Module.exports(plainMod).map((e) => e.name),
     imports: WebAssembly.Module.imports(plainMod),
     unresolvedImports: null,
+    binaryBuiltinErrors,
   };
 }
 
@@ -167,6 +504,14 @@ export function renderStandaloneWasmModule(artifact) {
     }
   }
 
+  if (Array.isArray(info.binaryBuiltinErrors)) {
+    for (const desc of info.binaryBuiltinErrors) {
+      if (!invalidBuiltins.includes(desc)) {
+        invalidBuiltins.push(desc);
+      }
+    }
+  }
+
   if (unsupportedNamespaces.size > 0) {
     throw new Error(
       `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
@@ -216,6 +561,8 @@ export function moonflareWasm(options = {}) {
   const generateTypes = Boolean(options.generateTypes);
 
   const entryIds = new Set();
+  const ownedWatchFiles = new Set();
+  const ownedPkgDirs = new Set();
 
   return {
     name: "moonflare:wasm",
@@ -243,10 +590,12 @@ export function moonflareWasm(options = {}) {
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
 
       const pkgDir = path.dirname(cleanId);
+      ownedPkgDirs.add(path.resolve(pkgDir));
       const watched = new Set();
       const watch = (p) => {
         if (p && !watched.has(p) && fs.existsSync(p)) {
           watched.add(p);
+          ownedWatchFiles.add(path.resolve(p));
           this.addWatchFile(p);
         }
       };
@@ -261,6 +610,8 @@ export function moonflareWasm(options = {}) {
       for (const manifest of ["moon.mod", "moon.mod.json"]) {
         watch(path.join(ancestorRoot, manifest));
       }
+      const buildRoot = findBuildRoot(pkgDir);
+      watch(path.join(buildRoot, "moon.work"));
       watch(findCloudflareConfig(pkgDir));
 
       // Standalone `?wasm` compute import: compile the package directly and
@@ -284,15 +635,16 @@ export function moonflareWasm(options = {}) {
 
       entryIds.add(cleanId);
 
-      if (generateTypes) {
-        generateMoonflareTypes({ pkgDir, target });
-      }
-
-      const result = compileMoonbitPackage({
-        pkgDir,
-        target,
-        release,
-        wasmOpt,
+      const result = withModuleBuildLock(buildRoot, () => {
+        if (generateTypes) {
+          generateMoonflareTypes({ pkgDir, target });
+        }
+        return compileMoonbitPackage({
+          pkgDir,
+          target,
+          release,
+          wasmOpt,
+        });
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
@@ -321,43 +673,43 @@ export function moonflareWasm(options = {}) {
 
       const lines = [];
       if (allDoNames.length > 0) {
-        lines.push(`import { DurableObject } from "cloudflare:workers";`);
+        lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
       }
       if (allSvcNames.length > 0) {
-        lines.push(`import { WorkerEntrypoint } from "cloudflare:workers";`);
+        lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
-      lines.push(`import wasmMod from ${JSON.stringify(`${result.artifact}?module`)};`);
+      lines.push(`import __mf_wasmMod from ${JSON.stringify(`${result.artifact}?module`)};`);
       lines.push(
-        `import { createWasmEngineWith } from ${JSON.stringify(
+        `import { createWasmEngineWith as __mf_createWasmEngineWith } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "wasm-engine.mjs"),
         )};`,
       );
       lines.push(...generateDispatcherCode(RUNTIME_JS_DIR, bindingGroups));
       lines.push(
-        `import { createWorker, createDurableObjectClass, createWorkerEntrypointClass } from ${JSON.stringify(
+        `import { createWorker as __mf_createWorker, createDurableObjectClass as __mf_createDurableObjectClass, createWorkerEntrypointClass as __mf_createWorkerEntrypointClass } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "shim.mjs"),
         )};`,
       );
-      lines.push(`const engine = createWasmEngineWith(wasmMod, hostDispatch);`);
+      lines.push(`const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch);`);
       lines.push(
-        `export default createWorker({ engine, addServerTiming: ${
+        `export default __mf_createWorker({ engine: __mf_engine, addServerTiming: ${
           addServerTiming ? "true" : "false"
         }, streamRequestBody: ${streamRequestBody ? "true" : "false"} });`,
       );
       for (const [name, spec] of doSpecs.entries()) {
         lines.push(
-          `export const ${name} = createDurableObjectClass(${JSON.stringify(
+          `export const ${name} = __mf_createDurableObjectClass(${JSON.stringify(
             name,
-          )}, () => engine, { baseClass: DurableObject, rpcMethods: ${JSON.stringify(
+          )}, () => __mf_engine, { baseClass: __mf_DurableObject, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"} });`,
         );
       }
       for (const [name, spec] of svcSpecs.entries()) {
         lines.push(
-          `export const ${name} = createWorkerEntrypointClass(${JSON.stringify(
+          `export const ${name} = __mf_createWorkerEntrypointClass(${JSON.stringify(
             name,
-          )}, () => engine, { baseClass: WorkerEntrypoint, rpcMethods: ${JSON.stringify(
+          )}, () => __mf_engine, { baseClass: __mf_WorkerEntrypoint, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )} });`,
         );
@@ -374,8 +726,16 @@ export function moonflareWasm(options = {}) {
         base !== "moon.pkg" &&
         base !== "moon.mod" &&
         base !== "moon.mod.json" &&
+        base !== "moon.work" &&
         !/^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base)
       ) {
+        return undefined;
+      }
+      const resolvedFile = path.resolve(file);
+      const isOwned =
+        ownedWatchFiles.has(resolvedFile) ||
+        ownedPkgDirs.has(path.dirname(resolvedFile));
+      if (!isOwned) {
         return undefined;
       }
       for (const entryId of entryIds) {

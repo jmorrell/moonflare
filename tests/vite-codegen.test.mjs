@@ -27,6 +27,7 @@ import {
   applyServerWatchConfig,
   compileMoonbitPackage,
   createZeroBoilerplateWrapper,
+  withModuleBuildLock,
   withMoonPath,
   maskMoonbitLiteralsAndComments,
   maskInactiveTargetItems,
@@ -1881,7 +1882,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
     }
   });
 
-  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, resolves bare subpackage AppEnv, and rejects unresolved aliases", () => {
+  it("P1-R3-06: merges subpackage importMaps, detects alias conflicts, picks collision-free userAlias, deduplicates canonical paths, passes raw @runtime.Env to trait init, and rejects unresolved aliases", () => {
     // 1. Subpackage imports @models (worker does NOT import @models): wrapper merges spec.importMap.
     const dir1 = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r4-subimp-"));
     try {
@@ -1899,12 +1900,11 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(
         path.join(dir1, "notes", "notes.mbt"),
         [
-          "pub struct AppEnv { env : @runtime.Env }",
-          "pub fn AppEnv::from(env : @runtime.Env) -> AppEnv { { env, } }",
+          "pub struct LocalRow { id : Int32 }",
           "pub struct Notes { ctx : @bindings.DurableObjectContext }",
-          "pub impl @bindings.DurableObject for Notes with init(ctx, _env : AppEnv) { { ctx, } }",
-          "pub async fn Notes::get_item(self : Notes, item : @models.Item) -> @models.Item raise Error {",
-          "  let _ = self; item",
+          "pub impl @bindings.DurableObject for Notes with init(ctx, _env : @runtime.Env) { { ctx, } }",
+          "pub async fn Notes::get_item(self : Notes, item : @models.Item, row : LocalRow) -> LocalRow raise Error {",
+          "  let _ = (self, item); row",
           "}",
         ].join("\n"),
       );
@@ -1920,8 +1920,9 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
         const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
         expect(entry).toContain("@models.Item");
-        // Bare AppEnv in subpackage `notes` resolves to `@notes.AppEnv::from(env)`, not `@mf_user`.
-        expect(entry).toContain("@notes.AppEnv::from(env)");
+        // DurableObject::init trait always takes @runtime.Env directly.
+        expect(entry).toContain("@bindings.DurableObject::init(ctx, env)");
+        expect(entry).not.toContain("AppEnv::from(env)");
         expect(pkg).toContain('"probe/models",');
         expect(pkg).toContain('"probe/notes",');
       } finally {
@@ -2315,6 +2316,334 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         ],
       }),
     ).toThrow(/optional-labelled nullable parameter/);
+  });
+});
+
+describe("Wave 2 Round 5 hardening regressions", () => {
+  it("P1-R4-01 & P2-R4-01: withModuleBuildLock is re-entrant, does not steal a live old lock, recovers dead-PID locks, and enforces timeouts", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-lock-"));
+    try {
+      const lockPath = path.join(dir, "_build", ".moonflare_build.lock");
+      // 1. Re-entrant within the same process.
+      const res = withModuleBuildLock(dir, () => {
+        expect(fs.existsSync(lockPath)).toBe(true);
+        return withModuleBuildLock(dir, () => 42);
+      });
+      expect(res).toBe(42);
+      expect(fs.existsSync(lockPath)).toBe(false);
+
+      // 2. Recovers a lock owned by a provably dead PID.
+      fs.mkdirSync(path.join(dir, "_build"), { recursive: true });
+      fs.writeFileSync(lockPath, "99999999\ndead-token\n", "utf8");
+      const recovered = withModuleBuildLock(dir, () => "recovered", { timeoutMs: 2_000 });
+      expect(recovered).toBe("recovered");
+      expect(fs.existsSync(lockPath)).toBe(false);
+
+      // 3. Never steals a lock owned by a live process even when mtime is > 120s old.
+      // Simulate another live process using PID 1 (init/launchd) or parent PID.
+      const livePid = process.ppid > 1 ? process.ppid : 1;
+      fs.writeFileSync(lockPath, `${livePid}\nlive-other-owner\n`, "utf8");
+      const oldTime = new Date(Date.now() - 300_000);
+      fs.utimesSync(lockPath, oldTime, oldTime);
+      expect(() =>
+        withModuleBuildLock(dir, () => "should-not-run", { timeoutMs: 120 }),
+      ).toThrow(/Timed out waiting for build lock/);
+      // Original owner's lockfile must still exist intact!
+      expect(fs.readFileSync(lockPath, "utf8")).toBe(`${livePid}\nlive-other-owner\n`);
+      fs.unlinkSync(lockPath);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R4-03: standalone Wasm binary validator rejects mutable/non-externref string constants and bad wasm:js-string signatures on all Node versions", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-wasm-"));
+    try {
+      // 1. Mutable string-constant global -> rejected.
+      const mutableGlobal = path.join(dir, "mutable-const.wasm");
+      fs.writeFileSync(
+        mutableGlobal,
+        buildWasmModule({
+          imports: [
+            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x6f, mutable: true },
+          ],
+          exports: ["f"],
+        }),
+      );
+      expect(() => renderStandaloneWasmModule(mutableGlobal)).toThrow(/unsupported|invalid|Unable to parse/i);
+
+      // 2. i32 string-constant global -> rejected.
+      const i32Global = path.join(dir, "i32-const.wasm");
+      fs.writeFileSync(
+        i32Global,
+        buildWasmModule({
+          imports: [
+            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x7f, mutable: false },
+          ],
+          exports: ["f"],
+        }),
+      );
+      expect(() => renderStandaloneWasmModule(i32Global)).toThrow(/unsupported|invalid|Unable to parse/i);
+
+      // 3. `wasm:js-string.length` with wrong `() -> ()` signature -> rejected.
+      const badSig = path.join(dir, "bad-length.wasm");
+      fs.writeFileSync(
+        badSig,
+        buildWasmModule({
+          imports: [
+            { module: "wasm:js-string", name: "length", kind: "function", params: [], results: [] },
+          ],
+          exports: ["f"],
+        }),
+      );
+      expect(() => renderStandaloneWasmModule(badSig)).toThrow(/unsupported|invalid|Unable to parse/i);
+
+      // 4. Valid `wasm:js-string.length` (`(externref) -> i32`) + immutable externref string constant -> accepted.
+      const valid = path.join(dir, "valid.wasm");
+      fs.writeFileSync(
+        valid,
+        buildWasmModule({
+          imports: [
+            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x6f, mutable: false },
+            { module: "wasm:js-string", name: "length", kind: "function", params: [0x6f], results: [0x7f] },
+          ],
+          exports: ["f"],
+        }),
+      );
+      const code = renderStandaloneWasmModule(valid);
+      expect(code).toContain("export const f = __exports.f;");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R4-05: spreads, computed keys, and non-literal binding args classify conservatively as remote", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-remote-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/src/runtime",',
+          '  "jmorrell/moonflare/src/bindings",',
+          '  "jmorrell/moonflare/src/http",',
+          '  "moonbitlang/core/json",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Greeter { ctx : @runtime.ExecutionContext }",
+          "pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub fn Greeter::hi(self : Greeter) -> String { let _ = self; \"hi\" }",
+          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub fn Notes::ping(self : Notes) -> String { let _ = self; \"pong\" }",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        `const remote = { worker: "elsewhere" };
+const key = "worker";
+export default defineConfig({
+  worker: {
+    name: "my-app",
+    env: {
+      SPREAD_SVC: bindings.worker({ exportName: "Greeter", ...remote }),
+      SPREAD_DO: bindings.durableObject({ exportName: "Notes", ...remote }),
+      COMP_SVC: bindings.worker({ exportName: "Greeter", [key]: "elsewhere" }),
+      COMP_DO: bindings.durableObject({ exportName: "Notes", [key]: "elsewhere" }),
+      LOCAL_DO: bindings.durableObject({ exportName: "Notes" }),
+    },
+    exports: {
+      Greeter: exports.worker(),
+      Notes: exports.durableObject(),
+    },
+  },
+});`,
+      );
+      const gen = generateMoonflareTypes({ pkgDir: dir, target: "js" });
+      expect(gen.content).toContain("pub fn AppEnv::spread_svc(self : AppEnv) -> @bindings.ServiceFetcher");
+      expect(gen.content).toContain("pub fn AppEnv::spread_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      expect(gen.content).toContain("pub fn AppEnv::comp_svc(self : AppEnv) -> @bindings.ServiceFetcher");
+      expect(gen.content).toContain("pub fn AppEnv::comp_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
+      // Local DO still gets typed namespace + fetch_http on stub.
+      expect(gen.content).toContain("pub fn AppEnv::local_do(self : AppEnv) -> NotesNamespace");
+      expect(gen.content).toContain("pub async fn NotesStub::fetch_http(");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R4-06: inactive #cfg masks preceding stacked attributes like #export_name(\"mf_init\")", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-cfg-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(path.join(dir, "moon.pkg"), 'import {\n  "jmorrell/moonflare/src/http",\n}\n');
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          '#export_name("mf_init")',
+          '#cfg(target="js")',
+          "pub fn init_for_js() -> Unit { () }",
+          "",
+          "///|",
+          "pub fn register() -> Unit { () }",
+        ].join("\n") + "\n",
+      );
+      const jsDisc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
+      expect(jsDisc.handlers.explicit).toBe(true);
+      const gcDisc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "wasm-gc" });
+      expect(gcDisc.handlers.explicit).toBe(false);
+      expect(gcDisc.handlers.register).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P1-R4-07: parseMoonPkgImports skips test/wbtest import blocks and reads all production import blocks", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-imports-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "moonbitlang/core/async",',
+          '} for "test"',
+          "",
+          "import {",
+          '  "probe/notes",',
+          '  "jmorrell/moonflare/src/bindings",',
+          "}",
+        ].join("\n") + "\n",
+      );
+      fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @notes { type Notes }\n");
+      fs.mkdirSync(path.join(dir, "notes"));
+      fs.writeFileSync(
+        path.join(dir, "notes", "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/bindings",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, "notes", "notes.mbt"),
+        [
+          "pub struct Notes { ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub fn Notes::ping(self : Notes) -> String { let _ = self; \"pong\" }",
+        ].join("\n") + "\n",
+      );
+      const disc = discoverPackage({ moduleRoot: dir, moduleName: "probe", pkgDir: dir, target: "js" });
+      expect(disc.durableObjects.map((d) => d.name)).toEqual(["Notes"]);
+      expect(disc.importedAliases.async).toBeUndefined();
+      expect(disc.importedAliases.notes).toBe("probe/notes");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("P2-R4-02/03/04/05 & HMR scoping: rejects x?: Unit and @j.Json, depth-sensitive exports lookup, exact header match, contextual JS identifiers, and scoped handleHotUpdate", () => {
+    // 1. P2-R4-02: reject optional Unit and aliased @j.Json.
+    expect(() =>
+      renderDurableObjectMoonbitCode({
+        userAlias: "mf_user",
+        importedAliases: { j: "moonbitlang/core/json" },
+        durableObjects: [
+          {
+            name: "Counter",
+            rpcMethods: [
+              {
+                name: "bad_unit",
+                params: [
+                  { name: "self", type: "Counter", label: false, optional: false, hasDefault: false },
+                  { name: "u", type: "Unit", label: true, optional: true, hasDefault: false },
+                ],
+                returnType: "Unit",
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/optional-labelled nullable parameter/);
+
+    expect(() =>
+      renderDurableObjectMoonbitCode({
+        userAlias: "mf_user",
+        importedAliases: { j: "moonbitlang/core/json" },
+        durableObjects: [
+          {
+            name: "Counter",
+            rpcMethods: [
+              {
+                name: "bad_json",
+                params: [
+                  { name: "self", type: "Counter", label: false, optional: false, hasDefault: false },
+                  { name: "data", type: "@j.Json", label: true, optional: true, hasDefault: false },
+                ],
+                returnType: "Unit",
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/optional-labelled nullable parameter/);
+
+    // 2. P2-R4-03: depth-sensitive findWorkerScopedBlock ignores nested `props: { exports: {} }`.
+    const cfg = `
+      export default defineConfig({
+        worker: {
+          name: "my-app",
+          env: {
+            SVC: bindings.worker({ props: { exports: {} } }),
+          },
+          exports: {
+            RealService: exports.worker(),
+          },
+        },
+      });
+    `;
+    const exportsBlock = findWorkerScopedBlock(cfg, "exports");
+    expect(exportsBlock).toContain("RealService");
+
+    // 3. P2-R4-04: trailing whitespace on header line is rejected.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-hdr-"));
+    try {
+      fs.writeFileSync(path.join(dir, "moon.mod"), 'name = "probe"\nversion = "0.1.0"\n');
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/src/runtime",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, "moonflare.generated.mbt"),
+        "// Generated by MoonFlare — DO NOT EDIT.   \n// user edit\n",
+      );
+      expect(() => generateMoonflareTypes({ pkgDir: dir, target: "js" })).toThrow(
+        /Refusing to overwrite/,
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    // 4. P2-R4-05: contextual keywords (`get`, `set`, `async`) and `DurableObject` allowed; `__mf_*` & `extends` rejected.
+    for (const ok of ["get", "set", "async", "DurableObject", "WorkerEntrypoint"]) {
+      expect(() => validateJsIdentifiers(new Map([[ok, {}]]), "Durable Object")).not.toThrow();
+    }
+    for (const bad of ["extends", "__mf_init", "class", "default"]) {
+      expect(() => validateJsIdentifiers(new Map([[bad, {}]]), "Durable Object")).toThrow(
+        /not a valid JS identifier/,
+      );
+    }
+
+    // 5. Dual-plugin HMR scoping: moonflareJs returns `undefined` for an unowned sibling `.mbt` file.
+    const jsPlugin = moonflareJs();
+    const sent = [];
+    const hmrRes = jsPlugin.handleHotUpdate({
+      file: "/tmp/other-pkg/compute.mbt",
+      server: { ws: { send: (msg) => sent.push(msg) }, moduleGraph: { getModuleById: () => null } },
+    });
+    expect(hmrRes).toBeUndefined();
+    expect(sent.length).toBe(0);
   });
 });
 

@@ -82,6 +82,7 @@ const ALLOWED_GENERATED_HEADERS = new Set([
  * `{ worker }`) and different literals (`"worker": "remote"`) are remote.
  */
 function isLocalBindingTarget(props, workerName) {
+  if (props && props.hasDynamicProps) return false;
   for (const key of ["worker", "service"]) {
     if (!props.has(key)) continue;
     const prop = props.get(key);
@@ -202,27 +203,25 @@ function renderNamespace(spec) {
   ];
 }
 
-function renderTypedRpcMethod({ typeName, receiver, method, ownerAlias }) {
-  const rpcParams = validateRpcMethodParams(method);
+function renderTypedRpcMethod({ typeName, receiver, method, ownerAlias, importedAliases }) {
+  const rpcParams = validateRpcMethodParams(method, importedAliases);
+  const typeOpts = { ownerAlias, userAlias: null, importedAliases };
   const decls = rpcParams.map((p) => {
-    const t = qualifyType(p.type, { ownerAlias, userAlias: null });
+    const t = qualifyType(p.type, typeOpts);
     return p.optional ? `${p.name}? : ${t}` : `${p.name} : ${t}`;
   });
   const encodings = rpcParams.map((p) => {
     if (p.optional) {
       // `match foo { Some(v) => ToJson::to_json(v); None => Json::null() }`
-      return `(match ${p.name} { Some(v) => ${encodeReturnExpr(p.type, "v", {
-        ownerAlias,
-        userAlias: null,
-      })}; None => Json::null() })`;
+      return `(match ${p.name} { Some(v) => ${encodeReturnExpr(p.type, "v", typeOpts)}; None => Json::null() })`;
     }
-    return encodeReturnExpr(p.type, p.name, { ownerAlias, userAlias: null });
+    return encodeReturnExpr(p.type, p.name, typeOpts);
   });
   const argsExpr = encodings.length ? `args=[${encodings.join(", ")}]` : "";
   const rpcCall = argsExpr
     ? `self.${receiver}.rpc(${JSON.stringify(method.name)}, ${argsExpr})`
     : `self.${receiver}.rpc(${JSON.stringify(method.name)})`;
-  const returnType = qualifyType(method.returnType, { ownerAlias, userAlias: null });
+  const returnType = qualifyType(method.returnType, typeOpts);
 
   const allDecls = [`self : ${typeName}`, ...decls];
   const sig =
@@ -237,17 +236,20 @@ function renderTypedRpcMethod({ typeName, receiver, method, ownerAlias }) {
 }`;
   }
 
-  const decode = decodeArgExpr(method.returnType, "raw", { ownerAlias, userAlias: null });
+  const decode = decodeArgExpr(method.returnType, "raw", typeOpts);
   return `pub async fn ${typeName}::${method.name}${sig} -> ${returnType} raise Error {
   let raw = ${rpcCall}
   ${decode}
 }`;
 }
 
-function renderStub(spec) {
+function renderStub(spec, importedAliases) {
   const name = spec.name;
   const stubName = `${name}Stub`;
   const ownerAlias = spec.pkgAlias;
+  const mergedAliases = { ...(importedAliases || {}), ...(spec.importMap || {}) };
+  const hasHttpImport =
+    importedAliases?.http === "jmorrell/moonflare/src/http";
   const items = [
     `pub struct ${stubName} {
   priv stub : @bindings.DurableObjectStub
@@ -262,19 +264,39 @@ function renderStub(spec) {
   self.stub.fetch(url, http_method~, headers~, body~)
 }`,
   ];
-  for (const method of spec.rpcMethods) {
-    if (method.name === "fetch") continue; // avoid duplicate `fetch` on the stub
+  if (hasHttpImport) {
     items.push(
-      renderTypedRpcMethod({ typeName: stubName, receiver: "stub", method, ownerAlias }),
+      `pub async fn ${stubName}::fetch_http(
+  self : ${stubName},
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError {
+  self.stub.fetch_http(url, http_method~, headers~, body~)
+}`,
+    );
+  }
+  for (const method of spec.rpcMethods) {
+    if (method.name === "fetch" || (hasHttpImport && method.name === "fetch_http")) continue;
+    items.push(
+      renderTypedRpcMethod({
+        typeName: stubName,
+        receiver: "stub",
+        method,
+        ownerAlias,
+        importedAliases: mergedAliases,
+      }),
     );
   }
   return items;
 }
 
-function renderClient(spec) {
+function renderClient(spec, importedAliases) {
   const name = spec.name;
   const clientName = `${name}Client`;
   const ownerAlias = spec.pkgAlias;
+  const mergedAliases = { ...(importedAliases || {}), ...(spec.importMap || {}) };
   const items = [
     `pub struct ${clientName} {
   priv svc : @bindings.ServiceFetcher
@@ -292,7 +314,13 @@ function renderClient(spec) {
   for (const method of spec.rpcMethods) {
     if (method.name === "fetch") continue; // avoid duplicate `fetch` on `<Svc>Client`
     items.push(
-      renderTypedRpcMethod({ typeName: clientName, receiver: "svc", method, ownerAlias }),
+      renderTypedRpcMethod({
+        typeName: clientName,
+        receiver: "svc",
+        method,
+        ownerAlias,
+        importedAliases: mergedAliases,
+      }),
     );
   }
   return items;
@@ -305,6 +333,7 @@ function assembleContent({
   durableObjects,
   serviceEntrypoints,
   workerName,
+  importedAliases,
 }) {
   const items = [];
 
@@ -340,10 +369,10 @@ function assembleContent({
 
   for (const spec of durableObjects) {
     items.push(...renderNamespace(spec));
-    items.push(...renderStub(spec));
+    items.push(...renderStub(spec, importedAliases));
   }
   for (const spec of serviceEntrypoints) {
-    items.push(...renderClient(spec));
+    items.push(...renderClient(spec, importedAliases));
   }
 
   return `${GENERATED_HEADER}
@@ -434,7 +463,7 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force =
   const envBindings = cfgPath ? parseEnvBindings(cfgText) : [];
   const workerName = cfgPath ? parseWorkerName(cfgText) : null;
 
-  const { durableObjects, serviceEntrypoints } = discoverPackage({
+  const { durableObjects, serviceEntrypoints, importedAliases } = discoverPackage({
     moduleRoot: root,
     moduleName: name,
     pkgDir,
@@ -451,6 +480,7 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force =
     durableObjects,
     serviceEntrypoints,
     workerName,
+    importedAliases,
   });
 
   validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntrypoints });
@@ -460,7 +490,8 @@ export function generateMoonflareTypes({ pkgDir, moduleRoot, moduleName, force =
   const existing = fs.existsSync(generatedPath)
     ? fs.readFileSync(generatedPath, "utf8")
     : null;
-  const firstLine = existing !== null ? existing.split(/\r?\n/, 1)[0].trimEnd() : null;
+  const firstLine =
+    existing !== null ? existing.split("\n", 1)[0].replace(/\r$/, "") : null;
   if (
     existing !== null &&
     !ALLOWED_GENERATED_HEADERS.has(firstLine) &&

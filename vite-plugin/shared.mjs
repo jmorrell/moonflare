@@ -743,9 +743,74 @@ function findItemEnd(source, from) {
 }
 
 /**
+ * Walk backwards from `pos` in `maskedOut` across any immediately preceding
+ * contiguous `#attr` lines (including multi-line `#attr(...)`) belonging to
+ * the same item, stopping at blank lines, `///|`, or non-attribute code.
+ */
+function findLeadingAttrGroupStart(maskedOut, pos) {
+  // Check that everything on the current line before `pos` is whitespace.
+  let lineStart = maskedOut.lastIndexOf("\n", pos - 1) + 1;
+  if (maskedOut.slice(lineStart, pos).trim() !== "") return pos;
+
+  let groupStart = pos;
+  let cursor = lineStart;
+  let revParenDepth = 0;
+  let pendingStart = null;
+
+  while (cursor > 0) {
+    const prevLineEnd = cursor - 1; // index of `\n`
+    const prevLineStart = maskedOut.lastIndexOf("\n", prevLineEnd - 1) + 1;
+    const rawLine = maskedOut.slice(prevLineStart, prevLineEnd);
+    const trimmed = rawLine.trim();
+
+    if (revParenDepth === 0) {
+      if (!trimmed || trimmed.startsWith("///|")) break;
+      if (/^#[A-Za-z_]/.test(trimmed)) {
+        groupStart = prevLineStart;
+        cursor = prevLineStart;
+        continue;
+      }
+      // Could be the closing line of a multi-line `#attr(\n...\n)` attribute.
+      let depth = 0;
+      for (let k = prevLineEnd - 1; k >= prevLineStart; k--) {
+        if (maskedOut[k] === ")") depth++;
+        else if (maskedOut[k] === "(" && depth > 0) depth--;
+      }
+      if (depth > 0) {
+        revParenDepth = depth;
+        pendingStart = prevLineStart;
+        cursor = prevLineStart;
+        continue;
+      }
+      break;
+    } else {
+      for (let k = prevLineEnd - 1; k >= prevLineStart; k--) {
+        if (maskedOut[k] === ")") revParenDepth++;
+        else if (maskedOut[k] === "(" && revParenDepth > 0) revParenDepth--;
+      }
+      if (revParenDepth === 0) {
+        if (/^#[A-Za-z_]/.test(trimmed)) {
+          groupStart = prevLineStart;
+          pendingStart = null;
+          cursor = prevLineStart;
+          continue;
+        }
+        break;
+      }
+      pendingStart = prevLineStart;
+      cursor = prevLineStart;
+    }
+  }
+  void pendingStart;
+  return groupStart;
+}
+
+/**
  * Mask out top-level items gated by a `#cfg(...)` directive that does NOT match
  * `target`. Items whose predicate matches (or that have no `#cfg`) are kept.
- * This stops JS-only / Wasm-only declarations from leaking across targets.
+ * This stops JS-only / Wasm-only declarations from leaking across targets,
+ * including any preceding attributes (such as `#export_name(...)`) attached to
+ * the same item.
  */
 export function maskInactiveTargetItems(source, target) {
   if (!target) return source;
@@ -770,6 +835,12 @@ export function maskInactiveTargetItems(source, target) {
     if (matches) {
       out += source.slice(cfg.start, itemEnd);
     } else {
+      const groupStart = findLeadingAttrGroupStart(out, out.length);
+      if (groupStart < out.length) {
+        out =
+          out.slice(0, groupStart) +
+          out.slice(groupStart).replace(/[^\r\n]/g, " ");
+      }
       out += source.slice(cfg.start, itemEnd).replace(/[^\r\n]/g, " ");
     }
     i = itemEnd;
@@ -1067,6 +1138,11 @@ function splitJsTopLevelCommas(body) {
  * Parse the TOP-LEVEL properties of a JS/TS object literal body into a
  * `Map<key, { raw: string, stringValue: string | null }>`.
  *
+ * Also sets `props.hasDynamicProps = true` whenever the object literal
+ * contains a spread (`...expr`), a computed property key (`[expr]: val`), or
+ * an entry that cannot be statically resolved, so callers can classify
+ * target-affecting options conservatively.
+ *
  * Supports unquoted keys (`worker: "remote"`), quoted keys (`"worker": "remote"`),
  * and ES6 shorthand properties (`{ worker }` → `{ raw: "worker", stringValue: null }`).
  * Nested object properties (e.g. `props: { service: "other" }`) are never
@@ -1074,9 +1150,14 @@ function splitJsTopLevelCommas(body) {
  */
 export function parseTopLevelObjectProps(objBody) {
   const props = new Map();
+  props.hasDynamicProps = false;
   const clean = stripJsComments(String(objBody || ""));
   for (const entry of splitJsTopLevelCommas(clean)) {
-    if (!entry || entry.startsWith("...")) continue;
+    if (!entry) continue;
+    if (entry.startsWith("...") || entry.startsWith("[")) {
+      props.hasDynamicProps = true;
+      continue;
+    }
     let key = null;
     let restIdx = -1;
     const ch = entry[0];
@@ -1085,11 +1166,17 @@ export function parseTopLevelObjectProps(objBody) {
       key = decodeStaticJsStringLiteral(entry.slice(0, end));
       let j = end;
       while (j < entry.length && /\s/.test(entry[j])) j++;
-      if (entry[j] !== ":") continue;
+      if (entry[j] !== ":") {
+        props.hasDynamicProps = true;
+        continue;
+      }
       restIdx = j + 1;
     } else {
       const idMatch = entry.match(/^([A-Za-z_$][A-Za-z0-9_$]*)/);
-      if (!idMatch) continue;
+      if (!idMatch) {
+        props.hasDynamicProps = true;
+        continue;
+      }
       key = idMatch[1];
       let j = idMatch[0].length;
       while (j < entry.length && /\s/.test(entry[j])) j++;
@@ -1098,10 +1185,16 @@ export function parseTopLevelObjectProps(objBody) {
         props.set(key, { raw: key, stringValue: null });
         continue;
       }
-      if (entry[j] !== ":") continue;
+      if (entry[j] !== ":") {
+        props.hasDynamicProps = true;
+        continue;
+      }
       restIdx = j + 1;
     }
-    if (key === null || restIdx < 0) continue;
+    if (key === null || restIdx < 0) {
+      props.hasDynamicProps = true;
+      continue;
+    }
     const raw = entry.slice(restIdx).trim();
     props.set(key, { raw, stringValue: decodeStaticJsStringLiteral(raw) });
   }
@@ -1111,12 +1204,126 @@ export function parseTopLevelObjectProps(objBody) {
 /**
  * Parse top-level properties from the first `{ ... }` object argument in a
  * config helper call (e.g. `bindings.worker({ worker: remote, exportName: "G" })`).
+ * When the argument is a non-empty non-object expression (e.g. `bindings.worker(opts)`),
+ * returns an empty Map with `hasDynamicProps = true`.
  */
 export function parseCallObjectProps(args) {
   const a = stripJsComments(String(args || "")).trim();
-  if (!a.startsWith("{")) return new Map();
+  if (!a) {
+    const empty = new Map();
+    empty.hasDynamicProps = false;
+    return empty;
+  }
+  if (!a.startsWith("{")) {
+    const dyn = new Map();
+    dyn.hasDynamicProps = true;
+    return dyn;
+  }
   const body = extractBalancedBlock(a, 0, "{", "}");
+  if (body === null) {
+    const dyn = new Map();
+    dyn.hasDynamicProps = true;
+    return dyn;
+  }
   return parseTopLevelObjectProps(body);
+}
+
+/**
+ * Extract the `{ ... }` body of a DIRECT (depth-0) property `key` inside an
+ * object literal body `objBody`, ignoring nested objects (e.g. a binding's
+ * `props: { exports: {} }` will never shadow the worker's own `exports: {}`).
+ */
+function findTopLevelObjectBlock(objBody, key) {
+  if (objBody === null || objBody === undefined) return null;
+  const props = parseTopLevelObjectProps(objBody);
+  const prop = props.get(key);
+  if (!prop) return null;
+  const raw = prop.raw.trim();
+  if (!raw.startsWith("{")) return null;
+  return extractBalancedBlock(raw, 0, "{", "}");
+}
+
+/**
+ * Locate the root config object literal `{ ... }` inside a Cloudflare config
+ * file (supporting `defineConfig({ ... })`, `defineConfig(() => ({ ... }))`,
+ * `export default { ... }`, and plain `{ ... }` fragments).
+ */
+function findConfigRootObjectBody(clean) {
+  const n = clean.length;
+  // 1. Prefer `defineConfig(...)` call argument.
+  let i = 0;
+  while (i < n) {
+    const ch = clean[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(clean, i);
+      continue;
+    }
+    if (clean.startsWith("defineConfig", i)) {
+      const before = i === 0 ? "" : clean[i - 1];
+      const after = clean[i + 12] || "";
+      if (!/[A-Za-z0-9_$]/.test(before) && !/[A-Za-z0-9_$]/.test(after)) {
+        let j = i + 12;
+        while (j < n && /\s/.test(clean[j])) j++;
+        if (clean[j] === "<") {
+          const gt = skipTsGenericArgs(clean, j);
+          if (gt > j) j = gt;
+          while (j < n && /\s/.test(clean[j])) j++;
+        }
+        if (clean[j] === "(") {
+          const argBody = extractBalancedBlock(clean, j, "(", ")");
+          if (argBody !== null) {
+            const trimmed = argBody.trim();
+            if (trimmed.startsWith("{")) {
+              return extractBalancedBlock(trimmed, 0, "{", "}");
+            }
+            const braceIdx = trimmed.indexOf("{");
+            if (braceIdx >= 0) {
+              return extractBalancedBlock(trimmed, braceIdx, "{", "}");
+            }
+          }
+        }
+      }
+    }
+    i++;
+  }
+
+  // 2. Look for `export default { ... }` or `export default ({ ... })`.
+  i = 0;
+  while (i < n) {
+    const ch = clean[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(clean, i);
+      continue;
+    }
+    if (clean.startsWith("export", i)) {
+      const before = i === 0 ? "" : clean[i - 1];
+      const after = clean[i + 6] || "";
+      if (!/[A-Za-z0-9_$]/.test(before) && /\s/.test(after)) {
+        let j = i + 6;
+        while (j < n && /\s/.test(clean[j])) j++;
+        if (clean.startsWith("default", j) && !/[A-Za-z0-9_$]/.test(clean[j + 7] || "")) {
+          j += 7;
+          while (j < n && /\s/.test(clean[j])) j++;
+          if (clean[j] === "(") {
+            const inner = extractBalancedBlock(clean, j, "(", ")");
+            if (inner !== null && inner.trim().startsWith("{")) {
+              return extractBalancedBlock(inner.trim(), 0, "{", "}");
+            }
+          } else if (clean[j] === "{") {
+            return extractBalancedBlock(clean, j, "{", "}");
+          }
+        }
+      }
+    }
+    i++;
+  }
+
+  // 3. Fallback: plain object literal fragment `{ ... }`.
+  const trimmed = clean.trim();
+  if (trimmed.startsWith("{")) {
+    return extractBalancedBlock(trimmed, 0, "{", "}");
+  }
+  return null;
 }
 
 /**
@@ -1124,14 +1331,17 @@ export function parseCallObjectProps(args) {
  */
 export function parseWorkerName(cfgText) {
   const clean = stripJsComments(String(cfgText || ""));
+  const rootBody = findConfigRootObjectBody(clean);
+  if (rootBody !== null) {
+    const workerBody = findTopLevelObjectBlock(rootBody, "worker");
+    if (workerBody !== null) {
+      return parseTopLevelObjectProps(workerBody).get("name")?.stringValue ?? null;
+    }
+    return parseTopLevelObjectProps(rootBody).get("name")?.stringValue ?? null;
+  }
   const workerBody = findBlockAfterKeyAt(clean, "worker", 0);
   if (workerBody !== null) {
     return parseTopLevelObjectProps(workerBody).get("name")?.stringValue ?? null;
-  }
-  const openBrace = clean.indexOf("{");
-  if (openBrace >= 0) {
-    const body = extractBalancedBlock(clean, openBrace, "{", "}");
-    return parseTopLevelObjectProps(body).get("name")?.stringValue ?? null;
   }
   return null;
 }
@@ -1147,15 +1357,26 @@ export function findBlockAfterKey(text, key) {
 }
 
 /**
- * Find the body of `key : { ... }` inside the `worker : { ... }` scope when one
- * exists (falling back to the whole text otherwise). Callers that want the
- * worker-scoped `env`/`exports` blocks use this so strings outside the worker
- * scope can never match.
+ * Find the body of a DIRECT `key : { ... }` property inside the `worker : { ... }`
+ * scope when one exists (falling back to the root config object otherwise).
+ * Depth-sensitive: a nested `props: { exports: {} }` inside a binding will never
+ * shadow the worker's own `exports` or `env` block.
  */
 export function findWorkerScopedBlock(text, key) {
-  const workerBody = findBlockAfterKeyAt(text, "worker", 0);
-  if (workerBody !== null) return findBlockAfterKeyAt(workerBody, key, 0);
-  return findBlockAfterKeyAt(text, key, 0);
+  const clean = stripJsComments(String(text || ""));
+  const rootBody = findConfigRootObjectBody(clean);
+  if (rootBody !== null) {
+    const workerBody = findTopLevelObjectBlock(rootBody, "worker");
+    if (workerBody !== null) {
+      return findTopLevelObjectBlock(workerBody, key);
+    }
+    return findTopLevelObjectBlock(rootBody, key);
+  }
+  const workerBody = findBlockAfterKeyAt(clean, "worker", 0);
+  if (workerBody !== null) {
+    return findTopLevelObjectBlock(workerBody, key);
+  }
+  return findBlockAfterKeyAt(clean, key, 0);
 }
 
 /**
@@ -1252,18 +1473,22 @@ export function buildClassSpecs({
 }
 
 export const JS_RESERVED_WORDS = new Set([
-  "default", "class", "function", "var", "let", "const", "import", "export",
-  "return", "if", "else", "for", "while", "switch", "case", "break",
-  "continue", "new", "delete", "typeof", "instanceof", "in", "of", "this",
-  "super", "null", "undefined", "true", "false", "void", "yield", "await",
-  "async", "static", "get", "set", "do", "try", "catch", "finally", "throw",
-  "with", "debugger", "enum", "implements", "interface", "package", "private",
-  "protected", "public", "arguments", "eval",
+  "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+  "default", "delete", "do", "else", "enum", "export", "extends", "false",
+  "finally", "for", "function", "if", "implements", "import", "in",
+  "instanceof", "interface", "let", "new", "null", "package", "private",
+  "protected", "public", "return", "static", "super", "switch", "this",
+  "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield",
+  "arguments", "eval",
 ]);
 
 export function validateJsIdentifiers(specs, label) {
   for (const name of specs.keys()) {
-    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) || JS_RESERVED_WORDS.has(name)) {
+    if (
+      !/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ||
+      JS_RESERVED_WORDS.has(name) ||
+      name.startsWith("__mf_")
+    ) {
       throw new Error(
         `[moonflare/vite] ${label} class name "${name}" is not a valid JS identifier`,
       );
@@ -1646,61 +1871,166 @@ function sleepSyncMs(ms) {
   Atomics.wait(LOCK_SLEEP_BUF, 0, 0, ms);
 }
 
-/**
- * Serialize temporary wrapper creation + `moon build` + wrapper cleanup within
- * a MoonBit module/workspace root so concurrent Vite/Vitest processes cannot
- * delete a sibling wrapper directory while `moon` is scanning module packages.
- */
-function withModuleBuildLock(lockRoot, fn) {
-  const lockDir = path.join(lockRoot, "_build");
-  fs.mkdirSync(lockDir, { recursive: true });
-  const lockPath = path.join(lockDir, ".moonflare_build.lock");
-  const deadline = Date.now() + 120_000;
-  let fd = null;
-  while (fd === null) {
-    try {
-      fd = fs.openSync(lockPath, "wx");
-      fs.writeFileSync(fd, `${process.pid}\n`);
-    } catch (err) {
-      if (err && err.code !== "EEXIST") throw err;
-      // Recover stale lock if owner process no longer exists or lock is old.
+const ACTIVE_BUILD_LOCKS = new Map();
+let lockSeq = 0;
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return Boolean(e && e.code === "EPERM");
+  }
+}
+
+function tryReapStaleLock(lockPath) {
+  const reapPath = `${lockPath}.reap`;
+  let reapFd = null;
+  try {
+    reapFd = fs.openSync(reapPath, "wx", 0o600);
+    fs.writeFileSync(reapFd, `${process.pid}\n`);
+  } catch (err) {
+    if (err && err.code === "EEXIST") {
+      // Recover an abandoned reap file only if its owner process is dead.
       try {
-        const stat = fs.statSync(lockPath);
-        const ownerPid = Number(fs.readFileSync(lockPath, "utf8").trim());
-        let ownerAlive = false;
-        if (Number.isInteger(ownerPid) && ownerPid > 0) {
-          try {
-            process.kill(ownerPid, 0);
-            ownerAlive = true;
-          } catch (e) {
-            ownerAlive = e && e.code === "EPERM";
-          }
-        }
-        if (!ownerAlive || Date.now() - stat.mtimeMs > 120_000) {
-          fs.rmSync(lockPath, { force: true });
-          continue;
+        const raw = fs.readFileSync(reapPath, "utf8");
+        const reapPid = Number(raw.split(/\r?\n/, 1)[0].trim());
+        const st = fs.statSync(reapPath);
+        if (
+          (Number.isInteger(reapPid) && reapPid > 0 && !isPidAlive(reapPid)) ||
+          (!raw.trim() && Date.now() - st.mtimeMs > 5_000)
+        ) {
+          fs.rmSync(reapPath, { force: true });
         }
       } catch {
-        continue;
+        // ignore
       }
-      if (Date.now() > deadline) {
-        throw new Error(
-          `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
-        );
-      }
-      sleepSyncMs(25);
     }
+    return false;
   }
+
   try {
-    return fn();
+    const raw = fs.readFileSync(lockPath, "utf8");
+    const ownerPid = Number(raw.split(/\r?\n/, 1)[0].trim());
+    if (Number.isInteger(ownerPid) && ownerPid > 0 && !isPidAlive(ownerPid)) {
+      fs.unlinkSync(lockPath);
+      return true;
+    }
+    // An empty/corrupt lock file can only occur from an external/legacy writer;
+    // never unlink immediately — require a grace period so we never race creation.
+    if (!raw.trim()) {
+      const st = fs.statSync(lockPath);
+      if (Date.now() - st.mtimeMs > 5_000) {
+        fs.unlinkSync(lockPath);
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
   } finally {
     try {
-      fs.closeSync(fd);
+      fs.closeSync(reapFd);
     } catch {
       // ignore
     }
     try {
-      fs.rmSync(lockPath, { force: true });
+      fs.rmSync(reapPath, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function findBuildRoot(pkgDir) {
+  return findDirUp(pkgDir, ["moon.work", "moon.mod", "moon.mod.json"]);
+}
+
+/**
+ * Serialize type generation, discovery, temporary wrapper creation,
+ * `moon build`, and wrapper cleanup within a MoonBit module/workspace root so
+ * concurrent Vite/Vitest processes cannot overwrite `moonflare.generated.mbt`
+ * or delete a sibling wrapper directory while `moon` is scanning packages.
+ *
+ * Uses atomic temp-file + `linkSync` publication, inode/token-verified release,
+ * and serialized dead-PID stale recovery so a live owner's lock can never be
+ * stolen or unlinked by a competitor. Re-entrant within the same process.
+ */
+export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) {
+  const lockDir = path.join(path.resolve(lockRoot), "_build");
+  fs.mkdirSync(lockDir, { recursive: true });
+  const lockPath = path.join(lockDir, ".moonflare_build.lock");
+
+  const depth = ACTIVE_BUILD_LOCKS.get(lockPath) || 0;
+  if (depth > 0) {
+    ACTIVE_BUILD_LOCKS.set(lockPath, depth + 1);
+    try {
+      return fn();
+    } finally {
+      ACTIVE_BUILD_LOCKS.set(lockPath, depth);
+    }
+  }
+
+  const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}:${++lockSeq}`;
+  const payload = `${process.pid}\n${token}\n`;
+  const tmpPath = path.join(
+    lockDir,
+    `.moonflare_build.lock.tmp.${process.pid}.${lockSeq}.${Math.random().toString(36).slice(2)}`,
+  );
+  fs.writeFileSync(tmpPath, payload, { flag: "wx", mode: 0o600 });
+  const ownedStat = fs.statSync(tmpPath);
+
+  const deadline = Date.now() + timeoutMs;
+  let acquired = false;
+  try {
+    while (!acquired) {
+      try {
+        fs.linkSync(tmpPath, lockPath);
+        acquired = true;
+        break;
+      } catch (err) {
+        if (err && err.code !== "EEXIST") throw err;
+        const reaped = tryReapStaleLock(lockPath);
+        if (reaped) {
+          // Retry immediately after reaping a confirmed-dead owner's lock.
+          if (Date.now() > deadline) {
+            throw new Error(
+              `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+            );
+          }
+          continue;
+        }
+        if (Date.now() > deadline) {
+          throw new Error(
+            `[moonflare/vite] Timed out waiting for build lock "${lockPath}"`,
+          );
+        }
+        sleepSyncMs(25);
+      }
+    }
+  } finally {
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore
+    }
+  }
+
+  ACTIVE_BUILD_LOCKS.set(lockPath, 1);
+  try {
+    return fn();
+  } finally {
+    ACTIVE_BUILD_LOCKS.delete(lockPath);
+    try {
+      const currentStat = fs.statSync(lockPath);
+      if (
+        currentStat.dev === ownedStat.dev &&
+        currentStat.ino === ownedStat.ino &&
+        fs.readFileSync(lockPath, "utf8") === payload
+      ) {
+        fs.unlinkSync(lockPath);
+      }
     } catch {
       // ignore
     }
@@ -1716,40 +2046,36 @@ export function compileMoonbitPackage({
   computeMode = false,
 }) {
   const moduleRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
-  const buildRoot = findDirUp(pkgDir, [
-    "moon.work",
-    "moon.mod",
-    "moon.mod.json",
-  ]);
+  const buildRoot = findBuildRoot(pkgDir);
   const moduleName = readModuleName(moduleRoot);
 
-  let handlers;
-  let durableObjects;
-  let serviceEntrypoints;
-  let watchFiles;
-  let importedAliases;
-  if (computeMode) {
-    // Pure/self-contained compute module: no discovery, no wrapper.
-    handlers = { explicit: false };
-    durableObjects = [];
-    serviceEntrypoints = [];
-    watchFiles = [...listMoonbitSources(pkgDir)];
-    const pkgManifest = path.join(pkgDir, "moon.pkg");
-    if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
-    for (const mf of ["moon.mod", "moon.mod.json"]) {
-      const p = path.join(moduleRoot, mf);
-      if (fs.existsSync(p)) watchFiles.push(p);
-    }
-    importedAliases = {};
-  } else {
-    ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
-      discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
-  }
-  const workManifest = path.join(buildRoot, "moon.work");
-  if (fs.existsSync(workManifest)) watchFiles.push(workManifest);
-  watchFiles = [...new Set(watchFiles)];
-
   return withModuleBuildLock(buildRoot, () => {
+    let handlers;
+    let durableObjects;
+    let serviceEntrypoints;
+    let watchFiles;
+    let importedAliases;
+    if (computeMode) {
+      // Pure/self-contained compute module: no discovery, no wrapper.
+      handlers = { explicit: false };
+      durableObjects = [];
+      serviceEntrypoints = [];
+      watchFiles = [...listMoonbitSources(pkgDir)];
+      const pkgManifest = path.join(pkgDir, "moon.pkg");
+      if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
+      for (const mf of ["moon.mod", "moon.mod.json"]) {
+        const p = path.join(moduleRoot, mf);
+        if (fs.existsSync(p)) watchFiles.push(p);
+      }
+      importedAliases = {};
+    } else {
+      ({ handlers, durableObjects, serviceEntrypoints, watchFiles, importedAliases } =
+        discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
+    }
+    const workManifest = path.join(buildRoot, "moon.work");
+    if (fs.existsSync(workManifest)) watchFiles.push(workManifest);
+    watchFiles = [...new Set(watchFiles)];
+
     let wrapper = null;
     try {
       let buildPkgDir = pkgDir;

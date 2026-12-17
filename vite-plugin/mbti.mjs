@@ -270,7 +270,10 @@ export function parseMbti(text) {
 }
 
 /**
- * Parse the `import { ... }` block of a `moon.pkg` into a `Map<alias, path>`.
+ * Parse all production `import { ... }` blocks of a `moon.pkg` into a
+ * `Map<alias, path>`, ignoring test-only (`for "test"` / `for "wbtest"`)
+ * blocks so a test import block preceding production imports never hides
+ * production aliases.
  * Each entry is `"pkg/path"` or `"pkg/path" @alias`; the alias defaults to the
  * last path segment.
  */
@@ -280,16 +283,20 @@ export function parseMoonPkgImports(pkgDir) {
   if (!fs.existsSync(pkgFile)) return imports;
 
   const text = stripMoonbitComments(fs.readFileSync(pkgFile, "utf8"));
-  const blockMatch = text.match(/import\s*\{([\s\S]*?)\}/);
-  if (!blockMatch) return imports;
-
-  const body = blockMatch[1];
+  const blockRe = /\bimport\s*\{([\s\S]*?)\}(?:\s*for\s*"([^"]*)")?/g;
   const entryRe = /"([^"]+)"(?:\s+@([A-Za-z_][A-Za-z0-9_]*))?/g;
-  let m;
-  while ((m = entryRe.exec(body)) !== null) {
-    const importPath = m[1];
-    const alias = m[2] || importPath.split("/").filter(Boolean).pop();
-    imports.set(alias, importPath);
+  let blockMatch;
+  while ((blockMatch = blockRe.exec(text)) !== null) {
+    // Skip test-only import blocks (`import { ... } for "test"` / `"wbtest"`).
+    if (blockMatch[2]) continue;
+    const body = blockMatch[1];
+    entryRe.lastIndex = 0;
+    let m;
+    while ((m = entryRe.exec(body)) !== null) {
+      const importPath = m[1];
+      const alias = m[2] || importPath.split("/").filter(Boolean).pop();
+      imports.set(alias, importPath);
+    }
   }
   return imports;
 }
@@ -549,25 +556,6 @@ function detectDurableObjectLifecycle(cleanCombined, name) {
   return found;
 }
 
-/**
- * Return the `AppEnv` owner alias of a DO/Service `init`'s `env` parameter:
- * `""` for a bare `AppEnv`, `"other"` for `@other.AppEnv`, or `null` when the
- * parameter is not typed `AppEnv`.
- */
-function detectInitAppEnvOwner(cleanCombined, name, trait) {
-  const traitName = trait === "DurableObject" ? "DurableObject" : "WorkerEntrypoint";
-  const re = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?${traitName}\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?init\\s*\\(`,
-  );
-  const m = re.exec(cleanCombined);
-  if (!m) return null;
-  const openIdx = m.index + m[0].length - 1;
-  const closeIdx = scanBalancedParens(cleanCombined, openIdx);
-  if (closeIdx < 0) return null;
-  const params = splitTopLevelCommas(cleanCombined.slice(openIdx + 1, closeIdx));
-  return appEnvOwnerAlias(paramTypeOf(params[1]));
-}
-
 const DO_LIFECYCLE = new Set([
   "init",
   "fetch",
@@ -655,9 +643,6 @@ function discoverStructsInDir(pkgDir, owner, target) {
       importMap,
       rpcMethods: extractRpcMethods({ mbti, source: cleanCombined, name, trait }),
     };
-    const initOwner = detectInitAppEnvOwner(cleanCombined, name, trait);
-    spec.initUsesAppEnv = initOwner !== null;
-    spec.initAppEnvOwner = initOwner;
     if (trait === "DurableObject") {
       const lifecycle = detectDurableObjectLifecycle(cleanCombined, name);
       spec.hasFetch = lifecycle.has("fetch");

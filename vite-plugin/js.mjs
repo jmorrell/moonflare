@@ -13,11 +13,13 @@ import {
   applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
+  findBuildRoot,
   findCloudflareConfig,
   findDirUp,
   isWrapperGeneratedPath,
   listMoonbitSources,
   validateJsIdentifiers,
+  withModuleBuildLock,
 } from "./shared.mjs";
 import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
@@ -33,6 +35,8 @@ export function moonflareJs(options = {}) {
   const generateTypes = Boolean(options.generateTypes);
 
   const entryIds = new Set();
+  const ownedWatchFiles = new Set();
+  const ownedPkgDirs = new Set();
 
   return {
     name: "moonflare:js",
@@ -63,10 +67,12 @@ export function moonflareJs(options = {}) {
 
       entryIds.add(cleanId);
       const pkgDir = path.dirname(cleanId);
+      ownedPkgDirs.add(path.resolve(pkgDir));
       const watched = new Set();
       const watch = (p) => {
         if (p && !watched.has(p) && fs.existsSync(p)) {
           watched.add(p);
+          ownedWatchFiles.add(path.resolve(p));
           this.addWatchFile(p);
         }
       };
@@ -81,13 +87,16 @@ export function moonflareJs(options = {}) {
       for (const manifest of ["moon.mod", "moon.mod.json"]) {
         watch(path.join(ancestorRoot, manifest));
       }
+      const buildRoot = findBuildRoot(pkgDir);
+      watch(path.join(buildRoot, "moon.work"));
       watch(findCloudflareConfig(pkgDir));
 
-      if (generateTypes) {
-        generateMoonflareTypes({ pkgDir, target });
-      }
-
-      const result = compileMoonbitPackage({ pkgDir, target, release, wasmOpt: false });
+      const result = withModuleBuildLock(buildRoot, () => {
+        if (generateTypes) {
+          generateMoonflareTypes({ pkgDir, target });
+        }
+        return compileMoonbitPackage({ pkgDir, target, release, wasmOpt: false });
+      });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
       }
@@ -110,37 +119,37 @@ export function moonflareJs(options = {}) {
 
       const lines = [];
       if (allDoNames.length > 0) {
-        lines.push(`import { DurableObject } from "cloudflare:workers";`);
+        lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
       }
       if (allSvcNames.length > 0) {
-        lines.push(`import { WorkerEntrypoint } from "cloudflare:workers";`);
+        lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
-      lines.push(`import { mf_init } from ${JSON.stringify(result.artifact)};`);
+      lines.push(`import { mf_init as __mf_init } from ${JSON.stringify(result.artifact)};`);
       lines.push(
-        `import { initNativeJsHandlers, createNativeJsWorker, createNativeDurableObjectClass, createNativeWorkerEntrypointClass } from ${JSON.stringify(
+        `import { initNativeJsHandlers as __mf_initNativeJsHandlers, createNativeJsWorker as __mf_createNativeJsWorker, createNativeDurableObjectClass as __mf_createNativeDurableObjectClass, createNativeWorkerEntrypointClass as __mf_createNativeWorkerEntrypointClass } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "native-js-worker.mjs"),
         )};`,
       );
-      lines.push(`const getHandlers = initNativeJsHandlers(mf_init);`);
+      lines.push(`const __mf_getHandlers = __mf_initNativeJsHandlers(__mf_init);`);
       lines.push(
-        `export default createNativeJsWorker(getHandlers, { addServerTiming: ${
+        `export default __mf_createNativeJsWorker(__mf_getHandlers, { addServerTiming: ${
           addServerTiming ? "true" : "false"
         } });`,
       );
       for (const [name, spec] of doSpecs.entries()) {
         lines.push(
-          `export const ${name} = createNativeDurableObjectClass(${JSON.stringify(
+          `export const ${name} = __mf_createNativeDurableObjectClass(${JSON.stringify(
             name,
-          )}, getHandlers, { baseClass: DurableObject, rpcMethods: ${JSON.stringify(
+          )}, __mf_getHandlers, { baseClass: __mf_DurableObject, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"} });`,
         );
       }
       for (const [name, spec] of svcSpecs.entries()) {
         lines.push(
-          `export const ${name} = createNativeWorkerEntrypointClass(${JSON.stringify(
+          `export const ${name} = __mf_createNativeWorkerEntrypointClass(${JSON.stringify(
             name,
-          )}, getHandlers, { baseClass: WorkerEntrypoint, rpcMethods: ${JSON.stringify(
+          )}, __mf_getHandlers, { baseClass: __mf_WorkerEntrypoint, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
           )} });`,
         );
@@ -157,8 +166,18 @@ export function moonflareJs(options = {}) {
         base !== "moon.pkg" &&
         base !== "moon.mod" &&
         base !== "moon.mod.json" &&
+        base !== "moon.work" &&
         !/^cloudflare\.config\.(ts|mts|js|mjs|cjs)$/.test(base)
       ) {
+        return undefined;
+      }
+      const resolvedFile = path.resolve(file);
+      const isOwned =
+        ownedWatchFiles.has(resolvedFile) ||
+        ownedPkgDirs.has(path.dirname(resolvedFile));
+      if (!isOwned) {
+        // Leave unrelated `.mbt` packages (e.g. a sibling `.mbt?wasm` compute
+        // package owned by `moonflareWasm`) for downstream plugins to handle.
         return undefined;
       }
       for (const entryId of entryIds) {

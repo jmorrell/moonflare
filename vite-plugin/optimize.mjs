@@ -173,7 +173,7 @@ export function generateDispatcherCode(runtimeJsDir, bindingGroups) {
       ? bindingGroups
       : ALL_BINDING_GROUPS;
   const lines = [
-    `import { createHostDispatcher } from ${JSON.stringify(
+    `import { createHostDispatcher as __mf_createHostDispatcher } from ${JSON.stringify(
       path.join(runtimeJsDir, "ops", "common.mjs"),
     )};`,
   ];
@@ -181,12 +181,13 @@ export function generateDispatcherCode(runtimeJsDir, bindingGroups) {
   for (const g of groups) {
     const spec = BINDING_IMPORT_SPEC[g];
     if (!spec) continue;
+    const local = `__mf_${spec.fn}`;
     lines.push(
-      `import { ${spec.fn} } from ${JSON.stringify(path.join(runtimeJsDir, spec.file))};`,
+      `import { ${spec.fn} as ${local} } from ${JSON.stringify(path.join(runtimeJsDir, spec.file))};`,
     );
-    fns.push(spec.fn);
+    fns.push(local);
   }
-  lines.push(`const hostDispatch = createHostDispatcher([${fns.join(", ")}]);`);
+  lines.push(`const __mf_hostDispatch = __mf_createHostDispatcher([${fns.join(", ")}]);`);
   return lines;
 }
 

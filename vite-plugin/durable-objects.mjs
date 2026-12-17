@@ -111,6 +111,16 @@ function argAtExpr(index, optional) {
   return `(if ${index} < args.length() { args[${index}] } else { fail("Missing RPC argument ${index}") })`;
 }
 
+function isJsonType(type, importedAliases = null) {
+  const s = String(type || "").trim();
+  if (s === "Json" || s === "@json.Json") return true;
+  const m = s.match(/^@([A-Za-z_][A-Za-z0-9_]*)\.Json$/);
+  if (m && importedAliases && importedAliases[m[1]] === "moonbitlang/core/json") {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Decode a JSON `Json` value into a MoonBit typed value (RPC argument decoding
  * and typed-stub return decoding share this).
@@ -119,7 +129,7 @@ export function decodeArgExpr(type, jsonExpr, opts) {
   const o = normOpts(opts);
   const t = String(type || "").trim();
   if (t === "Unit") return "()";
-  if (t === "Json" || t === "@json.Json") return jsonExpr;
+  if (isJsonType(t, o.importedAliases)) return jsonExpr;
   if (t.endsWith("?")) {
     const inner = t.slice(0, -1).trim();
     return `(match ${jsonExpr} { Null => None; _ => Some(${decodeArgExpr(inner, jsonExpr, o)}) })`;
@@ -139,7 +149,7 @@ export function encodeReturnExpr(type, valueExpr, opts) {
   const o = normOpts(opts);
   const t = String(type || "").trim();
   if (t === "Unit") return `{ let _ = ${valueExpr}; Json::null() }`;
-  if (t === "Json" || t === "@json.Json") return valueExpr;
+  if (isJsonType(t, o.importedAliases)) return valueExpr;
   if (t.endsWith("?")) {
     const inner = t.slice(0, -1).trim();
     return `(match ${valueExpr} { Some(v) => ${encodeReturnExpr(inner, "v", o)}; None => Json::null() })`;
@@ -147,11 +157,11 @@ export function encodeReturnExpr(type, valueExpr, opts) {
   return `ToJson::to_json(${valueExpr})`;
 }
 
-function isNullableRpcType(type) {
+function isNullableRpcType(type, importedAliases = null) {
   const s = String(type || "").trim();
   return (
-    s === "Json" ||
-    s === "@json.Json" ||
+    s === "Unit" ||
+    isJsonType(s, importedAliases) ||
     s.endsWith("?") ||
     /^Option\s*\[/.test(s)
   );
@@ -160,9 +170,9 @@ function isNullableRpcType(type) {
 /**
  * Validate RPC method parameters (excluding receiver): reject required labelled
  * (`foo~`), defaulted (`foo~ : T = ...`), and optional-labelled nullable
- * (`foo? : Json`, `foo? : Int32?`, `foo? : Option[T]`) parameters.
+ * (`foo? : Unit`, `foo? : Json`, `foo? : Int32?`, `foo? : Option[T]`) parameters.
  */
-export function validateRpcMethodParams(method) {
+export function validateRpcMethodParams(method, importedAliases = null) {
   const rpcParams = method.params.slice(1);
   for (const p of rpcParams) {
     if ((p.label && !p.optional) || p.hasDefault) {
@@ -174,7 +184,7 @@ export function validateRpcMethodParams(method) {
           `parameter instead.`,
       );
     }
-    if (p.optional && isNullableRpcType(p.type)) {
+    if (p.optional && isNullableRpcType(p.type, importedAliases)) {
       throw new Error(
         `[moonflare/vite] RPC method "${method.name}" has an optional-labelled nullable parameter ` +
           `"${p.name}? : ${p.type}" which is ambiguous over JSON RPC (cannot distinguish omission ` +
@@ -188,7 +198,7 @@ export function validateRpcMethodParams(method) {
 function renderRpcArms(methods, userAlias, typeOpts) {
   const arms = [];
   for (const method of methods) {
-    const rpcParams = validateRpcMethodParams(method);
+    const rpcParams = validateRpcMethodParams(method, typeOpts.importedAliases);
     const argBindings = rpcParams.map((p, idx) => {
       // Optional-labelled (`foo? : T`) decodes as `T?` and is invoked `foo?=arg`.
       const optionalLabelled = Boolean(p.optional);
@@ -235,15 +245,11 @@ export function renderDurableObjectMoonbitCode({
     const typeOpts = {
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
-      importedAliases,
+      importedAliases: { ...(importedAliases || {}), ...(spec.importMap || {}) },
     };
 
     const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
-    const initEnvOwner = spec.initAppEnvOwner || spec.pkgAlias || userAlias;
-    const initEnv = spec.initUsesAppEnv
-      ? `@${initEnvOwner}.AppEnv::from(env)`
-      : "env";
 
     helperBlocks.push(`///|
 let ${mapName} : Map[String, (Int32, @${userAlias}.${cls})] = Map([])
@@ -260,7 +266,7 @@ async fn ${getterName}(
         match ${mapName}.get(ctx.do_id) {
           Some((inc, inst)) if inc == ctx.incarnation => inst
           _ => {
-            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, ${initEnv})
+            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
             ${mapName}.set(ctx.do_id, (ctx.incarnation, inst))
             inst
           }
@@ -340,17 +346,13 @@ export function renderServiceEntrypointMoonbitCode({
     const typeOpts = {
       ownerAlias: spec.pkgAlias || userAlias,
       userAlias,
-      importedAliases,
+      importedAliases: { ...(importedAliases || {}), ...(spec.importMap || {}) },
     };
 
     const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
-    const initEnvOwner = spec.initAppEnvOwner || spec.pkgAlias || userAlias;
-    const initEnv = spec.initUsesAppEnv
-      ? `@${initEnvOwner}.AppEnv::from(env)`
-      : "env";
     initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
-    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, ${initEnv})
+    let inst : @${userAlias}.${cls} = @bindings.WorkerEntrypoint::init(ctx, env)
     match method_name {
 ${arms.join("\n")}
       _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
