@@ -3,14 +3,16 @@ extern "js" fn js_do_stub_fetch(
   ns : @runtime.JsAny,
   name : @runtime.JsAny,
   id : @runtime.JsAny,
+  location_hint : @runtime.JsAny,
   url : String,
   http_method : String,
   headers : @runtime.JsAny,
   body : Bytes,
 ) -> @runtime.JsAny =
-  #| (ns, name, id, url, method, headers, body) => {
+  #| (ns, name, id, locationHint, url, method, headers, body) => {
   #|   const doId = id != null ? ns.idFromString(id) : ns.idFromName(name ?? "default");
-  #|   const stub = ns.get(doId);
+  #|   const opts = locationHint != null ? { locationHint: String(locationHint) } : undefined;
+  #|   const stub = opts ? ns.get(doId, opts) : ns.get(doId);
   #|   const m = method.toUpperCase();
   #|   const init = { method: m, headers };
   #|   if (m !== "GET" && m !== "HEAD" && body && body.byteLength > 0) {
@@ -24,17 +26,34 @@ extern "js" fn js_do_stub_rpc(
   ns : @runtime.JsAny,
   name : @runtime.JsAny,
   id : @runtime.JsAny,
+  location_hint : @runtime.JsAny,
   method_name : String,
   args : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (ns, name, id, methodName, args) => {
+  #| (ns, name, id, locationHint, methodName, args) => {
   #|   const doId = id != null ? ns.idFromString(id) : ns.idFromName(name ?? "default");
-  #|   const stub = ns.get(doId);
+  #|   const opts = locationHint != null ? { locationHint: String(locationHint) } : undefined;
+  #|   const stub = opts ? ns.get(doId, opts) : ns.get(doId);
   #|   if (typeof stub[methodName] !== "function") {
   #|     return Promise.reject(new Error(`Durable Object stub has no RPC method "${methodName}"`));
   #|   }
   #|   return Promise.resolve(stub[methodName](...args));
   #| }
+
+///|
+extern "js" fn js_do_new_unique_id(
+  ns : @runtime.JsAny,
+  jurisdiction : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (ns, jurisdiction) => Promise.resolve().then(() => {
+  #|   if (typeof ns.newUniqueId !== "function") {
+  #|     throw new Error("[moonflare] Durable Object namespace does not implement newUniqueId()");
+  #|   }
+  #|   const id = jurisdiction != null
+  #|     ? ns.newUniqueId({ jurisdiction: String(jurisdiction) })
+  #|     : ns.newUniqueId();
+  #|   return String(id);
+  #| })
 
 ///|
 extern "js" fn js_resp_status(r : @runtime.JsAny) -> Int32 =
@@ -97,6 +116,18 @@ extern "js" fn js_do_storage_delete_alarm(
   #| (s) => s.deleteAlarm()
 
 ///|
+extern "js" fn js_do_storage_transaction(
+  storage : @runtime.JsAny,
+  callback : (@runtime.JsAny) -> @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, cb) => {
+  #|   if (typeof s.transaction !== "function") {
+  #|     return Promise.resolve().then(() => cb(s));
+  #|   }
+  #|   return s.transaction((txn) => cb(txn ?? s));
+  #| }
+
+///|
 extern "js" fn js_do_sql_exec(
   storage : @runtime.JsAny,
   query : String,
@@ -131,6 +162,122 @@ extern "js" fn js_do_state_storage(state : @runtime.JsAny) -> @runtime.JsAny =
   #| (state) => state.storage
 
 ///|
+extern "js" fn js_do_state_accept_websocket(
+  state : @runtime.JsAny,
+  ws : @runtime.JsAny,
+  tags : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (state, ws, tags) => {
+  #|   try {
+  #|     if (typeof state.acceptWebSocket !== "function") {
+  #|       return Promise.reject(
+  #|         new Error("[moonflare] Durable Object state does not implement acceptWebSocket()"),
+  #|       );
+  #|     }
+  #|     state.acceptWebSocket(ws, tags);
+  #|     return Promise.resolve();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_get_websockets(
+  state : @runtime.JsAny,
+  tag : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (state, tag) => {
+  #|   try {
+  #|     if (typeof state.getWebSockets !== "function") {
+  #|       return Promise.reject(
+  #|         new Error("[moonflare] Durable Object state does not implement getWebSockets()"),
+  #|       );
+  #|     }
+  #|     const list = tag != null ? state.getWebSockets(String(tag)) : state.getWebSockets();
+  #|     return Promise.resolve(Array.from(list || []));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_get_tags(
+  state : @runtime.JsAny,
+  ws : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (state, ws) => {
+  #|   try {
+  #|     if (typeof state.getTags !== "function") {
+  #|       return Promise.reject(
+  #|         new Error("[moonflare] Durable Object state does not implement getTags()"),
+  #|       );
+  #|     }
+  #|     return Promise.resolve(Array.from(state.getTags(ws) || []));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_set_ws_auto_response(
+  state : @runtime.JsAny,
+  request : String,
+  response : String,
+) -> @runtime.JsAny =
+  #| (state, request, response) => {
+  #|   try {
+  #|     if (typeof state.setWebSocketAutoResponse !== "function") {
+  #|       return Promise.reject(
+  #|         new Error(
+  #|           "[moonflare] Durable Object state does not implement setWebSocketAutoResponse()",
+  #|         ),
+  #|       );
+  #|     }
+  #|     const PairCtor = typeof WebSocketRequestResponsePair === "function"
+  #|       ? WebSocketRequestResponsePair
+  #|       : (globalThis && globalThis.WebSocketRequestResponsePair);
+  #|     const pair = typeof PairCtor === "function"
+  #|       ? new PairCtor(request, response)
+  #|       : { request, response };
+  #|     state.setWebSocketAutoResponse(pair);
+  #|     return Promise.resolve();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_block_concurrency_while(
+  state : @runtime.JsAny,
+  run : () -> @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (state, run) => {
+  #|   try {
+  #|     if (typeof state.blockConcurrencyWhile !== "function") {
+  #|       return Promise.reject(
+  #|         new Error(
+  #|           "[moonflare] Durable Object state does not implement blockConcurrencyWhile()",
+  #|         ),
+  #|       );
+  #|     }
+  #|     return state.blockConcurrencyWhile(() => run());
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_state_wait_until(
+  state : @runtime.JsAny,
+  promise : @runtime.JsAny,
+) -> Unit =
+  #| (state, promise) => {
+  #|   if (state && typeof state.waitUntil === "function") {
+  #|     state.waitUntil(promise);
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_req_method_str(req : @runtime.JsAny) -> String =
   #| (r) => r.method || "GET"
 
@@ -159,6 +306,13 @@ extern "js" fn js_make_do_response(
   #| (status, headers, body) => new Response(status === 204 || status === 304 ? null : body, { status, headers })
 
 ///|
+extern "js" fn js_make_do_response_ws(
+  headers : @runtime.JsAny,
+  ws : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (headers, ws) => new Response(null, { status: 101, headers, webSocket: ws })
+
+///|
 pub struct DurableObjectNamespace {
   binding : String
   priv env : @runtime.Env
@@ -177,6 +331,7 @@ pub struct DurableObjectStub {
   binding : String
   name : String?
   id : String?
+  location_hint : String?
   priv env : @runtime.Env
 }
 
@@ -184,16 +339,44 @@ pub struct DurableObjectStub {
 pub fn DurableObjectNamespace::get_by_name(
   self : DurableObjectNamespace,
   name : String,
+  location_hint? : String,
 ) -> DurableObjectStub {
-  { binding: self.binding, name: Some(name), id: None, env: self.env, }
+  {
+    binding: self.binding,
+    name: Some(name),
+    id: None,
+    location_hint,
+    env: self.env,
+  }
 }
 
 ///|
 pub fn DurableObjectNamespace::get_by_id(
   self : DurableObjectNamespace,
   id : String,
+  location_hint? : String,
 ) -> DurableObjectStub {
-  { binding: self.binding, name: None, id: Some(id), env: self.env, }
+  {
+    binding: self.binding,
+    name: None,
+    id: Some(id),
+    location_hint,
+    env: self.env,
+  }
+}
+
+///|
+pub async fn DurableObjectNamespace::new_unique_id(
+  self : DurableObjectNamespace,
+  jurisdiction? : String,
+) -> String raise @runtime.HostError {
+  let ns = self.env.js_binding(self.binding)
+  let jurisdiction_arg = match jurisdiction {
+    Some(j) => js_from_string(j)
+    None => @runtime.js_undefined()
+  }
+  let id = @runtime.await_js(js_do_new_unique_id(ns, jurisdiction_arg))
+  @runtime.js_as_string(id)
 }
 
 ///|
@@ -213,11 +396,16 @@ pub async fn DurableObjectStub::fetch(
     Some(i) => js_from_string(i)
     None => @runtime.js_undefined()
   }
+  let location_arg = match self.location_hint {
+    Some(h) => js_from_string(h)
+    None => @runtime.js_undefined()
+  }
   let resp = @runtime.await_js(
     js_do_stub_fetch(
       ns,
       name_arg,
       id_arg,
+      location_arg,
       url,
       http_method,
       js_pairs_to_js_headers(headers),
@@ -247,12 +435,16 @@ pub async fn DurableObjectStub::rpc(
     Some(i) => js_from_string(i)
     None => @runtime.js_undefined()
   }
+  let location_arg = match self.location_hint {
+    Some(h) => js_from_string(h)
+    None => @runtime.js_undefined()
+  }
   let js_args = js_array_new()
   for a in args {
     js_array_push(js_args, @runtime.json_to_js_val(a))
   }
   let res = @runtime.await_js(
-    js_do_stub_rpc(ns, name_arg, id_arg, method_name, js_args),
+    js_do_stub_rpc(ns, name_arg, id_arg, location_arg, method_name, js_args),
   )
   @runtime.js_val_to_json(res)
 }
@@ -306,7 +498,7 @@ pub async fn SqlStorage::database_size(
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
-  priv raw_storage : @runtime.JsAny
+  priv mut raw_storage : @runtime.JsAny
 }
 
 ///|
@@ -402,11 +594,48 @@ pub async fn DurableObjectStorage::delete_alarm(
 }
 
 ///|
+pub async fn[T] DurableObjectStorage::transaction(
+  self : DurableObjectStorage,
+  work : async () -> T raise Error,
+) -> T raise Error {
+  let result : Ref[T?] = { val: None, }
+  let promise = js_do_storage_transaction(self.raw_storage, fn(txn) {
+    let previous = self.raw_storage
+    self.raw_storage = txn
+    @runtime.run_js_promise(async fn() {
+      errdefer {
+        self.raw_storage = previous
+      }
+      let value = work()
+      self.raw_storage = previous
+      result.val = Some(value)
+      @runtime.js_undefined()
+    })
+  })
+  let _ = @runtime.await_js(promise)
+  match result.val {
+    Some(value) => value
+    None =>
+      raise @runtime.HostError(
+        "Durable Object storage transaction did not complete",
+      )
+  }
+}
+
+///|
 pub struct DurableObjectContext {
   class_name : String
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
+}
+
+///|
+let js_do_context_states : Map[String, @runtime.JsAny] = Map([])
+
+///|
+fn do_context_key(class_name : String, do_id : String) -> String {
+  class_name + "::" + do_id
 }
 
 ///|
@@ -424,7 +653,173 @@ fn do_context_from_js(
   let raw_storage = js_do_state_storage(state)
   let sql : SqlStorage = { do_id, raw_storage }
   let storage : DurableObjectStorage = { do_id, sql, raw_storage }
+  js_do_context_states.set(do_context_key(class_name, do_id), state)
   { class_name, do_id, do_name, storage, }
+}
+
+///|
+fn do_state_for(
+  self : DurableObjectContext,
+) -> @runtime.JsAny? {
+  js_do_context_states.get(do_context_key(self.class_name, self.do_id))
+}
+
+///|
+pub async fn DurableObjectContext::accept_websocket(
+  self : DurableObjectContext,
+  ws : WebSocket,
+  tags~ : Array[String] = [],
+) -> Unit raise @runtime.HostError {
+  let state = match do_state_for(self) {
+    Some(s) => s
+    None =>
+      raise @runtime.HostError(
+        "Durable Object state is not bound to this context",
+      )
+  }
+  let tags_js = js_array_new()
+  for tag in tags {
+    js_array_push(tags_js, js_from_string(tag))
+  }
+  let _ = @runtime.await_js(
+    js_do_state_accept_websocket(state, ws.raw_js(), tags_js),
+  )
+  ()
+}
+
+///|
+pub async fn DurableObjectContext::get_websockets(
+  self : DurableObjectContext,
+  tag? : String,
+) -> Array[WebSocket] raise @runtime.HostError {
+  let state = match do_state_for(self) {
+    Some(s) => s
+    None =>
+      raise @runtime.HostError(
+        "Durable Object state is not bound to this context",
+      )
+  }
+  let tag_arg = match tag {
+    Some(t) => js_from_string(t)
+    None => @runtime.js_undefined()
+  }
+  let list = @runtime.await_js(js_do_state_get_websockets(state, tag_arg))
+  let out : Array[WebSocket] = []
+  let len = js_array_len(list)
+  for i = 0; i < len; i = i + 1 {
+    out.push(WebSocket::from_js(js_array_get(list, i)))
+  }
+  out
+}
+
+///|
+pub async fn DurableObjectContext::get_tags(
+  self : DurableObjectContext,
+  ws : WebSocket,
+) -> Array[String] raise @runtime.HostError {
+  let state = match do_state_for(self) {
+    Some(s) => s
+    None =>
+      raise @runtime.HostError(
+        "Durable Object state is not bound to this context",
+      )
+  }
+  let list = @runtime.await_js(js_do_state_get_tags(state, ws.raw_js()))
+  let out : Array[String] = []
+  let len = js_array_len(list)
+  for i = 0; i < len; i = i + 1 {
+    out.push(@runtime.js_as_string(js_array_get(list, i)))
+  }
+  out
+}
+
+///|
+pub async fn DurableObjectContext::set_websocket_auto_response(
+  self : DurableObjectContext,
+  request : String,
+  response : String,
+) -> Unit raise @runtime.HostError {
+  let state = match do_state_for(self) {
+    Some(s) => s
+    None =>
+      raise @runtime.HostError(
+        "Durable Object state is not bound to this context",
+      )
+  }
+  let _ = @runtime.await_js(
+    js_do_state_set_ws_auto_response(state, request, response),
+  )
+  ()
+}
+
+///|
+pub async fn[T] DurableObjectContext::block_concurrency_while(
+  self : DurableObjectContext,
+  work : async () -> T raise Error,
+) -> T raise Error {
+  let state = match do_state_for(self) {
+    Some(s) => s
+    None =>
+      raise @runtime.HostError(
+        "Durable Object state is not bound to this context",
+      )
+  }
+  let result : Ref[T?] = { val: None, }
+  let promise = js_do_state_block_concurrency_while(state, fn() {
+    @runtime.run_js_promise(async fn() {
+      let value = work()
+      result.val = Some(value)
+      @runtime.js_undefined()
+    })
+  })
+  let _ = @runtime.await_js(promise)
+  match result.val {
+    Some(value) => value
+    None =>
+      raise @runtime.HostError(
+        "Durable Object blockConcurrencyWhile did not complete",
+      )
+  }
+}
+
+///|
+pub fn DurableObjectContext::wait_until(
+  self : DurableObjectContext,
+  work : async () -> Unit noraise,
+) -> Unit {
+  match do_state_for(self) {
+    Some(state) => {
+      let promise = @runtime.run_js_promise(async fn() {
+        work()
+        @runtime.js_undefined()
+      })
+      js_do_state_wait_until(state, promise)
+    }
+    None => ()
+  }
+}
+
+///|
+fn js_make_do_response_from(resp : DurableObjectResponse) -> @runtime.JsAny {
+  let (clean_headers, token) = split_ws_upgrade_headers(resp.headers)
+  match token {
+    Some(t) =>
+      match take_ws_upgrade(t) {
+        Some(ws) => js_make_do_response_ws(js_pairs_to_js_headers(clean_headers), ws)
+        None =>
+          js_make_do_response(
+            resp.status,
+            js_pairs_to_js_headers(clean_headers),
+            resp.body,
+          )
+      }
+    None =>
+      js_make_do_response(
+        resp.status,
+        js_pairs_to_js_headers(clean_headers),
+        resp.body,
+      )
+  }
 }
 
 ///|
@@ -442,11 +837,7 @@ pub fn on_durable_object_fetch(
       body,
     }
     let resp = handler(ctx, do_req)
-    js_make_do_response(
-      resp.status,
-      js_pairs_to_js_headers(resp.headers),
-      resp.body,
-    )
+    js_make_do_response_from(resp)
   })
 }
 
@@ -465,11 +856,7 @@ pub fn on_durable_object_fetch_with_env(
       body,
     }
     let resp = handler(ctx, env, do_req)
-    js_make_do_response(
-      resp.status,
-      js_pairs_to_js_headers(resp.headers),
-      resp.body,
-    )
+    js_make_do_response_from(resp)
   })
 }
 
@@ -513,5 +900,63 @@ pub fn on_durable_object_rpc(
     }
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)
+  })
+}
+
+///|
+pub fn on_durable_object_ws_message(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_js_do_ws_message(class_name, async fn(
+    state,
+    raw_ws,
+    raw_msg,
+    env,
+  ) {
+    let ctx = do_context_from_js(class_name, state)
+    let ws = WebSocket::from_js(raw_ws)
+    let message = if js_ws_msg_is_string(raw_msg) {
+      WebSocketMessage::Text(@runtime.js_as_string(raw_msg))
+    } else {
+      WebSocketMessage::Binary(@runtime.js_as_bytes(raw_msg))
+    }
+    handler(ctx, env, ws, message)
+  })
+}
+
+///|
+pub fn on_durable_object_ws_close(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int32, String, Bool) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_js_do_ws_close(class_name, async fn(
+    state,
+    raw_ws,
+    code,
+    reason,
+    was_clean,
+    env,
+  ) {
+    let ctx = do_context_from_js(class_name, state)
+    let ws = WebSocket::from_js(raw_ws)
+    handler(ctx, env, ws, code, reason, was_clean)
+  })
+}
+
+///|
+pub fn on_durable_object_ws_error(
+  class_name : String,
+  handler : async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit raise Error,
+) -> Unit {
+  @runtime.register_js_do_ws_error(class_name, async fn(
+    state,
+    raw_ws,
+    err_msg,
+    env,
+  ) {
+    let ctx = do_context_from_js(class_name, state)
+    let ws = WebSocket::from_js(raw_ws)
+    handler(ctx, env, ws, err_msg)
   })
 }
