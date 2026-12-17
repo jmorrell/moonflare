@@ -229,14 +229,66 @@ function copyJsString(src, i) {
   return [i, s];
 }
 
+const REGEX_PREFIX_KEYWORDS = new Set([
+  "return",
+  "case",
+  "throw",
+  "in",
+  "of",
+  "typeof",
+  "void",
+  "delete",
+  "new",
+  "else",
+  "do",
+  "yield",
+  "await",
+]);
+
+function isRegexStart(s, slashIdx) {
+  let k = slashIdx - 1;
+  while (k >= 0 && /\s/.test(s[k])) k--;
+  if (k < 0) return true;
+  const prev = s[k];
+  if ("([{,;:=!?&|^~+-*%<>".includes(prev)) return true;
+  if (/[A-Za-z0-9_$]/.test(prev)) {
+    let start = k;
+    while (start > 0 && /[A-Za-z0-9_$]/.test(s[start - 1])) start--;
+    return REGEX_PREFIX_KEYWORDS.has(s.slice(start, k + 1));
+  }
+  return false;
+}
+
+function skipJsRegexLiteral(s, start) {
+  let i = start + 1;
+  let inClass = false;
+  const n = s.length;
+  while (i < n) {
+    const ch = s[i];
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === "\n" || ch === "\r") return start + 1;
+    if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) {
+      i++;
+      while (i < n && /[A-Za-z]/.test(s[i])) i++;
+      return i;
+    }
+    i++;
+  }
+  return start + 1;
+}
+
 /**
- * Strip JavaScript/TypeScript comments while preserving string literals.
+ * Strip JavaScript/TypeScript comments while preserving string & regex literals.
  *
  * Handles single-quoted (`'...'`), double-quoted (`"..."`) and template
  * (`` `...` ``) strings (including `\` escapes and `${...}` interpolation,
- * whose braces are preserved), plus `//` line comments and block comments.
- * This keeps URLs like `"https://api.example.com"`, globs like `"x.com/*"`,
- * a `5 * * * *` cron string, and template interpolations intact.
+ * whose braces are preserved), JS regex literals (e.g. `/[/*]/`), plus `//`
+ * line comments and block comments.
  */
 export function stripJsComments(source) {
   let out = "";
@@ -253,6 +305,12 @@ export function stripJsComments(source) {
       i += 2;
       while (i < n && !(source[i] === "*" && source[i + 1] === "/")) i++;
       i += 2; // skip closing */
+      continue;
+    }
+    if (ch === "/" && source[i + 1] !== "/" && source[i + 1] !== "*" && isRegexStart(out, out.length)) {
+      const end = skipJsRegexLiteral(source, i);
+      out += source.slice(i, end);
+      i = end;
       continue;
     }
     if (ch === '"' || ch === "'" || ch === "`") {
@@ -924,6 +982,12 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
       i = end;
       continue;
     }
+    if (ch === "/" && text[i + 1] !== "/" && text[i + 1] !== "*" && isRegexStart(text, i)) {
+      const end = skipJsRegexLiteral(text, i);
+      out += text.slice(i, end);
+      i = end;
+      continue;
+    }
     if (ch === open) depth++;
     else if (ch === close) {
       depth--;
@@ -932,7 +996,7 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
     out += ch;
     i++;
   }
-  return out;
+  return null;
 }
 
 /**
@@ -1323,12 +1387,40 @@ function parseTsTypeExpr(s, start) {
   return i;
 }
 
+function parseTsGenericArgs(s, start) {
+  let maybeAngle = start;
+  // Require no line terminator between type/typeof name and `<` so multiline
+  // binary comparisons like `as Foo\n < 1 > [remote]` are never parsed as
+  // generic type arguments.
+  while (maybeAngle < s.length && (s[maybeAngle] === " " || s[maybeAngle] === "\t")) {
+    maybeAngle++;
+  }
+  if (s[maybeAngle] !== "<") return start;
+  let j = skipWs(s, maybeAngle + 1);
+  const n = s.length;
+  let argCount = 0;
+  while (j < n) {
+    const argEnd = parseTsTypeExpr(s, j);
+    if (argEnd < 0) return -1;
+    argCount++;
+    j = skipWs(s, argEnd);
+    if (s[j] === ",") {
+      j = skipWs(s, j + 1);
+      if (s[j] === ">") break;
+      continue;
+    }
+    break;
+  }
+  if (argCount === 0 || s[j] !== ">") return -1;
+  return j + 1;
+}
+
 function parseTsTypeTerm(s, start) {
   let i = skipWs(s, start);
   const n = s.length;
   if (i >= n) return -1;
 
-  // Prefix type operators: `readonly T`, `keyof T`, `unique symbol`, `infer T`, `typeof a.b`
+  // Prefix type operators: `readonly T`, `keyof T`, `unique symbol`, `infer T`, `typeof a.b<T>`
   const prefixMatch = s.slice(i).match(/^(readonly|keyof|unique|infer)\b/);
   if (prefixMatch) {
     const afterKw = i + prefixMatch[0].length;
@@ -1341,6 +1433,9 @@ function parseTsTypeTerm(s, start) {
     const qid = s.slice(j).match(/^[A-Za-z_$][A-Za-z0-9_$]*(?:\s*\.\s*[A-Za-z_$][A-Za-z0-9_$]*)*/);
     if (!qid) return -1;
     i = j + qid[0].length;
+    const afterGen = parseTsGenericArgs(s, i);
+    if (afterGen < 0) return -1;
+    i = afterGen;
     return parseTsTypePostfixes(s, i);
   }
 
@@ -1377,17 +1472,20 @@ function parseTsTypeTerm(s, start) {
   } else if (ch === "[") {
     const body = extractBalancedBlock(s, i, "[", "]");
     if (body === null) return -1;
-    const trimmed = body.trim();
-    if (trimmed) {
-      for (const elem of splitJsTopLevelCommas(trimmed)) {
-        let e = elem.trim();
-        if (!e) continue;
-        if (e.startsWith("...")) e = e.slice(3).trim();
-        const labelMatch = e.match(/^[A-Za-z_$][A-Za-z0-9_$]*\??\s*:/);
-        if (labelMatch) e = e.slice(labelMatch[0].length).trim();
-        const eEnd = parseTsTypeExpr(e, 0);
-        if (eEnd < 0 || skipWs(e, eEnd) !== e.length) return -1;
-      }
+    // Parse tuple elements directly with `parseTsTypeExpr` so multi-argument
+    // generics inside tuples (e.g. `[Record<string, number>, boolean]`) work.
+    let k = skipWs(body, 0);
+    while (k < body.length) {
+      if (body.startsWith("...", k)) k = skipWs(body, k + 3);
+      const labelMatch = body.slice(k).match(/^[A-Za-z_$][A-Za-z0-9_$]*\??\s*:/);
+      if (labelMatch) k = skipWs(body, k + labelMatch[0].length);
+      const elemEnd = parseTsTypeExpr(body, k);
+      if (elemEnd < 0) return -1;
+      k = skipWs(body, elemEnd);
+      if (body[k] === "?") k = skipWs(body, k + 1);
+      if (k >= body.length) break;
+      if (body[k] !== ",") return -1;
+      k = skipWs(body, k + 1);
     }
     i = i + body.length + 2;
   } else {
@@ -1398,25 +1496,9 @@ function parseTsTypeTerm(s, start) {
     i += name.length;
     // Named type references (not primitive keywords) may take `<T1, T2, ...>`.
     if (!PRIMITIVE_TS_TYPE_KEYWORDS.has(name)) {
-      const maybeAngle = skipWs(s, i);
-      if (s[maybeAngle] === "<") {
-        let j = skipWs(s, maybeAngle + 1);
-        let argCount = 0;
-        while (j < n) {
-          const argEnd = parseTsTypeExpr(s, j);
-          if (argEnd < 0) return -1;
-          argCount++;
-          j = skipWs(s, argEnd);
-          if (s[j] === ",") {
-            j = skipWs(s, j + 1);
-            if (s[j] === ">") break;
-            continue;
-          }
-          break;
-        }
-        if (argCount === 0 || s[j] !== ">") return -1;
-        i = j + 1;
-      }
+      const afterGen = parseTsGenericArgs(s, i);
+      if (afterGen < 0) return -1;
+      i = afterGen;
     }
   }
 
@@ -1553,12 +1635,14 @@ function extractReturnedObjectFromBlock(blockBody) {
         while (j < n && /\s/.test(blockBody[j])) j++;
         if (blockBody[j] === "(") {
           const inner = extractBalancedBlock(blockBody, j, "(", ")");
-          if (inner !== null && inner.trim().startsWith("{")) {
-            return extractBalancedBlock(inner.trim(), 0, "{", "}");
+          if (inner !== null) {
+            const obj = extractConfigObjectFromExpr(inner);
+            if (obj !== null) return obj;
           }
         } else if (blockBody[j] === "{") {
-          return extractBalancedBlock(blockBody, j, "{", "}");
-        } else if (blockBody.startsWith("defineConfig", j)) {
+          const obj = extractBalancedBlock(blockBody, j, "{", "}");
+          if (obj !== null) return obj;
+        } else {
           const obj = extractConfigObjectFromExpr(blockBody.slice(j));
           if (obj !== null) return obj;
         }
@@ -1611,14 +1695,17 @@ function skipTsReturnTypeUntil(s, colonIdx, stopToken) {
       i = skipJsString(s, i);
       continue;
     }
-    if (paren === 0 && brace === 0 && bracket === 0 && angle === 0) {
-      if (c === ";") return -1;
-      if (stopToken === "=>" && c === "=" && s[i + 1] === ">") {
-        // An arrow inside a function-type return annotation would appear after
-        // `(` at paren === 0 only if it's a type like `() => T`; we want the
-        // outer arrow function's `=>`, which is the first top-level `=>`.
+    if (c === "=" && s[i + 1] === ">") {
+      if (paren === 0 && brace === 0 && bracket === 0 && angle === 0 && stopToken === "=>") {
         return i;
       }
+      // Do not let `>` inside `=>` (e.g. `Record<string, () => { a: number }>`)
+      // decrement `angle`.
+      i += 2;
+      continue;
+    }
+    if (paren === 0 && brace === 0 && bracket === 0 && angle === 0) {
+      if (c === ";") return -1;
       if (stopToken === "{" && c === "{") {
         // Distinguish an object return type `: { worker: ... } { return ... }`
         // from the function body `{ ... }`: if after this `{ ... }` there is
@@ -1768,69 +1855,185 @@ function extractConfigObjectFromExpr(expr) {
   return null;
 }
 
-const REGEX_PREFIX_KEYWORDS = new Set([
-  "return",
-  "case",
-  "throw",
-  "in",
-  "of",
-  "typeof",
-  "void",
-  "delete",
-  "new",
-  "else",
-  "do",
-  "yield",
-  "await",
+const STATEMENT_START_KEYWORDS = new Set([
+  "export",
+  "import",
+  "const",
+  "let",
+  "var",
+  "function",
+  "class",
+  "type",
+  "interface",
+  "declare",
+  "async",
 ]);
 
-function isRegexStart(s, slashIdx) {
-  let k = slashIdx - 1;
-  while (k >= 0 && /\s/.test(s[k])) k--;
-  if (k < 0) return true;
-  const prev = s[k];
-  if ("([{,;:=!?&|^~+-*%<>".includes(prev)) return true;
-  if (/[A-Za-z0-9_$]/.test(prev)) {
-    let start = k;
-    while (start > 0 && /[A-Za-z0-9_$]/.test(s[start - 1])) start--;
-    return REGEX_PREFIX_KEYWORDS.has(s.slice(start, k + 1));
+/**
+ * If `expr` (the slice after `export default `) is a standalone identifier
+ * reference (optionally parenthesized, e.g. `cfg`, `(cfg)`, `cfg as Config`),
+ * return that identifier name; otherwise return `null`.
+ *
+ * Rejects call expressions (`buildAlias()`), ternaries (`production\n ? a : b`),
+ * member accesses (`mod.cfg`), and binary expressions.
+ */
+function parseBareExportedIdent(expr) {
+  let s = String(expr || "").trim();
+  while (s.startsWith("(")) {
+    const close = scanBalancedJsParens(s, 0);
+    if (close < 0) return null;
+    const afterParen = s.slice(close + 1).trim();
+    if (
+      afterParen &&
+      !afterParen.startsWith(";") &&
+      !/^(?:as|satisfies)\b/.test(afterParen) &&
+      !STATEMENT_START_KEYWORDS.has(afterParen.match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "")
+    ) {
+      return null;
+    }
+    if (/^(?:as|satisfies)\b/.test(afterParen)) {
+      let i = 0;
+      while (i < afterParen.length) {
+        i = skipWs(afterParen, i);
+        if (i >= afterParen.length || afterParen[i] === ";") break;
+        const kw = afterParen.slice(i).match(/^(as|satisfies)\b/);
+        if (!kw) {
+          const nextWord = afterParen.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "";
+          if (STATEMENT_START_KEYWORDS.has(nextWord)) break;
+          return null;
+        }
+        const end = parseTsTypeExpr(afterParen, i + kw[0].length);
+        if (end < 0) return null;
+        i = end;
+      }
+    }
+    s = s.slice(1, close).trim();
   }
-  return false;
+  const idMatch = s.match(/^([A-Za-z_$][A-Za-z0-9_$]*)/);
+  if (!idMatch) return null;
+  const ident = idMatch[1];
+  if (
+    ident === "function" ||
+    ident === "async" ||
+    ident === "class" ||
+    ident === "new"
+  ) {
+    return null;
+  }
+  let i = skipWs(s, ident.length);
+  while (i < s.length) {
+    const kw = s.slice(i).match(/^(as|satisfies)\b/);
+    if (!kw) break;
+    const end = parseTsTypeExpr(s, i + kw[0].length);
+    if (end < 0) return null;
+    i = skipWs(s, end);
+  }
+  if (i >= s.length || s[i] === ";") return ident;
+  // Require a line break before a new statement keyword (ASI boundary).
+  const between = s.slice(ident.length, i);
+  const nextWord = s.slice(i).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0] || "";
+  if (STATEMENT_START_KEYWORDS.has(nextWord) && /[\r\n]/.test(between)) {
+    return ident;
+  }
+  return null;
 }
 
-function skipJsRegexLiteral(s, start) {
-  let i = start + 1;
-  let inClass = false;
-  const n = s.length;
+/**
+ * Find the initializer expression of a top-level `const|let|var <ident> [: Type] = <expr>`
+ * declaration in `clean` and extract its config object body.
+ */
+function findDeclaredConfigObject(clean, ident) {
+  const n = clean.length;
+  let depth = 0;
+  let i = 0;
   while (i < n) {
-    const ch = s[i];
-    if (ch === "\\") {
-      i += 2;
+    const ch = clean[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(clean, i);
       continue;
     }
-    if (ch === "\n" || ch === "\r") return start + 1;
-    if (ch === "[") inClass = true;
-    else if (ch === "]") inClass = false;
-    else if (ch === "/" && !inClass) {
+    if (ch === "/" && clean[i + 1] !== "/" && clean[i + 1] !== "*" && isRegexStart(clean, i)) {
+      i = skipJsRegexLiteral(clean, i);
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") {
+      depth++;
       i++;
-      while (i < n && /[A-Za-z]/.test(s[i])) i++;
-      return i;
+      continue;
+    }
+    if (ch === "}" || ch === ")" || ch === "]") {
+      if (depth > 0) depth--;
+      i++;
+      continue;
+    }
+    if (depth === 0) {
+      const declMatch = clean.slice(i).match(/^(?:const|let|var)\b/);
+      if (declMatch && (i === 0 || !/[A-Za-z0-9_$]/.test(clean[i - 1]))) {
+        let j = skipWs(clean, i + declMatch[0].length);
+        if (
+          clean.startsWith(ident, j) &&
+          !/[A-Za-z0-9_$]/.test(clean[j + ident.length] || "")
+        ) {
+          j = skipWs(clean, j + ident.length);
+          if (clean[j] === ":") {
+            // Skip optional TS type annotation up to depth-0 `=`.
+            let k = j + 1;
+            let p = 0, b = 0, br = 0, a = 0;
+            while (k < n) {
+              const c = clean[k];
+              if (c === '"' || c === "'" || c === "`") {
+                k = skipJsString(clean, k);
+                continue;
+              }
+              if (c === "=" && clean[k + 1] === ">") {
+                k += 2;
+                continue;
+              }
+              if (p === 0 && b === 0 && br === 0 && a === 0) {
+                if (c === "=" && clean[k + 1] !== "=") {
+                  j = k;
+                  break;
+                }
+                if (c === ";") {
+                  j = -1;
+                  break;
+                }
+              }
+              if (c === "(") p++;
+              else if (c === ")" && p > 0) p--;
+              else if (c === "{") b++;
+              else if (c === "}" && b > 0) b--;
+              else if (c === "[") br++;
+              else if (c === "]" && br > 0) br--;
+              else if (c === "<") a++;
+              else if (c === ">" && a > 0) a--;
+              k++;
+            }
+          }
+          if (j >= 0 && clean[j] === "=" && clean[j + 1] !== "=") {
+            const rhs = clean.slice(j + 1).trim();
+            const obj = extractConfigObjectFromExpr(rhs);
+            if (obj !== null) return obj;
+          }
+        }
+      }
     }
     i++;
   }
-  return start + 1;
+  return null;
 }
 
 /**
  * Locate the root config object literal `{ ... }` inside a Cloudflare config
  * file (supporting `defineConfig({ ... })`, `defineConfig(() => ({ ... }))`,
  * `defineConfig(({ mode }) => ({ ... }))`, block-bodied callbacks,
- * `export default { ... }`, and plain `{ ... }` fragments).
+ * `export default { ... }`, `const cfg = defineConfig(...); export default cfg;`,
+ * and plain `{ ... }` fragments).
  *
  * Returns `{ body, blockedByDefaultExport }`. When `export default` is present
- * with a non-identifier expression that cannot be statically resolved,
- * `blockedByDefaultExport` is `true` so callers do NOT fall back to scanning a
- * secondary helper like `export const preview = () => defineConfig(...)`.
+ * and cannot be statically resolved, `blockedByDefaultExport` is `true` so
+ * callers do NOT fall back to scanning an unrelated `defineConfig(...)` helper
+ * like `export const preview = () => defineConfig(...)`.
  */
 function findConfigRootObject(clean) {
   const n = clean.length;
@@ -1838,7 +2041,6 @@ function findConfigRootObject(clean) {
   //    `export const preview = () => defineConfig(...)` can never override
   //    the actual default-exported configuration.
   let sawExportDefault = false;
-  let exportDefaultIsBareIdent = false;
   let i = 0;
   while (i < n) {
     const ch = clean[i];
@@ -1863,8 +2065,10 @@ function findConfigRootObject(clean) {
           const rest = clean.slice(j);
           const obj = extractConfigObjectFromExpr(rest);
           if (obj !== null) return { body: obj, blockedByDefaultExport: false };
-          if (/^[A-Za-z_$][A-Za-z0-9_$]*\s*(?:;|$|\r|\n|(?:as|satisfies)\b)/.test(rest)) {
-            exportDefaultIsBareIdent = true;
+          const ident = parseBareExportedIdent(rest);
+          if (ident) {
+            const declObj = findDeclaredConfigObject(clean, ident);
+            if (declObj !== null) return { body: declObj, blockedByDefaultExport: false };
           }
         }
       }
@@ -1872,14 +2076,13 @@ function findConfigRootObject(clean) {
     i++;
   }
 
-  // If `export default` was present with a direct expression (function, call,
-  // object, etc.) that did not yield a static config object, do NOT fall back
-  // to a secondary `defineConfig(...)` helper elsewhere in the file.
-  if (sawExportDefault && !exportDefaultIsBareIdent) {
+  // If `export default` was present and did not resolve statically, do NOT
+  // fall back to a secondary `defineConfig(...)` helper elsewhere in the file.
+  if (sawExportDefault) {
     return { body: null, blockedByDefaultExport: true };
   }
 
-  // 2. Fallback: standalone `defineConfig(...)` call (e.g. `const cfg = defineConfig(...); export default cfg;`).
+  // 2. Fallback (files without `export default`): standalone `defineConfig(...)` call.
   i = 0;
   while (i < n) {
     const ch = clean[i];

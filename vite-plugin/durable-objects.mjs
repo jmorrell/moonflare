@@ -114,7 +114,17 @@ function argAtExpr(index, optional) {
 
 function isJsonType(type, importedAliases = null) {
   const s = String(type || "").trim();
-  if (s === "Json" || s === "@json.Json") return true;
+  if (s === "Json") return true;
+  if (s === "@json.Json") {
+    if (
+      importedAliases &&
+      Object.prototype.hasOwnProperty.call(importedAliases, "json") &&
+      importedAliases.json !== "moonbitlang/core/json"
+    ) {
+      return false;
+    }
+    return true;
+  }
   const m = s.match(/^@([A-Za-z_][A-Za-z0-9_]*)\.Json$/);
   if (m && importedAliases && importedAliases[m[1]] === "moonbitlang/core/json") {
     return true;

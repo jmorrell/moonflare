@@ -390,6 +390,7 @@ pub struct DurableObjectContext {
   do_name : String?
   storage : DurableObjectStorage
   incarnation : Int32
+  priv task_id : Int32
 }
 
 ///|
@@ -397,10 +398,11 @@ pub fn DurableObjectContext::from_id(
   class_name : String,
   do_id : String,
   do_name~ : String? = None,
+  task_id~ : Int32 = 0,
 ) -> DurableObjectContext {
   let sql : SqlStorage = { do_id, }
   let storage : DurableObjectStorage = { do_id, sql, }
-  { class_name, do_id, do_name, storage, incarnation: 0 }
+  { class_name, do_id, do_name, storage, incarnation: 0, task_id }
 }
 
 ///|
@@ -420,7 +422,7 @@ fn do_context_from_meta(obj : Map[String, Json]) -> DurableObjectContext {
   let incarnation = obj_get_int_or(obj, "incarnation", 0)
   let sql : SqlStorage = { do_id, }
   let storage : DurableObjectStorage = { do_id, sql, }
-  { class_name, do_id, do_name, storage, incarnation }
+  { class_name, do_id, do_name, storage, incarnation, task_id: 0 }
 }
 
 ///|
@@ -542,8 +544,7 @@ pub fn DurableObjectContext::wait_until(
   self : DurableObjectContext,
   work : async () -> Unit noraise,
 ) -> Unit {
-  let _ = self
-  @runtime.ExecutionContext::new(0).wait_until(work)
+  @runtime.ExecutionContext::new(self.task_id).wait_until(work)
 }
 
 ///|

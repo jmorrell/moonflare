@@ -1324,6 +1324,11 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
 }
 
 ///|
+///|
+extern "js" fn wb_js_queue_microtask_throw(msg : String) -> Unit =
+  #| (msg) => { queueMicrotask(() => { throw new Error(msg); }); }
+
+///|
 async test "TestEnv MoonBit foreground error skips wait_until drain without deadlock or masking (js)" {
   // 1. Foreground raises HostError("fg_boom") while a wait_until task never settles.
   let env1 = TestEnv::new().with_kv("KV")
@@ -1358,10 +1363,86 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
   assert_eq(env2.kv_get("KV", "k2"), Some("saved2"))
   assert_eq(js_globals_clean(), true)
   assert_eq(wb_js_async_depth(js_helpers()), 0)
+
+  // 3. Foreground raises HostError("fg_boom") in the same microtask checkpoint
+  //    as TWO queued raw microtask throws: deferred guard absorbs both without
+  //    crashing under --unhandled-rejections=strict, preserves "fg_boom", and
+  //    returns process listener counts to baseline after a macrotask tick.
+  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+  let base_uncaught = wb_js_process_listener_count("uncaughtException")
+  let base_unhandled = wb_js_process_listener_count("unhandledRejection")
+  let env3 = TestEnv::new().with_kv("KV")
+  let err3 : Ref[String] = { val: "" }
+  env3.run_async(async fn(e, _ctx) {
+    let ns = @bindings.kv(e, "KV")
+    ns.put("k3", "saved3") catch { _ => () }
+    wb_js_queue_microtask_throw("fg-race-panic-one")
+    wb_js_queue_microtask_throw("fg-race-panic-two")
+    raise @runtime.HostError("fg_boom")
+  }) catch {
+    @runtime.HostError(msg) => err3.val = msg
+    _ => ()
+  }
+  let clean3 = js_globals_clean()
+  let _ = @runtime.await_js(wb_js_macrotask_tick()) catch { _ => @runtime.js_undefined() }
+  let after_uncaught = wb_js_process_listener_count("uncaughtException")
+  let after_unhandled = wb_js_process_listener_count("unhandledRejection")
+  assert_eq(err3.val, "fg_boom")
+  assert_eq(env3.kv_get("KV", "k3"), Some("saved3"))
+  assert_eq(clean3, true)
+  assert_eq(after_uncaught, base_uncaught)
+  assert_eq(after_unhandled, base_unhandled)
 }
 
 ///|
-test "TestEnv SyncPromise one-shot self-resolving thenable and single-read Symbol.iterator parity (js)" {
+extern "js" fn wb_js_probe_sync_promise_iterator_strict(
+  h : @runtime.JsAny,
+) -> String =
+  #| (h) => {
+  #|   const SP = h.makeSyncPromise(null);
+  #|   const out = {};
+  #|   // 1. One-shot `next` getter: must be read ONCE and fulfill [42].
+  #|   let nextReads = 0;
+  #|   let idx = 0;
+  #|   const oneShotIter = {
+  #|     [Symbol.iterator]() {
+  #|       return {
+  #|         get next() {
+  #|           nextReads++;
+  #|           if (nextReads > 1) throw new Error("next read twice");
+  #|           return function () {
+  #|             if (idx++ === 0) return { value: 42, done: false };
+  #|             return { value: undefined, done: true };
+  #|           };
+  #|         },
+  #|       };
+  #|     },
+  #|   };
+  #|   out.oneShotErr = "";
+  #|   SP.all(oneShotIter).then(
+  #|     (v) => { out.oneShotVals = v; },
+  #|     (e) => { out.oneShotErr = String(e && e.message || e); },
+  #|   );
+  #|   out.oneShotNextReads = nextReads;
+  #|   // 2. Primitive iterator result `42`: must reject with TypeError.
+  #|   const primStepIter = {
+  #|     [Symbol.iterator]() {
+  #|       return { next() { return 42; } };
+  #|     },
+  #|   };
+  #|   SP.all(primStepIter).then(
+  #|     () => { out.primAllType = "fulfilled"; },
+  #|     (e) => { out.primAllType = e instanceof TypeError ? "TypeError" : String(e); },
+  #|   );
+  #|   SP.allSettled(primStepIter).then(
+  #|     () => { out.primSettledType = "fulfilled"; },
+  #|     (e) => { out.primSettledType = e instanceof TypeError ? "TypeError" : String(e); },
+  #|   );
+  #|   return JSON.stringify(out);
+  #| }
+
+///|
+test "TestEnv SyncPromise one-shot self-resolving thenable and strict iterator protocol parity (js)" {
   let raw = wb_js_probe_sync_promise_oneshot_parity(js_helpers())
   let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
   match parsed {
@@ -1380,6 +1461,18 @@ test "TestEnv SyncPromise one-shot self-resolving thenable and single-read Symbo
         obj.get("settledVals"),
         Some(Json::array([Json::number(30.0), Json::number(40.0)])),
       )
+    }
+    _ => assert_true(false)
+  }
+  let strict_raw = wb_js_probe_sync_promise_iterator_strict(js_helpers())
+  let strict_parsed = @runtime.parse_json(strict_raw) catch { _ => Json::null() }
+  match strict_parsed {
+    Object(obj) => {
+      assert_eq(obj.get("oneShotErr"), Some(Json::string("")))
+      assert_eq(obj.get("oneShotNextReads"), Some(Json::number(1.0)))
+      assert_eq(obj.get("oneShotVals"), Some(Json::array([Json::number(42.0)])))
+      assert_eq(obj.get("primAllType"), Some(Json::string("TypeError")))
+      assert_eq(obj.get("primSettledType"), Some(Json::string("TypeError")))
     }
     _ => assert_true(false)
   }

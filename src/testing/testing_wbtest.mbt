@@ -980,7 +980,7 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
   }) catch {
     _ => ()
   }
-  let stale_kv_blocked : Ref[Bool] = { val: false }
+  let stale_body_ran : Ref[Bool] = { val: false }
   env2.run(async fn(e2, ctx2) {
     // Invoking Scope 1's cancelled continuation while Scope 2 is active must
     // be rejected as stale and leave Scope 2 cleanly passing.
@@ -988,29 +988,39 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
       Some(resume_fn) => resume_fn(())
       None => assert_true(false)
     }
-    // Calling wait_until / pass_through_on_exception on Scope 1's stale ctx
-    // must NOT mutate Scope 2's KV store or register pending work in Scope 2.
+    // A suspended stale wait_until on old_ctx called BEFORE live Scope 2 ops
+    // must return early at ctx.wait_until_start without running its body or
+    // breaking subsequent Scope 2 operations.
     match stale_ctx.val {
       Some(old_ctx) => {
         old_ctx.pass_through_on_exception()
         old_ctx.wait_until(async fn() noraise {
+          stale_body_ran.val = true
+          wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+        })
+        old_ctx.wait_until(async fn() noraise {
+          stale_body_ran.val = true
           let ns_stale = @bindings.kv(e2, "KV")
-          ns_stale.put("leaked", "bad") catch {
-            @runtime.HostError(msg) =>
-              if msg.contains("Stale TestEnv context") {
-                stale_kv_blocked.val = true
-              }
-          }
+          ns_stale.put("leaked", "bad") catch { _ => () }
         })
       }
       None => assert_true(false)
     }
-    // Scope 2's own ctx works normally.
+    // Scope 2's own ctx and KV operations still work normally AFTER stale calls.
     ctx2.pass_through_on_exception()
     let ns = @bindings.kv(e2, "KV")
     ns.put("ok", "scope2") catch { _ => () }
-    // A suspended stale wait_until on old_ctx must also NOT register pending
-    // work in Scope 2.
+  })
+  assert_eq(stale_body_ran.val, false)
+  assert_eq(env2.kv_get("KV", "leaked"), None)
+  assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
+
+  // Verify a stale suspending wait_until BEFORE a legitimate suspended Scope 2
+  // wait_until still causes Scope 2 to detect the live unresolved task.
+  let env3 = TestEnv::new().with_kv("KV")
+  let live_susp_detected : Ref[Bool] = { val: false }
+  let _ = env3.run(async fn(e3, ctx3) {
+    let _ = e3.var_opt("_") catch { _ => None }
     match stale_ctx.val {
       Some(old_ctx) =>
         old_ctx.wait_until(async fn() noraise {
@@ -1018,10 +1028,15 @@ test "TestEnv run detects suspended wait_until and isolates stale continuations 
         })
       None => assert_true(false)
     }
-  })
-  assert_eq(stale_kv_blocked.val, true)
-  assert_eq(env2.kv_get("KV", "leaked"), None)
-  assert_eq(env2.kv_get("KV", "ok"), Some("scope2"))
+    ctx3.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+    })
+  }) catch {
+    @runtime.HostError(msg) =>
+      if msg.contains("wait_until") { live_susp_detected.val = true }
+    _ => ()
+  }
+  assert_eq(live_susp_detected.val, true)
 }
 
 ///|
@@ -1072,6 +1087,65 @@ test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
     None => assert_true(false)
   }
   assert_eq(post_resume_err.val, true)
+
+  // 3. Stale Scope 1 do_ctx retained into Scope 2 must NOT run wait_until work.
+  let stale_do : Ref[@bindings.DurableObjectContext?] = { val: None }
+  let env_s1 = TestEnv::new().with_do_storage("do-iso")
+  env_s1.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    stale_do.val = Some(env_s1.do_context(e, "do-iso"))
+  })
+  let env_s2 = TestEnv::new().with_do_storage("do-iso")
+  let stale_do_ran : Ref[Bool] = { val: false }
+  env_s2.run(async fn(e2, _ctx2) {
+    let _ = e2.var_opt("_") catch { _ => None }
+    match stale_do.val {
+      Some(old_do) =>
+        old_do.wait_until(async fn() noraise {
+          stale_do_ran.val = true
+          old_do.storage.put("leaked", Json::string("bad")) catch { _ => () }
+        })
+      None => assert_true(false)
+    }
+  })
+  assert_eq(stale_do_ran.val, false)
+  assert_eq(env_s2.do_storage_get("do-iso", "leaked"), None)
+
+  // 4. Reused DO bg_id after reset_runtime_for_test: resuming Scope 1's DO
+  //    continuation in Scope 2 must NOT clear Scope 2's pending DO task.
+  let saved_do_resume : Ref[((Unit) -> Unit)?] = { val: None }
+  let env_d1 = TestEnv::new().with_do_storage("do-reuse")
+  let _ = env_d1.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    let d1 = @bindings.DurableObjectContext::from_id("TestDO", "do-reuse")
+    d1.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(ok, _err) { saved_do_resume.val = Some(ok) }) catch {
+        _ => ()
+      }
+    })
+  }) catch {
+    _ => ()
+  }
+  @runtime.reset_runtime_for_test()
+  let env_d2 = TestEnv::new().with_do_storage("do-reuse")
+  let d2_still_pending : Ref[Bool] = { val: false }
+  let _ = env_d2.run(async fn(e, _ctx) {
+    let _ = e.var_opt("_") catch { _ => None }
+    let d2 = @bindings.DurableObjectContext::from_id("TestDO", "do-reuse")
+    d2.wait_until(async fn() noraise {
+      wb_suspend_wasm(fn(_ok, _err) { () }) catch { _ => () }
+    })
+    // Resume Scope 1's continuation which sends ctx.wait_until_end with Scope 1's token.
+    match saved_do_resume.val {
+      Some(resume_fn) => resume_fn(())
+      None => assert_true(false)
+    }
+  }) catch {
+    @runtime.HostError(msg) =>
+      if msg.contains("wait_until") { d2_still_pending.val = true }
+    _ => ()
+  }
+  assert_eq(d2_still_pending.val, true)
 }
 
 ///|

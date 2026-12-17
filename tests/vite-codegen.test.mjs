@@ -3205,9 +3205,32 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       '{ worker: "self", exportName: "EchoSvc" } as Foo < 1 ? remote : (flag > 0 ? remote : fallback)',
     );
     expect(namedComparison.hasDynamicProps).toBe(true);
+
+    // P1-R9-02: `typeof fn<"deleted">` generic instantiation expression is a valid static TS type.
+    const typeofGeneric = parseCallObjectProps(
+      '{ state: "deleted" } satisfies ReturnType<typeof migration<"deleted">>',
+    );
+    expect(typeofGeneric.hasDynamicProps).toBe(false);
+    expect(typeofGeneric.get("state")?.stringValue).toBe("deleted");
+
+    // Pro R9 P2-3: tuple type with multi-argument generics.
+    const tupleWithGen = parseCallObjectProps(
+      '{ worker: "self", exportName: "EchoSvc" } as [Record<string, number>, boolean]',
+    );
+    expect(tupleWithGen.hasDynamicProps).toBe(false);
+
+    // P2-R9-01: multiline comparison `as Foo\n < 1 > [remote]` must be dynamic.
+    const multilineCmp = parseCallObjectProps(
+      '{ worker: "self", exportName: "EchoSvc" } as Foo\n < 1 > [remote]',
+    );
+    expect(multilineCmp.hasDynamicProps).toBe(true);
+
+    // Pro R9 P2-4: malformed unclosed object/assertion must be dynamic.
+    expect(parseCallObjectProps('{ worker: "self", exportName: "E" } as { a: 1 < 2 ? 3 : 4').hasDynamicProps).toBe(true);
+    expect(parseCallObjectProps('{ worker: "self", exportName: "E"').hasDynamicProps).toBe(true);
   });
 
-  it("P1-R8-03 & P2-R8-02: conditional TS return types, arrow defineConfig, regex literals, and no secondary fallback when export default is unparseable", () => {
+  it("P1-R8-03, P1-R9-01, P1-R9-03 & P2-R9-02: conditional/generic return types, parenthesized returns, explicit export default ident resolution, and regex literals", () => {
     const condRet = `
       export default defineConfig(function<T>(): T extends { mode: string } ? Config : never {
         return {
@@ -3228,6 +3251,31 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(findWorkerScopedBlock(condRet, "env")).toContain("LIVE_KV");
     expect(findWorkerScopedBlock(condRet, "env")).not.toContain("PREVIEW_KV");
 
+    // Pro R9 P2-1: `=>` inside generic return type does not decrement angle depth.
+    const genericArrowRet = `
+      export default defineConfig(function(): Record<string, () => { a: number }> {
+        return {
+          worker: { name: "gen-arrow-ret", env: { GAR_KV: bindings.kv() } },
+        };
+      });
+    `;
+    expect(parseWorkerName(genericArrowRet)).toBe("gen-arrow-ret");
+    expect(findWorkerScopedBlock(genericArrowRet, "env")).toContain("GAR_KV");
+
+    // P1-R9-03: parenthesized `return (defineConfig(...))` inside block callback.
+    const parenReturnDefineConfig = `
+      export default () => {
+        return (defineConfig({
+          worker: {
+            name: "paren-ret-live",
+            env: { LIVE: bindings.kv() },
+          },
+        }));
+      };
+    `;
+    expect(parseWorkerName(parenReturnDefineConfig)).toBe("paren-ret-live");
+    expect(findWorkerScopedBlock(parenReturnDefineConfig, "env")).toContain("LIVE");
+
     const arrowDefineConfig = `
       export default () => defineConfig({
         worker: { name: "arrow-dc", env: { DC_KV: bindings.kv() } },
@@ -3236,36 +3284,52 @@ describe("Wave 2 Round 8 hardening regressions", () => {
     expect(parseWorkerName(arrowDefineConfig)).toBe("arrow-dc");
     expect(findWorkerScopedBlock(arrowDefineConfig, "env")).toContain("DC_KV");
 
+    // P2-R9-02: regex literals with `/*` or `}` never corrupt comment stripping or block extraction.
     const regexBeforeExport = `
       const pattern = /export default {[^}]*}/;
-      export default defineConfig({
-        worker: { name: "after-regex", env: { RX_KV: bindings.kv() } },
+      const slashStar = /[/*]/;
+      export default defineConfig(() => {
+        const braceRe = /}/;
+        return {
+          worker: { name: "after-regex", env: { RX_KV: bindings.kv() } },
+        };
       });
     `;
     expect(parseWorkerName(regexBeforeExport)).toBe("after-regex");
     expect(findWorkerScopedBlock(regexBeforeExport, "env")).toContain("RX_KV");
 
-    const unparseableDefaultWithHelper = `
-      export default buildDynamicConfig();
+    // P1-R9-01: call ending in `as` (`buildAlias()`) and multiline ternary MUST NOT fall back to `preview`.
+    for (const badDefault of [
+      "export default buildDynamicConfig();",
+      "export default buildAlias();",
+      "export default production\n  ? getLive() : getDev();",
+    ]) {
+      const cfg = `
+        ${badDefault}
+        export const preview = () => defineConfig({
+          worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
+        });
+      `;
+      expect(parseWorkerName(cfg)).toBeNull();
+      expect(findWorkerScopedBlock(cfg, "env")).toBeNull();
+    }
+
+    // P1-R9-01 + P1-R9-03: `export default cfg` & `export default (cfg)` resolve `cfg` explicitly even after `preview`.
+    const previewBeforeIdentExport = `
       export const preview = () => defineConfig({
         worker: { name: "preview", env: { PREVIEW_KV: bindings.kv() } },
       });
-    `;
-    expect(parseWorkerName(unparseableDefaultWithHelper)).toBeNull();
-    expect(findWorkerScopedBlock(unparseableDefaultWithHelper, "env")).toBeNull();
-
-    // Bare identifier `export default cfg` still resolves `const cfg = defineConfig(...)`.
-    const identExport = `
       const cfg = defineConfig({
         worker: { name: "ident-cfg", env: { ID_KV: bindings.kv() } },
       });
-      export default cfg;
+      export default (cfg);
     `;
-    expect(parseWorkerName(identExport)).toBe("ident-cfg");
-    expect(findWorkerScopedBlock(identExport, "env")).toContain("ID_KV");
+    expect(parseWorkerName(previewBeforeIdentExport)).toBe("ident-cfg");
+    expect(findWorkerScopedBlock(previewBeforeIdentExport, "env")).toContain("ID_KV");
+    expect(findWorkerScopedBlock(previewBeforeIdentExport, "env")).not.toContain("PREVIEW_KV");
   });
 
-  it("P2-R8-01: root @codec -> core/json does not erase subpackage @codec -> probe/custom conflict", () => {
+  it("P2-R8-01 & P2-R9-04: root @codec -> core/json does not erase subpackage @codec -> probe/custom conflict (Unit return)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mf-sub-codec-conflict-"));
     try {
       const subDir = path.join(dir, "sub");
@@ -3297,7 +3361,7 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct EchoSvc { ctx : @runtime.ExecutionContext }",
           "pub impl @bindings.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
-          'pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> String { let _ = (self, body); "ok" }',
+          "pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> Unit { let _ = (self, body); () }",
         ].join("\n") + "\n",
       );
       fs.writeFileSync(path.join(dir, "worker.mbt"), "pub using @sub { type EchoSvc }\n");

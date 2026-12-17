@@ -5,6 +5,7 @@
 extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #| () => {
   #|   const NativePromise = globalThis.Promise;
+  #|   const NativePromiseThen = NativePromise.prototype.then;
   #|   let als = null;
   #|   try {
   #|     if (typeof process !== "undefined" && typeof process.getBuiltinModule === "function") {
@@ -18,6 +19,7 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|   }
   #|   const H = {
   #|     NativePromise,
+  #|     NativePromiseThen,
   #|     als,
   #|     syncDepth: 0,
   #|     asyncDepth: 0,
@@ -25,6 +27,8 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|     _lockTail: NativePromise.resolve(),
   #|     _guardHandlers: new Map(),
   #|     _guardInstalled: false,
+  #|     _scopedThenTokens: new Map(),
+  #|     _scopedThenSaved: null,
   #|   };
   #|   H._hasProcess = () => typeof process !== "undefined" && typeof process.on === "function";
   #|   H._removeProcessListener = (ev, fn) => {
@@ -97,41 +101,67 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       queueMicrotask(fn);
   #|     }
   #|   };
-  #|   H.makeScopedPromise = (scopeToken, alsToken) => {
-  #|     const BasePromise = H.NativePromise;
-  #|     class ScopedPromise extends BasePromise {
-  #|       then(onFulfilled, onRejected) {
-  #|         const inScope = !H.als || (alsToken != null && H.als.getStore() === alsToken);
-  #|         if (!inScope) {
-  #|           return super.then(onFulfilled, onRejected);
+  #|   H._registerScopedThen = (alsToken, scopeToken) => {
+  #|     // Only intercept `Promise.prototype.then` when AsyncLocalStorage is
+  #|     // available so unrelated promises outside the active scope are never
+  #|     // affected or cancelled.
+  #|     if (!H.als || alsToken == null) return false;
+  #|     H._scopedThenTokens.set(alsToken, scopeToken);
+  #|     if (H._scopedThenSaved === null) {
+  #|       const origDesc = Object.getOwnPropertyDescriptor(H.NativePromise.prototype, "then");
+  #|       H._scopedThenSaved = { existed: origDesc !== undefined, desc: origDesc };
+  #|       const origThen = H.NativePromiseThen;
+  #|       const scopedThen = function (onFulfilled, onRejected) {
+  #|         const tok = H.als ? H.als.getStore() : null;
+  #|         const scope = tok != null ? H._scopedThenTokens.get(tok) : null;
+  #|         if (!scope) {
+  #|           return origThen.call(this, onFulfilled, onRejected);
   #|         }
   #|         const wrappedOnFulfilled = typeof onFulfilled === "function"
   #|           ? function (v) {
-  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               if (scope.cancelled) return undefined;
   #|               return onFulfilled.call(this, v);
   #|             }
   #|           : onFulfilled;
   #|         const wrappedOnRejected = typeof onRejected === "function"
   #|           ? function (e) {
-  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               if (scope.cancelled) return undefined;
   #|               return onRejected.call(this, e);
   #|             }
   #|           : (e) => {
-  #|               if (scopeToken && scopeToken.cancelled) return undefined;
+  #|               if (scope.cancelled) return undefined;
   #|               throw e;
   #|             };
-  #|         return super.then(wrappedOnFulfilled, wrappedOnRejected);
+  #|         return origThen.call(this, wrappedOnFulfilled, wrappedOnRejected);
+  #|       };
+  #|       scopedThen.__mf_scoped_then = true;
+  #|       Object.defineProperty(H.NativePromise.prototype, "then", {
+  #|         value: scopedThen,
+  #|         writable: true,
+  #|         enumerable: false,
+  #|         configurable: true,
+  #|       });
+  #|     }
+  #|     return true;
+  #|   };
+  #|   H._unregisterScopedThen = (alsToken) => {
+  #|     if (alsToken != null) H._scopedThenTokens.delete(alsToken);
+  #|     if (H._scopedThenTokens.size === 0 && H._scopedThenSaved !== null) {
+  #|       const saved = H._scopedThenSaved;
+  #|       H._scopedThenSaved = null;
+  #|       if (saved.existed) {
+  #|         Object.defineProperty(H.NativePromise.prototype, "then", saved.desc);
+  #|       } else {
+  #|         delete H.NativePromise.prototype.then;
   #|       }
   #|     }
-  #|     ScopedPromise.__mf_scoped_mock = true;
-  #|     return ScopedPromise;
   #|   };
   #|   H.acquireLock = () => {
   #|     const prev = H._lockTail;
   #|     let releaseFn;
   #|     H._lockTail = new NativePromise((r) => { releaseFn = r; });
   #|     let released = false;
-  #|     return prev.then(() => () => {
+  #|     return H.NativePromiseThen.call(prev, () => () => {
   #|       if (released) return;
   #|       released = true;
   #|       releaseFn();
@@ -503,12 +533,19 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|         throw new TypeError("Argument is not iterable");
   #|       }
   #|       const it = iterFn.call(iterable);
-  #|       if (it == null || typeof it.next !== "function") {
-  #|         throw new TypeError("Iterator result is not an object");
+  #|       if (it == null || (typeof it !== "object" && typeof it !== "function")) {
+  #|         throw new TypeError("Iterator is not an object");
+  #|       }
+  #|       const nextFn = it.next;
+  #|       if (typeof nextFn !== "function") {
+  #|         throw new TypeError("Iterator next is not a function");
   #|       }
   #|       const items = [];
   #|       for (;;) {
-  #|         const step = it.next();
+  #|         const step = nextFn.call(it);
+  #|         if (step == null || (typeof step !== "object" && typeof step !== "function")) {
+  #|           throw new TypeError("Iterator result is not an object");
+  #|         }
   #|         if (step.done) break;
   #|         items.push(step.value);
   #|       }
@@ -702,21 +739,22 @@ extern "js" fn js_create_test_helpers() -> @runtime.JsAny =
   #|       waitUntil(promise) {
   #|         const entry = { done: false, ok: true, err: null, promise: null };
   #|         if (promise && typeof promise.then === "function") {
-  #|           entry.promise = promise.then(
-  #|             () => {
-  #|               entry.done = true;
-  #|               entry.ok = true;
-  #|             },
-  #|             (e) => {
-  #|               entry.done = true;
-  #|               entry.ok = false;
-  #|               entry.err = e && e.message ? String(e.message) : String(e);
-  #|             },
-  #|           );
+  #|           const onFulfilled = () => {
+  #|             entry.done = true;
+  #|             entry.ok = true;
+  #|           };
+  #|           const onRejected = (e) => {
+  #|             entry.done = true;
+  #|             entry.ok = false;
+  #|             entry.err = e && e.message ? String(e.message) : String(e);
+  #|           };
+  #|           entry.promise = promise instanceof H.NativePromise
+  #|             ? H.NativePromiseThen.call(promise, onFulfilled, onRejected)
+  #|             : promise.then(onFulfilled, onRejected);
   #|         } else {
   #|           entry.done = true;
   #|           entry.ok = true;
-  #|           entry.promise = Promise.resolve();
+  #|           entry.promise = H.NativePromise.resolve();
   #|         }
   #|         pending.push(entry);
   #|         return undefined;
@@ -1332,10 +1370,10 @@ extern "js" fn js_run_async_scope(
   #|   const release = await H.acquireLock();
   #|   const savedFetch = H.saveGlobal("fetch");
   #|   const savedCaches = H.saveGlobal("caches");
-  #|   const savedPromise = H.saveGlobal("Promise");
   #|   const savedInc = H.saveGlobal("__mf_do_incarnations");
   #|   const savedNextInc = H.saveGlobal("__mf_do_next_incarnation");
   #|   const installed = [];
+  #|   let scopedThenInstalled = false;
   #|   let depthEntered = false;
   #|   let hasWorkThrown = false;
   #|   let workThrown = null;
@@ -1359,8 +1397,7 @@ extern "js" fn js_run_async_scope(
   #|     installed.push(["fetch", savedFetch]);
   #|     H.defineMockGlobal("caches", H.makeCachesMock(env.__mf_test_state, scopeToken, alsToken), savedCaches);
   #|     installed.push(["caches", savedCaches]);
-  #|     H.defineMockGlobal("Promise", H.makeScopedPromise(scopeToken, alsToken), savedPromise);
-  #|     installed.push(["Promise", savedPromise]);
+  #|     scopedThenInstalled = H._registerScopedThen(alsToken, scopeToken);
   #|     H.defineMockGlobal("__mf_do_incarnations", new WeakMap(), savedInc);
   #|     installed.push(["__mf_do_incarnations", savedInc]);
   #|     H.defineMockGlobal("__mf_do_next_incarnation", 1, savedNextInc);
@@ -1380,10 +1417,15 @@ extern "js" fn js_run_async_scope(
   #|           reject(err instanceof Error ? err : new Error(String(err)));
   #|         },
   #|       };
-  #|       const finishOk = () => {
+  #|       const finishOk = (deferCleanup = false) => {
   #|         if (settled) return;
   #|         settled = true;
-  #|         if (!deferredScheduled) {
+  #|         if (deferCleanup) {
+  #|           if (!deferredScheduled) {
+  #|             deferredScheduled = true;
+  #|             H._scheduleDeferred(() => H._unregisterGuard(alsToken, entry));
+  #|           }
+  #|         } else if (!deferredScheduled) {
   #|           H._unregisterGuard(alsToken, entry);
   #|         }
   #|         resolve(undefined);
@@ -1413,8 +1455,10 @@ extern "js" fn js_run_async_scope(
   #|         if (hasErr) {
   #|           hasMoonbitErr = true;
   #|           scopeToken.cancelled = true;
+  #|           finishOk(true);
+  #|         } else {
+  #|           finishOk(false);
   #|         }
-  #|         finishOk();
   #|       });
   #|     });
   #|     try {
@@ -1429,7 +1473,7 @@ extern "js" fn js_run_async_scope(
   #|     }
   #|     if (!hasWorkThrown && !hasMoonbitErr) {
   #|       const drainWithGuard = () => runWithUnhandledGuard((finishOk, finishErr) => {
-  #|         H.drainWaitUntil(ctx).then(finishOk, finishErr);
+  #|         H.NativePromiseThen.call(H.drainWaitUntil(ctx), () => finishOk(false), finishErr);
   #|       });
   #|       try {
   #|         if (H.als) {
@@ -1444,6 +1488,9 @@ extern "js" fn js_run_async_scope(
   #|     }
   #|   } finally {
   #|     scopeToken.cancelled = true;
+  #|     if (scopedThenInstalled) {
+  #|       try { H._unregisterScopedThen(alsToken); } catch (_) {}
+  #|     }
   #|     if (env != null) {
   #|       try {
   #|         onExtract(H.extractEnvState(env));
@@ -1457,7 +1504,7 @@ extern "js" fn js_run_async_scope(
   #|     // Release on the next microtask so the exiting caller's continuation
   #|     // resumes and observes clean restored globals before the next queued
   #|     // concurrent `run_async` caller installs its own mocks.
-  #|     H.NativePromise.resolve().then(release);
+  #|     H.NativePromiseThen.call(H.NativePromise.resolve(), release);
   #|   }
   #|   if (hasWorkThrown) throw workThrown;
   #|   if (hasDrainErr) throw drainErr;
@@ -1468,6 +1515,7 @@ extern "js" fn js_run_async_scope(
 extern "js" fn js_globals_clean_raw() -> Bool =
   #| () => {
   #|   return !(globalThis.Promise && (globalThis.Promise.__mf_sync_mock || globalThis.Promise.__mf_scoped_mock)) &&
+  #|     !(globalThis.Promise && globalThis.Promise.prototype && globalThis.Promise.prototype.then && globalThis.Promise.prototype.then.__mf_scoped_then) &&
   #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
   #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
   #|     !("__mf_test" in globalThis) &&
@@ -2013,12 +2061,25 @@ pub fn TestEnv::run(
 
 ///|
 /// Run async Worker code with a genuinely awaited async block on the JS
-/// target (installing a `ScopedPromise` subclass of native `Promise` to drop
-/// abandoned continuations after teardown). The entire lifecycle runs
-/// inside a native JS `async` `try/finally` so raw JS throws, panics, or
-/// rejection failures NEVER leak globals, lose pre-error mutations, or
-/// deadlock the scope lock. Concurrent sibling `run_async` scopes serialize
-/// cleanly while reentrant / nested scopes fail immediately.
+/// target. The entire lifecycle runs inside a native JS `async` `try/finally`
+/// so raw JS throws, panics, or rejection failures NEVER leak globals, lose
+/// pre-error mutations, or deadlock the scope lock. Concurrent sibling
+/// `run_async` scopes serialize cleanly while reentrant / nested scopes fail
+/// immediately.
+///
+/// Isolation contract on JS:
+/// - When `AsyncLocalStorage` is available, `Promise.prototype.then` is
+///   scoped to the active `alsToken` (and restored in `finally`) so abandoned
+///   MoonBit CPS / `.then()` continuations (including intrinsic promises such
+///   as `node:timers/promises` awaited via `.then`/MoonBit `async`) are
+///   dropped after teardown without affecting unrelated promises.
+/// - All mock bindings (`env`, `kv`, `d1`, `r2`, `do_context`, `caches`,
+///   `fetch`, `ctx.wait_until`) reject post-teardown access immediately.
+/// - Note: raw JavaScript `async function` continuations awaiting external
+///   intrinsic promises bypass `Promise.prototype.then` per ECMAScript `Await`
+///   semantics and cannot be aborted by JS userland after `globalThis.fetch`
+///   is restored (any MoonFlare binding or `do_context` call they make still
+///   throws `"abandoned continuation"`).
 pub async fn TestEnv::run_async(
   self : TestEnv,
   work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,

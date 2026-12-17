@@ -57,8 +57,24 @@ pub fn ExecutionContext::wait_until(
     let m : Map[String, Json] = Map([])
     m.set("taskId", Json::number(task_id.to_double()))
     m.set("bgId", Json::number(bg_id.to_double()))
-    let _ = Some(host_call("ctx.wait_until_start", Json::object(m))) catch {
+    let start_resp = try {
+      Some(host_call("ctx.wait_until_start", Json::object(m)))
+    } catch {
       _ => None
+    }
+    match start_resp {
+      None => return
+      Some(resp) => {
+        let parsed = parse_json(resp.meta) catch { _ => Json::null() }
+        match parsed {
+          Object(obj) =>
+            match obj.get("token") {
+              Some(tok) => m.set("token", tok)
+              None => ()
+            }
+          _ => ()
+        }
+      }
     }
     work()
     let _ = Some(host_call("ctx.wait_until_end", Json::object(m))) catch {
