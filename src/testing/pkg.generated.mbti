@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/src/testing"
+
+import {
+  "jmorrell/moonflare/src/http",
+  "jmorrell/moonflare/src/runtime",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn test_json_request(String, @json.Json, http_method? : String, headers? : Array[(String, String)]) -> @http.Request
+
+pub fn test_request(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Request
+
+// Errors
+
+// Types and methods
+pub struct TestEnv {
+  // private fields
+}
+pub fn TestEnv::dispatch_request(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response, @http.Request) -> @http.Response raise
+pub fn TestEnv::do_storage_get(Self, String, String) -> @json.Json?
+pub fn TestEnv::kv_get(Self, String, String) -> String?
+pub fn TestEnv::kv_put(Self, String, String, String) -> Unit
+pub fn TestEnv::new() -> Self
+pub fn TestEnv::queue_messages(Self, String) -> Array[@json.Json]
+pub fn TestEnv::r2_get(Self, String, String) -> Bytes?
+pub fn TestEnv::r2_put(Self, String, String, Bytes) -> Unit
+pub fn TestEnv::run(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit raise
+pub fn TestEnv::with_cache(Self) -> Self
+pub fn TestEnv::with_d1_mock(Self, String, (String, Array[@json.Json]) -> Array[@json.Json]) -> Self
+pub fn TestEnv::with_do_storage(Self, String) -> Self
+pub fn TestEnv::with_fetch_mock(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> Self
+pub fn TestEnv::with_kv(Self, String) -> Self
+pub fn TestEnv::with_queue(Self, String) -> Self
+pub fn TestEnv::with_r2(Self, String) -> Self
+pub fn TestEnv::with_var(Self, String, String) -> Self
+
+// Type aliases
+
+// Traits
