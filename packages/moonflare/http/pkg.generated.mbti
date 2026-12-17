@@ -45,6 +45,19 @@ pub(all) struct CfProperties {
 }
 pub fn CfProperties::from_json(@json.Json) -> Self
 
+pub(all) struct Cors {
+  origins : Array[String]
+  methods : Array[String]
+  allowed_headers : Array[String]
+  exposed_headers : Array[String]
+  credentials : Bool
+  max_age : Int32?
+}
+pub fn Cors::apply(Self, Request, Response) -> Response
+pub fn Cors::new(origins? : Array[String], methods? : Array[String], allowed_headers? : Array[String], exposed_headers? : Array[String], credentials? : Bool, max_age? : Int32) -> Self
+pub fn Cors::permissive() -> Self
+pub fn Cors::preflight(Self, Request) -> Response?
+
 pub(all) struct FormData {
   entries : Array[(String, FormField)]
 }
@@ -145,6 +158,7 @@ pub fn Response::to_js_response(Self) -> @runtime.JsAny
 pub fn Response::websocket_js(Self) -> @runtime.JsAny?
 pub fn Response::with_appended_header(Self, String, String) -> Self
 pub fn Response::with_cookie(Self, SetCookie) -> Self
+pub fn Response::with_cors(Self, Request, Cors) -> Self
 pub fn Response::with_header(Self, String, String) -> Self
 
 pub(all) struct SetCookie {

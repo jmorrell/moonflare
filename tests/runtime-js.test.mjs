@@ -3221,4 +3221,68 @@ describe("structured Workers logging", () => {
       errorSpy.mockRestore();
     }
   });
+
+  it("handles core.now sync op, core.sleep async op, and core.trace_route OTel op", async () => {
+    const nowRes = executeHostOp.sync("core.now", "{}", new Uint8Array(0), {});
+    const { now } = parseMeta(nowRes);
+    expect(typeof now).toBe("number");
+    expect(now).toBeGreaterThan(1_000_000_000_000);
+
+    const sleepRes = await executeHostOp(
+      "core.sleep",
+      JSON.stringify({ ms: 1 }),
+      new Uint8Array(0),
+      {},
+    );
+    expect(parseMeta(sleepRes)).toEqual({ ok: true });
+
+    const attrs = {};
+    const names = [];
+    const statuses = [];
+    const exceptions = [];
+    const span = {
+      setAttribute(k, v) {
+        attrs[k] = v;
+        return span;
+      },
+      updateName(n) {
+        names.push(n);
+        return span;
+      },
+      setStatus(s) {
+        statuses.push(s);
+        return span;
+      },
+      recordException(e) {
+        exceptions.push(e);
+      },
+    };
+    const ctx = { cfWorkers: { tracing: { getActiveSpan: () => span } } };
+
+    await executeHostOp(
+      "core.trace_route",
+      JSON.stringify({ action: "route", method: "GET", route: "/users/:id" }),
+      new Uint8Array(0),
+      ctx,
+    );
+    await executeHostOp(
+      "core.trace_route",
+      JSON.stringify({ action: "error", message: "boom" }),
+      new Uint8Array(0),
+      ctx,
+    );
+    await executeHostOp(
+      "core.trace_route",
+      JSON.stringify({ action: "status_error" }),
+      new Uint8Array(0),
+      ctx,
+    );
+    expect(attrs["http.route"]).toBe("/users/:id");
+    expect(names).toEqual(["GET /users/:id"]);
+    expect(exceptions).toEqual([{ name: "Error", message: "boom" }]);
+    expect(statuses).toEqual([
+      { code: "error", message: "boom" },
+      { code: "error" },
+    ]);
+  });
 });

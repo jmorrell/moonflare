@@ -363,3 +363,63 @@ test "Router prefers static route over param and param over wildcard" {
   assert_eq(param_body.val, "param")
   assert_eq(wild_body.val, "wild")
 }
+
+///|
+test "Router use_cors handles preflight OPTIONS and adds CORS headers to responses" {
+  install_test_host()
+  let cors = @http.Cors::new(
+    origins=["https://app.example.com"],
+    methods=["GET", "POST"],
+    credentials=true,
+    max_age=300,
+  )
+  let router = Router::new()
+    .use_cors(cors)
+    .get("/items", async fn(_req, _env, _ctx) {
+      test_async_touch()
+      @http.Response::text("items")
+    })
+
+  let preflight_headers = @http.Headers::new()
+  preflight_headers.set("origin", "https://app.example.com")
+  preflight_headers.set("access-control-request-method", "POST")
+  let preflight_req = @http.Request::new(
+    @http.Method::Options,
+    @http.Url::parse("https://api.example.com/items"),
+    headers=preflight_headers,
+  )
+
+  let get_headers = @http.Headers::new()
+  get_headers.set("origin", "https://app.example.com")
+  let get_req = @http.Request::new(
+    @http.Method::Get,
+    @http.Url::parse("https://api.example.com/items"),
+    headers=get_headers,
+  )
+
+  let preflight_status : Ref[Int32] = { val: 0, }
+  let preflight_origin : Ref[String?] = { val: None, }
+  let get_status : Ref[Int32] = { val: 0, }
+  let get_origin : Ref[String?] = { val: None, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let p = router.handle(
+      preflight_req,
+      @runtime.Env::new(),
+      @runtime.ExecutionContext::new(0),
+    )
+    preflight_status.val = p.status
+    preflight_origin.val = p.header("access-control-allow-origin")
+
+    let g = router.handle(
+      get_req,
+      @runtime.Env::new(),
+      @runtime.ExecutionContext::new(0),
+    )
+    get_status.val = g.status
+    get_origin.val = g.header("access-control-allow-origin")
+  })
+  assert_eq(preflight_status.val, 204)
+  assert_eq(preflight_origin.val, Some("https://app.example.com"))
+  assert_eq(get_status.val, 200)
+  assert_eq(get_origin.val, Some("https://app.example.com"))
+}

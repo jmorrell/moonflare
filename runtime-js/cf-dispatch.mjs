@@ -11,7 +11,7 @@ import { createHostDispatcher } from "./ops/common.mjs";
 import { dispatchAiOp } from "./ops/ai.mjs";
 import { dispatchAnalyticsOp } from "./ops/analytics.mjs";
 import { dispatchCacheOp } from "./ops/cache.mjs";
-import { dispatchCoreOp } from "./ops/core.mjs";
+import { dispatchCoreOp, dispatchCoreSyncOp } from "./ops/core.mjs";
 import { dispatchD1Op } from "./ops/d1.mjs";
 import { dispatchDoOp, dispatchDoSyncOp } from "./ops/do.mjs";
 import { dispatchFetchOp } from "./ops/fetch.mjs";
@@ -33,6 +33,7 @@ export {
   dispatchAnalyticsOp,
   dispatchCacheOp,
   dispatchCoreOp,
+  dispatchCoreSyncOp,
   dispatchD1Op,
   dispatchDoOp,
   dispatchDoSyncOp,
@@ -69,4 +70,4 @@ export const executeHostOp = createHostDispatcher([
   dispatchAnalyticsOp,
   dispatchRateLimitOp,
   dispatchWorkflowOp,
-], [dispatchDoSyncOp]);
+], [dispatchCoreSyncOp, dispatchDoSyncOp]);

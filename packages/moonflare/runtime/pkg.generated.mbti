@@ -71,6 +71,8 @@ pub fn log_info(String, data? : @json.Json) -> Unit
 
 pub fn log_warn(String, data? : @json.Json) -> Unit
 
+pub fn now_ms() -> Int64
+
 pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError
@@ -108,6 +110,8 @@ pub fn resolve(Int32, Int32) -> Unit
 pub fn run_async_for_test(async () -> Unit noraise) -> Unit
 
 pub fn run_js_promise(async () -> JsAny) -> JsAny
+
+pub async fn sleep_ms(Int32) -> Unit raise HostError
 
 pub fn spawn_background(async () -> Unit) -> Unit
 

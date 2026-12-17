@@ -43,6 +43,15 @@ function waitUntilKey(meta) {
   return "default";
 }
 
+export function dispatchCoreSyncOp(op, _meta, _body, _context) {
+  switch (op) {
+    case "core.now":
+      return ok({ now: Date.now() });
+    default:
+      return undefined;
+  }
+}
+
 export async function dispatchCoreOp(op, meta, _body, context) {
   switch (op) {
     case "env.var": {
@@ -100,6 +109,11 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       if (context && context.ctx && typeof context.ctx.passThroughOnException === "function") {
         context.ctx.passThroughOnException();
       }
+      return ok({ ok: true });
+    }
+    case "core.sleep": {
+      const ms = Math.max(0, Number(meta.ms) || 0);
+      await new Promise((resolve) => setTimeout(resolve, ms));
       return ok({ ok: true });
     }
     case "core.log": {

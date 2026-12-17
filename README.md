@@ -96,7 +96,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 
 | Feature | What you get |
 | --- | --- |
-| **HTTP & Optional Router** | `@http.on_fetch` and typed `Request` / `Response` / `Headers` / `Url` / `Method`, plus MoonFlare's optional `@router.Router` helper (not a Cloudflare runtime binding) with `:params`, `*wildcards`, middleware, 404/405 handling, error hooks, and automatic OTel root-span `http.route` / `"{METHOD} {ROUTE}"` / error tracing via `cloudflare:workers` `tracing` |
+| **HTTP, CORS & Optional Router** | `@http.on_fetch`, typed `Request` / `Response` / `Headers` / `Url` / `Method`, `@http.Cors` (`with_cors`, `preflight`, `Router::use_cors`), plus MoonFlare's optional `@router.Router` helper (not a Cloudflare runtime binding) with `:params`, `*wildcards`, middleware, 404/405 handling, error hooks, and automatic OTel root-span `http.route` / `"{METHOD} {ROUTE}"` / error tracing via `cloudflare:workers` `tracing` |
 | **Streaming & SSE** | `ReadableStream`, `StreamWriter`, `create_stream_pair`, `Response::stream`, and `Response::sse` with backpressure & cancellation on both JS and WasmGC |
 | **WebSockets & DO Hibernation** | `WebSocketPair`, `WebSocket`, `WebSocketMessage`, `DurableObjectResponse::websocket_upgrade`, `ctx.accept_websocket` / `get_websockets` / `get_tags` / `set_websocket_auto_response`, and `web_socket_message` / `close` / `error` hooks |
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
@@ -111,7 +111,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Queues** | Producer `@bindings.queue` → `QueueProducer` (`send`, `send_batch`, `send_value`) and consumer `on_queue` with `MessageBatch` (`ack`, `retry`, `ack_all`, `retry_all`) and `QueueMessage` (`body_as`) |
 | **Cron Triggers** | `@bindings.on_scheduled` with `ScheduledEvent` (`cron`, `scheduled_time_ms`) |
 | **Outbound `fetch` & Streaming** | `@bindings.fetch` → typed `FetchResponse` (`text`, `json`, `header`, `ok`) with `timeout_ms` / `redirect`; `@bindings.fetch_stream` → `StreamingFetchResponse` with `url`, `redirected`, `headers`, streamed body, and `.cancel()` |
-| **Structured Logging** | `@runtime.log_info` / `log_warn` / `log_error` emit structured event + optional `Json` data on both JS and Wasm targets |
+| **Structured Logging & Time** | `@runtime.log_info` / `log_warn` / `log_error` emit structured event + optional `Json` data, plus cross-target `@runtime.now_ms()` (`Date.now()`) and `@runtime.sleep_ms(ms)` (`setTimeout`) on both JS and WasmGC |
 | **Testing (`moon test` + `cloudflare:test`)** | Pure MoonBit `TestEnv` doubles in `packages/moonflare/testing` (`moon test`) **plus** real `workerd` E2E & Durable Object tests via `@cloudflare/vitest-plugin` (`SELF.fetch`, direct DO RPC, `runInDurableObject`, `runDurableObjectAlarm`, `evictDurableObject`) |
 | **Env & background work** | `Env::var_opt` / `Env::var_required` / `Env::var_json` for secrets, vars, and JSON bindings, `ExecutionContext::props` / `wait_until`, and `ctx.pass_through_on_exception()` |
 | **Dual-target JS / WasmGC** | One codebase, one async runtime: `--target js` (`moonflare/vite/js`) and `--target wasm-gc` (`moonflare/vite/wasm`) |

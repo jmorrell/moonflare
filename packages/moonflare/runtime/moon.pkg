@@ -13,6 +13,8 @@ options(
     "codecs_wasm.mbt": [ "wasm-gc" ],
     "log_js.mbt": [ "js" ],
     "log_wasm.mbt": [ "wasm-gc" ],
+    "time_js.mbt": [ "js" ],
+    "time_wasm.mbt": [ "wasm-gc" ],
     "worker_js.mbt": [ "js" ],
     "worker_wasm.mbt": [ "wasm-gc" ],
     "runtime_js_wbtest.mbt": [ "js" ],

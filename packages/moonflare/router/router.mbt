@@ -127,6 +127,18 @@ pub fn Router::use_middleware(
 }
 
 ///|
+/// Install CORS middleware that answers preflight `OPTIONS` requests with 204
+/// and applies CORS headers to all downstream responses.
+pub fn Router::use_cors(self : Router, cors : @http.Cors) -> Router {
+  self.use_middleware(async fn(req, env, ctx, next) {
+    match cors.preflight(req) {
+      Some(resp) => resp
+      None => cors.apply(req, next(req, env, ctx))
+    }
+  })
+}
+
+///|
 pub fn Router::not_found(
   self : Router,
   handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,

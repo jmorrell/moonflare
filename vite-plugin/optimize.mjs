@@ -32,7 +32,7 @@ export const ALL_BINDING_GROUPS = [
 ];
 
 const BINDING_IMPORT_SPEC = {
-  core: { fn: "dispatchCoreOp", file: "ops/core.mjs" },
+  core: { fn: "dispatchCoreOp", syncFn: "dispatchCoreSyncOp", file: "ops/core.mjs" },
   fetch: { fn: "dispatchFetchOp", file: "ops/fetch.mjs" },
   stream: { fn: "dispatchStreamOp", file: "ops/stream.mjs" },
   websocket: { fn: "dispatchWebSocketOp", file: "ops/websocket.mjs" },

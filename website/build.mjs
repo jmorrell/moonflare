@@ -1114,10 +1114,10 @@ function architectureSvg() {
 const FEATURES = [
   {
     icon: "http",
-    title: "HTTP & Optional Router",
-    tag: "@http · @router (MoonFlare helper)",
+    title: "HTTP, CORS & Optional Router",
+    tag: "@http · @http.Cors · @router (MoonFlare helper)",
     href: "./bindings.html#http",
-    desc: "Typed Request, Response, Headers, Url and Method, plus MoonFlare's optional pure-MoonBit Router helper (not a Cloudflare binding) with :params, *wildcards, middleware, 404/405, error hooks, and automatic OTel http.route / span naming via Cloudflare Tracing.",
+    desc: "Typed Request, Response, Headers, Url, Method and Cors (preflight + Response::with_cors + Router::use_cors), plus MoonFlare's optional pure-MoonBit Router helper (not a Cloudflare binding) with :params, *wildcards, middleware, 404/405, error hooks, and automatic OTel http.route / span naming via Cloudflare Tracing.",
   },
   {
     icon: "stream",

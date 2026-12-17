@@ -1,0 +1,112 @@
+///|
+test "Cors permissive applies wildcard origin" {
+  let headers = Headers::new()
+  headers.set("origin", "https://app.example.com")
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://api.example.com/items"),
+    headers~,
+  )
+  let resp = Response::text("ok").with_cors(req, Cors::permissive())
+  assert_eq(resp.header("access-control-allow-origin"), Some("*"))
+  assert_eq(resp.header("access-control-allow-credentials"), None)
+  assert_eq(resp.header("vary"), None)
+}
+
+///|
+test "Cors explicit allowlist sets Vary Origin and rejects unknown origins" {
+  let cors = Cors::new(
+    origins=["https://app.example.com"],
+    exposed_headers=["X-Request-Id"],
+    credentials=true,
+  )
+  let h_ok = Headers::new()
+  h_ok.set("origin", "https://app.example.com")
+  let req_ok = Request::new(
+    Method::Get,
+    Url::parse("https://api.example.com/me"),
+    headers=h_ok,
+  )
+  let resp_ok = Response::text("ok")
+    .with_header("vary", "Accept-Encoding")
+    .with_cors(req_ok, cors)
+  assert_eq(
+    resp_ok.header("access-control-allow-origin"),
+    Some("https://app.example.com"),
+  )
+  assert_eq(resp_ok.header("access-control-allow-credentials"), Some("true"))
+  assert_eq(
+    resp_ok.header("access-control-expose-headers"),
+    Some("X-Request-Id"),
+  )
+  assert_eq(resp_ok.header("vary"), Some("Accept-Encoding, Origin"))
+
+  let h_bad = Headers::new()
+  h_bad.set("origin", "https://evil.example.com")
+  let req_bad = Request::new(
+    Method::Get,
+    Url::parse("https://api.example.com/me"),
+    headers=h_bad,
+  )
+  let resp_bad = Response::text("ok").with_cors(req_bad, cors)
+  assert_eq(resp_bad.header("access-control-allow-origin"), None)
+}
+
+///|
+test "Cors wildcard with credentials echoes request origin and sets Vary" {
+  let cors = Cors::new(origins=["*"], credentials=true)
+  let headers = Headers::new()
+  headers.set("origin", "https://client.example.com")
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://api.example.com/me"),
+    headers~,
+  )
+  let resp = Response::text("ok").with_cors(req, cors)
+  assert_eq(
+    resp.header("access-control-allow-origin"),
+    Some("https://client.example.com"),
+  )
+  assert_eq(resp.header("access-control-allow-credentials"), Some("true"))
+  assert_eq(resp.header("vary"), Some("Origin"))
+}
+
+///|
+test "Cors preflight handles OPTIONS with requested headers and max_age" {
+  let cors = Cors::new(
+    origins=["https://app.example.com"],
+    methods=["GET", "POST"],
+    credentials=true,
+    max_age=600,
+  )
+  let headers = Headers::new()
+  headers.set("origin", "https://app.example.com")
+  headers.set("access-control-request-method", "POST")
+  headers.set("access-control-request-headers", "Authorization, Content-Type")
+  let req = Request::new(
+    Method::Options,
+    Url::parse("https://api.example.com/items"),
+    headers~,
+  )
+  match cors.preflight(req) {
+    Some(resp) => {
+      assert_eq(resp.status, 204)
+      assert_eq(
+        resp.header("access-control-allow-origin"),
+        Some("https://app.example.com"),
+      )
+      assert_eq(resp.header("access-control-allow-methods"), Some("GET, POST"))
+      assert_eq(
+        resp.header("access-control-allow-headers"),
+        Some("Authorization, Content-Type"),
+      )
+      assert_eq(resp.header("access-control-allow-credentials"), Some("true"))
+      assert_eq(resp.header("access-control-max-age"), Some("600"))
+      assert_eq(
+        resp.header("vary"),
+        Some("Origin, Access-Control-Request-Headers"),
+      )
+    }
+    None => fail("expected preflight response")
+  }
+}

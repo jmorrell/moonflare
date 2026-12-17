@@ -182,6 +182,16 @@ fn TestEnv::handle_mock_op(
       }
       wasm_ok(out)
     }
+    "core.now" => {
+      let out : Map[String, Json] = Map([])
+      out.set("now", Json::number(1700000000000.0))
+      wasm_ok(out)
+    }
+    "core.sleep" | "core.log" | "core.trace_route" => {
+      let out : Map[String, Json] = Map([])
+      out.set("ok", Json::boolean(true))
+      wasm_ok(out)
+    }
     "kv.get" => {
       let binding = env_json_string_or(obj, "binding", "")
       let key = env_json_string_or(obj, "key", "")

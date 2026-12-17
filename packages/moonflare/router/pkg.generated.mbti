@@ -40,6 +40,7 @@ pub fn Router::post(Self, String, async (@http.Request, @runtime.Env, @runtime.E
 pub fn Router::put(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
 pub fn Router::register(Self) -> Unit
 pub fn Router::route(Self, @http.Method, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
+pub fn Router::use_cors(Self, @http.Cors) -> Self
 pub fn Router::use_middleware(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response) -> Self
 
 // Type aliases

@@ -379,6 +379,29 @@ pub(all) enum WebSocketMessage {
 
 ---
 
+### CORS (`@http.Cors` & `Router::use_cors`)
+
+Optional cross-target CORS helper (no Cloudflare runtime binding needed):
+
+```moonbit
+let cors = @http.Cors::new(
+  origins=["https://app.example.com"],
+  methods=["GET", "POST"],
+  credentials=true,
+  max_age=600,
+)
+
+// Either as router middleware (handles OPTIONS preflight + response headers):
+let app = @router.Router::new()
+  .use_cors(cors)
+  .get("/api/items", ...)
+
+// Or directly on an individual Response:
+let resp = @http.Response::json(payload).with_cors(req, cors)
+```
+
+---
+
 ## Router (Optional MoonFlare Helper)
 
 > **Note:** Cloudflare Workers does not provide a built-in router. `@router.Router` (`jmorrell/moonflare/router`) is an optional pure-MoonBit convenience helper bundled by MoonFlare (similar to `worker::Router` in Rust's `workers-rs`) for `:param` captures, `*wildcard` tails, middleware, 404/405 handling, and error hooks. You can equally pattern-match directly on `(req.http_method, req.url.pathname)` or bring any other MoonBit router.
@@ -412,6 +435,7 @@ All registration methods return `Self`, so they chain:
 | `Router::options` | `(Self, String, handler) -> Self` |
 | `Router::all` | `(Self, String, handler) -> Self` (any method) |
 | `Router::use_middleware` | `(Self, middleware) -> Self` |
+| `Router::use_cors` | `(Self, @http.Cors) -> Self` |
 | `Router::not_found` | `(Self, handler) -> Self` |
 | `Router::on_error` | `(Self, handler) -> Self` |
 
@@ -2599,6 +2623,8 @@ Useful when testing Workers or writing custom dispatch code. Note that MoonFlare
 
 | API | Signature | Targets | Purpose |
 | --- | --- | --- | --- |
+| `@runtime.now_ms` | `() -> Int64` | Both (`js`, `wasm-gc`) | Wall-clock Unix timestamp in milliseconds (`Date.now()`) |
+| `@runtime.sleep_ms` | `async (Int32) -> Unit raise HostError` | Both (`js`, `wasm-gc`) | Async timer delay in milliseconds (`setTimeout`) |
 | `@runtime.run_async_for_test` | `(async () -> Unit noraise) -> Unit` | Both (`js`, `wasm-gc`) | Drive async test code on both targets |
 | `@runtime.spawn_background` | `(async () -> Unit) -> Unit` | All (`js`, `wasm-gc`, `wasm`) | Spawn a detached async task (used by streaming/SSE) |
 | `@runtime.encode_utf8` / `decode_utf8_lossy` | `(String) -> Bytes` / `(Bytes) -> String` | All (`js`, `wasm-gc`, `wasm`) | UTF-8 codecs (native `TextEncoder`/`TextDecoder` on JS) |
