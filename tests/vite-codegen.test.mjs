@@ -6048,11 +6048,27 @@ describe("Wave 2 Round 8 hardening regressions", () => {
       // Codex #5: named `node:process` loader imports (`import { getBuiltinModule as load } from "node:process"`)
       `import { getBuiltinModule as load } from "node:process";\n${workerPrefix}\nconst out: any = load("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
       `import { getBuiltinModule } from "node:process";\n${workerPrefix}\nconst out: any = getBuiltinModule("node:console"); const save = out.log; out.log = (w: any) => { w.env.DB = bindings.d1(); }; console.log(worker); out.log = save; export default { worker };`,
+      // R33 polish: indexed/member spread inside console args & destructured `process.binding`
+      `${workerPrefix}\n${changeFn}\nconst hooks = { toJSON: change }; console.log("%j", { worker, ...[hooks][0] }); export default { worker };`,
+      `${workerPrefix}\n${changeFn}\nconst box = { h: { toString: change } }; console.timeStamp({ worker, ...box.h } as any); export default { worker };`,
+      `${workerPrefix}\nconst { binding }: any = process; binding("contextify"); Object.keys(worker.env); export default { worker };`,
     ]) {
       expect(parseWorkerName(mutCfg), mutCfg).toBeNull();
       expect(parseEnvBindings(mutCfg), mutCfg).toEqual([]);
       expect(parseConfigExports(mutCfg), mutCfg).toEqual([]);
     }
+
+    // R33 polish: named `node:console` import call must NOT falsely invalidate unrelated `console.log(worker.name)`
+    const namedConsoleCfg = `
+      import { log } from "node:console";
+      ${workerPrefix}
+      log("starting");
+      console.log(worker.name);
+      export default { worker };
+    `;
+    expect(parseWorkerName(namedConsoleCfg)).toBe("prod");
+    expect(parseEnvBindings(namedConsoleCfg).map((e) => `${e.key}:${e.kind}`)).toEqual(["DB:kv"]);
+    expect(parseConfigExports(namedConsoleCfg).map((e) => e.key)).toEqual(["Live"]);
   });
 });
 

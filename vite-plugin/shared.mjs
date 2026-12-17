@@ -2237,6 +2237,12 @@ function collectMutatedObjectNames(
     deepEscaped.add("Function");
     deepEscaped.add("Reflect");
   };
+  const linkProcessBindingToGlobals = () => {
+    addDirected(helperArgRefs, GLOBAL_PROCESS_KEY, "Object");
+    addDirected(helperArgRefs, GLOBAL_PROCESS_KEY, "Function");
+    addDirected(helperArgRefs, GLOBAL_PROCESS_KEY, "Reflect");
+    addDirected(helperArgRefs, GLOBAL_PROCESS_KEY, GLOBAL_OBJECT_PROTO_KEY);
+  };
   const registerNodeProcessAlias = (localName) => {
     if (!localName) return;
     nodeProcessNames.add(localName);
@@ -2294,12 +2300,8 @@ function collectMutatedObjectNames(
               addDirectAlias(spec.local.name, GLOBAL_PROCESS_KEY);
             }
           }
-          if (isNodeConsoleMod) {
-            if (expName === "default") {
-              registerNodeConsoleAlias(spec.local.name);
-            } else {
-              addDirectAlias(spec.local.name, GLOBAL_CONSOLE_KEY);
-            }
+          if (expName === "default" && isNodeConsoleMod) {
+            registerNodeConsoleAlias(spec.local.name);
           }
         }
       } else if (spec.type === "ImportDefaultSpecifier") {
@@ -2800,6 +2802,8 @@ function collectMutatedObjectNames(
             (staticProp === "binding" && isProcessObjExpr(node.object, shadowed)))
         ) {
           escapeProcessLoaders();
+        } else if (staticProp === "binding") {
+          linkProcessBindingToGlobals();
         } else if (
           staticProp === "constructor" ||
           staticProp === "__proto__" ||
@@ -3046,12 +3050,9 @@ function collectMutatedObjectNames(
                   ? String(p.key.value)
                   : null;
             if (pKey && PROCESS_MODULE_LOADER_PROPS.has(pKey)) {
-              deepEscaped.add(GLOBAL_PROCESS_KEY);
-              deepEscaped.add(GLOBAL_CONSOLE_KEY);
-              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
-              deepEscaped.add("Object");
-              deepEscaped.add("Function");
-              deepEscaped.add("Reflect");
+              escapeProcessLoaders();
+            } else if (pKey === "binding") {
+              linkProcessBindingToGlobals();
             } else if (
               pKey === "constructor" ||
               pKey === "__proto__" ||
@@ -3132,12 +3133,9 @@ function collectMutatedObjectNames(
                   ? String(p.key.value)
                   : null;
             if (pKey && PROCESS_MODULE_LOADER_PROPS.has(pKey)) {
-              deepEscaped.add(GLOBAL_PROCESS_KEY);
-              deepEscaped.add(GLOBAL_CONSOLE_KEY);
-              deepEscaped.add(GLOBAL_OBJECT_PROTO_KEY);
-              deepEscaped.add("Object");
-              deepEscaped.add("Function");
-              deepEscaped.add("Reflect");
+              escapeProcessLoaders();
+            } else if (pKey === "binding") {
+              linkProcessBindingToGlobals();
             } else if (
               pKey === "constructor" ||
               pKey === "__proto__" ||
@@ -3278,6 +3276,10 @@ function collectMutatedObjectNames(
       return;
     }
     if (inConsoleArg && n.type === "MemberExpression") {
+      if (ownerName && isDirectValue) {
+        maybeProtoObjects.add(ownerName);
+        maybeHookObjects.add(ownerName);
+      }
       const staticProp = n.computed
         ? extractStaticKeyName(n.property)
         : n.property?.type === "Identifier"
@@ -3289,6 +3291,8 @@ function collectMutatedObjectNames(
           (staticProp === "binding" && isProcessObjExpr(n.object, shadowed)))
       ) {
         escapeProcessLoaders();
+      } else if (staticProp === "binding") {
+        linkProcessBindingToGlobals();
       } else if (
         n.computed ||
         staticProp === "constructor" ||
