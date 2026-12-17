@@ -206,15 +206,6 @@ function renderNamespace(spec) {
   ];
 }
 
-function preferredJsonAliasFrom(importedAliases) {
-  if (!importedAliases) return null;
-  if (importedAliases.json === "moonbitlang/core/json") return "json";
-  for (const [alias, pkgPath] of Object.entries(importedAliases)) {
-    if (pkgPath === "moonbitlang/core/json") return alias;
-  }
-  return null;
-}
-
 function renderTypedRpcMethod({
   typeName,
   receiver,
@@ -405,7 +396,9 @@ function assembleContent({
   }
 
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
-  const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs);
+  const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
+    extraBlocked: ["runtime", "bindings", "http"],
+  });
   const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases);
   for (const spec of durableObjects) {
     items.push(...renderNamespace(spec));
@@ -430,7 +423,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const imports = parseMoonPkgImports(pkgDir); // Map<alias, path>
 
   const masked = maskMoonbitLiteralsAndComments(content);
-  const usesJsonFromJson = /@json\.from_json\b/.test(masked);
+  const usesJsonFromJson = /@json\s*\.\s*from_json\b/.test(masked);
   const KNOWN = {
     runtime: "jmorrell/moonflare/src/runtime",
     bindings: "jmorrell/moonflare/src/bindings",
@@ -444,7 +437,9 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   }
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const rootImportObj = Object.fromEntries(imports);
-  const nonJsonAliases = collectNonJsonAliases(rootImportObj, allSpecs);
+  const nonJsonAliases = collectNonJsonAliases(rootImportObj, allSpecs, {
+    extraBlocked: ["runtime", "bindings", "http"],
+  });
   const aliasSources = [KNOWN, rootImportObj];
   for (const spec of allSpecs) {
     if (spec.pkgAlias && spec.importPath) {
@@ -460,7 +455,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const { aliasToPath, conflicts } = mergePackageAliases(aliasSources);
 
   const aliases = new Set();
-  const re = /@([A-Za-z_][A-Za-z0-9_]*)\./g;
+  const re = /@([A-Za-z_][A-Za-z0-9_]*)\s*\./g;
   let m;
   while ((m = re.exec(masked))) aliases.add(m[1]);
 

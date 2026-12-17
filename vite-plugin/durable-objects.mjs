@@ -75,7 +75,7 @@ export function qualifyType(type, opts = {}) {
 
   // Generic `Head[Args...]`.
   const genMatch = t.match(
-    /^([A-Za-z_][A-Za-z0-9_.]*|@[A-Za-z_][A-Za-z0-9_.]*)\s*\[([\s\S]*)\]$/,
+    /^([A-Za-z_][A-Za-z0-9_.]*|@[A-Za-z_][A-Za-z0-9_]*\s*\.\s*[A-Za-z_][A-Za-z0-9_.]*)\s*\[([\s\S]*)\]$/,
   );
   if (genMatch) {
     const head = genMatch[1];
@@ -112,7 +112,10 @@ function argAtExpr(index, optional) {
 function isJsonType(type, importedAliases = null) {
   const s = String(type || "").trim();
   if (s === "Json") return true;
-  if (s === "@json.Json") {
+  const m = s.match(/^@([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*Json$/);
+  if (!m) return false;
+  const alias = m[1];
+  if (alias === "json") {
     if (
       importedAliases &&
       Object.prototype.hasOwnProperty.call(importedAliases, "json") &&
@@ -122,11 +125,7 @@ function isJsonType(type, importedAliases = null) {
     }
     return true;
   }
-  const m = s.match(/^@([A-Za-z_][A-Za-z0-9_]*)\.Json$/);
-  if (m && importedAliases && importedAliases[m[1]] === "moonbitlang/core/json") {
-    return true;
-  }
-  return false;
+  return Boolean(importedAliases && importedAliases[alias] === "moonbitlang/core/json");
 }
 
 function jsonDecodePrefix(o) {
@@ -257,15 +256,6 @@ function renderRpcArms(methods, userAlias, typeOpts) {
     );
   }
   return arms;
-}
-
-function preferredJsonAliasFromMap(importedAliases) {
-  if (!importedAliases) return null;
-  if (importedAliases.json === "moonbitlang/core/json") return "json";
-  for (const [alias, pkgPath] of Object.entries(importedAliases)) {
-    if (pkgPath === "moonbitlang/core/json") return alias;
-  }
-  return null;
 }
 
 /**

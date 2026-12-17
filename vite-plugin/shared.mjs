@@ -1929,84 +1929,121 @@ function rootMemberIdentName(node) {
 }
 
 /**
- * Scope-aware, alias-propagating collector for top-level identifier names whose
- * object value could be mutated in place (`obj.k = ...`, `obj[k]++`,
- * `delete obj?.k`, `Object.assign(obj, ...)`, `mutate(obj)`, `obj.method(...)`,
- * or via an alias/container like `const alias = obj; alias.k = ...` /
- * `const w = { env }; w.env.DB = ...`).
+ * Sound whitelist escape analysis for top-level bindings.
  *
- * Respects lexical shadowing (`function clean(env) { delete env.DB }` does NOT
- * mark outer `env` mutated) and treats `Object.assign(target, ...sources)`
- * sources as read-only.
+ * Instead of trying to blacklist every JS/TS mutation syntax (aliasing,
+ * destructuring, `Object.values`, runtime `namespace`, shadowed `console`,
+ * inner-scope aliases, etc.), every unshadowed reference to a top-level
+ * binding MUST appear in a strictly read-only declarative config position
+ * (`export default`, `export { x as default }`, `module.exports =`,
+ * `exports.default =`, `defineConfig(...)`, `bindings.*(...)`, `exports.*(...)`,
+ * pure top-level `const`/`let`/`var` object initializers, `Object.assign({}, x)`,
+ * `return <safeExpr>` of a config callback, or unshadowed `console.*(x)`).
+ *
+ * Any reference outside those whitelisted positions marks the binding
+ * `deepEscaped`. Direct depth-1 writes on a top-level identifier (`copy.k = v`,
+ * `delete copy.k`, `copy.k++`) mark ONLY `shallowMutated` so shallow copies
+ * (`const copy = { ...cfg }; copy.worker = {};`) invalidate `copy` without
+ * falsely invalidating `cfg`, while depth-2+ writes (`copy.env.DB = ...`) or
+ * escapes mark `deepEscaped` and propagate across containment/spread edges.
  */
-function collectMutatedObjectNames(program) {
-  const mutated = new Set();
-  const edges = new Map();
-  const addEdge = (a, b) => {
-    if (!a || !b || a === b) return;
-    let s1 = edges.get(a);
-    if (!s1) {
-      s1 = new Set();
-      edges.set(a, s1);
+function collectMutatedObjectNames(program, topDeclaredNames, localNonImportNames) {
+  const shallowMutated = new Set();
+  const deepEscaped = new Set();
+  const directAlias = new Map(); // A <-> B (shallow or deep mutation propagates both ways)
+  const containsFwd = new Map(); // Container -> Child (ONLY deepEscaped propagates forward)
+  const containsRev = new Map(); // Child -> Container (shallow or deep mutation on Child invalidates Container)
+
+  const addDirected = (map, from, to) => {
+    if (!from || !to || from === to) return;
+    let s = map.get(from);
+    if (!s) {
+      s = new Set();
+      map.set(from, s);
     }
-    s1.add(b);
-    let s2 = edges.get(b);
-    if (!s2) {
-      s2 = new Set();
-      edges.set(b, s2);
-    }
-    s2.add(a);
+    s.add(to);
   };
-  const collectRefIdents = (expr, shadowed, outRefs) => {
-    const n = unwrapMemberExpr(expr);
-    if (!n || typeof n !== "object") return;
-    if (n.type === "Identifier") {
-      if (!shadowed.has(n.name)) outRefs.add(n.name);
-      return;
-    }
-    if (n.type === "MemberExpression") {
-      const root = rootMemberIdentName(n);
-      if (root && !shadowed.has(root)) outRefs.add(root);
-      return;
-    }
-    if (n.type === "ObjectExpression") {
-      for (const p of n.properties || []) {
-        if (p.type === "Property" && p.kind === "init") {
-          collectRefIdents(p.value, shadowed, outRefs);
-        } else if (p.type === "SpreadElement") {
-          collectRefIdents(p.argument, shadowed, outRefs);
-        }
-      }
-      return;
-    }
-    if (n.type === "ArrayExpression") {
-      for (const el of n.elements || []) collectRefIdents(el, shadowed, outRefs);
-    }
+  const addDirectAlias = (a, b) => {
+    addDirected(directAlias, a, b);
+    addDirected(directAlias, b, a);
   };
-  const markName = (name, shadowed) => {
-    if (name && !shadowed.has(name)) mutated.add(name);
+  const addContains = (container, child) => {
+    addDirected(containsFwd, container, child);
+    addDirected(containsRev, child, container);
   };
-  const markMemberTarget = (pat, shadowed) => {
-    const n = unwrapMemberExpr(pat);
-    if (!n) return;
-    if (n.type === "MemberExpression") {
-      markName(rootMemberIdentName(n), shadowed);
-      return;
-    }
-    if (n.type === "AssignmentPattern") markMemberTarget(n.left, shadowed);
-    else if (n.type === "RestElement") markMemberTarget(n.argument, shadowed);
-    else if (n.type === "ArrayPattern") {
-      for (const el of n.elements || []) markMemberTarget(el, shadowed);
-    } else if (n.type === "ObjectPattern") {
-      for (const p of n.properties || []) {
-        if (p.type === "RestElement") markMemberTarget(p.argument, shadowed);
-        else if (p.type === "Property") markMemberTarget(p.value, shadowed);
-      }
-    }
+
+  const isGlobalUnshadowed = (name, shadowed) =>
+    !shadowed.has(name) && !topDeclaredNames.has(name);
+  const isSafeConfigCallee = (callee, shadowed) =>
+    callee?.type === "Identifier" &&
+    callee.name === "defineConfig" &&
+    !shadowed.has("defineConfig") &&
+    !localNonImportNames.has("defineConfig");
+  const isSafeHelperCallee = (callee, shadowed) =>
+    callee?.type === "MemberExpression" &&
+    !callee.computed &&
+    unwrapMemberExpr(callee.object)?.type === "Identifier" &&
+    (unwrapMemberExpr(callee.object).name === "bindings" ||
+      unwrapMemberExpr(callee.object).name === "exports") &&
+    !shadowed.has(unwrapMemberExpr(callee.object).name) &&
+    !localNonImportNames.has(unwrapMemberExpr(callee.object).name);
+  const isSafeConsoleCall = (call, shadowed) => {
+    const callee = unwrapMemberExpr(call.callee);
+    return Boolean(
+      callee?.type === "MemberExpression" &&
+        !callee.computed &&
+        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
+        unwrapMemberExpr(callee.object).name === "console" &&
+        isGlobalUnshadowed("console", shadowed),
+    );
   };
-  const walk = (node, shadowed = new Set(), inFunction = false) => {
+  const isObjectAssignCall = (call, shadowed) => {
+    const callee = unwrapMemberExpr(call.callee);
+    return Boolean(
+      callee?.type === "MemberExpression" &&
+        !callee.computed &&
+        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
+        unwrapMemberExpr(callee.object).name === "Object" &&
+        isGlobalUnshadowed("Object", shadowed) &&
+        callee.property?.type === "Identifier" &&
+        callee.property.name === "assign",
+    );
+  };
+
+  // Mark every unshadowed Identifier reference inside an unsafe expression/node as deepEscaped.
+  const walkUnsafe = (node, shadowed = new Set(), inFunction = false) => {
     if (!node || typeof node !== "object") return;
-    if (node.declare || node.type === "TSModuleDeclaration") return;
+    if (node.declare) return;
+    if (
+      node.type === "TSTypeAnnotation" ||
+      node.type === "TSTypeParameterInstantiation" ||
+      node.type === "TSTypeParameterDeclaration" ||
+      node.type === "TSInterfaceDeclaration" ||
+      node.type === "TSTypeAliasDeclaration"
+    ) {
+      return;
+    }
+    if (node.type === "Identifier") {
+      if (!shadowed.has(node.name)) deepEscaped.add(node.name);
+      return;
+    }
+    if (node.type === "MemberExpression") {
+      walkUnsafe(node.object, shadowed, inFunction);
+      if (node.computed) walkUnsafe(node.property, shadowed, inFunction);
+      return;
+    }
+    if (node.type === "Property") {
+      if (node.computed) walkUnsafe(node.key, shadowed, inFunction);
+      walkUnsafe(node.value, shadowed, inFunction);
+      return;
+    }
+    if (node.type === "LabeledStatement") {
+      walkUnsafe(node.body, shadowed, inFunction);
+      return;
+    }
+    if (node.type === "BreakStatement" || node.type === "ContinueStatement") {
+      return;
+    }
     if (
       node.type === "FunctionDeclaration" ||
       node.type === "FunctionExpression" ||
@@ -2017,43 +2054,56 @@ function collectMutatedObjectNames(program) {
         paramShadowed.add(node.id.name);
       }
       for (const p of node.params || []) collectPatternBindingNames(p, paramShadowed);
-      for (const p of node.params || []) walk(p, paramShadowed, true);
+      for (const p of node.params || []) walkUnsafe(p, paramShadowed, true);
       const bodyShadowed = new Set(paramShadowed);
       if (node.body?.type === "BlockStatement") {
         collectDirectDeclaredNames(node.body.body, bodyShadowed, { includeVar: true });
         collectHoistedVarNames(node.body, bodyShadowed);
       }
-      walk(node.body, bodyShadowed, true);
+      walkUnsafe(node.body, bodyShadowed, true);
       return;
     }
     if (node.type === "StaticBlock") {
       const innerShadowed = new Set(shadowed);
       collectDirectDeclaredNames(node.body, innerShadowed, { includeVar: true });
-      for (const stmt of node.body || []) collectHoistedVarNames(stmt, innerShadowed);
-      for (const stmt of node.body || []) walk(stmt, innerShadowed, true);
+      for (const s of node.body || []) collectHoistedVarNames(s, innerShadowed);
+      for (const s of node.body || []) walkUnsafe(s, innerShadowed, true);
+      return;
+    }
+    if (node.type === "TSModuleDeclaration") {
+      // Non-ambient `namespace Setup { ... }` executes at runtime in its own scope!
+      const innerShadowed = new Set(shadowed);
+      if (node.id?.type === "Identifier" && inFunction) innerShadowed.add(node.id.name);
+      if (node.body?.type === "TSModuleBlock") {
+        collectDirectDeclaredNames(node.body.body, innerShadowed, { includeVar: true });
+        for (const s of node.body.body || []) collectHoistedVarNames(s, innerShadowed);
+        for (const s of node.body.body || []) walkUnsafe(s, innerShadowed, true);
+      } else if (node.body) {
+        walkUnsafe(node.body, innerShadowed, true);
+      }
       return;
     }
     if (node.type === "BlockStatement") {
       const innerShadowed = new Set(shadowed);
       collectDirectDeclaredNames(node.body, innerShadowed);
-      for (const stmt of node.body || []) walk(stmt, innerShadowed, inFunction);
+      for (const s of node.body || []) walkUnsafe(s, innerShadowed, inFunction);
       return;
     }
     if (node.type === "SwitchStatement") {
-      walk(node.discriminant, shadowed, inFunction);
+      walkUnsafe(node.discriminant, shadowed, inFunction);
       const innerShadowed = new Set(shadowed);
       for (const c of node.cases || []) collectDirectDeclaredNames(c.consequent, innerShadowed);
       for (const c of node.cases || []) {
-        walk(c.test, innerShadowed, inFunction);
-        for (const stmt of c.consequent || []) walk(stmt, innerShadowed, inFunction);
+        walkUnsafe(c.test, innerShadowed, inFunction);
+        for (const s of c.consequent || []) walkUnsafe(s, innerShadowed, inFunction);
       }
       return;
     }
     if (node.type === "CatchClause") {
       const innerShadowed = new Set(shadowed);
       collectPatternBindingNames(node.param, innerShadowed);
-      walk(node.param, innerShadowed, inFunction);
-      walk(node.body, innerShadowed, inFunction);
+      walkUnsafe(node.param, innerShadowed, inFunction);
+      walkUnsafe(node.body, innerShadowed, inFunction);
       return;
     }
     if (node.type === "ForStatement") {
@@ -2061,94 +2111,27 @@ function collectMutatedObjectNames(program) {
       if (node.init?.type === "VariableDeclaration" && node.init.kind !== "var") {
         for (const d of node.init.declarations || []) collectPatternBindingNames(d.id, innerShadowed);
       }
-      walk(node.init, innerShadowed, inFunction);
-      walk(node.test, innerShadowed, inFunction);
-      walk(node.update, innerShadowed, inFunction);
-      walk(node.body, innerShadowed, inFunction);
+      walkUnsafe(node.init, innerShadowed, inFunction);
+      walkUnsafe(node.test, innerShadowed, inFunction);
+      walkUnsafe(node.update, innerShadowed, inFunction);
+      walkUnsafe(node.body, innerShadowed, inFunction);
       return;
     }
     if (node.type === "ForInStatement" || node.type === "ForOfStatement") {
       const innerShadowed = new Set(shadowed);
       if (node.left?.type === "VariableDeclaration" && node.left.kind !== "var") {
         for (const d of node.left.declarations || []) collectPatternBindingNames(d.id, innerShadowed);
-      } else if (node.left && node.left.type !== "VariableDeclaration") {
-        markMemberTarget(node.left, innerShadowed);
       }
-      walk(node.left, innerShadowed, inFunction);
-      walk(node.right, innerShadowed, inFunction);
-      walk(node.body, innerShadowed, inFunction);
+      walkUnsafe(node.left, innerShadowed, inFunction);
+      walkUnsafe(node.right, innerShadowed, inFunction);
+      walkUnsafe(node.body, innerShadowed, inFunction);
       return;
     }
-    if (node.type === "VariableDeclarator" && node.id?.type === "Identifier" && node.init) {
-      const refs = new Set();
-      collectRefIdents(node.init, shadowed, refs);
-      for (const r of refs) addEdge(node.id.name, r);
-    }
-    if (node.type === "AssignmentExpression") {
-      markMemberTarget(node.left, shadowed);
-      const lhs = unwrapMemberExpr(node.left);
-      if (lhs?.type === "Identifier") {
-        const refs = new Set();
-        collectRefIdents(node.right, shadowed, refs);
-        for (const r of refs) addEdge(lhs.name, r);
-      }
-    } else if (node.type === "UpdateExpression") {
-      markMemberTarget(node.argument, shadowed);
-    } else if (node.type === "UnaryExpression" && node.operator === "delete") {
-      markMemberTarget(node.argument, shadowed);
-    } else if (node.type === "CallExpression" || node.type === "NewExpression") {
-      const callee = unwrapMemberExpr(node.callee);
-      const isSafeConfigCall =
-        callee?.type === "Identifier" && callee.name === "defineConfig";
-      const isSafeHelperCall =
-        callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        (unwrapMemberExpr(callee.object).name === "bindings" ||
-          unwrapMemberExpr(callee.object).name === "exports");
-      const isObjectAssign =
-        callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        unwrapMemberExpr(callee.object).name === "Object" &&
-        callee.property?.type === "Identifier" &&
-        callee.property.name === "assign";
-      const isSafeReadOnlyCall =
-        callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        unwrapMemberExpr(callee.object)?.type === "Identifier" &&
-        callee.property?.type === "Identifier" &&
-        (unwrapMemberExpr(callee.object).name === "console" ||
-          (unwrapMemberExpr(callee.object).name === "JSON" &&
-            callee.property.name === "stringify") ||
-          (unwrapMemberExpr(callee.object).name === "Object" &&
-            (callee.property.name === "keys" ||
-              callee.property.name === "values" ||
-              callee.property.name === "entries" ||
-              callee.property.name === "freeze")));
-      if (isObjectAssign) {
-        const firstArg = node.arguments?.[0];
-        if (firstArg) {
-          const a =
-            firstArg.type === "SpreadElement"
-              ? unwrapMemberExpr(firstArg.argument)
-              : unwrapMemberExpr(firstArg);
-          if (a?.type === "Identifier") markName(a.name, shadowed);
-          else if (a?.type === "MemberExpression") markName(rootMemberIdentName(a), shadowed);
-        }
-      } else if (!isSafeConfigCall && !isSafeHelperCall && !isSafeReadOnlyCall) {
-        if (callee?.type === "MemberExpression") {
-          markName(rootMemberIdentName(callee), shadowed);
-        }
-        for (const arg of node.arguments || []) {
-          const a =
-            arg?.type === "SpreadElement"
-              ? unwrapMemberExpr(arg.argument)
-              : unwrapMemberExpr(arg);
-          if (a?.type === "Identifier") markName(a.name, shadowed);
-          else if (a?.type === "MemberExpression") markName(rootMemberIdentName(a), shadowed);
-        }
-      }
+    if (node.type === "VariableDeclarator") {
+      // Only walk init & pattern defaults/computed keys, NOT the declared identifier name itself.
+      if (node.id && node.id.type !== "Identifier") walkPatternDefaultsUnsafe(node.id, shadowed, inFunction);
+      if (node.init) walkUnsafe(node.init, shadowed, inFunction);
+      return;
     }
     for (const key of Object.keys(node)) {
       if (key === "start" || key === "end" || key === "type") continue;
@@ -2156,29 +2139,299 @@ function collectMutatedObjectNames(program) {
       if (Array.isArray(val)) {
         for (const item of val) {
           if (item && typeof item === "object" && typeof item.type === "string") {
-            walk(item, shadowed, inFunction);
+            walkUnsafe(item, shadowed, inFunction);
           }
         }
       } else if (val && typeof val === "object" && typeof val.type === "string") {
-        walk(val, shadowed, inFunction);
+        walkUnsafe(val, shadowed, inFunction);
       }
     }
   };
-  walk(program, new Set(), false);
 
-  const queue = [...mutated];
-  while (queue.length > 0) {
-    const cur = queue.pop();
-    const neighbors = edges.get(cur);
-    if (!neighbors) continue;
-    for (const next of neighbors) {
-      if (!mutated.has(next)) {
-        mutated.add(next);
-        queue.push(next);
+  const walkPatternDefaultsUnsafe = (pat, shadowed, inFunction) => {
+    const n = unwrapStaticTsExpr(pat);
+    if (!n) return;
+    if (n.type === "AssignmentPattern") {
+      walkUnsafe(n.right, shadowed, inFunction);
+      walkPatternDefaultsUnsafe(n.left, shadowed, inFunction);
+    } else if (n.type === "RestElement") {
+      walkPatternDefaultsUnsafe(n.argument, shadowed, inFunction);
+    } else if (n.type === "ArrayPattern") {
+      for (const el of n.elements || []) walkPatternDefaultsUnsafe(el, shadowed, inFunction);
+    } else if (n.type === "ObjectPattern") {
+      for (const p of n.properties || []) {
+        if (p.type === "RestElement") walkPatternDefaultsUnsafe(p.argument, shadowed, inFunction);
+        else if (p.type === "Property") {
+          if (p.computed) walkUnsafe(p.key, shadowed, inFunction);
+          walkPatternDefaultsUnsafe(p.value, shadowed, inFunction);
+        }
+      }
+    }
+  };
+
+  // Walk a pure declarative config expression (`ownerName` is the top-level
+  // variable being initialized, or `null` when inside an export/callback).
+  // `isDirectValue` is true at the direct RHS of `const ownerName = <expr>`
+  // (or `defineConfig(<expr>)`), false once nested inside `{ ... }` / `{ k: ... }`.
+  const walkSafeExpr = (expr, shadowed, ownerName, isDirectValue) => {
+    const n = unwrapStaticTsExpr(expr);
+    if (!n || typeof n !== "object") return;
+    if (n.type === "Literal") return;
+    if (n.type === "TemplateLiteral") {
+      for (const e of n.expressions || []) walkUnsafe(e, shadowed, false);
+      return;
+    }
+    if (n.type === "Identifier") {
+      if (!shadowed.has(n.name) && ownerName) {
+        if (isDirectValue) addDirectAlias(ownerName, n.name);
+        else addContains(ownerName, n.name);
+      }
+      return;
+    }
+    if (n.type === "ObjectExpression") {
+      for (const prop of n.properties || []) {
+        if (prop.type === "SpreadElement") {
+          walkSafeExpr(prop.argument, shadowed, ownerName, false);
+        } else if (prop.type === "Property") {
+          if (prop.computed) walkUnsafe(prop.key, shadowed, false);
+          if (prop.kind === "init") {
+            walkSafeExpr(prop.value, shadowed, ownerName, false);
+          } else {
+            walkUnsafe(prop.value, shadowed, false);
+          }
+        }
+      }
+      return;
+    }
+    if (n.type === "CallExpression") {
+      const callee = unwrapMemberExpr(n.callee);
+      if (isSafeConfigCallee(callee, shadowed)) {
+        for (const arg of n.arguments || []) {
+          if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
+          else walkSafeExpr(arg, shadowed, ownerName, isDirectValue);
+        }
+        return;
+      }
+      if (isSafeHelperCallee(callee, shadowed)) {
+        for (const arg of n.arguments || []) {
+          if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
+          else walkSafeExpr(arg, shadowed, ownerName, false);
+        }
+        return;
+      }
+      // `Object.assign({}, src1, src2)` creates a shallow copy of sources into a
+      // fresh object literal; link `ownerName -> src` via `contains` (spread edge).
+      if (isObjectAssignCall(n, shadowed) && Array.isArray(n.arguments) && n.arguments.length >= 1) {
+        const first = unwrapStaticTsExpr(n.arguments[0]);
+        if (first?.type === "ObjectExpression" && first.properties?.length === 0) {
+          for (let i = 1; i < n.arguments.length; i++) {
+            const arg = n.arguments[i];
+            if (arg.type === "SpreadElement") walkUnsafe(arg.argument, shadowed, false);
+            else walkSafeExpr(arg, shadowed, ownerName, false);
+          }
+          return;
+        }
+      }
+      walkUnsafe(n, shadowed, false);
+      return;
+    }
+    if (
+      n.type === "ArrowFunctionExpression" ||
+      n.type === "FunctionExpression" ||
+      n.type === "FunctionDeclaration"
+    ) {
+      const paramShadowed = new Set(shadowed);
+      if (n.id?.type === "Identifier" && n.type === "FunctionExpression") {
+        paramShadowed.add(n.id.name);
+      }
+      for (const p of n.params || []) collectPatternBindingNames(p, paramShadowed);
+      for (const p of n.params || []) walkUnsafe(p, paramShadowed, true);
+      if (n.body?.type === "BlockStatement") {
+        const bodyShadowed = new Set(paramShadowed);
+        collectDirectDeclaredNames(n.body.body, bodyShadowed, { includeVar: true });
+        collectHoistedVarNames(n.body, bodyShadowed);
+        for (const stmt of n.body.body || []) {
+          if (stmt.type === "ReturnStatement" && stmt.argument) {
+            walkSafeExpr(stmt.argument, bodyShadowed, null, false);
+          } else {
+            walkUnsafe(stmt, bodyShadowed, true);
+          }
+        }
+      } else {
+        walkSafeExpr(n.body, paramShadowed, null, false);
+      }
+      return;
+    }
+    walkUnsafe(n, shadowed, false);
+  };
+
+  // Check if an ExpressionStatement is a pure direct depth-1 shallow property
+  // write on a top-level identifier (`copy.k = <safe/literal>`, `delete copy.k`,
+  // `copy.k++`), which mutates ONLY `copy` itself without mutating nested
+  // objects shared via `{ ...cfg }` shallow spread copies.
+  const tryHandleShallowTopStmt = (expr) => {
+    const e = unwrapStaticTsExpr(expr);
+    if (!e) return false;
+    if (e.type === "AssignmentExpression" && e.operator === "=") {
+      const lhs = unwrapMemberExpr(e.left);
+      if (lhs?.type === "MemberExpression" && !lhs.computed) {
+        const obj = unwrapMemberExpr(lhs.object);
+        if (obj?.type === "Identifier") {
+          shallowMutated.add(obj.name);
+          walkUnsafe(e.right, new Set(), false);
+          return true;
+        }
+      }
+    } else if (e.type === "UnaryExpression" && e.operator === "delete") {
+      const arg = unwrapMemberExpr(e.argument);
+      if (arg?.type === "MemberExpression" && !arg.computed) {
+        const obj = unwrapMemberExpr(arg.object);
+        if (obj?.type === "Identifier") {
+          shallowMutated.add(obj.name);
+          return true;
+        }
+      }
+    } else if (e.type === "UpdateExpression") {
+      const arg = unwrapMemberExpr(e.argument);
+      if (arg?.type === "MemberExpression" && !arg.computed) {
+        const obj = unwrapMemberExpr(arg.object);
+        if (obj?.type === "Identifier") {
+          shallowMutated.add(obj.name);
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  for (const stmt of program.body || []) {
+    if (!stmt || typeof stmt !== "object" || stmt.declare) continue;
+    if (stmt.type === "ImportDeclaration") continue;
+    if (stmt.type === "TSInterfaceDeclaration" || stmt.type === "TSTypeAliasDeclaration") continue;
+    if (stmt.type === "ExportAllDeclaration") continue;
+    if (stmt.type === "ExportDefaultDeclaration") {
+      if (
+        stmt.exportKind === "type" ||
+        stmt.declaration?.declare ||
+        stmt.declaration?.type === "TSInterfaceDeclaration" ||
+        stmt.declaration?.type === "TSTypeAliasDeclaration"
+      ) {
+        continue;
+      }
+      walkSafeExpr(stmt.declaration, new Set(), null, false);
+      continue;
+    }
+    if (stmt.type === "ExportNamedDeclaration") {
+      if (stmt.exportKind === "type") continue;
+      if (!stmt.declaration) continue; // `export { cfg as default }` / `export { cfg }`
+      const inner = stmt.declaration;
+      if (inner.declare) continue;
+      if (inner.type === "VariableDeclaration") {
+        for (const d of inner.declarations || []) {
+          if (d.id?.type === "Identifier" && d.init) {
+            walkSafeExpr(d.init, new Set(), d.id.name, true);
+          } else {
+            walkUnsafe(d, new Set(), false);
+          }
+        }
+      } else if (inner.type === "FunctionDeclaration") {
+        walkSafeExpr(inner, new Set(), null, false);
+      } else {
+        walkUnsafe(inner, new Set(), false);
+      }
+      continue;
+    }
+    if (stmt.type === "VariableDeclaration") {
+      for (const d of stmt.declarations || []) {
+        if (d.id?.type === "Identifier" && d.init) {
+          walkSafeExpr(d.init, new Set(), d.id.name, true);
+        } else {
+          walkUnsafe(d, new Set(), false);
+        }
+      }
+      continue;
+    }
+    if (stmt.type === "ExpressionStatement") {
+      const cjs = matchCommonJsExport(stmt);
+      if (
+        cjs &&
+        ((cjs.kind === "module.exports" && !topDeclaredNames.has("module")) ||
+          (cjs.kind === "exports.default" && !topDeclaredNames.has("exports")))
+      ) {
+        walkSafeExpr(cjs.rhs, new Set(), null, false);
+        continue;
+      }
+      const expr = unwrapStaticTsExpr(stmt.expression);
+      if (expr?.type === "CallExpression") {
+        if (isSafeConfigCallee(unwrapMemberExpr(expr.callee), new Set())) {
+          walkSafeExpr(expr, new Set(), null, false);
+          continue;
+        }
+        if (isSafeConsoleCall(expr, new Set())) {
+          for (const arg of expr.arguments || []) {
+            if (arg.type === "SpreadElement") walkUnsafe(arg.argument, new Set(), false);
+            else walkSafeExpr(arg, new Set(), null, false);
+          }
+          continue;
+        }
+      }
+      if (tryHandleShallowTopStmt(stmt.expression)) continue;
+      walkUnsafe(stmt, new Set(), false);
+      continue;
+    }
+    walkUnsafe(stmt, new Set(), false);
+  }
+
+  // Fixed-point propagation:
+  // 1. `deepEscaped` propagates across `directAlias` (both ways), `containsFwd`
+  //    (Container -> Child), and `containsRev` (Child -> Container).
+  // 2. `shallowMutated` propagates across `directAlias` (both ways) and
+  //    `containsRev` (Child -> Container), but NOT `containsFwd` (so
+  //    `const copy = { ...cfg }; copy.worker = {};` invalidates `copy` only!).
+  const invalidated = new Set([...shallowMutated, ...deepEscaped]);
+  const deepQueue = [...deepEscaped];
+  const shallowQueue = [...shallowMutated];
+  while (deepQueue.length > 0 || shallowQueue.length > 0) {
+    while (deepQueue.length > 0) {
+      const cur = deepQueue.pop();
+      for (const next of directAlias.get(cur) || []) {
+        if (!deepEscaped.has(next)) {
+          deepEscaped.add(next);
+          invalidated.add(next);
+          deepQueue.push(next);
+        }
+      }
+      for (const child of containsFwd.get(cur) || []) {
+        if (!deepEscaped.has(child)) {
+          deepEscaped.add(child);
+          invalidated.add(child);
+          deepQueue.push(child);
+        }
+      }
+      for (const parent of containsRev.get(cur) || []) {
+        if (!invalidated.has(parent)) {
+          invalidated.add(parent);
+          shallowQueue.push(parent);
+        }
+      }
+    }
+    while (shallowQueue.length > 0) {
+      const cur = shallowQueue.pop();
+      for (const next of directAlias.get(cur) || []) {
+        if (!invalidated.has(next)) {
+          invalidated.add(next);
+          shallowQueue.push(next);
+        }
+      }
+      for (const parent of containsRev.get(cur) || []) {
+        if (!invalidated.has(parent)) {
+          invalidated.add(parent);
+          shallowQueue.push(parent);
+        }
       }
     }
   }
-  return mutated;
+  return invalidated;
 }
 
 /**
@@ -2670,11 +2923,30 @@ function findConfigRootObjectAst(cfgText) {
   // as `null`. Also record potentially mutated object bindings so spread /
   // property-reference unfolding never reads stale properties.
   const reassigned = collectTopLevelReassigned(program);
-  const mutatedObjects = collectMutatedObjectNames(program);
   const topDeclaredNames = collectDirectDeclaredNames(program.body, new Set(), {
     includeVar: true,
   });
   collectHoistedVarNames(program, topDeclaredNames);
+  const localNonImportNames = new Set();
+  for (const stmt of program.body || []) {
+    if (!stmt || typeof stmt !== "object") continue;
+    if (stmt.type === "ExportNamedDeclaration" && stmt.exportKind === "type") continue;
+    const inner =
+      stmt.type === "ExportNamedDeclaration" && stmt.declaration ? stmt.declaration : stmt;
+    if (inner.declare || inner.type === "ImportDeclaration") continue;
+    if (inner.type === "VariableDeclaration") {
+      for (const d of inner.declarations || []) collectPatternBindingNames(d.id, localNonImportNames);
+    } else if (
+      (inner.type === "FunctionDeclaration" ||
+        inner.type === "ClassDeclaration" ||
+        inner.type === "TSEnumDeclaration") &&
+      inner.id?.type === "Identifier"
+    ) {
+      localNonImportNames.add(inner.id.name);
+    }
+  }
+  collectHoistedVarNames(program, localNonImportNames);
+  const mutatedObjects = collectMutatedObjectNames(program, topDeclaredNames, localNonImportNames);
   const declMap = new Map();
   const isPureObjectExpr = (node) => {
     const u = unwrapStaticTsExpr(node);
@@ -3456,9 +3728,11 @@ export function createZeroBoilerplateWrapper({
 
   const allSpecs = [...(durableObjects || []), ...(serviceEntrypoints || [])];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
-    extraBlocked: Object.keys(WRAPPER_KNOWN_IMPORTS),
+    extraBlocked: [...Object.keys(WRAPPER_KNOWN_IMPORTS), userAlias],
   });
-  const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases);
+  const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases, {
+    allowSynthetic: true,
+  });
 
   const doCode = renderDurableObjectMoonbitCode({
     durableObjects,
@@ -3630,9 +3904,15 @@ export function collectNonJsonAliases(importedAliases, specs = [], { extraBlocke
 /**
  * Pick a conflict-free `moonbitlang/core/json` alias across root + sibling
  * specs (prefers root's alias if unoccupied, else `"json"` if unoccupied, else
- * any unoccupied sibling `core/json` alias such as `@codec`).
+ * any unoccupied sibling `core/json` alias such as `@codec`, else when
+ * `allowSynthetic` is true picks a fresh `@mf_json` / `@mf_json_N` alias).
  */
-export function selectSharedJsonAlias(importedAliases, specs = [], nonJsonAliases = null) {
+export function selectSharedJsonAlias(
+  importedAliases,
+  specs = [],
+  nonJsonAliases = null,
+  { allowSynthetic = false } = {},
+) {
   const blocked = nonJsonAliases || collectNonJsonAliases(importedAliases, specs);
   const rootEntries =
     importedAliases instanceof Map
@@ -3646,6 +3926,12 @@ export function selectSharedJsonAlias(importedAliases, specs = [], nonJsonAliase
     for (const [alias, pkgPath] of Object.entries(spec?.importMap || {})) {
       if (pkgPath === "moonbitlang/core/json" && !blocked.has(alias)) return alias;
     }
+  }
+  if (allowSynthetic) {
+    if (!blocked.has("mf_json")) return "mf_json";
+    let n = 1;
+    while (blocked.has(`mf_json_${n}`)) n++;
+    return `mf_json_${n}`;
   }
   return null;
 }
@@ -3711,6 +3997,11 @@ function resolveWrapperImports(
   const known = { ...WRAPPER_KNOWN_IMPORTS };
   if (/@json\s*\.\s*from_json\b/.test(masked)) {
     known.json = "moonbitlang/core/json";
+  }
+  const synJsonRe = /@(mf_json(?:_\d+)?)\s*\.\s*from_json\b/g;
+  let sm;
+  while ((sm = synJsonRe.exec(masked))) {
+    known[sm[1]] = "moonbitlang/core/json";
   }
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
