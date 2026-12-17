@@ -210,3 +210,527 @@ test "Response constructors and wire serialization" {
     _ => assert_true(false)
   }
 }
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+struct HttpTestPayload {
+  name : String
+  count : Int32
+}
+
+///|
+test "parse_cookies handles multiple pairs and whitespace" {
+  let cookies = parse_cookies(
+    "session=abc123; theme=dark;  empty= ; flag; weird=a=b; language=en-US",
+  )
+  assert_eq(cookies.get("session"), Some("abc123"))
+  assert_eq(cookies.get("theme"), Some("dark"))
+  assert_eq(cookies.get("empty"), Some(""))
+  assert_eq(cookies.get("flag"), Some(""))
+  assert_eq(cookies.get("weird"), Some("a=b"))
+  assert_eq(cookies.get("language"), Some("en-US"))
+  assert_eq(cookies.get("missing"), None)
+  let empty : Map[String, String] = parse_cookies("")
+  assert_eq(empty.length(), 0)
+}
+
+///|
+test "Request::cookies and cookie look up Cookie header" {
+  let headers = Headers::new()
+  headers.set("Cookie", "a=1; b=two; c=three")
+  let req = Request::new(Method::Get, Url::parse("https://example.com/"), headers~)
+  let all = req.cookies()
+  assert_eq(all.get("a"), Some("1"))
+  assert_eq(all.get("b"), Some("two"))
+  assert_eq(req.cookie("c"), Some("three"))
+  assert_eq(req.cookie("missing"), None)
+}
+
+///|
+test "SetCookie serializes attributes and Response appends multiple cookies" {
+  let cookie = SetCookie::new(
+    "session",
+    "abc",
+    path="/",
+    domain="example.com",
+    max_age=3600,
+    expires="Wed, 21 Oct 2015 07:28:00 GMT",
+    http_only=true,
+    secure=true,
+    same_site="Lax",
+  )
+  assert_eq(
+    cookie.to_header_value(),
+    "session=abc; Path=/; Domain=example.com; Max-Age=3600; Expires=Wed, 21 Oct 2015 07:28:00 GMT; HttpOnly; Secure; SameSite=Lax",
+  )
+  let plain = SetCookie::new("a", "b")
+  assert_eq(plain.to_header_value(), "a=b")
+  let resp = Response::text("ok")
+    .with_cookie(SetCookie::new("a", "1", path="/"))
+    .with_cookie(SetCookie::new("b", "2", http_only=true))
+  let result = resp.to_event_result()
+  let meta = @runtime.parse_json(result.meta)
+  match meta {
+    @json.Json::Object(obj) =>
+      match obj.get("headers") {
+        Some(headers_json) => {
+          let restored = Headers::from_json(headers_json)
+          let values : Array[String] = ["a=1; Path=/", "b=2; HttpOnly"]
+          assert_eq(restored.get_all("set-cookie"), values)
+        }
+        None => assert_true(false)
+      }
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "CfProperties parses Cloudflare metadata and Request::cf" {
+  let cf_json = @runtime.parse_json(
+    "{\"colo\":\"SFO\",\"country\":\"US\",\"city\":\"San Francisco\",\"region\":\"California\",\"continent\":\"NA\",\"timezone\":\"America/Los_Angeles\",\"asn\":13335,\"asOrganization\":\"Cloudflare\",\"httpProtocol\":\"HTTP/2\",\"tlsVersion\":\"TLSv1.3\"}",
+  )
+  let cf = CfProperties::from_json(cf_json)
+  assert_eq(cf.colo, Some("SFO"))
+  assert_eq(cf.country, Some("US"))
+  assert_eq(cf.city, Some("San Francisco"))
+  assert_eq(cf.region, Some("California"))
+  assert_eq(cf.continent, Some("NA"))
+  assert_eq(cf.timezone, Some("America/Los_Angeles"))
+  assert_eq(cf.asn, Some(13335))
+  assert_eq(cf.as_organization, Some("Cloudflare"))
+  assert_eq(cf.http_protocol, Some("HTTP/2"))
+  assert_eq(cf.tls_version, Some("TLSv1.3"))
+  assert_eq(@runtime.stringify_json(cf.raw), @runtime.stringify_json(cf_json))
+  let empty = CfProperties::from_json(@json.Json::null())
+  assert_eq(empty.colo, None)
+  assert_eq(empty.asn, None)
+  let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/\",\"cf\":{\"colo\":\"NRT\",\"asn\":64500,\"country\":\"JP\"}}"
+  let payload : @runtime.EventPayload = { meta, body: b"", }
+  let req = Request::from_event(payload)
+  let req_cf = req.cf()
+  assert_eq(req_cf.colo, Some("NRT"))
+  assert_eq(req_cf.asn, Some(64500))
+  assert_eq(req_cf.country, Some("JP"))
+  assert_eq(req_cf.city, None)
+}
+
+///|
+test "Response::json_value and Request::json_as roundtrip typed JSON" {
+  let value : HttpTestPayload = { name: "widget", count: 3, }
+  let resp = Response::json_value(value, status=201)
+  assert_eq(resp.status, 201)
+  assert_eq(
+    resp.header("content-type"),
+    Some("application/json; charset=utf-8"),
+  )
+  let parsed = @runtime.parse_json(resp.body_text())
+  match parsed {
+    @json.Json::Object(obj) => {
+      assert_eq(obj.get("name"), Some(@json.Json::string("widget")))
+      assert_eq(obj.get("count"), Some(@json.Json::number(3.0)))
+    }
+    _ => assert_true(false)
+  }
+  let meta = "{\"method\":\"POST\",\"url\":\"https://example.com/\",\"headers\":[[\"content-type\",\"application/json\"]]}"
+  let body = @runtime.encode_utf8("{\"name\":\"widget\",\"count\":3}")
+  let payload : @runtime.EventPayload = { meta, body, }
+  let req = Request::from_event(payload)
+  let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1 } }
+  @runtime.run_async_for_test(async fn() noraise {
+    decoded.val = req.json_as() catch { _ => { name: "", count: -1 } }
+  })
+  assert_eq(decoded.val, value)
+}
+
+///|
+test "Request::form_data parses urlencoded bodies" {
+  let headers = Headers::new()
+  headers.set("content-type", "application/x-www-form-urlencoded")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/form"),
+    headers~,
+    body=@runtime.encode_utf8("name=Alice+Smith&city=New%20York&tags=a&tags=b&empty="),
+  )
+  let form_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    form_ref.val = req.form_data() catch { _ => { entries: [] } }
+  })
+  let form = form_ref.val
+  assert_eq(form.get_text("name"), Some("Alice Smith"))
+  assert_eq(form.get_text("city"), Some("New York"))
+  assert_eq(form.get_text("tags"), Some("a"))
+  assert_eq(form.get_text("empty"), Some(""))
+  assert_eq(form.get_text("missing"), None)
+  let tags = form.get_all("tags")
+  assert_eq(tags.length(), 2)
+  match tags[1] {
+    FormField::Text(text) => assert_eq(text, "b")
+    _ => assert_true(false)
+  }
+  assert_eq(form.entries.length(), 5)
+}
+
+///|
+test "Request::form_data parses multipart text and file fields" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHello World\r\n--boundary123\r\nContent-Disposition: form-data; name=\"file\"; filename=\"hello.txt\"\r\nContent-Type: text/plain\r\n\r\nfile contents\r\n--boundary123--\r\n"
+  let headers = Headers::new()
+  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers~,
+    body=@runtime.encode_utf8(raw),
+  )
+  let form_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    form_ref.val = req.form_data() catch { _ => { entries: [] } }
+  })
+  let form = form_ref.val
+  assert_eq(form.get_text("title"), Some("Hello World"))
+  assert_eq(form.get_text("file"), None)
+  match form.get("file") {
+    Some(FormField::File(name~, content_type~, data~)) => {
+      assert_eq(name, "hello.txt")
+      assert_eq(content_type, "text/plain")
+      assert_eq(@runtime.decode_utf8_lossy(data), "file contents")
+    }
+    _ => assert_true(false)
+  }
+  let quoted_headers = Headers::new()
+  quoted_headers.set(
+    "content-type",
+    "multipart/form-data; boundary=\"boundary123\"",
+  )
+  let quoted_req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers=quoted_headers,
+    body=@runtime.encode_utf8(raw),
+  )
+  let quoted_form_ref : Ref[FormData] = { val: { entries: [] } }
+  @runtime.run_async_for_test(async fn() noraise {
+    quoted_form_ref.val = quoted_req.form_data() catch { _ => { entries: [] } }
+  })
+  assert_eq(quoted_form_ref.val.get_text("title"), Some("Hello World"))
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "ReadableStream from_bytes read, read_all, and cancel on wasm" {
+  let first_out : Ref[Bytes?] = { val: None, }
+  let eof_out : Ref[Bool] = { val: false, }
+  let all_out : Ref[Bytes] = { val: b"", }
+  let after_cancel_eof : Ref[Bool] = { val: false, }
+  @runtime.run_async_for_test(async fn() noraise {
+    let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
+    first_out.val = s1.read() catch { _ => None }
+    let second = s1.read() catch { _ => None }
+    eof_out.val = match second {
+      None => true
+      Some(_) => false
+    }
+    let s2 = ReadableStream::from_bytes(@runtime.encode_utf8("streamed"))
+    all_out.val = s2.read_all() catch { _ => b"" }
+    let s3 = ReadableStream::from_bytes(@runtime.encode_utf8("cancelled"))
+    s3.cancel() catch { _ => () }
+    let after = s3.read() catch { _ => None }
+    after_cancel_eof.val = match after {
+      None => true
+      Some(_) => false
+    }
+  })
+  match first_out.val {
+    Some(bytes) => assert_eq(@runtime.decode_utf8_lossy(bytes), "chunk")
+    None => assert_true(false)
+  }
+  assert_true(eof_out.val)
+  assert_eq(@runtime.decode_utf8_lossy(all_out.val), "streamed")
+  assert_true(after_cancel_eof.val)
+}
+
+///|
+#cfg(target="js")
+async test "ReadableStream from_bytes read, read_all, and cancel on js" {
+  let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
+  let first = s1.read() catch { _ => None }
+  match first {
+    Some(bytes) => assert_eq(@runtime.decode_utf8_lossy(bytes), "chunk")
+    None => assert_true(false)
+  }
+  let eof = s1.read() catch { _ => None }
+  assert_true(eof is None)
+  let s2 = ReadableStream::from_bytes(@runtime.encode_utf8("streamed"))
+  let all = s2.read_all() catch { _ => b"" }
+  assert_eq(@runtime.decode_utf8_lossy(all), "streamed")
+  let s3 = ReadableStream::from_bytes(@runtime.encode_utf8("cancelled"))
+  s3.cancel() catch { _ => () }
+  let after_cancel = s3.read() catch { _ => None }
+  assert_true(after_cancel is None)
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "stream pair and SseWriter operate via host stream ops on wasm" {
+  @runtime.reset_runtime_for_test()
+  let next_id : Ref[Int32] = { val: 100, }
+  let buffers : Map[Int32, Array[Bytes]] = Map([])
+  let closed : Map[Int32, Bool] = Map([])
+  let writer_to_reader : Map[Int32, Int32] = Map([])
+  @runtime.set_mock_host(
+    Some(fn(op, meta, body) {
+      let parsed = @runtime.parse_json(meta) catch {
+        _ => @json.Json::null()
+      }
+      let m = match parsed {
+        @json.Json::Object(obj) => obj
+        _ => Map([])
+      }
+      let handle = match m.get("handle") {
+        Some(@json.Json::Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      if op == "stream.create" {
+        let r = next_id.val
+        let w = next_id.val + 1
+        next_id.val = next_id.val + 2
+        let arr : Array[Bytes] = []
+        buffers.set(r, arr)
+        closed.set(r, false)
+        writer_to_reader.set(w, r)
+        let out : Map[String, @json.Json] = Map([])
+        out.set("readableHandle", @json.Json::number(r.to_double()))
+        out.set("writerHandle", @json.Json::number(w.to_double()))
+        Ok({ meta: @runtime.stringify_json(@json.Json::object(out)), body: b"" })
+      } else if op == "stream.write" {
+        match writer_to_reader.get(handle) {
+          Some(r) =>
+            match buffers.get(r) {
+              Some(arr) => arr.push(body)
+              None => ()
+            }
+          None => ()
+        }
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.close" || op == "stream.abort" {
+        match writer_to_reader.get(handle) {
+          Some(r) => closed.set(r, true)
+          None => ()
+        }
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.read_all" {
+        let arr = match buffers.get(handle) {
+          Some(a) => a
+          None => []
+        }
+        let buf = StringBuilder()
+        for chunk in arr {
+          buf.write_string(@runtime.decode_utf8_lossy(chunk))
+        }
+        Ok({
+          meta: "{\"ok\":true}",
+          body: @runtime.encode_utf8(buf.to_string()),
+        })
+      } else {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      }
+    }),
+  )
+  let all_out : Ref[Bytes] = { val: b"", }
+  @runtime.run_async_for_test(async fn() noraise {
+    let (stream, writer) = create_stream_pair() catch {
+      _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
+    }
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("hello", event="greeting", id="7", retry=5000) catch {
+      _ => ()
+    }
+    let _ = sse.send("line1\nline2") catch { _ => () }
+    let _ = sse.comment("ping") catch { _ => () }
+    let _ = sse.close() catch { _ => () }
+    all_out.val = stream.read_all() catch { _ => b"" }
+  })
+  assert_eq(
+    @runtime.decode_utf8_lossy(all_out.val),
+    "event: greeting\nid: 7\nretry: 5000\ndata: hello\n\ndata: line1\ndata: line2\n\n: ping\n\n",
+  )
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+#cfg(target="js")
+async test "stream pair and SseWriter stream SSE on js" {
+  let (stream, writer) = create_stream_pair()
+  @runtime.run_async_for_test(async fn() noraise {
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("hello", event="greeting", id="7", retry=5000) catch {
+      _ => ()
+    }
+    let _ = sse.send("line1\nline2") catch { _ => () }
+    let _ = sse.comment("ping") catch { _ => () }
+    let _ = sse.close() catch { _ => () }
+  })
+  let all = stream.read_all() catch { _ => b"" }
+  assert_eq(
+    @runtime.decode_utf8_lossy(all),
+    "event: greeting\nid: 7\nretry: 5000\ndata: hello\n\ndata: line1\ndata: line2\n\n: ping\n\n",
+  )
+}
+
+///|
+#cfg(target="js")
+async test "Response::sse sets SSE headers and streams producer output on js" {
+  let resp = Response::sse(async fn(sse) {
+    sse.send("hello", event="greeting")
+    sse.send("world")
+  })
+  assert_eq(resp.status, 200)
+  assert_eq(
+    resp.header("content-type"),
+    Some("text/event-stream; charset=utf-8"),
+  )
+  assert_eq(resp.header("cache-control"), Some("no-cache"))
+  match resp.stream_body {
+    Some(raw) => {
+      let stream = ReadableStream::from_js(raw)
+      let all = stream.read_all() catch { _ => b"" }
+      assert_eq(
+        @runtime.decode_utf8_lossy(all),
+        "event: greeting\ndata: hello\n\ndata: world\n\n",
+      )
+    }
+    None => assert_true(false)
+  }
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "Response::sse sets SSE headers and streams producer output on wasm" {
+  @runtime.reset_runtime_for_test()
+  let next_id : Ref[Int32] = { val: 200, }
+  let buffers : Map[Int32, Array[Bytes]] = Map([])
+  let writer_to_reader : Map[Int32, Int32] = Map([])
+  @runtime.set_mock_host(
+    Some(fn(op, meta, body) {
+      let parsed = @runtime.parse_json(meta) catch {
+        _ => @json.Json::null()
+      }
+      let m = match parsed {
+        @json.Json::Object(obj) => obj
+        _ => Map([])
+      }
+      let handle = match m.get("handle") {
+        Some(@json.Json::Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      if op == "stream.create" {
+        let r = next_id.val
+        let w = next_id.val + 1
+        next_id.val = next_id.val + 2
+        let arr : Array[Bytes] = []
+        buffers.set(r, arr)
+        writer_to_reader.set(w, r)
+        let out : Map[String, @json.Json] = Map([])
+        out.set("readableHandle", @json.Json::number(r.to_double()))
+        out.set("writerHandle", @json.Json::number(w.to_double()))
+        Ok({ meta: @runtime.stringify_json(@json.Json::object(out)), body: b"" })
+      } else if op == "stream.write" {
+        match writer_to_reader.get(handle) {
+          Some(r) =>
+            match buffers.get(r) {
+              Some(arr) => arr.push(body)
+              None => ()
+            }
+          None => ()
+        }
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.close" || op == "stream.abort" {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      } else if op == "stream.read_all" {
+        let arr = match buffers.get(handle) {
+          Some(a) => a
+          None => []
+        }
+        let buf = StringBuilder()
+        for chunk in arr {
+          buf.write_string(@runtime.decode_utf8_lossy(chunk))
+        }
+        Ok({
+          meta: "{\"ok\":true}",
+          body: @runtime.encode_utf8(buf.to_string()),
+        })
+      } else {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      }
+    }),
+  )
+  let resp_out : Ref[(Int32, String?, String?)] = { val: (0, None, None) }
+  let stream_out : Ref[Bytes] = { val: b"", }
+  @runtime.run_async_for_test(async fn() noraise {
+    let resp = Response::sse(async fn(sse) {
+      sse.send("hello", event="greeting")
+      sse.send("world")
+    }) catch {
+      _ => Response::error("sse failed")
+    }
+    resp_out.val = (
+      resp.status,
+      resp.header("content-type"),
+      resp.header("cache-control"),
+    )
+    let stream = ReadableStream::from_handle(resp.stream_handle)
+    stream_out.val = stream.read_all() catch { _ => b"" }
+  })
+  let (status, content_type, cache_control) = resp_out.val
+  assert_eq(status, 200)
+  assert_eq(content_type, Some("text/event-stream; charset=utf-8"))
+  assert_eq(cache_control, Some("no-cache"))
+  assert_eq(
+    @runtime.decode_utf8_lossy(stream_out.val),
+    "event: greeting\ndata: hello\n\ndata: world\n\n",
+  )
+  @runtime.reset_runtime_for_test()
+}
+
+///|
+#cfg(any(target="wasm", target="wasm-gc"))
+test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
+  @runtime.reset_runtime_for_test()
+  @runtime.set_mock_host(
+    Some(fn(op, meta, _body) {
+      let parsed = @runtime.parse_json(meta) catch {
+        _ => @json.Json::null()
+      }
+      let handle = match parsed {
+        @json.Json::Object(obj) =>
+          match obj.get("handle") {
+            Some(@json.Json::Number(n, ..)) => n.to_int()
+            _ => 0
+          }
+        _ => 0
+      }
+      if op == "stream.read_all" && handle == 77 {
+        Ok({ meta: "{\"ok\":true}", body: @runtime.encode_utf8("drained") })
+      } else {
+        Ok({ meta: "{\"ok\":true}", body: b"" })
+      }
+    }),
+  )
+  let meta = "{\"method\":\"POST\",\"url\":\"https://example.com/body\",\"bodyStreamHandle\":77}"
+  let payload : @runtime.EventPayload = { meta, body: b"", }
+  let req = Request::from_event(payload)
+  let drained_ref : Ref[Bytes] = { val: b"", }
+  @runtime.run_async_for_test(async fn() noraise {
+    drained_ref.val = req.bytes() catch { _ => b"" }
+  })
+  assert_eq(@runtime.decode_utf8_lossy(drained_ref.val), "drained")
+  assert_eq(@runtime.decode_utf8_lossy(req.body), "drained")
+  let stream_meta = "{\"method\":\"POST\",\"url\":\"https://example.com/body\",\"bodyStreamHandle\":88}"
+  let payload2 : @runtime.EventPayload = { meta: stream_meta, body: b"", }
+  let req2 = Request::from_event(payload2)
+  match req2.body_stream() {
+    Some(s) => assert_eq(s.handle_id(), 88)
+    None => assert_true(false)
+  }
+  @runtime.reset_runtime_for_test()
+}

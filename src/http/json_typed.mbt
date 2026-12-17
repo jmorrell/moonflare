@@ -1,0 +1,17 @@
+///|
+/// Decode the request body as typed JSON using `@json.FromJson`.
+pub async fn[T : @json.FromJson] Request::json_as(
+  self : Request,
+) -> T raise Error {
+  let parsed = self.json()
+  @json.from_json(parsed)
+}
+
+///|
+/// Build a JSON response from any value implementing `ToJson`.
+pub fn[T : @json.ToJson] Response::json_value(
+  value : T,
+  status~ : Int32 = 200,
+) -> Response {
+  Response::json(@json.ToJson::to_json(value), status~)
+}

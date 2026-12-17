@@ -1,11 +1,13 @@
 ///|
-/// Incoming HTTP request with parsed URL, headers, body, and route params.
+/// Incoming HTTP request with parsed URL, headers, body, cf metadata, and route params.
 pub(all) struct Request {
   http_method : Method
   url : Url
   headers : Headers
-  body : Bytes
+  mut body : Bytes
   mut params : Map[String, String]
+  cf_props : CfProperties
+  mut body_stream_handle : Int32
 }
 
 ///|
@@ -17,7 +19,15 @@ pub fn Request::new(
   body~ : Bytes = b"",
 ) -> Request {
   let params : Map[String, String] = Map([])
-  { http_method, url, headers, body, params, }
+  {
+    http_method,
+    url,
+    headers,
+    body,
+    params,
+    cf_props: CfProperties::from_json(@json.Json::null()),
+    body_stream_handle: 0,
+  }
 }
 
 ///|
@@ -40,12 +50,24 @@ pub fn Request::from_event(
         Some(value) => Headers::from_json(value)
         None => Headers::new()
       }
-      Request::new(
-        Method::parse(method_str),
-        Url::parse(url_str),
-        headers~,
-        body=payload.body,
-      )
+      let cf_props = match obj.get("cf") {
+        Some(value) => CfProperties::from_json(value)
+        None => CfProperties::from_json(@json.Json::null())
+      }
+      let body_stream_handle = match obj.get("bodyStreamHandle") {
+        Some(@json.Json::Number(n, ..)) => n.to_int()
+        _ => 0
+      }
+      let params : Map[String, String] = Map([])
+      {
+        http_method: Method::parse(method_str),
+        url: Url::parse(url_str),
+        headers,
+        body: payload.body,
+        params,
+        cf_props,
+        body_stream_handle,
+      }
     }
     _ => raise @runtime.HostError("Invalid request metadata JSON")
   }
@@ -54,7 +76,7 @@ pub fn Request::from_event(
 ///|
 /// Decode the request body as UTF-8 text.
 pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
-  @runtime.decode_utf8_lossy(self.body)
+  @runtime.decode_utf8_lossy(self.bytes())
 }
 
 ///|
@@ -66,8 +88,15 @@ pub async fn Request::json(
 }
 
 ///|
-/// Return the raw request body bytes.
+/// Return the raw request body bytes. When the runtime supplied a streaming
+/// body handle, drain it via the stream host ops.
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
+  if self.body_stream_handle != 0 {
+    let stream = ReadableStream::from_handle(self.body_stream_handle)
+    let bytes = stream.read_all()
+    self.body = bytes
+    self.body_stream_handle = 0
+  }
   self.body
 }
 
@@ -93,4 +122,10 @@ pub fn Request::param(self : Request, name : String) -> String? {
 /// Look up a query parameter from the request URL.
 pub fn Request::query(self : Request, name : String) -> String? {
   self.url.query_get(name)
+}
+
+///|
+/// Access Cloudflare's `request.cf` metadata captured from the event payload.
+pub fn Request::cf(self : Request) -> CfProperties {
+  self.cf_props
 }

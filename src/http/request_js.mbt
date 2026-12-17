@@ -45,6 +45,7 @@ pub struct Request {
   priv fallback_headers : Headers?
   priv mut cached_text : String?
   priv mut cached_bytes : Bytes?
+  priv fallback_cf : @json.Json
 }
 
 ///|
@@ -63,6 +64,7 @@ pub fn Request::new(
     fallback_headers: Some(headers),
     cached_text: None,
     cached_bytes: Some(body),
+    fallback_cf: @json.Json::null(),
   }
 }
 
@@ -77,6 +79,7 @@ pub fn Request::from_js(raw : @runtime.JsAny) -> Request {
     fallback_headers: None,
     cached_text: None,
     cached_bytes: None,
+    fallback_cf: @json.Json::null(),
   }
 }
 
@@ -100,12 +103,17 @@ pub fn Request::from_event(
         Some(value) => Headers::from_json(value)
         None => Headers::new()
       }
-      Request::new(
+      let cf = match obj.get("cf") {
+        Some(value) => value
+        None => @json.Json::null()
+      }
+      let req = Request::new(
         Method::parse(method_str),
         Url::parse(url_str),
         headers~,
         body=payload.body,
       )
+      { ..req, fallback_cf: cf }
     }
     _ => raise @runtime.HostError("Invalid request metadata JSON")
   }
@@ -210,4 +218,18 @@ pub fn Request::param(self : Request, name : String) -> String? {
 /// Look up a query parameter from the request URL.
 pub fn Request::query(self : Request, name : String) -> String? {
   self.url.query_get(name)
+}
+
+///|
+extern "js" fn js_req_cf(raw : @runtime.JsAny) -> @runtime.JsAny =
+  #| (raw) => (raw && raw.cf) ? raw.cf : null
+
+///|
+/// Access Cloudflare's `request.cf` metadata directly from the native request.
+pub fn Request::cf(self : Request) -> CfProperties {
+  match self.raw_req {
+    Some(raw) =>
+      CfProperties::from_json(@runtime.js_val_to_json(js_req_cf(raw)))
+    None => CfProperties::from_json(self.fallback_cf)
+  }
 }

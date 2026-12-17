@@ -129,6 +129,28 @@ pub fn Response::with_header(
 }
 
 ///|
+/// Return a copy of this response with an appended header value (preserving
+/// any existing values for the same name, e.g. multiple `set-cookie` headers).
+pub fn Response::with_appended_header(
+  self : Response,
+  name : String,
+  value : String,
+) -> Response {
+  let headers = Headers::new()
+  for pair in self.headers.items {
+    headers.append(pair.0, pair.1)
+  }
+  headers.append(name, value)
+  {
+    status: self.status,
+    headers,
+    body: self.body,
+    stream_handle: self.stream_handle,
+    ws_handle: self.ws_handle,
+  }
+}
+
+///|
 /// Look up a response header by name (case-insensitive).
 pub fn Response::header(self : Response, name : String) -> String? {
   self.headers.get(name)

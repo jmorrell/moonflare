@@ -1,0 +1,288 @@
+///|
+extern "js" fn js_stream_from_bytes(data : Bytes) -> @runtime.JsAny =
+  #| (data) => {
+  #|   const bytes = data instanceof Uint8Array ? data.slice() : new Uint8Array(data);
+  #|   return new ReadableStream({
+  #|     start(controller) {
+  #|       if (bytes.length > 0) controller.enqueue(bytes);
+  #|       controller.close();
+  #|     },
+  #|   });
+  #| }
+
+///|
+extern "js" fn js_stream_pair_create() -> @runtime.JsAny =
+  #| () => {
+  #|   const ts = new TransformStream();
+  #|   return { readable: ts.readable, writer: ts.writable.getWriter() };
+  #| }
+
+///|
+extern "js" fn js_stream_pair_readable(pair : @runtime.JsAny) -> @runtime.JsAny =
+  #| (pair) => pair.readable
+
+///|
+extern "js" fn js_stream_pair_writer(pair : @runtime.JsAny) -> @runtime.JsAny =
+  #| (pair) => pair.writer
+
+///|
+extern "js" fn js_stream_get_reader(raw : @runtime.JsAny) -> @runtime.JsAny =
+  #| (raw) => raw.getReader()
+
+///|
+extern "js" fn js_stream_read(reader : @runtime.JsAny) -> @runtime.JsAny =
+  #| (reader) => reader.read()
+
+///|
+extern "js" fn js_stream_read_done(res : @runtime.JsAny) -> Bool =
+  #| (res) => !!(res && res.done)
+
+///|
+extern "js" fn js_stream_read_value(res : @runtime.JsAny) -> @runtime.JsAny =
+  #| (res) => (res ? res.value : undefined)
+
+///|
+extern "js" fn js_stream_cancel(
+  raw : @runtime.JsAny,
+  reader : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (raw, reader) => {
+  #|   if (reader && typeof reader.cancel === "function") return reader.cancel();
+  #|   if (raw && typeof raw.cancel === "function") return raw.cancel();
+  #|   return Promise.resolve();
+  #| }
+
+///|
+extern "js" fn js_writer_write(
+  writer : @runtime.JsAny,
+  chunk : Bytes,
+) -> @runtime.JsAny =
+  #| (writer, chunk) => {
+  #|   const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+  #|   return writer.write(bytes);
+  #| }
+
+///|
+extern "js" fn js_writer_close(writer : @runtime.JsAny) -> @runtime.JsAny =
+  #| (writer) => writer.close()
+
+///|
+extern "js" fn js_writer_abort(
+  writer : @runtime.JsAny,
+  reason : String,
+) -> @runtime.JsAny =
+  #| (writer, reason) => writer.abort(new Error(reason))
+
+///|
+/// Streaming readable body wrapping a native V8 `ReadableStream`.
+pub struct ReadableStream {
+  priv raw : @runtime.JsAny
+  priv mut reader : @runtime.JsAny?
+}
+
+///|
+/// Wrap a native JS `ReadableStream`.
+pub fn ReadableStream::from_js(raw : @runtime.JsAny) -> ReadableStream {
+  { raw, reader: None }
+}
+
+///|
+/// Return the underlying native JS `ReadableStream`.
+pub fn ReadableStream::raw_js(self : ReadableStream) -> @runtime.JsAny {
+  self.raw
+}
+
+///|
+/// Create a single-chunk readable stream from bytes.
+pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
+  { raw: js_stream_from_bytes(data), reader: None }
+}
+
+///|
+/// Read the next chunk from the stream, returning `None` on EOF.
+pub async fn ReadableStream::read(
+  self : ReadableStream,
+) -> Bytes? raise @runtime.HostError {
+  let reader = match self.reader {
+    Some(r) => r
+    None => {
+      let r = js_stream_get_reader(self.raw)
+      self.reader = Some(r)
+      r
+    }
+  }
+  let res = @runtime.await_js(js_stream_read(reader))
+  if js_stream_read_done(res) {
+    None
+  } else {
+    Some(@runtime.js_as_bytes(js_stream_read_value(res)))
+  }
+}
+
+///|
+fn concat_bytes_chunks(chunks : Array[Bytes]) -> Bytes {
+  let mut total = 0
+  for chunk in chunks {
+    total = total + chunk.length()
+  }
+  if total == 0 {
+    return b""
+  }
+  let out = FixedArray::make(total, b'\x00')
+  let mut offset = 0
+  for chunk in chunks {
+    let len = chunk.length()
+    let mut i = 0
+    while i < len {
+      out[offset + i] = chunk[i]
+      i = i + 1
+    }
+    offset = offset + len
+  }
+  Bytes::from_array(out[:])
+}
+
+///|
+/// Drain the entire stream into a single `Bytes` buffer.
+pub async fn ReadableStream::read_all(
+  self : ReadableStream,
+) -> Bytes raise @runtime.HostError {
+  let chunks : Array[Bytes] = []
+  while true {
+    match self.read() {
+      Some(chunk) => chunks.push(chunk)
+      None => break
+    }
+  }
+  concat_bytes_chunks(chunks)
+}
+
+///|
+/// Cancel the stream and release its reader.
+pub async fn ReadableStream::cancel(
+  self : ReadableStream,
+) -> Unit raise @runtime.HostError {
+  let reader = match self.reader {
+    Some(r) => r
+    None => @runtime.js_undefined()
+  }
+  let _ = @runtime.await_js(js_stream_cancel(self.raw, reader))
+  self.reader = None
+  ()
+}
+
+///|
+/// Streaming writable chunk sink wrapping a V8 `TransformStream` writer.
+pub struct StreamWriter {
+  priv raw : @runtime.JsAny
+  priv mut closed : Bool
+}
+
+///|
+/// Create a connected readable/writable stream pair.
+pub async fn create_stream_pair() -> (
+  ReadableStream,
+  StreamWriter,
+) raise @runtime.HostError {
+  let pair = js_stream_pair_create()
+  let readable = ReadableStream::from_js(js_stream_pair_readable(pair))
+  let writer : StreamWriter = {
+    raw: js_stream_pair_writer(pair),
+    closed: false,
+  }
+  (readable, writer)
+}
+
+///|
+/// Write raw bytes to the stream.
+pub async fn StreamWriter::write_bytes(
+  self : StreamWriter,
+  chunk : Bytes,
+) -> Unit raise @runtime.HostError {
+  if self.closed {
+    raise @runtime.HostError("StreamWriter is closed")
+  }
+  let _ = @runtime.await_js(js_writer_write(self.raw, chunk))
+  ()
+}
+
+///|
+/// Write UTF-8 text to the stream.
+pub async fn StreamWriter::write_text(
+  self : StreamWriter,
+  text : String,
+) -> Unit raise @runtime.HostError {
+  self.write_bytes(@runtime.encode_utf8(text))
+}
+
+///|
+/// Close the stream writer.
+pub async fn StreamWriter::close(
+  self : StreamWriter,
+) -> Unit raise @runtime.HostError {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  let _ = @runtime.await_js(js_writer_close(self.raw))
+  ()
+}
+
+///|
+/// Abort the stream writer with an error reason.
+pub async fn StreamWriter::abort(
+  self : StreamWriter,
+  reason~ : String = "aborted",
+) -> Unit raise @runtime.HostError {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  let _ = @runtime.await_js(js_writer_abort(self.raw, reason))
+  ()
+}
+
+///|
+extern "js" fn js_req_body(raw : @runtime.JsAny) -> @runtime.JsAny =
+  #| (raw) => (raw && raw.body) ? raw.body : null
+
+///|
+/// Return the incoming request body as a streaming readable, if present.
+pub fn Request::body_stream(self : Request) -> ReadableStream? {
+  match self.raw_req {
+    Some(raw) => {
+      let body = js_req_body(raw)
+      if @runtime.js_is_nullish(body) {
+        None
+      } else {
+        Some(ReadableStream::from_js(body))
+      }
+    }
+    None =>
+      match self.cached_bytes {
+        Some(bytes) =>
+          if bytes.length() > 0 {
+            Some(ReadableStream::from_bytes(bytes))
+          } else {
+            None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+/// Build a streaming response from a `ReadableStream`.
+pub fn Response::stream(
+  stream : ReadableStream,
+  status~ : Int32 = 200,
+  headers~ : Headers = Headers::new(),
+  content_type? : String,
+) -> Response {
+  let out_headers = copy_headers_for_stream(headers)
+  match content_type {
+    Some(ct) => out_headers.set("content-type", ct)
+    None => ()
+  }
+  Response::from_stream_js(stream.raw_js(), status~, headers=out_headers)
+}

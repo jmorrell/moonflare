@@ -1,0 +1,273 @@
+///|
+/// A value in a parsed `FormData` body.
+pub(all) enum FormField {
+  Text(String)
+  File(name~ : String, content_type~ : String, data~ : Bytes)
+}
+
+///|
+/// Parsed form data entries preserving document order.
+pub(all) struct FormData {
+  entries : Array[(String, FormField)]
+}
+
+///|
+/// Return the first field with `name`.
+pub fn FormData::get(self : FormData, name : String) -> FormField? {
+  for pair in self.entries {
+    if pair.0 == name {
+      return Some(pair.1)
+    }
+  }
+  None
+}
+
+///|
+/// Return the text value of the first matching field, if it is textual.
+pub fn FormData::get_text(self : FormData, name : String) -> String? {
+  match self.get(name) {
+    Some(FormField::Text(text)) => Some(text)
+    _ => None
+  }
+}
+
+///|
+/// Return all fields matching `name` in order.
+pub fn FormData::get_all(self : FormData, name : String) -> Array[FormField] {
+  let out : Array[FormField] = []
+  for pair in self.entries {
+    if pair.0 == name {
+      out.push(pair.1)
+    }
+  }
+  out
+}
+
+///|
+fn parse_urlencoded_entries(raw : String) -> Array[(String, FormField)] {
+  let entries : Array[(String, FormField)] = []
+  if raw.length() == 0 {
+    return entries
+  }
+  for raw_seg in raw.split("&") {
+    let seg = raw_seg.to_owned()
+    if seg.length() > 0 {
+      match seg.split_once("=") {
+        Some((raw_name, raw_value)) => {
+          let name = percent_decode(raw_name.to_owned())
+          let value = percent_decode(raw_value.to_owned())
+          entries.push((name, FormField::Text(value)))
+        }
+        None => {
+          let name = percent_decode(seg)
+          entries.push((name, FormField::Text("")))
+        }
+      }
+    }
+  }
+  entries
+}
+
+///|
+fn extract_multipart_boundary(content_type : String) -> String? {
+  for raw_seg in content_type.split(";") {
+    let seg = raw_seg.to_owned().trim().to_owned()
+    if seg.to_lower().has_prefix("boundary=") {
+      let mut value = seg[9:].to_owned().trim().to_owned()
+      if value.length() >= 2 && value.has_prefix("\"") && value.has_suffix("\"") {
+        value = value[1:value.length() - 1].to_owned()
+      }
+      if value.length() > 0 {
+        return Some(value)
+      }
+    }
+  }
+  None
+}
+
+///|
+fn bytes_find_from(
+  haystack : Bytes,
+  needle : Bytes,
+  start : Int32,
+) -> Int32? {
+  let hlen = haystack.length()
+  let nlen = needle.length()
+  if nlen == 0 {
+    return Some(start)
+  }
+  let mut i = if start < 0 { 0 } else { start }
+  while i + nlen <= hlen {
+    let mut j = 0
+    let mut matched = true
+    while j < nlen {
+      if haystack[i + j].to_int() != needle[j].to_int() {
+        matched = false
+        break
+      }
+      j = j + 1
+    }
+    if matched {
+      return Some(i)
+    }
+    i = i + 1
+  }
+  None
+}
+
+///|
+fn unquote_param(raw : String) -> String {
+  let mut value = raw.trim().to_owned()
+  if value.length() >= 2 && value.has_prefix("\"") && value.has_suffix("\"") {
+    value = value[1:value.length() - 1].to_owned()
+  }
+  value
+}
+
+///|
+fn parse_content_disposition(raw : String) -> (String?, String?) {
+  let mut name : String? = None
+  let mut filename : String? = None
+  for raw_seg in raw.split(";") {
+    let seg = raw_seg.to_owned().trim().to_owned()
+    match seg.split_once("=") {
+      Some((raw_key, raw_value)) => {
+        let key = raw_key.to_owned().trim().to_owned().to_lower()
+        let value = unquote_param(raw_value.to_owned())
+        if key == "name" {
+          name = Some(value)
+        } else if key == "filename" {
+          filename = Some(value)
+        }
+      }
+      None => ()
+    }
+  }
+  (name, filename)
+}
+
+///|
+fn parse_part_headers(
+  raw : String,
+) -> (String?, String?, String) {
+  let mut field_name : String? = None
+  let mut filename : String? = None
+  let mut content_type = "application/octet-stream"
+  let mut has_content_type = false
+  for raw_line in raw.split("\r\n") {
+    let line = raw_line.to_owned()
+    match line.find(":") {
+      Some(colon) => {
+        let key = line[:colon].to_owned().trim().to_owned().to_lower()
+        let value = line[colon + 1:].to_owned().trim().to_owned()
+        if key == "content-disposition" {
+          let (parsed_name, parsed_filename) = parse_content_disposition(value)
+          field_name = parsed_name
+          filename = parsed_filename
+        } else if key == "content-type" {
+          content_type = value
+          has_content_type = true
+        }
+      }
+      None => ()
+    }
+  }
+  let ct = if has_content_type {
+    content_type
+  } else {
+    "application/octet-stream"
+  }
+  (field_name, filename, ct)
+}
+
+///|
+fn parse_multipart_entries(
+  body : Bytes,
+  boundary : String,
+) -> Array[(String, FormField)] {
+  let entries : Array[(String, FormField)] = []
+  let delimiter = @runtime.encode_utf8("--" + boundary)
+  let crlfcrlf = @runtime.encode_utf8("\r\n\r\n")
+  match bytes_find_from(body, delimiter, 0) {
+    None => return entries
+    Some(first) => {
+      let mut pos = first + delimiter.length()
+      let mut keep_going = true
+      let body_len = body.length()
+      while keep_going {
+        if pos + 2 <= body_len && body[pos].to_int() == 45 && body[pos + 1].to_int() == 45 {
+          keep_going = false
+        } else {
+          if pos + 2 <= body_len && body[pos].to_int() == 13 && body[pos + 1].to_int() == 10 {
+            pos = pos + 2
+          }
+          match bytes_find_from(body, crlfcrlf, pos) {
+            None => keep_going = false
+            Some(headers_end) => {
+              let content_start = headers_end + 4
+              match bytes_find_from(body, delimiter, content_start) {
+                None => keep_going = false
+                Some(next_delim) => {
+                  let mut content_end = next_delim
+                  if content_end >= content_start + 2 && body[content_end - 2].to_int() == 13 && body[content_end - 1].to_int() == 10 {
+                    content_end = content_end - 2
+                  }
+                  let headers_text = @runtime.decode_utf8_lossy(
+                    body[pos:headers_end].to_owned(),
+                  )
+                  let (field_name, filename, content_type) = parse_part_headers(
+                    headers_text,
+                  )
+                  let name = match field_name {
+                    Some(n) => n
+                    None => ""
+                  }
+                  let content = body[content_start:content_end].to_owned()
+                  let field = match filename {
+                    Some(file_name) =>
+                      FormField::File(
+                        name=file_name,
+                        content_type=content_type,
+                        data=content,
+                      )
+                    None => FormField::Text(@runtime.decode_utf8_lossy(content))
+                  }
+                  entries.push((name, field))
+                  pos = next_delim + delimiter.length()
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  entries
+}
+
+///|
+/// Parse the request body as `application/x-www-form-urlencoded` or
+/// `multipart/form-data`.
+pub async fn Request::form_data(
+  self : Request,
+) -> FormData raise @runtime.HostError {
+  let content_type = match self.header("content-type") {
+    Some(v) => v
+    None => ""
+  }
+  let lower = content_type.to_lower()
+  if lower.has_prefix("multipart/form-data") {
+    let boundary = match extract_multipart_boundary(content_type) {
+      Some(b) => b
+      None => raise @runtime.HostError("Missing multipart boundary")
+    }
+    let body = self.bytes()
+    { entries: parse_multipart_entries(body, boundary) }
+  } else if lower.has_prefix("application/x-www-form-urlencoded") {
+    let raw = self.text()
+    { entries: parse_urlencoded_entries(raw) }
+  } else {
+    let entries : Array[(String, FormField)] = []
+    { entries, }
+  }
+}

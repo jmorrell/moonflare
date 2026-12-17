@@ -3,6 +3,10 @@ import {
   "moonbitlang/core/json",
 }
 
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
 warnings = "-29-67-24"
 
 options(
@@ -15,5 +19,7 @@ options(
     "response_wasm.mbt": [ "wasm", "wasm-gc" ],
     "fetch_js.mbt": [ "js" ],
     "fetch_wasm.mbt": [ "wasm", "wasm-gc" ],
+    "stream_js.mbt": [ "js" ],
+    "stream_wasm.mbt": [ "wasm", "wasm-gc" ],
   },
 )

@@ -1,0 +1,259 @@
+///|
+fn stream_meta_handle(handle : Int32) -> @json.Json {
+  let m : Map[String, @json.Json] = Map([])
+  m.set("handle", @json.Json::number(handle.to_double()))
+  @json.Json::object(m)
+}
+
+///|
+fn stream_parse_meta_object(
+  meta : String,
+) -> Map[String, @json.Json] raise @runtime.HostError {
+  match @runtime.parse_json(meta) {
+    @json.Json::Object(obj) => obj
+    _ => Map([])
+  }
+}
+
+///|
+fn stream_meta_int(
+  obj : Map[String, @json.Json],
+  key : String,
+) -> Int32 {
+  match obj.get(key) {
+    Some(@json.Json::Number(n, ..)) => n.to_int()
+    _ => 0
+  }
+}
+
+///|
+fn stream_meta_bool(
+  obj : Map[String, @json.Json],
+  key : String,
+) -> Bool {
+  match obj.get(key) {
+    Some(@json.Json::True) => true
+    Some(@json.Json::False) => false
+    _ => false
+  }
+}
+
+///|
+/// Streaming readable body backed by a host handle or an in-memory buffer.
+pub struct ReadableStream {
+  priv mut handle : Int32
+  priv mut buffered : Bytes?
+}
+
+///|
+/// Wrap a host stream handle.
+pub fn ReadableStream::from_handle(handle : Int32) -> ReadableStream {
+  { handle, buffered: None }
+}
+
+///|
+/// Return the underlying host stream handle (`0` for buffered streams).
+pub fn ReadableStream::handle_id(self : ReadableStream) -> Int32 {
+  self.handle
+}
+
+///|
+/// Create an in-memory single-chunk readable stream.
+pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
+  { handle: 0, buffered: Some(data) }
+}
+
+///|
+/// Read the next chunk from the stream, returning `None` on EOF.
+pub async fn ReadableStream::read(
+  self : ReadableStream,
+) -> Bytes? raise @runtime.HostError {
+  if self.handle != 0 {
+    let resp = @runtime.host_call(
+      "stream.read",
+      stream_meta_handle(self.handle),
+    )
+    let obj = stream_parse_meta_object(resp.meta)
+    if stream_meta_bool(obj, "done") {
+      self.handle = 0
+      None
+    } else {
+      Some(resp.body)
+    }
+  } else {
+    match self.buffered {
+      Some(data) => {
+        self.buffered = None
+        if data.length() > 0 {
+          Some(data)
+        } else {
+          None
+        }
+      }
+      None => None
+    }
+  }
+}
+
+///|
+/// Drain the entire stream into a single `Bytes` buffer.
+pub async fn ReadableStream::read_all(
+  self : ReadableStream,
+) -> Bytes raise @runtime.HostError {
+  if self.handle != 0 {
+    let resp = @runtime.host_call(
+      "stream.read_all",
+      stream_meta_handle(self.handle),
+    )
+    self.handle = 0
+    resp.body
+  } else {
+    match self.buffered {
+      Some(data) => {
+        self.buffered = None
+        data
+      }
+      None => b""
+    }
+  }
+}
+
+///|
+/// Cancel the stream and release its host handle.
+pub async fn ReadableStream::cancel(
+  self : ReadableStream,
+) -> Unit raise @runtime.HostError {
+  if self.handle != 0 {
+    let _ = @runtime.host_call(
+      "stream.cancel",
+      stream_meta_handle(self.handle),
+    )
+    self.handle = 0
+  }
+  self.buffered = None
+  ()
+}
+
+///|
+/// Streaming writable chunk sink backed by a host writer handle.
+pub struct StreamWriter {
+  priv mut handle : Int32
+  priv mut closed : Bool
+}
+
+///|
+/// Create a connected readable/writable stream pair via the host stream ops.
+pub async fn create_stream_pair() -> (
+  ReadableStream,
+  StreamWriter,
+) raise @runtime.HostError {
+  let meta : Map[String, @json.Json] = Map([])
+  let resp = @runtime.host_call("stream.create", @json.Json::object(meta))
+  let obj = stream_parse_meta_object(resp.meta)
+  let readable_handle = stream_meta_int(obj, "readableHandle")
+  let writer_handle = stream_meta_int(obj, "writerHandle")
+  if readable_handle == 0 || writer_handle == 0 {
+    raise @runtime.HostError("stream.create returned invalid handles")
+  }
+  (
+    ReadableStream::from_handle(readable_handle),
+    { handle: writer_handle, closed: false },
+  )
+}
+
+///|
+/// Write raw bytes to the stream.
+pub async fn StreamWriter::write_bytes(
+  self : StreamWriter,
+  chunk : Bytes,
+) -> Unit raise @runtime.HostError {
+  if self.closed || self.handle == 0 {
+    raise @runtime.HostError("StreamWriter is closed")
+  }
+  let _ = @runtime.host_call(
+    "stream.write",
+    stream_meta_handle(self.handle),
+    body=chunk,
+  )
+  ()
+}
+
+///|
+/// Write UTF-8 text to the stream.
+pub async fn StreamWriter::write_text(
+  self : StreamWriter,
+  text : String,
+) -> Unit raise @runtime.HostError {
+  self.write_bytes(@runtime.encode_utf8(text))
+}
+
+///|
+/// Close the stream writer.
+pub async fn StreamWriter::close(
+  self : StreamWriter,
+) -> Unit raise @runtime.HostError {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  if self.handle != 0 {
+    let _ = @runtime.host_call(
+      "stream.close",
+      stream_meta_handle(self.handle),
+    )
+    self.handle = 0
+  }
+  ()
+}
+
+///|
+/// Abort the stream writer with an error reason.
+pub async fn StreamWriter::abort(
+  self : StreamWriter,
+  reason~ : String = "aborted",
+) -> Unit raise @runtime.HostError {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  if self.handle != 0 {
+    let m : Map[String, @json.Json] = Map([])
+    m.set("handle", @json.Json::number(self.handle.to_double()))
+    m.set("reason", @json.Json::string(reason))
+    let _ = @runtime.host_call("stream.abort", @json.Json::object(m))
+    self.handle = 0
+  }
+  ()
+}
+
+///|
+/// Return the incoming request body as a streaming readable, if present.
+pub fn Request::body_stream(self : Request) -> ReadableStream? {
+  if self.body_stream_handle != 0 {
+    Some(ReadableStream::from_handle(self.body_stream_handle))
+  } else if self.body.length() > 0 {
+    Some(ReadableStream::from_bytes(self.body))
+  } else {
+    None
+  }
+}
+
+///|
+/// Build a streaming response from a `ReadableStream`.
+pub fn Response::stream(
+  stream : ReadableStream,
+  status~ : Int32 = 200,
+  headers~ : Headers = Headers::new(),
+  content_type? : String,
+) -> Response {
+  let out_headers = copy_headers_for_stream(headers)
+  match content_type {
+    Some(ct) => out_headers.set("content-type", ct)
+    None => ()
+  }
+  Response::from_stream_handle(
+    stream.handle_id(),
+    status~,
+    headers=out_headers,
+  )
+}
