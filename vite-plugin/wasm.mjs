@@ -13,10 +13,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  JS_RESERVED_WORDS,
   RUNTIME_JS_DIR,
   applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
+  findCloudflareConfig,
+  findDirUp,
   isWrapperGeneratedPath,
   listMoonbitSources,
   resolveWasmTarget,
@@ -26,35 +29,93 @@ import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
 import { detectUsedBindings, generateDispatcherCode } from "./optimize.mjs";
 
+const JS_STRING_BUILTIN_OPTIONS = {
+  builtins: ["js-string"],
+  importedStringConstants: "wasm:js/string-constants",
+};
+
+/**
+ * The 13 valid `wasm:js-string` builtin function names per the WebAssembly
+ * JS String Builtins specification.
+ */
+export const VALID_JS_STRING_BUILTIN_FUNCTIONS = new Set([
+  "cast",
+  "test",
+  "fromCharCodeArray",
+  "intoCharCodeArray",
+  "fromCharCode",
+  "fromCodePoint",
+  "charCodeAt",
+  "codePointAt",
+  "length",
+  "concat",
+  "substring",
+  "equals",
+  "compare",
+]);
+
+let cachedJsStringBuiltinSupport = null;
+
+/**
+ * Detect whether the current Node/V8 runtime supports compiling Wasm modules
+ * with `{ builtins: ["js-string"], importedStringConstants: "wasm:js/string-constants" }`.
+ */
+function supportsJsStringBuiltins() {
+  if (cachedJsStringBuiltinSupport !== null) return cachedJsStringBuiltinSupport;
+  try {
+    // Minimal valid module importing `wasm:js/string-constants` "a" as an
+    // immutable `externref` global. When JS-string builtins are supported,
+    // V8 satisfies the import at compile time so `imports(mod)` is empty.
+    const probeBytes = Buffer.from([
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+      0x02, 31, 1,
+      24, ...Buffer.from("wasm:js/string-constants", "utf8"),
+      1, 0x61,
+      0x03, 0x6f, 0x00,
+    ]);
+    const mod = new WebAssembly.Module(probeBytes, JS_STRING_BUILTIN_OPTIONS);
+    cachedJsStringBuiltinSupport = WebAssembly.Module.imports(mod).length === 0;
+  } catch {
+    cachedJsStringBuiltinSupport = false;
+  }
+  return cachedJsStringBuiltinSupport;
+}
+
 export function readWasmModuleInfo(wasmPath) {
   const wasmBytes = fs.readFileSync(wasmPath);
-  let mod;
-  try {
-    mod = new WebAssembly.Module(wasmBytes, {
-      builtins: ["js-string"],
-      importedStringConstants: "wasm:js/string-constants",
-    });
-  } catch {
-    // Older engines without JS-string builtin support: plain compile. The
-    // `wasm:js-string` / `wasm:js/string-constants` imports are still
-    // recognized as valid workerd builtins downstream.
-    mod = new WebAssembly.Module(wasmBytes);
+  if (supportsJsStringBuiltins()) {
+    // Compile with JS-string builtins enabled and RETHROW real compile errors
+    // (e.g. bad builtin signature, non-global/mutable string constant, corrupt
+    // binary) — never silently fall back to plain compilation.
+    const modWithBuiltins = new WebAssembly.Module(wasmBytes, JS_STRING_BUILTIN_OPTIONS);
+    const unresolvedImports = WebAssembly.Module.imports(modWithBuiltins);
+    let declaredImports = unresolvedImports;
+    try {
+      const plainMod = new WebAssembly.Module(wasmBytes);
+      declaredImports = WebAssembly.Module.imports(plainMod);
+    } catch {
+      // Keep unresolvedImports if plain compile isn't applicable.
+    }
+    return {
+      exports: WebAssembly.Module.exports(modWithBuiltins).map((e) => e.name),
+      imports: declaredImports,
+      unresolvedImports,
+    };
   }
+  const plainMod = new WebAssembly.Module(wasmBytes);
   return {
-    exports: WebAssembly.Module.exports(mod).map((e) => e.name),
-    imports: WebAssembly.Module.imports(mod),
+    exports: WebAssembly.Module.exports(plainMod).map((e) => e.name),
+    imports: WebAssembly.Module.imports(plainMod),
+    unresolvedImports: null,
   };
 }
 
 const RESERVED_JS_EXPORTS = new Set([
-  "default", "class", "function", "var", "let", "const", "import", "export",
-  "return", "if", "else", "for", "while", "switch", "case", "break",
-  "continue", "new", "delete", "typeof", "instanceof", "in", "of", "this",
-  "super", "null", "undefined", "true", "false", "void", "yield", "await",
-  "async", "static", "get", "set", "do", "try", "catch", "finally", "throw",
-  "with", "debugger", "enum", "implements", "interface", "package", "private",
-  "protected", "public",
-  "arguments", "eval", "__exports",
+  ...JS_RESERVED_WORDS,
+  "__exports",
+  "wasmModule",
+  "__instance",
+  "WebAssembly",
 ]);
 
 /** Workerd JS-string builtin import namespaces (auto-satisfied by the runtime). */
@@ -69,21 +130,58 @@ export function renderStandaloneWasmModule(artifact) {
       `[moonflare/vite/wasm] Unable to parse compiled Wasm module "${artifact}": ${err.message}`,
     );
   }
-  const importNamespaces = new Set(info.imports.map((i) => i.module));
-  // A standalone compute module must be pure/self-contained: only the workerd
-  // JS-string builtins are permitted. Any host binding import (`mf`, `spectest`,
-  // …) means the package depends on the MoonFlare host shim and must NOT be
-  // re-exported as a bare `.mbt?wasm` module.
-  const unsupported = [...importNamespaces].filter(
-    (ns) => !WORKERD_JS_STRING_BUILTINS.has(ns),
-  );
-  if (unsupported.length > 0) {
+
+  // A standalone compute module must be pure/self-contained: only the 13 valid
+  // `wasm:js-string` builtin functions (`kind === "function"`) and
+  // `wasm:js/string-constants` globals (`kind === "global"`) are permitted.
+  const unsupportedNamespaces = new Set();
+  const invalidBuiltins = [];
+
+  for (const imp of info.imports) {
+    if (!WORKERD_JS_STRING_BUILTINS.has(imp.module)) {
+      unsupportedNamespaces.add(imp.module);
+    } else if (imp.module === "wasm:js-string") {
+      if (
+        imp.kind !== "function" ||
+        !VALID_JS_STRING_BUILTIN_FUNCTIONS.has(imp.name)
+      ) {
+        invalidBuiltins.push(`${imp.module}.${imp.name} (${imp.kind})`);
+      }
+    } else if (imp.module === "wasm:js/string-constants") {
+      if (imp.kind !== "global") {
+        invalidBuiltins.push(`${imp.module}.${imp.name} (${imp.kind})`);
+      }
+    }
+  }
+
+  if (Array.isArray(info.unresolvedImports)) {
+    for (const imp of info.unresolvedImports) {
+      if (!WORKERD_JS_STRING_BUILTINS.has(imp.module)) {
+        unsupportedNamespaces.add(imp.module);
+      } else {
+        const desc = `${imp.module}.${imp.name} (${imp.kind})`;
+        if (!invalidBuiltins.includes(desc)) {
+          invalidBuiltins.push(desc);
+        }
+      }
+    }
+  }
+
+  if (unsupportedNamespaces.size > 0) {
     throw new Error(
       `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
-        `host namespaces: ${unsupported.join(", ")}. Standalone \`.mbt?wasm\` compute modules ` +
+        `host namespaces: ${[...unsupportedNamespaces].join(", ")}. Standalone \`.mbt?wasm\` compute modules ` +
         `must be pure/self-contained (only ${[...WORKERD_JS_STRING_BUILTINS].join(", ")} are ` +
         `allowed). Remove host-binding usage (e.g. \`@bindings.fetch\`, \`@bindings.kv\`, ` +
         `Durable Objects) from the compute package.`,
+    );
+  }
+
+  if (invalidBuiltins.length > 0) {
+    throw new Error(
+      `[moonflare/vite/wasm] Standalone Wasm module "${artifact}" imports unsupported ` +
+        `builtin imports: ${invalidBuiltins.join(", ")}. Only the 13 standard ` +
+        `\`wasm:js-string\` functions and immutable \`wasm:js/string-constants\` globals are allowed.`,
     );
   }
 
@@ -145,14 +243,25 @@ export function moonflareWasm(options = {}) {
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
 
       const pkgDir = path.dirname(cleanId);
+      const watched = new Set();
+      const watch = (p) => {
+        if (p && !watched.has(p) && fs.existsSync(p)) {
+          watched.add(p);
+          this.addWatchFile(p);
+        }
+      };
 
       for (const file of listMoonbitSources(pkgDir)) {
-        this.addWatchFile(file);
+        watch(file);
       }
       for (const manifest of ["moon.pkg", "moon.mod", "moon.mod.json"]) {
-        const p = path.join(pkgDir, manifest);
-        if (fs.existsSync(p)) this.addWatchFile(p);
+        watch(path.join(pkgDir, manifest));
       }
+      const ancestorRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
+      for (const manifest of ["moon.mod", "moon.mod.json"]) {
+        watch(path.join(ancestorRoot, manifest));
+      }
+      watch(findCloudflareConfig(pkgDir));
 
       // Standalone `?wasm` compute import: compile the package directly and
       // re-export its Wasm exports, no worker wrapper. Handled BEFORE Worker
@@ -168,7 +277,7 @@ export function moonflareWasm(options = {}) {
         });
         entryIds.add(id); // track the full resolved id (with query)
         for (const extraFile of result.watchFiles) {
-          this.addWatchFile(extraFile);
+          watch(extraFile);
         }
         return renderStandaloneWasmModule(result.artifact);
       }
@@ -186,7 +295,7 @@ export function moonflareWasm(options = {}) {
         wasmOpt,
       });
       for (const extraFile of result.watchFiles) {
-        this.addWatchFile(extraFile);
+        watch(extraFile);
       }
 
       const { doSpecs, svcSpecs } = buildClassSpecs({

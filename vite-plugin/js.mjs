@@ -13,6 +13,8 @@ import {
   applyServerWatchConfig,
   buildClassSpecs,
   compileMoonbitPackage,
+  findCloudflareConfig,
+  findDirUp,
   isWrapperGeneratedPath,
   listMoonbitSources,
   validateJsIdentifiers,
@@ -61,14 +63,25 @@ export function moonflareJs(options = {}) {
 
       entryIds.add(cleanId);
       const pkgDir = path.dirname(cleanId);
+      const watched = new Set();
+      const watch = (p) => {
+        if (p && !watched.has(p) && fs.existsSync(p)) {
+          watched.add(p);
+          this.addWatchFile(p);
+        }
+      };
 
       for (const file of listMoonbitSources(pkgDir)) {
-        this.addWatchFile(file);
+        watch(file);
       }
       for (const manifest of ["moon.pkg", "moon.mod", "moon.mod.json"]) {
-        const p = path.join(pkgDir, manifest);
-        if (fs.existsSync(p)) this.addWatchFile(p);
+        watch(path.join(pkgDir, manifest));
       }
+      const ancestorRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
+      for (const manifest of ["moon.mod", "moon.mod.json"]) {
+        watch(path.join(ancestorRoot, manifest));
+      }
+      watch(findCloudflareConfig(pkgDir));
 
       if (generateTypes) {
         generateMoonflareTypes({ pkgDir, target });
@@ -76,7 +89,7 @@ export function moonflareJs(options = {}) {
 
       const result = compileMoonbitPackage({ pkgDir, target, release, wasmOpt: false });
       for (const extraFile of result.watchFiles) {
-        this.addWatchFile(extraFile);
+        watch(extraFile);
       }
 
       const { doSpecs, svcSpecs } = buildClassSpecs({

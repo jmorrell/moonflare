@@ -19,8 +19,11 @@ import path from "node:path";
 import {
   MOONBIT_PRIMITIVES,
   extractCallArgs,
+  findCloudflareConfig,
   findWorkerScopedBlock,
+  parseCallObjectProps,
   skipJsString,
+  skipTsGenericArgs,
   splitTopLevelCommas,
   stripJsComments,
 } from "./shared.mjs";
@@ -89,6 +92,7 @@ export function qualifyType(type, opts = {}) {
     return `${qualifiedHead}[${args.map((a) => qualifyType(a, o)).join(", ")}]`;
   }
 
+  if (t === "@json.Json") return "Json";
   if (t.startsWith("@")) return t;
   if (primitives.has(t)) return t;
   return ownerAlias ? `@${ownerAlias}.${t}` : t;
@@ -143,23 +147,48 @@ export function encodeReturnExpr(type, valueExpr, opts) {
   return `ToJson::to_json(${valueExpr})`;
 }
 
+function isNullableRpcType(type) {
+  const s = String(type || "").trim();
+  return (
+    s === "Json" ||
+    s === "@json.Json" ||
+    s.endsWith("?") ||
+    /^Option\s*\[/.test(s)
+  );
+}
+
+/**
+ * Validate RPC method parameters (excluding receiver): reject required labelled
+ * (`foo~`), defaulted (`foo~ : T = ...`), and optional-labelled nullable
+ * (`foo? : Json`, `foo? : Int32?`, `foo? : Option[T]`) parameters.
+ */
+export function validateRpcMethodParams(method) {
+  const rpcParams = method.params.slice(1);
+  for (const p of rpcParams) {
+    if ((p.label && !p.optional) || p.hasDefault) {
+      const kind = p.hasDefault ? "defaulted" : "required labelled";
+      throw new Error(
+        `[moonflare/vite] RPC method "${method.name}" has a ${kind} parameter ` +
+          `"${p.name}${p.hasDefault ? "~ : T = ..." : "~"}" which cannot be marshalled ` +
+          `over Workers RPC. Use a positional or optional-labelled (\`${p.name}? : T\`) ` +
+          `parameter instead.`,
+      );
+    }
+    if (p.optional && isNullableRpcType(p.type)) {
+      throw new Error(
+        `[moonflare/vite] RPC method "${method.name}" has an optional-labelled nullable parameter ` +
+          `"${p.name}? : ${p.type}" which is ambiguous over JSON RPC (cannot distinguish omission ` +
+          `from explicit null). Use a positional parameter (\`${p.name} : ${p.type}\`) instead.`,
+      );
+    }
+  }
+  return rpcParams;
+}
+
 function renderRpcArms(methods, userAlias, typeOpts) {
   const arms = [];
   for (const method of methods) {
-    const rpcParams = method.params.slice(1);
-    // Required labelled (`foo~`) and defaulted (`foo~ : T = ...`) parameters have
-    // no positional JSON wire mapping → reject with a clear, actionable error.
-    for (const p of rpcParams) {
-      if ((p.label && !p.optional) || p.hasDefault) {
-        const kind = p.hasDefault ? "defaulted" : "required labelled";
-        throw new Error(
-          `[moonflare/vite] RPC method "${method.name}" has a ${kind} parameter ` +
-            `"${p.name}${p.hasDefault ? "~ : T = ..." : "~"}" which cannot be marshalled ` +
-            `over Workers RPC. Use a positional or optional-labelled (\`${p.name}? : T\`) ` +
-            `parameter instead.`,
-        );
-      }
-    }
+    const rpcParams = validateRpcMethodParams(method);
     const argBindings = rpcParams.map((p, idx) => {
       // Optional-labelled (`foo? : T`) decodes as `T?` and is invoked `foo?=arg`.
       const optionalLabelled = Boolean(p.optional);
@@ -211,10 +240,9 @@ export function renderDurableObjectMoonbitCode({
 
     const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
+    const initEnvOwner = spec.initAppEnvOwner || spec.pkgAlias || userAlias;
     const initEnv = spec.initUsesAppEnv
-      ? spec.initAppEnvOwner
-        ? `@${spec.initAppEnvOwner}.AppEnv::from(env)`
-        : `@${userAlias}.AppEnv::from(env)`
+      ? `@${initEnvOwner}.AppEnv::from(env)`
       : "env";
 
     helperBlocks.push(`///|
@@ -316,10 +344,9 @@ export function renderServiceEntrypointMoonbitCode({
     };
 
     const arms = renderRpcArms(spec.rpcMethods, userAlias, typeOpts);
+    const initEnvOwner = spec.initAppEnvOwner || spec.pkgAlias || userAlias;
     const initEnv = spec.initUsesAppEnv
-      ? spec.initAppEnvOwner
-        ? `@${spec.initAppEnvOwner}.AppEnv::from(env)`
-        : `@${userAlias}.AppEnv::from(env)`
+      ? `@${initEnvOwner}.AppEnv::from(env)`
       : "env";
     initLines.push(`  @bindings.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
@@ -351,42 +378,54 @@ function normalizeBindingKind(kind) {
   }
 }
 
-function extractStringArg(args, key) {
-  const m = String(args || "").match(
-    new RegExp(`\\b${key}\\s*:\\s*["']([^"']+)["']`),
-  );
-  return m ? m[1] : null;
-}
-
 /**
  * Token-aware scan of a config block body for `KEY : <prefix>.<kind>(...)`
  * entries. Skips string literals and comments so a `bindings.text("FAKE:
  * bindings.kv()")` argument can never be mis-parsed as a binding, while still
- * supporting quoted keys (`"KV": bindings.kv()`) and TypeScript generics
- * (`bindings.queue<Message>()`).
+ * supporting quoted keys (`"KV": bindings.kv()`) and arbitrarily nested
+ * TypeScript generics (`bindings.queue<Envelope<Message>>()`,
+ * `bindings.queue<{ fn: (x: A) => B }>()`).
  */
 function scanConfigEntries(body, prefix) {
   const entries = [];
-  const re = new RegExp(
-    `([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\\s*:\\s*${prefix}\\.([A-Za-z_$][A-Za-z0-9_$]*)\\s*(<[^>]*>)?\\s*\\(`,
+  const headRe = new RegExp(
+    `([A-Za-z_$][A-Za-z0-9_$]*|"([^"]+)"|'([^']+)')\\s*:\\s*${prefix}\\.([A-Za-z_$][A-Za-z0-9_$]*)`,
     "g",
   );
   let i = 0;
   const n = body.length;
+
+  const tryMatchEntryAt = (pos) => {
+    headRe.lastIndex = pos;
+    const m = headRe.exec(body);
+    if (!m || m.index !== pos) return null;
+    let j = pos + m[0].length;
+    while (j < n && /\s/.test(body[j])) j++;
+    if (body[j] === "<") {
+      const afterGeneric = skipTsGenericArgs(body, j);
+      if (afterGeneric < 0) return null;
+      j = afterGeneric;
+      while (j < n && /\s/.test(body[j])) j++;
+    }
+    if (body[j] !== "(") return null;
+    const key =
+      m[1].startsWith('"') || m[1].startsWith("'") ? m[2] || m[3] : m[1];
+    const kind = m[4];
+    const args = extractCallArgs(body, j);
+    const nextPos = Math.min(n, j + args.length + 2);
+    return { entry: { key, kind, args: args.trim() }, nextPos };
+  };
+
   while (i < n) {
     const ch = body[i];
     if (ch === '"' || ch === "'" || ch === "`") {
-      // Try to match a quoted KEY first; otherwise skip the string literal.
-      re.lastIndex = i;
-      const m = re.exec(body);
-      if (m && m.index === i) {
-        const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
-        const kind = m[4];
-        const openParen = i + m[0].length - 1;
-        const args = extractCallArgs(body, openParen);
-        entries.push({ key, kind, args: args.trim() });
-        i = openParen + 1;
-        continue;
+      if (ch === '"' || ch === "'") {
+        const matched = tryMatchEntryAt(i);
+        if (matched) {
+          entries.push(matched.entry);
+          i = matched.nextPos;
+          continue;
+        }
       }
       i = skipJsString(body, i);
       continue;
@@ -401,16 +440,13 @@ function scanConfigEntries(body, prefix) {
       i += 2;
       continue;
     }
-    re.lastIndex = i;
-    const m = re.exec(body);
-    if (m && m.index === i) {
-      const key = m[1].startsWith('"') || m[1].startsWith("'") ? (m[2] || m[3]) : m[1];
-      const kind = m[4];
-      const openParen = i + m[0].length - 1;
-      const args = extractCallArgs(body, openParen);
-      entries.push({ key, kind, args: args.trim() });
-      i = openParen + 1;
-      continue;
+    if (/[A-Za-z_$]/.test(ch) && (i === 0 || !/[A-Za-z0-9_$]/.test(body[i - 1]))) {
+      const matched = tryMatchEntryAt(i);
+      if (matched) {
+        entries.push(matched.entry);
+        i = matched.nextPos;
+        continue;
+      }
     }
     i++;
   }
@@ -431,14 +467,13 @@ export function parseEnvBindings(cfgText) {
 
 /** Is a `exports.durableObject({...})` entry a historical migration entry? */
 function isMigrationEntry(args) {
-  const a = String(args || "");
   // Only `deleted`, `renamed`, and `transferred` are historical (per
-  // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Handles both
-  // single and double quotes.
-  return (
-    /\bdeleted\s*:\s*true\b/.test(a) ||
-    /\bstate\s*:\s*["'](?:deleted|renamed|transferred)["']/.test(a)
-  );
+  // `@cloudflare/config`); `state: "expecting-transfer"` is LIVE. Supports
+  // both quoted (`"state": "deleted"`) and unquoted top-level properties.
+  const props = parseCallObjectProps(args);
+  if (props.get("deleted")?.raw === "true") return true;
+  const state = props.get("state")?.stringValue;
+  return state === "deleted" || state === "renamed" || state === "transferred";
 }
 
 /**
@@ -454,28 +489,16 @@ export function parseConfigExports(cfgText) {
 
 /**
  * Cross-check Durable Object / WorkerEntrypoint exports declared in
- * `cloudflare.config.{ts,mts,js,mjs}` against the structs actually exported by
- * the MoonBit worker package. Only live (non-migration) exports are validated.
+ * `cloudflare.config.{ts,mts,js,mjs,cjs}` against the structs actually exported
+ * by the MoonBit worker package. Only live (non-migration) exports are
+ * validated.
  */
 export function validateCloudflareConfigExports({
   pkgDir,
   allDoNames,
   serviceEntrypointNames = [],
 }) {
-  const candidates = [
-    "cloudflare.config.ts",
-    "cloudflare.config.mts",
-    "cloudflare.config.js",
-    "cloudflare.config.mjs",
-  ];
-  let cfgPath = null;
-  for (const file of candidates) {
-    const p = path.join(pkgDir, file);
-    if (fs.existsSync(p)) {
-      cfgPath = p;
-      break;
-    }
-  }
+  const cfgPath = findCloudflareConfig(pkgDir);
   if (!cfgPath) return;
 
   const text = fs.readFileSync(cfgPath, "utf8");
