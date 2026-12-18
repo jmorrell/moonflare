@@ -1,0 +1,461 @@
+---
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+interface LatencyStats {
+  mean: number;
+  p50: number;
+  p95: number;
+  p99: number;
+  min: number;
+  max: number;
+}
+
+interface WorkloadStats {
+  requests: number;
+  concurrency: number;
+  rounds?: number;
+  rps: number;
+  latencyMs: LatencyStats;
+  handlerMs?: LatencyStats;
+  checksum?: string;
+}
+
+interface BundleStats {
+  jsRawKb: number;
+  jsGzipKb: number;
+  wasmRawKb: number;
+  wasmGzipKb: number;
+  totalRawKb: number;
+  totalGzipKb: number;
+}
+
+interface RuntimeResult {
+  name: string;
+  target?: string;
+  url?: string;
+  bundle?: BundleStats;
+  coldStart?: {
+    runs?: number;
+    firstRequestMs?: LatencyStats;
+  };
+  workloads?: Record<string, WorkloadStats>;
+}
+
+interface BenchmarkFile {
+  mode: string;
+  timestamp: string;
+  environment: Record<string, string>;
+  config: {
+    rounds?: number;
+    warmup?: number;
+    requestsPerWorkload?: number | Record<string, number>;
+    concurrency?: Record<string, number>;
+  };
+  urls?: Record<string, string>;
+  runtimes: Record<string, RuntimeResult>;
+}
+
+interface SharpflareReference {
+  timestamp: string;
+  environment: Record<string, string>;
+  runtimes: Record<string, RuntimeResult>;
+}
+
+function findBenchmarksDir(): string {
+  const candidates: string[] = [];
+  let dir = process.cwd();
+  for (let i = 0; i < 4; i++) {
+    candidates.push(path.join(dir, "benchmarks"));
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  try {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    candidates.push(path.resolve(here, "../../../benchmarks"));
+    candidates.push(path.resolve(here, "../../benchmarks"));
+  } catch {
+    // import.meta.url is not a file URL in every bundler mode; cwd fallback still covers it.
+  }
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, "results.json"))) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    `Could not locate benchmarks/results.json from ${process.cwd()} (checked ${candidates.join(", ")})`,
+  );
+}
+
+const benchmarksDir = findBenchmarksDir();
+const local: BenchmarkFile = JSON.parse(
+  fs.readFileSync(path.join(benchmarksDir, "results.json"), "utf8"),
+);
+const live: BenchmarkFile = JSON.parse(
+  fs.readFileSync(path.join(benchmarksDir, "results-live.json"), "utf8"),
+);
+const sharpflare: SharpflareReference = JSON.parse(
+  fs.readFileSync(path.join(benchmarksDir, "sharpflare-reference.json"), "utf8"),
+);
+
+const localOrder = [
+  "typescript",
+  "moonbit-js",
+  "moonbit-wasm-gc",
+  "rust",
+  "sharpflare-netwasm",
+  "sharpflare-wasi",
+];
+const liveOrder = [
+  "typescript",
+  "moonbit-js",
+  "moonbit-wasm-gc",
+  "moonbit-wasm",
+  "rust",
+];
+const workloadOrder = [
+  "plaintext",
+  "json",
+  "compute100k",
+  "kv",
+  "markdown",
+  "echo_0b",
+  "echo_1kb",
+  "echo_64kb",
+];
+
+const runtimeLabels: Record<string, string> = {
+  typescript: "TypeScript (V8 JS)",
+  "moonbit-js": "MoonBit JS",
+  "moonbit-wasm-gc": "MoonBit WasmGC",
+  "moonbit-wasm": "MoonBit (Wasm)",
+  rust: "Rust (workers-rs)",
+  "sharpflare-netwasm": "SharpFlare (.NET Wasm)",
+  "sharpflare-wasi": "SharpFlare (WASI)",
+};
+
+const workloadTitles: Record<string, string> = {
+  plaintext: "Plaintext — GET /plaintext",
+  json: "JSON — POST /json",
+  compute100k: "Compute — GET /compute?n=100000",
+  kv: "KV — PUT / GET /kv/:key",
+  markdown: "Markdown — POST /markdown",
+  echo_0b: "Echo — 0 B payload",
+  echo_1kb: "Echo — 1 KB payload",
+  echo_64kb: "Echo — 64 KB payload",
+};
+
+function runtimeLabel(id: string): string {
+  return runtimeLabels[id] ?? local.runtimes[id]?.name ?? live.runtimes[id]?.name ?? id;
+}
+
+function bundleFor(id: string): BundleStats | null {
+  const localBundle = local.runtimes[id]?.bundle;
+  if (localBundle) return localBundle;
+  if (id === "sharpflare-netwasm") {
+    return sharpflare.runtimes?.csharp?.bundle ?? null;
+  }
+  if (id === "sharpflare-wasi") {
+    return sharpflare.runtimes?.csharpWasi?.bundle ?? null;
+  }
+  return null;
+}
+
+const bundleEntries = localOrder
+  .map((id) => ({ id, label: runtimeLabel(id), bundle: bundleFor(id) }))
+  .filter((entry): entry is { id: string; label: string; bundle: BundleStats } =>
+    Boolean(entry.bundle),
+  );
+
+const maxGzipKb = Math.max(
+  ...bundleEntries.map((entry) => entry.bundle.totalGzipKb || 0),
+  1,
+);
+
+function barWidth(value: number): string {
+  const pct = Math.max(2, (value / maxGzipKb) * 100);
+  return `${pct.toFixed(1)}%`;
+}
+
+function fmtKb(value: number | undefined): string {
+  if (value === undefined || value === null) return "—";
+  if (value === 0) return "—";
+  return value.toFixed(2);
+}
+
+function fmtRps(value: number): string {
+  return Math.round(value).toLocaleString("en-US");
+}
+
+function fmtMs(value: number | undefined): string {
+  if (value === undefined || value === null || Number.isNaN(value)) return "—";
+  return value.toFixed(2);
+}
+
+const coldStartEntries = localOrder
+  .map((id) => ({
+    id,
+    label: runtimeLabel(id),
+    cold: local.runtimes[id]?.coldStart?.firstRequestMs,
+  }))
+  .filter((entry): entry is { id: string; label: string; cold: LatencyStats } =>
+    Boolean(entry.cold),
+  );
+
+const localWorkloads = workloadOrder.filter((workload) =>
+  localOrder.some((id) => Boolean(local.runtimes[id]?.workloads?.[workload])),
+);
+const liveWorkloads = workloadOrder.filter((workload) =>
+  liveOrder.some((id) => Boolean(live.runtimes[id]?.workloads?.[workload])),
+);
+
+const liveEndpoints = liveOrder
+  .map((id) => ({ id, label: runtimeLabel(id), url: live.runtimes[id]?.url }))
+  .filter((entry): entry is { id: string; label: string; url: string } =>
+    Boolean(entry.url),
+  );
+
+const referenceRuntimes = Object.values(sharpflare.runtimes ?? {})
+  .map((runtime) => runtime.name)
+  .join(", ");
+
+const liveEndpointText = liveEndpoints
+  .map((entry) => entry.url.replace(/^https?:\/\//, ""))
+  .join(", ");
+---
+
+<div class="mf-bench-report">
+  <p>
+    <small>
+      Local snapshot: {local.timestamp} on {local.environment.platform} (Node {local.environment.node},
+      {local.environment.moon}, Miniflare {local.environment.miniflare}).
+      Live snapshot: {live.timestamp} ({live.config.rounds} rounds, warmup {live.config.warmup}).
+      External SharpFlare reference: {sharpflare.timestamp} ({sharpflare.environment.dotnet},
+      {sharpflare.environment.rustc}); workloads: {referenceRuntimes}.
+    </small>
+  </p>
+
+  <h2 id="bundle-sizes">Bundle sizes</h2>
+  <p>
+    Total upload payload is JS glue plus the Wasm module (when present), raw and gzipped at
+    level 9. Cloudflare uploads are compressed, so gzipped total is the number that tracks
+    module-size and startup cost.
+  </p>
+
+  <div class="mf-bench-bars">
+    {
+      bundleEntries.map((entry) => (
+        <div class="mf-bench-bar-row">
+          <span>{entry.label}</span>
+          <div class="mf-bench-bar-track">
+            <div
+              class={
+                entry.id === "moonbit-js" || entry.id === "moonbit-wasm-gc"
+                  ? "mf-bench-bar-fill"
+                  : "mf-bench-bar-fill is-muted"
+              }
+              style={`width: ${barWidth(entry.bundle.totalGzipKb)}`}
+            >
+            </div>
+          </div>
+          <span class="mf-bench-bar-val">{fmtKb(entry.bundle.totalGzipKb)} KB gz</span>
+        </div>
+      ))
+    }
+  </div>
+
+  <div class="mf-bench-table-wrap">
+    <table class="mf-bench-table">
+      <thead>
+        <tr>
+          <th>Runtime</th>
+          <th>JS raw (KB)</th>
+          <th>JS gzip (KB)</th>
+          <th>Wasm raw (KB)</th>
+          <th>Wasm gzip (KB)</th>
+          <th>Total raw (KB)</th>
+          <th>Total gzip (KB)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          bundleEntries.map((entry) => (
+            <tr>
+              <td>{entry.label}</td>
+              <td>{fmtKb(entry.bundle.jsRawKb)}</td>
+              <td>{fmtKb(entry.bundle.jsGzipKb)}</td>
+              <td>{fmtKb(entry.bundle.wasmRawKb)}</td>
+              <td>{fmtKb(entry.bundle.wasmGzipKb)}</td>
+              <td>{fmtKb(entry.bundle.totalRawKb)}</td>
+              <td>{fmtKb(entry.bundle.totalGzipKb)}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  {
+    coldStartEntries.length > 0 && (
+      <div>
+        <h2 id="cold-start">Cold start</h2>
+        <p>
+          Time to first <code>GET /plaintext</code> response on a fresh Miniflare/workerd
+          instance per run.
+        </p>
+        <div class="mf-bench-table-wrap">
+          <table class="mf-bench-table">
+            <thead>
+              <tr>
+                <th>Runtime</th>
+                <th>Mean (ms)</th>
+                <th>Median (ms)</th>
+                <th>p95 (ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {coldStartEntries.map((entry) => (
+                <tr>
+                  <td>{entry.label}</td>
+                  <td>{fmtMs(entry.cold.mean)}</td>
+                  <td>{fmtMs(entry.cold.p50)}</td>
+                  <td>{fmtMs(entry.cold.p95)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  <h2 id="local-workerd">Local workerd throughput &amp; latency</h2>
+  <p>
+    Interleaved runs across isolated local Miniflare 5 / workerd instances, with warmup
+    requests discarded before timing. Latency includes the local HTTP client and workerd
+    loopback; compare runtimes within the same run, not absolute values.
+  </p>
+
+  {
+    localWorkloads.map((workload) => {
+      const sample = localOrder
+        .map((id) => local.runtimes[id]?.workloads?.[workload])
+        .find(Boolean);
+      const meta = sample
+        ? [
+            `${sample.requests} requests`,
+            `concurrency ${sample.concurrency}`,
+            sample.rounds ? `${sample.rounds} rounds` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+      return (
+        <section>
+          <h3>{workloadTitles[workload] ?? workload}</h3>
+          <p>
+            <small>{meta}</small>
+          </p>
+          <div class="mf-bench-table-wrap">
+            <table class="mf-bench-table">
+              <thead>
+                <tr>
+                  <th>Runtime</th>
+                  <th>Req/s</th>
+                  <th>Median (ms)</th>
+                  <th>p95 (ms)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {localOrder.map((id) => {
+                  const stats = local.runtimes[id]?.workloads?.[workload];
+                  if (!stats) return null;
+                  return (
+                    <tr>
+                      <td>{runtimeLabel(id)}</td>
+                      <td>{fmtRps(stats.rps)}</td>
+                      <td>{fmtMs(stats.latencyMs?.p50)}</td>
+                      <td>{fmtMs(stats.latencyMs?.p95)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      );
+    })
+  }
+
+  <h2 id="live-workers">Live Cloudflare Workers (*.workers.dev)</h2>
+  <p>
+    Measurements against deployed <code>*.workers.dev</code> Workers with the same output
+    verification and interleaved rounds. Client latency includes network and edge scheduling;
+    handler p50 comes from the <code>server-timing</code> header when present. Compare live
+    numbers only within the same region, account, and time window.
+  </p>
+  {
+    liveEndpointText.length > 0 && (
+      <p>
+        <small>
+          Endpoints: <code>{liveEndpointText}</code>
+        </small>
+      </p>
+    )
+  }
+
+  {
+    liveWorkloads.map((workload) => {
+      const sample = liveOrder
+        .map((id) => live.runtimes[id]?.workloads?.[workload])
+        .find(Boolean);
+      const meta = sample
+        ? [
+            `${sample.requests} requests`,
+            `concurrency ${sample.concurrency}`,
+            sample.rounds ? `${sample.rounds} rounds` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "";
+      return (
+        <section>
+          <h3>{workloadTitles[workload] ?? workload}</h3>
+          <p>
+            <small>{meta}</small>
+          </p>
+          <div class="mf-bench-table-wrap">
+            <table class="mf-bench-table">
+              <thead>
+                <tr>
+                  <th>Runtime</th>
+                  <th>Req/s</th>
+                  <th>Median (ms)</th>
+                  <th>p95 (ms)</th>
+                  <th>Handler p50 (ms)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {liveOrder.map((id) => {
+                  const stats = live.runtimes[id]?.workloads?.[workload];
+                  if (!stats) return null;
+                  return (
+                    <tr>
+                      <td>{runtimeLabel(id)}</td>
+                      <td>{fmtRps(stats.rps)}</td>
+                      <td>{fmtMs(stats.latencyMs?.p50)}</td>
+                      <td>{fmtMs(stats.latencyMs?.p95)}</td>
+                      <td>{fmtMs(stats.handlerMs?.p50)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      );
+    })
+  }
+</div>
