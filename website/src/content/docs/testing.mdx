@@ -1,16 +1,17 @@
 ---
 title: Testing
-description: Test MoonBit Workers with real workerd via @cloudflare/vitest-plugin and fast pure-MoonBit unit tests with TestEnv.
+description: Test MoonBit Workers with @cloudflare/vitest-plugin against local workerd and pure-MoonBit unit tests with TestEnv.
 ---
 
-MoonFlare supports two complementary testing layers on both `js` and `wasm-gc`:
+| What you want to test | Use |
+| --- | --- |
+| Parsing, routing, and handler logic | `moon test` with `TestEnv` |
+| Worker exports, RPC, and binding integration | Vitest with `@cloudflare/vitest-plugin` (local `workerd`) |
+| Production-only binding behavior | A remote binding or deployed Worker |
 
-1. **Real `workerd` E2E and integration tests** with `vitest` + [`@cloudflare/vitest-plugin`](https://developers.cloudflare.com/workers/testing/vitest-integration/) and Cloudflare's `cloudflare:test` runtime — HTTP via `SELF.fetch`, Durable Objects, RPC, Workflows, and real `@cf_sys` platform bindings (KV, D1, R2, Queues, Cache, Workflows, Tracing, …).
-2. **Fast pure-MoonBit unit tests** with `moon test` + `jmorrell/moonflare/testing` — in-memory `TestEnv` doubles for HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage / SQLite / alarms with zero Node/Vite/Miniflare startup.
+`TestEnv` provides in-memory HTTP, environment, and Durable Object helpers. It does not fake KV, D1, R2, Queues, Workflows, or Tracing; test `@cf_sys` bindings with the Vitest plugin against local `workerd`, or connect them to Cloudflare resources. Cloudflare documents the distinction between local runtime execution and simulated or remote bindings in its [Vitest integration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
----
-
-## Real `workerd` E2E with `@cloudflare/vitest-plugin`
+## Integration tests with @cloudflare/vitest-plugin
 
 Official docs: [Vitest integration](https://developers.cloudflare.com/workers/testing/vitest-integration/)
 
@@ -20,46 +21,27 @@ Install the plugin alongside Vitest:
 npm install -D vitest @cloudflare/vitest-plugin
 ```
 
-Register `moonflareJs()` or `moonflareWasm()` **before** `cloudflareTest()` in `vitest.config.ts`:
+Register `moonflareJs({ generateTypes: true })` before `cloudflareTest()` in `vitest.config.ts`:
 
 ```ts
 // vitest.config.ts
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { moonflareJs } from "moonflare/vite/js";
-import { moonflareWasm } from "moonflare/vite/wasm";
-
-const target = process.env.MOONFLARE_TARGET || "js";
-const moonflarePlugin =
-  target === "wasm-gc"
-    ? moonflareWasm({ generateTypes: true })
-    : moonflareJs({ generateTypes: true });
 
 export default defineConfig({
   plugins: [
-    moonflarePlugin,
-    cloudflareTest({
-      config: "./cloudflare.config.ts",
-      miniflare: {
-        compatibilityFlags: ["nodejs_compat"],
-      },
-    }),
+    moonflareJs({ generateTypes: true }),
+    cloudflareTest({ config: "./cloudflare.config.ts" }),
   ],
 });
 ```
 
-Including `nodejs_compat` in `miniflare.compatibilityFlags` silences Vitest 5's optional `node:inspector` lookup inside `workerd` without changing your production `cloudflare.config.ts`.
+Run `npx vitest run`. To run the same suite on WasmGC, swap `moonflareJs({ generateTypes: true })` for `moonflareWasm({ generateTypes: true })` and add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts`.
 
-Run the same suite against either target:
+### Durable Object tests
 
-```bash
-npx vitest run                              # Native JS (default)
-MOONFLARE_TARGET=wasm-gc npx vitest run    # WasmGC
-```
-
-### `SELF.fetch`, Durable Object RPC, and SQLite inspection
-
-`SELF.fetch` exercises the full Worker HTTP entrypoint inside `workerd`. From a test you can also call MoonBit Durable Object RPC methods directly via `env.<DO>.getByName(...)` or loopback `exports.<DO>.getByName(...)`, inspect the DO's underlying SQLite/storage with `runInDurableObject`, verify persistence across `evictDurableObject`, and clean up with `reset`:
+Call a Durable Object through its binding to test RPC. Use `runInDurableObject` when you need to inspect its storage. See the runnable [examples/cf-do-sqlite](https://github.com/jmorrell/moonflare/tree/main/examples/cf-do-sqlite) and Cloudflare's [test helper APIs](https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/).
 
 ```ts
 // examples/cf-do-sqlite/worker.test.ts (excerpt)
@@ -88,12 +70,12 @@ describe("Notes SQLite Durable Object", () => {
     expect(res.status).toBe(201);
   });
 
-  it("calls MoonBit DO RPC directly and inspects SQLite storage", async () => {
+  it("calls MoonBit DO RPC and inspects SQLite storage", async () => {
     const stub = env.NOTES.getByName("direct-do-room");
     const note = await stub.create_note("Direct RPC", "Stored in DO SQLite");
     expect(note).toMatchObject({ title: "Direct RPC", done: 0 });
 
-    // Inspect the DO's SQLite table directly inside its isolate:
+    // Inspect the DO's SQLite table inside its isolate:
     const rows = await runInDurableObject(stub, async (_instance, state) => {
       return state.storage.sql
         .exec("SELECT id, title, body, done FROM notes ORDER BY id ASC")
@@ -147,9 +129,9 @@ it("runs Counter::alarm() and verifies eviction resets in-memory state", async (
 });
 ```
 
-### Workflows (`introspectWorkflowInstance`)
+### Workflows
 
-`introspectWorkflowInstance` wraps a Workflow binding so you can disable sleeps, mock events, wait for individual step results, wait for completion, and inspect output:
+`introspectWorkflowInstance` wraps a Workflow binding so you can disable sleeps, mock events, wait for individual step results, wait for completion, and inspect output. See the runnable [examples/cf-workflows](https://github.com/jmorrell/moonflare/tree/main/examples/cf-workflows).
 
 ```ts
 // examples/cf-workflows/worker.test.ts (excerpt)
@@ -197,13 +179,13 @@ it("runs OrderWorkflow across do_step, sleep, waitForEvent, and retries", async 
 
 ### WorkerEntrypoint RPC and bindings
 
-`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and real `@cf_sys` bindings:
+`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc):
 
 ```ts
 import { SELF, env } from "cloudflare:test";
 import { expect, it } from "vitest";
 
-it("invokes WorkerEntrypoint RPC and a Worker route", async () => {
+it("invokes WorkerEntrypoint RPC and an HTTP route", async () => {
   expect(await env.MATH.add(20, 22)).toBe(42);
   expect(await env.MATH.compute({ op: "mul", a: 6, b: 7 })).toEqual({
     op: "mul",
@@ -211,71 +193,24 @@ it("invokes WorkerEntrypoint RPC and a Worker route", async () => {
     label: "6 mul 7 = 42",
   });
 
-  const res = await SELF.fetch("http://example.com/kv");
+  const res = await SELF.fetch("http://example.com/add?a=13&b=29");
   expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ a: 13, b: 29, sum: 42 });
 });
 ```
 
-Bindings such as KV, D1, R2, Queues, Cache, Workflows, Pipelines, Secrets Store, Images, and Tracing are exercised against real `workerd` in the runnable examples; see [Durable Objects](/moonflare/workers/durable-objects/), [Workflows](/moonflare/workers/workflows/), and [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/).
+[examples/cf-sys-demo](https://github.com/jmorrell/moonflare/tree/main/examples/cf-sys-demo) shows two binding-test patterns. Tests that call `SELF.fetch` exercise runtime-provided or `workerd`-simulated bindings such as KV, D1, R2, Cache, tracing, and Web Crypto. Tests that need to inspect calls or cover bindings without a local simulator replace bindings in a custom env with injected mocks for Images, AI, Queues, Workflows, Rate Limiting, Secrets Store, Pipelines, Containers, Browser Rendering, Dispatch Namespaces, Send Email, Worker Loader, and Hyperdrive. Runtime-simulated bindings check Cloudflare's binding semantics; injected mocks check your Worker's request and response wiring.
 
-> **Note on `.mbt` entrypoints:** when `entrypoint` in `cloudflare.config.ts` points directly at `./worker.mbt`, `@cloudflare/vitest-plugin` may log a harmless `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning because its pre-flight scanner runs esbuild without Vite plugins. If you want zero warnings or expose named `WorkerEntrypoint` classes on loopback `exports.*`, use a thin `entry.mjs` that re-exports `./worker.mbt`.
+## Pure-MoonBit unit tests (`moon test` + `jmorrell/moonflare/testing`)
 
----
-
-## Fast pure-MoonBit unit tests (`moon test` + `jmorrell/moonflare/testing`)
-
-For millisecond-fast unit tests of HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object KV/SQLite/alarm state, use `@testing.TestEnv` from `jmorrell/moonflare/testing`. Add `"jmorrell/moonflare/testing"` to `moon.pkg` and run:
+`@testing.TestEnv` from `jmorrell/moonflare/testing` provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms with no Node or Miniflare startup. Add `"jmorrell/moonflare/testing"` to `moon.pkg` and run:
 
 ```bash
 moon test --target js
 moon test --target wasm-gc
 ```
 
-### Building a `TestEnv`
-
-`TestEnv::new()` starts empty. Every `with_*` builder returns `Self`, so calls chain:
-
-| Method | Signature |
-| --- | --- |
-| `TestEnv::new` | `() -> TestEnv` |
-| `TestEnv::with_var` | `(Self, String, String) -> TestEnv` |
-| `TestEnv::with_fetch_mock` | `(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> TestEnv` |
-| `TestEnv::with_do_storage` | `(Self, String) -> TestEnv` |
-| `TestEnv::with_sql_handler` | `(Self, (String, Array[@json.Json]) -> Array[@json.Json]) -> TestEnv` |
-| `TestEnv::with_sql_rows` | `(Self, String, Array[@json.Json]) -> TestEnv` |
-
-`with_fetch_mock` intercepts `@bindings.fetch`; the callback receives `(url, http_method, headers, body)` and returns `(status, headers, body_bytes)`. `with_sql_rows(query_substr, rows)` matches queries containing `query_substr`; `with_sql_handler(handler)` handles arbitrary queries.
-
-### Durable Object state and alarms
-
-Seed and inspect Durable Object state with `do_context`, the `do_storage_*` helpers, `do_alarm_*` helpers, and `sql_exec`:
-
-| Helper | Signature |
-| --- | --- |
-| `TestEnv::do_context` | `(Self, @runtime.Env, String, class_name? : String, do_name? : String?) -> @bindings.DurableObjectContext` |
-| `TestEnv::do_storage_put` | `(Self, String, String, @json.Json) -> Unit` |
-| `TestEnv::do_storage_get` | `(Self, String, String) -> @json.Json?` |
-| `TestEnv::do_storage_list` | `(Self, String, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)]` |
-| `TestEnv::do_storage_delete` | `(Self, String, String) -> Bool` |
-| `TestEnv::do_storage_delete_all` | `(Self, String) -> Unit` |
-| `TestEnv::do_alarm_set` | `(Self, String, Int64) -> Unit` |
-| `TestEnv::do_alarm_get` | `(Self, String) -> Int64?` |
-| `TestEnv::do_alarm_delete` | `(Self, String) -> Unit` |
-| `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @runtime.HostError` |
-
-Call `do_context(env, "do-id")` inside a `run` / `run_async` scope (or with the `TestEnv` env) to get a `DurableObjectContext` whose `storage` uses the seeded in-memory store and configured SQL mocks.
-
-### Driving handlers and building requests
-
-| Helper | Signature |
-| --- | --- |
-| `TestEnv::run` | `(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit raise` |
-| `TestEnv::run_async` | `async (Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit` |
-| `TestEnv::dispatch_request` | `(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response, @http.Request) -> @http.Response raise` |
-| `test_request` | `(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Request` |
-| `test_json_request` | `(String, @json.Json, http_method? : String, headers? : Array[(String, String)]) -> @http.Request` |
-
-`run` drives the async block to completion synchronously and fails loudly if genuinely async work suspends; `run_async` awaits for real inside `async test` blocks. `dispatch_request` wraps a fetch handler and returns its `@http.Response`.
+`moon test` uses the generated `moonflare.generated.mbt` in your package. Run `cf dev` or `cf build` once to generate it (or commit it). `TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
 
 ### Example
 
@@ -295,25 +230,81 @@ test "handler greets by name" {
 test "durable object storage and SQL mocks" {
   let env = @testing.TestEnv::new()
     .with_do_storage("room-1")
-    .with_sql_rows("SELECT count", [Json::object(Map([("n", Json::number(2.0))]))])
+    .with_sql_rows(
+      "SELECT count",
+      [Json::object(Map([("n", Json::number(2.0))]))],
+    )
   env.do_storage_put("room-1", "seed", Json::string("v"))
   env.do_alarm_set("room-1", 42L)
 
   env.run(async fn(runtime_env, _ctx) {
     let do_ctx = env.do_context(runtime_env, "room-1")
-    let _ = do_ctx.storage.get("seed") catch { _ => None }
-    do_ctx.storage.put("saved", Json::string("ok")) catch { _ => () }
-  }) catch { _ => () }
+    let seeded = do_ctx.storage.get("seed")
+    assert_eq(seeded, Some(Json::string("v")))
+    do_ctx.storage.put("saved", Json::string("ok"))
+  })
 
-  let rows = env.sql_exec("room-1", "SELECT count", []) catch { _ => [] }
+  let rows = env.sql_exec("room-1", "SELECT count", [])
   assert_eq(rows.length(), 1)
   assert_eq(env.do_storage_get("room-1", "saved"), Some(Json::string("ok")))
   assert_eq(env.do_alarm_get("room-1"), Some(42L))
 }
 ```
 
-### What `TestEnv` does not mock
+### Building a `TestEnv`
 
-`TestEnv` intentionally covers **only** HTTP handlers, routers, `Env` vars/json, `fetch` mocks, and Durable Object storage / SQLite / alarms. Platform bindings — **KV, D1, R2, Cache, Queues, Workflows, Tracing**, and the rest of `@cf_sys` — are not faked in `TestEnv`. Test them against real `workerd` with `@cloudflare/vitest-plugin` (for example `examples/cf-sys-demo/worker.test.ts`), so tests exercise Cloudflare's actual binding semantics rather than mocks.
+`TestEnv::new()` starts empty. Every `with_*` builder returns `Self`, so calls chain:
 
-Teardown note: `TestEnv::run` / `run_async` reject stale `ctx.wait_until` work after scope teardown, so background tasks must settle inside the scope.
+| Method | Signature |
+| --- | --- |
+| `TestEnv::new` | `() -> TestEnv` |
+| `TestEnv::with_var` | `(Self, String, String) -> TestEnv` |
+| `TestEnv::with_fetch_mock` | `(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> TestEnv` |
+| `TestEnv::with_do_storage` | `(Self, String) -> TestEnv` |
+| `TestEnv::with_sql_handler` | `(Self, (String, Array[@json.Json]) -> Array[@json.Json]) -> TestEnv` |
+| `TestEnv::with_sql_rows` | `(Self, String, Array[@json.Json]) -> TestEnv` |
+
+`with_fetch_mock` intercepts `@bindings.fetch`; the callback receives `(url, http_method, headers, body)` and returns `(status, headers, body_bytes)`. `with_sql_rows(query_substr, rows)` matches queries containing `query_substr`; `with_sql_handler(handler)` handles arbitrary queries.
+
+### Durable Object state and alarms
+
+Seed and inspect Durable Object state with `do_context`, the `do_storage_*` helpers, the `do_alarm_*` helpers, and `sql_exec`:
+
+| Helper | Signature |
+| --- | --- |
+| `TestEnv::do_context` | `(Self, @runtime.Env, String, class_name? : String, do_name? : String?) -> @bindings.DurableObjectContext` |
+| `TestEnv::do_storage_put` | `(Self, String, String, @json.Json) -> Unit` |
+| `TestEnv::do_storage_get` | `(Self, String, String) -> @json.Json?` |
+| `TestEnv::do_storage_list` | `(Self, String, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)]` |
+| `TestEnv::do_storage_delete` | `(Self, String, String) -> Bool` |
+| `TestEnv::do_storage_delete_all` | `(Self, String) -> Unit` |
+| `TestEnv::do_alarm_set` | `(Self, String, Int64) -> Unit` |
+| `TestEnv::do_alarm_get` | `(Self, String) -> Int64?` |
+| `TestEnv::do_alarm_delete` | `(Self, String) -> Unit` |
+| `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @runtime.HostError` |
+
+Call `do_context(env, "do-id")` inside a `run` or `run_async` scope to get a `DurableObjectContext` whose `storage` uses the seeded in-memory store and configured SQL mocks.
+
+### Driving handlers and building requests
+
+| Helper | Signature |
+| --- | --- |
+| `TestEnv::run` | `(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit raise` |
+| `TestEnv::run_async` | `async (Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit` |
+| `TestEnv::dispatch_request` | `(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response, @http.Request) -> @http.Response raise` |
+| `test_request` | `(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Request` |
+| `test_json_request` | `(String, @json.Json, http_method? : String, headers? : Array[(String, String)]) -> @http.Request` |
+
+`run` raises if asynchronous work remains pending. Use `run_async` inside an `async test` when the operation can suspend. `dispatch_request` wraps a fetch handler and returns its `@http.Response`.
+
+Teardown note: `TestEnv::run` and `run_async` reject stale `ctx.wait_until` work after scope teardown, so background tasks must settle inside the scope.
+
+### Troubleshooting
+
+:::note
+When `entrypoint` in `cloudflare.config.ts` points at `./worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning. You can ignore it. Use a thin `entry.mjs` if you want no warning or need loopback named exports; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+:::
+
+:::note
+If Vitest 5 logs an optional `node:inspector` lookup warning inside `workerd`, add `compatibilityFlags: ["nodejs_compat"]` under `miniflare` in `cloudflareTest({ ... })` in your Vitest config. This does not change your production `cloudflare.config.ts`.
+:::

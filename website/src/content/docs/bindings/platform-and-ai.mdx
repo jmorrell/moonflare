@@ -1,44 +1,21 @@
 ---
 title: Platform & AI
-description: Queues, Service Bindings, outbound fetch, TCP sockets, Workers AI, Vectorize, Images, Rate Limiting, Analytics Engine, and Web Crypto bindings.
+description: Queues, Static Assets, outbound fetch, TCP sockets, Workers AI, Vectorize, Images, Rate Limiting, Analytics Engine, and Web Crypto bindings.
 ---
 
-Platform bindings live in standalone `@cf_sys` unless noted; entrypoint wiring and runtime bridges (`service`, `assets`, `fetch`, `fetch_stream`, `connect_tcp`) live in `jmorrell/moonflare/bindings` (`@bindings`). Construct `@cf_sys` handles with `Type::from_env(env, "BINDING")` or through generated `AppEnv` accessors. All operations raise `@cf_sys.CfError`; `@bindings` calls raise `@runtime.HostError`.
+Platform bindings use `@cf_sys`; outbound fetch, static assets, and TCP helpers live in `@bindings`. See [Using `@cf_sys`](/moonflare/bindings/overview/) for `AppEnv`, `from_env`, and the `CfError` / `HostError` split.
 
----
+## Queues
 
-## Queues Producer
+Send messages with a `Queue` producer binding. Configure it in `cloudflare.config.ts`:
 
-Official docs: [Queues JavaScript APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/)
-
-```moonbit
-let queue = @cf_sys.Queue::from_env(env, "JOBS")
-// or: let queue = env.jobs()
+```ts
+env: {
+  JOBS: bindings.queue({ name: "jobs" }),
+},
 ```
 
-| Method | Signature |
-| --- | --- |
-| `Queue::send` | `async (Self, @json.Json, options? : QueueSendOptions) -> @json.Json raise @cf_sys.CfError` |
-| `Queue::send_value` | `async [T : @json.ToJson] (Self, T, options? : QueueSendOptions) -> Unit raise @cf_sys.CfError` |
-| `Queue::send_batch` | `async (Self, @json.Json, options? : @json.Json) -> @json.Json raise @cf_sys.CfError` |
-
-```moonbit
-pub(all) enum QueueContentType {
-  Text
-  Bytes
-  Json
-  V8
-}
-
-pub(all) struct QueueSendOptions {
-  content_type : QueueContentType?
-  delay_seconds : Double?
-}
-pub fn QueueSendOptions::new(
-  content_type? : QueueContentType,
-  delay_seconds? : Double,
-) -> Self
-```
+Consumers use `triggers.queue(...)` and the `queue` handler described in [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/#queue). Official docs: [How Queues works](https://developers.cloudflare.com/queues/reference/how-queues-works/) · [Queue configuration](https://developers.cloudflare.com/queues/configuration/configure-queues/) · [Queues JavaScript APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/).
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
@@ -48,432 +25,196 @@ pub(all) struct Job {
 }
 
 ///|
-pub async fn enqueue(env : AppEnv) -> @http.Response raise Error {
-  let queue = env.jobs()
-  let job : Job = { id: "job-1", event: "created" }
-
-  queue.send_value(
+pub async fn enqueue_job(env : AppEnv, id : String) -> @http.Response raise Error {
+  let job : Job = { id: id, event: "created" }
+  env.jobs().send_value(
     job,
     options=@cf_sys.QueueSendOptions::new(
       content_type=@cf_sys.QueueContentType::Json,
       delay_seconds=30.0,
     ),
   )
-
-  let sent = queue.send(
-    Json::object(Map([("task", Json::string("a"))])),
-    options=@cf_sys.QueueSendOptions::new(
-      content_type=@cf_sys.QueueContentType::Json,
-    ),
-  )
-  let batch = queue.send_batch(
-    Json::array([
-      Json::object(Map([("body", Json::string("b"))])),
-      Json::object(Map([("body", Json::string("c"))])),
-    ]),
-    options=Json::object(Map([("delaySeconds", Json::number(5.0))])),
-  )
-  let _ = (sent, batch)
   @http.Response::text("queued", status=202)
 }
 ```
 
-Queue **consumers** use `@bindings.on_queue`, `MessageBatch::ack` / `retry`, and `QueueMessage::body_as[T]` — see [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) and the [Cloudflare Queues JavaScript APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/).
-
----
-
-## Service Bindings & Assets
-
-Official docs: [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) · [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/)
+Send a batch with a JSON array and JSON options:
 
 ```moonbit
-pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher
-pub fn assets(env : @runtime.Env, binding? : String) -> ServiceFetcher
+let messages = Json::array([Json::string("a"), Json::string("b")])
+env.jobs().send_batch(messages, options=Json::object(Map([("delaySeconds", Json::number(5.0))])))
 ```
 
-| Method | Signature |
-| --- | --- |
-| `ServiceFetcher::fetch` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError` |
-| `ServiceFetcher::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
-| `ServiceFetcher::from_exports` | `(@runtime.ExecutionContext, String, props? : @json.Json) -> Self` (loopback `ctx.exports`) |
+## Static Assets
 
-`FetchResponse` is the buffered response type returned by `ServiceFetcher::fetch`, `@bindings.fetch`, and Durable Object stubs:
+Serve a file from the configured assets binding:
 
 ```moonbit
-pub(all) struct FetchResponse {
-  status : Int32
-  headers : Array[(String, String)]
-  body : Bytes
-}
-// methods: ok() -> Bool, header(String) -> String?, text() -> String,
-// json() -> @json.Json raise @runtime.HostError
-```
-
-```moonbit
-///|
-pub async fn call_service(env : @runtime.Env) -> @http.Response raise Error {
-  let api = @bindings.service(env, "API")
-  let raw = api.rpc("place_order", args=[Json::number(10.0)])
-  let response = api.fetch(
-    "https://api.internal/health",
-    http_method="GET",
-    headers=[("accept", "application/json")],
-  )
-  let health = if response.ok() { response.text() } else { "down" }
-
-  let assets = @bindings.assets(env)
-  let index = assets.fetch("https://assets.example/index.html")
-  let _ = (health, index, raw)
-  @http.Response::json(raw)
+pub async fn fetch_asset(env : @runtime.Env) -> @http.Response raise Error {
+  let res = @bindings.assets(env).fetch("https://assets.example/index.html")
+  if res.ok() { @http.Response::html(res.text()) } else { @http.Response::not_found() }
 }
 ```
 
-With `generateTypes: true`, a **same-worker** service binding whose `worker` matches the current Worker and whose `exportName` resolves to a local `WorkerEntrypoint` generates a strongly typed `<Name>Client` (for example `MathServiceClient`) with typed RPC methods and `fetch`:
-
-```moonbit
-pub async fn sum(env : AppEnv) -> Int32 raise Error {
-  env.math().add(20, 22) // generated MathServiceClient::add -> Int32
-}
-```
-
-Remote service bindings (`worker` pointing to another Worker) stay `@bindings.ServiceFetcher`, so decode `rpc` results with `@json.from_json` using a shared type. For loopback `ctx.exports`, `ServiceFetcher::from_exports(ctx, "Greeter", props)` passes `props` readable via `ctx.props()`. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) and [Vite & Configuration](/moonflare/start/vite/).
-
-`@cf_sys.Fetcher` is the raw generated handle for bindings such as Browser Rendering (and values returned by Dispatch Namespaces or Container TCP ports); it exposes `fetch(input : JsValue, init? : Json) -> JsValue raise @cf_sys.CfError`.
-
----
+For Service Bindings, typed RPC clients, and the async `ServiceFetcher::fetch` / `rpc` methods, see [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/#service-bindings). Official docs: [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) · [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).
 
 ## Outbound fetch
 
-Official docs: [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/)
+Use `@bindings.fetch` for JSON or text responses and `@bindings.fetch_stream` to proxy a response body. Both raise `@runtime.HostError`. HTTP failure statuses return a response, so check `resp.ok()` or `resp.status`.
 
-MoonFlare exposes two layers: `@bindings.fetch` / `fetch_stream` return MoonBit-friendly response structs that compose with `@http`, while `@cf_sys.fetch` / `Request` / `Response` / `Headers` expose the raw Web Fetch API.
+`http_method` defaults to `"GET"`, `headers` to `[]`, and `body` to `b""`. `timeout_ms` adds a request timeout, and `redirect` accepts `"follow"`, `"manual"`, or `"error"`. For authenticated requests, avoid redirects that could forward credentials; see Cloudflare's [Request API](https://developers.cloudflare.com/workers/runtime-apis/request/).
 
-### `@bindings.fetch` and `fetch_stream`
-
-```moonbit
-pub async fn fetch(
-  String,
-  http_method? : String,
-  headers? : Array[(String, String)],
-  body? : Bytes,
-  cf? : @json.Json,
-  timeout_ms? : Int32,
-  redirect? : String,
-) -> FetchResponse raise @runtime.HostError
-
-pub async fn fetch_stream(
-  String,
-  http_method? : String,
-  headers? : Array[(String, String)],
-  body? : Bytes,
-  cf? : @json.Json,
-  timeout_ms? : Int32,
-  redirect? : String,
-) -> StreamingFetchResponse raise @runtime.HostError
-```
-
-`http_method` defaults to `"GET"`, `headers` to `[]`, and `body` to `b""`. `timeout_ms` wires `AbortSignal.timeout(...)` on JS (host timeout on Wasm/WasmGC); `redirect` accepts `"follow"`, `"manual"`, or `"error"`. HTTP non-2xx responses are not errors — check `resp.ok()` or `resp.status`.
-
-`StreamingFetchResponse` (from `fetch_stream`) has fields `status : Int32`, `url : String`, `redirected : Bool`, `headers : @http.Headers`, and `body : @http.ReadableStream`, plus methods `ok()`, `header(String) -> String?`, `async text()` / `bytes()` / `json()`, and `async cancel() -> Unit` (all raising `@runtime.HostError` except `ok` / `header`).
+### Fetch JSON
 
 ```moonbit
-///|
-pub async fn proxy_and_stream(
-  _req : @http.Request,
-  env : AppEnv,
-) -> @http.Response raise Error {
+pub async fn fetch_item(env : AppEnv, id : String) -> @http.Response raise Error {
   let resp = @bindings.fetch(
-    "https://api.example.com/items",
-    http_method="POST",
-    headers=[
-      ("content-type", "application/json"),
-      ("authorization", "Bearer " + env.api_key()),
-    ],
-    body=@runtime.encode_utf8("{\"name\":\"Ada\"}"),
+    "https://api.example.com/items/" + id,
+    headers=[("authorization", "Bearer " + env.api_key())],
     timeout_ms=5000,
-    redirect="follow",
+    redirect="error",
   )
   if !resp.ok() {
-    return @http.Response::error("upstream failed: " + resp.text(), status=502)
+    return @http.Response::error("upstream request failed", status=502)
   }
-  let data = resp.json()
-  let _ = data
+  @http.Response::json(resp.json())
+}
+```
 
+### Proxy a streaming response
+
+```moonbit
+pub async fn proxy_feed() -> @http.Response raise Error {
   let upstream = @bindings.fetch_stream(
-    "https://cdn.example.com/stream",
+    "https://cdn.example.com/feed",
     timeout_ms=10_000,
-    redirect="follow",
   )
   if !upstream.ok() {
     upstream.cancel()
-    return @http.Response::error("stream failed", status=502)
+    return @http.Response::error("upstream unavailable", status=502)
   }
-  let headers = @http.Headers::new()
-  headers.set("x-upstream-url", upstream.url)
-  headers.set("x-upstream-redirected", if upstream.redirected { "1" } else { "0" })
-  @http.Response::stream(upstream.body, status=upstream.status, headers=headers)
+  @http.Response::stream(upstream.body, status=upstream.status)
 }
 ```
 
-Calling `text()` / `bytes()` / `json()` drains the stream; call `cancel()` to release the body without consuming it.
-
-### Raw Web API (`@cf_sys`)
-
-```moonbit
-pub async fn fetch(String, init? : RequestInit) -> Response raise @cf_sys.CfError
-pub async fn fetch_request(Request, init? : RequestInit) -> Response raise @cf_sys.CfError
-pub fn Request::new(String, init? : RequestInit) -> Self raise @cf_sys.CfError
-pub fn Response::new(body? : JsValue, init? : ResponseInit) -> Self raise @cf_sys.CfError
-pub fn Response::from_json(@json.Json, init? : ResponseInit) -> Self raise @cf_sys.CfError
-pub fn Response::redirect(String, status? : Double) -> Self raise @cf_sys.CfError
-pub fn Headers::new(init? : @json.Json) -> Self raise @cf_sys.CfError
-```
-
-`RequestInit::new(method_?, headers?, body?, redirect?, fetcher?, cf?, cache?, integrity?, signal?, encode_response_body?)` and `ResponseInit::new(status?, status_text?, headers?, cf?, web_socket?, encode_body?)` are typed option structs. `Request` and `Response` expose the usual Web methods (`url()`, `http_method()`, `headers()`, `text()`, `json()`, `read_bytes()`, `array_buffer()`, `body()`, `clone()`, `cf()`, `status()`, `ok()`, `web_socket()`); `Headers` supports `get`, `set`, `append`, `delete`, `has`, `get_all`, and `get_set_cookie`.
-
-```moonbit
-///|
-pub async fn raw_fetch() -> @http.Response raise Error {
-  let resp = @cf_sys.fetch(
-    "https://api.example.com/items",
-    init=@cf_sys.RequestInit::new(
-      headers=Json::object(Map([("accept", Json::string("application/json"))])),
-    ),
-  )
-  let body = resp.read_bytes()
-  let status = if resp.ok() { 200 } else { 502 }
-  @http.Response::bytes(body, status=status)
-}
-```
-
----
+Calling `text()`, `bytes()`, or `json()` drains the stream; call `cancel()` to release an unused body. `StreamingFetchResponse` also exposes `url`, `redirected`, and `headers`. For raw Web `Request` / `Response` / `Headers` types or `@cf_sys.fetch`, see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
 
 ## TCP Sockets
 
-Official docs: [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)
+Use `@bindings.connect_tcp` for non-HTTP protocols; Cloudflare restricts TCP sockets to ports outside HTTP and HTTPS. See [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) for allowed ports and `secure_transport` options. Always close the socket on both success and error paths.
 
 ```moonbit
-pub async fn connect_tcp(
-  String,
-  Int32,
-  secure_transport? : String,
-  allow_half_open? : Bool,
-) -> TcpSocket raise @runtime.HostError
-```
-
-`secure_transport` defaults to `"off"` and accepts `"off"`, `"on"`, or `"starttls"`; `allow_half_open` defaults to `false`.
-
-| Method | Signature |
-| --- | --- |
-| `TcpSocket::read` | `async (Self) -> Bytes? raise @runtime.HostError` (`None` at EOF) |
-| `TcpSocket::write` | `async (Self, Bytes) -> Unit raise @runtime.HostError` |
-| `TcpSocket::close` | `async (Self) -> Unit raise @runtime.HostError` |
-
-`TcpSocket::write` takes `Bytes`; encode text with `@runtime.encode_utf8(text)` (the `write_text` helper lives on `@http.StreamWriter` for streaming HTTP responses).
-
-```moonbit
-///|
-pub async fn tcp_http_get() -> @http.Response raise Error {
-  let socket = @bindings.connect_tcp("example.com", 80)
-  socket.write(
-    @runtime.encode_utf8("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"),
-  )
-  let buf = StringBuilder()
-  while true {
+pub async fn redis_ping() -> String raise Error {
+  let socket = @bindings.connect_tcp("redis.example.com", 6379)
+  let result : Result[String, Error] = try {
+    socket.write(@runtime.encode_utf8("PING\r\n"))
     match socket.read() {
-      Some(chunk) => buf.write_string(@runtime.decode_utf8_lossy(chunk))
-      None => break
+      Some(chunk) => Ok(@runtime.decode_utf8_lossy(chunk))
+      None => Ok("")
     }
+  } catch {
+    err => Err(err)
   }
-  socket.close()
-  @http.Response::text(buf.to_string())
+  socket.close() catch { _ => () }
+  match result {
+    Ok(reply) => reply
+    Err(err) => raise err
+  }
 }
 ```
-
----
 
 ## Workers AI
 
-Official docs: [Workers AI](https://developers.cloudflare.com/workers-ai/)
+Configure `AI: bindings.ai()` and call `env.ai().run(...)`:
 
 ```moonbit
-let ai = @cf_sys.Ai::from_env(env, "AI")
-// or: let ai = env.ai()
-```
-
-| Method | Signature |
-| --- | --- |
-| `Ai::run` | `async (Self, String, @json.Json, options? : @json.Json) -> @json.Json raise @cf_sys.CfError` |
-| `Ai::models` | `async (Self, params? : @json.Json) -> @json.Json raise @cf_sys.CfError` |
-| `Ai::to_markdown` | `async (Self, @json.Json, options? : @json.Json) -> @json.Json raise @cf_sys.CfError` |
-| `Ai::gateway` | `(Self, String) -> JsValue raise @cf_sys.CfError` |
-| `Ai::ai_gateway_log_id` | `(Self) -> String? raise @cf_sys.CfError` |
-
-```moonbit
-///|
-pub async fn run_model(
-  req : @http.Request,
-  env : AppEnv,
-) -> @http.Response raise Error {
-  let ai = env.ai()
-  let body = req.json()
-  let prompt = match body {
-    Json::Object(obj) =>
-      match obj.get("prompt") {
-        Some(Json::String(s)) => s
-        _ => "Write a haiku about Cloudflare Workers"
-      }
-    _ => "Write a haiku about Cloudflare Workers"
-  }
-
-  let result = ai.run(
-    "@cf/meta/llama-3.1-8b-instruct",
-    Json::object(Map([("prompt", Json::string(prompt))])),
+pub async fn ask_ai(env : AppEnv, question : String) -> String raise Error {
+  let result = env.ai().run(
+    "@cf/meta/llama-3.2-3b-instruct",
+    Json::object(Map([
+      ("messages", Json::array([
+        Json::object(Map([
+          ("role", Json::string("user")),
+          ("content", Json::string(question)),
+        ])),
+      ])),
+    ])),
   )
-  let models = ai.models(params=Json::object(Map([("search", Json::string("llama"))])))
-  let _gateway_handle : @cf_sys.JsValue = ai.gateway("my-gateway")
-  let log_id : String? = ai.ai_gateway_log_id()
-  let _ = (models, log_id)
-  @http.Response::json(result)
+  match result {
+    Json::Object(obj) =>
+      match obj.get("response") {
+        Some(Json::String(text)) => text
+        _ => ""
+      }
+    _ => ""
+  }
 }
 ```
 
-`Ai::to_markdown` accepts an array of image/text inputs (each with a `name` and `blob`) plus optional JSON options and returns the markdown conversion result.
-
----
+Use `models()` to list available models, `gateway("my-gateway")` to route requests through [AI Gateway](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/), and `to_markdown()` to convert images or documents. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and the [model catalog](https://developers.cloudflare.com/workers-ai/models/).
 
 ## Vectorize
 
-Official docs: [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/)
+Configure `VEC: bindings.vectorize({ name: "docs" })` and use `env.vec()`.
+
+### Upsert
 
 ```moonbit
-let index = @cf_sys.Vectorize::from_env(env, "VEC")
-// or: let index = env.vec()
-```
-
-| Method | Signature |
-| --- | --- |
-| `Vectorize::query` | `async (Self, @json.Json, options? : VectorizeQueryOptions) -> VectorizeMatches raise @cf_sys.CfError` |
-| `Vectorize::query_by_id` | `async (Self, String, options? : VectorizeQueryOptions) -> VectorizeMatches raise @cf_sys.CfError` |
-| `Vectorize::insert` | `async (Self, @json.Json) -> VectorizeAsyncMutation raise @cf_sys.CfError` |
-| `Vectorize::upsert` | `async (Self, @json.Json) -> VectorizeAsyncMutation raise @cf_sys.CfError` |
-| `Vectorize::delete_by_ids` | `async (Self, Array[String]) -> VectorizeAsyncMutation raise @cf_sys.CfError` |
-| `Vectorize::get_by_ids` | `async (Self, Array[String]) -> @json.Json raise @cf_sys.CfError` |
-| `Vectorize::describe` | `async (Self) -> @json.Json raise @cf_sys.CfError` |
-
-Typed results and options:
-
-```moonbit
-pub(all) struct VectorizeMatches {
-  matches : Array[VectorizeMatch]
-  count : Double
-}
-
-pub(all) struct VectorizeMatch {
-  values : Array[Double]?
-  id : String
-  namespace_ : String?
-  metadata : @json.Json?
-  score : Double
-}
-
-pub(all) struct VectorizeAsyncMutation {
-  mutation_id : String
-}
-
-pub(all) struct VectorizeQueryOptions {
-  top_k : Double?
-  namespace_ : String?
-  return_values : Bool?
-  return_metadata : @json.Json?
-  filter : @json.Json?
-}
-pub fn VectorizeQueryOptions::new(
-  top_k? : Double,
-  namespace_? : String,
-  return_values? : Bool,
-  return_metadata? : @json.Json,
-  filter? : @json.Json,
-) -> Self
-```
-
-```moonbit
-///|
-pub async fn search_docs(env : AppEnv) -> @http.Response raise Error {
-  let index = env.vec()
-
-  let mutation = index.upsert(
+pub async fn upsert_doc(
+  env : AppEnv,
+  id : String,
+  vector : Array[Double],
+) -> String raise Error {
+  let mutation = env.vec().upsert(
     Json::array([
       Json::object(Map([
-        ("id", Json::string("doc-1")),
-        (
-          "values",
-          Json::array([Json::number(0.1), Json::number(0.2), Json::number(0.3)]),
-        ),
-        (
-          "metadata",
-          Json::object(Map([("kind", Json::string("doc"))])),
-        ),
-      ]),
+        ("id", Json::string(id)),
+        ("values", ToJson::to_json(vector)),
+        ("metadata", Json::object(Map([("kind", Json::string("doc"))]))),
+      ])),
     ]),
   )
-  let _mutation_id = mutation.mutation_id
-
-  let options = @cf_sys.VectorizeQueryOptions::new(
-    top_k=5.0,
-    return_values=true,
-    return_metadata=Json::string("all"),
-    filter=Json::object(Map([("kind", Json::string("doc"))])),
-  )
-
-  let results = index.query(
-    Json::array([Json::number(0.1), Json::number(0.2), Json::number(0.3)]),
-    options=options,
-  )
-  let by_id = index.query_by_id("doc-1", options=options)
-  let deleted = index.delete_by_ids(["doc-2"])
-  let _ = (by_id, deleted)
-
-  for m in results.matches {
-    let _ = (m.id, m.score, m.metadata)
-  }
-  @http.Response::json(ToJson::to_json(results))
+  mutation.mutation_id
 }
 ```
 
----
+### Query
+
+```moonbit
+pub async fn search_docs(
+  env : AppEnv,
+  vector : Array[Double],
+) -> Array[@cf_sys.VectorizeMatch] raise Error {
+  let results = env.vec().query(
+    ToJson::to_json(vector),
+    options=@cf_sys.VectorizeQueryOptions::new(
+      top_k=5.0,
+      return_metadata=Json::string("all"),
+      filter=Json::object(Map([("kind", Json::string("doc"))])),
+    ),
+  )
+  results.matches
+}
+```
+
+Upserts become searchable asynchronously, so a new vector may not appear in an immediate query. Query vectors must match the index's configured dimensions and similarity metric. See the [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) and [Metadata filtering](https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
 
 ## Cloudflare Images
 
-Official docs: [Images bindings](https://developers.cloudflare.com/images/transform-images/bindings/)
+Configure `IMAGES: bindings.images()` and use `env.images()`. Pass the request body as a readable stream, then return the transformed image stream with its content type:
 
 ```moonbit
-let images = @cf_sys.ImagesBinding::from_env(env, "IMAGES")
-// or: let images = env.images()
-```
-
-| Method | Signature |
-| --- | --- |
-| `ImagesBinding::input` | `(Self, JsValue, options? : ImageInputOptions) -> ImageTransformer raise @cf_sys.CfError` |
-| `ImagesBinding::info` | `async (Self, JsValue, options? : ImageInputOptions) -> @json.Json raise @cf_sys.CfError` |
-| `ImagesBinding::text` | `(Self, String, @json.Json) -> ImageTransformer raise @cf_sys.CfError` |
-| `ImageTransformer::transform` | `(Self, ImageTransform) -> Self raise @cf_sys.CfError` |
-| `ImageTransformer::output` | `async (Self, ImageOutputOptions) -> ImageTransformationResult raise @cf_sys.CfError` |
-| `ImageTransformationResult::content_type` | `(Self) -> String raise @cf_sys.CfError` |
-| `ImageTransformationResult::response` | `(Self, options? : ImageTransformationResponseOptions) -> JsValue raise @cf_sys.CfError` |
-
-`ImageTransform::new(width?, height?, background?, blur?, border?, brightness?, contrast?, fit?, flip?, gamma?, segment?, gravity?, rotate?, saturation?, sharpen?, trim?)`, `ImageOutputOptions::new(format~, quality?, background?, anim?)`, and `ImageTransformationResponseOptions::new(headers?)` are typed option structs. Enums include `ImageFit`, `ImageFlip`, `ImageRotate`, `ImageSegment`, `ImageOutputFormat`, and `ImageInputEncoding`.
-
-```moonbit
-///|
 pub async fn transform_image(
   req : @http.Request,
   env : AppEnv,
 ) -> @http.Response raise Error {
   let images = env.images()
-  let input = @cf_sys.js_from_bytes(req.bytes())
-  let result = images
-    .input(input)
+  let body = match req.body_stream() {
+    Some(stream) => stream.to_cf_sys().as_js_value()
+    None => return @http.Response::text("missing image", status=400)
+  }
+  let out = images
+    .input(body)
     .transform(
       @cf_sys.ImageTransform::new(
         width=1200.0,
@@ -487,200 +228,98 @@ pub async fn transform_image(
         quality=80.0,
       ),
     )
-  let content_type = result.content_type()
-  let response = result.response()
-  let _ = response
-  @http.Response::text(content_type)
+  let content_type = out.content_type()
+  let stream = @http.ReadableStream::from_cf_sys(
+    @cf_sys.ReadableStream::from_js_value(out.image()),
+  )
+  @http.Response::stream(stream, content_type=content_type)
 }
 ```
 
-`ImageTransformationResult::image(options?)` returns the transformed image stream as a `JsValue`; `response(options?)` returns a Web `Response` handle ready to return from a Worker.
-
----
+`ImageTransformationResult::image()` returns a JavaScript readable stream; bridge it with `@cf_sys.ReadableStream::from_js_value` and `@http.ReadableStream::from_cf_sys`. `response()` returns a raw Web `Response` handle. See the [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/).
 
 ## Rate Limiting
 
-Official docs: [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+Configure `RL: bindings.rateLimit({ namespace: "RL", simple: { limit: 60, period: 60 } })` and use `env.rl()`:
 
 ```moonbit
-let limiter = @cf_sys.RateLimit::from_env(env, "RL")
-// or: let limiter = env.rl()
-```
-
-| Method | Signature |
-| --- | --- |
-| `RateLimit::limit` | `async (Self, RateLimitOptions) -> RateLimitOutcome raise @cf_sys.CfError` |
-| `RateLimit::is_allowed` | `async (Self, String) -> Bool raise @cf_sys.CfError` (extension over `limit`) |
-
-```moonbit
-pub(all) struct RateLimitOptions {
-  key : String
-  delta : Double?
-}
-pub fn RateLimitOptions::new(key~ : String, delta? : Double) -> Self
-
-pub(all) struct RateLimitOutcome {
-  success : Bool
-}
-```
-
-```moonbit
-///|
 pub async fn rate_limited(
   req : @http.Request,
   env : AppEnv,
 ) -> @http.Response raise Error {
-  let limiter = env.rl()
-  let key = match req.header("cf-connecting-ip") {
-    Some(ip) => ip
-    None => "anonymous"
-  }
-  if limiter.is_allowed(key) {
+  let key = req.header("cf-connecting-ip").unwrap_or("anonymous")
+  if env.rl().is_allowed(key) {
     @http.Response::text("ok")
   } else {
-    let outcome = limiter.limit(
-      @cf_sys.RateLimitOptions::new(key=key, delta=1.0),
-    )
-    let _ = outcome.success
     @http.Response::text("rate limited", status=429)
   }
 }
 ```
 
----
+`is_allowed(key)` consumes one token and returns whether the request is allowed; call it once per request. Rate limits are approximate and scoped to a Cloudflare location by default (configure `scope: "global"` for a global counter). See [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 
 ## Analytics Engine
 
-Official docs: [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/)
+Write one data point per event. `indexes` fill the `index1` column (for example a path or tenant ID), `blobs` fill string columns `blob1`–`blob20`, and `doubles` fill numeric columns `double1`–`double20`:
 
 ```moonbit
-let analytics = @cf_sys.AnalyticsEngineDataset::from_env(env, "ANALYTICS")
-// or: let analytics = env.analytics()
-```
-
-`AnalyticsEngineDataset::write_data_point` is **synchronous** on both targets:
-
-```moonbit
-pub fn AnalyticsEngineDataset::write_data_point(
-  Self,
-  event? : AnalyticsEngineDataPoint,
-) -> Unit raise @cf_sys.CfError
-
-pub(all) struct AnalyticsEngineDataPoint {
-  indexes : Array[@json.Json?]?
-  doubles : Array[Double]?
-  blobs : Array[@json.Json?]?
-}
-pub fn AnalyticsEngineDataPoint::new(
-  indexes? : Array[@json.Json?],
-  doubles? : Array[Double],
-  blobs? : Array[@json.Json?],
-) -> Self
-```
-
-```moonbit
-///|
 pub fn record_request(
   req : @http.Request,
   env : AppEnv,
+  elapsed_ms : Double,
 ) -> Unit raise @cf_sys.CfError {
-  let analytics = env.analytics()
-  analytics.write_data_point(
+  env.analytics().write_data_point(
     event=@cf_sys.AnalyticsEngineDataPoint::new(
       indexes=[Some(Json::string(req.url.pathname))],
-      doubles=[1.5],
-      blobs=[Some(Json::string(req.http_method.to_string())), None],
+      doubles=[elapsed_ms],
+      blobs=[Some(Json::string(req.http_method.to_string()))],
     ),
   )
 }
 ```
 
----
+`write_data_point` is synchronous. Query the dataset with Analytics Engine SQL, for example `SELECT double1 FROM ... WHERE index1 = ...`. See [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/).
 
 ## Web Crypto
 
-Official docs: [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)
+Use `@cf_sys.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. Data, keys, and results are `JsValue` handles; convert with `js_from_bytes` and `js_as_bytes`:
 
 ```moonbit
-let crypto = @cf_sys.crypto()
-let uuid = crypto.random_uuid()
-let subtle = crypto.subtle()
-```
-
-| Method | Signature |
-| --- | --- |
-| `Crypto::random_uuid` | `(Self) -> String raise @cf_sys.CfError` |
-| `Crypto::subtle` | `(Self) -> SubtleCrypto raise @cf_sys.CfError` |
-| `SubtleCrypto::digest` | `async (Self, @json.Json, JsValue) -> JsValue raise @cf_sys.CfError` |
-| `SubtleCrypto::sign` | `async (Self, @json.Json, JsValue, JsValue) -> JsValue raise @cf_sys.CfError` |
-| `SubtleCrypto::verify` | `async (Self, @json.Json, JsValue, JsValue, JsValue) -> Bool raise @cf_sys.CfError` |
-| `SubtleCrypto::timing_safe_equal` | `(Self, JsValue, JsValue) -> Bool raise @cf_sys.CfError` |
-
-`SubtleCrypto` also exposes `encrypt`, `decrypt`, `generate_key`, `import_key`, `export_key`, `derive_bits`, `derive_key`, `wrap_key`, and `unwrap_key`. Algorithm arguments are `Json` (for example `Json::string("SHA-256")` or a parameter object), while data, keys, and results are `JsValue` handles (use `@cf_sys.js_from_bytes` for `Bytes`).
-
-```moonbit
-///|
-pub async fn digest_example() -> @http.Response raise Error {
-  let crypto = @cf_sys.crypto()
-  let uuid = crypto.random_uuid()
-  let subtle = crypto.subtle()
-
-  let data = @cf_sys.js_from_bytes(@runtime.encode_utf8("hello crypto"))
-  let digest = subtle.digest(Json::string("SHA-256"), data)
-  let same = subtle.timing_safe_equal(digest, digest)
-
-  let _ = uuid
-  @http.Response::json(
-    Json::object(Map([("digest_equal", Json::boolean(same))])),
+pub async fn sign_and_verify_hmac(
+  secret : String,
+  payload : Bytes,
+) -> Bool raise Error {
+  let subtle = @cf_sys.crypto().subtle()
+  let import_algorithm = Json::object(Map([
+    ("name", Json::string("HMAC")),
+    ("hash", Json::string("SHA-256")),
+  ]))
+  let key = subtle.import_key(
+    "raw",
+    @cf_sys.js_from_bytes(@runtime.encode_utf8(secret)),
+    import_algorithm,
+    false,
+    ["sign", "verify"],
   )
+  let data = @cf_sys.js_from_bytes(payload)
+  let signature = subtle.sign(Json::string("HMAC"), key, data)
+  subtle.verify(Json::string("HMAC"), key, signature, data)
 }
 ```
 
-For signing, pass a key handle from `generate_key` or `import_key`:
+To verify a signature supplied by a caller, import the key with `["verify"]` and pass the caller's bytes to `subtle.verify`. `Crypto::random_uuid()` returns a UUID when you need one. See [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
-```moonbit
-let signature = subtle.sign(Json::string("HMAC"), key, data)
-let valid = subtle.verify(Json::string("HMAC"), key, signature, data)
-```
-
----
-
-## Additional `@cf_sys` bindings
+## Additional bindings
 
 | Binding | MoonBit type | Key methods | Cloudflare docs |
 | --- | --- | --- | --- |
-| Workflows client | `@cf_sys.Workflow`, `WorkflowInstance` | `create(options?)`, `get(id)`, `create_batch(Json)`, `delete_batch(Array[String])`; instance `id()`, `status() -> InstanceStatus`, `send_event(Json)`, `pause()`, `resume_()`, `restart(options?)`, `terminate(options?)`, `delete()` | [Workflows guide](/moonflare/workers/workflows/) · [Cloudflare Workflows](https://developers.cloudflare.com/workflows/) |
-| Pipelines | `@cf_sys.Pipeline` | `send(Json) -> Unit` | [Pipelines](https://developers.cloudflare.com/pipelines/) |
-| Secrets Store | `@cf_sys.SecretsStoreSecret` | `get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
-| Stream | `@cf_sys.StreamBinding`, `StreamVideoHandle` | `upload(url, params?)`, `clip(url, Json)`, `create_direct_upload(Json)`, `video(id)` → `id()`, `details()`, `update(Json)`, `delete()`, `generate_token(options?)` | [Stream](https://developers.cloudflare.com/stream/) |
-| Containers | `@cf_sys.Container` | `start(options?)`, `monitor()`, `signal(signal)`, `destroy(error?)`, `exec(cmd, options?)`, `get_tcp_port(port)` → `Fetcher`, `running()`, `inspect()`, `images()`, `set_inactivity_timeout(seconds)` | [Containers](https://developers.cloudflare.com/containers/) |
-| Dispatch Namespaces | `@cf_sys.DispatchNamespace` | `get(script_name, args?, options?) -> Fetcher`; `Fetcher::fetch(input, init?)` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Send Email | `@cf_sys.SendEmail` | `send(Json) -> Json` | [Send Email](https://developers.cloudflare.com/email-routing/email-workers/send-email-workers/) |
-| Worker Loader | `@cf_sys.WorkerLoader` | `load(Json) -> Json`, `get(name?, code : JsValue) -> Json` | [Dynamic Worker Loaders](https://developers.cloudflare.com/workers/runtime-apis/bindings/worker-loader/) |
-| Browser Rendering | `@cf_sys.Fetcher` | `from_env(env, "BROWSER")`, `fetch(input : JsValue, init? : Json) -> JsValue` | [Browser Rendering](https://developers.cloudflare.com/browser-rendering/) |
+| Pipelines | `@cf_sys.Pipeline` | `async send(Json) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Secrets Store | `@cf_sys.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
+| Stream | `@cf_sys.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |
+| Containers | `@cf_sys.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port` | [Containers](https://developers.cloudflare.com/containers/) |
+| Dispatch Namespaces | `@cf_sys.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
+| Send Email | `@cf_sys.SendEmail` | `async send(Json) -> Json` | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
+| Worker Loader | `@cf_sys.WorkerLoader` | `load(Json)`, `get(name?, code)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Browser Rendering | `@cf_sys.Fetcher` | `async fetch(input, init?)`, `from_env(env, "BROWSER")` | [Browser Run](https://developers.cloudflare.com/browser-run/) |
 
-```moonbit
-///|
-pub async fn trigger_workflow(env : AppEnv) -> @http.Response raise Error {
-  let workflow = env.order_workflow()
-  let instance = workflow.create(
-    options=@cf_sys.WorkflowInstanceCreateOptions::new(
-      id="order-42",
-      params=Json::object(Map([("orderId", Json::string("ord-42"))])),
-      location_hint=@cf_sys.WorkflowInstanceLocationHint::Wnam,
-    ),
-  )
-  let status : @cf_sys.InstanceStatus = instance.status()
-  let id = instance.id()
-  @http.Response::json(
-    Json::object(
-      Map([
-        ("id", Json::string(id)),
-        ("status", Json::string(status.status)),
-      ]),
-    ),
-  )
-}
-```
-
-`WorkflowInstanceCreateOptions::new(id?, params?, retention?, location_hint?)` accepts the typed `WorkflowInstanceLocationHint` enum. See [Workflows](/moonflare/workers/workflows/) for the server-side `WorkflowEntrypoint` and `WorkflowStep` API.
+For the Workflows client and server APIs, see [Workflows](/moonflare/workers/workflows/). Full signatures for every type above are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
