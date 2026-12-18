@@ -3,9 +3,9 @@ title: Entrypoints & RPC
 description: Export fetch, scheduled, queue, tail, and email handlers, define typed WorkerEntrypoint RPC services, and call services through bindings or loopback ctx.exports.
 ---
 
-Cloudflare Workers can export multiple event handlers and named service entrypoints from one script. With [`moonflare/vite`](/moonflare/start/vite/), the plugin inspects your MoonBit package and generates the Worker wrapper automatically — no manual `register()` or `mf_init()` boilerplate.
+Cloudflare Workers can export event handlers and named service entrypoints from one script. Export a public handler from your MoonBit package, and the MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) connect it to the corresponding Workers event.
 
-## Automatically discovered handlers
+## Discovered handlers
 
 | Handler | MoonBit export | Cloudflare reference |
 | :--- | :--- | :--- |
@@ -15,9 +15,11 @@ Cloudflare Workers can export multiple event handlers and named service entrypoi
 | Tail logs | `pub async fn tail(events : Array[@bindings.TailEvent], env, ctx) -> Unit` | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
 | Inbound email | `pub async fn email(message : @bindings.EmailMessage, env, ctx) -> Unit` | [Email Workers](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/) |
 
-Each handler receives `env` (either `@runtime.Env` or the generated `AppEnv`) and `ctx : @runtime.ExecutionContext`. When `env` is typed `AppEnv`, the plugin wraps it with `AppEnv::from(raw_env)` automatically.
+Each handler receives `env` (either `@runtime.Env` or the generated `AppEnv`) and `ctx : @runtime.ExecutionContext`. When `env` is typed `AppEnv`, the plugin wraps the raw environment with `AppEnv::from`.
 
 ### `scheduled`
+
+Configure a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) to invoke `scheduled`:
 
 ```moonbit
 pub async fn scheduled(
@@ -27,7 +29,9 @@ pub async fn scheduled(
 ) -> Unit {
   let key = "cron:" + event.cron
   ctx.wait_until(async fn() noraise {
-    let _ = env.cache().put_text(key, event.scheduled_time_ms.to_string()) catch {
+    try {
+      env.cache().put_text(key, event.scheduled_time_ms.to_string())
+    } catch {
       _ => ()
     }
   })
@@ -38,11 +42,25 @@ pub async fn scheduled(
 
 ### `queue`
 
+Configure a [Queue consumer](https://developers.cloudflare.com/queues/configuration/configure-queues/) on your queue to invoke `queue`. The `Job` payload matches the producer in [Platform & AI](/moonflare/bindings/platform-and-ai/):
+
 ```moonbit
-#derive(FromJson)
+#derive(ToJson, FromJson)
 pub(all) struct Job {
   id : String
-  action : String
+  event : String
+}
+
+pub async fn process_job(job : Job) -> Unit raise Error {
+  let resp = @bindings.fetch(
+    "https://api.example.com/events",
+    http_method="POST",
+    headers=[("content-type", "application/json")],
+    body=@runtime.encode_utf8(ToJson::to_json(job).stringify()),
+  )
+  if !resp.ok() {
+    fail("upstream returned \{resp.status}")
+  }
 }
 
 pub async fn queue(
@@ -53,12 +71,13 @@ pub async fn queue(
   for msg in batch.messages {
     let job : Job? = Some(msg.body_as()) catch { _ => None }
     match job {
-      None => batch.retry(msg.id, delay_seconds=10)
+      None => batch.ack(msg.id) // Malformed JSON: retrying will not fix it.
       Some(job) =>
-        if job.action == "delete" {
+        try {
+          process_job(job)
           batch.ack(msg.id)
-        } else {
-          batch.retry(msg.id)
+        } catch {
+          _ => batch.retry(msg.id, delay_seconds=30)
         }
     }
   }
@@ -74,9 +93,13 @@ pub async fn queue(
 | `MessageBatch::ack_all` | `(Self) -> Unit` |
 | `MessageBatch::retry_all` | `(Self) -> Unit` |
 
-`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int32`, `body : @json.Json`, and `body_as[T : @json.FromJson](Self) -> T raise`. Unacknowledged messages follow Cloudflare's default retry behavior. See the [Queues consumer API](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer).
+`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int32`, `body : @json.Json`, and `body_as[T : @json.FromJson](Self) -> T raise`.
+
+When a queue handler returns without error, Cloudflare implicitly acknowledges every message in the batch that was not explicitly retried. `batch.retry(msg.id, delay_seconds=30)` skips that implicit ack for the message and schedules a delayed retry. Ack malformed messages instead of retrying them, or route them to a dead-letter queue; use `msg.attempts` if you need a retry cap. See Cloudflare's [Queues batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 
 ### `tail`
+
+Connect this Worker as a [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) on a producer Worker to receive `tail` events:
 
 ```moonbit
 pub async fn tail(
@@ -97,6 +120,8 @@ pub async fn tail(
 
 ### `email`
 
+Configure [inbound email routing](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) so matching mail invokes `email`:
+
 ```moonbit
 pub async fn email(
   message : @bindings.EmailMessage,
@@ -111,9 +136,9 @@ pub async fn email(
 }
 ```
 
-`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int32`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`. See [Email Workers runtime API](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/).
+`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int32`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`. See the [Email Workers runtime API](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/).
 
-Without Vite, register any handler explicitly with `@bindings.on_scheduled`, `@bindings.on_queue`, `@bindings.on_tail`, `@bindings.on_email`, or `@http.on_fetch`.
+Without Vite, wire handlers with `@bindings.on_scheduled`, `@bindings.on_queue`, `@bindings.on_tail`, `@bindings.on_email`, or `@http.on_fetch`.
 
 ## `WorkerEntrypoint` & Workers RPC
 
@@ -125,54 +150,80 @@ pub(open) trait WorkerEntrypoint {
 }
 ```
 
-`moonflare/vite` discovers every `pub struct` implementing `@bindings.WorkerEntrypoint` (including structs re-exported from a subpackage with `pub using @sub { type MyService }`) and exports it as a Cloudflare [`WorkerEntrypoint`](https://developers.cloudflare.com/workers/runtime-apis/rpc/). Public instance methods become typed [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) methods. An optional `fetch` method exposes an HTTP handler as well.
+The Vite plugins discover every `pub struct` implementing `@bindings.WorkerEntrypoint` (including structs re-exported from a subpackage with `pub using @sub { type MyService }`) and export it as a Cloudflare [`WorkerEntrypoint`](https://developers.cloudflare.com/workers/runtime-apis/rpc/). Public instance methods become typed [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) methods. An optional `fetch` method exposes an HTTP handler as well.
 
-```moonbit
-// api/api.mbt
-#derive(ToJson, FromJson, Eq)
-pub(all) struct Order {
-  id : Int32
-  total : Double
-}
+Typed `<Name>Client` stubs are generated for local entrypoints in your package. Calls to other Workers use `ServiceFetcher` and JSON.
 
-pub struct Api {
-  ctx : @runtime.ExecutionContext
-  env : @runtime.Env
-}
-
-pub impl @bindings.WorkerEntrypoint for Api with init(ctx, env) {
-  { ctx, env }
-}
-
-/// Workers RPC method: positional arguments, typed return value.
-pub fn Api::place_order(self : Api, amount : Double) -> Order {
-  let _ = (self.env, self.ctx)
-  { id: 7, total: amount * 1.2 }
-}
-
-/// Optional HTTP handler, callable through loopback ctx.exports.
-pub fn Api::fetch(self : Api, _req : @http.Request) -> @http.Response {
-  @http.Response::text("props: " + @runtime.stringify_json(self.ctx.props()))
-}
-```
+The `MathService` example below matches `examples/cf-service-rpc`:
 
 ```moonbit
 // worker.mbt
-pub using @api { type Api }
+#derive(ToJson, FromJson, Eq)
+pub(all) struct CalcInput {
+  op : String
+  a : Int32
+  b : Int32
+}
+
+#derive(ToJson, FromJson, Eq)
+pub(all) struct CalcResult {
+  op : String
+  value : Int32
+  label : String
+}
+
+pub struct MathService {
+  ctx : @runtime.ExecutionContext
+}
+
+pub impl @bindings.WorkerEntrypoint for MathService with init(ctx, _env) {
+  { ctx, }
+}
+
+pub fn MathService::add(self : MathService, a : Int32, b : Int32) -> Int32 {
+  a + b
+}
+
+pub fn MathService::compute(
+  self : MathService,
+  input : CalcInput,
+) -> CalcResult raise Error {
+  let value = match input.op {
+    "add" => input.a + input.b
+    "sub" => input.a - input.b
+    "mul" => input.a * input.b
+    _ => fail("unknown op: \{input.op}")
+  }
+  {
+    op: input.op,
+    value,
+    label: "\{input.a} \{input.op} \{input.b} = \{value}",
+  }
+}
 ```
 
 RPC rules enforced by the Vite codegen:
 
-- Arguments and return values marshal as JSON through `ToJson` / `FromJson`. Derive both on structs crossing the RPC boundary.
-- Methods use positional parameters or optional-labelled parameters such as `page? : Int32`. Required labelled parameters, defaulted parameters, and optional-labelled nullable parameters are rejected at build time because JSON RPC cannot distinguish omission from `null`.
-- `init(ctx, env)` runs once per invocation, so each RPC call gets its own `ExecutionContext`.
+**Allowed**
+
+- Positional parameters of types that implement `ToJson` / `FromJson` (primitives and `#derive` structs).
+- Optional-labelled parameters such as `page? : Int32` for non-nullable types. Omitted arguments decode as `None`.
+- Return values that implement `ToJson` / `FromJson`, including `Unit` for no return value.
+
+**Rejected at build time**
+
+- Required labelled parameters (`id~ : String`): use a positional parameter instead.
+- Defaulted parameters (`id~ : String = "x"`): defaults cannot be represented over JSON RPC; apply the default inside the method or use an optional-labelled parameter.
+- Optional-labelled nullable parameters (`page? : Int32?`, `page? : Json`, `page? : Option[T]`): JSON RPC cannot distinguish omission from an explicit `null`; use a positional nullable parameter instead.
+
+`init(ctx, env)` runs once per invocation, so each RPC call gets its own `ExecutionContext`.
 
 ### Service bindings
 
-Configure a service binding in `cloudflare.config.ts` with `bindings.worker({ worker, exportName })`. When `worker` matches the current Worker's `name` and the local struct is discovered, `generateTypes: true` emits a strongly typed `<Name>Client` on `AppEnv`.
+Configure a service binding in `cloudflare.config.ts` with `bindings.worker({ worker, exportName })`. When `worker` matches the current Worker's `name` and the local struct is discovered, `generateTypes: true` emits a typed `MathServiceClient` on `AppEnv`.
 
 ```ts
-// caller cloudflare.config.ts
+// cloudflare.config.ts
 import { bindings, defineConfig, exports } from "cf/config";
 
 export default defineConfig({
@@ -180,7 +231,6 @@ export default defineConfig({
     name: "moonflare-cf-service-rpc",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       MATH: bindings.worker({
         worker: "moonflare-cf-service-rpc",
@@ -194,44 +244,55 @@ export default defineConfig({
 });
 ```
 
+This configuration points `entrypoint` at `entry.mjs` to expose the named export; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+
 ```moonbit
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response {
-  let sum = env.math().add(20, 22) catch {
-    _ => return @http.Response::error("MathService RPC failed", status=502)
+) -> @http.Response raise Error {
+  match (req.http_method, req.url.pathname) {
+    (@http.Method::Get, "/add") => {
+      let sum = env.math().add(20, 22) catch {
+        _ => return @http.Response::error("MathService RPC failed", status=502)
+      }
+      @http.Response::json(
+        Json::object(Map([("sum", Json::number(sum.to_double()))])),
+      )
+    }
+    (@http.Method::Post, "/compute") => {
+      let input : CalcInput = req.json_as()
+      let result = env.math().compute(input) catch {
+        _ => return @http.Response::error("MathService RPC failed", status=502)
+      }
+      @http.Response::json_value(result)
+    }
+    _ => @http.Response::not_found()
   }
-  @http.Response::json(
-    Json::object(Map([("sum", Json::number(sum.to_double()))])),
-  )
 }
 ```
 
-- **Local / same-worker binding:** generated `MathServiceClient` with typed methods (`env.math().add(20, 22)`) and `fetch`. Always set `worker` to the actual Worker name.
-- **Remote service binding:** the remote Worker's MoonBit types are not in your package, so the accessor returns `@bindings.ServiceFetcher`. Call `svc.rpc("place_order", args=[ToJson::to_json(10.0)])` and decode with `@json.from_json(raw)` using a shared or imported struct. `ServiceFetcher::fetch(url, http_method?=, headers?=, body?=)` returns `@bindings.FetchResponse`.
+- **Local / same-worker binding:** the generated `MathServiceClient` exposes typed methods (`env.math().add(20, 22)`, `env.math().compute(input)`) and `fetch`. Set `worker` to your own Worker's name.
+- **Remote service binding:** the remote Worker's MoonBit types are not in your package, so the accessor returns `@bindings.ServiceFetcher`. Call `svc.rpc("add", args=[ToJson::to_json(10), ToJson::to_json(32)])` and decode with `@json.from_json(raw)` using a shared or imported struct. `ServiceFetcher::fetch(url, http_method?=, headers?=, body?=)` returns `@bindings.FetchResponse`.
 - **Without codegen:** `@bindings.service(env, "MATH")` returns the same `ServiceFetcher`.
+
+Catch RPC failures at the HTTP boundary and return a generic error response; log diagnostic details if needed. See Cloudflare's [Service Bindings over RPC](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/) and [Service Bindings over HTTP](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/http/).
 
 ### Loopback `ctx.exports`
 
-Cloudflare's [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) invokes your Worker's own declared exports without duplicating them as `env` self-bindings. Declare exports once and use the generated `AppExports::from(ctx)`. The example below assumes a `Greeter` struct implementing `@bindings.WorkerEntrypoint` with `greet(self, name)` and `fetch(self, req)` methods:
+Cloudflare's [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) invokes your Worker's own declared exports without duplicating them as `env` self-bindings. Declare exports once and use the generated `AppExports::from(ctx)`.
 
 ```ts
 // cloudflare.config.ts
-import { bindings, defineConfig, exports } from "cf/config";
+import { defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
     name: "moonflare-cf-exports-props",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
-    env: {
-      FEATURE_FLAGS: bindings.json({ beta: true }),
-    },
     exports: {
-      Counter: exports.durableObject({ storage: "sqlite" }),
       Greeter: exports.worker(),
     },
   },
@@ -240,6 +301,38 @@ export default defineConfig({
 
 ```moonbit
 // worker.mbt
+#derive(FromJson)
+pub(all) struct GreeterProps {
+  prefix : String
+}
+
+pub struct Greeter {
+  ctx : @runtime.ExecutionContext
+}
+
+pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) {
+  { ctx, }
+}
+
+fn[T : @json.FromJson] props_as(
+  ctx : @runtime.ExecutionContext,
+) -> T? {
+  Some(@json.from_json(ctx.props())) catch { _ => None }
+}
+
+pub fn Greeter::greet(self : Greeter, name : String) -> String {
+  let props : GreeterProps? = props_as(self.ctx)
+  let prefix = match props {
+    Some(props) => props.prefix
+    None => "Hello"
+  }
+  "\{prefix}, \{name}!"
+}
+
+pub fn Greeter::fetch(self : Greeter, _req : @http.Request) -> @http.Response {
+  @http.Response::text(self.greet("World"))
+}
+
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
@@ -249,7 +342,7 @@ pub async fn fetch(
   let props = Json::object(Map([("prefix", Json::string("Howdy"))]))
   let client = app_exports.greeter(props=props)
   let resp = client.fetch("http://internal/greeting") catch {
-    @runtime.HostError(msg) => return @http.Response::error(msg, status=502)
+    _ => return @http.Response::error("Greeter fetch failed", status=502)
   }
   let greeting = client.greet("Moon") catch {
     _ => return @http.Response::error("Greeter RPC failed", status=502)
@@ -263,45 +356,15 @@ pub async fn fetch(
 }
 ```
 
-When the exported entrypoint defines `Greeter::fetch(self, req)`, the generated `GreeterClient::fetch(..., headers~=, body~=)` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`. RPC methods such as `client.greet("Moon")` are typed directly. `AppExports::counter()` returns a `CounterNamespace` backed by `DurableObjectNamespace::from_exports(ctx, "Counter")` — see [Durable Objects](/moonflare/workers/durable-objects/).
+Loopback named exports require `entry.mjs`; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
-For loopback named exports, use a thin `entry.mjs` that re-exports the classes (as in `examples/cf-exports-props/entry.mjs`) so `ctx.exports` sees them:
-
-```js
-import worker, { Counter, Greeter } from "./worker.mbt";
-
-export { Counter, Greeter };
-export default worker;
-```
-
-Without codegen, call `@bindings.ServiceFetcher::from_exports(ctx, "Greeter", props?=Json)` or `@bindings.DurableObjectNamespace::from_exports(ctx, "Counter")` directly.
+When the exported entrypoint defines `Greeter::fetch(self, req)`, the generated `GreeterClient::fetch(..., headers~=, body~=)` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`. RPC methods such as `client.greet("Moon")` are typed. Without codegen, call `@bindings.ServiceFetcher::from_exports(ctx, "Greeter", props?=Json)` or `@bindings.DurableObjectNamespace::from_exports(ctx, "MyDurableObject")`. Durable Object exports get a typed namespace accessor on `AppExports`; see [Durable Objects](/moonflare/workers/durable-objects/).
 
 ### `ctx.props()`
 
-`ExecutionContext::props(Self) -> @json.Json` returns the per-call `props` payload passed to a loopback `ctx.exports` call (see [`ctx.props`](https://developers.cloudflare.com/workers/runtime-apis/context/#props)). It is available inside both RPC methods and `Greeter::fetch`.
+`ExecutionContext::props(Self) -> @json.Json` returns the per-call `props` payload passed to a loopback `ctx.exports` call (see [`ctx.props`](https://developers.cloudflare.com/workers/runtime-apis/context/#props)). It is available inside both RPC methods and `Greeter::fetch`. Decode it with `@json.from_json` or a helper such as `props_as` above.
 
-```moonbit
-#derive(FromJson)
-pub(all) struct GreeterProps {
-  prefix : String
-}
-
-fn props_as[T : @json.FromJson](ctx : @runtime.ExecutionContext) -> T? {
-  Some(@json.from_json(ctx.props())) catch { _ => None }
-}
-
-pub fn Greeter::greet(self : Greeter, name : String) -> String {
-  let prefix = match props_as[GreeterProps](self.ctx) {
-    Some(props) => props.prefix
-    None => "Hello"
-  }
-  "\{prefix}, \{name}!"
-}
-```
-
-The runtime API exposes `ctx.props()` returning raw `Json`; there is no separate `props_as` method on `ExecutionContext`, so decode with `@json.from_json` or a small helper like the one above.
-
-## `Env` vars, secrets, JSON, and `ExecutionContext`
+## Env vars, secrets, JSON, and `ExecutionContext`
 
 `@runtime.Env` reads Cloudflare [environment variables](https://developers.cloudflare.com/workers/configuration/environment-variables/) and [secrets](https://developers.cloudflare.com/workers/configuration/secrets/) by binding name:
 
@@ -311,15 +374,26 @@ The runtime API exposes `ctx.props()` returning raw `Json`; there is no separate
 | `Env::var_opt` | `async (Self, String) -> String? raise @runtime.HostError` | Returns `None` when missing |
 | `Env::var_json` | `async (Self, String) -> @json.Json? raise @runtime.HostError` | Reads `bindings.json(...)` or parses a JSON string |
 
-With `generateTypes: true`, `bindings.text("GREETING")` and `bindings.secret("API_KEY")` become `String` accessors on `AppEnv` (calling `var_required`); `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?` (calling `var_json`).
+Declare values in `cloudflare.config.ts` and use the binding key as the name:
 
-```moonbit
-let api_key = env.var_required("API_KEY") catch {
-  @runtime.HostError(msg) => return @http.Response::error(msg, status=500)
-}
-let debug = env.var_opt("DEBUG") catch { _ => None }
-let flags = env.var_json("FEATURE_FLAGS") catch { _ => None }
+```ts
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      GREETING: bindings.text("hello"),
+      API_KEY: bindings.secret(),
+      FEATURE_FLAGS: bindings.json({ beta: true }),
+    },
+  },
+});
 ```
+
+With `generateTypes: true`, `bindings.text("GREETING")` and `bindings.secret()` for `API_KEY` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
 
 `ExecutionContext` maps to Cloudflare's [context](https://developers.cloudflare.com/workers/runtime-apis/context/):
 
@@ -329,7 +403,7 @@ pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 ```
 
-`ctx.wait_until` keeps background work alive after the response is returned. Because the closure is `noraise`, catch errors inside it:
+`ctx.wait_until` keeps background work alive after the response is returned. The closure is `noraise`, so catch errors inside it:
 
 ```moonbit
 pub async fn fetch(
@@ -339,7 +413,11 @@ pub async fn fetch(
 ) -> @http.Response {
   let path = req.url.pathname
   ctx.wait_until(async fn() noraise {
-    let _ = env.cache().put_text("last_path", path) catch { _ => () }
+    try {
+      env.cache().put_text("last_path", path)
+    } catch {
+      _ => ()
+    }
   })
   @http.Response::text("ok")
 }

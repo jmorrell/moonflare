@@ -3,7 +3,15 @@ title: Durable Objects
 description: Define stateful Durable Objects with synchronous SQLite, KV storage, alarms, typed RPC, and hibernatable WebSockets in MoonFlare.
 ---
 
-[Cloudflare Durable Objects](https://developers.cloudflare.com/durable-objects/) are single-threaded, strongly consistent actors with built-in storage. MoonFlare models each Durable Object as a MoonBit struct implementing `@bindings.DurableObject`; `moonflare/vite` discovers it, generates the Cloudflare wrapper and typed RPC client, and exports it automatically.
+A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) gives a named resource its own state and storage. Each Durable Object is one instance, addressed by name or ID, that processes requests one at a time and keeps its own storage. For example, every request for the same chat room can reach the same object, even when users connect from different locations.
+
+A Durable Object binding follows a short flow:
+
+1. A binding such as `COUNTER: bindings.durableObject(...)` creates a [namespace](https://developers.cloudflare.com/durable-objects/api/namespace/), exposed as `env.counter()`.
+2. Call `get_by_name("room-1")` or `get_by_id(id)` on the namespace to get a [stub](https://developers.cloudflare.com/durable-objects/api/stub/) for one object.
+3. Call a method on the stub, such as `stub.increment(1)` or `stub.fetch_http(url)`.
+
+MoonFlare models each Durable Object as a MoonBit struct implementing `@bindings.DurableObject`. The MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) discover the struct, generate the Cloudflare wrapper and typed RPC client, and export it. See Cloudflare's [Durable Object migrations and exports](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) for how exports are declared in a Worker.
 
 ## Defining a Durable Object
 
@@ -18,7 +26,7 @@ pub(open) trait DurableObject {
 }
 ```
 
-`init(ctx, env)` runs once per instance wake-up. The `fetch`, `alarm`, and WebSocket hooks have default no-op implementations, so implement only the ones you need. Public instance methods (`pub [async] fn Name::method`) become typed Workers RPC methods.
+`init(ctx, env)` runs once per instance wake-up. Only implement the hooks you need. By default, `fetch` returns `501 Not Implemented`, `web_socket_close` acknowledges the close frame so the handshake completes, and `alarm`, `web_socket_message`, and `web_socket_error` do nothing. Public instance methods (`pub [async] fn Name::method`) become typed Workers RPC methods.
 
 ```moonbit
 // counter/counter.mbt
@@ -51,12 +59,14 @@ pub async fn Counter::get_count(self : Counter) -> Int32 raise Error {
 }
 ```
 
-A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package — the MoonBit equivalent of JS `export { Counter } from "./counter"`:
+A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package, which is the MoonBit equivalent of JavaScript's `export { Counter } from "./counter"`:
 
 ```moonbit
 // worker.mbt
 pub using @counter { type Counter }
 ```
+
+The subpackage has its own `moon.pkg` importing `jmorrell/moonflare/bindings`, `jmorrell/moonflare/runtime`, and `moonbitlang/core/json`.
 
 ## Configuration and typed clients
 
@@ -67,28 +77,27 @@ import { bindings, defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
-    name: "my-notes-worker",
+    name: "my-counter-worker",
     entrypoint: "./worker.mbt",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
-      NOTES: bindings.durableObject({
-        worker: "my-notes-worker",
-        exportName: "Notes",
+      COUNTER: bindings.durableObject({
+        worker: "my-counter-worker",
+        exportName: "Counter",
       }),
     },
     exports: {
-      Notes: exports.durableObject({ storage: "sqlite" }),
+      Counter: exports.durableObject({ storage: "sqlite" }),
     },
   },
 });
 ```
 
-Set `worker` to the current Worker's `name` for a local binding. With `generateTypes: true`, `AppEnv::notes()` returns a typed `NotesNamespace`:
+Set `worker` to your own Worker's `name` (`my-counter-worker`). The plugin uses that match to treat the binding as local and generate a typed namespace. With `generateTypes: true`, `AppEnv::counter()` returns a typed `CounterNamespace`:
 
-- `<Name>Namespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `<Name>Stub`.
-- `<Name>Namespace::new_unique_id(jurisdiction?=)` is `async` and raises `HostError`.
-- `<Name>Stub` exposes `fetch`, `fetch_http`, and every public instance method on the struct as a typed RPC method.
+- `CounterNamespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `CounterStub`.
+- `CounterNamespace::new_unique_id(jurisdiction?=)` is `async` and raises `HostError`.
+- `CounterStub` exposes `fetch`, `fetch_http`, and every public instance method on the struct as a typed RPC method.
 
 ```moonbit
 pub async fn fetch(
@@ -96,21 +105,29 @@ pub async fn fetch(
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  let stub = env.notes().get_by_name("board-1")
-  let created = stub.create_note("Hello", "from MoonBit") catch {
-    _ => return @http.Response::error("DO RPC failed", status=500)
+  let name = match req.query("name") {
+    Some(v) => v
+    None => "default"
   }
-  @http.Response::json(created)
+  let count = env.counter().get_by_name(name).increment(1) catch {
+    _ => return @http.Response::error("Counter RPC failed", status=500)
+  }
+  @http.Response::json(
+    Json::object(Map([("count", Json::number(count.to_double()))])),
+  )
 }
 ```
 
-Call an export without a self-binding through loopback `ctx.exports`:
+Call an export without a self-binding through loopback [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports):
 
 ```moonbit
-let stub = AppExports::from(ctx).notes().get_by_name("board-1")
+let stub = AppExports::from(ctx).counter().get_by_name("room-1")
 ```
 
-Without codegen, use `@bindings.durable_object(env, "NOTES") -> @bindings.DurableObjectNamespace` and its `get_by_name` / `get_by_id` / `new_unique_id` methods. `DurableObjectStub` exposes:
+<details>
+<summary>Using Durable Objects without code generation</summary>
+
+Call `@bindings.durable_object(env, "COUNTER") -> @bindings.DurableObjectNamespace` and use its `get_by_name` / `get_by_id` / `new_unique_id` methods. `DurableObjectStub` exposes:
 
 | Method | Signature |
 | :--- | :--- |
@@ -118,85 +135,21 @@ Without codegen, use `@bindings.durable_object(env, "NOTES") -> @bindings.Durabl
 | `DurableObjectStub::fetch_http` | `async (Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError` |
 | `DurableObjectStub::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
 
+</details>
+
 `fetch_http` forwards the full response, including streaming bodies and WebSocket 101 upgrades. For RPC, derive `ToJson` and `FromJson` on structs crossing the boundary; the same RPC parameter rules as [`WorkerEntrypoint`](/moonflare/workers/entrypoints-and-rpc/) apply. See Cloudflare's [Workers RPC docs](https://developers.cloudflare.com/workers/runtime-apis/rpc/).
 
 ## Storage
 
 `DurableObjectContext` exposes `storage : DurableObjectStorage` with three storage surfaces: synchronous SQLite (`storage.sql`), synchronous KV (`storage.kv`, SQLite-backed only), and asynchronous KV (`storage.get` / `put` / `list` / `delete`).
 
+Durable Object storage KV is scoped to one Durable Object and is unrelated to [Workers KV](https://developers.cloudflare.com/kv/), which is a separate `@cf_sys.KVNamespace` binding with global eventual consistency.
+
 ### Synchronous SQLite storage
 
-SQLite-backed Durable Objects (`storage: "sqlite"`) expose [`ctx.storage.sql`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). `SqlStorage::exec` is **synchronous** on both `js` and `wasm-gc`, matching `workerd`.
+SQLite-backed Durable Objects (`storage: "sqlite"`) expose [`ctx.storage.sql`](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). `SqlStorage::exec` is synchronous on both `js` and `wasm-gc`, matching `workerd`.
 
-```moonbit
-pub fn SqlStorage::exec(
-  Self,
-  String,
-  params? : Array[@json.Json],
-) -> SqlStorageResult raise @runtime.HostError
-pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
-
-pub(all) struct SqlStorageResult {
-  rows : Array[@json.Json]
-  column_names : Array[String]
-  rows_read : Int32
-  rows_written : Int32
-}
-pub fn SqlStorageResult::one(Self) -> @json.Json?
-pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
-pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
-pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
-```
-
-Multiline SQL strings use `#|` lines:
-
-```moonbit
-pub struct Notes {
-  ctx : @bindings.DurableObjectContext
-}
-
-pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
-  ctx.storage.transaction_sync(() => {
-    let version : Int32 = match ctx.storage.kv.get_as("schema_version") {
-      Some(v) => v
-      None => 0
-    }
-    if version < 1 {
-      let schema =
-        #| CREATE TABLE IF NOT EXISTS notes (
-        #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
-        #|   title TEXT NOT NULL,
-        #|   body TEXT NOT NULL,
-        #|   done INTEGER NOT NULL DEFAULT 0
-        #| )
-      let _ = ctx.storage.sql.exec(schema)
-      ctx.storage.kv.put_value("schema_version", 1)
-    }
-  })
-  { ctx, }
-}
-
-pub fn Notes::create_note(
-  self : Notes,
-  title : String,
-  body : String,
-) -> Json raise Error {
-  let query =
-    #| INSERT INTO notes (title, body)
-    #| VALUES (?, ?)
-    #| RETURNING id, title, body, done
-  let res = self.ctx.storage.sql.exec(
-    query,
-    params=[Json::string(title), Json::string(body)],
-  )
-  match res.one() {
-    Some(row) => row
-    None => fail("insert returned no row")
-  }
-}
-```
-
-Typed rows with `#derive(ToJson, FromJson)`:
+For relational data, define a SQLite-backed Durable Object such as `Notes` below. It creates a table in `init`, inserts a row with `RETURNING`, and reads typed rows with `one_as`:
 
 ```moonbit
 #derive(ToJson, FromJson, Eq)
@@ -205,6 +158,42 @@ pub(all) struct Note {
   title : String
   body : String
   done : Int32 // SQLite INTEGER column: 0/1, not a JSON boolean
+}
+
+pub struct Notes {
+  ctx : @bindings.DurableObjectContext
+}
+
+pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+  let schema =
+    #| CREATE TABLE IF NOT EXISTS notes (
+    #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+    #|   title TEXT NOT NULL,
+    #|   body TEXT NOT NULL,
+    #|   done INTEGER NOT NULL DEFAULT 0
+    #| )
+  ctx.storage.sql.exec(schema)
+  { ctx, }
+}
+
+pub fn Notes::create_note(
+  self : Notes,
+  title : String,
+  body : String,
+) -> Note raise Error {
+  let query =
+    #| INSERT INTO notes (title, body)
+    #| VALUES (?, ?)
+    #| RETURNING id, title, body, done
+  let res = self.ctx.storage.sql.exec(
+    query,
+    params=[Json::string(title), Json::string(body)],
+  )
+  let note : Note? = res.one_as() catch { _ => None }
+  match note {
+    Some(note) => note
+    None => fail("insert returned no row")
+  }
 }
 
 pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
@@ -220,9 +209,11 @@ pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
 }
 ```
 
-SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, so declare flag columns as `Int32` in `FromJson` structs and test `note.done != 0`.
+`SqlStorage::exec(query, params?=)` returns a `SqlStorageResult` with `rows : Array[Json]`, `column_names`, `rows_read`, and `rows_written`, plus `one()`, `one_as[T]()`, `rows_as[T]()`, and `to_array()` helpers.
 
-### Transactions
+SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, so declare flag columns as `Int32` in `FromJson` structs and test `note.done != 0`. Use `SqlStorage::database_size()` to read the SQLite database size in bytes.
+
+### Transactions and schema migration
 
 `DurableObjectStorage::transaction_sync` runs a synchronous callback atomically over `storage.sql` and `storage.kv` on both targets:
 
@@ -230,7 +221,7 @@ SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, 
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 ```
 
-If the callback raises `Error`, both SQLite and `storage.kv` writes roll back. The synchronous KV surface is `ctx.storage.kv`:
+If the callback raises `Error`, both SQLite and `storage.kv` writes roll back. The synchronous KV surface is `ctx.storage.kv`, which maps to Cloudflare's [legacy KV storage API](https://developers.cloudflare.com/durable-objects/api/legacy-kv-storage-api/):
 
 ```moonbit
 pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise
@@ -240,6 +231,33 @@ pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise
 pub fn SyncKvStorage::delete(Self, String) -> Bool raise
 pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise
 ```
+
+Once the schema changes, wrap initialization in `transaction_sync` and track the schema version in `storage.kv`:
+
+```moonbit
+pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+  ctx.storage.transaction_sync(() => {
+    let version : Int32 = match ctx.storage.kv.get_as("schema_version") {
+      Some(v) => v
+      None => 0
+    }
+    if version < 1 {
+      let schema =
+        #| CREATE TABLE IF NOT EXISTS notes (
+        #|   id INTEGER PRIMARY KEY AUTOINCREMENT,
+        #|   title TEXT NOT NULL,
+        #|   body TEXT NOT NULL,
+        #|   done INTEGER NOT NULL DEFAULT 0
+        #| )
+      ctx.storage.sql.exec(schema)
+      ctx.storage.kv.put_value("schema_version", 1)
+    }
+  })
+  { ctx, }
+}
+```
+
+Combine SQL and KV writes in one atomic transaction:
 
 ```moonbit
 pub fn Notes::create_pair_atomic(
@@ -251,7 +269,7 @@ pub fn Notes::create_pair_atomic(
   self.ctx.storage.transaction_sync(() => {
     let insert =
       #| INSERT INTO notes (title, body) VALUES (?, ?)
-    let _ = self.ctx.storage.sql.exec(
+    let first_res = self.ctx.storage.sql.exec(
       insert,
       params=[Json::string(first), Json::string("tx-1")],
     )
@@ -259,21 +277,21 @@ pub fn Notes::create_pair_atomic(
     if fail_second {
       fail("simulated failure")
     }
-    let _ = self.ctx.storage.sql.exec(
+    let second_res = self.ctx.storage.sql.exec(
       insert,
       params=[Json::string(second), Json::string("tx-2")],
     )
     self.ctx.storage.kv.put("last_batch", Json::string(second))
-    2
+    first_res.rows_written + second_res.rows_written
   })
 }
 ```
 
-The async `DurableObjectStorage::transaction` method is a legacy KV transaction that is available on the JS target only; prefer `transaction_sync` for SQLite-backed Durable Objects.
+The async `DurableObjectStorage::transaction` method is a legacy KV transaction available on the JS target only; prefer `transaction_sync` for SQLite-backed Durable Objects.
 
 ### Asynchronous KV storage
 
-`DurableObjectStorage` also exposes async key-value methods for simple JSON state:
+For simple JSON state, `DurableObjectStorage` also exposes async key-value methods. These operate on the same per-object Durable Object storage as `storage.kv`, not Workers KV. See the [legacy KV storage API](https://developers.cloudflare.com/durable-objects/api/legacy-kv-storage-api/).
 
 | Method | Signature |
 | :--- | :--- |
@@ -286,9 +304,9 @@ The async `DurableObjectStorage::transaction` method is a legacy KV transaction 
 
 Because these methods are `async`, call them from `async` methods or callbacks. Use `ctx.storage.kv` when you need synchronous KV access inside a SQLite-backed Durable Object.
 
-### Single-flight concurrency
+### Concurrency and blocking
 
-`DurableObjectContext::block_concurrency_while` mirrors Cloudflare's `state.blockConcurrencyWhile`: concurrent events wait until the callback completes, and the gate is released even if the callback raises.
+A Durable Object handles one event at a time, but when a handler awaits asynchronous I/O (such as an outbound `fetch` or an async storage call), the runtime can interleave another incoming request for the same object. Two concurrent handlers can therefore read the same value before either writes, causing stale writes in read-modify-write logic. `DurableObjectContext::block_concurrency_while` prevents interleaving by holding other events until the callback finishes.
 
 ```moonbit
 pub async fn[T] DurableObjectContext::block_concurrency_while(
@@ -297,8 +315,13 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
 ) -> T
 ```
 
+Use a distinct method name so it does not collide with the simple `Counter::increment` above:
+
 ```moonbit
-pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {
+pub async fn Counter::increment_blocking(
+  self : Counter,
+  amount : Int32,
+) -> Int32 raise Error {
   self.ctx.block_concurrency_while(async fn() {
     let current : Int32 = match self.ctx.storage.get_as("count") {
       Some(v) => v
@@ -311,7 +334,9 @@ pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise E
 }
 ```
 
-The generated Vite wrapper already wraps `init` in `block_concurrency_while` and caches instances by `(do_id, incarnation)`.
+Cloudflare's native `state.blockConcurrencyWhile` resets the object if the callback throws. MoonFlare catches the MoonBit error inside the gate callback and re-raises it to the caller after the gate is released. See Cloudflare's [Durable Object State API](https://developers.cloudflare.com/durable-objects/api/state/).
+
+The generated wrapper runs `init` under `block_concurrency_while`, so initialization completes before other events are handled.
 
 ## Alarms
 
@@ -336,13 +361,13 @@ pub impl @bindings.DurableObject for Counter with alarm(self) {
 }
 ```
 
-`get_alarm()` returns `None` when no alarm is scheduled; `delete_alarm()` cancels it. Inspect the scheduled time from an RPC method with `self.ctx.storage.get_alarm()`.
+A Durable Object can have only one scheduled alarm at a time; `set_alarm` replaces any existing alarm. `get_alarm()` returns `None` when no alarm is scheduled, and `delete_alarm()` cancels it. If `alarm` raises, Cloudflare retries it with backoff, so alarm handlers are at-least-once and should be idempotent.
 
 ## Hibernatable WebSockets
 
-WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory, with the runtime delivering messages directly to the [`web_socket_message` / `web_socket_close` / `web_socket_error`](https://developers.cloudflare.com/durable-objects/best-practices/websockets/) trait hooks.
+WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory. The runtime delivers messages to the `web_socket_message`, `web_socket_close`, and `web_socket_error` trait hooks when the object wakes. See Cloudflare's [WebSockets API](https://developers.cloudflare.com/workers/runtime-apis/websockets/) and [Durable Object lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/).
 
-When a WebSocket upgrade reaches `DurableObject::fetch(self, req)`, create a pair, accept the server side with optional tags, serialize per-socket attachment state, and return a WebSocket upgrade response:
+When a WebSocket upgrade reaches `DurableObject::fetch(self, req)`, check the `Upgrade` header, create a pair, accept the server side with optional tags, serialize per-socket attachment state, and return a WebSocket upgrade response:
 
 ```moonbit
 pub struct ChatRoom {
@@ -353,7 +378,21 @@ pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
   { ctx, }
 }
 
-pub impl @bindings.DurableObject for ChatRoom with fetch(self, _req) {
+fn is_websocket_upgrade(req : @bindings.DurableObjectRequest) -> Bool {
+  for pair in req.headers {
+    if pair.0.to_lower() == "upgrade" && pair.1.to_lower() == "websocket" {
+      return true
+    }
+  }
+  false
+}
+
+pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
+  if !(is_websocket_upgrade(req)) {
+    return @bindings.DurableObjectResponse::from_http(
+      @http.Response::text("Expected Upgrade: websocket", status=426),
+    )
+  }
   let (client, server) = @bindings.WebSocketPair::new()
   self.ctx.accept_websocket(server, tags=["room"])
   server.serialize_attachment(
@@ -363,11 +402,9 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, _req) {
 }
 ```
 
-`WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError` returns `(client, server)`. `DurableObjectContext::accept_websocket(server, tags? : Array[String]) -> Unit raise @runtime.HostError` accepts the server side and registers it for hibernation; tags are limited to 256 characters/bytes. `WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError` stores JSON metadata on the socket and `deserialize_attachment` restores it after hibernation.
+`WebSocketPair::new()` returns `(client, server)`. `accept_websocket(server, tags?=)` registers the server socket for hibernation; each tag is limited to 256 characters, with up to 10 tags per WebSocket (see [Durable Object State](https://developers.cloudflare.com/durable-objects/api/state/)). `serialize_attachment` stores JSON metadata on the socket and `deserialize_attachment` restores it after hibernation.
 
-From a normal HTTP `fetch` handler (not a Durable Object), upgrade with `@bindings.websocket_upgrade_response(client, headers?=)` after `server.accept()`. From a Durable Object, use `DurableObjectResponse::websocket_upgrade(client, headers?=)` as above.
-
-Hibernation hooks:
+Handle incoming frames in `web_socket_message`:
 
 ```moonbit
 pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, ws, message) {
@@ -392,27 +429,11 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, ws, 
       }
   }
 }
-
-pub impl @bindings.DurableObject for ChatRoom with web_socket_close(
-  _self,
-  ws,
-  code,
-  reason,
-  _was_clean,
-) {
-  if code < 1000 || code >= 5000 || code == 1004 || code == 1005 || code == 1006 || code == 1015 {
-    ws.close(code=1000, reason="") catch { _ => () }
-  } else {
-    ws.close(code~, reason~) catch { _ => ws.close(code=1000, reason="") catch { _ => () } }
-  }
-}
-
-pub impl @bindings.DurableObject for ChatRoom with web_socket_error(_self, _ws, _err) {
-  ()
-}
 ```
 
-`WebSocketMessage` is `Text(String)` or `Binary(Bytes)`. Useful `DurableObjectContext` WebSocket helpers:
+The default `web_socket_close` hook acknowledges the close frame, and the default `web_socket_error` hook does nothing. Override them only if you need cleanup or logging.
+
+Useful `DurableObjectContext` WebSocket helpers:
 
 | Method | Signature |
 | :--- | :--- |
@@ -421,4 +442,66 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_error(_self, _ws, 
 | `get_tags` | `async (Self, WebSocket) -> Array[String] raise @runtime.HostError` |
 | `set_websocket_auto_response` | `async (Self, String, String) -> Unit raise @runtime.HostError` |
 
-`set_websocket_auto_response(request, response)` maps to Cloudflare's `state.setWebSocketAutoResponse()` so the runtime answers configured heartbeat frames without waking the object. `get_websockets(tag?=...)` filters hibernating sockets by tag; `WebSocket` also offers `send_text`, `send_bytes`, and `close(code?=, reason?=)`.
+`set_websocket_auto_response(request, response)` maps to Cloudflare's `state.setWebSocketAutoResponse()` so the runtime answers configured heartbeat frames without waking the object. `get_websockets(tag?=...)` filters hibernating sockets by tag. `WebSocket` also offers `send_text`, `send_bytes`, and `close(code?=, reason?=)`.
+
+### Routing upgrades from a plain Worker
+
+An outer Worker receives the HTTP upgrade and forwards it to the named object. Given a `CHAT_ROOM` binding to `ChatRoom`, check the `Upgrade` header and forward the handshake headers so the 101 response succeeds:
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  env : AppEnv,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  let upgrade = match req.header("upgrade") {
+    Some(v) => v.to_lower() == "websocket"
+    None => false
+  }
+  if !upgrade {
+    return @http.Response::text("Expected Upgrade: websocket", status=426)
+  }
+  let headers : Array[(String, String)] = []
+  for name in [
+    "upgrade",
+    "connection",
+    "sec-websocket-key",
+    "sec-websocket-version",
+  ] {
+    match req.header(name) {
+      Some(v) => headers.push((name, v))
+      None => ()
+    }
+  }
+  env.chat_room().get_by_name("lobby").fetch_http(
+    req.url.raw,
+    headers=headers,
+  )
+}
+```
+
+### WebSockets in a plain Worker
+
+A plain Worker can also accept a WebSocket without a Durable Object. Call `server.accept()`, then return `@bindings.websocket_upgrade_response(client)`:
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  _env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  match req.header("upgrade") {
+    Some(v) =>
+      if v.to_lower() == "websocket" {
+        let (client, server) = @bindings.WebSocketPair::new()
+        server.accept()
+        @bindings.websocket_upgrade_response(client)
+      } else {
+        @http.Response::text("Expected Upgrade: websocket", status=426)
+      }
+    None => @http.Response::text("Expected Upgrade: websocket", status=426)
+  }
+}
+```
+
+Plain Worker WebSockets live in the Worker isolate and do not hibernate. Use a Durable Object when connections need per-room state, shared storage, or hibernation.
