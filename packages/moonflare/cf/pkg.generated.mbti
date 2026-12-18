@@ -1,0 +1,257 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/cf"
+
+import {
+  "jmorrell/cf_sys",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn await_promise(@cf_sys.JsPromise) -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn cache() -> @cf_sys.CacheContext raise @cf_sys.CfError
+
+pub fn caches() -> @cf_sys.CacheStorage raise @cf_sys.CfError
+
+pub fn crypto() -> @cf_sys.Crypto raise @cf_sys.CfError
+
+pub async fn fetch(String, init? : @cf_sys.RequestInit) -> @cf_sys.Response raise @cf_sys.CfError
+
+pub async fn fetch_request(@cf_sys.Request, init? : @cf_sys.RequestInit) -> @cf_sys.Response raise @cf_sys.CfError
+
+pub fn invoke_callback(Int32, @cf_sys.JsValue) -> @cf_sys.JsValue
+
+pub fn js_array_from_values(Array[@cf_sys.JsValue]) -> @cf_sys.JsValue
+
+pub fn js_as_bool(@cf_sys.JsValue) -> Bool
+
+pub fn js_as_bytes(@cf_sys.JsValue) -> Bytes raise @cf_sys.CfError
+
+pub fn js_as_double(@cf_sys.JsValue) -> Double
+
+pub fn js_as_int(@cf_sys.JsValue) -> Int32
+
+pub fn js_as_string(@cf_sys.JsValue) -> String
+
+pub fn js_from_bool(Bool) -> @cf_sys.JsValue
+
+pub fn js_from_bytes(Bytes) -> @cf_sys.JsValue
+
+pub fn js_from_double(Double) -> @cf_sys.JsValue
+
+pub fn js_from_int(Int32) -> @cf_sys.JsValue
+
+pub fn js_from_string(String) -> @cf_sys.JsValue
+
+pub fn js_is_nullish(@cf_sys.JsValue) -> Bool
+
+pub fn js_null() -> @cf_sys.JsValue
+
+pub fn js_opt_to_js(@cf_sys.JsValue?) -> @cf_sys.JsValue
+
+pub fn js_to_json(@cf_sys.JsValue) -> @json.Json raise @cf_sys.CfError
+
+pub fn js_undefined() -> @cf_sys.JsValue
+
+pub fn json_opt_to_js(@json.Json?) -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn json_to_js(@json.Json) -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn readable_stream_from_handle(Int32) -> @cf_sys.ReadableStream raise @cf_sys.CfError
+
+pub fn readable_stream_to_handle(@cf_sys.ReadableStream) -> Int32 raise @cf_sys.CfError
+
+pub fn resolve_promise(Int32, Int32, @cf_sys.JsValue) -> Unit
+
+pub fn string_map_to_js(Map[String, String]) -> @cf_sys.JsValue
+
+pub fn string_opt_to_js(String?) -> @cf_sys.JsValue
+
+pub fn[T : @json.ToJson] to_json_opt_to_js(T?) -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn tracing() -> @cf_sys.Tracing raise @cf_sys.CfError
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @cf_sys {type Ai}
+
+pub using @cf_sys {type AnalyticsEngineDataPoint}
+
+pub using @cf_sys {type AnalyticsEngineDataset}
+
+pub using @cf_sys {type Cache}
+
+pub using @cf_sys {type CacheContext}
+
+pub using @cf_sys {type CachePurgeOptions}
+
+pub using @cf_sys {type CacheQueryOptions}
+
+pub using @cf_sys {type CacheStorage}
+
+pub using @cf_sys {type CfError}
+
+pub using @cf_sys {type Container}
+
+pub using @cf_sys {type Crypto}
+
+pub using @cf_sys {type D1Database}
+
+pub using @cf_sys {type D1ExecResult}
+
+pub using @cf_sys {type D1Meta}
+
+pub using @cf_sys {type D1PreparedStatement}
+
+pub using @cf_sys {type D1Result}
+
+pub using @cf_sys {type DispatchNamespace}
+
+pub using @cf_sys {type Fetcher}
+
+pub using @cf_sys {type Headers}
+
+pub using @cf_sys {type Hyperdrive}
+
+pub using @cf_sys {type ImageFit}
+
+pub using @cf_sys {type ImageFlip}
+
+pub using @cf_sys {type ImageInputEncoding}
+
+pub using @cf_sys {type ImageInputOptions}
+
+pub using @cf_sys {type ImageOutputFormat}
+
+pub using @cf_sys {type ImageOutputOptions}
+
+pub using @cf_sys {type ImageRotate}
+
+pub using @cf_sys {type ImageSegment}
+
+pub using @cf_sys {type ImageTransform}
+
+pub using @cf_sys {type ImageTransformationResponseOptions}
+
+pub using @cf_sys {type ImageTransformationResult}
+
+pub using @cf_sys {type ImageTransformer}
+
+pub using @cf_sys {type ImagesBinding}
+
+pub using @cf_sys {type InstanceStatus}
+
+pub using @cf_sys {type JsPromise}
+
+pub using @cf_sys {type JsValue}
+
+pub using @cf_sys {type KVNamespace}
+
+pub using @cf_sys {type KVNamespaceListKey}
+
+pub using @cf_sys {type KVNamespaceListOptions}
+
+pub using @cf_sys {type KVNamespaceListResult}
+
+pub using @cf_sys {type KVNamespacePutOptions}
+
+pub using @cf_sys {type Pipeline}
+
+pub using @cf_sys {type Queue}
+
+pub using @cf_sys {type QueueContentType}
+
+pub using @cf_sys {type QueueSendOptions}
+
+pub using @cf_sys {type R2Bucket}
+
+pub using @cf_sys {type R2HTTPMetadata}
+
+pub using @cf_sys {type R2ListOptions}
+
+pub using @cf_sys {type R2Object}
+
+pub using @cf_sys {type R2ObjectBody}
+
+pub using @cf_sys {type R2PutOptions}
+
+pub using @cf_sys {type RateLimit}
+
+pub using @cf_sys {type RateLimitOptions}
+
+pub using @cf_sys {type RateLimitOutcome}
+
+pub using @cf_sys {type ReadableStream}
+
+pub using @cf_sys {type Request}
+
+pub using @cf_sys {type RequestInit}
+
+pub using @cf_sys {type RequestInitCache}
+
+pub using @cf_sys {type RequestInitEncodeResponseBody}
+
+pub using @cf_sys {type Response}
+
+pub using @cf_sys {type ResponseInit}
+
+pub using @cf_sys {type ResponseInitEncodeBody}
+
+pub using @cf_sys {type SecretsStoreSecret}
+
+pub using @cf_sys {type SendEmail}
+
+pub using @cf_sys {type Span}
+
+pub using @cf_sys {type StreamBinding}
+
+pub using @cf_sys {type StreamVideoHandle}
+
+pub using @cf_sys {type SubtleCrypto}
+
+pub using @cf_sys {type Tracing}
+
+pub using @cf_sys {type TracingSpanContext}
+
+pub using @cf_sys {type TracingSpanStatus}
+
+pub using @cf_sys {type TracingSpanStatusCode}
+
+pub using @cf_sys {type Vectorize}
+
+pub using @cf_sys {type VectorizeAsyncMutation}
+
+pub using @cf_sys {type VectorizeMatch}
+
+pub using @cf_sys {type VectorizeMatches}
+
+pub using @cf_sys {type VectorizeQueryOptions}
+
+pub using @cf_sys {type VectorizeReturnMetadata}
+
+pub using @cf_sys {type WebSocket}
+
+pub using @cf_sys {type WorkerLoader}
+
+pub using @cf_sys {type Workflow}
+
+pub using @cf_sys {type WorkflowInstance}
+
+pub using @cf_sys {type WorkflowInstanceCreateOptions}
+
+pub using @cf_sys {type WorkflowInstanceLocationHint}
+
+pub using @cf_sys {type WorkflowSendEventOptions}
+
+pub using @cf_sys {type WritableStream}
+
+pub using @cf_sys {trait CryptoAlgorithm}
+
+pub using @cf_sys {trait EnvLike}
+
+pub using @cf_sys {trait SpanAttrValue}
+
+// Traits

@@ -18,7 +18,7 @@ See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/obse
 
 ## Tracing
 
-`@cf_sys.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability or tracing is not enabled. `Span::is_traced()` reports whether the span is being recorded, but it does not account for head-sampling decisions.
+`@cf.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability or tracing is not enabled. `Span::is_traced()` reports whether the span is being recorded, but it does not account for head-sampling decisions.
 
 `enter_span` and `enter_span_async` create and end a span around a callback. `with_active_span` and `with_active_span_async` activate an existing span; its owner remains responsible for ending it. If the callback raises, Cloudflare records the failure on the span and MoonFlare re-raises the original error.
 
@@ -30,7 +30,7 @@ pub async fn load_product(
   env : AppEnv,
 ) -> @http.Response raise Error {
   let kv = env.kv()
-  let product = @cf_sys.tracing().enter_span_async(
+  let product = @cf.tracing().enter_span_async(
     "kv.product_lookup",
     async fn(span) {
       let _ = span.set_attribute("cache.key", "product:" + id)
@@ -50,13 +50,13 @@ Use `start_span` when you need to control the span's lifetime, and `get_active_s
 
 ```moonbit
 pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
-  let span = @cf_sys.tracing().start_span("upstream.fetch")
+  let span = @cf.tracing().start_span("upstream.fetch")
   defer {
     span.end() catch { _ => () }
   }
   errdefer {
     let _ = span.set_status({
-      code: @cf_sys.TracingSpanStatusCode::Error,
+      code: @cf.TracingSpanStatusCode::Error,
       message: Some("upstream request failed"),
     }) catch {
       _ => span
@@ -68,7 +68,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
   let resp = @bindings.fetch(url)
   if !resp.ok() {
     let _ = span.set_status({
-      code: @cf_sys.TracingSpanStatusCode::Error,
+      code: @cf.TracingSpanStatusCode::Error,
       message: Some("upstream returned non-OK status"),
     }) catch {
       _ => span

@@ -62,9 +62,9 @@ export default defineConfig({
           ],
         },
         {
-          label: "Bindings (@cf_sys)",
+          label: "Bindings (@cf)",
           items: [
-            { label: "Using @cf_sys", slug: "bindings/overview" },
+            { label: "Using @cf", slug: "bindings/overview" },
             { label: "Storage & Data", slug: "bindings/storage-and-data" },
             { label: "Platform & AI", slug: "bindings/platform-and-ai" },
             { label: "Observability", slug: "bindings/observability" },

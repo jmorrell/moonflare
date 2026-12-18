@@ -19,7 +19,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 | `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @bindings.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error` |
 
 - `env` is the generated `AppEnv` struct, so binding names and types are checked at compile time. The accessor is snake_cased from the `cloudflare.config.ts` key: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
-- `prepare` is synchronous and raises `@cf_sys.CfError`. `first()` is `async` and returns `Json?`. Use `stmt.first_as()` to decode one row or `stmt.all().rows_as()` to decode all rows.
+- `prepare` is synchronous and raises `@cf.CfError`. `first()` is `async` and returns `Json?`. Use `stmt.first_as()` to decode one row or `stmt.all().rows_as()` to decode all rows.
 - Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods on Durable Objects and WorkerEntrypoints can become typed RPC methods. A Workflow implements `run`. See [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) and [Workflows](https://developers.cloudflare.com/workflows/).
 
 ## MoonBit syntax for TypeScript developers
@@ -32,7 +32,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
     None => @http.Response::not_found()
   }
   ```
-- **Errors with `raise` and `catch`.** Functions declare `raise Error` (or a specific error type such as `raise @cf_sys.CfError`). Catch errors with `catch`:
+- **Errors with `raise` and `catch`.** Functions declare `raise Error` (or a specific error type such as `raise @cf.CfError`). Catch errors with `catch`:
   ```moonbit
   let value = env.kv().get_text(key) catch {
     _ => return @http.Response::error("storage unavailable", status=500)
@@ -55,5 +55,5 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 
 - [Quickstart](/moonflare/start/quickstart/) for a runnable Worker with KV and Vitest
 - [Durable Objects](/moonflare/workers/durable-objects/) for storage, typed RPC, and WebSocket hibernation
-- [Bindings (@cf_sys)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the rest of the binding directory
+- [Bindings (@cf)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the rest of the binding directory
 - [Benchmarks](/moonflare/benchmarks/) for bundle sizes and throughput comparisons

@@ -103,10 +103,12 @@ const CF_SYS_KINDS = {
 };
 
 function resolveCfSysAlias(importedAliases) {
+  let cfSysDirect = null;
   for (const [alias, pkgPath] of Object.entries(importedAliases || {})) {
-    if (pkgPath === "jmorrell/cf_sys") return alias;
+    if (pkgPath === "jmorrell/moonflare/cf") return alias;
+    if (pkgPath === "jmorrell/cf_sys") cfSysDirect = alias;
   }
-  return null;
+  return cfSysDirect;
 }
 
 function renderAppEnvAccessor({
@@ -174,7 +176,7 @@ function renderAppEnvAccessor({
 
   const cfSysType = CF_SYS_KINDS[entry.kind];
   if (cfSysType) {
-    const alias = cfSysAlias || "cf_sys";
+    const alias = cfSysAlias || "cf";
     return `pub fn AppEnv::${method}(self : AppEnv) -> @${alias}.${cfSysType} raise @${alias}.CfError {
   @${alias}.${cfSysType}::from_env(self.env, ${JSON.stringify(binding)})
 }`;
@@ -468,7 +470,7 @@ function assembleContent({
 
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
-    extraBlocked: ["runtime", "bindings", "http", "cf_sys"],
+    extraBlocked: ["runtime", "bindings", "http", "cf", "cf_sys"],
   });
   const sharedJsonAlias = selectSharedJsonAlias(importedAliases, allSpecs, nonJsonAliases);
   for (const spec of durableObjects) {
@@ -500,6 +502,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
     runtime: "jmorrell/moonflare/runtime",
     bindings: "jmorrell/moonflare/bindings",
     http: "jmorrell/moonflare/http",
+    cf: "jmorrell/moonflare/cf",
     cf_sys: "jmorrell/cf_sys",
   };
   // Only treat `@json` as defaulting to `moonbitlang/core/json` when the
@@ -511,7 +514,7 @@ function validateGeneratedImports({ content, pkgDir, durableObjects, serviceEntr
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
   const rootImportObj = Object.fromEntries(imports);
   const nonJsonAliases = collectNonJsonAliases(rootImportObj, allSpecs, {
-    extraBlocked: ["runtime", "bindings", "http", "cf_sys"],
+    extraBlocked: ["runtime", "bindings", "http", "cf", "cf_sys"],
   });
   const aliasSources = [KNOWN, rootImportObj];
   for (const spec of allSpecs) {

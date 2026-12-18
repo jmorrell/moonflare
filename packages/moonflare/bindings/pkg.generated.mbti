@@ -113,7 +113,6 @@ pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) 
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
 pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
-pub async fn[T] DurableObjectStorage::transaction(Self, async (Self) -> T) -> T
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 
 pub struct DurableObjectStub {

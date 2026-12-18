@@ -3,7 +3,7 @@ title: JS vs. WasmGC
 description: Choosing between MoonBit's JavaScript and WasmGC backends on Cloudflare Workers.
 ---
 
-MoonBit compiles the same Worker source code to the JavaScript target (`moonflareJs()`) or the WasmGC target (`moonflareWasm()`). Both plugins support the main Workers APIs, including streaming, WebSockets, Durable Objects, SQLite, RPC, Workflows, and `@cf_sys` bindings. Check the target-specific caveats below before switching.
+MoonBit compiles the same Worker source code to the JavaScript target (`moonflareJs()`) or the WasmGC target (`moonflareWasm()`). Both plugins support the main Workers APIs, including streaming, WebSockets, Durable Objects, SQLite, RPC, Workflows, and `@cf` bindings. Check the target-specific note below before switching.
 
 ## Which target should you pick?
 
@@ -23,14 +23,9 @@ Numbers come from the checked-in local benchmark run in `benchmarks/results.json
 
 WasmGC beat MoonBit JS on the prime sieve and trailed it on Markdown. Benchmark your own workload before switching.
 
-:::tip[Mixing targets]
-You can keep the Worker on `moonflareJs()` and compile a CPU-heavy MoonBit package as WasmGC with [`.mbt?wasm`](/moonflare/start/vite/#importing-standalone-wasmgc-modules-mbtwasm).
-:::
-
-## Target-specific caveats
+## Target-specific note
 
 - **JS-only FFI.** MoonBit code that uses `extern "js"` only compiles for the `js` target. Keep target-specific files behind `targets: { ... }` entries in `moon.pkg`.
-- **Legacy Durable Object transactions.** `DurableObjectStorage::transaction` (the async KV transaction) is available on the JS target only. Use `transaction_sync` for SQLite-backed Durable Objects on both targets.
 
 ## How both targets run async MoonBit
 
@@ -41,7 +36,7 @@ Both targets support MoonBit's native `async fn` through the same Worker APIs.
 
 MoonBit v1.0-rc2 compiles `async fn` with a native continuation-passing-style (CPS) transform (`%async.suspend` / `%async.run`).
 
-- **On `js`:** `@cf_sys` and `@runtime` attach a `Promise.prototype.then` callback to the MoonBit continuation. There is no polling loop and no extra JavaScript runtime.
+- **On `js`:** `@cf` (`jmorrell/cf_sys`) and `@runtime` attach a `Promise.prototype.then` callback to the MoonBit continuation. There is no polling loop and no extra JavaScript runtime.
 - **On `wasm-gc`:** MoonBit compiles with `use-js-builtin-string: true` and `imported-string-constants: "wasm:js/string-constants"`. Strings and Cloudflare binding handles (`externref`) cross the V8 and WasmGC boundary without linear-memory copying, and promises resume the MoonBit continuation through runtime resolver functions such as `mf_cf_sys_resolve` and `mf_resolve`.
 
 </details>

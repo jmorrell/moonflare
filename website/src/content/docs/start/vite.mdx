@@ -1,6 +1,6 @@
 ---
 title: Vite & Configuration
-description: Configure moonflare/vite/js and moonflare/vite/wasm with Cloudflare's cf CLI, @cloudflare/vite-plugin, AppEnv codegen, and .mbt?wasm modules.
+description: Configure moonflare/vite/js and moonflare/vite/wasm with Cloudflare's cf CLI, @cloudflare/vite-plugin, and AppEnv codegen.
 ---
 
 ## Choosing a Vite plugin
@@ -62,11 +62,11 @@ At dev and build time, the plugin does three separate things:
 
 Codegen maps each binding key to a snake-cased accessor. Three representative accessors:
 
-- `env.kv()` returns `@cf_sys.KVNamespace` for `KV: bindings.kv()`.
+- `env.kv()` returns `@cf.KVNamespace` for `KV: bindings.kv()`.
 - `env.counter()` returns `CounterNamespace` for a local Durable Object binding.
 - `env.greeting()` returns `String` for `GREETING: bindings.text(...)`.
 
-Platform bindings return `@cf_sys` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client`, and `bindings.json(...)` returns `Json?`.
+Platform bindings return `@cf` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client`, and `bindings.json(...)` returns `Json?`.
 
 A short excerpt from `moonflare.generated.mbt`:
 
@@ -80,78 +80,20 @@ pub async fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.HostError 
   self.env.var_required("GREETING")
 }
 
-pub fn AppEnv::kv(self : AppEnv) -> @cf_sys.KVNamespace raise @cf_sys.CfError {
-  @cf_sys.KVNamespace::from_env(self.env, "KV")
+pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError {
+  @cf.KVNamespace::from_env(self.env, "KV")
 }
 ```
 
 Commit `moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout, or add it to `.gitignore` and let `cf dev` or `cf build` regenerate it. The plugin rewrites the file when bindings change and refuses to overwrite a hand-written file.
 
-Keep `cloudflare.config.ts` beside `worker.mbt`. Import the packages referenced by generated code in `moon.pkg`, including `jmorrell/cf_sys` for platform handles and `jmorrell/moonflare/bindings` for RPC stubs.
-
-## Importing standalone WasmGC modules (`.mbt?wasm`)
-
-You can keep HTTP handling and bindings on the JS target and run a CPU-heavy MoonBit package as WasmGC. Register both plugins in `vite.config.mjs`:
-
-```js
-// vite.config.mjs
-import { defineConfig } from "vite";
-import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflareJs } from "moonflare/vite/js";
-import { moonflareWasm } from "moonflare/vite/wasm";
-
-export default defineConfig({
-  plugins: [
-    moonflareJs(),
-    moonflareWasm(),
-    cloudflare(),
-  ],
-});
-```
-
-Put the `.mbt?wasm` import in a JavaScript or TypeScript module, not in a `.mbt` file. For example, point `cloudflare.config.ts` at `./entry.mjs`:
-
-```js
-// entry.mjs
-import worker from "./worker.mbt";
-import { fib } from "./compute/compute.mbt?wasm";
-
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.pathname === "/fib") {
-      return Response.json({ result: fib(35) });
-    }
-    return worker.fetch(request, env, ctx);
-  },
-};
-```
-
-The Worker runs as JavaScript. Only the imported compute package runs as WasmGC. Place it in its own subdirectory (`compute/`) and mark exported functions with `#export_name("fib")`:
-
-```moonbit
-// compute/moon.pkg
-pkgtype(kind: "foreign_library")
-
-options(
-  link: {
-    "wasm-gc": {
-      "export-memory-name": "memory",
-      "use-js-builtin-string": true,
-      "imported-string-constants": "wasm:js/string-constants",
-    },
-  },
-)
-```
-
-Standalone `.mbt?wasm` packages must be self-contained. The plugin rejects host imports such as KV, outbound fetch, and Durable Objects. Add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts` for the `wasm:js-string` builtins.
+Keep `cloudflare.config.ts` beside `worker.mbt`. Import the packages referenced by generated code in `moon.pkg`, including `jmorrell/moonflare/cf` for platform handles and `jmorrell/moonflare/bindings` for RPC stubs.
 
 ## When you need `entry.mjs`
 
 Point `entrypoint` at `./worker.mbt` for most Workers. Configured Durable Object bindings can also work with `worker.mbt` directly. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically, or for the cases below:
 
 - **Named exports on loopback.** If `cloudflare.config.ts` declares `exports.*` and your code calls them through `ctx.exports` or `AppExports`, Cloudflare and the Vitest pre-flight scanner need to see those named exports statically. The same applies to `WorkflowEntrypoint` classes.
-- **Mixed `.mbt?wasm` imports.** A `.mbt?wasm` import must live in JavaScript or TypeScript, so the Worker entrypoint becomes that JS/TS module.
 - **Quieter Vitest runs.** `@cloudflare/vitest-plugin` may log `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` because its scanner runs esbuild without Vite plugins. A thin `entry.mjs` avoids the warning.
 
 ```js

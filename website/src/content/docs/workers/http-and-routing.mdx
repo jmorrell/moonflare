@@ -212,9 +212,9 @@ pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
 
 CR and LF are stripped from `event` and `id` field names. `id` must not contain NUL and `retry` must be non-negative; violations raise `HostError`. Multi-line data is emitted as multiple `data:` fields. If a client disconnects, pending writer calls raise `HostError`, so clean up with `catch { _ => () }`.
 
-### Bridging `@http` and `@cf_sys` streams
+### Bridging `@http` and `@cf` streams
 
-`@http.ReadableStream::from_cf_sys` and `to_cf_sys` convert between `@http.ReadableStream` and `@cf_sys.ReadableStream` without copying, so you can pipe an R2 object body into an HTTP response or upload a request stream to R2. For the full conversion example, see [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects).
+`@http.ReadableStream::from_cf_sys` and `to_cf_sys` convert between `@http.ReadableStream` and `@cf.ReadableStream` without copying, so you can pipe an R2 object body into an HTTP response or upload a request stream to R2. For the full conversion example, see [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects).
 
 ## CORS
 

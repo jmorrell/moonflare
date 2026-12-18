@@ -43,7 +43,7 @@ describe("@cloudflare/vitest-plugin (cloudflare:test) Worker & Durable Object E2
       dir: "examples/cf-do-rpc",
     },
     {
-      name: "examples/cf-service-rpc (WorkerEntrypoint RPC via env.MATH + SELF.fetch + .mbt?wasm)",
+      name: "examples/cf-service-rpc (WorkerEntrypoint RPC via env.MATH + SELF.fetch)",
       dir: "examples/cf-service-rpc",
     },
     {

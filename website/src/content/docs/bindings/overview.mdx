@@ -1,9 +1,9 @@
 ---
-title: Using @cf_sys
+title: Using @cf
 description: MoonBit bindings for Cloudflare Workers platform APIs and Web types.
 ---
 
-`@cf_sys` (`jmorrell/cf_sys`) exposes Cloudflare Workers platform APIs to MoonBit. Use generated `AppEnv` accessors in a Worker, or accept a binding handle in a reusable library.
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs to MoonBit. It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero MoonFlare dependency and get the exact same types.
 
 ## Bindings directory
 
@@ -11,42 +11,42 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
-| Workers KV | `@cf_sys.KVNamespace` | [Workers KV](/moonflare/bindings/storage-and-data/#workers-kv) | [KV API](https://developers.cloudflare.com/kv/api/) |
-| D1 SQLite | `@cf_sys.D1Database`, `D1PreparedStatement` | [D1 SQLite](/moonflare/bindings/storage-and-data/#d1-sqlite) | [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) |
-| R2 Object Storage | `@cf_sys.R2Bucket`, `R2Object`, `R2ObjectBody` | [R2 Object Storage](/moonflare/bindings/storage-and-data/#r2-object-storage) | [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) |
-| Cache API | `@cf_sys.caches()`, `@cf_sys.cache()` | [Cache API](/moonflare/bindings/storage-and-data/#cache-api) | [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) |
-| Hyperdrive | `@cf_sys.Hyperdrive` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
+| Workers KV | `@cf.KVNamespace` | [Workers KV](/moonflare/bindings/storage-and-data/#workers-kv) | [KV API](https://developers.cloudflare.com/kv/api/) |
+| D1 SQLite | `@cf.D1Database`, `D1PreparedStatement` | [D1 SQLite](/moonflare/bindings/storage-and-data/#d1-sqlite) | [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) |
+| R2 Object Storage | `@cf.R2Bucket`, `R2Object`, `R2ObjectBody` | [R2 Object Storage](/moonflare/bindings/storage-and-data/#r2-object-storage) | [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) |
+| Cache API | `@cf.caches()`, `@cf.cache()` | [Cache API](/moonflare/bindings/storage-and-data/#cache-api) | [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) |
+| Hyperdrive | `@cf.Hyperdrive` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
 
 ### Platform & AI
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
-| Queues producer | `@cf_sys.Queue` | [Queues](/moonflare/bindings/platform-and-ai/#queues) | [Queues JS APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/) |
+| Queues producer | `@cf.Queue` | [Queues](/moonflare/bindings/platform-and-ai/#queues) | [Queues JS APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/) |
 | Service Bindings | `@bindings.service`, `ServiceFetcher` | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
 | Static Assets | `@bindings.assets` | [Static Assets](/moonflare/bindings/platform-and-ai/#static-assets) | [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) |
-| Outbound `fetch` | `@bindings.fetch`, `@bindings.fetch_stream`, `@cf_sys.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
+| Outbound `fetch` | `@bindings.fetch`, `@bindings.fetch_stream`, `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
 | TCP Sockets | `@bindings.connect_tcp`, `TcpSocket` | [TCP Sockets](/moonflare/bindings/platform-and-ai/#tcp-sockets) | [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) |
-| Workers AI | `@cf_sys.Ai` | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
-| Vectorize | `@cf_sys.Vectorize` | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
-| Cloudflare Images | `@cf_sys.ImagesBinding`, `ImageTransformer` | [Cloudflare Images](/moonflare/bindings/platform-and-ai/#cloudflare-images) | [Images binding](https://developers.cloudflare.com/images/optimization/binding/) |
-| Rate Limiting | `@cf_sys.RateLimit` | [Rate Limiting](/moonflare/bindings/platform-and-ai/#rate-limiting) | [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
-| Analytics Engine | `@cf_sys.AnalyticsEngineDataset` | [Analytics Engine](/moonflare/bindings/platform-and-ai/#analytics-engine) | [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/) |
-| Web Crypto | `@cf_sys.crypto()`, `Crypto`, `SubtleCrypto` | [Web Crypto](/moonflare/bindings/platform-and-ai/#web-crypto) | [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) |
-| Workflows | `@cf_sys.Workflow`, `WorkflowInstance` | [Workflows](/moonflare/workers/workflows/) | [Cloudflare Workflows](https://developers.cloudflare.com/workflows/) |
-| Pipelines | `@cf_sys.Pipeline` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
-| Secrets Store | `@cf_sys.SecretsStoreSecret` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
-| Stream | `@cf_sys.StreamBinding`, `StreamVideoHandle` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Stream](https://developers.cloudflare.com/stream/) |
-| Containers | `@cf_sys.Container` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Containers](https://developers.cloudflare.com/containers/) |
-| Dispatch Namespaces | `@cf_sys.DispatchNamespace` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Send Email | `@cf_sys.SendEmail` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
-| Worker Loader | `@cf_sys.WorkerLoader` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
-| Browser Rendering | `@cf_sys.Fetcher` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Browser Run](https://developers.cloudflare.com/browser-run/) |
+| Workers AI | `@cf.Ai` | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
+| Vectorize | `@cf.Vectorize` | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
+| Cloudflare Images | `@cf.ImagesBinding`, `ImageTransformer` | [Cloudflare Images](/moonflare/bindings/platform-and-ai/#cloudflare-images) | [Images binding](https://developers.cloudflare.com/images/optimization/binding/) |
+| Rate Limiting | `@cf.RateLimit` | [Rate Limiting](/moonflare/bindings/platform-and-ai/#rate-limiting) | [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
+| Analytics Engine | `@cf.AnalyticsEngineDataset` | [Analytics Engine](/moonflare/bindings/platform-and-ai/#analytics-engine) | [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/) |
+| Web Crypto | `@cf.crypto()`, `Crypto`, `SubtleCrypto` | [Web Crypto](/moonflare/bindings/platform-and-ai/#web-crypto) | [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) |
+| Workflows | `@cf.Workflow`, `WorkflowInstance` | [Workflows](/moonflare/workers/workflows/) | [Cloudflare Workflows](https://developers.cloudflare.com/workflows/) |
+| Pipelines | `@cf.Pipeline` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Secrets Store | `@cf.SecretsStoreSecret` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
+| Stream | `@cf.StreamBinding`, `StreamVideoHandle` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Stream](https://developers.cloudflare.com/stream/) |
+| Containers | `@cf.Container` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Containers](https://developers.cloudflare.com/containers/) |
+| Dispatch Namespaces | `@cf.DispatchNamespace` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
+| Send Email | `@cf.SendEmail` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
+| Worker Loader | `@cf.WorkerLoader` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Browser Rendering | `@cf.Fetcher` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Browser Run](https://developers.cloudflare.com/browser-run/) |
 
 ### Observability
 
 | API | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
-| Tracing | `@cf_sys.tracing()`, `Tracing`, `Span` | [Tracing](/moonflare/bindings/observability/#tracing) | [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) |
+| Tracing | `@cf.tracing()`, `Tracing`, `Span` | [Tracing](/moonflare/bindings/observability/#tracing) | [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) |
 | Structured logging | `@runtime.log_info`, `log_warn`, `log_error` | [Structured Logging](/moonflare/bindings/observability/#structured-logging) | [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) |
 | Clocks & timers | `@runtime.now_ms`, `@runtime.sleep_ms` | [Clocks and Timers](/moonflare/bindings/observability/#clocks-and-timers) | [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/) |
 
@@ -67,8 +67,8 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 
 :::tip[Which type do I use?]
 - In a Worker handler, use `@http` for incoming requests and responses, and `@bindings.fetch` or `@bindings.fetch_stream` for outbound HTTP. Binding handles come from `AppEnv` accessors such as `env.kv()`.
-- Reach for raw `@cf_sys` types (`@cf_sys.Request`, `@cf_sys.Response`, `@cf_sys.fetch`) only for interop or when a binding returns a raw handle.
-- `@cf_sys` operations raise `@cf_sys.CfError`; MoonFlare's runtime and `@bindings` helpers raise `@runtime.HostError`. Both are MoonBit errors you can catch at the handler boundary.
+- Reach for raw `@cf` Web types (`@cf.Request`, `@cf.Response`, `@cf.fetch`) only for interop or when a binding returns a raw handle.
+- `@cf` operations raise `@cf.CfError`; MoonFlare's runtime and `@bindings` helpers raise `@runtime.HostError`. Both are MoonBit errors you can catch at the handler boundary.
 - HTTP handlers return `@http.Response`. Convert raw platform responses by reading their bodies or bridging their streams.
 :::
 
@@ -79,23 +79,22 @@ The Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `moonflar
 ```moonbit
 // With an AppEnv from moonflare.generated.mbt
 let generated = env.kv()
-let raw = @cf_sys.KVNamespace::from_env(env.env(), "KV")
+let raw = @cf.KVNamespace::from_env(env.env(), "KV")
 ```
 
 With an `AppEnv`, call `env.env()` to get the underlying `@runtime.Env`. The configured binding key determines the generated accessor name:
 
 | `cloudflare.config.ts` binding | Generated accessor | Return type |
 | --- | --- | --- |
-| `KV: bindings.kv()` | `env.kv()` | `@cf_sys.KVNamespace raise @cf_sys.CfError` |
-| `KV: bindings.kv()` | `env.kv()` | `@cf_sys.KVNamespace raise @cf_sys.CfError` |
-| `DB: bindings.d1()` | `env.db()` | `@cf_sys.D1Database raise @cf_sys.CfError` |
-| `UPLOADS: bindings.r2()` | `env.uploads()` | `@cf_sys.R2Bucket raise @cf_sys.CfError` |
+| `KV: bindings.kv()` | `env.kv()` | `@cf.KVNamespace raise @cf.CfError` |
+| `DB: bindings.d1()` | `env.db()` | `@cf.D1Database raise @cf.CfError` |
+| `UPLOADS: bindings.r2()` | `env.uploads()` | `@cf.R2Bucket raise @cf.CfError` |
 | `API_KEY: bindings.secret()` | `env.api_key()` | `async String raise @runtime.HostError` |
 | `CONFIG: bindings.json({ ... })` | `env.config()` | `async Json? raise @runtime.HostError` |
 
-### Standalone libraries
+### Standalone libraries (`jmorrell/cf_sys`)
 
-Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a library can accept either while depending only on `jmorrell/cf_sys`:
+Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (with no `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
 
 ```moonbit
 pub async fn[E : @cf_sys.EnvLike] read_session(
@@ -107,16 +106,16 @@ pub async fn[E : @cf_sys.EnvLike] read_session(
 }
 ```
 
-A standalone library needs only `jmorrell/cf_sys` in `moon.mod` and `moon.pkg`: no `jmorrell/moonflare`, npm, or Vite. Handles also expose `from_js_value(JsValue)` and `as_js_value()` for interop.
+Because `jmorrell/moonflare/cf` re-exports `jmorrell/cf_sys` via `pub using`, `@cf.KVNamespace` and `@cf_sys.KVNamespace` are the exact same type. Handles also expose `from_js_value(JsValue)` and `as_js_value()` for interop.
 
 ## Errors
 
-Binding operations raise `@cf_sys.CfError`. Typed readers such as `get_as`, `first_as`, and `rows_as` can also raise JSON decoding errors. Helpers like `js_from_string` and `js_as_int` do not raise. Log diagnostic details internally and return a generic message to HTTP clients:
+Binding operations raise `@cf.CfError`. Typed readers such as `get_as`, `first_as`, and `rows_as` can also raise JSON decoding errors. Helpers like `js_from_string` and `js_as_int` do not raise. Log diagnostic details internally and return a generic message to HTTP clients:
 
 ```moonbit
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   let value = env.kv().get_text(key) catch {
-    @cf_sys.CfError(msg) => {
+    @cf.CfError(msg) => {
       @runtime.log_error("kv.failed", data=Json::string(msg))
       return @http.Response::error("storage unavailable", status=500)
     }
@@ -130,19 +129,19 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 
 ## Types, options, and enums
 
-`@cf_sys` defines typed option structs with labelled `::new(...)` constructors and string-literal enums with `ToJson` / `FromJson` impls:
+`@cf` defines typed option structs with labelled `::new(...)` constructors and string-literal enums with `ToJson` / `FromJson` impls:
 
 ```moonbit
-let put = @cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0)
-let format = @cf_sys.ImageOutputFormat::Webp
-let output = @cf_sys.ImageOutputOptions::new(format=format, quality=80.0)
-let r2_options = @cf_sys.R2PutOptions::new(
-  http_metadata=@cf_sys.R2HTTPMetadata::new(content_type="text/plain"),
+let put = @cf.KVNamespacePutOptions::new(expiration_ttl=3600.0)
+let format = @cf.ImageOutputFormat::Webp
+let output = @cf.ImageOutputOptions::new(format=format, quality=80.0)
+let r2_options = @cf.R2PutOptions::new(
+  http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
   custom_metadata=Map([("author", "ada")]),
 )
-let level = @cf_sys.VectorizeReturnMetadata::All
-let event = @cf_sys.WorkflowSendEventOptions::new(type_="order-approved")
-let request_init = @cf_sys.RequestInit::new(
+let level = @cf.VectorizeReturnMetadata::All
+let event = @cf.WorkflowSendEventOptions::new(type_="order-approved")
+let request_init = @cf.RequestInit::new(
   headers=Map([("content-type", "application/json")]),
 )
 ```

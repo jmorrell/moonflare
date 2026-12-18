@@ -56,11 +56,11 @@ export default defineConfig({
 `bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. MoonFlare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
 - `env.api_key()` returns `String` (async, raises `@runtime.HostError` if the secret is missing).
-- `env.db()` returns `@cf_sys.D1Database`.
-- `env.uploads()` returns `@cf_sys.R2Bucket`.
-- `env.kv()` returns `@cf_sys.KVNamespace`.
+- `env.db()` returns `@cf.D1Database`.
+- `env.uploads()` returns `@cf.R2Bucket`.
+- `env.kv()` returns `@cf.KVNamespace`.
 
-Read more in Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf_sys`](/moonflare/bindings/overview/).
+Read more in Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf`](/moonflare/bindings/overview/).
 
 ## Do not rely on global mutable state across requests
 
@@ -89,9 +89,9 @@ pub fn fetch(
   let path = req.url.pathname
   ctx.wait_until(async fn() noraise {
     env.kv().put_text(
-      "path:" + @cf_sys.crypto().random_uuid(),
+      "path:" + @cf.crypto().random_uuid(),
       path,
-      options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+      options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600.0),
     ) catch { _ => @runtime.log_warn("kv.write_failed") }
   })
   @http.Response::text("ok")

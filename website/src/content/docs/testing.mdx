@@ -9,7 +9,7 @@ description: Test MoonBit Workers with @cloudflare/vitest-plugin against local w
 | Worker exports, RPC, and binding integration | Vitest with `@cloudflare/vitest-plugin` (local `workerd`) |
 | Production-only binding behavior | A remote binding or deployed Worker |
 
-`TestEnv` provides in-memory HTTP, environment, and Durable Object helpers. It does not fake KV, D1, R2, Queues, Workflows, or Tracing; test `@cf_sys` bindings with the Vitest plugin against local `workerd`, or connect them to Cloudflare resources.
+`TestEnv` provides in-memory HTTP, environment, and Durable Object helpers. It does not fake KV, D1, R2, Queues, Workflows, or Tracing; test `@cf` bindings with the Vitest plugin against local `workerd`, or connect them to Cloudflare resources.
 
 ## Integration tests with @cloudflare/vitest-plugin
 
@@ -180,7 +180,7 @@ it("runs OrderWorkflow across do_step, sleep, and waitForEvent", async () => {
 
 ### WorkerEntrypoint RPC and bindings
 
-`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc) for the matching handler. Because that example imports a standalone WasmGC module, its JS Vitest configuration uses both `moonflareJs()` and `moonflareWasm()`.
+`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc) for the matching handler.
 
 ```ts
 import { env, exports } from "cloudflare:workers";

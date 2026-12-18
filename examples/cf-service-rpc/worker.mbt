@@ -132,7 +132,7 @@ pub async fn fetch(
     }
     (@http.Method::Get, "/") =>
       @http.Response::text(
-        "MoonFlare WorkerEntrypoint RPC + standalone .mbt?wasm compute demo",
+        "MoonFlare WorkerEntrypoint RPC demo",
         status=200,
       )
     _ => @http.Response::not_found()

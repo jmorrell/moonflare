@@ -3,7 +3,7 @@ title: Platform & AI
 description: Queues, Static Assets, outbound fetch, TCP sockets, Workers AI, Vectorize, Images, Rate Limiting, Analytics Engine, and Web Crypto bindings.
 ---
 
-Platform bindings use `@cf_sys`; outbound fetch, static assets, and TCP helpers live in `@bindings`. See [Using `@cf_sys`](/moonflare/bindings/overview/) for `AppEnv`, `from_env`, and the `CfError` / `HostError` split.
+Platform bindings use `@cf`; outbound fetch, static assets, and TCP helpers live in `@bindings`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv`, `from_env`, and the `CfError` / `HostError` split.
 
 ## Queues
 
@@ -29,8 +29,8 @@ pub async fn enqueue_job(env : AppEnv, id : String) -> @http.Response raise Erro
   let job : Job = { id: id, event: "created" }
   env.jobs().send_value(
     job,
-    options=@cf_sys.QueueSendOptions::new(
-      content_type=@cf_sys.QueueContentType::Json,
+    options=@cf.QueueSendOptions::new(
+      content_type=@cf.QueueContentType::Json,
       delay_seconds=30.0,
     ),
   )
@@ -103,7 +103,7 @@ pub async fn proxy_feed() -> @http.Response raise Error {
 }
 ```
 
-Calling `text()`, `bytes()`, or `json()` drains the stream; call `cancel()` to release an unused body. `StreamingFetchResponse` also exposes `url`, `redirected`, and `headers`. For raw Web `Request` / `Response` / `Headers` types or `@cf_sys.fetch`, see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+Calling `text()`, `bytes()`, or `json()` drains the stream; call `cancel()` to release an unused body. `StreamingFetchResponse` also exposes `url`, `redirected`, and `headers`. For raw Web `Request` / `Response` / `Headers` types or `@cf.fetch`, see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
 
 ## TCP Sockets
 
@@ -192,12 +192,12 @@ pub async fn upsert_doc(
 pub async fn search_docs(
   env : AppEnv,
   vector : Array[Double],
-) -> Array[@cf_sys.VectorizeMatch] raise Error {
+) -> Array[@cf.VectorizeMatch] raise Error {
   let results = env.vec().query(
     vector,
-    options=@cf_sys.VectorizeQueryOptions::new(
+    options=@cf.VectorizeQueryOptions::new(
       top_k=5.0,
-      return_metadata=@cf_sys.VectorizeReturnMetadata::All,
+      return_metadata=@cf.VectorizeReturnMetadata::All,
       filter=Json::object(Map([("kind", Json::string("doc"))])),
     ),
   )
@@ -224,27 +224,27 @@ pub async fn transform_image(
   let out = images
     .input(body)
     .transform(
-      @cf_sys.ImageTransform::new(
+      @cf.ImageTransform::new(
         width=1200.0,
         height=630.0,
-        fit=@cf_sys.ImageFit::Cover,
+        fit=@cf.ImageFit::Cover,
       ),
     )
     .output(
-      @cf_sys.ImageOutputOptions::new(
-        format=@cf_sys.ImageOutputFormat::Webp,
+      @cf.ImageOutputOptions::new(
+        format=@cf.ImageOutputFormat::Webp,
         quality=80.0,
       ),
     )
   let content_type = out.content_type()
   let stream = @http.ReadableStream::from_cf_sys(
-    @cf_sys.ReadableStream::from_js_value(out.image()),
+    @cf.ReadableStream::from_js_value(out.image()),
   )
   @http.Response::stream(stream, content_type=content_type)
 }
 ```
 
-`ImageTransformationResult::image()` returns a JavaScript readable stream; bridge it with `@cf_sys.ReadableStream::from_js_value` and `@http.ReadableStream::from_cf_sys`. `response()` returns a raw Web `Response` handle. See the [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/).
+`ImageTransformationResult::image()` returns a JavaScript readable stream; bridge it with `@cf.ReadableStream::from_js_value` and `@http.ReadableStream::from_cf_sys`. `response()` returns a raw Web `Response` handle. See the [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/).
 
 ## Rate Limiting
 
@@ -276,9 +276,9 @@ pub fn record_request(
   http_method : String,
   env : AppEnv,
   elapsed_ms : Double,
-) -> Unit raise @cf_sys.CfError {
+) -> Unit raise @cf.CfError {
   env.analytics().write_data_point(
-    event=@cf_sys.AnalyticsEngineDataPoint::new(
+    event=@cf.AnalyticsEngineDataPoint::new(
       indexes=[route],
       doubles=[elapsed_ms],
       blobs=[http_method],
@@ -291,7 +291,7 @@ pub fn record_request(
 
 ## Web Crypto
 
-Use `@cf_sys.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. Algorithm parameters accept any `@cf_sys.CryptoAlgorithm` — either a plain `String` such as `"SHA-256"` or a `Json` algorithm description. Data, keys, and results are `JsValue` handles; convert with `js_from_bytes` and `js_as_bytes`:
+Use `@cf.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. Algorithm parameters accept any `@cf.CryptoAlgorithm` (either a plain `String` such as `"SHA-256"` or a `Json` algorithm description). Data, keys, and results are `JsValue` handles; convert with `js_from_bytes` and `js_as_bytes`:
 
 ```moonbit
 #derive(ToJson)
@@ -305,17 +305,17 @@ pub async fn sign_and_verify_hmac(
   secret : String,
   payload : Bytes,
 ) -> Bool raise Error {
-  let subtle = @cf_sys.crypto().subtle()
+  let subtle = @cf.crypto().subtle()
   let alg : HmacAlgorithm = { name: "HMAC", hash: "SHA-256" }
   let import_algorithm : Json = ToJson::to_json(alg)
   let key = subtle.import_key(
     "raw",
-    @cf_sys.js_from_bytes(@runtime.encode_utf8(secret)),
+    @cf.js_from_bytes(@runtime.encode_utf8(secret)),
     import_algorithm,
     false,
     ["sign", "verify"],
   )
-  let data = @cf_sys.js_from_bytes(payload)
+  let data = @cf.js_from_bytes(payload)
   let signature = subtle.sign("HMAC", key, data)
   subtle.verify("HMAC", key, signature, data)
 }
@@ -327,13 +327,13 @@ To verify a signature supplied by a caller, import the key with `["verify"]` and
 
 | Binding | MoonBit type | Key methods | Cloudflare docs |
 | --- | --- | --- | --- |
-| Pipelines | `@cf_sys.Pipeline` | `async send(Json) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
-| Secrets Store | `@cf_sys.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
-| Stream | `@cf_sys.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |
-| Containers | `@cf_sys.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port` | [Containers](https://developers.cloudflare.com/containers/) |
-| Dispatch Namespaces | `@cf_sys.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Send Email | `@cf_sys.SendEmail` | `async send(Json) -> Json` | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
-| Worker Loader | `@cf_sys.WorkerLoader` | `load(Json)`, `get(name?, code)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
-| Browser Rendering | `@cf_sys.Fetcher` | `async fetch(input, init?)`, `from_env(env, "BROWSER")` | [Browser Run](https://developers.cloudflare.com/browser-run/) |
+| Pipelines | `@cf.Pipeline` | `async send(Json) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Secrets Store | `@cf.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
+| Stream | `@cf.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |
+| Containers | `@cf.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port` | [Containers](https://developers.cloudflare.com/containers/) |
+| Dispatch Namespaces | `@cf.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
+| Send Email | `@cf.SendEmail` | `async send(Json) -> Json` | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
+| Worker Loader | `@cf.WorkerLoader` | `load(Json)`, `get(name?, code)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
+| Browser Rendering | `@cf.Fetcher` | `async fetch(input, init?)`, `from_env(env, "BROWSER")` | [Browser Run](https://developers.cloudflare.com/browser-run/) |
 
 For the Workflows client and server APIs, see [Workflows](/moonflare/workers/workflows/). Full signatures for every type above are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).

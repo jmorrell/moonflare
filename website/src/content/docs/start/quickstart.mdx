@@ -37,7 +37,6 @@ preferred_target = "js"
 
 import {
   "jmorrell/moonflare@0.1.0",
-  "jmorrell/cf_sys@0.1.0",
 }
 ```
 
@@ -47,7 +46,7 @@ Add `moon.pkg`:
 import {
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
-  "jmorrell/cf_sys",
+  "jmorrell/moonflare/cf",
 }
 ```
 
@@ -129,7 +128,7 @@ env: {
 },
 ```
 
-The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.kv() -> @cf_sys.KVNamespace raise @cf_sys.CfError`.
+The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.kv() -> @cf.KVNamespace raise @cf.CfError`.
 
 Add these arms to the `match` in `fetch`, before the `_` fallback:
 
@@ -252,7 +251,7 @@ my-moonbit-worker/
 ## Next steps
 
 - [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
-- [Vite & Configuration](/moonflare/start/vite/): plugin options, `AppEnv` / `AppExports`, and `.mbt?wasm` compute modules
+- [Vite & Configuration](/moonflare/start/vite/): plugin options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
 - [HTTP & Routing](/moonflare/workers/http-and-routing/): JSON, streaming/SSE, CORS, and `@router.Router`
 - [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite and WebSocket hibernation
 - [JS vs. WasmGC](/moonflare/start/targets/): when to switch from `moonflareJs()` to `moonflareWasm()`

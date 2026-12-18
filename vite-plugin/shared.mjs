@@ -1356,11 +1356,12 @@ export function createZeroBoilerplateWrapper({
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
 
+  const isCfSysPkg = (p) => p === "jmorrell/cf_sys" || p === "jmorrell/moonflare/cf";
   const usesCfSys =
     target !== "js" &&
-    (Object.values(importedAliases || {}).includes("jmorrell/cf_sys") ||
+    (Object.values(importedAliases || {}).some(isCfSysPkg) ||
       allSpecs.some((s) =>
-        Object.values(s.importMap || {}).includes("jmorrell/cf_sys"),
+        Object.values(s.importMap || {}).some(isCfSysPkg),
       ));
 
   const rawEntryBody = `${helpersPrefix}///|
@@ -1473,7 +1474,7 @@ const WRAPPER_KNOWN_IMPORTS = {
   host_ffi: "jmorrell/moonflare/host_ffi",
   http: "jmorrell/moonflare/http",
   bindings: "jmorrell/moonflare/bindings",
-  mf_cf_sys: "jmorrell/cf_sys",
+  mf_cf_sys: "jmorrell/moonflare/cf",
 };
 
 /**
@@ -1721,14 +1722,9 @@ function resolveWrapperImports(
  *
  * @param {object} opts
  * @param {string} opts.pkgDir The worker/package directory (where `.mbt` + `moon.pkg` live).
- * @param {string} opts.target One of `js`, `wasm-gc`, `wasm`.
+ * @param {string} opts.target One of `js` or `wasm-gc`.
  * @param {boolean} [opts.release] Pass `--release` to `moon build`.
  * @param {boolean} [opts.wasmOpt] Optimize Wasm with `wasm-opt -Oz`.
- * @param {boolean} [opts.allowCompute] Allow compiling a package with no worker
- *   entrypoint (standalone compute module), preserving its own public exports.
- * @param {boolean} [opts.computeMode] Standalone `.mbt?wasm` compute mode:
- *   completely bypass Worker discovery and wrapper generation (never wrap a
- *   compute package even if it defines `pub fn fetch` / `pub fn register`).
  */
 const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
@@ -1962,67 +1958,23 @@ export function compileMoonbitPackage({
   target,
   release,
   wasmOpt,
-  allowCompute = false,
-  computeMode = false,
 }) {
   const moduleRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const buildRoot = findBuildRoot(pkgDir);
   const moduleName = readModuleName(moduleRoot);
 
   return withModuleBuildLock(buildRoot, () => {
-    let handlers;
-    let durableObjects;
-    let serviceEntrypoints;
-    let workflows;
-    let watchFiles;
-    let importedAliases;
-    if (computeMode) {
-      // Pure/self-contained compute module: no discovery, no wrapper, but
-      // still watch locally imported module subpackages for HMR.
-      handlers = { explicit: false };
-      durableObjects = [];
-      serviceEntrypoints = [];
-      workflows = [];
-      watchFiles = [...listMoonbitSources(pkgDir)];
-      const pkgManifest = path.join(pkgDir, "moon.pkg");
-      if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
-      for (const mf of ["moon.mod", "moon.mod.json"]) {
-        const p = path.join(moduleRoot, mf);
-        if (fs.existsSync(p)) watchFiles.push(p);
-      }
-      const visited = new Set([path.resolve(pkgDir)]);
-      const walkLocalDeps = (dir) => {
-        for (const impPath of parseMoonPkgImports(dir).values()) {
-          let subDir = null;
-          if (impPath === moduleName) subDir = moduleRoot;
-          else if (impPath.startsWith(`${moduleName}/`)) {
-            const candidate = path.join(moduleRoot, impPath.slice(moduleName.length + 1));
-            if (fs.existsSync(candidate)) subDir = candidate;
-          }
-          if (!subDir) continue;
-          const resolved = path.resolve(subDir);
-          if (visited.has(resolved)) continue;
-          visited.add(resolved);
-          for (const f of listMoonbitSources(subDir)) watchFiles.push(f);
-          const subPkg = path.join(subDir, "moon.pkg");
-          if (fs.existsSync(subPkg)) watchFiles.push(subPkg);
-          walkLocalDeps(subDir);
-        }
-      };
-      walkLocalDeps(pkgDir);
-      importedAliases = {};
-    } else {
-      ({ handlers, durableObjects, serviceEntrypoints, workflows, watchFiles, importedAliases } =
-        discoverPackage({ moduleRoot, moduleName, pkgDir, target }));
-    }
+    const { handlers, durableObjects, serviceEntrypoints, workflows, watchFiles: discoveredWatchFiles, importedAliases } =
+      discoverPackage({ moduleRoot, moduleName, pkgDir, target });
+    const rawWatchFiles = [...discoveredWatchFiles];
     const workManifest = path.join(buildRoot, "moon.work");
-    if (fs.existsSync(workManifest)) watchFiles.push(workManifest);
-    watchFiles = [...new Set(watchFiles)];
+    if (fs.existsSync(workManifest)) rawWatchFiles.push(workManifest);
+    const watchFiles = [...new Set(rawWatchFiles)];
 
     let wrapper = null;
     try {
       let buildPkgDir = pkgDir;
-      if (!computeMode && !handlers.explicit) {
+      if (!handlers.explicit) {
         const hasEntry =
           handlers.fetch ||
           handlers.scheduled ||
@@ -2034,13 +1986,11 @@ export function compileMoonbitPackage({
           serviceEntrypoints.length > 0 ||
           workflows.length > 0;
         if (!hasEntry) {
-          if (!allowCompute) {
-            throw new Error(
-              `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
-                "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint/WorkflowEntrypoint struct), " +
-                'or declare explicit #export_name("mf_init").',
-            );
-          }
+          throw new Error(
+            `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
+              "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint/WorkflowEntrypoint struct), " +
+              'or declare explicit #export_name("mf_init").',
+          );
         } else {
           wrapper = createZeroBoilerplateWrapper({
             moduleRoot,

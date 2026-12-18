@@ -147,7 +147,7 @@ Call `@bindings.durable_object(env, "COUNTER") -> @bindings.DurableObjectNamespa
 
 `DurableObjectContext` exposes `storage : DurableObjectStorage` with three storage surfaces: synchronous SQLite (`storage.sql`), synchronous KV (`storage.kv`, SQLite-backed only), and asynchronous KV (`storage.get` / `put` / `list` / `delete`).
 
-Durable Object storage KV is scoped to one Durable Object and is unrelated to [Workers KV](https://developers.cloudflare.com/kv/), which is a separate `@cf_sys.KVNamespace` binding with global eventual consistency.
+Durable Object storage KV is scoped to one Durable Object and is unrelated to [Workers KV](https://developers.cloudflare.com/kv/), which is a separate `@cf.KVNamespace` binding with global eventual consistency.
 
 ### Synchronous SQLite storage
 
@@ -290,8 +290,6 @@ pub fn Notes::create_pair_atomic(
   })
 }
 ```
-
-The async `DurableObjectStorage::transaction` method is a legacy KV transaction available on the JS target only; prefer `transaction_sync` for SQLite-backed Durable Objects.
 
 ### Asynchronous KV storage
 

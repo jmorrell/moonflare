@@ -495,18 +495,6 @@ pub async fn DurableObjectStorage::delete_alarm(
 }
 
 ///|
-pub async fn[T] DurableObjectStorage::transaction(
-  self : DurableObjectStorage,
-  work : async (DurableObjectStorage) -> T raise Error,
-) -> T raise Error {
-  let _ = self
-  let _ = work
-  raise @runtime.HostError(
-    "DurableObjectStorage.transaction is not supported on WasmGC; use DurableObjectStorage::transaction_sync for SQLite-backed Durable Objects",
-  )
-}
-
-///|
 /// Execute a synchronous atomic SQLite + sync KV transaction (`storage.transactionSync`).
 /// If `work` raises an error, all writes inside the callback are rolled back automatically.
 pub fn[T] DurableObjectStorage::transaction_sync(

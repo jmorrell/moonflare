@@ -6,7 +6,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
 import { loadCloudflareWorkerConfig } from "../vite-plugin/config-loader.mjs";
-import { readWasmModuleInfo } from "../vite-plugin/wasm.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -699,32 +698,21 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
   );
 });
 
-describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt?wasm)", () => {
+describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC)", () => {
   setupExampleNodeModules(SERVICE_RPC_DIR);
 
   for (const target of ["js", "wasm-gc"]) {
     it(
-      `builds & runs MathService WorkerEntrypoint RPC, error guards, and standalone compute.mbt?wasm on ${target}`,
+      `builds & runs MathService WorkerEntrypoint RPC and error guards on ${target}`,
       async () => {
         runCf(["build"], target, SERVICE_RPC_DIR);
-        const { manifestModules, wasmFiles, wasmPaths } =
+        const { manifestModules, wasmFiles } =
           loadBuildOutputModules(SERVICE_RPC_DIR);
-        // Even on the `js` target, `./compute/compute.mbt?wasm` emits a standalone `.wasm` asset.
-        expect(wasmFiles.length).toBeGreaterThan(0);
         if (target === "wasm-gc") {
-          expect(wasmFiles.length).toBeGreaterThanOrEqual(2);
+          expect(wasmFiles.length).toBeGreaterThan(0);
+        } else {
+          expect(wasmFiles.length).toBe(0);
         }
-
-        // Verify the emitted standalone Wasm asset actually exports `fib` and `checksum`.
-        const allWasmExports = new Set();
-        for (const wasmPath of wasmPaths) {
-          const info = readWasmModuleInfo(wasmPath);
-          for (const exp of info.exports) {
-            allWasmExports.add(exp);
-          }
-        }
-        expect(allWasmExports.has("fib")).toBe(true);
-        expect(allWasmExports.has("checksum")).toBe(true);
 
         // Load BOTH worker name AND MATH binding directly from the shipped
         // `cloudflare.config.ts` so a broken `worker: "self"` cannot be masked!
@@ -865,44 +853,6 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC + .mbt
           });
           expect(badJsonResp.status).toBe(400);
           expect((await badJsonResp.json()).error).toBeTruthy();
-
-          // 3. Standalone `.mbt?wasm` compute import: iterative fib + checksum + strict validation
-          for (const [n, expected] of [
-            [0, 0],
-            [1, 1],
-            [20, 6765],
-            [30, 832040],
-            [46, 1836311903],
-          ]) {
-            const fibResp = await mf.dispatchFetch(`https://example.com/fib?n=${n}`);
-            expect(fibResp.status).toBe(200);
-            expect(await fibResp.json()).toEqual({
-              n,
-              result: expected,
-              source: "wasm-compute",
-            });
-          }
-
-          for (const bad of ["10abc", "47", "-1", "3.5"]) {
-            const badFibResp = await mf.dispatchFetch(
-              `https://example.com/fib?n=${encodeURIComponent(bad)}`,
-            );
-            expect(badFibResp.status).toBe(400);
-          }
-
-          const expectedChecksum = [..."moonflare"].reduce(
-            (acc, ch) => acc + ch.charCodeAt(0),
-            0,
-          );
-          const checksumResp = await mf.dispatchFetch(
-            "https://example.com/checksum?s=moonflare",
-          );
-          expect(checksumResp.status).toBe(200);
-          expect(await checksumResp.json()).toEqual({
-            s: "moonflare",
-            checksum: expectedChecksum,
-            source: "wasm-compute",
-          });
         } finally {
           await Promise.race([mf.dispose(), sleep(5_000)]);
         }

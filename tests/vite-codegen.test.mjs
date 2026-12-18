@@ -37,7 +37,6 @@ import {
   validateJsIdentifiers,
   WATCH_IGNORE_PATTERNS,
 } from "../vite-plugin/shared.mjs";
-import { readWasmModuleInfo, renderStandaloneWasmModule } from "../vite-plugin/wasm.mjs";
 import { mergeConfig } from "vite";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1464,171 +1463,6 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
   });
 });
 
-describe("standalone .mbt?wasm compute mode", () => {
-  function createComputeProbe() {
-    const name = `moonflare_w2_compute_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-    const dir = path.join(EXAMPLES_ROOT, name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "moon.pkg"),
-      [
-        "import {",
-        '  "moonbitlang/core/json",',
-        "}",
-        'pkgtype(kind: "foreign_library")',
-        "options(",
-        "  link: {",
-        '    "wasm-gc": { "export-memory-name": "memory", "use-js-builtin-string": true, "imported-string-constants": "wasm:js/string-constants" },',
-        "  },",
-        ")",
-      ].join("\n"),
-    );
-    fs.writeFileSync(
-      path.join(dir, "compute.mbt"),
-      [
-        '#export_name("fetch")',
-        "pub fn fetch() -> Int32 { 42 }",
-        '#export_name("add")',
-        "pub fn add(a : Int32, b : Int32) -> Int32 { a + b }",
-        'pub fn greet(name : String) -> String { "hello " + name }',
-      ].join("\n"),
-    );
-    return { dir, name };
-  }
-
-  it("does not worker-wrap a compute package with pub fn fetch()", () => {
-    const { dir } = createComputeProbe();
-    try {
-      const result = compileMoonbitPackage({
-        pkgDir: dir,
-        target: "wasm-gc",
-        release: false,
-        wasmOpt: false,
-        computeMode: true,
-      });
-      expect(result.artifact).not.toContain("moonflare_entry_");
-      expect(result.durableObjects).toEqual([]);
-      expect(result.serviceEntrypoints).toEqual([]);
-      // js-string builtins are allowed → render must not throw and exports functions.
-      const out = renderStandaloneWasmModule(result.artifact);
-      expect(out).toContain("new WebAssembly.Instance(wasmModule)");
-      expect(out).toContain("export const fetch = __exports.fetch;");
-      expect(out).toContain("export const add = __exports.add;");
-      expect(out).not.toContain("createWorker");
-      expect(out).toContain("export default __exports;");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("readWasmModuleInfo accepts valid js-string builtins and rejects invalid builtins + mf imports", () => {
-    const validBytes = buildWasmModule({
-      imports: [
-        { module: "wasm:js-string", name: "length", kind: "function", params: [0x6f], results: [0x7f] },
-        { module: "wasm:js/string-constants", name: "bar", kind: "global", valType: 0x6f, mutable: false },
-      ],
-      exports: ["add"],
-    });
-    const tmp = path.join(os.tmpdir(), `moonflare-wasm-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmp, validBytes);
-    try {
-      const info = readWasmModuleInfo(tmp);
-      const mods = info.imports.map((i) => i.module);
-      expect(mods).toContain("wasm:js-string");
-      expect(mods).toContain("wasm:js/string-constants");
-      expect(() => renderStandaloneWasmModule(tmp)).not.toThrow();
-    } finally {
-      fs.rmSync(tmp, { force: true });
-    }
-
-    // Invalid wasm:js-string function name ("foo") must be rejected.
-    const badFnBytes = buildWasmModule({
-      imports: [{ module: "wasm:js-string", name: "foo", kind: "function" }],
-      exports: ["add"],
-    });
-    const tmpBadFn = path.join(os.tmpdir(), `moonflare-wasm-badfn-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmpBadFn, badFnBytes);
-    try {
-      expect(() => renderStandaloneWasmModule(tmpBadFn)).toThrow(/unsupported builtin imports/);
-    } finally {
-      fs.rmSync(tmpBadFn, { force: true });
-    }
-
-    // Invalid wasm:js/string-constants encoded as a function (not immutable externref global) must be rejected.
-    const badConstFnBytes = buildWasmModule({
-      imports: [{ module: "wasm:js/string-constants", name: "bar", kind: "function" }],
-      exports: ["add"],
-    });
-    const tmpBadConstFn = path.join(os.tmpdir(), `moonflare-wasm-badcfn-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmpBadConstFn, badConstFnBytes);
-    try {
-      expect(() => renderStandaloneWasmModule(tmpBadConstFn)).toThrow(/Unable to parse|unsupported builtin/);
-    } finally {
-      fs.rmSync(tmpBadConstFn, { force: true });
-    }
-
-    // Invalid wasm:js/string-constants as mutable global or i32 global must be rejected.
-    const badConstMutBytes = buildWasmModule({
-      imports: [{ module: "wasm:js/string-constants", name: "bar", kind: "global", valType: 0x6f, mutable: true }],
-      exports: ["add"],
-    });
-    const tmpBadMut = path.join(os.tmpdir(), `moonflare-wasm-badmut-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmpBadMut, badConstMutBytes);
-    try {
-      expect(() => renderStandaloneWasmModule(tmpBadMut)).toThrow(/Unable to parse|unsupported builtin/);
-    } finally {
-      fs.rmSync(tmpBadMut, { force: true });
-    }
-
-    // Invalid wasm:js-string.length with wrong signature () -> () must be rejected.
-    const badSigBytes = buildWasmModule({
-      imports: [{ module: "wasm:js-string", name: "length", kind: "function" }],
-      exports: ["add"],
-    });
-    const tmpBadSig = path.join(os.tmpdir(), `moonflare-wasm-badsig-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmpBadSig, badSigBytes);
-    try {
-      expect(() => renderStandaloneWasmModule(tmpBadSig)).toThrow(/Unable to parse|signature/);
-    } finally {
-      fs.rmSync(tmpBadSig, { force: true });
-    }
-
-    const mfBytes = buildWasmModule({
-      imports: [{ module: "mf", name: "host_call" }],
-      exports: ["add"],
-    });
-    const tmp2 = path.join(os.tmpdir(), `moonflare-wasm-mf-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmp2, mfBytes);
-    try {
-      expect(() => renderStandaloneWasmModule(tmp2)).toThrow(/unsupported host namespaces/);
-    } finally {
-      fs.rmSync(tmp2, { force: true });
-    }
-  });
-
-  it("guards reserved/invalid JS export names including wasmModule, __instance, and WebAssembly", () => {
-    const bytes = buildWasmModule({
-      imports: [],
-      exports: ["add", "default", "eval", "__exports", "wasmModule", "__instance", "WebAssembly", "1bad"],
-    });
-    const tmp = path.join(os.tmpdir(), `moonflare-wasm-resv-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    fs.writeFileSync(tmp, bytes);
-    try {
-      const out = renderStandaloneWasmModule(tmp);
-      expect(out).toContain("export const add = __exports.add;");
-      expect(out).not.toContain("export const default");
-      expect(out).not.toContain("export const eval");
-      expect(out).not.toContain("export const __exports");
-      expect(out).not.toContain("export const wasmModule");
-      expect(out).not.toContain("export const __instance");
-      expect(out).not.toContain("export const WebAssembly");
-      expect(out).not.toContain("export const 1bad");
-    } finally {
-      fs.rmSync(tmp, { force: true });
-    }
-  });
-});
-
 describe("atomic wrapper dirs & generated-file marker", () => {
   it("creates atomically unique wrapper dirs and cleans up", () => {
     const moduleRoot = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-atomic-"));
@@ -2580,67 +2414,6 @@ describe("Wave 2 Round 5 hardening regressions", () => {
     }
   });
 
-  it("P1-R4-03: standalone Wasm binary validator rejects mutable/non-externref string constants and bad wasm:js-string signatures on all Node versions", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-wasm-"));
-    try {
-      // 1. Mutable string-constant global -> rejected.
-      const mutableGlobal = path.join(dir, "mutable-const.wasm");
-      fs.writeFileSync(
-        mutableGlobal,
-        buildWasmModule({
-          imports: [
-            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x6f, mutable: true },
-          ],
-          exports: ["f"],
-        }),
-      );
-      expect(() => renderStandaloneWasmModule(mutableGlobal)).toThrow(/unsupported|invalid|Unable to parse/i);
-
-      // 2. i32 string-constant global -> rejected.
-      const i32Global = path.join(dir, "i32-const.wasm");
-      fs.writeFileSync(
-        i32Global,
-        buildWasmModule({
-          imports: [
-            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x7f, mutable: false },
-          ],
-          exports: ["f"],
-        }),
-      );
-      expect(() => renderStandaloneWasmModule(i32Global)).toThrow(/unsupported|invalid|Unable to parse/i);
-
-      // 3. `wasm:js-string.length` with wrong `() -> ()` signature -> rejected.
-      const badSig = path.join(dir, "bad-length.wasm");
-      fs.writeFileSync(
-        badSig,
-        buildWasmModule({
-          imports: [
-            { module: "wasm:js-string", name: "length", kind: "function", params: [], results: [] },
-          ],
-          exports: ["f"],
-        }),
-      );
-      expect(() => renderStandaloneWasmModule(badSig)).toThrow(/unsupported|invalid|Unable to parse/i);
-
-      // 4. Valid `wasm:js-string.length` (`(externref) -> i32`) + immutable externref string constant -> accepted.
-      const valid = path.join(dir, "valid.wasm");
-      fs.writeFileSync(
-        valid,
-        buildWasmModule({
-          imports: [
-            { module: "wasm:js/string-constants", name: "hello", kind: "global", valType: 0x6f, mutable: false },
-            { module: "wasm:js-string", name: "length", kind: "function", params: [0x6f], results: [0x7f] },
-          ],
-          exports: ["f"],
-        }),
-      );
-      const code = renderStandaloneWasmModule(valid);
-      expect(code).toContain("export const f = __exports.f;");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("P1-R4-05: spreads and computed keys resolve to remote worker/DO bindings", async () => {
     const dir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r5-remote-")),
@@ -2861,67 +2634,6 @@ describe("Wave 2 Round 5 hardening regressions", () => {
 });
 
 describe("Wave 2 Round 6 hardening regressions", () => {
-  it("P1-R5-02: binary Wasm validator rejects non-final, supertype, and rec-grouped wasm:js-string builtin types identically on Node 22 and Node 26", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-wasm-"));
-    try {
-      // Hand-craft a valid WasmGC module with a NON-FINAL (`0x50 0x00`) `wasm:js-string.length`
-      // function type `(externref) -> i32`. Must be rejected on BOTH Node 22 and Node 26.
-      const nonFinalLen = path.join(dir, "nonfinal-length.wasm");
-      const modName = Buffer.from("wasm:js-string", "utf8");
-      const fnName = Buffer.from("length", "utf8");
-      // Type section: 1 type = sub (0x50), 0 supertypes (0x00), func (0x60), 1 param externref (0x6f), 1 result i32 (0x7f)
-      const typePayload = [0x01, 0x50, 0x00, 0x60, 0x01, 0x6f, 0x01, 0x7f];
-      const impPayload = [0x01, modName.length, ...modName, fnName.length, ...fnName, 0x00, 0x00];
-      fs.writeFileSync(
-        nonFinalLen,
-        Buffer.from([
-          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-          0x01, typePayload.length, ...typePayload,
-          0x02, impPayload.length, ...impPayload,
-        ]),
-      );
-      expect(() => renderStandaloneWasmModule(nonFinalLen)).toThrow(/unsupported|invalid|Unable to parse/i);
-
-      // Multi-type rec group (`0x4e 0x02`) containing `wasm:js-string.length` -> rejected on BOTH Node 22 & 26.
-      const recGroupedLen = path.join(dir, "recgrouped-length.wasm");
-      const recTypePayload = [
-        0x01, 0x4e, 0x02,
-        0x60, 0x01, 0x6f, 0x01, 0x7f, // type 0: (externref) -> i32 (in rec group of size 2!)
-        0x60, 0x00, 0x00, // type 1: () -> ()
-      ];
-      fs.writeFileSync(
-        recGroupedLen,
-        Buffer.from([
-          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-          0x01, recTypePayload.length, ...recTypePayload,
-          0x02, impPayload.length, ...impPayload,
-        ]),
-      );
-      expect(() => renderStandaloneWasmModule(recGroupedLen)).toThrow(/unsupported|invalid|Unable to parse/i);
-
-      // Non-final mutable i16 array used by `wasm:js-string.fromCharCodeArray` -> rejected.
-      const nonFinalArr = path.join(dir, "nonfinal-arr.wasm");
-      const fcaName = Buffer.from("fromCharCodeArray", "utf8");
-      const arrTypePayload = [
-        0x02,
-        0x50, 0x00, 0x5e, 0x77, 0x01, // type 0: non-final (array (mut i16))
-        0x60, 0x03, 0x63, 0x00, 0x7f, 0x7f, 0x01, 0x64, 0x6f, // type 1: ((ref null 0), i32, i32) -> (ref extern)
-      ];
-      const arrImpPayload = [0x01, modName.length, ...modName, fcaName.length, ...fcaName, 0x00, 0x01];
-      fs.writeFileSync(
-        nonFinalArr,
-        Buffer.from([
-          0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-          0x01, arrTypePayload.length, ...arrTypePayload,
-          0x02, arrImpPayload.length, ...arrImpPayload,
-        ]),
-      );
-      expect(() => renderStandaloneWasmModule(nonFinalArr)).toThrow(/unsupported|invalid|Unable to parse/i);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("P1-R5-03: callback defineConfig (arrow and block-bodied async) preserves worker name, bindings, and exports", async () => {
     const dir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r6-cb-")),
@@ -3136,55 +2848,6 @@ describe("Wave 2 Round 6 hardening regressions", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  it("P2-R5-05 (post-load dual-plugin HMR): moonflareJs invalidates worker edits, passes compute edits through to moonflareWasm", async () => {
-    const svcRpcDir = path.join(ROOT, "examples", "cf-service-rpc");
-    const workerMbt = path.join(svcRpcDir, "worker.mbt");
-    const computeMbt = path.join(svcRpcDir, "compute", "compute.mbt");
-
-    const jsPlugin = moonflareJs({ release: false });
-    const wasmPlugin = moonflareWasm({ release: false, wasmOpt: false });
-    const ctx = { addWatchFile() {} };
-
-    // Load worker in moonflareJs and compute?wasm in moonflareWasm (real dual-plugin setup).
-    const jsOut = await jsPlugin.load.call(ctx, workerMbt);
-    expect(jsOut).toContain("__mf_createNativeJsWorker");
-    const wasmOut = await wasmPlugin.load.call(ctx, `${computeMbt}?wasm`);
-    expect(wasmOut).toContain("export const fib");
-
-    const invalidated = [];
-    const reloads = [];
-    const makeServer = () => ({
-      moduleGraph: {
-        getModuleById: (id) => ({ id }),
-        invalidateModule: (mod) => invalidated.push(mod.id),
-      },
-      ws: { send: (msg) => reloads.push(msg) },
-    });
-
-    // Editing compute.mbt: moonflareJs returns undefined (does NOT short-circuit),
-    // and moonflareWasm invalidates `${computeMbt}?wasm`!
-    const jsResOnCompute = jsPlugin.handleHotUpdate({ file: computeMbt, server: makeServer() });
-    expect(jsResOnCompute).toBeUndefined();
-    expect(invalidated.length).toBe(0);
-
-    const wasmResOnCompute = wasmPlugin.handleHotUpdate({ file: computeMbt, server: makeServer() });
-    expect(wasmResOnCompute).toEqual([]);
-    expect(invalidated).toContain(`${computeMbt}?wasm`);
-    expect(reloads.length).toBe(1);
-
-    // Editing worker.mbt: moonflareJs invalidates workerMbt, while moonflareWasm ignores it.
-    invalidated.length = 0;
-    reloads.length = 0;
-    const wasmResOnWorker = wasmPlugin.handleHotUpdate({ file: workerMbt, server: makeServer() });
-    expect(wasmResOnWorker).toBeUndefined();
-    expect(invalidated.length).toBe(0);
-
-    const jsResOnWorker = jsPlugin.handleHotUpdate({ file: workerMbt, server: makeServer() });
-    expect(jsResOnWorker).toEqual([]);
-    expect(invalidated).toContain(workerMbt);
-    expect(reloads.length).toBe(1);
-  });
 });
 
 describe("Wave 2 Round 7 hardening regressions", () => {
@@ -3281,10 +2944,7 @@ describe("Wave 2 Round 7 hardening regressions", () => {
 describe("Wave 2 Round 8 hardening regressions", () => {
 
 
-  it("P2-R7-01 & Pro P2s: subpackage @codec.Json normalizes to prelude Json, computeTarget rejects empty/invalid targets, and write:false does not mutate disk", async () => {
-    expect(() => moonflareWasm({ computeTarget: "" })).toThrow(/Unknown target/);
-    expect(() => moonflareWasm({ computeTarget: "js" })).toThrow(/Unknown target/);
-
+  it("P2-R7-01 & Pro P2s: subpackage @codec.Json normalizes to prelude Json, and write:false does not mutate disk", async () => {
     const dir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-r8-codec-")),
     );
@@ -4799,8 +4459,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       expect(preview.content).toContain("pub fn AppEnv::greeter(self : AppEnv) -> GreeterClient");
       expect(preview.workerName).toBe("preview-name");
 
-      // Without a cf_sys import, validation gives a clear error telling the
-      // user to add `"jmorrell/cf_sys" @cf_sys,` to moon.pkg.
+      // Without a cf / cf_sys import, validation gives a clear error telling the
+      // user to add `"jmorrell/moonflare/cf" @cf,` to moon.pkg.
       fs.writeFileSync(
         path.join(dir, "moon.pkg"),
         'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n  "moonbitlang/core/json",\n}\n',
@@ -4813,111 +4473,111 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
           target: "js",
           write: false,
         }),
-      ).rejects.toThrow(/"jmorrell\/cf_sys" @cf_sys,/);
+      ).rejects.toThrow(/"jmorrell\/moonflare\/cf" @cf,/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
-// Minimal Wasm binary builder for readWasmModuleInfo / renderStandaloneWasmModule tests.
-// Supports typed function imports (`kind: "function"`, custom `params`/`results`)
-// and global imports (`kind: "global"`, `valType`, `mutable`).
-function buildWasmModule({ imports = [], exports = [] } = {}) {
-  const enc = [];
-  const u32 = (n) => {
-    do {
-      let b = n & 0x7f;
-      n >>>= 7;
-      if (n) b |= 0x80;
-      enc.push(b);
-    } while (n);
-  };
-  const str = (s) => {
-    const b = Buffer.from(s, "utf8");
-    u32(b.length);
-    for (const x of b) enc.push(x);
-  };
-  const section = (id, body) => {
-    const save = enc.splice(0, enc.length);
-    body();
-    const payload = enc.splice(0, enc.length);
-    enc.push(...save);
-    enc.push(id);
-    u32(payload.length);
-    enc.push(...payload);
-  };
-  enc.push(0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00);
+describe("jmorrell/moonflare/cf single-dependency Worker re-export", () => {
+  it("generates @cf AppEnv accessors and compiles on JS and WasmGC without jmorrell/cf_sys in moon.mod", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-single-dep-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      // Note: app/moon.mod ONLY declares jmorrell/moonflare (NO jmorrell/cf_sys).
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "single_dep_worker"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/cf",',
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "single-dep-worker",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          "      KV: bindings.kv(),",
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub async fn fetch(",
+          "  req : @http.Request,",
+          "  env : AppEnv,",
+          "  _ctx : @runtime.ExecutionContext,",
+          ") -> @http.Response raise Error {",
+          "  match env.kv().get_text(req.url.pathname) {",
+          "    Some(v) => @http.Response::text(v)",
+          "    None => @http.Response::not_found()",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      );
 
-  // Build type table: type 0 is always `() -> ()`; custom function import signatures get subsequent indices.
-  const types = [{ params: [], results: [] }];
-  const funcImportTypeIndices = [];
-  let funcImportCount = 0;
-  for (const imp of imports) {
-    if ((imp.kind || "function") === "function") {
-      funcImportCount++;
-      const params = imp.params || [];
-      const results = imp.results || [];
-      if (params.length === 0 && results.length === 0) {
-        funcImportTypeIndices.push(0);
-      } else {
-        funcImportTypeIndices.push(types.length);
-        types.push({ params, results });
+      for (const target of ["js", "wasm-gc"]) {
+        const gen = await generateMoonflareTypes({
+          pkgDir: appDir,
+          moduleRoot: appDir,
+          moduleName: "single_dep_worker",
+          target,
+        });
+        expect(gen.content).toContain("pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError");
+        expect(gen.content).not.toContain("@cf_sys");
+
+        const compiled = compileMoonbitPackage({
+          pkgDir: appDir,
+          target,
+          release: false,
+          wasmOpt: false,
+        });
+        expect(fs.existsSync(compiled.artifact)).toBe(true);
       }
-    } else {
-      funcImportTypeIndices.push(-1);
-    }
-  }
-
-  section(1, () => {
-    u32(types.length);
-    for (const t of types) {
-      enc.push(0x60);
-      u32(t.params.length);
-      for (const p of t.params) enc.push(p);
-      u32(t.results.length);
-      for (const r of t.results) enc.push(r);
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
     }
   });
-  if (imports.length) {
-    section(2, () => {
-      u32(imports.length);
-      imports.forEach((imp, idx) => {
-        str(imp.module);
-        str(imp.name);
-        const kind = imp.kind || "function";
-        if (kind === "global") {
-          enc.push(0x03, imp.valType ?? 0x6f, imp.mutable ? 0x01 : 0x00);
-        } else {
-          enc.push(0x00);
-          u32(funcImportTypeIndices[idx]);
-        }
-      });
-    });
-  }
-  if (exports.length) {
-    section(3, () => {
-      u32(exports.length);
-      for (let i = 0; i < exports.length; i++) u32(0);
-    });
-    section(7, () => {
-      u32(exports.length);
-      exports.forEach((name, i) => {
-        str(name);
-        enc.push(0x00); // func
-        u32(funcImportCount + i);
-      });
-    });
-    section(10, () => {
-      u32(exports.length);
-      for (let i = 0; i < exports.length; i++) {
-        u32(2);
-        enc.push(0x00, 0x0b); // 0 locals, then `end`
-      }
-    });
-  }
-  return Buffer.from(enc);
-}
+});
 
 describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", () => {
   it("discovers and compiles sync pub fn fetch + pub fn tail with zero warnings on JS and WasmGC", () => {

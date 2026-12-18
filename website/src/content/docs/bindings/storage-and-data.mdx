@@ -1,9 +1,9 @@
 ---
 title: Storage & Data
-description: Workers KV, D1, R2, Cache API, and Hyperdrive bindings in @cf_sys.
+description: Workers KV, D1, R2, Cache API, and Hyperdrive bindings in @cf.
 ---
 
-All storage bindings live in `@cf_sys`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf_sys`](/moonflare/bindings/overview/). Binding operations raise `@cf_sys.CfError`; option structs are plain value constructors.
+All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf`](/moonflare/bindings/overview/). Binding operations raise `@cf.CfError`; option structs are plain value constructors.
 
 | I need to... | Use | Guide |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ pub async fn save_profile(
   env.kv().put_value(
     "user:" + id,
     profile,
-    options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+    options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600.0),
   )
 }
 
@@ -59,7 +59,7 @@ pub async fn list_user_keys(
   let mut cursor : String? = None
   while true {
     let page = kv.list(
-      options=@cf_sys.KVNamespaceListOptions::new(
+      options=@cf.KVNamespaceListOptions::new(
         prefix=prefix,
         limit=50.0,
         cursor?=cursor,
@@ -156,7 +156,7 @@ pub async fn list_users(env : AppEnv) -> Array[User] raise Error {
 Run several statements in one batch:
 
 ```moonbit
-pub async fn create_users(env : AppEnv, first : String, second : String) -> Array[@cf_sys.D1Result] raise Error {
+pub async fn create_users(env : AppEnv, first : String, second : String) -> Array[@cf.D1Result] raise Error {
   let db = env.db()
   db.batch([
     db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(first),
@@ -171,11 +171,11 @@ pub async fn create_users(env : AppEnv, first : String, second : String) -> Arra
 
 Official docs: [R2 Workers API reference](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
 
-Get a bucket with `env.uploads()` or `@cf_sys.R2Bucket::from_env(env, "UPLOADS")`.
+Get a bucket with `env.uploads()` or `@cf.R2Bucket::from_env(env, "UPLOADS")`.
 
 ### Streaming objects
 
-`R2ObjectBody::body()` returns a `@cf_sys.ReadableStream`. Bridge it with `from_cf_sys` and pass it to `@http.Response::stream`; the object is not buffered in MoonBit memory:
+`R2ObjectBody::body()` returns a `@cf.ReadableStream`. Bridge it with `from_cf_sys` and pass it to `@http.Response::stream`; the object is not buffered in MoonBit memory:
 
 ```moonbit
 pub async fn serve_file(env : AppEnv, key : String) -> @http.Response raise Error {
@@ -189,7 +189,7 @@ pub async fn serve_file(env : AppEnv, key : String) -> @http.Response raise Erro
 }
 ```
 
-Both `from_cf_sys` and `to_cf_sys` raise `@cf_sys.CfError`. To upload a request stream, call `env.uploads().put(key, stream.to_cf_sys().as_js_value())`.
+Both `from_cf_sys` and `to_cf_sys` raise `@cf.CfError`. To upload a request stream, call `env.uploads().put(key, stream.to_cf_sys().as_js_value())`.
 
 ### Put and get
 
@@ -202,8 +202,8 @@ pub async fn save_note(
   let stored = env.uploads().put_text(
     "notes/" + key,
     body,
-    options=@cf_sys.R2PutOptions::new(
-      http_metadata=@cf_sys.R2HTTPMetadata::new(content_type="text/plain"),
+    options=@cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
       custom_metadata=Map([("author", "ada")]),
     ),
   )
@@ -216,7 +216,7 @@ pub async fn read_note(env : AppEnv, key : String) -> String? raise Error {
 }
 ```
 
-`put`, `put_text`, and `put_bytes` accept a typed `@cf_sys.R2PutOptions` with `http_metadata`, `custom_metadata` (`Map[String, String]`), and `storage_class`. Use `@cf_sys.R2HTTPMetadata::new(content_type=..., cache_control=...)` for HTTP metadata. `put` accepts any `JsValue` (strings via `js_from_string`, bytes via `js_from_bytes`, or a stream).
+`put`, `put_text`, and `put_bytes` accept a typed `@cf.R2PutOptions` with `http_metadata`, `custom_metadata` (`Map[String, String]`), and `storage_class`. Use `@cf.R2HTTPMetadata::new(content_type=..., cache_control=...)` for HTTP metadata. `put` accepts any `JsValue` (strings via `js_from_string`, bytes via `js_from_bytes`, or a stream).
 
 ### Metadata and delete
 
@@ -232,7 +232,7 @@ pub async fn delete_note(env : AppEnv, key : String) -> Unit raise Error {
 
 Official docs: [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) · [Workers Caching purge](https://developers.cloudflare.com/workers/cache/purge/)
 
-Use `@cf_sys.caches()` to read and store responses in the Cache API. Evict a cached URL from the current location with `delete_url`.
+Use `@cf.caches()` to read and store responses in the Cache API. Evict a cached URL from the current location with `delete_url`.
 
 ```moonbit
 pub async fn cached_product(
@@ -240,7 +240,7 @@ pub async fn cached_product(
   _env : AppEnv,
 ) -> @http.Response raise Error {
   let url = req.url.raw
-  let cache = @cf_sys.caches().default_()
+  let cache = @cf.caches().default_()
   match cache.match_url(url) {
     Some(hit) => {
       let headers = @http.Headers::new()
@@ -255,9 +255,9 @@ pub async fn cached_product(
     }
     None => {
       let payload = "{\"name\":\"Widget\",\"stock\":12}"
-      let response = @cf_sys.Response::new(
-        body=@cf_sys.js_from_string(payload),
-        init=@cf_sys.ResponseInit::new(
+      let response = @cf.Response::new(
+        body=@cf.js_from_string(payload),
+        init=@cf.ResponseInit::new(
           headers=Map([
             ("content-type", "application/json"),
             ("cache-control", "public, max-age=60"),
@@ -274,12 +274,12 @@ pub async fn cached_product(
 ```moonbit
 pub async fn evict_product(
   url : String,
-) -> Bool raise @cf_sys.CfError {
-  @cf_sys.caches().default_().delete_url(url)
+) -> Bool raise @cf.CfError {
+  @cf.caches().default_().delete_url(url)
 }
 ```
 
-Cache API deletion affects the current location. Workers Caching has a separate purge API scoped to the owning Worker and entrypoint, accessed with `@cf_sys.cache().purge(@cf_sys.CachePurgeOptions::new(...))`. Named caches use `@cf_sys.caches().open("assets")`. MoonFlare handlers return `@http.Response`, so read a cached `@cf_sys.Response` body and rebuild the response as shown above.
+Cache API deletion affects the current location. Workers Caching has a separate purge API scoped to the owning Worker and entrypoint, accessed with `@cf.cache().purge(@cf.CachePurgeOptions::new(...))`. Named caches use `@cf.caches().open("assets")`. MoonFlare handlers return `@http.Response`, so read a cached `@cf.Response` body and rebuild the response as shown above.
 
 ## Hyperdrive
 

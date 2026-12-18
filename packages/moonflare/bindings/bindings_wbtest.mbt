@@ -473,38 +473,6 @@ test "outbound fetch binding and error propagation" {
 }
 
 ///|
-test "durable object storage transaction raises explicit error on wasm" {
-  @runtime.reset_runtime_for_test()
-  @runtime.set_mock_host(
-    Some(fn(_op, _meta, _body) {
-      Ok(mock_host_response("{}", b""))
-    }),
-  )
-  let err_msg : Ref[String?] = { val: None, }
-  @runtime.run_async_for_test(async fn() noraise {
-    let storage : DurableObjectStorage = {
-      do_id: "do-1",
-      sql: { do_id: "do-1" },
-      kv: { do_id: "do-1" },
-    }
-    let _ = storage.transaction(async fn(_tx) { 42 }) catch {
-      @runtime.HostError(msg) => {
-        err_msg.val = Some(msg)
-        -1
-      }
-      _ => -1
-    }
-  })
-  match err_msg.val {
-    Some(msg) => {
-      assert_eq(msg.contains("not supported on WasmGC"), true)
-    }
-    None => fail("transaction must raise an explicit error on Wasm")
-  }
-  @runtime.reset_runtime_for_test()
-}
-
-///|
 test "tcp socket connect metadata and read/write error propagation" {
   @runtime.reset_runtime_for_test()
   let ops : Ref[Array[String]] = { val: [], }

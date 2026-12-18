@@ -59,11 +59,7 @@ export function moonflareJs(options = {}) {
     async load(id) {
       const qIdx = id.indexOf("?");
       const cleanId = qIdx >= 0 ? id.slice(0, qIdx) : id;
-      const query = qIdx >= 0 ? id.slice(qIdx + 1) : "";
       if (!cleanId.endsWith(".mbt") || !fs.existsSync(cleanId)) return null;
-
-      // `moonflareJs` must never steal a `.mbt?wasm` import from `moonflareWasm`.
-      if (new URLSearchParams(query).has("wasm")) return null;
 
       entryIds.add(cleanId);
       const pkgDir = path.dirname(cleanId);
@@ -207,8 +203,6 @@ export function moonflareJs(options = {}) {
         ownedWatchFiles.has(resolvedFile) ||
         ownedPkgDirs.has(path.dirname(resolvedFile));
       if (!isOwned) {
-        // Leave unrelated `.mbt` packages (e.g. a sibling `.mbt?wasm` compute
-        // package owned by `moonflareWasm`) for downstream plugins to handle.
         return undefined;
       }
       const isWatchableSource =

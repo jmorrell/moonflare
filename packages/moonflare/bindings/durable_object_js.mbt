@@ -130,22 +130,6 @@ extern "js" fn js_do_storage_delete_alarm(
   #| (s) => s.deleteAlarm()
 
 ///|
-extern "js" fn js_do_storage_transaction(
-  storage : @runtime.JsAny,
-  callback : (@runtime.JsAny) -> @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (s, cb) => {
-  #|   if (typeof s.transaction !== "function") {
-  #|     return Promise.reject(
-  #|       new Error(
-  #|         "[moonflare] DurableObjectStorage.transaction is not supported on this storage backend",
-  #|       ),
-  #|     );
-  #|   }
-  #|   return s.transaction((txn) => cb(txn));
-  #| }
-
-///|
 extern "js" fn js_do_sql_exec_sync(
   storage : @runtime.JsAny,
   query : String,
@@ -1034,59 +1018,6 @@ pub async fn DurableObjectStorage::delete_alarm(
 ) -> Unit raise @runtime.HostError {
   let _ = @runtime.await_js(js_do_storage_delete_alarm(self.raw_storage))
   ()
-}
-
-///|
-pub async fn[T] DurableObjectStorage::transaction(
-  self : DurableObjectStorage,
-  work : async (DurableObjectStorage) -> T raise Error,
-) -> T raise Error {
-  let result : Ref[T?] = { val: None, }
-  let err : Ref[Error?] = { val: None, }
-  let await_err : Ref[Error?] = { val: None, }
-  let promise = js_do_storage_transaction(self.raw_storage, fn(txn) {
-    let tx_storage : DurableObjectStorage = {
-      do_id: self.do_id,
-      // `txn.sql` is undefined in workerd; keep SQLite/sync KV pointing at the real
-      // storage backend while key/value reads/writes go through the txn.
-      sql: self.sql,
-      kv: self.kv,
-      raw_storage: txn,
-    }
-    @runtime.run_js_promise(async fn() {
-      let value = work(tx_storage) catch {
-        e => {
-          err.val = Some(e)
-          raise @runtime.HostError(
-            "Durable Object storage transaction aborted",
-          )
-        }
-      }
-      result.val = Some(value)
-      @runtime.js_undefined()
-    })
-  })
-  let _ = @runtime.await_js(promise) catch {
-    e => {
-      await_err.val = Some(e)
-      @runtime.js_undefined()
-    }
-  }
-  match err.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match await_err.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match result.val {
-    Some(value) => value
-    None =>
-      raise @runtime.HostError(
-        "Durable Object storage transaction did not complete",
-      )
-  }
 }
 
 ///|

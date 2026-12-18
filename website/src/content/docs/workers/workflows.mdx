@@ -5,7 +5,7 @@ description: Define durable Cloudflare Workflows with WorkflowEntrypoint, Workfl
 
 A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a job in steps. Cloudflare saves each completed step's result, so the workflow can resume after a delay, failure, or external event. Code outside step callbacks runs again on every replay, and step callbacks can run more than once, so keep external side effects idempotent. See Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
 
-MoonFlare exposes a `@bindings.WorkflowEntrypoint` trait for the workflow definition and `@cf_sys.Workflow` / `@cf_sys.WorkflowInstance` for triggering and managing instances from your HTTP handlers.
+MoonFlare exposes a `@bindings.WorkflowEntrypoint` trait for the workflow definition and `@cf.Workflow` / `@cf.WorkflowInstance` for triggering and managing instances from your HTTP handlers.
 
 ## Defining a Workflow
 
@@ -150,18 +150,18 @@ export default defineConfig({
 
 `exports.workflow({ name })` registers the class, and `bindings.workflow({ name, worker, exportName })` binds a workflow handle to it. The config uses `entry.mjs` to re-export `OrderWorkflow`; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
-On `AppEnv`, the binding becomes `env.order_workflow() -> @cf_sys.Workflow raise @cf_sys.CfError`. With a raw `@runtime.Env`, call `@cf_sys.Workflow::from_env(env, "ORDER_WORKFLOW")`.
+On `AppEnv`, the binding becomes `env.order_workflow() -> @cf.Workflow raise @cf.CfError`. With a raw `@runtime.Env`, call `@cf.Workflow::from_env(env, "ORDER_WORKFLOW")`.
 
 ## Creating and managing instances
 
-`@cf_sys.Workflow` is the workflow binding client. See Cloudflare's [Triggering Workflows](https://developers.cloudflare.com/workflows/build/trigger-workflows/) for instance creation options:
+`@cf.Workflow` is the workflow binding client. See Cloudflare's [Triggering Workflows](https://developers.cloudflare.com/workflows/build/trigger-workflows/) for instance creation options:
 
 ```moonbit
 pub fn[E : EnvLike] Workflow::from_env(E, String) -> Self raise CfError
-pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @cf_sys.CfError
-pub async fn Workflow::get(Self, String) -> WorkflowInstance raise @cf_sys.CfError
-pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise @cf_sys.CfError
-pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise @cf_sys.CfError
+pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @cf.CfError
+pub async fn Workflow::get(Self, String) -> WorkflowInstance raise @cf.CfError
+pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise @cf.CfError
+pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise @cf.CfError
 ```
 
 `WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint)` accepts an optional instance ID, the JSON event payload for `WorkflowEvent.payload`, retention settings, and a location hint (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`). Pass the instance ID separately with `id?=instance_id`; putting `id` inside `params` does not set the Cloudflare instance ID.
@@ -184,7 +184,7 @@ pub async fn fetch(
       }
       let instance_id = req.query("id")
       let instance = workflow.create(
-        options=@cf_sys.WorkflowInstanceCreateOptions::new(
+        options=@cf.WorkflowInstanceCreateOptions::new(
           id?=instance_id,
           params=ToJson::to_json(input),
         ),
@@ -244,15 +244,15 @@ curl 'http://localhost:5173/orders/status?id=order-42'
 
 | Method | Signature | Notes |
 | :--- | :--- | :--- |
-| `id` | `(Self) -> String raise @cf_sys.CfError` | Synchronous |
-| `status` | `async (Self) -> InstanceStatus raise @cf_sys.CfError` | Typed `status`, `error?`, `output?` |
-| `send_event` | `async (Self, WorkflowSendEventOptions) -> Unit raise @cf_sys.CfError` | Typed options with `type_` and `payload?` |
-| `send_event_value` | `async [T : @json.ToJson] (Self, type_~ : String, payload : T) -> Unit raise @cf_sys.CfError` | JSON-encodes a typed payload |
-| `pause` | `async (Self) -> Unit raise @cf_sys.CfError` | Pauses the instance |
-| `resume_` | `async (Self) -> Unit raise @cf_sys.CfError` | Resumes a paused instance |
-| `terminate` | `async (Self, options? : @json.Json) -> Unit raise @cf_sys.CfError` | Terminates the instance |
-| `restart` | `async (Self, options? : @json.Json) -> Unit raise @cf_sys.CfError` | Restarts from the beginning |
-| `delete` | `async (Self) -> Unit raise @cf_sys.CfError` | Deletes the instance |
+| `id` | `(Self) -> String raise @cf.CfError` | Synchronous |
+| `status` | `async (Self) -> InstanceStatus raise @cf.CfError` | Typed `status`, `error?`, `output?` |
+| `send_event` | `async (Self, WorkflowSendEventOptions) -> Unit raise @cf.CfError` | Typed options with `type_` and `payload?` |
+| `send_event_value` | `async [T : @json.ToJson] (Self, type_~ : String, payload : T) -> Unit raise @cf.CfError` | JSON-encodes a typed payload |
+| `pause` | `async (Self) -> Unit raise @cf.CfError` | Pauses the instance |
+| `resume_` | `async (Self) -> Unit raise @cf.CfError` | Resumes a paused instance |
+| `terminate` | `async (Self, options? : @json.Json) -> Unit raise @cf.CfError` | Terminates the instance |
+| `restart` | `async (Self, options? : @json.Json) -> Unit raise @cf.CfError` | Restarts from the beginning |
+| `delete` | `async (Self) -> Unit raise @cf.CfError` | Deletes the instance |
 
 `InstanceStatus` has `status : String`, `error : @json.Json?`, and `output : @json.Json?`; it implements `ToJson` and `FromJson`, so `Response::json_value(status)` or `ToJson::to_json(status)` serializes it.
 
