@@ -1642,7 +1642,7 @@ pub fn TestEnv::run(
 ///   and `globalThis.caches` are restored: any captured mock binding handle
 ///   (`kv`, `d1`, `r2`, `queues`, `do_context`, `do_storage`, or captured
 ///   `caches` mock) they invoke still rejects/throws `"abandoned continuation"`,
-///   whereas global-resolving adapters (`@bindings.fetch`, `@bindings.cache_default()`)
+///   whereas global-resolving adapters (`@bindings.fetch`, `@cf_sys.caches()`)
 ///   resolve the restored process globals once teardown finishes.
 pub async fn TestEnv::run_async(
   self : TestEnv,
