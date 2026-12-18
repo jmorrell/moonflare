@@ -9,7 +9,7 @@ description: Test MoonBit Workers with @cloudflare/vitest-plugin against local w
 | Worker exports, RPC, and binding integration | Vitest with `@cloudflare/vitest-plugin` (local `workerd`) |
 | Production-only binding behavior | A remote binding or deployed Worker |
 
-`TestEnv` provides in-memory HTTP, environment, and Durable Object helpers. It does not fake KV, D1, R2, Queues, Workflows, or Tracing; test `@cf_sys` bindings with the Vitest plugin against local `workerd`, or connect them to Cloudflare resources. Cloudflare documents the distinction between local runtime execution and simulated or remote bindings in its [Vitest integration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+`TestEnv` provides in-memory HTTP, environment, and Durable Object helpers. It does not fake KV, D1, R2, Queues, Workflows, or Tracing; test `@cf_sys` bindings with the Vitest plugin against local `workerd`, or connect them to Cloudflare resources.
 
 ## Integration tests with @cloudflare/vitest-plugin
 
@@ -21,10 +21,10 @@ Install the plugin alongside Vitest:
 npm install -D vitest @cloudflare/vitest-plugin
 ```
 
-Register `moonflareJs({ generateTypes: true })` before `cloudflareTest()` in `vitest.config.ts`:
+Register `moonflareJs({ generateTypes: true })` before `cloudflareTest()` in `vitest.config.mjs`:
 
-```ts
-// vitest.config.ts
+```js
+// vitest.config.mjs
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { moonflareJs } from "moonflare/vite/js";
@@ -39,6 +39,8 @@ export default defineConfig({
 
 Run `npx vitest run`. To run the same suite on WasmGC, swap `moonflareJs({ generateTypes: true })` for `moonflareWasm({ generateTypes: true })` and add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts`.
 
+These examples belong to separate Worker projects. If you type-check your tests with TypeScript, include Workers and Vitest plugin types, declare project bindings on `Cloudflare.Env`, and declare `Cloudflare.GlobalProps.mainModule` and `Cloudflare.GlobalProps.durableNamespaces` for loopback exports. MoonFlare's `generateTypes` produces MoonBit declarations.
+
 ### Durable Object tests
 
 Call a Durable Object through its binding to test RPC. Use `runInDurableObject` when you need to inspect its storage. See the runnable [examples/cf-do-sqlite](https://github.com/jmorrell/moonflare/tree/main/examples/cf-do-sqlite) and Cloudflare's [test helper APIs](https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/).
@@ -46,14 +48,12 @@ Call a Durable Object through its binding to test RPC. Use `runInDurableObject` 
 ```ts
 // examples/cf-do-sqlite/worker.test.ts (excerpt)
 import {
-  SELF,
-  env,
   evictDurableObject,
   listDurableObjectIds,
   reset,
   runInDurableObject,
 } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
 
 describe("Notes SQLite Durable Object", () => {
@@ -61,8 +61,8 @@ describe("Notes SQLite Durable Object", () => {
     await reset();
   });
 
-  it("handles HTTP routes via SELF.fetch", async () => {
-    const res = await SELF.fetch("http://example.com/boards/e2e/notes", {
+  it("handles HTTP routes via exports.default.fetch", async () => {
+    const res = await exports.default.fetch("http://example.com/boards/e2e/notes", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: "Hello", body: "SQLite DO" }),
@@ -101,20 +101,22 @@ describe("Notes SQLite Durable Object", () => {
 
 ### Durable Object alarms and eviction
 
-Use `runInDurableObject` to seed storage or alarms, `evictDurableObject` to reset in-memory state, and `runDurableObjectAlarm` to fire the MoonBit `DurableObject::alarm` hook immediately:
+Use `runInDurableObject` to seed storage or alarms, `evictDurableObject` to reset in-memory state, and `runDurableObjectAlarm` to fire the MoonBit `DurableObject::alarm` hook immediately. The `Counter::get_stats` helper comes from the runnable [examples/cf-do-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-do-rpc):
 
 ```ts
+// examples/cf-do-rpc/worker.test.ts (excerpt)
 import {
-  env,
   evictDurableObject,
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 it("runs Counter::alarm() and verifies eviction resets in-memory state", async () => {
   const stub = env.COUNTER.getByName("alarm-room");
   expect(await stub.increment(10)).toBe(10);
+  expect((await stub.get_stats("before")).in_memory_calls).toBe(1);
 
   await runInDurableObject(stub, async (_instance, state) => {
     await state.storage.setAlarm(Date.now() + 60_000);
@@ -131,18 +133,14 @@ it("runs Counter::alarm() and verifies eviction resets in-memory state", async (
 
 ### Workflows
 
-`introspectWorkflowInstance` wraps a Workflow binding so you can disable sleeps, mock events, wait for individual step results, wait for completion, and inspect output. See the runnable [examples/cf-workflows](https://github.com/jmorrell/moonflare/tree/main/examples/cf-workflows).
+`introspectWorkflowInstance` wraps a Workflow binding so you can disable sleeps, mock events, wait for individual step results, wait for completion, and inspect output. The runnable [examples/cf-workflows](https://github.com/jmorrell/moonflare/tree/main/examples/cf-workflows) uses a similar pattern. The test below drives the `/orders` handler from [Workflows](/moonflare/workers/workflows/):
 
 ```ts
-// examples/cf-workflows/worker.test.ts (excerpt)
-import {
-  SELF,
-  env,
-  introspectWorkflowInstance,
-} from "cloudflare:test";
+import { introspectWorkflowInstance } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-it("runs OrderWorkflow across do_step, sleep, waitForEvent, and retries", async () => {
+it("runs OrderWorkflow across do_step, sleep, and waitForEvent", async () => {
   const instanceId = "order-workflow-test-1";
   await using instance = await introspectWorkflowInstance(
     env.ORDER_WORKFLOW,
@@ -152,25 +150,28 @@ it("runs OrderWorkflow across do_step, sleep, waitForEvent, and retries", async 
     await m.disableSleeps();
     await m.mockEvent({
       type: "order-approved",
-      payload: { approvedBy: "qa" },
+      payload: { approved_by: "qa" },
     });
   });
 
-  const res = await SELF.fetch("http://example.com/orders", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: instanceId, orderId: "ord-42", amount: 125 }),
-  });
+  const res = await exports.default.fetch(
+    `http://example.com/orders?id=${instanceId}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order_id: "ord-42", amount: 125 }),
+    },
+  );
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ id: instanceId });
 
   const validated = await instance.waitForStepResult({ name: "validate-order" });
-  expect(validated).toEqual({ orderId: "ord-42", amount: 125, attempt: 1 });
+  expect(validated).toEqual({ order_id: "ord-42", amount: 125, attempt: 1 });
 
   await instance.waitForStatus("complete");
   expect(await instance.getOutput()).toEqual({
-    orderId: "ord-42",
-    approvedBy: "qa",
+    order_id: "ord-42",
+    approved_by: "qa",
     status: "completed",
     attempt: 1,
   });
@@ -179,10 +180,10 @@ it("runs OrderWorkflow across do_step, sleep, waitForEvent, and retries", async 
 
 ### WorkerEntrypoint RPC and bindings
 
-`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc):
+`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc) for the matching handler. Because that example imports a standalone WasmGC module, its JS Vitest configuration uses both `moonflareJs({ generateTypes: true })` and `moonflareWasm()`.
 
 ```ts
-import { SELF, env } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 it("invokes WorkerEntrypoint RPC and an HTTP route", async () => {
@@ -193,24 +194,24 @@ it("invokes WorkerEntrypoint RPC and an HTTP route", async () => {
     label: "6 mul 7 = 42",
   });
 
-  const res = await SELF.fetch("http://example.com/add?a=13&b=29");
+  const res = await exports.default.fetch("http://example.com/add?a=13&b=29");
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ a: 13, b: 29, sum: 42 });
 });
 ```
 
-[examples/cf-sys-demo](https://github.com/jmorrell/moonflare/tree/main/examples/cf-sys-demo) shows two binding-test patterns. Tests that call `SELF.fetch` exercise runtime-provided or `workerd`-simulated bindings such as KV, D1, R2, Cache, tracing, and Web Crypto. Tests that need to inspect calls or cover bindings without a local simulator replace bindings in a custom env with injected mocks for Images, AI, Queues, Workflows, Rate Limiting, Secrets Store, Pipelines, Containers, Browser Rendering, Dispatch Namespaces, Send Email, Worker Loader, and Hyperdrive. Runtime-simulated bindings check Cloudflare's binding semantics; injected mocks check your Worker's request and response wiring.
+[examples/cf-sys-demo](https://github.com/jmorrell/moonflare/tree/main/examples/cf-sys-demo) tests exercise KV, D1, R2, and Cache in `workerd`. They inject mocks for bindings such as AI, Images, and Queues to inspect outgoing calls.
 
 ## Pure-MoonBit unit tests (`moon test` + `jmorrell/moonflare/testing`)
 
-`@testing.TestEnv` from `jmorrell/moonflare/testing` provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms with no Node or Miniflare startup. Add `"jmorrell/moonflare/testing"` to `moon.pkg` and run:
+`@testing.TestEnv` from `jmorrell/moonflare/testing` runs MoonBit unit tests without starting Miniflare or `workerd`. It provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms. Add `"jmorrell/moonflare/testing"` to `moon.pkg` and run:
 
 ```bash
 moon test --target js
 moon test --target wasm-gc
 ```
 
-`moon test` uses the generated `moonflare.generated.mbt` in your package. Run `cf dev` or `cf build` once to generate it (or commit it). `TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
+`moon test` uses the generated `moonflare.generated.mbt`; see [handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for generation options. `TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
 
 ### Example
 
@@ -302,7 +303,7 @@ Teardown note: `TestEnv::run` and `run_async` reject stale `ctx.wait_until` work
 ### Troubleshooting
 
 :::note
-When `entrypoint` in `cloudflare.config.ts` points at `./worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning. You can ignore it. Use a thin `entry.mjs` if you want no warning or need loopback named exports; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+When `entrypoint` in `cloudflare.config.ts` points at `./worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning. You can ignore it. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically. Configured Durable Object bindings can also work with `worker.mbt` directly; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 :::
 
 :::note

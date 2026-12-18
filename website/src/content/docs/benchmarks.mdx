@@ -46,10 +46,10 @@ import BenchmarkReport from "../../components/BenchmarkReport.astro";
 
 - **Interleaved execution:** the runner rotates workload and runtime order between rounds to reduce measurement drift. Compare runtimes within the same run on the same machine.
 - **Warmup discard:** full local runs discard 64 warmup requests per runtime and workload before timing starts.
-- **Output parity:** before timing, each runtime's output is checked against a reference checksum. Any mismatch stops the run. `json` and `compute100k` compare canonical payload fields and check each runtime's `runtime` tag separately.
+- **Output parity:** before timing, each runtime's output is checked against a reference checksum. Any mismatch stops the run. For `json` and `compute100k`, the runner compares canonical payload fields and records each runtime's `runtime` tag separately.
 - **Bundle size:** total upload payload is JS glue (shim + adapters + generated JS) plus the Wasm module when present, raw and gzipped at level 9. Sizes are reported in KiB (`bytes / 1024`). Cloudflare uploads are compressed, so total gzipped size is the practical module-size metric.
-- **Latency and throughput:** reports requests, concurrency, requests per second, latency summary statistics (mean, median p50, p95, p99, minimum, maximum), and handler-only timing from the `server-timing` header where available. Live runs measure client wall-clock latency plus `server-timing` handler latency.
-- **Local startup and first response:** spawns a fresh Miniflare instance per sample (n=5 in the saved run) and measures wall-clock time to the first `GET /plaintext` response. This includes local server initialization, not production edge isolate startup.
+- **Latency and throughput:** reports requests, concurrency, requests per second, latency summary statistics (mean, median p50, p95, p99, minimum, maximum), and handler latency from the mandatory `Server-Timing` header. Live runs measure client wall-clock latency plus `Server-Timing` handler latency. On deployed Workers the clock advances across I/O, so a reported 0.00 ms can include CPU work; 35 of 40 live handler medians are 0.00 ms.
+- **Local startup and first response:** the saved run starts a fresh Wrangler development server for each sample (n=5) and measures elapsed time through reading the first `GET /plaintext` response body. The median includes local server initialization. Production isolate startup is outside this measurement. Quick runs start Miniflare directly instead.
 
 External SharpFlare reference data is kept separate from same-run measurements. Live numbers are comparable only with other live numbers collected in the same region, account, and time window.
 
@@ -64,7 +64,7 @@ npm install
 npm run bench:local
 ```
 
-`npm run bench:local` builds the TypeScript baseline and the MoonBit worker for `js` and `wasm-gc` by default, starts one local Miniflare / `workerd` instance per runtime, verifies output parity before timing, runs the interleaved workloads with warmup discard, and writes fresh numbers to `benchmarks/results.json` and `benchmarks/RESULTS.md`.
+`npm run bench:local` builds the TypeScript baseline and the MoonBit worker for `js` and `wasm-gc` by default, starts a fresh Wrangler development server for each sample (the full run includes Rust or SharpFlare, while `--quick` uses Miniflare directly), verifies output parity before timing, runs the interleaved workloads with warmup discard, and writes fresh numbers to `benchmarks/results.json` and `benchmarks/RESULTS.md`.
 
 Rust requires an existing compiled artifact or a working `worker-build` toolchain. SharpFlare requires `SHARPFLARE_DIR` pointing at built SharpFlare artifacts, and `--quick` skips Rust and SharpFlare.
 
@@ -78,7 +78,11 @@ SHARPFLARE_DIR=/path/to/SharpFlare node benchmarks/run-bench.mjs
 
 ### Reproducing on live Cloudflare Workers
 
-Live mode benchmarks already-deployed Workers URLs with the same pre-timing output verification and interleaved rounds:
+Live mode benchmarks already-deployed Workers URLs with the same pre-timing output verification and interleaved rounds.
+
+:::caution
+`--emit-dist` also runs the local benchmark and refreshes `benchmarks/results.json`. Replace `bench_kv` in each generated `wrangler.toml` with a dedicated benchmark namespace ID. Include the Rust URL only if its bundle was built. The benchmark exposes unauthenticated KV writes, so use disposable resources and remove the deployments after measurement. Live mode also skips KV measurements for Workers whose KV seed fails.
+:::
 
 ```bash
 # 1. Emit deployable Worker bundles under benchmarks/dist/

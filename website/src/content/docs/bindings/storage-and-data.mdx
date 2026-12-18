@@ -45,7 +45,7 @@ pub async fn load_profile(env : AppEnv, id : String) -> Profile? raise Error {
 }
 ```
 
-KV is eventually consistent: a write can take up to 60 seconds to become visible in other locations. Do not use KV for counters, locks, or data that must be read immediately after it is written.
+Writes usually appear immediately in the writing location. Cached reads elsewhere can remain stale for 60 seconds or longer. Do not use KV for counters, locks, or data that must be read immediately after it is written.
 
 List keys with cursor pagination:
 
@@ -109,6 +109,8 @@ Define tables in SQL migrations:
 -- migrations/0001_users.sql
 CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 ```
+
+Creating the migration file does not create the table. Apply the migration locally with `npx cf d1 migrations apply <DATABASE_ID> --local` before running the examples. The database argument is a UUID.
 
 Insert a row and return its generated ID:
 
@@ -187,7 +189,7 @@ pub async fn serve_file(env : AppEnv, key : String) -> @http.Response raise Erro
 }
 ```
 
-Both `from_cf_sys` and `to_cf_sys` raise `@cf_sys.CfError`. To upload a request stream, pass `@http.ReadableStream::to_cf_sys().as_js_value()` to `R2Bucket::put`.
+Both `from_cf_sys` and `to_cf_sys` raise `@cf_sys.CfError`. To upload a request stream, call `env.uploads().put(key, stream.to_cf_sys().as_js_value())`.
 
 ### Put and get
 
@@ -212,14 +214,8 @@ pub async fn read_note(env : AppEnv, key : String) -> String? raise Error {
 ### Metadata and delete
 
 ```moonbit
-pub async fn delete_with_etag(env : AppEnv, key : String) -> String? raise Error {
-  let bucket = env.uploads()
-  let etag = match bucket.head(key) {
-    Some(obj) => Some(obj.etag())
-    None => None
-  }
-  bucket.delete(key)
-  etag
+pub async fn delete_note(env : AppEnv, key : String) -> Unit raise Error {
+  env.uploads().delete("notes/" + key)
 }
 ```
 
@@ -227,9 +223,9 @@ pub async fn delete_with_etag(env : AppEnv, key : String) -> String? raise Error
 
 ## Cache API
 
-Official docs: [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) · [Cache purge](https://developers.cloudflare.com/workers/cache/purge/)
+Official docs: [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) · [Workers Caching purge](https://developers.cloudflare.com/workers/cache/purge/)
 
-Use `@cf_sys.caches()` to read and store responses. Use `@cf_sys.cache()` to purge or invalidate cached content with tags or path prefixes.
+Use `@cf_sys.caches()` to read and store responses in the Cache API. Evict a cached URL from the current location with `delete_url`.
 
 ```moonbit
 pub async fn cached_product(
@@ -269,20 +265,17 @@ pub async fn cached_product(
 ```
 
 ```moonbit
-pub async fn purge_products() -> @json.Json raise @cf_sys.CfError {
-  @cf_sys.cache().purge(
-    @cf_sys.CachePurgeOptions::new(
-      tags=["products"],
-      path_prefixes=["/api/products/"],
-    ),
-  )
+pub async fn evict_product(
+  url : String,
+) -> Bool raise @cf_sys.CfError {
+  @cf_sys.caches().default_().delete_url(url)
 }
 ```
 
-Named caches use `@cf_sys.caches().open("assets")`. The Cache API is location-specific. MoonFlare handlers return `@http.Response`, so read a cached `@cf_sys.Response` body and rebuild the response as shown above.
+Cache API deletion affects the current location. Workers Caching has a separate purge API scoped to the owning Worker and entrypoint, accessed with `@cf_sys.cache().purge(@cf_sys.CachePurgeOptions::new(...))`. Named caches use `@cf_sys.caches().open("assets")`. MoonFlare handlers return `@http.Response`, so read a cached `@cf_sys.Response` body and rebuild the response as shown above.
 
 ## Hyperdrive
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters are synchronous. Read `connection_string()` on the server and pass it to your Postgres driver. MoonFlare does not bundle a MoonBit Postgres driver today: use `@bindings.connect_tcp` with the Hyperdrive host and port to speak the Postgres wire protocol yourself, or call a JavaScript Postgres driver through FFI. Never return the connection string, `password()`, or other credentials in an HTTP response or log. `Hyperdrive::host()`, `port()`, `user()`, `database()`, `ip()`, and `connect()` are also available; see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for full signatures.
+Hyperdrive getters are synchronous. Read `connection_string()` on the server and pass it to your Postgres driver. MoonFlare does not bundle a MoonBit Postgres driver today: use `@bindings.connect_tcp(hd.host(), hd.port().to_int())` to speak the Postgres wire protocol yourself, or call a JavaScript Postgres driver through `extern "js"` FFI (JS target only). Never return the connection string, `password()`, or other credentials in an HTTP response or log. `Hyperdrive::host()`, `port()`, `user()`, `database()`, `ip()`, and `connect()` are also available; see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for full signatures.

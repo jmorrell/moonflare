@@ -41,8 +41,14 @@ pub async fn enqueue_job(env : AppEnv, id : String) -> @http.Response raise Erro
 Send a batch with a JSON array and JSON options:
 
 ```moonbit
-let messages = Json::array([Json::string("a"), Json::string("b")])
-env.jobs().send_batch(messages, options=Json::object(Map([("delaySeconds", Json::number(5.0))])))
+let job : Job = { id: "a", event: "created" }
+let messages = Json::array([
+  Json::object(Map([("body", ToJson::to_json(job))])),
+])
+let _ = env.jobs().send_batch(
+  messages,
+  options=Json::object(Map([("delaySeconds", Json::number(5.0))])),
+)
 ```
 
 ## Static Assets
@@ -93,7 +99,7 @@ pub async fn proxy_feed() -> @http.Response raise Error {
     upstream.cancel()
     return @http.Response::error("upstream unavailable", status=502)
   }
-  @http.Response::stream(upstream.body, status=upstream.status)
+  @http.Response::stream(upstream.body, status=upstream.status, headers=upstream.headers)
 }
 ```
 
@@ -101,10 +107,12 @@ Calling `text()`, `bytes()`, or `json()` drains the stream; call `cancel()` to r
 
 ## TCP Sockets
 
-Use `@bindings.connect_tcp` for non-HTTP protocols; Cloudflare restricts TCP sockets to ports outside HTTP and HTTPS. See [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) for allowed ports and `secure_transport` options. Always close the socket on both success and error paths.
+Use `fetch` for HTTP and `connect_tcp` for other protocols. See [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) for `secure_transport` options. Always close the socket on both success and error paths.
+
+A single `read()` can return only part of a response, such as part of a Redis reply. Accumulate bytes through the terminating CRLF, or loop until enough data arrives:
 
 ```moonbit
-pub async fn redis_ping() -> String raise Error {
+pub async fn read_first_chunk() -> String raise Error {
   let socket = @bindings.connect_tcp("redis.example.com", 6379)
   let result : Result[String, Error] = try {
     socket.write(@runtime.encode_utf8("PING\r\n"))
@@ -130,7 +138,7 @@ Configure `AI: bindings.ai()` and call `env.ai().run(...)`:
 ```moonbit
 pub async fn ask_ai(env : AppEnv, question : String) -> String raise Error {
   let result = env.ai().run(
-    "@cf/meta/llama-3.2-3b-instruct",
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     Json::object(Map([
       ("messages", Json::array([
         Json::object(Map([
@@ -151,7 +159,7 @@ pub async fn ask_ai(env : AppEnv, question : String) -> String raise Error {
 }
 ```
 
-Use `models()` to list available models, `gateway("my-gateway")` to route requests through [AI Gateway](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/), and `to_markdown()` to convert images or documents. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and the [model catalog](https://developers.cloudflare.com/workers-ai/models/).
+Use [`@cf/meta/llama-3.3-70b-instruct-fp8-fast`](https://developers.cloudflare.com/workers-ai/models/llama-3.3-70b-instruct-fp8-fast/). Use `models()` to list available models, and `to_markdown()` to convert images or documents. To route inference through [AI Gateway](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/), pass `{ "gateway": { "id": "my-gateway" } }` in the `options` argument to `run`. See [Workers AI bindings](https://developers.cloudflare.com/workers-ai/configuration/bindings/) and the [model catalog](https://developers.cloudflare.com/workers-ai/models/).
 
 ## Vectorize
 
@@ -197,7 +205,7 @@ pub async fn search_docs(
 }
 ```
 
-Upserts become searchable asynchronously, so a new vector may not appear in an immediate query. Query vectors must match the index's configured dimensions and similarity metric. See the [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) and [Metadata filtering](https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
+Create a string metadata index on `kind` before upserting documents. Re-upsert existing vectors after creating the index. Upserts become searchable asynchronously, so a new vector may not appear in an immediate query. Vectors must match the index dimensions. The index determines the similarity metric. See the [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) and [Metadata filtering](https://developers.cloudflare.com/vectorize/reference/metadata-filtering/).
 
 ## Cloudflare Images
 
@@ -240,7 +248,7 @@ pub async fn transform_image(
 
 ## Rate Limiting
 
-Configure `RL: bindings.rateLimit({ namespace: "RL", simple: { limit: 60, period: 60 } })` and use `env.rl()`:
+Configure `RL: bindings.rateLimit({ namespace: "1001", simple: { limit: 60, period: 60 } })` and use `env.rl()`:
 
 ```moonbit
 pub async fn rate_limited(
@@ -260,25 +268,26 @@ pub async fn rate_limited(
 
 ## Analytics Engine
 
-Write one data point per event. `indexes` fill the `index1` column (for example a path or tenant ID), `blobs` fill string columns `blob1`–`blob20`, and `doubles` fill numeric columns `double1`–`double20`:
+Configure `ANALYTICS: bindings.analyticsEngineDataset({ name: "requests" })` and use `env.analytics()`. Write one data point per event. `indexes` fill the `index1` column, `blobs` fill string columns `blob1`–`blob20`, and `doubles` fill numeric columns `double1`–`double20`. Index values are limited to 96 bytes, so use a bounded route name such as `"GET /products/:id"` instead of an arbitrary pathname:
 
 ```moonbit
 pub fn record_request(
-  req : @http.Request,
+  route : String,
+  http_method : String,
   env : AppEnv,
   elapsed_ms : Double,
 ) -> Unit raise @cf_sys.CfError {
   env.analytics().write_data_point(
     event=@cf_sys.AnalyticsEngineDataPoint::new(
-      indexes=[Some(Json::string(req.url.pathname))],
+      indexes=[Some(Json::string(route))],
       doubles=[elapsed_ms],
-      blobs=[Some(Json::string(req.http_method.to_string()))],
+      blobs=[Some(Json::string(http_method))],
     ),
   )
 }
 ```
 
-`write_data_point` is synchronous. Query the dataset with Analytics Engine SQL, for example `SELECT double1 FROM ... WHERE index1 = ...`. See [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/).
+`write_data_point` is synchronous. Query the dataset with Analytics Engine SQL, for example `SELECT double1 FROM ... WHERE index1 = ...`. See [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/) and [Analytics Engine limits](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
 
 ## Web Crypto
 
