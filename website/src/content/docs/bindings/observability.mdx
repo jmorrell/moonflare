@@ -1,234 +1,126 @@
 ---
 title: Observability
-description: Tracing spans, structured logging, and cross-target clocks and timers for MoonBit Workers.
+description: Tracing spans, structured logging, and clocks and timers for MoonBit Workers.
 ---
 
-MoonFlare exposes Cloudflare's Workers Observability APIs directly: the native [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) through `@cf_sys.tracing()`, structured [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) through `@runtime.log_*`, and cross-target time helpers through `@runtime.now_ms` / `@runtime.sleep_ms`.
+Use logs to record events and tracing to see which operations take time. MoonFlare exposes Cloudflare's tracing and logging APIs and adds route annotations from `@router.Router`.
 
----
+Enable observability for the Worker in `cloudflare.config.ts`:
 
-## Tracing
-
-Official docs: [Cloudflare Workers Tracing API](https://developers.cloudflare.com/workers/observability/traces/)
-
-```moonbit
-pub fn tracing() -> Tracing raise @cf_sys.CfError
-```
-
-`@cf_sys.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability/tracing is not enabled for the Worker; `Span::is_traced()` reports whether traces are being recorded.
-
-### Scoped spans
-
-Scoped helpers create a span, run your closure with it active, and automatically end the span when the closure completes or raises:
-
-| Method | Signature |
-| --- | --- |
-| `Tracing::enter_span` | `[T] (Self, String, (Span) -> T raise) -> T raise` |
-| `Tracing::enter_span_async` | `async [T] (Self, String, async (Span) -> T) -> T` |
-| `Tracing::with_active_span` | `[T] (Self, Span, () -> T raise) -> T raise` |
-| `Tracing::with_active_span_async` | `async [T] (Self, Span, async () -> T) -> T` |
-
-```moonbit
-///|
-pub async fn traced_auth(
-  req : @http.Request,
-  env : AppEnv,
-) -> @http.Response raise Error {
-  let tr = @cf_sys.tracing()
-
-  let token = tr.enter_span("auth.verify", (span) => {
-    let _ = span.set_attribute("auth.method", "bearer")
-    match req.header("authorization") {
-      Some(value) => value
-      None => ""
-    }
-  })
-
-  let kv = env.kv()
-  let profile = tr.enter_span_async("auth.load", async fn(span) {
-    let _ = span.set_attribute("cache.system", "kv")
-    kv.get_text("session:" + token).unwrap_or("{}")
-  })
-
-  let manual = tr.start_span("auth.finish")
-  let result = tr.with_active_span(manual, fn() { profile })
-  let _ = tr.with_active_span_async(manual, async fn() {
-    kv.put_text("last-seen", token)
-  })
-  manual.end()
-
-  @http.Response::text(result)
+```ts
+worker: {
+  // ...
+  observability: { enabled: true },
 }
 ```
 
-**Error behavior:** if the callback raises a MoonBit error inside `enter_span`, `enter_span_async`, `with_active_span`, or `with_active_span_async`, MoonFlare captures that error, throws/rejects a real JavaScript `Error` inside the underlying `tracing.enterSpan` / `withActiveSpan` callback before the span ends (so Cloudflare records the failure on the span), then re-raises the original MoonBit error to your code.
+See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/observability/traces/) and [Custom spans](https://developers.cloudflare.com/workers/observability/traces/custom-spans/) for dashboard setup and sampling behavior.
+
+## Tracing
+
+`@cf_sys.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability or tracing is not enabled. `Span::is_traced()` reports whether the span is being recorded, but it does not account for head-sampling decisions.
+
+Scoped helpers create a span, make it active, and end it when the closure returns or raises: `enter_span`, `enter_span_async`, `with_active_span`, and `with_active_span_async`. If the callback raises, Cloudflare records the failure on the span and MoonFlare re-raises the original error.
+
+Trace a KV lookup with one attribute:
 
 ```moonbit
-let caught = try {
-  let _ : Int = @cf_sys.tracing().enter_span("work", (_span) => {
-    fail("boom")
-  })
-  false
-} catch {
-  _ => true
+pub async fn load_product(
+  id : String,
+  env : AppEnv,
+) -> @http.Response raise Error {
+  let kv = env.kv()
+  let product = @cf_sys.tracing().enter_span_async(
+    "kv.product_lookup",
+    async fn(span) {
+      let _ = span.set_attribute("cache.key", "product:" + id)
+      kv.get_text("product:" + id)
+    },
+  )
+  match product {
+    Some(value) => @http.Response::json_str(value)
+    None => @http.Response::not_found()
+  }
 }
 ```
 
 ### Manual spans
 
-Use `start_span` when a span must outlive a single closure, and `get_active_span` to annotate the current invocation span:
-
-| Method | Signature |
-| --- | --- |
-| `Tracing::start_span` | `(Self, String) -> Span raise @cf_sys.CfError` |
-| `Tracing::get_active_span` | `(Self) -> Span? raise @cf_sys.CfError` |
-| `Span::set_attribute` | `[V : SpanAttrValue] (Self, String, V) -> Self raise @cf_sys.CfError` |
-| `Span::set_attributes` | `(Self, @json.Json) -> Self raise @cf_sys.CfError` |
-| `Span::update_name` | `(Self, String) -> Self raise @cf_sys.CfError` |
-| `Span::set_status` | `(Self, TracingSpanStatus) -> Self raise @cf_sys.CfError` |
-| `Span::record_exception` | `(Self, @json.Json) -> Unit raise @cf_sys.CfError` |
-| `Span::span_context` | `(Self) -> TracingSpanContext raise @cf_sys.CfError` |
-| `Span::is_traced` | `(Self) -> Bool raise @cf_sys.CfError` |
-| `Span::add_link` / `add_links` | `(Self, @json.Json) -> Self raise @cf_sys.CfError` |
-| `Span::end` | `(Self) -> Unit raise @cf_sys.CfError` |
-
-`SpanAttrValue` is implemented for `String`, `Bool`, `Int32`, `Int64`, `Double`, `Array[T : @json.ToJson]`, and `@json.Json` — no manual wrapping is needed:
+Use `start_span` for a span that spans more than one closure, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int32`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
 
 ```moonbit
-pub async fn manual_span() -> @http.Response raise Error {
-  let tr = @cf_sys.tracing()
-  let span = tr.start_span("moonflare.work")
-
-  let _ = span
-    .set_attribute("service.name", "moonflare")
-    .set_attribute("http.status_code", 200)
-    .set_attribute("cache.hit", true)
-    .set_attribute("tags", ["edge", "moonbit"])
-    .set_attributes(
-      Json::object(
-        Map([
-          ("demo.count", Json::number(42.0)),
-          ("demo.ok", Json::boolean(true)),
-        ]),
-      ),
-    )
-    .update_name("moonflare.work.done")
-    .set_status({
-      code: @cf_sys.TracingSpanStatusCode::Ok,
-      message: Some("completed"),
-    })
-
-  let is_traced = span.is_traced()
-  let ctx = span.span_context()
-  let trace_id = ctx.trace_id
-  let span_id = ctx.span_id
-  let trace_flags = ctx.trace_flags
-
-  let active = tr.get_active_span()
-  let _ = (active, is_traced, trace_id, span_id, trace_flags)
-
-  span.end()
-
-  @http.Response::json(
-    Json::object(
-      Map([
-        ("trace_id", Json::string(trace_id)),
-        ("span_id", Json::string(span_id)),
-      ]),
-    ),
-  )
+pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
+  let span = @cf_sys.tracing().start_span("upstream.fetch")
+  defer {
+    span.end() catch { _ => () }
+  }
+  let _ = span.set_attribute("upstream.url", url)
+  let resp = @bindings.fetch(url) catch {
+    err => {
+      let _ = span.set_status({
+        code: @cf_sys.TracingSpanStatusCode::Error,
+        message: Some("upstream request failed"),
+      })
+      raise err
+    }
+  }
+  if !resp.ok() {
+    return @http.Response::error("upstream request failed", status=502)
+  }
+  @http.Response::json(resp.json())
 }
 ```
 
-On failure, record the exception and set `Error` status before ending the span:
-
-```moonbit
-let _ = span.set_status({
-  code: @cf_sys.TracingSpanStatusCode::Error,
-  message: Some("upstream failed"),
-})
-span.record_exception(
-  Json::object(
-    Map([
-      ("name", Json::string("Error")),
-      ("message", Json::string("upstream failed")),
-    ]),
-  ),
-)
-span.end()
-```
-
-`TracingSpanContext` fields are `trace_id : String`, `span_id : String`, and `trace_flags : Double`. `TracingSpanStatus` is `{ code : TracingSpanStatusCode, message : String? }` with `TracingSpanStatusCode::Unset | Ok | Error`.
+On failure, call `set_status` with `TracingSpanStatusCode::Error` and `record_exception`. Full `Span` and `Tracing` signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
 
 ### Router automatic tracing
 
-`@router.Router` annotates the active root span automatically on every matched route using OpenTelemetry HTTP server conventions:
+`@router.Router` annotates the active root span when a route matches:
 
-- Sets `http.route` to the matched route pattern (for example `/items/:id`).
-- Renames the active root span to `"{METHOD} {ROUTE}"` (for example `GET /items/:id`).
+- Sets `http.route` to the matched route pattern, for example `/items/:id`.
+- Renames the active root span to `"{METHOD} {ROUTE}"`, for example `GET /items/:id`.
 - On handler errors, calls `record_exception` and sets span status to `Error`.
 - On responses with status `>= 500`, sets span status to `Error`.
 
-404 and 405 responses do not annotate `http.route`. Annotation is best-effort and never fails a request. On `--target js` the Router calls `@cf_sys.tracing()` directly; on WasmGC it emits the same updates through the host `core.trace_route` op. See [HTTP & Routing](/moonflare/workers/http-and-routing/).
-
----
+The annotation is applied before the matched handler runs, so a matched route that returns 404 still carries `http.route`. Unmatched routes, including router-generated 404 and 405 responses, receive no route annotation. Annotation is best-effort and never fails a request. See [HTTP & Routing](/moonflare/workers/http-and-routing/).
 
 ## Structured Logging
 
-Official docs: [Cloudflare Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
+Official docs: [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) · [Real-time logs](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)
+
+`@runtime.log_info`, `log_warn`, and `log_error` take an event name and optional `data : Json`:
 
 ```moonbit
-pub fn log_info(event : String, data? : @json.Json) -> Unit
-pub fn log_warn(event : String, data? : @json.Json) -> Unit
-pub fn log_error(event : String, data? : @json.Json) -> Unit
-```
-
-`@runtime.log_info`, `log_warn`, and `log_error` emit a structured event name plus optional JSON `data`. On `--target js` they call `console.log` / `console.warn` / `console.error` directly; on Wasm targets they invoke the host `core.log` op, which calls the same console method. Workers Logs captures both the event label and the structured JSON payload.
-
-```moonbit
-///|
 pub async fn log_request(
   req : @http.Request,
   _env : AppEnv,
 ) -> @http.Response raise Error {
   @runtime.log_info(
     "request.received",
-    data=Json::object(
-      Map([
-        ("method", Json::string(req.http_method.to_string())),
-        ("path", Json::string(req.url.pathname)),
-      ]),
-    ),
+    data=Json::object(Map([
+      ("method", Json::string(req.http_method.to_string())),
+      ("path", Json::string(req.url.pathname)),
+    ])),
   )
-
-  match req.header("authorization") {
-    Some(_) => @http.Response::text("ok")
-    None => {
-      @runtime.log_warn("auth.missing", data=Json::string(req.url.pathname))
-      @http.Response::text("unauthorized", status=401)
-    }
-  }
+  @http.Response::text("ok")
 }
 ```
 
-Use `@runtime.log_error("task.failed", data=...)` for failures; `data` is any `@json.Json` value, including objects, arrays, strings, and numbers.
+Workers Logs captures the event name and structured data as:
 
----
-
-## Clocks & Timers
-
-```moonbit
-pub fn now_ms() -> Int64
-pub async fn sleep_ms(ms : Int32) -> Unit raise @runtime.HostError
+```json
+{
+  "level": "info",
+  "event": "request.received",
+  "data": { "method": "GET", "path": "/products/1" }
+}
 ```
 
-- `now_ms()` returns the current Unix wall-clock timestamp in milliseconds (`Date.now()` on JS, `core.now` host op on Wasm/WasmGC).
-- `sleep_ms(ms)` waits asynchronously (`setTimeout` on JS, `core.sleep` host op on Wasm/WasmGC). Non-positive values resolve immediately.
+## Clocks and Timers
 
-Both work identically across targets, so timing and retry logic does not need target-specific branches:
+`@runtime.now_ms()` returns the current Unix wall-clock timestamp in milliseconds. `@runtime.sleep_ms(ms)` waits asynchronously; non-positive values resolve immediately.
 
 ```moonbit
-///|
 pub async fn timed_job() -> Int64 raise Error {
   let started = @runtime.now_ms()
   @runtime.sleep_ms(25)
@@ -240,3 +132,5 @@ pub async fn timed_job() -> Int64 raise Error {
   elapsed
 }
 ```
+
+On deployed Workers, `Date.now()` (and therefore `now_ms()`) is frozen during CPU-only execution and only advances after I/O. Use it for timestamps and elapsed time across I/O, not for measuring CPU work. See Cloudflare's [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
