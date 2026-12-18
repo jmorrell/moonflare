@@ -141,11 +141,11 @@ describe("MoonFlare Astro Starlight docs site", () => {
       path.join(DIST, "start/quickstart/index.html"),
       "utf8",
     );
-    expect(quickstartHtml).toContain("data-sidebar-toggle");
+    expect(quickstartHtml).toContain('class="mf-sidebar-toggle"');
     expect(quickstartHtml).toContain("moonflare-sidebar-collapsed");
 
     const homeHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
-    expect(homeHtml).not.toContain("data-sidebar-toggle");
+    expect(homeHtml).not.toContain('class="mf-sidebar-toggle"');
 
     const mdxFiles = walkFiles(DOCS_DIR, ".mdx");
     const warningHits = [];
