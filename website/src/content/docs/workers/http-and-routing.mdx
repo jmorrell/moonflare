@@ -1,0 +1,369 @@
+---
+title: HTTP & Routing
+description: Handle requests, build responses, stream bodies and Server-Sent Events, configure CORS, and optionally route with @router.Router in MoonFlare.
+---
+
+MoonFlare's `@http` package wraps the [Cloudflare Workers fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) with typed [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), and [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/) types. It works identically on the `js` and `wasm-gc` targets.
+
+With [`moonflare/vite`](/moonflare/start/vite/), export a top-level `fetch` function and the plugin wires it to Cloudflare's fetch handler automatically.
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  _env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  match (req.http_method, req.url.pathname) {
+    (@http.Method::Get, "/") => @http.Response::text("Hello from MoonBit!")
+    (@http.Method::Post, "/echo") => @http.Response::bytes(req.bytes())
+    _ => @http.Response::not_found()
+  }
+}
+```
+
+`fetch` receives the incoming `Request`, the Worker's `env` bindings (`@runtime.Env`, or the generated `AppEnv` — see [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/)), and the execution context (`@runtime.ExecutionContext`). Without Vite, register explicitly with `@http.on_fetch(async fn(req, env, ctx) { ... })`.
+
+## Request
+
+`Request` exposes two public fields and typed accessors:
+
+| Member | Signature / type | Notes |
+| :--- | :--- | :--- |
+| `http_method` | `Method` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)` |
+| `url` | `Url` | Fields: `raw`, `scheme`, `host`, `pathname`, `search` |
+| `header` | `(Self, String) -> String?` | Case-insensitive lookup |
+| `query` | `(Self, String) -> String?` | Decoded query parameter from `req.url` |
+| `param` | `(Self, String) -> String?` | Route parameter set by the Router |
+| `text` | `async (Self) -> String raise @runtime.HostError` | UTF-8 decoded body (lossy on malformed bytes) |
+| `bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Raw body bytes |
+| `json` | `async (Self) -> @json.Json raise @runtime.HostError` | Parses the body as JSON |
+| `json_as` | `async [T : @json.FromJson] (Self) -> T` | Parses directly into a `#derive(FromJson)` struct |
+| `form_data` | `async (Self) -> FormData raise @runtime.HostError` | `multipart/form-data` or `application/x-www-form-urlencoded` |
+| `body_stream` | `(Self) -> ReadableStream? raise @runtime.HostError` | Streaming request body, if present |
+| `cf` | `(Self) -> CfProperties` | Cloudflare request metadata (`colo`, `country`, `tls_version`, …) |
+| `cookie` / `cookies` | `(Self, String) -> String?` / `(Self) -> Map[String, String]` | Parsed `Cookie` header values |
+
+`Url` also provides `query_get(name)` and `query_int(name, default)`. `Method::parse` and `Method::to_string` convert to and from strings. The `CfProperties` struct exposes typed fields plus `raw : @json.Json` for the complete [`request.cf`](https://developers.cloudflare.com/workers/runtime-apis/request/#incomingrequestcfproperties) object.
+
+```moonbit
+let auth = req.header("authorization")
+let page = req.url.query_int("page", 1)
+let format = req.query("format")
+let colo = req.cf().colo
+
+let body = req.json() catch {
+  @runtime.HostError(msg) => return @http.Response::text("invalid JSON: " + msg, status=400)
+}
+```
+
+Parse forms with `Request::form_data()`:
+
+```moonbit
+pub(all) enum FormField {
+  Text(String)
+  File(name~ : String, content_type~ : String, data~ : Bytes)
+}
+
+pub(all) struct FormData {
+  entries : Array[(String, FormField)]
+}
+```
+
+`FormData::get`, `get_all`, and `get_text` look up fields by name. `get` returns the first `FormField?`; `get_all` returns every matching field in document order.
+
+Read and write cookies using `Request::cookie` / `cookies`, `Request::header`, and the `SetCookie` builder:
+
+```moonbit
+let token = req.cookie("session")
+
+let cookie = @http.SetCookie::new(
+  "session",
+  "abc123",
+  path="/",
+  http_only=true,
+  secure=true,
+  same_site="Lax",
+)
+@http.Response::text("ok").with_cookie(cookie)
+```
+
+`SetCookie::new(name, value, path?=, domain?=, max_age?=, expires?=, http_only?=, secure?=, same_site?=)`. `@http.parse_cookies(raw)` is also available for raw `Cookie` header strings.
+
+## Response
+
+`Response` has one public field, `status : Int32`. Constructors and helpers return copy-on-write responses that chain:
+
+| Function | Signature | Defaults |
+| :--- | :--- | :--- |
+| `Response::text` | `(String, status? : Int32) -> Response` | `status=200`, `text/plain; charset=utf-8` |
+| `Response::html` | `(String, status? : Int32) -> Response` | `status=200`, `text/html; charset=utf-8` |
+| `Response::json` | `(@json.Json, status? : Int32) -> Response` | `status=200`, `application/json; charset=utf-8` |
+| `Response::json_str` | `(String, status? : Int32) -> Response` | Sends a pre-serialized JSON string |
+| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int32) -> Response` | Serializes a `#derive(ToJson)` value |
+| `Response::bytes` | `(Bytes, status? : Int32, content_type? : String) -> Response` | `status=200`, `application/octet-stream` |
+| `Response::new` | `(Bytes, status? : Int32, headers? : Headers) -> Response` | `status=200` |
+| `Response::redirect` | `(String, status? : Int32) -> Response` | `status=302`, sets `location` |
+| `Response::not_found` | `(msg? : String) -> Response` | `status=404`, default message `"Not Found"` |
+| `Response::error` | `(String, status? : Int32) -> Response` | `status=500` |
+| `Response::stream` | `(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Response` | Streaming body |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
+| `Response::with_header` | `(Self, String, String) -> Self` | Sets or replaces a header |
+| `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends an additional header value |
+| `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
+| `Response::with_cors` | `(Self, Request, Cors) -> Self` | Applies CORS headers for that request |
+
+Inspect a response with `header(name)`, `headers_all(name)`, `body_text()`, and `body_bytes()`.
+
+```moonbit
+#derive(ToJson, FromJson, Eq)
+pub(all) struct Greeting {
+  message : String
+}
+
+@http.Response::json_value({ message: "hi" }, status=200)
+  .with_header("x-request-id", "req_123")
+
+@http.Response::redirect("/login")
+@http.Response::error("bad gateway", status=502)
+@http.Response::not_found(msg="No such route")
+@http.Response::html("<h1>MoonFlare</h1>")
+@http.Response::json_str("{\"ok\":true}", status=201)
+```
+
+For the full web-platform response contract, see Cloudflare's [`Response` docs](https://developers.cloudflare.com/workers/runtime-apis/response/).
+
+## Streaming & Server-Sent Events
+
+Streaming uses [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/) on both targets, with backpressure and cancellation.
+
+```moonbit
+pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError
+
+pub async fn ReadableStream::read(Self) -> Bytes? raise @runtime.HostError     // None at EOF
+pub async fn ReadableStream::read_all(Self) -> Bytes raise @runtime.HostError
+pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
+pub fn ReadableStream::from_bytes(Bytes) -> Self
+
+pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @runtime.HostError
+pub async fn StreamWriter::write_text(Self, String) -> Unit raise @runtime.HostError
+pub async fn StreamWriter::close(Self) -> Unit raise @runtime.HostError
+pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @runtime.HostError
+```
+
+`create_stream_pair()` returns a readable stream and its writer. Drive the writer from a background task and return `Response::stream`:
+
+```moonbit
+let (stream, writer) = @http.create_stream_pair()
+@runtime.spawn_background(async fn() {
+  try {
+    writer.write_text("chunk-1\n")
+    writer.write_text("chunk-2\n")
+    writer.close()
+  } catch {
+    _ => {
+      let _ = writer.abort(reason="stream aborted") catch { _ => () }
+    }
+  }
+})
+@http.Response::stream(stream, content_type="text/plain")
+```
+
+Stream an incoming request body straight to the response:
+
+```moonbit
+match req.body_stream() {
+  Some(stream) => @http.Response::stream(stream, content_type="application/octet-stream")
+  None => @http.Response::text("missing body", status=400)
+}
+```
+
+### Server-Sent Events
+
+`Response::sse` sets `content-type: text/event-stream; charset=utf-8` and `cache-control: no-cache`, then runs the producer as a detached background task. It closes the stream when the producer returns and aborts it if the producer raises.
+
+```moonbit
+pub struct SseWriter {}
+pub async fn SseWriter::send(
+  Self,
+  String,
+  event? : String,
+  id? : String,
+  retry? : Int32,
+) -> Unit raise @runtime.HostError
+pub async fn SseWriter::comment(Self, String) -> Unit raise @runtime.HostError
+pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
+```
+
+```moonbit
+@http.Response::sse(async fn(sse) {
+  sse.comment("connected")
+  for i in 0..<5 {
+    let n = i + 1
+    sse.send("{\"n\":\{n}}", event="tick", id="\{n}")
+  }
+})
+```
+
+CR and LF are stripped from `event` and `id` field names. `id` must not contain NUL and `retry` must be non-negative; violations raise `HostError`. Multi-line data is emitted as multiple `data:` fields. If a client disconnects, pending writer calls raise `HostError`, so clean up with `catch { _ => () }`.
+
+### Zero-copy `@cf_sys` stream bridge
+
+`ReadableStream::from_cf_sys` and `to_cf_sys` convert between `@http.ReadableStream` and `@cf_sys.ReadableStream` without copying. Use this to stream R2 objects (or any other `@cf_sys` stream, such as `@cf_sys.Response::body()`) directly into an HTTP response, or to upload an incoming body into R2:
+
+```moonbit
+match bucket.get("video.mp4") {
+  Some(obj) => {
+    let stream = @http.ReadableStream::from_cf_sys(obj.body()) catch {
+      @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
+    }
+    @http.Response::stream(stream, content_type="application/octet-stream")
+  }
+  None => @http.Response::not_found()
+}
+```
+
+```moonbit
+match req.body_stream() {
+  Some(stream) => {
+    let cf_stream = stream.to_cf_sys() catch {
+      @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
+    }
+    let obj = bucket.put("upload.bin", cf_stream.as_js_value()) catch {
+      @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
+    }
+    @http.Response::json(
+      Json::object(Map([("key", Json::string(obj.key()))])),
+    )
+  }
+  None => @http.Response::text("missing body", status=400)
+}
+```
+
+Both conversions raise `@cf_sys.CfError`. Both targets stream the native `ReadableStream` handle.
+
+## CORS
+
+`@http.Cors` is a pure-MoonBit cross-origin helper. Defaults: every origin (`["*"]`), standard methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), no credentials, no exposed/allowed headers, no max age.
+
+```moonbit
+pub fn Cors::new(
+  origins~ : Array[String] = ["*"],
+  methods~ : Array[String] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowed_headers~ : Array[String] = [],
+  exposed_headers~ : Array[String] = [],
+  credentials~ : Bool = false,
+  max_age? : Int32,
+) -> Cors
+pub fn Cors::permissive() -> Cors
+pub fn Cors::preflight(Self, Request) -> Response?
+pub fn Cors::apply(Self, Request, Response) -> Response
+pub fn Response::with_cors(Self, Request, Cors) -> Self
+```
+
+- `Cors::preflight(req)` returns `Some` 204 response for `OPTIONS` requests carrying `Origin` and `Access-Control-Request-Method`, and `None` otherwise. When `allowed_headers` is empty it reflects `Access-Control-Request-Headers` and adds it to `Vary`.
+- `Cors::apply(req, resp)` adds CORS headers only when the request origin matches `origins` (or `*`), sets `Vary: Origin` when echoing a specific origin, and adds `Access-Control-Allow-Credentials` when `credentials` is enabled.
+- `Response::with_cors(req, cors)` is `cors.apply(req, resp)`.
+
+Apply per response or install it as router middleware:
+
+```moonbit
+let cors = @http.Cors::new(
+  origins=["https://app.example.com"],
+  methods=["GET", "POST"],
+  allowed_headers=["content-type", "authorization"],
+  credentials=true,
+  max_age=600,
+)
+
+@http.Response::json(Json::array([])).with_cors(req, cors)
+```
+
+```moonbit
+let app = @router.Router::new()
+  .use_cors(cors)
+  .get("/api/items", async fn(_req, _env, _ctx) {
+    @http.Response::json(Json::array([]))
+  })
+```
+
+## Router (Optional MoonFlare Helper)
+
+:::note
+Cloudflare Workers has no built-in router. `@router.Router` is an **optional pure-MoonBit helper** bundled with MoonFlare, not a Cloudflare runtime binding. You can pattern-match on `(req.http_method, req.url.pathname)` directly, or bring any other MoonBit router.
+:::
+
+```moonbit
+pub fn Router::new() -> Self
+pub fn Router::get(Self, String, handler) -> Self
+pub fn Router::post(Self, String, handler) -> Self
+pub fn Router::put(Self, String, handler) -> Self
+pub fn Router::patch(Self, String, handler) -> Self
+pub fn Router::delete(Self, String, handler) -> Self
+pub fn Router::options(Self, String, handler) -> Self
+pub fn Router::all(Self, String, handler) -> Self
+pub fn Router::route(Self, @http.Method, String, handler) -> Self
+pub fn Router::use_middleware(Self, middleware) -> Self
+pub fn Router::use_cors(Self, @http.Cors) -> Self
+pub fn Router::not_found(Self, handler) -> Self
+pub fn Router::on_error(Self, handler) -> Self
+pub async fn Router::handle(Self, @http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response noraise
+```
+
+Handlers have type `async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response` (may raise). Middleware has type `async (req, env, ctx, next) -> @http.Response`, where `next(req, env, ctx)` runs the remaining chain; a middleware can short-circuit by returning without calling `next`.
+
+```moonbit
+let app : @router.Router = @router.Router::new()
+  .use_middleware(async fn(req, env, ctx, next) {
+    let resp = next(req, env, ctx)
+    resp.with_header("x-powered-by", "moonflare")
+  })
+  .get("/users/:id", async fn(req, _env, _ctx) {
+    let id = match req.param("id") {
+      Some(v) => v
+      None => ""
+    }
+    @http.Response::json(
+      Json::object(Map([("id", Json::string(id))])),
+    )
+  })
+  .get("/files/*path", async fn(req, _env, _ctx) {
+    let path = match req.param("path") {
+      Some(v) => v
+      None => ""
+    }
+    @http.Response::text("path: " + path)
+  })
+  .not_found(async fn(_req, _env, _ctx) {
+    @http.Response::text("custom 404", status=404)
+  })
+  .on_error(async fn(_req, _env, _ctx) {
+    @http.Response::text("custom error", status=500)
+  })
+
+pub async fn fetch(
+  req : @http.Request,
+  env : @runtime.Env,
+  ctx : @runtime.ExecutionContext,
+) -> @http.Response {
+  app.handle(req, env, ctx)
+}
+```
+
+Routing behavior:
+
+- **Params and wildcards:** `:id` matches one path segment and is available via `req.param("id")`. `*path` captures the remaining path as `req.param("path")`; a bare `*` uses `"wildcard"`.
+- **Precedence:** static segments beat `:params`, which beat `*wildcards`.
+- **405:** if the path matches a route but no route matches the method, the router returns `405 Method Not Allowed` with an `allow` header listing the registered methods.
+- **Fallbacks:** unmatched paths run `not_found` (default `Response::not_found()`, 404). Raised handler errors run `on_error` (default `Response::error(..., status=500)`). `Router::handle` never raises (`noraise`).
+- **Explicit registration:** `Router::register()` calls `@http.on_fetch` for you; with Vite, call `app.handle(req, env.env(), ctx)` (or `app.handle(req, env, ctx)` with raw `@runtime.Env`) from your top-level `fetch`.
+
+### Automatic OpenTelemetry tracing
+
+When a request runs on Cloudflare Workers tracing, `Router` annotates the active invocation root span using OTel HTTP server semantic conventions:
+
+- Sets the `http.route` attribute to the matched route template, such as `/users/:id` — never the concrete path. No `http.route` is set on 404 or 405 responses.
+- Renames the root span to `"{METHOD} {ROUTE}"` — for example `GET /users/:id`.
+- On raised errors, records the exception with `span.record_exception(...)` and sets span status to `Error`.
+- On any `5xx` response (including custom `on_error` responses), sets span status to `Error`.
+
+This works on both the `js` and `wasm-gc` targets. See Cloudflare's [Tracing API](https://developers.cloudflare.com/workers/observability/traces/) and MoonFlare's [Observability bindings](/moonflare/bindings/observability/) for manual spans and `@cf_sys.tracing()`.
