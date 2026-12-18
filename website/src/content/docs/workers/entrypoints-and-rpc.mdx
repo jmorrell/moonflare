@@ -13,7 +13,7 @@ Cloudflare Workers can export event handlers and named service entrypoints from 
 | Cron schedule | `pub async fn scheduled(event : @bindings.ScheduledEvent, env, ctx) -> Unit` | [Scheduled handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
 | Queue consumer | `pub async fn queue(batch : @bindings.MessageBatch, env, ctx) -> Unit` | [Queues consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
 | Tail logs | `pub async fn tail(events : Array[@bindings.TailEvent], env, ctx) -> Unit` | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
-| Inbound email | `pub async fn email(message : @bindings.EmailMessage, env, ctx) -> Unit` | [Email Workers](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/) |
+| Inbound email | `pub async fn email(message : @bindings.EmailMessage, env, ctx) -> Unit` | [Email handler](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
 
 Each handler receives `env` (either `@runtime.Env` or the generated `AppEnv`) and `ctx : @runtime.ExecutionContext`. When `env` is typed `AppEnv`, the plugin wraps the raw environment with `AppEnv::from`.
 
@@ -25,16 +25,10 @@ Configure a [Cron Trigger](https://developers.cloudflare.com/workers/configurati
 pub async fn scheduled(
   event : @bindings.ScheduledEvent,
   env : AppEnv,
-  ctx : @runtime.ExecutionContext,
-) -> Unit {
+  _ctx : @runtime.ExecutionContext,
+) -> Unit raise Error {
   let key = "cron:" + event.cron
-  ctx.wait_until(async fn() noraise {
-    try {
-      env.cache().put_text(key, event.scheduled_time_ms.to_string())
-    } catch {
-      _ => ()
-    }
-  })
+  env.cache().put_text(key, event.scheduled_time_ms.to_string())
 }
 ```
 
@@ -93,7 +87,7 @@ pub async fn queue(
 | `MessageBatch::ack_all` | `(Self) -> Unit` |
 | `MessageBatch::retry_all` | `(Self) -> Unit` |
 
-`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int32`, `body : @json.Json`, and `body_as[T : @json.FromJson](Self) -> T raise`.
+`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int32`, and `body : @json.Json`, plus `pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise`.
 
 When a queue handler returns without error, Cloudflare implicitly acknowledges every message in the batch that was not explicitly retried. `batch.retry(msg.id, delay_seconds=30)` skips that implicit ack for the message and schedules a delayed retry. Ack malformed messages instead of retrying them, or route them to a dead-letter queue; use `msg.attempts` if you need a retry cap. See Cloudflare's [Queues batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 
@@ -102,6 +96,7 @@ When a queue handler returns without error, Cloudflare implicitly acknowledges e
 Connect this Worker as a [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) on a producer Worker to receive `tail` events:
 
 ```moonbit
+#warnings("-67")
 pub async fn tail(
   events : Array[@bindings.TailEvent],
   _env : AppEnv,
@@ -123,6 +118,7 @@ pub async fn tail(
 Configure [inbound email routing](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) so matching mail invokes `email`:
 
 ```moonbit
+#warnings("-67")
 pub async fn email(
   message : @bindings.EmailMessage,
   _env : AppEnv,
@@ -136,7 +132,7 @@ pub async fn email(
 }
 ```
 
-`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int32`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`. See the [Email Workers runtime API](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/).
+`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int32`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`.
 
 Without Vite, wire handlers with `@bindings.on_scheduled`, `@bindings.on_queue`, `@bindings.on_tail`, `@bindings.on_email`, or `@http.on_fetch`.
 
@@ -154,7 +150,7 @@ The Vite plugins discover every `pub struct` implementing `@bindings.WorkerEntry
 
 Typed `<Name>Client` stubs are generated for local entrypoints in your package. Calls to other Workers use `ServiceFetcher` and JSON.
 
-The `MathService` example below matches `examples/cf-service-rpc`:
+The `MathService` struct below matches `examples/cf-service-rpc`.
 
 ```moonbit
 // worker.mbt
@@ -180,12 +176,12 @@ pub impl @bindings.WorkerEntrypoint for MathService with init(ctx, _env) {
   { ctx, }
 }
 
-pub fn MathService::add(self : MathService, a : Int32, b : Int32) -> Int32 {
+pub fn MathService::add(_self : MathService, a : Int32, b : Int32) -> Int32 {
   a + b
 }
 
 pub fn MathService::compute(
-  self : MathService,
+  _self : MathService,
   input : CalcInput,
 ) -> CalcResult raise Error {
   let value = match input.op {
@@ -254,15 +250,23 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/add") => {
-      let sum = env.math().add(20, 22) catch {
+      let a = req.url.query_int("a", 0)
+      let b = req.url.query_int("b", 0)
+      let sum = env.math().add(a, b) catch {
         _ => return @http.Response::error("MathService RPC failed", status=502)
       }
       @http.Response::json(
-        Json::object(Map([("sum", Json::number(sum.to_double()))])),
+        Json::object(Map([
+          ("a", Json::number(a.to_double())),
+          ("b", Json::number(b.to_double())),
+          ("sum", Json::number(sum.to_double())),
+        ])),
       )
     }
     (@http.Method::Post, "/compute") => {
-      let input : CalcInput = req.json_as()
+      let input : CalcInput = req.json_as() catch {
+        _ => return @http.Response::error("invalid request body", status=400)
+      }
       let result = env.math().compute(input) catch {
         _ => return @http.Response::error("MathService RPC failed", status=502)
       }
@@ -334,8 +338,8 @@ pub fn Greeter::fetch(self : Greeter, _req : @http.Request) -> @http.Response {
 }
 
 pub async fn fetch(
-  req : @http.Request,
-  env : AppEnv,
+  _req : @http.Request,
+  _env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
   let app_exports = AppExports::from(ctx)
@@ -356,7 +360,7 @@ pub async fn fetch(
 }
 ```
 
-Loopback named exports require `entry.mjs`; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically (see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs)). Configured Durable Object bindings can also work with `worker.mbt` directly.
 
 When the exported entrypoint defines `Greeter::fetch(self, req)`, the generated `GreeterClient::fetch(..., headers~=, body~=)` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`. RPC methods such as `client.greet("Moon")` are typed. Without codegen, call `@bindings.ServiceFetcher::from_exports(ctx, "Greeter", props?=Json)` or `@bindings.DurableObjectNamespace::from_exports(ctx, "MyDurableObject")`. Durable Object exports get a typed namespace accessor on `AppExports`; see [Durable Objects](/moonflare/workers/durable-objects/).
 
@@ -393,7 +397,7 @@ export default defineConfig({
 });
 ```
 
-With `generateTypes: true`, `bindings.text("GREETING")` and `bindings.secret()` for `API_KEY` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
+With `generateTypes: true`, `GREETING: bindings.text("hello")` and `API_KEY: bindings.secret()` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
 
 `ExecutionContext` maps to Cloudflare's [context](https://developers.cloudflare.com/workers/runtime-apis/context/):
 
@@ -403,24 +407,6 @@ pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 ```
 
-`ctx.wait_until` keeps background work alive after the response is returned. The closure is `noraise`, so catch errors inside it:
-
-```moonbit
-pub async fn fetch(
-  req : @http.Request,
-  env : AppEnv,
-  ctx : @runtime.ExecutionContext,
-) -> @http.Response {
-  let path = req.url.pathname
-  ctx.wait_until(async fn() noraise {
-    try {
-      env.cache().put_text("last_path", path)
-    } catch {
-      _ => ()
-    }
-  })
-  @http.Response::text("ok")
-}
-```
+`ctx.wait_until` keeps background work alive after the response is returned. The closure is `noraise`, so catch errors inside it. See [Background work needs `ctx.wait_until`](/moonflare/start/workers-for-moonbit/#background-work-needs-ctxwait_until) for an example.
 
 `pass_through_on_exception` falls back to origin behavior on unhandled exceptions when the Worker is routed through a proxy.
