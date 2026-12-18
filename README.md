@@ -86,9 +86,9 @@ MOONFLARE_TARGET=wasm-gc cf build     # exact same .mbt compiled to WasmGC + was
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
-See the [runnable examples](#examples) below and the [Vite + `cf` guide](docs/vite.md) for all plugin options (including `.mbt?wasm` compute modules and `generateTypes`).
+See the [runnable examples](#examples) below and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for all plugin options (including `.mbt?wasm` compute modules and `generateTypes`).
 
-In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword — just call it. See the [Bindings reference](docs/bindings.md) for the full API and the [Dual-target guide](docs/dual-target.md) for how the same source runs on both JS and WasmGC.
+In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword. See the [Bindings guide](https://jmorrell.github.io/moonflare/bindings/overview/) for Cloudflare APIs and [JS vs. WasmGC](https://jmorrell.github.io/moonflare/start/targets/) for choosing a target.
 
 ---
 
@@ -148,7 +148,7 @@ On `--target js`, MoonFlare compiles directly to V8's native Web/Workers APIs wi
 
 ## Benchmarks
 
-Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `5.20261210.1` / `workerd 1.20261210.1`, 64-req JIT warmup, 3 interleaved rounds, SHA-256 output parity verified before timing) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmark guide](docs/benchmarks.md).
+Measured on `darwin-arm64` inside Cloudflare's `workerd` (Miniflare `5.20261210.1` / `workerd 1.20261210.1`, 64-req JIT warmup, 3 interleaved rounds, SHA-256 output parity verified before timing) and deployed live on Cloudflare Workers (`*.workers.dev`). Full tables, p95/p99 latencies, and raw JSON live in [benchmarks/RESULTS.md](benchmarks/RESULTS.md) and the [Benchmarks page](https://jmorrell.github.io/moonflare/benchmarks/).
 
 ### Same-Machine Local `workerd` (6 Runtimes: `TypeScript` vs `MoonBit` vs `Rust` vs `SharpFlare`)
 
@@ -202,12 +202,16 @@ node benchmarks/run-bench.mjs --mode live --urls '{"typescript":"...","moonbit-j
 
 ## Documentation
 
-- [Getting Started](docs/getting-started.md) — prerequisites, project setup, building JS and WasmGC targets, local dev, and deploy.
-- [Vite Plugins & `cf` CLI](docs/vite.md) — `moonflare/vite/js`, `moonflare/vite/wasm`, `.mbt?wasm` compute modules, generated types, and package exports.
-- [Bindings Reference](docs/bindings.md) — complete API guide for HTTP, Streaming/SSE, WebSockets, Router, Env/context, `@cf_sys` platform bindings (KV, D1, R2 including streaming, Queue producer, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows, Tracing, …), Durable Objects + SQLite + Hibernation, `WorkerEntrypoint` RPC/fetch + loopback `ctx.exports`, Cloudflare Workflows, Queues consumer, Cron, outbound `fetch`/`fetch_stream`, and structured logging.
-- [Testing Guide](docs/testing.md) — real `workerd` E2E & Durable Object/binding tests via `@cloudflare/vitest-plugin` (`cloudflare:test`) plus fast pure-MoonBit `TestEnv` unit tests (`moon test`) for HTTP handlers, routers, Env vars, fetch mocks, and DO storage/SQLite/alarms.
-- [Dual-Target Compilation](docs/dual-target.md) — how the CPS async transform, native JS backend, and WasmGC `wasm:js-string` builtins work across both targets.
-- [Benchmark Methodology](docs/benchmarks.md) — workloads, interleaved runs, checksum verification, bundle-size accounting, and local/live reproduction.
+Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.github.io/moonflare/)** (source in [website/src/content/docs/](website/src/content/docs/)):
+
+- [Quickstart](https://jmorrell.github.io/moonflare/start/quickstart/) — project setup, `cf dev`, KV bindings, Vitest, and `cf deploy`.
+- [From TypeScript to MoonBit](https://jmorrell.github.io/moonflare/start/from-typescript/) — side-by-side translation table for Workers developers.
+- [Workers for MoonBit Developers](https://jmorrell.github.io/moonflare/start/workers-for-moonbit/) — isolates, bindings, storage choices, and `workerd` mental model.
+- [Vite & Configuration](https://jmorrell.github.io/moonflare/start/vite/) — `moonflare/vite/js`, `moonflare/vite/wasm`, `AppEnv` / `AppExports` codegen, and `.mbt?wasm`.
+- [Writing Workers](https://jmorrell.github.io/moonflare/workers/http-and-routing/) — HTTP & Routing, Entrypoints & RPC, Durable Objects (SQLite + WebSocket hibernation), and Workflows.
+- [Bindings (`@cf_sys`)](https://jmorrell.github.io/moonflare/bindings/overview/) — Storage & Data (KV, D1, R2, Cache, Hyperdrive), Platform & AI, and Observability (Tracing, Logging, Timers).
+- [Testing](https://jmorrell.github.io/moonflare/testing/) — `@cloudflare/vitest-plugin` integration tests and `TestEnv` unit tests.
+- [Benchmarks](https://jmorrell.github.io/moonflare/benchmarks/) — local `workerd` and live edge bundle sizes, throughput, and latency.
 
 ---
 
@@ -230,7 +234,7 @@ moonflare/                          # moon.work workspace root
 ├── vite-plugin/                    # moonflare/vite/js, moonflare/vite/wasm + source/.mbti discovery + typed codegen
 ├── examples/                       # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc, cf-sys-demo, cf-exports-props, cf-workflows
 ├── benchmarks/                     # Workloads, reference snapshot, benchmark runner
-└── docs/                           # Framework guides
+└── website/                        # Astro Starlight documentation site (website/src/content/docs/)
 ```
 
 ## License

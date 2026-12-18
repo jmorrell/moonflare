@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "website/**"
-      - "docs/**"
       - "benchmarks/results.json"
       - "benchmarks/results-live.json"
       - "benchmarks/sharpflare-reference.json"
@@ -32,10 +31,15 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
 
-      - name: Build static docs site
-        run: node website/build.mjs
+      - name: Install website dependencies
+        run: npm --prefix website ci
+
+      - name: Build Starlight docs site
+        run: npm --prefix website run build
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

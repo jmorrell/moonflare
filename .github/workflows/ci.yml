@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install website dependencies
+        run: npm --prefix website ci
+
       - name: Ensure esbuild and workerd native binaries
         run: npm rebuild esbuild workerd --foreground-scripts
 
