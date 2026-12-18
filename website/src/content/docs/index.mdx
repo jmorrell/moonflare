@@ -19,7 +19,7 @@ hero:
 
 import { Tabs, TabItem, Card, CardGrid } from "@astrojs/starlight/components";
 
-MoonBit gives you exhaustive pattern matching, `ToJson`/`FromJson` derives, and 14.15 KiB gzipped JavaScript bundles, with optional WasmGC when CPU time dominates. MoonBit v1.0-rc2 and MoonFlare 0.1.0 are experimental.
+MoonBit supports exhaustive pattern matching and derived JSON codecs. Our [benchmark Worker](/moonflare/benchmarks/) compiled to 14.15 KiB of gzipped JavaScript, and WasmGC is available when CPU time dominates. MoonBit v1.0-rc2 and MoonFlare 0.1.0 are experimental.
 
 <div class="mf-home-examples">
 
@@ -50,7 +50,7 @@ pub async fn fetch(
   </TabItem>
   <TabItem label="Workers KV">
 
-Add `CACHE: bindings.kv()` to `cloudflare.config.ts` with `generateTypes: true`, and MoonFlare exposes it as `env.cache()`.
+Set `generateTypes: true` in `moonflareJs(...)` in `vite.config.mjs` and add `CACHE: bindings.kv()` to `worker.env` in `cloudflare.config.ts`. MoonFlare exposes it as `env.cache()`.
 
 ```moonbit
 pub async fn fetch(
@@ -65,6 +65,7 @@ pub async fn fetch(
         None => @http.Response::not_found()
       }
     _ => @http.Response::error("method not allowed", status=405)
+      .with_header("allow", "GET")
   }
 }
 ```
@@ -101,7 +102,7 @@ pub async fn Counter::increment(self : Counter) -> Int32 raise Error {
 ```
 
 ```moonbit
-// Generated typed RPC stub
+// Inside fetch, with COUNTER bound to Counter
 let count = env.counter().get_by_name("room-1").increment()
 ```
 
@@ -118,8 +119,8 @@ let count = env.counter().get_by_name("room-1").increment()
 ## Where to go next
 
 <CardGrid>
-  <Card title="From TypeScript to MoonBit" icon="document">
-    Translate fetch handlers, KV calls, Durable Objects, RPC, and Workflows from Workers TypeScript to MoonBit. [See the translation table →](/moonflare/start/from-typescript/)
+  <Card title="HTTP & Routing" icon="document">
+    Handle JSON, streaming responses, CORS, cookies, and path parameters with `@http` and `@router`. [Read the guide →](/moonflare/workers/http-and-routing/)
   </Card>
   <Card title="Workflows" icon="star">
     Write multi-step jobs that sleep, retry, and wait for external events with `WorkflowEntrypoint` and typed steps. [Read the guide →](/moonflare/workers/workflows/)

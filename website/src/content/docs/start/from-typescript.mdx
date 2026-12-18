@@ -3,9 +3,7 @@ title: From TypeScript to MoonBit
 description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1, Durable Objects, RPC, and Workflows.
 ---
 
-This page maps common Cloudflare Workers TypeScript patterns to MoonFlare MoonBit. For project setup, start with the [Quickstart](/moonflare/start/quickstart/).
-
-## Workers TypeScript to MoonFlare MoonBit
+With `generateTypes: true`, MoonFlare turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
 
 | Cloudflare Workers TypeScript | MoonFlare MoonBit |
 | :--- | :--- |
@@ -15,20 +13,18 @@ This page maps common Cloudflare Workers TypeScript patterns to MoonFlare MoonBi
 | `await env.KV.put(key, value)` | `env.kv().put_text(key, value)` |
 | `await env.DB.prepare(sql).bind(id).first()` | `env.db().prepare(sql).bind_one(Json::number(id.to_double())).first()` |
 | `export class Counter extends DurableObject` | `pub impl @bindings.DurableObject for Counter with init(ctx, env) { ... }` |
-| `env.COUNTER.getByName("room-1").increment()` | `env.counter().get_by_name("room-1").increment()` |
+| `await env.COUNTER.getByName("room-1").increment()` | `env.counter().get_by_name("room-1").increment()` |
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
 | `try { ... } catch (err) { ... }` | `expr catch { err => ... }` |
-| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @bindings.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self, event, step) -> Json raise Error` |
-
-Notes on the table:
+| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @bindings.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error` |
 
 - `env` is the generated `AppEnv` struct, so binding names and types are checked at compile time. The accessor is snake_cased from the `cloudflare.config.ts` key: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
-- `prepare` is synchronous and raises `@cf_sys.CfError`. `first()` is `async` and returns `Json?`; use `first_as()` or `rows_as()` to decode into a `#derive(FromJson)` struct.
-- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods such as `Counter::increment` become typed RPC methods on the generated stub.
+- `prepare` is synchronous and raises `@cf_sys.CfError`. `first()` is `async` and returns `Json?`. Use `stmt.first_as()` to decode one row or `stmt.all().rows_as()` to decode all rows.
+- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods on Durable Objects and WorkerEntrypoints can become typed RPC methods. A Workflow implements `run`. See [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) and [Workflows](https://developers.cloudflare.com/workflows/).
 
 ## MoonBit syntax for TypeScript developers
 
-- **No `await` inside `async fn`.** Call asynchronous functions without `await`: `let value = env.kv().get_text(key)`. The function body calls other async functions and returns a value to its caller.
+- **No `await` inside `async fn`.** Call asynchronous functions without `await`: `let value = env.kv().get_text(key)`.
 - **Options and `match`.** `T?` is shorthand for `Option[T]`. Pattern match to unwrap it:
   ```moonbit
   match env.kv().get_text(key) {
@@ -39,11 +35,11 @@ Notes on the table:
 - **Errors with `raise` and `catch`.** Functions declare `raise Error` (or a specific error type such as `raise @cf_sys.CfError`). Catch errors with `catch`:
   ```moonbit
   let value = env.kv().get_text(key) catch {
-    @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
+    _ => return @http.Response::error("storage unavailable", status=500)
   }
   ```
-  For functions that can fail on any error, write `expr catch { _ => fallback }`.
-- **JSON derives.** Add `#derive(ToJson, FromJson, Eq, Debug)` to structs that cross a JSON boundary. In MoonBit v1.0-rc2, trait methods cannot use dot syntax; call them through the trait:
+  To catch any error, write `expr catch { _ => fallback }`.
+- **JSON derives.** Derive `ToJson` and `FromJson` for JSON payloads. Call `ToJson::to_json(order)` and import `moonbitlang/core/json` for `@json.from_json`:
   ```moonbit
   let order_json = ToJson::to_json(order)
   let decoded : Order = @json.from_json(order_json)
