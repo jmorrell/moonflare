@@ -103,12 +103,8 @@ const local: BenchmarkFile = JSON.parse(
 
 function readOptionalJson<T>(file: string): T | null {
   const fullPath = path.join(benchmarksDir, file);
-  try {
-    if (!fs.existsSync(fullPath)) return null;
-    return JSON.parse(fs.readFileSync(fullPath, "utf8")) as T;
-  } catch {
-    return null;
-  }
+  if (!fs.existsSync(fullPath)) return null;
+  return JSON.parse(fs.readFileSync(fullPath, "utf8")) as T;
 }
 
 const live: BenchmarkFile | null = readOptionalJson<BenchmarkFile>(
@@ -228,7 +224,10 @@ function fmtKb(value: number | undefined | null): string {
 
 function fmtRps(value: number | undefined | null): string {
   if (typeof value !== "number" || Number.isNaN(value)) return "—";
-  return Math.round(value).toLocaleString("en-US");
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 }
 
 function fmtMs(value: number | undefined): string {
@@ -314,16 +313,18 @@ function buildSummary(
     }
     return best;
   });
-  return order.map((id) => ({
-    id,
-    label: runtimeLabel(id),
-    cells: workloads.map((workload, index) => {
-      const rps = runtimes[id]?.workloads?.[workload]?.rps;
-      const value = typeof rps === "number" ? rps : null;
-      const best = bestByWorkload[index];
-      return { value, best: value !== null && best !== null && value === best };
-    }),
-  }));
+  return order
+    .filter((id) => runtimes[id])
+    .map((id) => ({
+      id,
+      label: runtimeLabel(id),
+      cells: workloads.map((workload, index) => {
+        const rps = runtimes[id]?.workloads?.[workload]?.rps;
+        const value = typeof rps === "number" ? rps : null;
+        const best = bestByWorkload[index];
+        return { value, best: value !== null && best !== null && value === best };
+      }),
+    }));
 }
 
 const localSummary = buildSummary(localOrder, local.runtimes, localWorkloads);
@@ -379,14 +380,6 @@ const liveSummary = live
             )}
           </ul>
         </details>
-        <p>
-          <small>
-            Local and live runs use slightly different runtime lineups: the
-            local dataset includes the two SharpFlare targets, while the live
-            dataset includes linear MoonBit Wasm. Compare runtimes within the
-            same dataset and run.
-          </small>
-        </p>
         <p>Requests per second by runtime and workload; best value in each column is bold.</p>
         <p>
           <strong>Local throughput (Req/s)</strong>
@@ -526,10 +519,11 @@ const liveSummary = live
     section === "startup" && coldStartEntries.length > 0 && (
       <div>
         <p>
-          Local startup and first response (Miniflare): time to first{" "}
-          <code>GET /plaintext</code> response on a fresh Miniflare/workerd
-          instance per sample (n={coldRuns}). This includes local server
-          initialization, not production edge isolate startup.
+          Local startup and first response: elapsed time through reading the
+          first <code>GET /plaintext</code> response body on a fresh Wrangler
+          development server per sample (n={coldRuns}). The median includes
+          local server initialization; production isolate startup is outside
+          this measurement.
         </p>
         <div class="mf-bench-table-wrap">
           <table class="mf-bench-table">
@@ -561,10 +555,9 @@ const liveSummary = live
     section === "local" && (
       <div>
         <p>
-          Interleaved runs across isolated local Miniflare 5 / workerd
-          instances, with 64 warmup requests discarded before timing. Latency
-          includes the local HTTP client and workerd loopback; compare runtimes
-          within the same run. p50 is the median; p95 is the 95th-percentile
+          Interleaved local runs with {local.config.warmup} warmup requests
+          discarded before timing. Latency includes the local HTTP client and
+          workerd loopback. p50 is the median; p95 is the 95th-percentile
           sample.
         </p>
         {localWorkloads.map((workload) => {
@@ -628,17 +621,11 @@ const liveSummary = live
               Measurements against deployed <code>*.workers.dev</code> Workers
               with the same output verification and interleaved rounds. Client
               latency includes network and edge scheduling; handler p50 comes
-              from the <code>server-timing</code> header when present. Compare
-              live numbers only within the same region, account, and time
-              window.
+              from the <code>Server-Timing</code> header. On deployed Workers
+              the clock advances across I/O, so a reported 0.00 ms can include
+              CPU work. Compare live numbers only within the same region,
+              account, and time window.
             </p>
-            {liveEndpointText.length > 0 && (
-              <p>
-                <small>
-                  Endpoints: <code>{liveEndpointText}</code>
-                </small>
-              </p>
-            )}
             {liveWorkloads.map((workload) => {
               const sample = liveOrder
                 .map((id) => live.runtimes[id]?.workloads?.[workload])

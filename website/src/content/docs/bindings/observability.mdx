@@ -10,7 +10,7 @@ Enable observability for the Worker in `cloudflare.config.ts`:
 ```ts
 worker: {
   // ...
-  observability: { enabled: true },
+  observability: { enabled: true, traces: { enabled: true } },
 }
 ```
 
@@ -20,7 +20,7 @@ See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/obse
 
 `@cf_sys.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability or tracing is not enabled. `Span::is_traced()` reports whether the span is being recorded, but it does not account for head-sampling decisions.
 
-Scoped helpers create a span, make it active, and end it when the closure returns or raises: `enter_span`, `enter_span_async`, `with_active_span`, and `with_active_span_async`. If the callback raises, Cloudflare records the failure on the span and MoonFlare re-raises the original error.
+`enter_span` and `enter_span_async` create and end a span around a callback. `with_active_span` and `with_active_span_async` activate an existing span; its owner remains responsible for ending it. If the callback raises, Cloudflare records the failure on the span and MoonFlare re-raises the original error.
 
 Trace a KV lookup with one attribute:
 
@@ -46,7 +46,7 @@ pub async fn load_product(
 
 ### Manual spans
 
-Use `start_span` for a span that spans more than one closure, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int32`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
+Use `start_span` when you need to control the span's lifetime, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int32`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
 
 ```moonbit
 pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
@@ -54,17 +54,25 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
   defer {
     span.end() catch { _ => () }
   }
-  let _ = span.set_attribute("upstream.url", url)
-  let resp = @bindings.fetch(url) catch {
-    err => {
-      let _ = span.set_status({
-        code: @cf_sys.TracingSpanStatusCode::Error,
-        message: Some("upstream request failed"),
-      })
-      raise err
+  errdefer {
+    let _ = span.set_status({
+      code: @cf_sys.TracingSpanStatusCode::Error,
+      message: Some("upstream request failed"),
+    }) catch {
+      _ => span
     }
   }
+  let _ = span.set_attribute("upstream.host", @http.Url::parse(url).host) catch {
+    _ => span
+  }
+  let resp = @bindings.fetch(url)
   if !resp.ok() {
+    let _ = span.set_status({
+      code: @cf_sys.TracingSpanStatusCode::Error,
+      message: Some("upstream returned non-OK status"),
+    }) catch {
+      _ => span
+    }
     return @http.Response::error("upstream request failed", status=502)
   }
   @http.Response::json(resp.json())
@@ -75,10 +83,10 @@ On failure, call `set_status` with `TracingSpanStatusCode::Error` and `record_ex
 
 ### Router automatic tracing
 
-`@router.Router` annotates the active root span when a route matches:
+`@router.Router` annotates the active span when a route matches:
 
 - Sets `http.route` to the matched route pattern, for example `/items/:id`.
-- Renames the active root span to `"{METHOD} {ROUTE}"`, for example `GET /items/:id`.
+- Renames the active span to `"{METHOD} {ROUTE}"`, for example `GET /items/:id`.
 - On handler errors, calls `record_exception` and sets span status to `Error`.
 - On responses with status `>= 500`, sets span status to `Error`.
 
@@ -91,10 +99,10 @@ Official docs: [Workers Logs](https://developers.cloudflare.com/workers/observab
 `@runtime.log_info`, `log_warn`, and `log_error` take an event name and optional `data : Json`:
 
 ```moonbit
-pub async fn log_request(
+pub fn log_request(
   req : @http.Request,
   _env : AppEnv,
-) -> @http.Response raise Error {
+) -> @http.Response {
   @runtime.log_info(
     "request.received",
     data=Json::object(Map([
@@ -106,14 +114,13 @@ pub async fn log_request(
 }
 ```
 
-Workers Logs captures the event name and structured data as:
+Workers Logs captures the event name and structured data as separate console arguments:
 
-```json
-{
-  "level": "info",
-  "event": "request.received",
-  "data": { "method": "GET", "path": "/products/1" }
-}
+```js
+console.log("request.received", {
+  method: "GET",
+  path: "/products/1",
+})
 ```
 
 ## Clocks and Timers

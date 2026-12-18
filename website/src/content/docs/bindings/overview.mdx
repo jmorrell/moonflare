@@ -52,7 +52,7 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 
 ### Entrypoints (`@bindings`)
 
-Entry-point wiring lives in `jmorrell/moonflare/bindings` rather than `@cf_sys`.
+`jmorrell/moonflare/bindings` provides entrypoint registration and lifecycle hooks.
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ Entry-point wiring lives in `jmorrell/moonflare/bindings` rather than `@cf_sys`.
 - In a Worker handler, use `@http` for incoming requests and responses, and `@bindings.fetch` or `@bindings.fetch_stream` for outbound HTTP. Binding handles come from `AppEnv` accessors such as `env.kv()`.
 - Reach for raw `@cf_sys` types (`@cf_sys.Request`, `@cf_sys.Response`, `@cf_sys.fetch`) only for interop or when a binding returns a raw handle.
 - `@cf_sys` operations raise `@cf_sys.CfError`; MoonFlare's runtime and `@bindings` helpers raise `@runtime.HostError`. Both are MoonBit errors you can catch at the handler boundary.
-- Handlers return `@http.Response`, not `@cf_sys.Response`. Read bytes or text from a `@cf_sys.Response` and build an `@http.Response`, or bridge streams with `@http.ReadableStream::from_cf_sys`.
+- HTTP handlers return `@http.Response`. Convert raw platform responses by reading their bodies or bridging their streams.
 :::
 
 ## Getting a binding handle
@@ -77,11 +77,9 @@ Entry-point wiring lives in `jmorrell/moonflare/bindings` rather than `@cf_sys`.
 With `generateTypes: true`, the Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
 
 ```moonbit
-// Generated AppEnv accessor
-let kv = env.kv()
-
-// Raw @runtime.Env
-let kv = @cf_sys.KVNamespace::from_env(env, "KV")
+// With an AppEnv from moonflare.generated.mbt
+let generated = env.kv()
+let raw = @cf_sys.KVNamespace::from_env(env.env(), "KV")
 ```
 
 With an `AppEnv`, call `env.env()` to get the underlying `@runtime.Env`. The configured binding key determines the generated accessor name:
@@ -100,7 +98,7 @@ With an `AppEnv`, call `env.env()` to get the underlying `@runtime.Env`. The con
 Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a library can accept either while depending only on `jmorrell/cf_sys`:
 
 ```moonbit
-pub async fn read_session[E : @cf_sys.EnvLike](
+pub async fn[E : @cf_sys.EnvLike] read_session(
   env : E,
   session_id : String,
 ) -> String? raise @cf_sys.CfError {
@@ -113,10 +111,10 @@ A standalone library needs only `jmorrell/cf_sys` in `moon.mod` and `moon.pkg`: 
 
 ## Errors
 
-Binding operations raise `@cf_sys.CfError`. Typed JSON helpers such as `get_as`, `put_value`, `first_as`, and `rows_as` can also raise JSON encoding or decoding errors. Helpers like `js_from_string` and `js_as_int` do not raise. Log diagnostic details internally and return a generic message to HTTP clients:
+Binding operations raise `@cf_sys.CfError`. Typed readers such as `get_as`, `first_as`, and `rows_as` can also raise JSON decoding errors. Helpers like `js_from_string` and `js_as_int` do not raise. Log diagnostic details internally and return a generic message to HTTP clients:
 
 ```moonbit
-pub async fn read_key(env : AppEnv, key : String) -> @http.Response raise Error {
+pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   let value = env.kv().get_text(key) catch {
     @cf_sys.CfError(msg) => {
       @runtime.log_error("kv.failed", data=Json::string(msg))
