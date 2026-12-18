@@ -1,25 +1,32 @@
 ---
 title: MoonFlare
-description: Write Cloudflare Workers in MoonBit and compile to native JS or WasmGC from one codebase.
+description: Compile MoonBit to JavaScript or WasmGC and deploy Cloudflare Workers with Vite and Cloudflare's cf CLI.
 template: splash
 hero:
   title: Cloudflare Workers in MoonBit
-  tagline: Write type-safe Workers, Durable Objects, and Workflows in MoonBit — compiled to native JS or WasmGC with Vite and Cloudflare's cf CLI.
+  tagline: Compile MoonBit to JavaScript or WasmGC. Build and deploy with Vite and Cloudflare's cf CLI.
   actions:
     - text: Quickstart
       link: /moonflare/start/quickstart/
       icon: right-arrow
+    - text: From TypeScript?
+      link: /moonflare/start/from-typescript/
+      variant: secondary
     - text: New to Workers?
       link: /moonflare/start/workers-for-moonbit/
-      variant: secondary
+      variant: minimal
 ---
 
 import { Tabs, TabItem, Card, CardGrid } from "@astrojs/starlight/components";
+
+MoonBit gives you exhaustive pattern matching, `ToJson`/`FromJson` derives, and 14.15 KiB gzipped JavaScript bundles, with optional WasmGC when CPU time dominates. MoonBit v1.0-rc2 and MoonFlare 0.1.0 are experimental.
 
 <div class="mf-home-examples">
 
 <Tabs>
   <TabItem label="Fetch">
+
+Cloudflare calls `fetch` for each incoming HTTP request. MoonBit calls async functions without `await`.
 
 ```moonbit
 pub async fn fetch(
@@ -36,13 +43,14 @@ pub async fn fetch(
 ```
 
 <div class="mf-tab-footer">
-  <a href="/moonflare/start/quickstart/">Quickstart →</a>
   <a href="/moonflare/workers/http-and-routing/">HTTP & Routing →</a>
   <a href="https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/" target="_blank" rel="noopener">Cloudflare Fetch Handler docs ↗</a>
 </div>
 
   </TabItem>
-  <TabItem label="Bindings (KV)">
+  <TabItem label="Workers KV">
+
+Add `CACHE: bindings.kv()` to `cloudflare.config.ts` with `generateTypes: true`, and MoonFlare exposes it as `env.cache()`.
 
 ```moonbit
 pub async fn fetch(
@@ -50,17 +58,13 @@ pub async fn fetch(
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
-  let kv = env.cache() // @cf_sys.KVNamespace from cloudflare.config.ts
   match req.http_method {
-    @http.Method::Put => {
-      kv.put_text(req.url.pathname, req.text())
-      @http.Response::text("saved")
-    }
-    _ =>
-      match kv.get_text(req.url.pathname) {
-        Some(v) => @http.Response::text(v)
+    @http.Method::Get =>
+      match env.cache().get_text(req.url.pathname) {
+        Some(value) => @http.Response::text(value)
         None => @http.Response::not_found()
       }
+    _ => @http.Response::error("method not allowed", status=405)
   }
 }
 ```
@@ -68,34 +72,37 @@ pub async fn fetch(
 <div class="mf-tab-footer">
   <a href="/moonflare/bindings/storage-and-data/">Storage & Data (KV, D1, R2) →</a>
   <a href="/moonflare/bindings/overview/">How @cf_sys works →</a>
-  <a href="https://developers.cloudflare.com/kv/" target="_blank" rel="noopener">Cloudflare KV docs ↗</a>
+  <a href="https://developers.cloudflare.com/workers/runtime-apis/bindings/" target="_blank" rel="noopener">Cloudflare Bindings docs ↗</a>
 </div>
 
   </TabItem>
   <TabItem label="Durable Object">
 
+Each named counter has its own persistent storage. Requests for the same name reach the same Durable Object.
+
 ```moonbit
 pub struct Counter {
-  sql : @bindings.SqlStorage
+  ctx : @bindings.DurableObjectContext
 }
 
 pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
-  let sql = ctx.storage.sql
-  let _ = sql.exec("CREATE TABLE IF NOT EXISTS counts (id INT PRIMARY KEY, n INT)")
-  { sql, }
+  { ctx, }
 }
 
-pub fn Counter::increment(self : Counter, by : Int32) -> Int32 raise {
-  let _ = self.sql.exec(
-    "INSERT INTO counts VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET n = n + ?",
-    params=[Json::number(by.to_double()), Json::number(by.to_double())],
-  )
-  let res = self.sql.exec("SELECT n FROM counts WHERE id = 1")
-  match res.rows.get(0) {
-    Some(Object(row)) => match row.get("n") { Some(Number(n, ..)) => n.to_int(); _ => 0 }
-    _ => 0
+pub async fn Counter::increment(self : Counter) -> Int32 raise Error {
+  let count : Int32 = match self.ctx.storage.get_as("count") {
+    Some(v) => v
+    None => 0
   }
+  let next = count + 1
+  self.ctx.storage.put_value("count", next)
+  next
 }
+```
+
+```moonbit
+// Generated typed RPC stub
+let count = env.counter().get_by_name("room-1").increment()
 ```
 
 <div class="mf-tab-footer">
@@ -111,16 +118,16 @@ pub fn Counter::increment(self : Counter, by : Int32) -> Int32 raise {
 ## Where to go next
 
 <CardGrid>
-  <Card title="Quickstart" icon="rocket">
-    Go from zero to a local `workerd` dev server, a typed KV binding, and a Vitest suite in a few minutes. [Start here →](/moonflare/start/quickstart/)
+  <Card title="From TypeScript to MoonBit" icon="document">
+    Translate fetch handlers, KV calls, Durable Objects, RPC, and Workflows from Workers TypeScript to MoonBit. [See the translation table →](/moonflare/start/from-typescript/)
   </Card>
-  <Card title="Workers for MoonBit Devs" icon="open-book">
-    New to Cloudflare Workers? Learn how isolates, bindings, Durable Objects, and Workflows map to MoonBit. [Read the intro →](/moonflare/start/workers-for-moonbit/)
+  <Card title="Workflows" icon="star">
+    Write multi-step jobs that sleep, retry, and wait for external events with `WorkflowEntrypoint` and typed steps. [Read the guide →](/moonflare/workers/workflows/)
   </Card>
   <Card title="Bindings (@cf_sys)" icon="puzzle">
-    Auto-generated from `@cloudflare/workers-types` — KV, D1, R2, Queues, AI, Vectorize, Tracing, Images, and more. [Browse bindings →](/moonflare/bindings/overview/)
+    Find MoonBit examples for KV, D1, R2, Queues, Workers AI, Vectorize, and other Cloudflare bindings. [Browse bindings →](/moonflare/bindings/overview/)
   </Card>
   <Card title="Benchmarks" icon="bars">
-    Real `workerd` and live edge numbers comparing TypeScript, MoonBit JS, MoonBit WasmGC, Rust, and SharpFlare. [See benchmarks →](/moonflare/benchmarks/)
+    Compare bundle sizes, throughput, and latency for TypeScript, MoonBit JS, MoonBit WasmGC, Rust, and SharpFlare. [See benchmarks →](/moonflare/benchmarks/)
   </Card>
 </CardGrid>
