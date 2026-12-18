@@ -1,0 +1,85 @@
+---
+title: Vite & Configuration
+description: Configure moonflare/vite/js and moonflare/vite/wasm with Cloudflare's cf CLI, @cloudflare/vite-plugin, AppEnv codegen, and .mbt?wasm modules.
+---
+
+MoonFlare ships two Vite plugins — no custom CLI needed. They plug directly into [`@cloudflare/vite-plugin`](https://developers.cloudflare.com/workers/vite-plugin/) and Cloudflare's `cf` CLI (`cf dev`, `cf build`, `cf deploy`).
+
+## Choosing a Vite plugin
+
+| Import | Target | When to use |
+| :--- | :--- | :--- |
+| `moonflareJs()` from `moonflare/vite/js` | MoonBit `--target js` | **Recommended default.** Smallest bundles (~15 KB gz), direct V8 calls, zero Wasm boundary overhead. |
+| `moonflareWasm()` from `moonflare/vite/wasm` | MoonBit `--target wasm-gc` | Compiles your whole Worker to WasmGC using `wasm:js-string` builtins (requires `compatibilityFlags: ["wasm_esm_integration_builtins"]`). |
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareJs } from "moonflare/vite/js";
+
+export default defineConfig({
+  plugins: [moonflareJs(), cloudflare()],
+});
+```
+
+Point `cloudflare.config.ts` directly at your `.mbt` file:
+
+```ts
+// cloudflare.config.ts
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      KV: bindings.kv(),
+      GREETING: bindings.text("hello"),
+    },
+  },
+});
+```
+
+MoonFlare evaluates `cloudflare.config.ts` using Cloudflare's own `@cloudflare/config` loader, so TypeScript helpers, imports, and `defineConfig(({ isPreview }) => ...)` all work identically to `cf` and `@cloudflare/vite-plugin`.
+
+## Plugin options
+
+Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
+
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `release` | `true` in build, `false` in dev | Passes `--release` to `moon build`. |
+| `generateTypes` | `true` | Auto-generates `moonflare.generated.mbt` (`AppEnv`, `AppExports`, typed DO/Service RPC stubs) from `cloudflare.config.ts` and discovered structs. |
+| `optimizeWasm` | `true` (`wasm` plugin only) | Runs Binaryen `wasm-opt -Oz` on release WasmGC output when `wasm-opt` is on `PATH`. |
+
+## Automatic discovery & codegen
+
+At dev/build time, the plugin inspects your MoonBit package interface (`moon info` / `.mbti`) and automatically wires:
+
+- **Top-level handlers:** `fetch`, `scheduled`, `queue`, `tail`, `email`.
+- **Named class exports:** any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages via `pub using @sub { type MyClass }`).
+- **`AppEnv` (`moonflare.generated.mbt`):** one snake-cased accessor per binding in `cloudflare.config.ts`:
+  - Platform bindings (`kv`, `d1`, `r2`, `queue`, `ai`, `vectorize`, `hyperdrive`, `analytics`, `rateLimit`, `images`, `workflow`, `browser`, `pipeline`, `secretsStore`, `stream`, `container`, `dispatchNamespace`, `sendEmail`, `workerLoader`) return `@cf_sys.*` types directly.
+  - Local Durable Objects return typed `<Name>Namespace` / `<Name>Stub` RPC clients; local `WorkerEntrypoint` services return typed `<Name>Client` RPC clients.
+  - Text/secret/JSON vars return `String` / `Json?`.
+- **`AppExports` (`moonflare.generated.mbt`):** typed loopback accessors over [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) for Durable Objects and `WorkerEntrypoint` classes exported in `cloudflare.config.ts`.
+
+If you use `env : AppEnv` in `fetch` (or `scheduled`/`queue`/`tail`/`email`), the plugin wraps `raw_env` with `AppEnv::from(raw_env)` automatically.
+
+## Importing standalone WasmGC modules (`.mbt?wasm`)
+
+Even when your Worker runs on `moonflareJs()`, you can compile a specific CPU-heavy MoonBit package to WasmGC and import it from JS/TS with `?wasm`:
+
+```ts
+import { fib, score } from "./compute/compute.mbt?wasm";
+
+const result = fib(35);
+```
+
+This keeps your HTTP/binding layer on zero-overhead JS while running tight numeric loops in WasmGC. Note that `.mbt?wasm` requires `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`.
+
+## Hot Module Reloading (HMR)
+
+During `cf dev`, editing any `.mbt`, `moon.pkg`, `moon.mod`, or `cloudflare.config.ts` file invalidates the virtual Worker entrypoint, regenerates `moonflare.generated.mbt` if bindings changed, rebuilds via `moon`, and reloads the Worker inside local `workerd`.

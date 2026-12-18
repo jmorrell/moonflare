@@ -1,0 +1,91 @@
+---
+title: Workers for MoonBit Developers
+description: A gentle introduction to Cloudflare Workers concepts translated for MoonBit developers.
+---
+
+If you know MoonBit but haven't built on Cloudflare Workers before, a few things work differently than a traditional native server or CLI app. This page maps Cloudflare's runtime model directly to MoonBit concepts and links to the official Cloudflare docs for deeper reading.
+
+## No `main()` loop — Workers are event-driven
+
+A traditional MoonBit server binds a TCP socket inside `main()` and loops forever. A Cloudflare Worker does not manage a listening socket or process lifecycle: Cloudflare's runtime ([`workerd`](https://developers.cloudflare.com/workers/reference/how-workers-works/)) runs your code inside a lightweight V8 isolate and calls an exported handler whenever an event arrives.
+
+| Event | MoonBit export in `worker.mbt` | Official Cloudflare docs |
+| :--- | :--- | :--- |
+| HTTP request | `pub async fn fetch(req, env, ctx) -> @http.Response` | [Fetch Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) |
+| Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
+| Queue batch | `pub async fn queue(batch, env, ctx) -> Unit` | [Queues Consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
+| Tail logs | `pub async fn tail(events, env, ctx) -> Unit` | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
+| Inbound email | `pub async fn email(message, env, ctx) -> Unit` | [Email Routing](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/) |
+
+Because MoonBit v1.0-rc2 has native `async fn` support, calling async Cloudflare APIs inside `fetch` needs no `await` keyword — just call the async function directly.
+
+## No filesystem or global `process.env` — use `env` bindings
+
+Workers run in a sandboxed edge isolate without local disk access or OS environment variables. Instead, every external resource — secrets, text config, KV stores, SQL databases, object buckets, AI models, other Workers — is attached to the per-request **`env`** parameter as a **binding**.
+
+You declare bindings in `cloudflare.config.ts`:
+
+```ts
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "notes-api",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    env: {
+      API_KEY: bindings.secret(),
+      DB: bindings.d1(),
+      UPLOADS: bindings.r2(),
+    },
+  },
+});
+```
+
+MoonFlare generates a typed `AppEnv` struct from that config so you access bindings with compile-time safety instead of stringly-typed lookups:
+
+```moonbit
+let db = env.db()         // @cf_sys.D1Database
+let uploads = env.uploads() // @cf_sys.R2Bucket
+let key = env.api_key()   // String (from secret)
+```
+
+Read more in [Cloudflare's Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf_sys`](/moonflare/bindings/overview/).
+
+## Don't rely on global mutable state across requests
+
+Cloudflare may reuse an isolate across multiple requests (so module-level caches *can* warm up), or spin up a fresh isolate at any time across hundreds of global data centers. Never store durable application state in a MoonBit `Ref` or global `Map`.
+
+Instead, pick the right storage primitive for the job:
+
+- **[Workers KV](https://developers.cloudflare.com/kv/)** — globally replicated, eventually consistent key-value reads (great for config, sessions, caches).
+- **[D1](https://developers.cloudflare.com/d1/)** — serverless SQLite database for relational queries.
+- **[R2](https://developers.cloudflare.com/r2/)** — S3-compatible object storage for files and binary blobs (zero egress fees).
+- **[Durable Objects](https://developers.cloudflare.com/durable-objects/)** — strongly consistent, single-threaded stateful actors with embedded **synchronous SQLite** and WebSockets (great for rooms, counters, rate limiters, per-tenant state).
+- **[Workflows](https://developers.cloudflare.com/workflows/)** — durable multi-step execution that survives sleeps, retries, and waiting for external events.
+
+## Background work needs `ctx.wait_until`
+
+Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate the isolate unless you tell it about background work via `ctx.wait_until(...)`:
+
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  env : AppEnv,
+  ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  ctx.wait_until(async fn() {
+    let kv = env.cache() catch { _ => return }
+    let _ = kv.put_text("last_seen", req.url.pathname) catch { _ => () }
+  })
+  @http.Response::text("ok")
+}
+```
+
+See [Cloudflare's Context (`waitUntil`) docs](https://developers.cloudflare.com/workers/runtime-apis/context/).
+
+## Local dev runs the real runtime
+
+Unlike cloud platforms that require emulators or slow deploys to test, `npx cf dev` and `@cloudflare/vitest-plugin` run **`workerd` — the exact open-source runtime Cloudflare runs in production** — right on your machine, with local KV, D1, R2, Durable Objects, SQLite, and Workflows built in.
+
+Ready to build one? Head to the [Quickstart](/moonflare/start/quickstart/).

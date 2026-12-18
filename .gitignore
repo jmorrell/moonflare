@@ -8,6 +8,8 @@ benchmarks/dist/
 benchmarks/rust-worker/build/
 benchmarks/rust-worker/target/
 website/dist/
+website/.astro/
+website/node_modules/
 *.log
 .DS_Store
 benchmarks/results/*.tmp

@@ -1,0 +1,58 @@
+---
+title: JS vs. WasmGC
+description: Choosing between MoonBit's JavaScript and WasmGC backends on Cloudflare Workers.
+---
+
+MoonBit compiles the same Worker source code to both **JavaScript** (`moonflareJs()`) and **WasmGC** (`moonflareWasm()`). Both targets pass the exact same real-`workerd` test suite, including streaming, WebSockets, Durable Objects, SQLite, RPC, Workflows, and `@cf_sys` bindings.
+
+## Which target should you pick?
+
+**Start with JS (`moonflareJs()`).** For most Cloudflare Workers, the JavaScript target is the pragmatic choice:
+
+| Dimension | `moonflareJs()` (JS) | `moonflareWasm()` (WasmGC) |
+| :--- | :--- | :--- |
+| **Gzipped bundle size** (benchmark worker) | **~15.5 KB** | **~62.5 KB** |
+| **Cold start / isolate boot** | Fastest — pure V8 JS, no Wasm module instantiation | Slightly higher due to WasmGC binary size + JS bridge |
+| **Binding & HTTP overhead** | Zero marshaling — calls V8 `Request`, `Response`, KV, D1, R2 directly | Thin `externref` + `wasm:js-string` bridge (`cf-sys-bridge`) |
+| **Required compatibility flag** | None | `compatibilityFlags: ["wasm_esm_integration_builtins"]` |
+| **Best for** | APIs, routing, auth, storage/DO/Workflow orchestration | CPU-heavy workloads or keeping a single WasmGC binary |
+
+:::tip[Best of both worlds]
+You can run your Worker on `moonflareJs()` for tiny bundles and instant V8 interop, and still pull in a CPU-intensive MoonBit package as WasmGC via [`.mbt?wasm`](/moonflare/start/vite/#importing-standalone-wasmgc-modules-mbtwasm).
+:::
+
+## How both targets run the same async MoonBit code
+
+MoonBit v1.0-rc2 compiles `async fn` using a native continuation-passing-style (CPS) transform (`%async.suspend` / `%async.run`):
+
+- **On `js`:** `@cf_sys` and `@runtime` attach a V8 `Promise.prototype.then` callback directly to MoonBit's continuation. There is no polling loop, no linear-memory serialization, and no extra JS runtime.
+- **On `wasm-gc`:** MoonBit compiles with `use-js-builtin-string: true` and `imported-string-constants: "wasm:js/string-constants"` (supported natively in `workerd` via the `wasm_esm_integration_builtins` compatibility flag). Strings and Cloudflare binding handles (`externref`) cross the V8 ↔ WasmGC boundary directly without linear-memory copying, and async promises resume the MoonBit continuation via `mf_cf_sys_resolve` / `mf_resolve`.
+
+## Switching targets
+
+Switching a Worker between JS and WasmGC requires zero changes to your `.mbt` code — just swap the plugin in `vite.config.ts` and add the compatibility flag in `cloudflare.config.ts`:
+
+```ts
+// cloudflare.config.ts
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint: "./worker.mbt",
+    compatibilityDate: "2026-03-01",
+    compatibilityFlags: ["wasm_esm_integration_builtins"],
+  },
+});
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareWasm } from "moonflare/vite/wasm";
+
+export default defineConfig({
+  plugins: [moonflareWasm(), cloudflare()],
+});
+```
+
+See the [Benchmarks](/moonflare/benchmarks/) page for real `workerd` and live edge throughput, latency, and bundle-size comparisons across TypeScript, MoonBit JS, MoonBit WasmGC, Rust, and SharpFlare.

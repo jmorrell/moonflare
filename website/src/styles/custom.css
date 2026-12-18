@@ -1,0 +1,111 @@
+/* Subtle Cloudflare-orange accent on top of Starlight's default responsive layout. */
+:root {
+  --sl-color-accent-low: #3a1d06;
+  --sl-color-accent: #f38020;
+  --sl-color-accent-high: #ffbe85;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #fff1e5;
+  --sl-color-accent: #d96408;
+  --sl-color-accent-high: #662d03;
+}
+
+/* Home page example showcase: keep code blocks comfortably bounded on desktop */
+.mf-home-examples {
+  margin-top: 1.5rem;
+}
+
+.mf-tab-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-2);
+}
+
+.mf-tab-footer a {
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.mf-tab-footer a:hover {
+  text-decoration: underline;
+}
+
+/* Benchmark tables & bar charts (bounded cleanly within Starlight prose column) */
+.mf-bench-table-wrap {
+  overflow-x: auto;
+  margin: 1rem 0 1.5rem;
+}
+
+.mf-bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--sl-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.mf-bench-table th,
+.mf-bench-table td {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--sl-color-hairline);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mf-bench-table th:first-child,
+.mf-bench-table td:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+
+.mf-bench-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.mf-bench-bar-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 11rem) 1fr auto;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: var(--sl-text-sm);
+}
+
+.mf-bench-bar-track {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--sl-color-gray-6);
+  overflow: hidden;
+}
+
+.mf-bench-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sl-color-accent);
+}
+
+.mf-bench-bar-fill.is-muted {
+  background: var(--sl-color-gray-3);
+}
+
+.mf-bench-bar-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--sl-color-gray-2);
+  min-width: 5.5rem;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .mf-bench-bar-row {
+    grid-template-columns: 1fr auto;
+  }
+  .mf-bench-bar-track {
+    grid-column: 1 / -1;
+  }
+}

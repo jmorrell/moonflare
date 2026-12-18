@@ -1,0 +1,69 @@
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+
+export default defineConfig({
+  site: "https://jmorrell.github.io",
+  base: "/moonflare",
+  outDir: "./dist",
+  integrations: [
+    starlight({
+      title: "MoonFlare",
+      description:
+        "Write Cloudflare Workers in MoonBit — compile to native JS or WasmGC from one codebase.",
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/jmorrell/moonflare",
+        },
+      ],
+      customCss: ["./src/styles/custom.css"],
+      editLink: {
+        baseUrl:
+          "https://github.com/jmorrell/moonflare/edit/main/website/",
+      },
+      sidebar: [
+        {
+          label: "Start Here",
+          items: [
+            { label: "Quickstart", slug: "start/quickstart" },
+            {
+              label: "Workers for MoonBit Devs",
+              slug: "start/workers-for-moonbit",
+            },
+            { label: "Vite & Configuration", slug: "start/vite" },
+            { label: "JS vs. WasmGC", slug: "start/targets" },
+          ],
+        },
+        {
+          label: "Writing Workers",
+          items: [
+            { label: "HTTP & Routing", slug: "workers/http-and-routing" },
+            {
+              label: "Entrypoints & RPC",
+              slug: "workers/entrypoints-and-rpc",
+            },
+            { label: "Durable Objects", slug: "workers/durable-objects" },
+            { label: "Workflows", slug: "workers/workflows" },
+          ],
+        },
+        {
+          label: "Bindings (@cf_sys)",
+          items: [
+            { label: "Using @cf_sys", slug: "bindings/overview" },
+            { label: "Storage & Data", slug: "bindings/storage-and-data" },
+            { label: "Platform & AI", slug: "bindings/platform-and-ai" },
+            { label: "Observability", slug: "bindings/observability" },
+          ],
+        },
+        {
+          label: "Testing & Performance",
+          items: [
+            { label: "Testing", slug: "testing" },
+            { label: "Benchmarks", slug: "benchmarks" },
+          ],
+        },
+      ],
+    }),
+  ],
+});
