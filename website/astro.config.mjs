@@ -9,7 +9,7 @@ export default defineConfig({
     starlight({
       title: "MoonFlare",
       description:
-        "Write Cloudflare Workers in MoonBit — compile to native JS or WasmGC from one codebase.",
+        "Write Cloudflare Workers in MoonBit. Compile to native JS or WasmGC from one codebase.",
       social: [
         {
           icon: "github",
@@ -27,6 +27,10 @@ export default defineConfig({
           label: "Start Here",
           items: [
             { label: "Quickstart", slug: "start/quickstart" },
+            {
+              label: "From TypeScript to MoonBit",
+              slug: "start/from-typescript",
+            },
             {
               label: "Workers for MoonBit Devs",
               slug: "start/workers-for-moonbit",

@@ -3,17 +3,17 @@ title: Quickstart
 description: Build, run, bind, test, and deploy your first MoonBit Cloudflare Worker with Vite and Cloudflare's cf CLI.
 ---
 
-This guide mirrors Cloudflare's [Workers Get Started](https://developers.cloudflare.com/workers/get-started/guide/) workflow: create a minimal Worker, run it locally on `workerd`, add a KV binding, test it with `@cloudflare/vitest-plugin`, and deploy.
+Build a Worker that serves a greeting and stores text in Workers KV. Run it locally, test it with Vitest, and deploy it to Cloudflare.
 
 :::tip[New to Cloudflare Workers?]
-If you know MoonBit well but haven't used Cloudflare Workers before, start with [Workers for MoonBit Developers](/moonflare/start/workers-for-moonbit/) for a 3-minute mental model overview.
+If you know MoonBit but haven't used Cloudflare Workers, start with [Workers for MoonBit Developers](/moonflare/start/workers-for-moonbit/).
 :::
 
 ## Prerequisites
 
 - **MoonBit toolchain** (`moon` v1.0-rc2+): install from [moonbitlang.com/download](https://www.moonbitlang.com/download/)
-- **Node.js 22+** and npm
-- **Cloudflare account** (only needed for the final `cf deploy` step; local development and tests run completely offline)
+- **Node.js 22.23+** (or 24.22+, 26.12+) and npm, matching the versions supported by the `cf` CLI
+- **Cloudflare account** (only needed for `cf deploy`; local development and tests run offline)
 
 ## 1. Create the project files
 
@@ -22,8 +22,11 @@ Create a new directory and initialize a minimal npm + MoonBit project:
 ```bash
 mkdir my-moonbit-worker && cd my-moonbit-worker
 npm init -y
+npm pkg set type=module
 npm install -D vite @cloudflare/vite-plugin cf moonflare
 ```
+
+`"type": "module"` is required because `cf` loads `cloudflare.config.ts` as an ES module.
 
 Add `moon.mod`:
 
@@ -48,7 +51,7 @@ import {
 }
 ```
 
-Add `vite.config.ts` using `moonflareJs()` (the recommended default) alongside `@cloudflare/vite-plugin`:
+Add `vite.config.ts` using `moonflareJs({ generateTypes: true })` alongside `@cloudflare/vite-plugin`:
 
 ```ts
 import { defineConfig } from "vite";
@@ -56,11 +59,11 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflare()],
+  plugins: [moonflareJs({ generateTypes: true }), cloudflare()],
 });
 ```
 
-Add `cloudflare.config.ts` pointing directly at `./worker.mbt`:
+Add `cloudflare.config.ts` with `entrypoint` set to `./worker.mbt`:
 
 ```ts
 import { bindings, defineConfig } from "cf/config";
@@ -76,6 +79,8 @@ export default defineConfig({
   },
 });
 ```
+
+`compatibilityDate` selects which Workers runtime behaviors your Worker uses. Bumping the date can change runtime behavior, so read Cloudflare's [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) guide before updating it.
 
 ## 2. Write your `fetch` handler
 
@@ -98,7 +103,9 @@ pub async fn fetch(
 }
 ```
 
-Notice `env : AppEnv` — the MoonFlare Vite plugin reads `cloudflare.config.ts` and generates `moonflare.generated.mbt` automatically with typed accessors for every configured binding (here `env.greeting()`).
+With `generateTypes: true`, the Vite plugin reads `cloudflare.config.ts` and writes `moonflare.generated.mbt` with `AppEnv` and one typed accessor per binding. Here the `GREETING` binding becomes `env.greeting()`. The file is created the first time Vite compiles `worker.mbt` during `cf dev` or `cf build`, so your editor may show an unresolved `AppEnv` until then.
+
+Commit `moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout. You can also add it to `.gitignore` and let `cf dev` or `cf build` regenerate it. Do not edit it by hand: the plugin rewrites it when bindings change and refuses to overwrite a hand-written file.
 
 ## 3. Run locally on `workerd`
 
@@ -108,29 +115,23 @@ Start the local dev server:
 npx cf dev
 ```
 
-Visit `http://localhost:5173/` (or whatever port Vite prints). Edit `worker.mbt` and save — Vite recompiles your `.mbt` package and hot-reloads the Worker inside local `workerd`.
+Open the URL Vite prints (usually `http://localhost:5173/`). You should see `Hello from MoonBit!`. Save a change to `worker.mbt` to reload the Worker inside local `workerd`.
 
 ## 4. Add a KV binding
 
-Add a [Workers KV](https://developers.cloudflare.com/kv/) namespace to `cloudflare.config.ts`:
+Add a [Workers KV](https://developers.cloudflare.com/kv/) namespace to the `env` block in `cloudflare.config.ts`:
 
 ```ts
-import { bindings, defineConfig } from "cf/config";
-
-export default defineConfig({
-  worker: {
-    name: "my-moonbit-worker",
-    entrypoint: "./worker.mbt",
-    compatibilityDate: "2026-03-01",
-    env: {
-      GREETING: bindings.text("Hello from MoonBit!"),
-      CACHE: bindings.kv(),
-    },
-  },
-});
+// cloudflare.config.ts (excerpt)
+env: {
+  GREETING: bindings.text("Hello from MoonBit!"),
+  CACHE: bindings.kv(),
+},
 ```
 
-`AppEnv` automatically gains `env.cache() -> @cf_sys.KVNamespace`. Use it in `worker.mbt`:
+The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.cache() -> @cf_sys.KVNamespace raise @cf_sys.CfError`.
+
+Add these arms to the `match` in `fetch`, before the `_` fallback:
 
 ```moonbit
 (@http.Method::Put, "/cache") => {
@@ -147,9 +148,18 @@ export default defineConfig({
 }
 ```
 
-See [Storage & Data](/moonflare/bindings/storage-and-data/) for D1, R2, Cache, and Hyperdrive, and [Cloudflare's Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) for how bindings work in production.
+Verify the endpoint with `curl` before moving on:
 
-## 5. Test against real `workerd`
+```bash
+curl -X PUT --data 'moonflare' http://localhost:5173/cache
+curl http://localhost:5173/cache
+```
+
+The first command prints `stored` and the second prints `moonflare`. If Vite prints a different port, use that port instead of `5173`.
+
+See [Storage & Data](/moonflare/bindings/storage-and-data/) for D1, R2, Cache, and Hyperdrive, and Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) for how bindings work in production.
+
+## 5. Test the Worker
 
 Install Vitest and Cloudflare's test plugin:
 
@@ -165,7 +175,7 @@ import { defineConfig } from "vitest/config";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflareTest()],
+  plugins: [moonflareJs({ generateTypes: true }), cloudflareTest()],
 });
 ```
 
@@ -183,29 +193,63 @@ describe("my-moonbit-worker", () => {
   });
 
   it("round-trips values through KV", async () => {
-    await SELF.fetch("http://example.com/cache", {
+    const putRes = await SELF.fetch("http://example.com/cache", {
       method: "PUT",
       body: "moonflare",
     });
+    expect(putRes.status).toBe(200);
     const res = await SELF.fetch("http://example.com/cache");
+    expect(res.status).toBe(200);
     expect(await res.text()).toBe("moonflare");
   });
 });
 ```
 
-Run `npx vitest run`. See the [Testing guide](/moonflare/testing/) for Durable Object, Workflow, and pure-MoonBit unit tests.
+Run `npx vitest run`. `cloudflareTest()` uses the project's `cloudflare.config.ts`; see the [Testing guide](/moonflare/testing/) for Durable Object, Workflow, pure-MoonBit unit tests, and custom Miniflare options.
 
 ## 6. Deploy
+
+Authenticate with Cloudflare if you have not deployed from this machine before:
+
+```bash
+npx cf auth login
+```
+
+Then deploy:
 
 ```bash
 npx cf deploy
 ```
 
-`cf deploy` builds your MoonBit Worker through Vite and uploads the resulting bundle to Cloudflare's edge.
+`cf deploy` builds your MoonBit Worker through Vite and uploads the bundle. It prints the deployed URL, usually `https://my-moonbit-worker.<your-subdomain>.workers.dev`.
+
+`bindings.kv()` declares a KV namespace without a namespace ID. On the first interactive deploy, `cf` asks whether to create a new namespace or connect an existing one. To bind a namespace you already created, pass its ID with `bindings.kv({ id: "..." })`. See [KV bindings](https://developers.cloudflare.com/kv/concepts/kv-bindings/) for details.
+
+:::caution
+The `/cache` PUT route in this tutorial has no authentication. Protect it or remove it before deploying a public Worker.
+:::
+
+Official Cloudflare guides: [Deploy your first Worker](https://developers.cloudflare.com/cf/get-started/first-worker/) and [KV bindings](https://developers.cloudflare.com/kv/concepts/kv-bindings/).
+
+## Project layout
+
+```text
+my-moonbit-worker/
+├── moon.mod
+├── moon.pkg
+├── worker.mbt
+├── worker.test.ts
+├── moonflare.generated.mbt
+├── cloudflare.config.ts
+├── vite.config.ts
+├── vitest.config.ts
+└── package.json
+```
 
 ## Next steps
 
-- [Vite & Configuration](/moonflare/start/vite/) — plugin options, `AppEnv` / `AppExports`, and `.mbt?wasm` compute modules
-- [HTTP & Routing](/moonflare/workers/http-and-routing/) — JSON, streaming/SSE, CORS, and `@router.Router`
-- [Durable Objects](/moonflare/workers/durable-objects/) — stateful actors with sync SQLite and WebSocket hibernation
-- [JS vs. WasmGC](/moonflare/start/targets/) — when to switch from `moonflareJs()` to `moonflareWasm()`
+- [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
+- [Vite & Configuration](/moonflare/start/vite/): plugin options, `AppEnv` / `AppExports`, and `.mbt?wasm` compute modules
+- [HTTP & Routing](/moonflare/workers/http-and-routing/): JSON, streaming/SSE, CORS, and `@router.Router`
+- [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite and WebSocket hibernation
+- [JS vs. WasmGC](/moonflare/start/targets/): when to switch from `moonflareJs()` to `moonflareWasm()`

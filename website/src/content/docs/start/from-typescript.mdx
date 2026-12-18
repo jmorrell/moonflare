@@ -1,0 +1,63 @@
+---
+title: From TypeScript to MoonBit
+description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1, Durable Objects, RPC, and Workflows.
+---
+
+This page maps common Cloudflare Workers TypeScript patterns to MoonFlare MoonBit. For project setup, start with the [Quickstart](/moonflare/start/quickstart/).
+
+## Workers TypeScript to MoonFlare MoonBit
+
+| Cloudflare Workers TypeScript | MoonFlare MoonBit |
+| :--- | :--- |
+| `export default { async fetch(request, env, ctx) { ... } }` | `pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @runtime.ExecutionContext) -> @http.Response raise Error` |
+| `return new Response("hi")` | `@http.Response::text("hi")` |
+| `await env.KV.get(key)` | `env.kv().get_text(key)` |
+| `await env.KV.put(key, value)` | `env.kv().put_text(key, value)` |
+| `await env.DB.prepare(sql).bind(id).first()` | `env.db().prepare(sql).bind_one(Json::number(id.to_double())).first()` |
+| `export class Counter extends DurableObject` | `pub impl @bindings.DurableObject for Counter with init(ctx, env) { ... }` |
+| `env.COUNTER.getByName("room-1").increment()` | `env.counter().get_by_name("room-1").increment()` |
+| `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
+| `try { ... } catch (err) { ... }` | `expr catch { err => ... }` |
+| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @bindings.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self, event, step) -> Json raise Error` |
+
+Notes on the table:
+
+- `env` is the generated `AppEnv` struct, so binding names and types are checked at compile time. The accessor is snake_cased from the `cloudflare.config.ts` key: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
+- `prepare` is synchronous and raises `@cf_sys.CfError`. `first()` is `async` and returns `Json?`; use `first_as()` or `rows_as()` to decode into a `#derive(FromJson)` struct.
+- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods such as `Counter::increment` become typed RPC methods on the generated stub.
+
+## MoonBit syntax for TypeScript developers
+
+- **No `await` inside `async fn`.** Call asynchronous functions without `await`: `let value = env.kv().get_text(key)`. The function body calls other async functions and returns a value to its caller.
+- **Options and `match`.** `T?` is shorthand for `Option[T]`. Pattern match to unwrap it:
+  ```moonbit
+  match env.kv().get_text(key) {
+    Some(value) => @http.Response::text(value)
+    None => @http.Response::not_found()
+  }
+  ```
+- **Errors with `raise` and `catch`.** Functions declare `raise Error` (or a specific error type such as `raise @cf_sys.CfError`). Catch errors with `catch`:
+  ```moonbit
+  let value = env.kv().get_text(key) catch {
+    @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
+  }
+  ```
+  For functions that can fail on any error, write `expr catch { _ => fallback }`.
+- **JSON derives.** Add `#derive(ToJson, FromJson, Eq, Debug)` to structs that cross a JSON boundary. In MoonBit v1.0-rc2, trait methods cannot use dot syntax; call them through the trait:
+  ```moonbit
+  let order_json = ToJson::to_json(order)
+  let decoded : Order = @json.from_json(order_json)
+  ```
+- **Labelled and optional parameters.** Declare an optional parameter with `?` and a labelled parameter with `~`:
+  ```moonbit
+  pub fn list(prefix? : String, limit~ : Int32 = 50) -> Array[String] { ... }
+  ```
+  Call them by name: `list(prefix="user:", limit=10)`. Optional and defaulted parameters can be omitted.
+- **Top-level items** are separated by `///|`. Structs, enums, and traits are public with `pub` or `pub(all)`.
+
+## Next steps
+
+- [Quickstart](/moonflare/start/quickstart/) for a runnable Worker with KV and Vitest
+- [Durable Objects](/moonflare/workers/durable-objects/) for storage, typed RPC, and WebSocket hibernation
+- [Bindings (@cf_sys)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the rest of the binding directory
+- [Benchmarks](/moonflare/benchmarks/) for bundle sizes and throughput comparisons

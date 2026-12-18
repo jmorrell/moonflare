@@ -3,14 +3,11 @@ title: Vite & Configuration
 description: Configure moonflare/vite/js and moonflare/vite/wasm with Cloudflare's cf CLI, @cloudflare/vite-plugin, AppEnv codegen, and .mbt?wasm modules.
 ---
 
-MoonFlare ships two Vite plugins — no custom CLI needed. They plug directly into [`@cloudflare/vite-plugin`](https://developers.cloudflare.com/workers/vite-plugin/) and Cloudflare's `cf` CLI (`cf dev`, `cf build`, `cf deploy`).
+MoonFlare is two Vite plugins that sit next to [`@cloudflare/vite-plugin`](https://developers.cloudflare.com/workers/vite-plugin/). Use Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/) (`cf dev`, `cf build`, `cf deploy`) as usual.
 
 ## Choosing a Vite plugin
 
-| Import | Target | When to use |
-| :--- | :--- | :--- |
-| `moonflareJs()` from `moonflare/vite/js` | MoonBit `--target js` | **Recommended default.** Smallest bundles (~15 KB gz), direct V8 calls, zero Wasm boundary overhead. |
-| `moonflareWasm()` from `moonflare/vite/wasm` | MoonBit `--target wasm-gc` | Compiles your whole Worker to WasmGC using `wasm:js-string` builtins (requires `compatibilityFlags: ["wasm_esm_integration_builtins"]`). |
+Use `moonflareJs()` from `moonflare/vite/js` for the JavaScript target, or `moonflareWasm()` from `moonflare/vite/wasm` for WasmGC. See [JS vs. WasmGC](/moonflare/start/targets/) for bundle sizes, benchmark results, and target-specific limitations.
 
 ```ts
 // vite.config.ts
@@ -19,11 +16,11 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflare()],
+  plugins: [moonflareJs({ generateTypes: true }), cloudflare()],
 });
 ```
 
-Point `cloudflare.config.ts` directly at your `.mbt` file:
+Set `entrypoint` in `cloudflare.config.ts` to your `.mbt` file:
 
 ```ts
 // cloudflare.config.ts
@@ -42,44 +39,112 @@ export default defineConfig({
 });
 ```
 
-MoonFlare evaluates `cloudflare.config.ts` using Cloudflare's own `@cloudflare/config` loader, so TypeScript helpers, imports, and `defineConfig(({ isPreview }) => ...)` all work identically to `cf` and `@cloudflare/vite-plugin`.
+`compatibilityDate` selects which Workers runtime behaviors your Worker uses. See Cloudflare's [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) guide.
+
+MoonFlare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config` loader, so configuration files can use TypeScript imports and helpers. See [Programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/) and the [Configuration explorer](https://developers.cloudflare.com/cf/projects/config-explorer/).
 
 ## Plugin options
 
 Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
 
-| Option | Default | Description |
-| :--- | :--- | :--- |
-| `release` | `true` in build, `false` in dev | Passes `--release` to `moon build`. |
-| `generateTypes` | `true` | Auto-generates `moonflare.generated.mbt` (`AppEnv`, `AppExports`, typed DO/Service RPC stubs) from `cloudflare.config.ts` and discovered structs. |
-| `optimizeWasm` | `true` (`wasm` plugin only) | Runs Binaryen `wasm-opt -Oz` on release WasmGC output when `wasm-opt` is on `PATH`. |
+| Option | Default | Applies to | Description |
+| :--- | :--- | :--- | :--- |
+| `release` | `true` | both | Passes `--release` to `moon build`. |
+| `generateTypes` | `false` | both | Writes `moonflare.generated.mbt` with `AppEnv`, `AppExports`, and typed DO and service RPC stubs. |
+| `minify` | `true` | both | Enables SSR and Worker minification during `cf build`. |
+| `addServerTiming` | `false` | both | Adds a `Server-Timing: handler;dur=...` header to HTTP responses. |
+| `wasmOpt` | `true` | `moonflareWasm` only | Runs Binaryen `wasm-opt -Oz` on WasmGC output when `wasm-opt` is on `PATH`. |
 
-## Automatic discovery & codegen
+## Handlers, exports, and codegen
 
-At dev/build time, the plugin inspects your MoonBit package interface (`moon info` / `.mbti`) and automatically wires:
+At dev and build time, the plugin observes your MoonBit package sources and interface (`.mbti`). Three operations are separate:
 
-- **Top-level handlers:** `fetch`, `scheduled`, `queue`, `tail`, `email`.
-- **Named class exports:** any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages via `pub using @sub { type MyClass }`).
-- **`AppEnv` (`moonflare.generated.mbt`):** one snake-cased accessor per binding in `cloudflare.config.ts`:
-  - Platform bindings (`kv`, `d1`, `r2`, `queue`, `ai`, `vectorize`, `hyperdrive`, `analytics`, `rateLimit`, `images`, `workflow`, `browser`, `pipeline`, `secretsStore`, `stream`, `container`, `dispatchNamespace`, `sendEmail`, `workerLoader`) return `@cf_sys.*` types directly.
-  - Local Durable Objects return typed `<Name>Namespace` / `<Name>Stub` RPC clients; local `WorkerEntrypoint` services return typed `<Name>Client` RPC clients.
-  - Text/secret/JSON vars return `String` / `Json?`.
-- **`AppExports` (`moonflare.generated.mbt`):** typed loopback accessors over [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports) for Durable Objects and `WorkerEntrypoint` classes exported in `cloudflare.config.ts`.
+1. **Discovering handlers and classes.** It finds top-level `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
+2. **Generating `moonflare.generated.mbt`.** Only when `generateTypes: true`, the plugin reads `cloudflare.config.ts` and writes `AppEnv`, `AppExports`, and typed RPC clients next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
+3. **Configuring Cloudflare resources.** `cloudflare.config.ts` declares bindings and exports for Cloudflare. The plugin does not create resources locally; `cf deploy` handles provisioning.
 
-If you use `env : AppEnv` in `fetch` (or `scheduled`/`queue`/`tail`/`email`), the plugin wraps `raw_env` with `AppEnv::from(raw_env)` automatically.
+Codegen maps each binding key to a snake-cased accessor. Three representative accessors:
+
+- `env.cache()` returns `@cf_sys.KVNamespace` for `CACHE: bindings.kv()`.
+- `env.counter()` returns `CounterNamespace` for a local Durable Object binding.
+- `env.greeting()` returns `String` for `GREETING: bindings.text(...)`.
+
+Platform bindings return `@cf_sys` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client`, and `bindings.json(...)` returns `Json?`.
+
+A short excerpt from `moonflare.generated.mbt`:
+
+```moonbit
+// Generated by MoonFlare. DO NOT EDIT.
+pub struct AppEnv {
+  priv env : @runtime.Env
+}
+
+pub async fn AppEnv::env_tag(self : AppEnv) -> String raise @runtime.HostError {
+  self.env.var_required("ENV_TAG")
+}
+
+pub fn AppEnv::counter(self : AppEnv) -> CounterNamespace {
+  { ns: @bindings.durable_object(self.env, "COUNTER"), }
+}
+```
+
+Commit `moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout, or add it to `.gitignore` and let `cf dev` or `cf build` regenerate it. The plugin rewrites the file when bindings change and refuses to overwrite a hand-written file.
 
 ## Importing standalone WasmGC modules (`.mbt?wasm`)
 
-Even when your Worker runs on `moonflareJs()`, you can compile a specific CPU-heavy MoonBit package to WasmGC and import it from JS/TS with `?wasm`:
+You can keep HTTP handling and bindings on the JS target and run a CPU-heavy MoonBit package as WasmGC. Register both plugins in `vite.config.ts`:
 
 ```ts
-import { fib, score } from "./compute/compute.mbt?wasm";
+// vite.config.ts
+import { defineConfig } from "vite";
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { moonflareJs } from "moonflare/vite/js";
+import { moonflareWasm } from "moonflare/vite/wasm";
 
-const result = fib(35);
+export default defineConfig({
+  plugins: [
+    moonflareJs({ generateTypes: true }),
+    moonflareWasm(),
+    cloudflare(),
+  ],
+});
 ```
 
-This keeps your HTTP/binding layer on zero-overhead JS while running tight numeric loops in WasmGC. Note that `.mbt?wasm` requires `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`.
+Put the `.mbt?wasm` import in a JavaScript or TypeScript module, not in a `.mbt` file. For example, point `cloudflare.config.ts` at `./entry.mjs`:
+
+```js
+// entry.mjs
+import worker from "./worker.mbt";
+import { fib } from "./compute/compute.mbt?wasm";
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === "/fib") {
+      return Response.json({ result: fib(35) });
+    }
+    return worker.fetch(request, env, ctx);
+  },
+};
+```
+
+The Worker runs as JavaScript. Only the imported compute package runs as WasmGC. Place it in its own subdirectory (`compute/`) with `pkgtype(kind: "foreign_library")` and the `wasm-gc` link options `use-js-builtin-string: true` and `imported-string-constants: "wasm:js/string-constants"` in `moon.pkg`, and mark exported functions with `#export_name("fib")`. Add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts` for the `wasm:js-string` builtins.
+
+## When you need `entry.mjs`
+
+Point `entrypoint` at `./worker.mbt` for most Workers. Add a small `entry.mjs` and set `entrypoint: "./entry.mjs"` when you need one of these:
+
+- **Named exports on loopback.** If `cloudflare.config.ts` declares `exports.*` and your code calls them through `ctx.exports` or `AppExports`, Cloudflare and the Vitest pre-flight scanner need to see those named exports statically. The same applies to `WorkflowEntrypoint` classes.
+- **Mixed `.mbt?wasm` imports.** A `.mbt?wasm` import must live in JavaScript or TypeScript, so the Worker entrypoint becomes that JS/TS module.
+- **Quieter Vitest runs.** `@cloudflare/vitest-plugin` may log `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` because its scanner runs esbuild without Vite plugins. A thin `entry.mjs` avoids the warning.
+
+```js
+// entry.mjs
+import worker, { Counter, OrderWorkflow } from "./worker.mbt";
+export { Counter, OrderWorkflow };
+export default worker;
+```
 
 ## Hot Module Reloading (HMR)
 
-During `cf dev`, editing any `.mbt`, `moon.pkg`, `moon.mod`, or `cloudflare.config.ts` file invalidates the virtual Worker entrypoint, regenerates `moonflare.generated.mbt` if bindings changed, rebuilds via `moon`, and reloads the Worker inside local `workerd`.
+During `cf dev`, editing any `.mbt`, `moon.pkg`, `moon.mod`, or `cloudflare.config.ts` file invalidates the virtual Worker entrypoint, regenerates `moonflare.generated.mbt` if bindings changed, rebuilds with `moon`, and reloads the Worker inside local `workerd`.

@@ -1,29 +1,39 @@
 ---
 title: Workers for MoonBit Developers
-description: A gentle introduction to Cloudflare Workers concepts translated for MoonBit developers.
+description: An introduction to Cloudflare Workers concepts for MoonBit developers, covering event handlers, bindings, storage choices, limits, and local development.
 ---
 
-If you know MoonBit but haven't built on Cloudflare Workers before, a few things work differently than a traditional native server or CLI app. This page maps Cloudflare's runtime model directly to MoonBit concepts and links to the official Cloudflare docs for deeper reading.
+Cloudflare runs your code when an event arrives. For an HTTP request, it calls your exported `fetch` function and sends the returned response to the client:
 
-## No `main()` loop — Workers are event-driven
+```moonbit
+pub async fn fetch(
+  req : @http.Request,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response {
+  @http.Response::text("Hello from MoonBit!")
+}
+```
 
-A traditional MoonBit server binds a TCP socket inside `main()` and loops forever. A Cloudflare Worker does not manage a listening socket or process lifecycle: Cloudflare's runtime ([`workerd`](https://developers.cloudflare.com/workers/reference/how-workers-works/)) runs your code inside a lightweight V8 isolate and calls an exported handler whenever an event arrives.
+Your code runs in an isolate: a small, isolated JavaScript environment with its own memory. Cloudflare can start an isolate when a request arrives, reuse it for later requests, or discard it at any time. The runtime is [`workerd`](https://developers.cloudflare.com/workers/reference/how-workers-works/), an open-source runtime built on V8. There is no listening socket to bind and no `main()` loop.
+
+## Cloudflare calls your handlers
 
 | Event | MoonBit export in `worker.mbt` | Official Cloudflare docs |
 | :--- | :--- | :--- |
 | HTTP request | `pub async fn fetch(req, env, ctx) -> @http.Response` | [Fetch Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) |
 | Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
 | Queue batch | `pub async fn queue(batch, env, ctx) -> Unit` | [Queues Consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
-| Tail logs | `pub async fn tail(events, env, ctx) -> Unit` | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
-| Inbound email | `pub async fn email(message, env, ctx) -> Unit` | [Email Routing](https://developers.cloudflare.com/email-routing/email-workers/runtime-api/) |
 
-Because MoonBit v1.0-rc2 has native `async fn` support, calling async Cloudflare APIs inside `fetch` needs no `await` keyword — just call the async function directly.
+MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, and `WorkflowEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures.
 
-## No filesystem or global `process.env` — use `env` bindings
+Inside `async fn`, call asynchronous Workers APIs without `await`. For example, `let value = env.cache().get_text(key)`.
 
-Workers run in a sandboxed edge isolate without local disk access or OS environment variables. Instead, every external resource — secrets, text config, KV stores, SQL databases, object buckets, AI models, other Workers — is attached to the per-request **`env`** parameter as a **binding**.
+## Access services through bindings
 
-You declare bindings in `cloudflare.config.ts`:
+A binding gives your Worker access to a configured resource. For example, a D1 binding lets your code query a database without managing database credentials.
+
+Declare bindings in `cloudflare.config.ts`:
 
 ```ts
 import { bindings, defineConfig } from "cf/config";
@@ -37,55 +47,77 @@ export default defineConfig({
       API_KEY: bindings.secret(),
       DB: bindings.d1(),
       UPLOADS: bindings.r2(),
+      CACHE: bindings.kv(),
     },
   },
 });
 ```
 
-MoonFlare generates a typed `AppEnv` struct from that config so you access bindings with compile-time safety instead of stringly-typed lookups:
+`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. With `generateTypes: true`, MoonFlare generates one accessor for each configured binding, so binding names and types are checked at compile time:
 
-```moonbit
-let db = env.db()         // @cf_sys.D1Database
-let uploads = env.uploads() // @cf_sys.R2Bucket
-let key = env.api_key()   // String (from secret)
-```
+- `env.api_key()` returns `String` (async, raises `@runtime.HostError` if the secret is missing).
+- `env.db()` returns `@cf_sys.D1Database`.
+- `env.uploads()` returns `@cf_sys.R2Bucket`.
+- `env.cache()` returns `@cf_sys.KVNamespace`.
 
-Read more in [Cloudflare's Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf_sys`](/moonflare/bindings/overview/).
+Read more in Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf_sys`](/moonflare/bindings/overview/).
 
-## Don't rely on global mutable state across requests
+## Do not rely on global mutable state across requests
 
-Cloudflare may reuse an isolate across multiple requests (so module-level caches *can* warm up), or spin up a fresh isolate at any time across hundreds of global data centers. Never store durable application state in a MoonBit `Ref` or global `Map`.
+Cloudflare may reuse an isolate across multiple requests, so module-level caches can warm up. It may also start a fresh isolate at any time in data centers around the world. Never store durable application state in a MoonBit `Ref` or global `Map`.
 
-Instead, pick the right storage primitive for the job:
+Pick a Cloudflare service for durable state and background work:
 
-- **[Workers KV](https://developers.cloudflare.com/kv/)** — globally replicated, eventually consistent key-value reads (great for config, sessions, caches).
-- **[D1](https://developers.cloudflare.com/d1/)** — serverless SQLite database for relational queries.
-- **[R2](https://developers.cloudflare.com/r2/)** — S3-compatible object storage for files and binary blobs (zero egress fees).
-- **[Durable Objects](https://developers.cloudflare.com/durable-objects/)** — strongly consistent, single-threaded stateful actors with embedded **synchronous SQLite** and WebSockets (great for rooms, counters, rate limiters, per-tenant state).
-- **[Workflows](https://developers.cloudflare.com/workflows/)** — durable multi-step execution that survives sleeps, retries, and waiting for external events.
+| I need to... | Use | What to know |
+| :--- | :--- | :--- |
+| Store configuration or cached data read from many locations | [Workers KV](https://developers.cloudflare.com/kv/) | Writes are visible in the writing location right away but can take up to 60 seconds to reach other locations. Do not use it as a lock or a strongly consistent counter. See [How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/). |
+| Query relational data | [D1](https://developers.cloudflare.com/d1/) | Serverless SQLite with prepared statements and migrations. |
+| Store files and large objects | [R2](https://developers.cloudflare.com/r2/) | S3-compatible object storage with no egress fees. |
+| Coordinate updates for one room, account, or counter | [Durable Objects](https://developers.cloudflare.com/durable-objects/) | One object per ID, located somewhere in the world, with requests for that ID handled one at a time. Each object owns its storage (SQLite or KV) and can hold WebSocket connections. |
+| Run a multi-step job that can sleep, retry, or wait for an event | [Workflows](https://developers.cloudflare.com/workflows/) | Durable execution, not a storage primitive. Code outside `step.do_step` re-runs when the workflow replays, so keep side effects inside steps and make steps idempotent. See [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/). |
 
 ## Background work needs `ctx.wait_until`
 
-Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate the isolate unless you tell it about background work via `ctx.wait_until(...)`:
+Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate the isolate unless you tell it about background work with `ctx.wait_until(...)`. The closure type is `async fn() noraise`, so catch errors inside it:
 
 ```moonbit
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
-) -> @http.Response raise Error {
-  ctx.wait_until(async fn() {
-    let kv = env.cache() catch { _ => return }
-    let _ = kv.put_text("last_seen", req.url.pathname) catch { _ => () }
+) -> @http.Response {
+  let path = req.url.pathname
+  ctx.wait_until(async fn() noraise {
+    env.cache().put_text("last_path", path) catch { _ => () }
   })
   @http.Response::text("ok")
 }
 ```
 
-See [Cloudflare's Context (`waitUntil`) docs](https://developers.cloudflare.com/workers/runtime-apis/context/).
+Cloudflare extends the request lifetime by at most 30 seconds after the response is sent. Use [Queues](https://developers.cloudflare.com/queues/) or [Workflows](https://developers.cloudflare.com/workflows/) for work that must finish reliably. See [Cloudflare's Context docs](https://developers.cloudflare.com/workers/runtime-apis/context/).
 
-## Local dev runs the real runtime
+## Local development
 
-Unlike cloud platforms that require emulators or slow deploys to test, `npx cf dev` and `@cloudflare/vitest-plugin` run **`workerd` — the exact open-source runtime Cloudflare runs in production** — right on your machine, with local KV, D1, R2, Durable Objects, SQLite, and Workflows built in.
+`npx cf dev` runs your Worker locally in `workerd`, the open-source runtime behind Cloudflare Workers. Local development includes KV, D1, R2, Durable Objects, and Workflows. `@cloudflare/vitest-plugin` runs tests in the same runtime. See [Local development](https://developers.cloudflare.com/workers/local-development/) and [Binding support by development mode](https://developers.cloudflare.com/workers/local-development/bindings-per-env/).
 
-Ready to build one? Head to the [Quickstart](/moonflare/start/quickstart/).
+## Platform details worth knowing
+
+### Compatibility dates and flags
+
+Every `cloudflare.config.ts` requires a `compatibilityDate` in `yyyy-mm-dd` format. It selects which Workers runtime behavior changes your Worker receives, so bumping the date can change behavior. See [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/).
+
+Some features also need a flag in `compatibilityFlags`. For example, WasmGC builds require `wasm_esm_integration_builtins` for `wasm:js-string` builtins. See [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
+
+### `cf` CLI instead of Wrangler
+
+Cloudflare's `cf` CLI (`cf dev`, `cf build`, `cf deploy`) reads `cloudflare.config.ts` and works with `@cloudflare/vite-plugin`. Wrangler projects use `wrangler.toml` or `wrangler.jsonc` instead. See the [`cf` CLI docs](https://developers.cloudflare.com/cf/) and [Programmatic configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
+
+### CPU and memory limits
+
+Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds by default on Paid) and a memory limit of 128 MB per isolate. You can set `worker.limits.cpuMs` in `cloudflare.config.ts` on paid plans. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+
+### `Date.now()` during CPU work
+
+For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@runtime.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
+
+Ready to build one? Head to the [Quickstart](/moonflare/start/quickstart/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).
