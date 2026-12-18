@@ -6,16 +6,17 @@ description: An introduction to Cloudflare Workers concepts for MoonBit develope
 Cloudflare runs your code when an event arrives. For an HTTP request, it calls your exported `fetch` function and sends the returned response to the client:
 
 ```moonbit
+#warnings("-67")
 pub async fn fetch(
-  req : @http.Request,
-  env : @runtime.Env,
+  _req : @http.Request,
+  _env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
   @http.Response::text("Hello from MoonBit!")
 }
 ```
 
-Your code runs in an isolate: a small, isolated JavaScript environment with its own memory. Cloudflare can start an isolate when a request arrives, reuse it for later requests, or discard it at any time. The runtime is [`workerd`](https://developers.cloudflare.com/workers/reference/how-workers-works/), an open-source runtime built on V8. There is no listening socket to bind and no `main()` loop.
+Your code runs in a V8 isolate, a lightweight sandbox with its own memory. Cloudflare can start an isolate when a request arrives, reuse it for later requests, or discard it at any time. The runtime is [`workerd`](https://developers.cloudflare.com/workers/reference/how-workers-works/), an open-source runtime built on V8. There is no listening socket to bind and no `main()` loop.
 
 ## Cloudflare calls your handlers
 
@@ -25,9 +26,9 @@ Your code runs in an isolate: a small, isolated JavaScript environment with its 
 | Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
 | Queue batch | `pub async fn queue(batch, env, ctx) -> Unit` | [Queues Consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
 
-MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, and `WorkflowEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures.
+MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, and `WorkflowEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
 
-Inside `async fn`, call asynchronous Workers APIs without `await`. For example, `let value = env.cache().get_text(key)`.
+Inside `async fn`, call asynchronous Workers APIs without `await`. To use generated binding accessors such as `let value = env.cache().get_text(key)`, change the `env` parameter to `env : AppEnv`.
 
 ## Access services through bindings
 
@@ -53,7 +54,7 @@ export default defineConfig({
 });
 ```
 
-`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. With `generateTypes: true`, MoonFlare generates one accessor for each configured binding, so binding names and types are checked at compile time:
+`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. With `generateTypes: true`, MoonFlare generates one accessor for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
 - `env.api_key()` returns `String` (async, raises `@runtime.HostError` if the secret is missing).
 - `env.db()` returns `@cf_sys.D1Database`.
@@ -70,17 +71,18 @@ Pick a Cloudflare service for durable state and background work:
 
 | I need to... | Use | What to know |
 | :--- | :--- | :--- |
-| Store configuration or cached data read from many locations | [Workers KV](https://developers.cloudflare.com/kv/) | Writes are visible in the writing location right away but can take up to 60 seconds to reach other locations. Do not use it as a lock or a strongly consistent counter. See [How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/). |
+| Store configuration or cached data read from many locations | [Workers KV](https://developers.cloudflare.com/kv/) | Writes usually appear immediately in the writing location. Cached reads elsewhere can remain stale for 60 seconds or longer. Do not use it as a lock or a strongly consistent counter. See [How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/). |
 | Query relational data | [D1](https://developers.cloudflare.com/d1/) | Serverless SQLite with prepared statements and migrations. |
 | Store files and large objects | [R2](https://developers.cloudflare.com/r2/) | S3-compatible object storage with no egress fees. |
-| Coordinate updates for one room, account, or counter | [Durable Objects](https://developers.cloudflare.com/durable-objects/) | One object per ID, located somewhere in the world, with requests for that ID handled one at a time. Each object owns its storage (SQLite or KV) and can hold WebSocket connections. |
-| Run a multi-step job that can sleep, retry, or wait for an event | [Workflows](https://developers.cloudflare.com/workflows/) | Durable execution, not a storage primitive. Code outside `step.do_step` re-runs when the workflow replays, so keep side effects inside steps and make steps idempotent. See [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/). |
+| Coordinate updates for one room, account, or counter | [Durable Objects](https://developers.cloudflare.com/durable-objects/) | Each ID has one active, single-threaded object. Each object owns its storage (SQLite or KV) and can hold WebSocket connections. Requests can interleave during external I/O. |
+| Run a multi-step job that can sleep, retry, or wait for an event | [Workflows](https://developers.cloudflare.com/workflows/) | Durable execution for multi-step jobs. Code outside `step.do_step` re-runs when the workflow replays, so keep side effects inside steps and make steps idempotent. See [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/). |
 
 ## Background work needs `ctx.wait_until`
 
 Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate the isolate unless you tell it about background work with `ctx.wait_until(...)`. The closure type is `async fn() noraise`, so catch errors inside it:
 
 ```moonbit
+#warnings("-67")
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
@@ -88,11 +90,17 @@ pub async fn fetch(
 ) -> @http.Response {
   let path = req.url.pathname
   ctx.wait_until(async fn() noraise {
-    env.cache().put_text("last_path", path) catch { _ => () }
+    env.cache().put_text(
+      "path:" + @cf_sys.crypto().random_uuid(),
+      path,
+      options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+    ) catch { _ => @runtime.log_warn("kv.write_failed") }
   })
   @http.Response::text("ok")
 }
 ```
+
+Workers KV allows one write per second to a given key, so this example writes to a unique key that expires after an hour. See [KV limits](https://developers.cloudflare.com/kv/platform/limits/).
 
 Cloudflare extends the request lifetime by at most 30 seconds after the response is sent. Use [Queues](https://developers.cloudflare.com/queues/) or [Workflows](https://developers.cloudflare.com/workflows/) for work that must finish reliably. See [Cloudflare's Context docs](https://developers.cloudflare.com/workers/runtime-apis/context/).
 
@@ -100,7 +108,7 @@ Cloudflare extends the request lifetime by at most 30 seconds after the response
 
 `npx cf dev` runs your Worker locally in `workerd`, the open-source runtime behind Cloudflare Workers. Local development includes KV, D1, R2, Durable Objects, and Workflows. `@cloudflare/vitest-plugin` runs tests in the same runtime. See [Local development](https://developers.cloudflare.com/workers/local-development/) and [Binding support by development mode](https://developers.cloudflare.com/workers/local-development/bindings-per-env/).
 
-## Platform details worth knowing
+## Platform details
 
 ### Compatibility dates and flags
 
@@ -120,4 +128,4 @@ Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds
 
 For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@runtime.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
-Ready to build one? Head to the [Quickstart](/moonflare/start/quickstart/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).
+[Build and test your first Worker](/moonflare/start/quickstart/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).

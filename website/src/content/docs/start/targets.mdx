@@ -17,11 +17,11 @@ Start with JS (`moonflareJs()`). Benchmark WasmGC if CPU time dominates your wor
 | Local Markdown workload | **1788.6 req/s** | 1686.4 req/s |
 | Workers API calls | Native JavaScript calls | JavaScript bridge with `externref` and `wasm:js-string` |
 | Required compatibility flag | None | `compatibilityFlags: ["wasm_esm_integration_builtins"]` |
-| Best for | HTTP, routing, auth, bindings, and orchestration | CPU-bound code, or shipping a single WasmGC binary |
+| Best for | HTTP, routing, auth, bindings, and orchestration | CPU-intensive workloads where measurements show a gain. |
 
 Numbers come from the checked-in local benchmark run in `benchmarks/results.json` on darwin-arm64. The boot-to-first-response numbers include starting a Miniflare instance locally; they do not measure Cloudflare edge cold start. See [Benchmarks](/moonflare/benchmarks/) for workloads, methodology, and deployed results.
 
-WasmGC wins the local prime-sieve workload (`compute100k`) and trails on the local Markdown workload. Both are CPU-oriented, which is why you should measure your own code before switching.
+WasmGC beat MoonBit JS on the prime sieve and trailed it on Markdown. Benchmark your own workload before switching.
 
 :::tip[Mixing targets]
 You can keep the Worker on `moonflareJs()` and compile a CPU-heavy MoonBit package as WasmGC with [`.mbt?wasm`](/moonflare/start/vite/#importing-standalone-wasmgc-modules-mbtwasm).
@@ -31,12 +31,10 @@ You can keep the Worker on `moonflareJs()` and compile a CPU-heavy MoonBit packa
 
 - **JS-only FFI.** MoonBit code that uses `extern "js"` only compiles for the `js` target. Keep target-specific files behind `targets: { ... }` entries in `moon.pkg`.
 - **Legacy Durable Object transactions.** `DurableObjectStorage::transaction` (the async KV transaction) is available on the JS target only. Use `transaction_sync` for SQLite-backed Durable Objects on both targets.
-- **WasmGC compatibility flag.** WasmGC uses `wasm:js-string` builtins and requires `compatibilityFlags: ["wasm_esm_integration_builtins"]` in `cloudflare.config.ts`.
-- **Binding calls.** The JS target calls Workers APIs through native V8 bindings. WasmGC uses a JavaScript bridge and native string integration.
 
 ## How both targets run async MoonBit
 
-Both targets support MoonBit's native `async fn` through the same Worker APIs. For implementation details, expand the note below.
+Both targets support MoonBit's native `async fn` through the same Worker APIs.
 
 <details>
 <summary>Implementation note: CPS transform and async resume</summary>
@@ -50,24 +48,17 @@ MoonBit v1.0-rc2 compiles `async fn` with a native continuation-passing-style (C
 
 ## Switching targets
 
-For code that uses APIs supported by both targets, change the Vite plugin and add the compatibility flag in `cloudflare.config.ts`. Keep `generateTypes: true` if you use `AppEnv`:
+Keep your existing entrypoint, bindings, and exports. Add the compatibility flag in `cloudflare.config.ts`:
 
 ```ts
-// cloudflare.config.ts
-import { defineConfig } from "cf/config";
-
-export default defineConfig({
-  worker: {
-    name: "my-worker",
-    entrypoint: "./worker.mbt",
-    compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
-  },
-});
+// cloudflare.config.ts (excerpt)
+compatibilityFlags: ["wasm_esm_integration_builtins"],
 ```
 
-```ts
-// vite.config.ts
+Then switch the Vite plugin to `moonflareWasm()` in `vite.config.mjs`:
+
+```js
+// vite.config.mjs
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareWasm } from "moonflare/vite/wasm";
@@ -77,6 +68,6 @@ export default defineConfig({
 });
 ```
 
-If you use named exports through loopback `ctx.exports`, point `entrypoint` at `./entry.mjs` as described in [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+Configured Durable Object bindings can work with `worker.mbt` directly. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically, such as when you use loopback `ctx.exports`. See [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
 Official Cloudflare references: [Workers WebAssembly](https://developers.cloudflare.com/workers/runtime-apis/webassembly/), [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/), and [Worker limits](https://developers.cloudflare.com/workers/platform/limits/).
