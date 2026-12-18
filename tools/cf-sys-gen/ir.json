@@ -225,6 +225,25 @@
   ],
   "enums": [
     {
+      "name": "VectorizeReturnMetadata",
+      "base": "string",
+      "doc": "Metadata retrieval level for Vectorize queries.",
+      "members": [
+        {
+          "name": "None_",
+          "value": "none"
+        },
+        {
+          "name": "Indexed",
+          "value": "indexed"
+        },
+        {
+          "name": "All",
+          "value": "all"
+        }
+      ]
+    },
+    {
       "name": "TracingSpanStatusCode",
       "base": "string",
       "doc": "TypeScript literal union `TracingSpanStatusCode`.",
@@ -1228,7 +1247,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "string_map"
             }
           }
         }
@@ -1430,7 +1449,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "string_map"
             }
           }
         },
@@ -1560,7 +1579,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "string_map"
             }
           }
         },
@@ -1662,7 +1681,8 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "enum",
+              "name": "VectorizeReturnMetadata"
             }
           }
         },
@@ -1721,10 +1741,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "option",
-                "inner": {
-                  "kind": "json"
-                }
+                "kind": "string"
               }
             }
           }
@@ -1752,10 +1769,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "option",
-                "inner": {
-                  "kind": "json"
-                }
+                "kind": "string"
               }
             }
           }
@@ -1857,6 +1871,132 @@
               "inner": {
                 "kind": "string"
               }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "R2HTTPMetadata",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "contentType",
+          "mbtName": "content_type",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "contentLanguage",
+          "mbtName": "content_language",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "contentDisposition",
+          "mbtName": "content_disposition",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "contentEncoding",
+          "mbtName": "content_encoding",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cacheControl",
+          "mbtName": "cache_control",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "R2PutOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "httpMetadata",
+          "mbtName": "http_metadata",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "option_struct",
+              "name": "R2HTTPMetadata"
+            }
+          }
+        },
+        {
+          "jsName": "customMetadata",
+          "mbtName": "custom_metadata",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string_map"
+            }
+          }
+        },
+        {
+          "jsName": "storageClass",
+          "mbtName": "storage_class",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WorkflowSendEventOptions",
+      "doc": "Cloudflare `WorkflowInstance::send_event` options struct. Maps `type_` to the JS `\"type\"` field.",
+      "fields": [
+        {
+          "jsName": "type",
+          "mbtName": "type_",
+          "required": true,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "payload",
+          "mbtName": "payload",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
             }
           }
         }
@@ -1963,6 +2103,7 @@
               "type": {
                 "kind": "trait",
                 "name": "SpanAttrValue",
+                "method": "to_js_attr",
                 "symbol": "V"
               },
               "jsIndex": 1
@@ -2016,7 +2157,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "string"
               },
               "jsIndex": 0
             }
@@ -3106,11 +3247,12 @@
           "params": [
             {
               "jsName": "arg0",
-              "mbtName": "arg0",
+              "mbtName": "options",
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "option_struct",
+                "name": "WorkflowSendEventOptions"
               },
               "jsIndex": 0
             }
@@ -3536,7 +3678,8 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "R2PutOptions"
                 }
               },
               "jsIndex": 2
@@ -4375,7 +4518,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "string_map"
                 }
               },
               "jsIndex": 0
@@ -5078,7 +5221,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "string"
                 }
               },
               "jsIndex": 0
@@ -5217,7 +5360,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "string"
                 }
               },
               "jsIndex": 0
@@ -5311,7 +5454,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5336,7 +5482,12 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -5357,7 +5508,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5382,7 +5536,12 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -5403,7 +5562,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5428,7 +5590,12 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -5449,7 +5616,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5484,7 +5654,12 @@
               "jsIndex": 3
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 4,
           "returnType": {
@@ -5505,7 +5680,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5520,7 +5698,12 @@
               "jsIndex": 1
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -5541,7 +5724,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5569,7 +5755,12 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -5590,7 +5781,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5610,7 +5804,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "W"
               },
               "jsIndex": 2
             },
@@ -5638,7 +5835,16 @@
               "jsIndex": 4
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            },
+            {
+              "symbol": "W",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 5,
           "returnType": {
@@ -5659,7 +5865,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 0
             },
@@ -5687,7 +5896,12 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -5728,7 +5942,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 2
             },
@@ -5756,7 +5973,12 @@
               "jsIndex": 4
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 5,
           "returnType": {
@@ -5843,12 +6065,20 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 3
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 4,
           "returnType": {
@@ -5879,7 +6109,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -5899,7 +6129,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "V"
               },
               "jsIndex": 3
             },
@@ -5909,7 +6142,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "trait",
+                "name": "CryptoAlgorithm",
+                "method": "to_js_algorithm",
+                "symbol": "W"
               },
               "jsIndex": 4
             },
@@ -5937,7 +6173,16 @@
               "jsIndex": 6
             }
           ],
-          "typeParams": [],
+          "typeParams": [
+            {
+              "symbol": "V",
+              "trait": "CryptoAlgorithm"
+            },
+            {
+              "symbol": "W",
+              "trait": "CryptoAlgorithm"
+            }
+          ],
           "fixedArgs": {},
           "totalJsArity": 7,
           "returnType": {
@@ -6352,7 +6597,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "array",
+                "inner": {
+                  "kind": "double"
+                }
               },
               "jsIndex": 0
             },
@@ -6949,7 +7197,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "string"
                 }
               },
               "jsIndex": 0

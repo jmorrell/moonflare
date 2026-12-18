@@ -760,7 +760,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ written: true });
     expect(events).toEqual([
-      { indexes: ["idx-1"], doubles: [1.5, 2.5], blobs: ["blob-1", null] },
+      { indexes: ["idx-1"], doubles: [1.5, 2.5], blobs: ["blob-1"] },
     ]);
   });
 

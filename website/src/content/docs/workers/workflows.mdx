@@ -202,13 +202,7 @@ pub async fn fetch(
         _ => return @http.Response::error("invalid request body", status=400)
       }
       let instance = workflow.get(id)
-      let event = Json::object(
-        Map([
-          ("type", Json::string("order-approved")),
-          ("payload", ToJson::to_json(approval)),
-        ]),
-      )
-      instance.send_event(event)
+      instance.send_event_value(type_="order-approved", approval)
       @http.Response::json(
         Json::object(Map([
           ("ok", Json::boolean(true)),
@@ -252,7 +246,8 @@ curl 'http://localhost:5173/orders/status?id=order-42'
 | :--- | :--- | :--- |
 | `id` | `(Self) -> String raise @cf_sys.CfError` | Synchronous |
 | `status` | `async (Self) -> InstanceStatus raise @cf_sys.CfError` | Typed `status`, `error?`, `output?` |
-| `send_event` | `async (Self, @json.Json) -> Unit raise @cf_sys.CfError` | Event object uses `type` and `payload` keys |
+| `send_event` | `async (Self, WorkflowSendEventOptions) -> Unit raise @cf_sys.CfError` | Typed options with `type_` and `payload?` |
+| `send_event_value` | `async [T : @json.ToJson] (Self, type_~ : String, payload : T) -> Unit raise @cf_sys.CfError` | JSON-encodes a typed payload |
 | `pause` | `async (Self) -> Unit raise @cf_sys.CfError` | Pauses the instance |
 | `resume_` | `async (Self) -> Unit raise @cf_sys.CfError` | Resumes a paused instance |
 | `terminate` | `async (Self, options? : @json.Json) -> Unit raise @cf_sys.CfError` | Terminates the instance |

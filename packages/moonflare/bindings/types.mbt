@@ -206,7 +206,7 @@ pub fn[T : ToJson] SyncKvStorage::put_value(
   self : SyncKvStorage,
   key : String,
   value : T,
-) -> Unit raise Error {
+) -> Unit raise @runtime.HostError {
   let encoded : Json = ToJson::to_json(value)
   self.put(key, encoded)
 }

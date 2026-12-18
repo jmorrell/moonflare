@@ -55,12 +55,25 @@ pub fn D1PreparedStatement::bind_values(
 }
 
 ///|
-/// Bind a single JSON value to a prepared statement.
-pub fn D1PreparedStatement::bind_one(
+/// Bind a single typed value to a prepared statement.
+pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(
   self : D1PreparedStatement,
-  value : Json,
+  value : T,
 ) -> D1PreparedStatement raise CfError {
-  self.bind(Json::array([value]))
+  self.bind(Json::array([ToJson::to_json(value)]))
+}
+
+///|
+/// Send a typed event payload to a Workflow instance.
+pub async fn[T : @json.ToJson] WorkflowInstance::send_event_value(
+  self : WorkflowInstance,
+  type_~ : String,
+  payload : T,
+) -> Unit raise CfError {
+  let encoded : Json = ToJson::to_json(payload)
+  self.send_event(
+    WorkflowSendEventOptions::new(type_=type_, payload=encoded),
+  )
 }
 
 ///|
@@ -93,7 +106,7 @@ pub async fn R2Bucket::put_text(
   self : R2Bucket,
   key : String,
   value : String,
-  options? : Json,
+  options? : R2PutOptions,
 ) -> R2Object raise CfError {
   self.put(key, js_from_string(value), options?)
 }
@@ -104,7 +117,7 @@ pub async fn R2Bucket::put_bytes(
   self : R2Bucket,
   key : String,
   value : Bytes,
-  options? : Json,
+  options? : R2PutOptions,
 ) -> R2Object raise CfError {
   self.put(key, js_from_bytes(value), options?)
 }

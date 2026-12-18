@@ -79,7 +79,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
 }
 ```
 
-On failure, call `set_status` with `TracingSpanStatusCode::Error` and `record_exception`. Full `Span` and `Tracing` signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+On failure, call `set_status` with `TracingSpanStatusCode::Error` and `record_exception(message)` with a plain `String` message. Full `Span` and `Tracing` signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
 
 ### Router automatic tracing
 

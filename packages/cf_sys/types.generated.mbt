@@ -197,6 +197,42 @@ pub type Container
 pub type WorkerLoader
 
 ///|
+/// Metadata retrieval level for Vectorize queries.
+#derive(Eq, Debug)
+pub(all) enum VectorizeReturnMetadata {
+  None_
+  Indexed
+  All
+}
+
+///|
+pub impl ToJson for VectorizeReturnMetadata with to_json(self) {
+  match self {
+    VectorizeReturnMetadata::None_ => Json::string("none")
+    VectorizeReturnMetadata::Indexed => Json::string("indexed")
+    VectorizeReturnMetadata::All => Json::string("all")
+  }
+}
+
+///|
+pub impl @json.FromJson for VectorizeReturnMetadata with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "none" {
+        VectorizeReturnMetadata::None_
+      } else if s == "indexed" {
+        VectorizeReturnMetadata::Indexed
+      } else if s == "all" {
+        VectorizeReturnMetadata::All
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown VectorizeReturnMetadata value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for VectorizeReturnMetadata"))
+  }
+}
+
+///|
 /// TypeScript literal union `TracingSpanStatusCode`.
 #derive(Eq, Debug)
 pub(all) enum TracingSpanStatusCode {
@@ -1700,12 +1736,12 @@ pub fn ImageInputOptions::to_js_value(self : ImageInputOptions) -> JsValue raise
 ///|
 /// Cloudflare `ImageTransformationResponseOptions` options struct.
 pub(all) struct ImageTransformationResponseOptions {
-  headers : Json?
+  headers : Map[String, String]?
 }
 
 ///|
 pub fn ImageTransformationResponseOptions::new(
-  headers? : Json,
+  headers? : Map[String, String],
 ) -> ImageTransformationResponseOptions {
   {
     headers,
@@ -1726,7 +1762,7 @@ pub impl ToJson for ImageTransformationResponseOptions with to_json(self) {
 pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformationResponseOptions) -> JsValue raise CfError {
   let obj = js_object_new()
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
     None => ()
   }
   obj
@@ -1889,11 +1925,11 @@ pub impl ToJson for CachePurgeOptions with to_json(self) {
 pub fn CachePurgeOptions::to_js_value(self : CachePurgeOptions) -> JsValue raise CfError {
   let obj = js_object_new()
   match self.tags {
-    Some(v) => js_object_set(obj, "tags", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "tags", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
     None => ()
   }
   match self.path_prefixes {
-    Some(v) => js_object_set(obj, "pathPrefixes", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "pathPrefixes", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
     None => ()
   }
   match self.purge_everything {
@@ -1975,7 +2011,7 @@ pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateO
 /// Cloudflare `RequestInit` options struct.
 pub(all) struct RequestInit {
   method_ : String?
-  headers : Json?
+  headers : Map[String, String]?
   body : Json?
   redirect : String?
   fetcher : Fetcher?
@@ -1989,7 +2025,7 @@ pub(all) struct RequestInit {
 ///|
 pub fn RequestInit::new(
   method_? : String,
-  headers? : Json,
+  headers? : Map[String, String],
   body? : Json,
   redirect? : String,
   fetcher? : Fetcher,
@@ -2021,7 +2057,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
     None => ()
   }
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
     None => ()
   }
   match self.body {
@@ -2064,7 +2100,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
 pub(all) struct ResponseInit {
   status : Double?
   status_text : String?
-  headers : Json?
+  headers : Map[String, String]?
   cf : Json?
   web_socket : WebSocket?
   encode_body : ResponseInitEncodeBody?
@@ -2074,7 +2110,7 @@ pub(all) struct ResponseInit {
 pub fn ResponseInit::new(
   status? : Double,
   status_text? : String,
-  headers? : Json,
+  headers? : Map[String, String],
   cf? : Json,
   web_socket? : WebSocket,
   encode_body? : ResponseInitEncodeBody,
@@ -2101,7 +2137,7 @@ pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue raise CfError {
     None => ()
   }
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", json_to_js(v))
+    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
     None => ()
   }
   match self.cf {
@@ -2160,7 +2196,7 @@ pub(all) struct VectorizeQueryOptions {
   top_k : Double?
   namespace_ : String?
   return_values : Bool?
-  return_metadata : Json?
+  return_metadata : VectorizeReturnMetadata?
   filter : Json?
 }
 
@@ -2169,7 +2205,7 @@ pub fn VectorizeQueryOptions::new(
   top_k? : Double,
   namespace_? : String,
   return_values? : Bool,
-  return_metadata? : Json,
+  return_metadata? : VectorizeReturnMetadata,
   filter? : Json,
 ) -> VectorizeQueryOptions {
   {
@@ -2223,7 +2259,7 @@ pub fn VectorizeQueryOptions::to_js_value(self : VectorizeQueryOptions) -> JsVal
     None => ()
   }
   match self.return_metadata {
-    Some(v) => js_object_set(obj, "returnMetadata", json_to_js(v))
+    Some(v) => js_object_set(obj, "returnMetadata", json_to_js(ToJson::to_json(v)))
     None => ()
   }
   match self.filter {
@@ -2282,16 +2318,16 @@ pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue raise C
 ///|
 /// Cloudflare `AnalyticsEngineDataPoint` options struct.
 pub(all) struct AnalyticsEngineDataPoint {
-  indexes : Array[Json?]?
+  indexes : Array[String]?
   doubles : Array[Double]?
-  blobs : Array[Json?]?
+  blobs : Array[String]?
 }
 
 ///|
 pub fn AnalyticsEngineDataPoint::new(
-  indexes? : Array[Json?],
+  indexes? : Array[String],
   doubles? : Array[Double],
-  blobs? : Array[Json?],
+  blobs? : Array[String],
 ) -> AnalyticsEngineDataPoint {
   {
     indexes,
@@ -2322,15 +2358,15 @@ pub impl ToJson for AnalyticsEngineDataPoint with to_json(self) {
 pub fn AnalyticsEngineDataPoint::to_js_value(self : AnalyticsEngineDataPoint) -> JsValue raise CfError {
   let obj = js_object_new()
   match self.indexes {
-    Some(v) => js_object_set(obj, "indexes", js_array_from_values(v.map((__v) => match __v { Some(v) => json_to_js(v); None => js_null() })))
+    Some(v) => js_object_set(obj, "indexes", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
     None => ()
   }
   match self.doubles {
-    Some(v) => js_object_set(obj, "doubles", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "doubles", js_array_from_values(v.map(fn(__v) { js_from_double(__v) })))
     None => ()
   }
   match self.blobs {
-    Some(v) => js_object_set(obj, "blobs", js_array_from_values(v.map((__v) => match __v { Some(v) => json_to_js(v); None => js_null() })))
+    Some(v) => js_object_set(obj, "blobs", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
     None => ()
   }
   obj
@@ -2460,7 +2496,183 @@ pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue raise CfError
     None => ()
   }
   match self.include_ {
-    Some(v) => js_object_set(obj, "include", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "include", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `R2HTTPMetadata` options struct.
+pub(all) struct R2HTTPMetadata {
+  content_type : String?
+  content_language : String?
+  content_disposition : String?
+  content_encoding : String?
+  cache_control : String?
+}
+
+///|
+pub fn R2HTTPMetadata::new(
+  content_type? : String,
+  content_language? : String,
+  content_disposition? : String,
+  content_encoding? : String,
+  cache_control? : String,
+) -> R2HTTPMetadata {
+  {
+    content_type,
+    content_language,
+    content_disposition,
+    content_encoding,
+    cache_control,
+  }
+}
+
+///|
+pub impl ToJson for R2HTTPMetadata with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.content_type {
+    Some(v) => m.set("contentType", ToJson::to_json(v))
+    None => ()
+  }
+  match self.content_language {
+    Some(v) => m.set("contentLanguage", ToJson::to_json(v))
+    None => ()
+  }
+  match self.content_disposition {
+    Some(v) => m.set("contentDisposition", ToJson::to_json(v))
+    None => ()
+  }
+  match self.content_encoding {
+    Some(v) => m.set("contentEncoding", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cache_control {
+    Some(v) => m.set("cacheControl", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn R2HTTPMetadata::to_js_value(self : R2HTTPMetadata) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.content_type {
+    Some(v) => js_object_set(obj, "contentType", js_from_string(v))
+    None => ()
+  }
+  match self.content_language {
+    Some(v) => js_object_set(obj, "contentLanguage", js_from_string(v))
+    None => ()
+  }
+  match self.content_disposition {
+    Some(v) => js_object_set(obj, "contentDisposition", js_from_string(v))
+    None => ()
+  }
+  match self.content_encoding {
+    Some(v) => js_object_set(obj, "contentEncoding", js_from_string(v))
+    None => ()
+  }
+  match self.cache_control {
+    Some(v) => js_object_set(obj, "cacheControl", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `R2PutOptions` options struct.
+pub(all) struct R2PutOptions {
+  http_metadata : R2HTTPMetadata?
+  custom_metadata : Map[String, String]?
+  storage_class : String?
+}
+
+///|
+pub fn R2PutOptions::new(
+  http_metadata? : R2HTTPMetadata,
+  custom_metadata? : Map[String, String],
+  storage_class? : String,
+) -> R2PutOptions {
+  {
+    http_metadata,
+    custom_metadata,
+    storage_class,
+  }
+}
+
+///|
+pub impl ToJson for R2PutOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.http_metadata {
+    Some(v) => m.set("httpMetadata", ToJson::to_json(v))
+    None => ()
+  }
+  match self.custom_metadata {
+    Some(v) => m.set("customMetadata", ToJson::to_json(v))
+    None => ()
+  }
+  match self.storage_class {
+    Some(v) => m.set("storageClass", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn R2PutOptions::to_js_value(self : R2PutOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.http_metadata {
+    Some(v) => js_object_set(obj, "httpMetadata", v.to_js_value())
+    None => ()
+  }
+  match self.custom_metadata {
+    Some(v) => js_object_set(obj, "customMetadata", string_map_to_js(v))
+    None => ()
+  }
+  match self.storage_class {
+    Some(v) => js_object_set(obj, "storageClass", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `WorkflowInstance::send_event` options struct. Maps `type_` to the JS `"type"` field.
+pub(all) struct WorkflowSendEventOptions {
+  type_ : String
+  payload : Json?
+}
+
+///|
+pub fn WorkflowSendEventOptions::new(
+  type_~ : String,
+  payload? : Json,
+) -> WorkflowSendEventOptions {
+  {
+    type_,
+    payload,
+  }
+}
+
+///|
+pub impl ToJson for WorkflowSendEventOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("type", ToJson::to_json(self.type_))
+  match self.payload {
+    Some(v) => m.set("payload", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn WorkflowSendEventOptions::to_js_value(self : WorkflowSendEventOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "type", js_from_string(self.type_))
+  match self.payload {
+    Some(v) => js_object_set(obj, "payload", json_to_js(v))
     None => ()
   }
   obj

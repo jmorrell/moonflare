@@ -73,6 +73,16 @@ pub fn js_array_from_values(values : Array[JsValue]) -> JsValue {
 }
 
 ///|
+/// Convert a `Map[String, String]` into a plain JavaScript object.
+pub fn string_map_to_js(m : Map[String, String]) -> JsValue {
+  let obj = js_object_new()
+  for k, v in m {
+    js_object_set(obj, k, js_from_string(v))
+  }
+  obj
+}
+
+///|
 /// Conversion trait for native attribute values accepted by `Span::set_attribute`.
 pub(open) trait SpanAttrValue {
   fn to_js_attr(Self) -> JsValue raise CfError
@@ -111,4 +121,20 @@ pub impl SpanAttrValue for Json with to_js_attr(self) {
 ///|
 pub impl[T : ToJson] SpanAttrValue for Array[T] with to_js_attr(self) {
   json_to_js(ToJson::to_json(self))
+}
+
+///|
+/// Conversion trait for algorithm descriptors accepted by `SubtleCrypto` methods.
+pub(open) trait CryptoAlgorithm {
+  fn to_js_algorithm(Self) -> JsValue raise CfError
+}
+
+///|
+pub impl CryptoAlgorithm for String with to_js_algorithm(self) {
+  js_from_string(self)
+}
+
+///|
+pub impl CryptoAlgorithm for Json with to_js_algorithm(self) {
+  json_to_js(self)
 }

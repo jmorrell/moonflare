@@ -194,10 +194,10 @@ pub async fn search_docs(
   vector : Array[Double],
 ) -> Array[@cf_sys.VectorizeMatch] raise Error {
   let results = env.vec().query(
-    ToJson::to_json(vector),
+    vector,
     options=@cf_sys.VectorizeQueryOptions::new(
       top_k=5.0,
-      return_metadata=Json::string("all"),
+      return_metadata=@cf_sys.VectorizeReturnMetadata::All,
       filter=Json::object(Map([("kind", Json::string("doc"))])),
     ),
   )
@@ -279,9 +279,9 @@ pub fn record_request(
 ) -> Unit raise @cf_sys.CfError {
   env.analytics().write_data_point(
     event=@cf_sys.AnalyticsEngineDataPoint::new(
-      indexes=[Some(Json::string(route))],
+      indexes=[route],
       doubles=[elapsed_ms],
-      blobs=[Some(Json::string(http_method))],
+      blobs=[http_method],
     ),
   )
 }
@@ -291,18 +291,23 @@ pub fn record_request(
 
 ## Web Crypto
 
-Use `@cf_sys.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. Data, keys, and results are `JsValue` handles; convert with `js_from_bytes` and `js_as_bytes`:
+Use `@cf_sys.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. Algorithm parameters accept any `@cf_sys.CryptoAlgorithm` — either a plain `String` such as `"SHA-256"` or a `Json` algorithm description. Data, keys, and results are `JsValue` handles; convert with `js_from_bytes` and `js_as_bytes`:
 
 ```moonbit
+#derive(ToJson)
+struct HmacAlgorithm {
+  name : String
+  hash : String
+}
+
+///|
 pub async fn sign_and_verify_hmac(
   secret : String,
   payload : Bytes,
 ) -> Bool raise Error {
   let subtle = @cf_sys.crypto().subtle()
-  let import_algorithm = Json::object(Map([
-    ("name", Json::string("HMAC")),
-    ("hash", Json::string("SHA-256")),
-  ]))
+  let alg : HmacAlgorithm = { name: "HMAC", hash: "SHA-256" }
+  let import_algorithm : Json = ToJson::to_json(alg)
   let key = subtle.import_key(
     "raw",
     @cf_sys.js_from_bytes(@runtime.encode_utf8(secret)),
@@ -311,8 +316,8 @@ pub async fn sign_and_verify_hmac(
     ["sign", "verify"],
   )
   let data = @cf_sys.js_from_bytes(payload)
-  let signature = subtle.sign(Json::string("HMAC"), key, data)
-  subtle.verify(Json::string("HMAC"), key, signature, data)
+  let signature = subtle.sign("HMAC", key, data)
+  subtle.verify("HMAC", key, signature, data)
 }
 ```
 

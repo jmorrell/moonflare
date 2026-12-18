@@ -11,7 +11,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 | `return new Response("hi")` | `@http.Response::text("hi")` |
 | `await env.KV.get(key)` | `env.kv().get_text(key)` |
 | `await env.KV.put(key, value)` | `env.kv().put_text(key, value)` |
-| `await env.DB.prepare(sql).bind(id).first()` | `env.db().prepare(sql).bind_one(Json::number(id.to_double())).first()` |
+| `await env.DB.prepare(sql).bind(id).first()` | `env.db().prepare(sql).bind_one(id).first()` |
 | `export class Counter extends DurableObject` | `pub impl @bindings.DurableObject for Counter with init(ctx, env) { ... }` |
 | `await env.COUNTER.getByName("room-1").increment()` | `env.counter().get_by_name("room-1").increment()` |
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |

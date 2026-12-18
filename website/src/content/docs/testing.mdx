@@ -242,7 +242,7 @@ test "durable object storage and SQL mocks" {
     let do_ctx = env.do_context(runtime_env, "room-1")
     let seeded = do_ctx.storage.get("seed")
     assert_eq(seeded, Some(Json::string("v")))
-    do_ctx.storage.put("saved", Json::string("ok"))
+    do_ctx.storage.put_value("saved", "ok")
   })
 
   let rows = env.sql_exec("room-1", "SELECT count", [])

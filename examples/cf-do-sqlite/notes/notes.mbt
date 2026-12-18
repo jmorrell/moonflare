@@ -69,7 +69,7 @@ pub fn Notes::create_pair_atomic(
       insert_sql,
       params=[Json::string(first_title), Json::string("tx-1")],
     )
-    self.ctx.storage.kv.put("last_batch", Json::string(first_title))
+    self.ctx.storage.kv.put_value("last_batch", first_title)
     if fail_second {
       fail("simulated transaction_sync failure")
     }
@@ -77,7 +77,7 @@ pub fn Notes::create_pair_atomic(
       insert_sql,
       params=[Json::string(second_title), Json::string("tx-2")],
     )
-    self.ctx.storage.kv.put("last_batch", Json::string(second_title))
+    self.ctx.storage.kv.put_value("last_batch", second_title)
     2
   })
 }

@@ -134,7 +134,7 @@ pub fn mf_init() -> Unit {
     let db = @cf_sys.D1Database::from_env(env, "SHOWCASE_DB")
     let result = db
       .prepare("INSERT INTO items (name) VALUES (?)")
-      .bind_one(Json::string(name))
+      .bind_one(name)
       .run()
     @http.Response::json(
       json_object([
@@ -161,15 +161,10 @@ pub fn mf_init() -> Unit {
       Some(value) => value
       None => "application/octet-stream"
     }
-    let options = Json::object(
-      Map([
-        (
-          "httpMetadata",
-          Json::object(Map([("contentType", Json::string(content_type))])),
-        ),
-      ]),
+    let options = @cf_sys.R2PutOptions::new(
+      http_metadata=@cf_sys.R2HTTPMetadata::new(content_type=content_type),
     )
-    let head = bucket.put_bytes(key, req.bytes(), options~)
+    let head = bucket.put_bytes(key, req.bytes(), options=options)
     @http.Response::json(
       json_object([
         ("ok", Json::boolean(true)),

@@ -242,11 +242,9 @@ pub async fn fetch(
       )
       let status = created.status()
       created.send_event(
-        Json::object(
-          Map([
-            ("type", Json::string("tick")),
-            ("payload", Json::object(Map([("x", Json::number(5.0))]))),
-          ]),
+        @cf_sys.WorkflowSendEventOptions::new(
+          type_="tick",
+          payload=Json::object(Map([("x", Json::number(5.0))])),
         ),
       )
       created.pause()
@@ -418,7 +416,7 @@ pub async fn fetch(
     }
     "/web" => {
       let headers = @cf_sys.Headers::new(
-        init=Json::object(Map([("x-init", Json::string("v1"))])),
+        init=Map([("x-init", "v1")]),
       )
       let init_value = match headers.get("x-init") {
         Some(v) => v
@@ -440,7 +438,7 @@ pub async fn fetch(
         "https://demo.test/api",
         init=@cf_sys.RequestInit::new(
           method_="POST",
-          headers=Json::object(Map([("x-req", Json::string("yes"))])),
+          headers=Map([("x-req", "yes")]),
           body=Json::string("hi-body"),
         ),
       )
@@ -459,7 +457,7 @@ pub async fn fetch(
         Json::object(Map([("hello", Json::string("world"))])),
         init=@cf_sys.ResponseInit::new(
           status=201.0,
-          headers=Json::object(Map([("x-resp", Json::string("ok"))])),
+          headers=Map([("x-resp", "ok")]),
         ),
       )
       let resp_clone = resp.clone()
@@ -477,7 +475,7 @@ pub async fn fetch(
         init=@cf_sys.ResponseInit::new(
           status=200.0,
           status_text="OK",
-          headers=Json::object(Map([("content-type", Json::string("text/plain"))])),
+          headers=Map([("content-type", "text/plain")]),
         ),
       )
       let rnew_text = rnew.text()
@@ -542,8 +540,8 @@ pub async fn fetch(
         body=@cf_sys.js_from_string("hello crypto"),
       )
       let buf = data_resp.array_buffer()
-      let d1 = subtle.digest(Json::string("SHA-256"), buf)
-      let d2 = subtle.digest(Json::string("SHA-256"), buf)
+      let d1 = subtle.digest("SHA-256", buf)
+      let d2 = subtle.digest("SHA-256", buf)
       let same = subtle.timing_safe_equal(d1, d2)
       let out : Map[String, Json] = Map([])
       out.set("uuid", Json::string(uuid))
@@ -562,9 +560,7 @@ pub async fn fetch(
       let resp = @cf_sys.Response::from_json(
         Json::object(Map([("cached", Json::boolean(true))])),
         init=@cf_sys.ResponseInit::new(
-          headers=Json::object(Map([
-            ("cache-control", Json::string("public, max-age=60")),
-          ])),
+          headers=Map([("cache-control", "public, max-age=60")]),
         ),
       )
       cache.put(req.as_js_value(), resp)
@@ -590,9 +586,7 @@ pub async fn fetch(
       let response = @cf_sys.Response::from_json(
         Json::object(Map([("cached", Json::string("via-url"))])),
         init=@cf_sys.ResponseInit::new(
-          headers=Json::object(Map([
-            ("cache-control", Json::string("public, max-age=60")),
-          ])),
+          headers=Map([("cache-control", "public, max-age=60")]),
         ),
       )
       cache.put_url(url, response)
@@ -651,11 +645,11 @@ pub async fn fetch(
         top_k=5.0,
         namespace_="demo",
         return_values=true,
-        return_metadata=Json::string("all"),
+        return_metadata=@cf_sys.VectorizeReturnMetadata::All,
         filter=Json::object(Map([("kind", Json::string("doc"))])),
       )
       let query_res = v.query(
-        Json::array([Json::number(0.1), Json::number(0.2)]),
+        [0.1, 0.2],
         options=opts,
       )
       let qby = v.query_by_id("vec-1", options=opts)
@@ -720,9 +714,9 @@ pub async fn fetch(
       )
       ds.write_data_point(
         event=@cf_sys.AnalyticsEngineDataPoint::new(
-          indexes=[Some(Json::string("idx-1"))],
+          indexes=["idx-1"],
           doubles=[1.5, 2.5],
-          blobs=[Some(Json::string("blob-1")), None],
+          blobs=["blob-1"],
         ),
       )
       let out : Map[String, Json] = Map([])
@@ -791,7 +785,7 @@ pub async fn fetch(
         Some(v) => v
         None => Json::null()
       }
-      c.destroy(error=Json::string("done"))
+      c.destroy(error="done")
       let out : Map[String, Json] = Map([])
       out.set("tcp_ok", Json::boolean(!@cf_sys.js_is_nullish(tcp_resp)))
       out.set("exec", exec_json)

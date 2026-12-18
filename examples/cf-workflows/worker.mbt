@@ -150,13 +150,7 @@ pub async fn fetch(
       let instance = wf.get(id) catch {
         @cf_sys.CfError(msg) => return json_error(msg, status=404)
       }
-      let event = Json::object(
-        Map([
-          ("type", Json::string("order-approved")),
-          ("payload", payload),
-        ]),
-      )
-      instance.send_event(event) catch {
+      instance.send_event_value(type_="order-approved", payload) catch {
         @cf_sys.CfError(msg) => return json_error(msg, status=500)
       }
       @http.Response::json(

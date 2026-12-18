@@ -63,6 +63,8 @@ pub fn readable_stream_to_handle(ReadableStream) -> Int32 raise CfError
 
 pub fn resolve_promise(Int32, Int32, JsValue) -> Unit
 
+pub fn string_map_to_js(Map[String, String]) -> JsValue
+
 pub fn string_opt_to_js(String?) -> JsValue
 
 pub fn[T : @json.ToJson] to_json_opt_to_js(T?) -> JsValue raise CfError
@@ -88,11 +90,11 @@ pub async fn Ai::run(Self, String, @json.Json, options? : @json.Json) -> @json.J
 pub async fn Ai::to_markdown(Self, @json.Json, options? : @json.Json) -> @json.Json raise CfError
 
 pub(all) struct AnalyticsEngineDataPoint {
-  indexes : Array[@json.Json?]?
+  indexes : Array[String]?
   doubles : Array[Double]?
-  blobs : Array[@json.Json?]?
+  blobs : Array[String]?
 }
-pub fn AnalyticsEngineDataPoint::new(indexes? : Array[@json.Json?], doubles? : Array[Double], blobs? : Array[@json.Json?]) -> Self
+pub fn AnalyticsEngineDataPoint::new(indexes? : Array[String], doubles? : Array[Double], blobs? : Array[String]) -> Self
 pub fn AnalyticsEngineDataPoint::to_js_value(Self) -> JsValue raise CfError
 pub impl @json.ToJson for AnalyticsEngineDataPoint
 
@@ -149,7 +151,7 @@ pub async fn CacheStorage::open(Self, String) -> Cache raise CfError
 #external
 pub type Container
 pub fn Container::as_js_value(Self) -> JsValue
-pub async fn Container::destroy(Self, error? : @json.Json) -> Unit raise CfError
+pub async fn Container::destroy(Self, error? : String) -> Unit raise CfError
 pub async fn Container::exec(Self, Array[String], options? : @json.Json) -> JsValue raise CfError
 pub fn[E : EnvLike] Container::from_env(E, String) -> Self raise CfError
 pub fn Container::from_js_value(JsValue) -> Self
@@ -207,7 +209,7 @@ pub type D1PreparedStatement
 pub async fn D1PreparedStatement::all(Self) -> D1Result raise CfError
 pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
 pub fn D1PreparedStatement::bind(Self, @json.Json) -> Self raise CfError
-pub fn D1PreparedStatement::bind_one(Self, @json.Json) -> Self raise CfError
+pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(Self, T) -> Self raise CfError
 pub fn D1PreparedStatement::bind_values(Self, Array[@json.Json]) -> Self raise CfError
 pub async fn D1PreparedStatement::first(Self) -> @json.Json? raise CfError
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(Self) -> T?
@@ -249,7 +251,7 @@ pub fn Headers::get(Self, String) -> String? raise CfError
 pub fn Headers::get_all(Self, String) -> Array[String] raise CfError
 pub fn Headers::get_set_cookie(Self) -> Array[String] raise CfError
 pub fn Headers::has(Self, String) -> Bool raise CfError
-pub fn Headers::new(init? : @json.Json) -> Self raise CfError
+pub fn Headers::new(init? : Map[String, String]) -> Self raise CfError
 pub fn Headers::set(Self, String, String) -> Unit raise CfError
 
 #external
@@ -364,9 +366,9 @@ pub fn ImageTransform::to_js_value(Self) -> JsValue raise CfError
 pub impl @json.ToJson for ImageTransform
 
 pub(all) struct ImageTransformationResponseOptions {
-  headers : @json.Json?
+  headers : Map[String, String]?
 }
-pub fn ImageTransformationResponseOptions::new(headers? : @json.Json) -> Self
+pub fn ImageTransformationResponseOptions::new(headers? : Map[String, String]) -> Self
 pub fn ImageTransformationResponseOptions::to_js_value(Self) -> JsValue raise CfError
 pub impl @json.ToJson for ImageTransformationResponseOptions
 
@@ -511,9 +513,20 @@ pub async fn R2Bucket::get_bytes(Self, String) -> Bytes? raise CfError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise CfError
 pub async fn R2Bucket::head(Self, String) -> R2Object? raise CfError
 pub async fn R2Bucket::list(Self, options? : R2ListOptions) -> @json.Json raise CfError
-pub async fn R2Bucket::put(Self, String, JsValue, options? : @json.Json) -> R2Object raise CfError
-pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : @json.Json) -> R2Object raise CfError
-pub async fn R2Bucket::put_text(Self, String, String, options? : @json.Json) -> R2Object raise CfError
+pub async fn R2Bucket::put(Self, String, JsValue, options? : R2PutOptions) -> R2Object raise CfError
+pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : R2PutOptions) -> R2Object raise CfError
+pub async fn R2Bucket::put_text(Self, String, String, options? : R2PutOptions) -> R2Object raise CfError
+
+pub(all) struct R2HTTPMetadata {
+  content_type : String?
+  content_language : String?
+  content_disposition : String?
+  content_encoding : String?
+  cache_control : String?
+}
+pub fn R2HTTPMetadata::new(content_type? : String, content_language? : String, content_disposition? : String, content_encoding? : String, cache_control? : String) -> Self
+pub fn R2HTTPMetadata::to_js_value(Self) -> JsValue raise CfError
+pub impl @json.ToJson for R2HTTPMetadata
 
 pub(all) struct R2ListOptions {
   limit : Double?
@@ -561,6 +574,15 @@ pub fn R2ObjectBody::storage_class(Self) -> String raise CfError
 pub async fn R2ObjectBody::text(Self) -> String raise CfError
 pub fn R2ObjectBody::version(Self) -> String raise CfError
 
+pub(all) struct R2PutOptions {
+  http_metadata : R2HTTPMetadata?
+  custom_metadata : Map[String, String]?
+  storage_class : String?
+}
+pub fn R2PutOptions::new(http_metadata? : R2HTTPMetadata, custom_metadata? : Map[String, String], storage_class? : String) -> Self
+pub fn R2PutOptions::to_js_value(Self) -> JsValue raise CfError
+pub impl @json.ToJson for R2PutOptions
+
 #external
 pub type RateLimit
 pub fn RateLimit::as_js_value(Self) -> JsValue
@@ -586,7 +608,7 @@ pub impl @json.ToJson for RateLimitOutcome
 #external
 pub type ReadableStream
 pub fn ReadableStream::as_js_value(Self) -> JsValue
-pub async fn ReadableStream::cancel(Self, reason? : @json.Json) -> Unit raise CfError
+pub async fn ReadableStream::cancel(Self, reason? : String) -> Unit raise CfError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_js_value(JsValue) -> Self
 pub fn ReadableStream::get_reader(Self) -> JsValue raise CfError
@@ -615,7 +637,7 @@ pub fn Request::url(Self) -> String raise CfError
 
 pub(all) struct RequestInit {
   method_ : String?
-  headers : @json.Json?
+  headers : Map[String, String]?
   body : @json.Json?
   redirect : String?
   fetcher : Fetcher?
@@ -625,7 +647,7 @@ pub(all) struct RequestInit {
   signal : @json.Json?
   encode_response_body : RequestInitEncodeResponseBody?
 }
-pub fn RequestInit::new(method_? : String, headers? : @json.Json, body? : @json.Json, redirect? : String, fetcher? : Fetcher, cf? : @json.Json, cache? : RequestInitCache, integrity? : String, signal? : @json.Json, encode_response_body? : RequestInitEncodeResponseBody) -> Self
+pub fn RequestInit::new(method_? : String, headers? : Map[String, String], body? : @json.Json, redirect? : String, fetcher? : Fetcher, cf? : @json.Json, cache? : RequestInitCache, integrity? : String, signal? : @json.Json, encode_response_body? : RequestInitEncodeResponseBody) -> Self
 pub fn RequestInit::to_js_value(Self) -> JsValue raise CfError
 
 #derive(Eq, @debug.Debug)
@@ -671,12 +693,12 @@ pub fn Response::web_socket(Self) -> WebSocket? raise CfError
 pub(all) struct ResponseInit {
   status : Double?
   status_text : String?
-  headers : @json.Json?
+  headers : Map[String, String]?
   cf : @json.Json?
   web_socket : WebSocket?
   encode_body : ResponseInitEncodeBody?
 }
-pub fn ResponseInit::new(status? : Double, status_text? : String, headers? : @json.Json, cf? : @json.Json, web_socket? : WebSocket, encode_body? : ResponseInitEncodeBody) -> Self
+pub fn ResponseInit::new(status? : Double, status_text? : String, headers? : Map[String, String], cf? : @json.Json, web_socket? : WebSocket, encode_body? : ResponseInitEncodeBody) -> Self
 pub fn ResponseInit::to_js_value(Self) -> JsValue raise CfError
 
 #derive(Eq, @debug.Debug)
@@ -709,7 +731,7 @@ pub fn Span::as_js_value(Self) -> JsValue
 pub fn Span::end(Self) -> Unit raise CfError
 pub fn Span::from_js_value(JsValue) -> Self
 pub fn Span::is_traced(Self) -> Bool raise CfError
-pub fn Span::record_exception(Self, @json.Json) -> Unit raise CfError
+pub fn Span::record_exception(Self, String) -> Unit raise CfError
 pub fn[V : SpanAttrValue] Span::set_attribute(Self, String, V) -> Self raise CfError
 pub fn Span::set_attributes(Self, @json.Json) -> Self raise CfError
 pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
@@ -739,20 +761,20 @@ pub async fn StreamVideoHandle::update(Self, @json.Json) -> @json.Json raise CfE
 #external
 pub type SubtleCrypto
 pub fn SubtleCrypto::as_js_value(Self) -> JsValue
-pub async fn SubtleCrypto::decrypt(Self, @json.Json, JsValue, JsValue) -> JsValue raise CfError
-pub async fn SubtleCrypto::derive_bits(Self, @json.Json, JsValue, length? : Double) -> JsValue raise CfError
-pub async fn SubtleCrypto::derive_key(Self, @json.Json, JsValue, @json.Json, Bool, Array[String]) -> JsValue raise CfError
-pub async fn SubtleCrypto::digest(Self, @json.Json, JsValue) -> JsValue raise CfError
-pub async fn SubtleCrypto::encrypt(Self, @json.Json, JsValue, JsValue) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::decrypt(Self, V, JsValue, JsValue) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::derive_bits(Self, V, JsValue, length? : Double) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::derive_key(Self, V, JsValue, W, Bool, Array[String]) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::digest(Self, V, JsValue) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::encrypt(Self, V, JsValue, JsValue) -> JsValue raise CfError
 pub async fn SubtleCrypto::export_key(Self, String, JsValue) -> JsValue raise CfError
 pub fn SubtleCrypto::from_js_value(JsValue) -> Self
-pub async fn SubtleCrypto::generate_key(Self, @json.Json, Bool, Array[String]) -> JsValue raise CfError
-pub async fn SubtleCrypto::import_key(Self, String, JsValue, @json.Json, Bool, Array[String]) -> JsValue raise CfError
-pub async fn SubtleCrypto::sign(Self, @json.Json, JsValue, JsValue) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::generate_key(Self, V, Bool, Array[String]) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::import_key(Self, String, JsValue, V, Bool, Array[String]) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::sign(Self, V, JsValue, JsValue) -> JsValue raise CfError
 pub fn SubtleCrypto::timing_safe_equal(Self, JsValue, JsValue) -> Bool raise CfError
-pub async fn SubtleCrypto::unwrap_key(Self, String, @json.Json, JsValue, @json.Json, @json.Json, Bool, Array[String]) -> JsValue raise CfError
-pub async fn SubtleCrypto::verify(Self, @json.Json, JsValue, JsValue, JsValue) -> Bool raise CfError
-pub async fn SubtleCrypto::wrap_key(Self, String, JsValue, JsValue, @json.Json) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::unwrap_key(Self, String, JsValue, JsValue, V, W, Bool, Array[String]) -> JsValue raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::verify(Self, V, JsValue, JsValue, JsValue) -> Bool raise CfError
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::wrap_key(Self, String, JsValue, JsValue, V) -> JsValue raise CfError
 
 #external
 pub type Tracing
@@ -798,7 +820,7 @@ pub fn[E : EnvLike] Vectorize::from_env(E, String) -> Self raise CfError
 pub fn Vectorize::from_js_value(JsValue) -> Self
 pub async fn Vectorize::get_by_ids(Self, Array[String]) -> @json.Json raise CfError
 pub async fn Vectorize::insert(Self, @json.Json) -> VectorizeAsyncMutation raise CfError
-pub async fn Vectorize::query(Self, @json.Json, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
+pub async fn Vectorize::query(Self, Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
 pub async fn Vectorize::query_by_id(Self, String, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
 pub async fn Vectorize::upsert(Self, @json.Json) -> VectorizeAsyncMutation raise CfError
 
@@ -829,12 +851,21 @@ pub(all) struct VectorizeQueryOptions {
   top_k : Double?
   namespace_ : String?
   return_values : Bool?
-  return_metadata : @json.Json?
+  return_metadata : VectorizeReturnMetadata?
   filter : @json.Json?
 }
-pub fn VectorizeQueryOptions::new(top_k? : Double, namespace_? : String, return_values? : Bool, return_metadata? : @json.Json, filter? : @json.Json) -> Self
+pub fn VectorizeQueryOptions::new(top_k? : Double, namespace_? : String, return_values? : Bool, return_metadata? : VectorizeReturnMetadata, filter? : @json.Json) -> Self
 pub fn VectorizeQueryOptions::to_js_value(Self) -> JsValue raise CfError
 pub impl @json.ToJson for VectorizeQueryOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VectorizeReturnMetadata {
+  None_
+  Indexed
+  All
+}
+pub impl @json.FromJson for VectorizeReturnMetadata
+pub impl @json.ToJson for VectorizeReturnMetadata
 
 #external
 pub type WebSocket
@@ -877,7 +908,8 @@ pub fn WorkflowInstance::id(Self) -> String raise CfError
 pub async fn WorkflowInstance::pause(Self) -> Unit raise CfError
 pub async fn WorkflowInstance::restart(Self, options? : @json.Json) -> Unit raise CfError
 pub async fn WorkflowInstance::resume_(Self) -> Unit raise CfError
-pub async fn WorkflowInstance::send_event(Self, @json.Json) -> Unit raise CfError
+pub async fn WorkflowInstance::send_event(Self, WorkflowSendEventOptions) -> Unit raise CfError
+pub async fn[T : @json.ToJson] WorkflowInstance::send_event_value(Self, type_~ : String, T) -> Unit raise CfError
 pub async fn WorkflowInstance::status(Self) -> InstanceStatus raise CfError
 pub async fn WorkflowInstance::terminate(Self, options? : @json.Json) -> Unit raise CfError
 
@@ -908,9 +940,17 @@ pub(all) enum WorkflowInstanceLocationHint {
 pub impl @json.FromJson for WorkflowInstanceLocationHint
 pub impl @json.ToJson for WorkflowInstanceLocationHint
 
+pub(all) struct WorkflowSendEventOptions {
+  type_ : String
+  payload : @json.Json?
+}
+pub fn WorkflowSendEventOptions::new(type_~ : String, payload? : @json.Json) -> Self
+pub fn WorkflowSendEventOptions::to_js_value(Self) -> JsValue raise CfError
+pub impl @json.ToJson for WorkflowSendEventOptions
+
 #external
 pub type WritableStream
-pub async fn WritableStream::abort(Self, reason? : @json.Json) -> Unit raise CfError
+pub async fn WritableStream::abort(Self, reason? : String) -> Unit raise CfError
 pub fn WritableStream::as_js_value(Self) -> JsValue
 pub async fn WritableStream::close(Self) -> Unit raise CfError
 pub fn WritableStream::from_js_value(JsValue) -> Self
@@ -919,6 +959,12 @@ pub fn WritableStream::get_writer(Self) -> JsValue raise CfError
 // Type aliases
 
 // Traits
+pub(open) trait CryptoAlgorithm {
+  fn to_js_algorithm(Self) -> JsValue raise CfError
+}
+pub impl CryptoAlgorithm for String
+pub impl CryptoAlgorithm for @json.Json
+
 pub(open) trait EnvLike {
   fn get_binding_js(Self, String) -> JsValue raise CfError
 }

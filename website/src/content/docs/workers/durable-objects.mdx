@@ -228,12 +228,12 @@ pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 If the callback raises `Error`, both SQLite and `storage.kv` writes roll back. Async KV methods also work on SQLite-backed objects. The synchronous KV surface is `ctx.storage.kv`, which maps to Cloudflare's [Synchronous KV API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#synchronous-kv-api):
 
 ```moonbit
-pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise
-pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
-pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise
-pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise
-pub fn SyncKvStorage::delete(Self, String) -> Bool raise
-pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise
+pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
+pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise Error
+pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
+pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
+pub fn SyncKvStorage::delete(Self, String) -> Bool raise @runtime.HostError
+pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
 ```
 
 Once the schema changes, wrap initialization in `transaction_sync` and track the schema version in `storage.kv`:
@@ -277,7 +277,7 @@ pub fn Notes::create_pair_atomic(
       insert,
       params=[Json::string(first), Json::string("tx-1")],
     )
-    self.ctx.storage.kv.put("last_batch", Json::string(first))
+    self.ctx.storage.kv.put_value("last_batch", first)
     if fail_second {
       fail("simulated failure")
     }
@@ -285,7 +285,7 @@ pub fn Notes::create_pair_atomic(
       insert,
       params=[Json::string(second), Json::string("tx-2")],
     )
-    self.ctx.storage.kv.put("last_batch", Json::string(second))
+    self.ctx.storage.kv.put_value("last_batch", second)
     first_res.rows_written + second_res.rows_written
   })
 }
@@ -341,7 +341,7 @@ pub async fn Counter::schedule_reset(self : Counter, delay_ms : Int64) -> Int64 
 }
 
 pub impl @bindings.DurableObject for Counter with alarm(self) {
-  self.ctx.storage.put("count", Json::number(0.0))
+  self.ctx.storage.put_value("count", 0)
   self.ctx.storage.delete_alarm()
 }
 ```

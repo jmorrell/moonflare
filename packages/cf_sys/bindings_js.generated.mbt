@@ -117,15 +117,15 @@ pub fn Span::set_attributes(self : Span, attributes : Json) -> Span raise CfErro
 }
 
 ///|
-extern "js" fn js_span_record_exception(self : Span, exception : JsValue) -> JsValue =
+extern "js" fn js_span_record_exception(self : Span, exception : String) -> JsValue =
   #| (self, exception) => {
   #|   try { return { ok: true, value: self["recordException"](exception) }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
 ///|
-pub fn Span::record_exception(self : Span, exception : Json) -> Unit raise CfError {
-  let raw = unwrap_sync_envelope(js_span_record_exception(self, json_to_js(exception)))
+pub fn Span::record_exception(self : Span, exception : String) -> Unit raise CfError {
+  let raw = unwrap_sync_envelope(js_span_record_exception(self, exception))
   let _ = raw
   ()
 }
@@ -649,7 +649,7 @@ extern "js" fn js_workflow_delete_batch(self : Workflow, instance_ids : JsValue)
 ///|
 /// Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.
 pub async fn Workflow::delete_batch(self : Workflow, instance_ids : Array[String]) -> Json raise CfError {
-  let raw = await_promise(js_workflow_delete_batch(self, json_to_js(ToJson::to_json(instance_ids))))
+  let raw = await_promise(js_workflow_delete_batch(self, js_array_from_values(instance_ids.map(fn(__v) { js_from_string(__v) }))))
   js_to_json(raw)
 }
 
@@ -772,16 +772,16 @@ pub async fn WorkflowInstance::status(self : WorkflowInstance) -> InstanceStatus
 }
 
 ///|
-extern "js" fn js_workflow_instance_send_event(self : WorkflowInstance, arg0 : JsValue) -> JsPromise =
-  #| (self, arg0) => {
-  #|   try { return Promise.resolve(self["sendEvent"](arg0)); }
+extern "js" fn js_workflow_instance_send_event(self : WorkflowInstance, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["sendEvent"](options)); }
   #|   catch (e) { return Promise.reject(e); }
   #| }
 
 ///|
 /// Send an event to this instance.
-pub async fn WorkflowInstance::send_event(self : WorkflowInstance, arg0 : Json) -> Unit raise CfError {
-  let raw = await_promise(js_workflow_instance_send_event(self, json_to_js(arg0)))
+pub async fn WorkflowInstance::send_event(self : WorkflowInstance, options : WorkflowSendEventOptions) -> Unit raise CfError {
+  let raw = await_promise(js_workflow_instance_send_event(self, options.to_js_value()))
   let _ = raw
   ()
 }
@@ -1066,8 +1066,8 @@ extern "js" fn js_r2_bucket_put(self : R2Bucket, key : String, value : JsValue, 
   #| }
 
 ///|
-pub async fn R2Bucket::put(self : R2Bucket, key : String, value : JsValue, options? : Json) -> R2Object raise CfError {
-  let raw = await_promise(js_r2_bucket_put(self, key, value, json_opt_to_js(options)))
+pub async fn R2Bucket::put(self : R2Bucket, key : String, value : JsValue, options? : R2PutOptions) -> R2Object raise CfError {
+  let raw = await_promise(js_r2_bucket_put(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   R2Object::from_js_value(raw)
 }
 
@@ -1094,7 +1094,7 @@ extern "js" fn js_r2_bucket_delete_many(self : R2Bucket, keys : JsValue) -> JsPr
 
 ///|
 pub async fn R2Bucket::delete_many(self : R2Bucket, keys : Array[String]) -> Unit raise CfError {
-  let raw = await_promise(js_r2_bucket_delete_many(self, json_to_js(ToJson::to_json(keys))))
+  let raw = await_promise(js_r2_bucket_delete_many(self, js_array_from_values(keys.map(fn(__v) { js_from_string(__v) }))))
   let _ = raw
   ()
 }
@@ -1684,8 +1684,8 @@ extern "js" fn js_headers_ctor_new(init : JsValue) -> JsValue =
 
 ///|
 /// Construct a new `Headers` object (`new Headers(init)`).
-pub fn Headers::new(init? : Json) -> Headers raise CfError {
-  let raw = unwrap_sync_envelope(js_headers_ctor_new(json_opt_to_js(init)))
+pub fn Headers::new(init? : Map[String, String]) -> Headers raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_ctor_new(match init { Some(v) => string_map_to_js(v); None => js_undefined() }))
   Headers::from_js_value(raw)
 }
 
@@ -2470,8 +2470,8 @@ extern "js" fn js_readable_stream_cancel(self : ReadableStream, reason : JsValue
 
 ///|
 /// The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)
-pub async fn ReadableStream::cancel(self : ReadableStream, reason? : Json) -> Unit raise CfError {
-  let raw = await_promise(js_readable_stream_cancel(self, json_opt_to_js(reason)))
+pub async fn ReadableStream::cancel(self : ReadableStream, reason? : String) -> Unit raise CfError {
+  let raw = await_promise(js_readable_stream_cancel(self, string_opt_to_js(reason)))
   let _ = raw
   ()
 }
@@ -2558,8 +2558,8 @@ extern "js" fn js_writable_stream_abort(self : WritableStream, reason : JsValue)
 
 ///|
 /// The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)
-pub async fn WritableStream::abort(self : WritableStream, reason? : Json) -> Unit raise CfError {
-  let raw = await_promise(js_writable_stream_abort(self, json_opt_to_js(reason)))
+pub async fn WritableStream::abort(self : WritableStream, reason? : String) -> Unit raise CfError {
+  let raw = await_promise(js_writable_stream_abort(self, string_opt_to_js(reason)))
   let _ = raw
   ()
 }
@@ -2662,8 +2662,8 @@ extern "js" fn js_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
-pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : Json, key : JsValue, plain_text : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_encrypt(self, json_to_js(algorithm), key, plain_text))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : V, key : JsValue, plain_text : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_encrypt(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, plain_text))
   raw
 }
 
@@ -2676,8 +2676,8 @@ extern "js" fn js_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as "ciphertext"). It returns a Promise which will be fulfilled with the decrypted data (also known as "plaintext"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
-pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : Json, key : JsValue, cipher_text : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_decrypt(self, json_to_js(algorithm), key, cipher_text))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : V, key : JsValue, cipher_text : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_decrypt(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, cipher_text))
   raw
 }
 
@@ -2690,8 +2690,8 @@ extern "js" fn js_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, k
 
 ///|
 /// The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
-pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : Json, key : JsValue, data : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_sign(self, json_to_js(algorithm), key, data))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::sign(self : SubtleCrypto, algorithm : V, key : JsValue, data : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_sign(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, data))
   raw
 }
 
@@ -2704,8 +2704,8 @@ extern "js" fn js_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue,
 
 ///|
 /// The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
-pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : Json, key : JsValue, signature : JsValue, data : JsValue) -> Bool raise CfError {
-  let raw = await_promise(js_subtle_crypto_verify(self, json_to_js(algorithm), key, signature, data))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::verify(self : SubtleCrypto, algorithm : V, key : JsValue, signature : JsValue, data : JsValue) -> Bool raise CfError {
+  let raw = await_promise(js_subtle_crypto_verify(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, signature, data))
   js_as_bool(raw)
 }
 
@@ -2718,8 +2718,8 @@ extern "js" fn js_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue,
 
 ///|
 /// The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
-pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : Json, data : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_digest(self, json_to_js(algorithm), data))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::digest(self : SubtleCrypto, algorithm : V, data : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_digest(self, CryptoAlgorithm::to_js_algorithm(algorithm), data))
   raw
 }
 
@@ -2732,8 +2732,8 @@ extern "js" fn js_subtle_crypto_generate_key(self : SubtleCrypto, algorithm : Js
 
 ///|
 /// The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)
-pub async fn SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_generate_key(self, json_to_js(algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : V, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_generate_key(self, CryptoAlgorithm::to_js_algorithm(algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
@@ -2746,8 +2746,8 @@ extern "js" fn js_subtle_crypto_derive_key(self : SubtleCrypto, algorithm : JsVa
 
 ///|
 /// The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)
-pub async fn SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : Json, base_key : JsValue, derived_key_algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_derive_key(self, json_to_js(algorithm), base_key, json_to_js(derived_key_algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : V, base_key : JsValue, derived_key_algorithm : W, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_derive_key(self, CryptoAlgorithm::to_js_algorithm(algorithm), base_key, CryptoAlgorithm::to_js_algorithm(derived_key_algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
@@ -2760,8 +2760,8 @@ extern "js" fn js_subtle_crypto_derive_bits(self : SubtleCrypto, algorithm : JsV
 
 ///|
 /// The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)
-pub async fn SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : Json, base_key : JsValue, length? : Double) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_derive_bits(self, json_to_js(algorithm), base_key, to_json_opt_to_js(length)))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : V, base_key : JsValue, length? : Double) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_derive_bits(self, CryptoAlgorithm::to_js_algorithm(algorithm), base_key, to_json_opt_to_js(length)))
   raw
 }
 
@@ -2774,8 +2774,8 @@ extern "js" fn js_subtle_crypto_import_key(self : SubtleCrypto, format : String,
 
 ///|
 /// The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)
-pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_import_key(self, format, key_data, json_to_js(algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : V, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_import_key(self, format, key_data, CryptoAlgorithm::to_js_algorithm(algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
@@ -2802,8 +2802,8 @@ extern "js" fn js_subtle_crypto_wrap_key(self : SubtleCrypto, format : String, k
 
 ///|
 /// The **`wrapKey()`** method of the SubtleCrypto interface "wraps" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)
-pub async fn SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : Json) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_wrap_key(self, format, key, wrapping_key, json_to_js(wrap_algorithm)))
+pub async fn[V : CryptoAlgorithm] SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : V) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_wrap_key(self, format, key, wrapping_key, CryptoAlgorithm::to_js_algorithm(wrap_algorithm)))
   raw
 }
 
@@ -2816,8 +2816,8 @@ extern "js" fn js_subtle_crypto_unwrap_key(self : SubtleCrypto, format : String,
 
 ///|
 /// The **`unwrapKey()`** method of the SubtleCrypto interface "unwraps" a key. This means that it takes as its input a key that has been exported and then encrypted (also called "wrapped"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)
-pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : Json, unwrapping_key : JsValue, unwrap_algorithm : Json, unwrapped_key_algorithm : Json, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(js_subtle_crypto_unwrap_key(self, format, json_to_js(wrapped_key), unwrapping_key, json_to_js(unwrap_algorithm), json_to_js(unwrapped_key_algorithm), extractable, json_to_js(ToJson::to_json(key_usages))))
+pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : V, unwrapped_key_algorithm : W, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(js_subtle_crypto_unwrap_key(self, format, wrapped_key, unwrapping_key, CryptoAlgorithm::to_js_algorithm(unwrap_algorithm), CryptoAlgorithm::to_js_algorithm(unwrapped_key_algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
@@ -3063,8 +3063,8 @@ extern "js" fn js_vectorize_query(self : Vectorize, vector : JsValue, options : 
 
 ///|
 /// Use the provided vector to perform a similarity search across the index.
-pub async fn Vectorize::query(self : Vectorize, vector : Json, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
-  let raw = await_promise(js_vectorize_query(self, json_to_js(vector), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Vectorize::query(self : Vectorize, vector : Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
+  let raw = await_promise(js_vectorize_query(self, js_array_from_values(vector.map(fn(__v) { js_from_double(__v) })), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -3120,7 +3120,7 @@ extern "js" fn js_vectorize_delete_by_ids(self : Vectorize, ids : JsValue) -> Js
 ///|
 /// Delete a list of vectors with a matching id.
 pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> VectorizeAsyncMutation raise CfError {
-  let raw = await_promise(js_vectorize_delete_by_ids(self, json_to_js(ToJson::to_json(ids))))
+  let raw = await_promise(js_vectorize_delete_by_ids(self, js_array_from_values(ids.map(fn(__v) { js_from_string(__v) }))))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -3134,7 +3134,7 @@ extern "js" fn js_vectorize_get_by_ids(self : Vectorize, ids : JsValue) -> JsPro
 ///|
 /// Get a list of vectors with a matching id.
 pub async fn Vectorize::get_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
-  let raw = await_promise(js_vectorize_get_by_ids(self, json_to_js(ToJson::to_json(ids))))
+  let raw = await_promise(js_vectorize_get_by_ids(self, js_array_from_values(ids.map(fn(__v) { js_from_string(__v) }))))
   js_to_json(raw)
 }
 
@@ -3498,8 +3498,8 @@ extern "js" fn js_container_destroy(self : Container, error : JsValue) -> JsProm
   #| }
 
 ///|
-pub async fn Container::destroy(self : Container, error? : Json) -> Unit raise CfError {
-  let raw = await_promise(js_container_destroy(self, json_opt_to_js(error)))
+pub async fn Container::destroy(self : Container, error? : String) -> Unit raise CfError {
+  let raw = await_promise(js_container_destroy(self, string_opt_to_js(error)))
   let _ = raw
   ()
 }
@@ -3554,7 +3554,7 @@ extern "js" fn js_container_exec(self : Container, cmd : JsValue, options : JsVa
 
 ///|
 pub async fn Container::exec(self : Container, cmd : Array[String], options? : Json) -> JsValue raise CfError {
-  let raw = await_promise(js_container_exec(self, json_to_js(ToJson::to_json(cmd)), json_opt_to_js(options)))
+  let raw = await_promise(js_container_exec(self, js_array_from_values(cmd.map(fn(__v) { js_from_string(__v) })), json_opt_to_js(options)))
   raw
 }
 

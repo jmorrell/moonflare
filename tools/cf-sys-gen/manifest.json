@@ -17,6 +17,17 @@
       "270": "Deg270"
     }
   },
+  "extraEnums": {
+    "VectorizeReturnMetadata": {
+      "base": "string",
+      "doc": "Metadata retrieval level for Vectorize queries.",
+      "members": {
+        "none": "None_",
+        "indexed": "Indexed",
+        "all": "All"
+      }
+    }
+  },
   "singletons": [
     {
       "module": "cloudflare:workers",
@@ -192,8 +203,58 @@
     "QueueSendOptions",
     "AnalyticsEngineDataPoint",
     "RateLimitOptions",
-    "R2ListOptions"
+    "R2ListOptions",
+    "R2HTTPMetadata",
+    "R2PutOptions"
   ],
+  "extraOptionStructs": [
+    {
+      "name": "WorkflowSendEventOptions",
+      "doc": "Cloudflare `WorkflowInstance::send_event` options struct. Maps `type_` to the JS `\"type\"` field.",
+      "fields": [
+        { "jsName": "type", "mbtName": "type_", "type": "string", "required": true },
+        { "jsName": "payload", "mbtName": "payload", "type": "json?", "required": false }
+      ]
+    }
+  ],
+  "optionStructOverrides": {
+    "AnalyticsEngineDataPoint": {
+      "indexes": "string[]?",
+      "blobs": "string[]?"
+    },
+    "VectorizeQueryOptions": {
+      "returnMetadata": "VectorizeReturnMetadata?"
+    },
+    "RequestInit": {
+      "headers": "string_map?"
+    },
+    "ResponseInit": {
+      "headers": "string_map?"
+    },
+    "ImageTransformationResponseOptions": {
+      "headers": "string_map?"
+    },
+    "R2HTTPMetadata": {
+      "contentType": "string?",
+      "contentLanguage": "string?",
+      "contentDisposition": "string?",
+      "contentEncoding": "string?",
+      "cacheControl": "string?",
+      "cacheExpiry": "skip"
+    },
+    "R2PutOptions": {
+      "onlyIf": "skip",
+      "httpMetadata": "R2HTTPMetadata?",
+      "customMetadata": "string_map?",
+      "md5": "skip",
+      "sha1": "skip",
+      "sha256": "skip",
+      "sha384": "skip",
+      "sha512": "skip",
+      "storageClass": "string?",
+      "ssecKey": "skip"
+    }
+  },
   "interfaces": {
     "Tracing": {
       "methods": {
@@ -219,7 +280,7 @@
         },
         "recordException": {
           "name": "record_exception",
-          "paramTypes": { "exception": "json" }
+          "paramTypes": { "exception": "string" }
         },
         "updateName": { "name": "update_name" },
         "setStatus": { "name": "set_status" },
@@ -408,7 +469,8 @@
         },
         "sendEvent": {
           "name": "send_event",
-          "paramTypes": { "arg0": "json" }
+          "paramTypes": { "arg0": "WorkflowSendEventOptions" },
+          "paramNames": { "arg0": "options" }
         }
       },
       "skipMethods": ["subscribe"]
@@ -505,7 +567,7 @@
         "put": {
           "name": "put",
           "overloadIndex": 1,
-          "paramTypes": { "key": "string", "value": "js_value", "options": "json?" }
+          "paramTypes": { "key": "string", "value": "js_value", "options": "R2PutOptions?" }
         },
         "list": {
           "name": "list",
@@ -622,7 +684,7 @@
       "constructors": [
         {
           "name": "new",
-          "params": [{ "name": "init", "type": "json", "optional": true }],
+          "params": [{ "name": "init", "type": "string_map?", "optional": true }],
           "doc": "Construct a new `Headers` object (`new Headers(init)`)."
         }
       ],
@@ -744,7 +806,7 @@
       "methods": {
         "cancel": {
           "name": "cancel",
-          "paramTypes": { "reason": "json" },
+          "paramTypes": { "reason": "string?" },
           "returnType": "async:void"
         },
         "getReader": { "name": "get_reader", "returnType": "js_value" },
@@ -766,7 +828,7 @@
       "methods": {
         "abort": {
           "name": "abort",
-          "paramTypes": { "reason": "json" },
+          "paramTypes": { "reason": "string?" },
           "returnType": "async:void"
         },
         "close": { "name": "close", "returnType": "async:void" },
@@ -784,13 +846,13 @@
       "methods": {
         "digest": {
           "name": "digest",
-          "paramTypes": { "algorithm": "json", "data": "js_value" },
+          "paramTypes": { "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" }, "data": "js_value" },
           "returnType": "async:js_value"
         },
         "sign": {
           "name": "sign",
           "paramTypes": {
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "key": "js_value",
             "data": "js_value"
           },
@@ -799,7 +861,7 @@
         "verify": {
           "name": "verify",
           "paramTypes": {
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "key": "js_value",
             "signature": "js_value",
             "data": "js_value"
@@ -809,7 +871,7 @@
         "encrypt": {
           "name": "encrypt",
           "paramTypes": {
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "key": "js_value",
             "plainText": "js_value"
           },
@@ -818,7 +880,7 @@
         "decrypt": {
           "name": "decrypt",
           "paramTypes": {
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "key": "js_value",
             "cipherText": "js_value"
           },
@@ -827,7 +889,7 @@
         "generateKey": {
           "name": "generate_key",
           "paramTypes": {
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "extractable": "bool",
             "keyUsages": "string[]"
           },
@@ -838,7 +900,7 @@
           "paramTypes": {
             "format": "string",
             "keyData": "js_value",
-            "algorithm": "json",
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
             "extractable": "bool",
             "keyUsages": "string[]"
           },
@@ -847,6 +909,49 @@
         "exportKey": {
           "name": "export_key",
           "paramTypes": { "format": "string", "key": "js_value" },
+          "returnType": "async:js_value"
+        },
+        "deriveKey": {
+          "name": "derive_key",
+          "paramTypes": {
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+            "baseKey": "js_value",
+            "derivedKeyAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+            "extractable": "bool",
+            "keyUsages": "string[]"
+          },
+          "returnType": "async:js_value"
+        },
+        "deriveBits": {
+          "name": "derive_bits",
+          "paramTypes": {
+            "algorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+            "baseKey": "js_value",
+            "length": "double?"
+          },
+          "returnType": "async:js_value"
+        },
+        "wrapKey": {
+          "name": "wrap_key",
+          "paramTypes": {
+            "format": "string",
+            "key": "js_value",
+            "wrappingKey": "js_value",
+            "wrapAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" }
+          },
+          "returnType": "async:js_value"
+        },
+        "unwrapKey": {
+          "name": "unwrap_key",
+          "paramTypes": {
+            "format": "string",
+            "wrappedKey": "js_value",
+            "unwrappingKey": "js_value",
+            "unwrapAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+            "unwrappedKeyAlgorithm": { "trait": "CryptoAlgorithm", "method": "to_js_algorithm" },
+            "extractable": "bool",
+            "keyUsages": "string[]"
+          },
           "returnType": "async:js_value"
         },
         "timingSafeEqual": {
@@ -926,7 +1031,7 @@
         "describe": { "name": "describe", "returnType": "async:json" },
         "query": {
           "name": "query",
-          "paramTypes": { "vector": "json", "options": "VectorizeQueryOptions" },
+          "paramTypes": { "vector": "double[]", "options": "VectorizeQueryOptions" },
           "returnType": "async:VectorizeMatches"
         },
         "queryById": {
@@ -1029,7 +1134,7 @@
         "monitor": { "name": "monitor" },
         "destroy": {
           "name": "destroy",
-          "paramTypes": { "error": "json" }
+          "paramTypes": { "error": "string?" }
         },
         "signal": {
           "name": "signal",

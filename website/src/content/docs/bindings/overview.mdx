@@ -136,6 +136,15 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 let put = @cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0)
 let format = @cf_sys.ImageOutputFormat::Webp
 let output = @cf_sys.ImageOutputOptions::new(format=format, quality=80.0)
+let r2_options = @cf_sys.R2PutOptions::new(
+  http_metadata=@cf_sys.R2HTTPMetadata::new(content_type="text/plain"),
+  custom_metadata=Map([("author", "ada")]),
+)
+let level = @cf_sys.VectorizeReturnMetadata::All
+let event = @cf_sys.WorkflowSendEventOptions::new(type_="order-approved")
+let request_init = @cf_sys.RequestInit::new(
+  headers=Map([("content-type", "application/json")]),
+)
 ```
 
 `JsValue` is an opaque JavaScript handle (`any` on `--target js`, `externref` on `--target wasm-gc`). Convert values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, and `js_null` / `js_undefined` / `js_is_nullish`. Full type, method, option, and enum signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).

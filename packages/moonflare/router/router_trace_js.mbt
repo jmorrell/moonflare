@@ -23,10 +23,7 @@ fn trace_route_error(err : Error) -> Unit {
   match active_root_span() {
     Some(span) => {
       let msg = "\{err}"
-      let exc = Json::object(
-        Map([("name", Json::string("Error")), ("message", Json::string(msg))]),
-      )
-      span.record_exception(exc) catch { _ => () }
+      span.record_exception(msg) catch { _ => () }
       let _ = span.set_status({
         code: @cf_sys.TracingSpanStatusCode::Error,
         message: Some(msg),

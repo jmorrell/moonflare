@@ -417,8 +417,8 @@ export function createCfSysImports({
     "WorkflowInstance_status"(self) {
       try { return Promise.resolve(self["status"]()); } catch (err) { return Promise.reject(err); }
     },
-    "WorkflowInstance_send_event"(self, arg0) {
-      try { return Promise.resolve(self["sendEvent"](arg0)); } catch (err) { return Promise.reject(err); }
+    "WorkflowInstance_send_event"(self, options) {
+      try { return Promise.resolve(self["sendEvent"](options)); } catch (err) { return Promise.reject(err); }
     },
     "SecretsStoreSecret_get"(self) {
       try { return Promise.resolve(self["get"]()); } catch (err) { return Promise.reject(err); }

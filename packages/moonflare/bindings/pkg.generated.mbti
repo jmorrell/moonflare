@@ -220,7 +220,7 @@ pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
 pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
 pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
 pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
-pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise
+pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
 
 pub(all) struct TailEvent {
   script_name : String?

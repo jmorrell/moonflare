@@ -276,35 +276,59 @@ function registerLiteralEnum(enumMap, enumNames, enumVariants, union, opts) {
   return { kind: "enum", name };
 }
 
-function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet) {
+function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet, enumMap) {
   optionStructSet = optionStructSet || new Set();
   if (spec && typeof spec === "object") {
-    if (typeof spec.trait === "string") return { kind: "trait", name: spec.trait };
+    if (typeof spec.trait === "string") {
+      return {
+        kind: "trait",
+        name: spec.trait,
+        method: typeof spec.method === "string" ? spec.method : "to_js_attr",
+      };
+    }
     if (typeof spec.type === "string") {
-      return parseOverrideType(spec.type, handleSet, dataStructSet, optionStructSet);
+      return parseOverrideType(spec.type, handleSet, dataStructSet, optionStructSet, enumMap);
     }
     return { kind: "js_value" };
   }
   spec = String(spec);
   if (spec.startsWith("trait:")) {
-    return { kind: "trait", name: spec.slice(6) };
+    return { kind: "trait", name: spec.slice(6), method: "to_js_attr" };
   }
   if (spec.startsWith("async:")) {
     return {
       kind: "async",
-      inner: parseOverrideType(spec.slice(6), handleSet, dataStructSet, optionStructSet),
+      inner: parseOverrideType(
+        spec.slice(6),
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+        enumMap,
+      ),
     };
   }
   if (spec.endsWith("?")) {
     return {
       kind: "option",
-      inner: parseOverrideType(spec.slice(0, -1), handleSet, dataStructSet, optionStructSet),
+      inner: parseOverrideType(
+        spec.slice(0, -1),
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+        enumMap,
+      ),
     };
   }
   if (spec.endsWith("[]")) {
     return {
       kind: "array",
-      inner: parseOverrideType(spec.slice(0, -2), handleSet, dataStructSet, optionStructSet),
+      inner: parseOverrideType(
+        spec.slice(0, -2),
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+        enumMap,
+      ),
     };
   }
   switch (spec) {
@@ -315,8 +339,10 @@ function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet) {
     case "int":
     case "json":
     case "js_value":
+    case "string_map":
       return { kind: spec };
     default:
+      if (enumMap && enumMap.has(spec)) return { kind: "enum", name: spec };
       if (handleSet.has(spec)) return { kind: "handle", name: spec };
       if (dataStructSet.has(spec)) return { kind: "data", name: spec };
       if (optionStructSet.has(spec)) return { kind: "option_struct", name: spec };
@@ -577,10 +603,41 @@ function extractIr(manifest) {
   const optionStructNames = (manifest.optionStructs || []).map((entry) =>
     typeof entry === "string" ? entry : entry.name,
   );
-  const optionStructSet = new Set(optionStructNames);
+  const extraOptionStructs = manifest.extraOptionStructs || [];
+  const optionStructSet = new Set([
+    ...optionStructNames,
+    ...extraOptionStructs.map((entry) => entry.name),
+  ]);
   const enumMap = new Map();
   const enumNames = manifest.enumNames || {};
   const enumVariants = manifest.enumVariants || {};
+
+  for (const [enumName, cfg] of Object.entries(manifest.extraEnums || {})) {
+    const base = cfg.base || "string";
+    const members = [];
+    if (Array.isArray(cfg.members)) {
+      for (const m of cfg.members) {
+        if (typeof m === "string") {
+          members.push({ name: m, value: m });
+        } else {
+          members.push({ name: m.name, value: m.value });
+        }
+      }
+    } else {
+      for (const [value, name] of Object.entries(cfg.members || {})) {
+        members.push({
+          name,
+          value: base === "number" ? Number(value) : value,
+        });
+      }
+    }
+    enumMap.set(enumName, {
+      name: enumName,
+      base,
+      doc: cfg.doc || `TypeScript literal union \`${enumName}\`.`,
+      members,
+    });
+  }
 
   function classifyStructFieldType(typeNode, ownerName, fieldJsName) {
     const split = splitNullableUnion(typeNode);
@@ -654,6 +711,7 @@ function extractIr(manifest) {
         handleSet,
         dataStructSet,
         optionStructSet,
+        enumMap,
       );
       if (optional && t.kind !== "option") t = { kind: "option", inner: t };
       params.push({
@@ -668,15 +726,28 @@ function extractIr(manifest) {
     return params;
   }
 
-  function buildParams(sig, ifaceName, paramTypeOverrides, fixedArgs) {
+  function buildParams(
+    sig,
+    ifaceName,
+    paramTypeOverrides,
+    fixedArgs,
+    paramNameOverrides,
+  ) {
     const params = [];
     const fixed = fixedArgs || {};
+    const nameOverrides = paramNameOverrides || {};
     sig.parameters.forEach((p, idx) => {
       if (Object.prototype.hasOwnProperty.call(fixed, String(idx))) return;
       const pName = getPropertyNameText(p.name) || `arg${idx}`;
       const optional = Boolean(p.questionToken);
       let t = paramTypeOverrides[pName]
-        ? parseOverrideType(paramTypeOverrides[pName], handleSet, dataStructSet, optionStructSet)
+        ? parseOverrideType(
+            paramTypeOverrides[pName],
+            handleSet,
+            dataStructSet,
+            optionStructSet,
+            enumMap,
+          )
         : mapTsTypeNode(
             p.type,
             ifaceName,
@@ -686,9 +757,11 @@ function extractIr(manifest) {
             optionStructSet,
           );
       if (optional && t.kind !== "option") t = { kind: "option", inner: t };
+      const mbtNameOverride =
+        nameOverrides[pName] !== undefined ? nameOverrides[pName] : nameOverrides[String(idx)];
       params.push({
         jsName: pName,
-        mbtName: safeMbtIdent(pName),
+        mbtName: safeMbtIdent(mbtNameOverride || pName),
         optional,
         rest: Boolean(p.dotDotDotToken),
         type: t,
@@ -923,7 +996,13 @@ function extractIr(manifest) {
         if (occ.forceOptional === false) optional = false;
         let t;
         if (hasTypeOverride) {
-          t = parseOverrideType(override, handleSet, dataStructSet, optionStructSet);
+          t = parseOverrideType(
+            override,
+            handleSet,
+            dataStructSet,
+            optionStructSet,
+            enumMap,
+          );
         } else {
           t = classifyStructFieldType(occ.member.type, structName, jsName);
         }
@@ -981,6 +1060,7 @@ function extractIr(manifest) {
 
   // Extract option structs (interfaces, classes, and `type X = { ... }` aliases)
   const optionStructs = [];
+  const optionStructOverrides = manifest.optionStructOverrides || {};
   for (const structName of optionStructNames) {
     const decls = declMap.get(structName) || [];
     const aliasDecl = typeAliasMap.get(structName);
@@ -995,13 +1075,48 @@ function extractIr(manifest) {
     if (aliasDecl) members.push(...collectTypeNodeMembers(aliasDecl.type));
     const fields = [];
     const seen = new Set();
+    const overrides = optionStructOverrides[structName] || {};
     for (const member of members) {
       if (!ts.isPropertySignature(member)) continue;
       const jsName = getPropertyNameText(member.name);
       if (!jsName || seen.has(jsName)) continue;
       seen.add(jsName);
-      const optional = Boolean(member.questionToken);
-      let fieldType = classifyStructFieldType(member.type, structName, jsName);
+      const override = overrides[jsName];
+      if (override === "skip") continue;
+      if (override && typeof override === "object" && override.skip === true) continue;
+      const hasTypeOverride =
+        override !== undefined &&
+        override !== null &&
+        (typeof override === "string" ||
+          (typeof override === "object" &&
+            (override.type !== undefined || override.trait !== undefined)));
+      let optional = Boolean(member.questionToken);
+      if (
+        override &&
+        typeof override === "object" &&
+        override.optional === true
+      ) {
+        optional = true;
+      }
+      if (
+        override &&
+        typeof override === "object" &&
+        override.optional === false
+      ) {
+        optional = false;
+      }
+      let fieldType;
+      if (hasTypeOverride) {
+        fieldType = parseOverrideType(
+          override,
+          handleSet,
+          dataStructSet,
+          optionStructSet,
+          enumMap,
+        );
+      } else {
+        fieldType = classifyStructFieldType(member.type, structName, jsName);
+      }
       fieldType = normalizeOptionStructFieldType(fieldType);
       if (optional) {
         if (fieldType.kind !== "option") {
@@ -1010,16 +1125,60 @@ function extractIr(manifest) {
           fieldType = fieldType.inner;
         }
       }
+      const mbtName =
+        override &&
+        typeof override === "object" &&
+        (override.mbtName || override.name)
+          ? safeMbtIdent(override.mbtName || override.name)
+          : safeMbtIdent(jsName);
       fields.push({
         jsName,
-        mbtName: safeMbtIdent(jsName),
-        required: !optional,
+        mbtName,
+        required: fieldType.kind !== "option",
         type: fieldType,
       });
     }
     optionStructs.push({
       name: structName,
       doc: extractJsDoc(decls[0] || aliasDecl, sf),
+      fields,
+    });
+  }
+
+  for (const extra of extraOptionStructs) {
+    const fields = [];
+    const seen = new Set();
+    for (const f of extra.fields || []) {
+      const jsName = f.jsName || f.name;
+      if (!jsName || seen.has(jsName)) continue;
+      seen.add(jsName);
+      const mbtName = safeMbtIdent(f.mbtName || f.name || jsName);
+      let fieldType = parseOverrideType(
+        f.type !== undefined ? f.type : "json",
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+        enumMap,
+      );
+      fieldType = normalizeOptionStructFieldType(fieldType);
+      let required = f.required !== undefined ? Boolean(f.required) : fieldType.kind !== "option";
+      if (!required) {
+        if (fieldType.kind !== "option") {
+          fieldType = { kind: "option", inner: fieldType };
+        } else if (fieldType.inner.kind === "option") {
+          fieldType = fieldType.inner;
+        }
+      }
+      fields.push({
+        jsName,
+        mbtName,
+        required,
+        type: fieldType,
+      });
+    }
+    optionStructs.push({
+      name: extra.name,
+      doc: extra.doc || `Cloudflare \`${extra.name}\` options struct.`,
       fields,
     });
   }
@@ -1063,7 +1222,13 @@ function extractIr(manifest) {
         seenProps.add(jsName);
         const pCfg = propCfgs[jsName] || {};
         const retType = pCfg.type
-          ? parseOverrideType(pCfg.type, handleSet, dataStructSet, optionStructSet)
+          ? parseOverrideType(
+              pCfg.type,
+              handleSet,
+              dataStructSet,
+              optionStructSet,
+              enumMap,
+            )
           : mapTsTypeNode(
               member.type,
               ifaceName,
@@ -1113,10 +1278,22 @@ function extractIr(manifest) {
             matched = sigs[idx];
           }
           const fixedArgs = rule.fixedArgs || {};
-          const params = buildParams(matched, ifaceName, rule.paramTypes || {}, fixedArgs);
+          const params = buildParams(
+            matched,
+            ifaceName,
+            rule.paramTypes || {},
+            fixedArgs,
+            rule.paramNames || {},
+          );
           const typeParams = assignTraitTypeParams(params);
           const returnType = rule.returnType
-            ? parseOverrideType(rule.returnType, handleSet, dataStructSet, optionStructSet)
+            ? parseOverrideType(
+                rule.returnType,
+                handleSet,
+                dataStructSet,
+                optionStructSet,
+                enumMap,
+              )
             : mapTsTypeNode(
                 matched.type,
                 ifaceName,
@@ -1148,10 +1325,22 @@ function extractIr(manifest) {
           : 0;
       const sig = sigs[sigIndex];
       const paramTypeOverrides = mCfg.paramTypes || {};
-      const params = buildParams(sig, ifaceName, paramTypeOverrides, {});
+      const params = buildParams(
+        sig,
+        ifaceName,
+        paramTypeOverrides,
+        {},
+        mCfg.paramNames || {},
+      );
       const typeParams = assignTraitTypeParams(params);
       const returnType = mCfg.returnType
-        ? parseOverrideType(mCfg.returnType, handleSet, dataStructSet, optionStructSet)
+        ? parseOverrideType(
+            mCfg.returnType,
+            handleSet,
+            dataStructSet,
+            optionStructSet,
+            enumMap,
+          )
         : mapTsTypeNode(
             sig.type,
             ifaceName,
@@ -1205,7 +1394,13 @@ function extractIr(manifest) {
         fixedArgs,
         totalJsArity,
         returnType: m.returnType
-          ? parseOverrideType(m.returnType, handleSet, dataStructSet, optionStructSet)
+          ? parseOverrideType(
+              m.returnType,
+              handleSet,
+              dataStructSet,
+              optionStructSet,
+              enumMap,
+            )
           : { kind: "js_value" },
       };
     });
@@ -1238,7 +1433,13 @@ function extractIr(manifest) {
       fixedArgs,
       totalJsArity,
       returnType: g.returnType
-        ? parseOverrideType(g.returnType, handleSet, dataStructSet, optionStructSet)
+        ? parseOverrideType(
+            g.returnType,
+            handleSet,
+            dataStructSet,
+            optionStructSet,
+            enumMap,
+          )
         : { kind: "js_value" },
     };
   });
@@ -1284,6 +1485,8 @@ function mbtType(t) {
       return "Json";
     case "js_value":
       return "JsValue";
+    case "string_map":
+      return "Map[String, String]";
     case "handle":
       return t.name;
     case "data":
@@ -1359,6 +1562,8 @@ function valueToJsValueExpr(expr, t) {
       return `json_to_js(${expr})`;
     case "js_value":
       return expr;
+    case "string_map":
+      return `string_map_to_js(${expr})`;
     case "handle":
       return `${t.name}::as_js_value(${expr})`;
     case "data":
@@ -1376,6 +1581,12 @@ function valueToJsValueExpr(expr, t) {
       if (t.inner.kind === "option_struct") {
         return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
       }
+      if (t.inner.kind === "double") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
+      }
+      if (t.inner.kind === "string") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_string(__v) }))`;
+      }
       if (t.inner.kind === "option") {
         const innerVal = valueToJsValueExpr("v", t.inner.inner);
         return `js_array_from_values(${expr}.map((__v) => match __v { Some(v) => ${innerVal}; None => js_null() }))`;
@@ -1383,7 +1594,7 @@ function valueToJsValueExpr(expr, t) {
       return `json_to_js(ToJson::to_json(${expr}))`;
     case "trait":
       if (t.name === "ToJson") return `json_to_js(ToJson::to_json(${expr}))`;
-      return `${t.name}::to_js_attr(${expr})`;
+      return `${t.name}::${t.method || "to_js_attr"}(${expr})`;
     case "option":
       return `match ${expr} { Some(v) => ${valueToJsValueExpr("v", t.inner)}; None => js_undefined() }`;
     default:
@@ -1399,6 +1610,7 @@ function typeSupportsToJson(t) {
     case "double":
     case "int":
     case "json":
+    case "string_map":
     case "data":
     case "enum":
     case "option_struct":
@@ -1424,6 +1636,8 @@ function marshalArgToJsValue(expr, t) {
       return expr;
     case "json":
       return `json_to_js(${expr})`;
+    case "string_map":
+      return `string_map_to_js(${expr})`;
     case "data":
     case "enum":
       return `json_to_js(ToJson::to_json(${expr}))`;
@@ -1439,6 +1653,12 @@ function marshalArgToJsValue(expr, t) {
       if (t.inner.kind === "option_struct") {
         return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
       }
+      if (t.inner.kind === "double") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
+      }
+      if (t.inner.kind === "string") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_string(__v) }))`;
+      }
       if (t.inner.kind === "option") {
         const innerVal = valueToJsValueExpr("v", t.inner.inner);
         return `js_array_from_values(${expr}.map((__v) => match __v { Some(v) => ${innerVal}; None => js_null() }))`;
@@ -1446,12 +1666,15 @@ function marshalArgToJsValue(expr, t) {
       return `json_to_js(ToJson::to_json(${expr}))`;
     case "trait":
       if (t.name === "ToJson") return `json_to_js(ToJson::to_json(${expr}))`;
-      return `${t.name}::to_js_attr(${expr})`;
+      return `${t.name}::${t.method || "to_js_attr"}(${expr})`;
     case "option": {
       const inner = t.inner;
       if (inner.kind === "json") return `json_opt_to_js(${expr})`;
       if (inner.kind === "string") return `string_opt_to_js(${expr})`;
       if (inner.kind === "js_value") return `js_opt_to_js(${expr})`;
+      if (inner.kind === "string_map") {
+        return `match ${expr} { Some(v) => string_map_to_js(v); None => js_undefined() }`;
+      }
       if (inner.kind === "option_struct") {
         return `match ${expr} { Some(v) => v.to_js_value(); None => js_undefined() }`;
       }
@@ -1471,7 +1694,7 @@ function marshalArgToJsValue(expr, t) {
         if (inner.name === "ToJson") {
           return `match ${expr} { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }`;
         }
-        return `match ${expr} { Some(v) => ${inner.name}::to_js_attr(v); None => js_undefined() }`;
+        return `match ${expr} { Some(v) => ${inner.name}::${inner.method || "to_js_attr"}(v); None => js_undefined() }`;
       }
       return `json_opt_to_js(${expr})`;
     }

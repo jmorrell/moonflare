@@ -119,7 +119,7 @@ pub async fn create_user(env : AppEnv, name : String) -> Double raise Error {
   let result = env
     .db()
     .prepare("INSERT INTO users (name) VALUES (?)")
-    .bind_one(Json::string(name))
+    .bind_one(name)
     .run()
   result.meta.last_row_id
 }
@@ -139,7 +139,7 @@ pub async fn find_user(env : AppEnv, id : Int32) -> User? raise Error {
   env
     .db()
     .prepare("SELECT id, name FROM users WHERE id = ?")
-    .bind_one(Json::number(id.to_double()))
+    .bind_one(id)
     .first_as()
 }
 
@@ -159,8 +159,8 @@ Run several statements in one batch:
 pub async fn create_users(env : AppEnv, first : String, second : String) -> Array[@cf_sys.D1Result] raise Error {
   let db = env.db()
   db.batch([
-    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(Json::string(first)),
-    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(Json::string(second)),
+    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(first),
+    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(second),
   ])
 }
 ```
@@ -199,7 +199,14 @@ pub async fn save_note(
   key : String,
   body : String,
 ) -> String raise Error {
-  let stored = env.uploads().put_text("notes/" + key, body)
+  let stored = env.uploads().put_text(
+    "notes/" + key,
+    body,
+    options=@cf_sys.R2PutOptions::new(
+      http_metadata=@cf_sys.R2HTTPMetadata::new(content_type="text/plain"),
+      custom_metadata=Map([("author", "ada")]),
+    ),
+  )
   stored.etag()
 }
 
@@ -209,7 +216,7 @@ pub async fn read_note(env : AppEnv, key : String) -> String? raise Error {
 }
 ```
 
-`put`, `put_text`, and `put_bytes` currently accept options as a `Json` object rather than a typed options struct. For example, pass `options=Json::object(Map([("httpMetadata", Json::object(Map([("contentType", Json::string("text/plain"))]))) ]))`. `put` accepts any `JsValue` (strings via `js_from_string`, bytes via `js_from_bytes`, or a stream).
+`put`, `put_text`, and `put_bytes` accept a typed `@cf_sys.R2PutOptions` with `http_metadata`, `custom_metadata` (`Map[String, String]`), and `storage_class`. Use `@cf_sys.R2HTTPMetadata::new(content_type=..., cache_control=...)` for HTTP metadata. `put` accepts any `JsValue` (strings via `js_from_string`, bytes via `js_from_bytes`, or a stream).
 
 ### Metadata and delete
 
@@ -251,10 +258,10 @@ pub async fn cached_product(
       let response = @cf_sys.Response::new(
         body=@cf_sys.js_from_string(payload),
         init=@cf_sys.ResponseInit::new(
-          headers=Json::object(Map([
-            ("content-type", Json::string("application/json")),
-            ("cache-control", Json::string("public, max-age=60")),
-          ])),
+          headers=Map([
+            ("content-type", "application/json"),
+            ("cache-control", "public, max-age=60"),
+          ]),
         ),
       )
       cache.put_url(url, response)
