@@ -136,6 +136,28 @@ describe("MoonFlare Astro Starlight docs site", () => {
     expect(html).not.toMatch(/>\s*EXT\s*</);
   });
 
+  it("renders a desktop sidebar collapse toggle on docs pages and zero #warnings(\"-67\") in docs", () => {
+    const quickstartHtml = fs.readFileSync(
+      path.join(DIST, "start/quickstart/index.html"),
+      "utf8",
+    );
+    expect(quickstartHtml).toContain("data-sidebar-toggle");
+    expect(quickstartHtml).toContain("moonflare-sidebar-collapsed");
+
+    const homeHtml = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+    expect(homeHtml).not.toContain("data-sidebar-toggle");
+
+    const mdxFiles = walkFiles(DOCS_DIR, ".mdx");
+    const warningHits = [];
+    for (const file of mdxFiles) {
+      const text = fs.readFileSync(file, "utf8");
+      if (text.includes('#warnings("-67")')) {
+        warningHits.push(path.relative(ROOT, file));
+      }
+    }
+    expect(warningHits).toEqual([]);
+  });
+
   it("contains zero stale removed @bindings.* or TestEnv mock references", () => {
     const mdxFiles = walkFiles(DOCS_DIR, ".mdx");
     const stalePattern =

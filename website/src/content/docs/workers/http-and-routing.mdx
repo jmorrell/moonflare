@@ -227,8 +227,7 @@ CR and LF are stripped from `event` and `id` field names. `id` must not contain 
 For a standalone handler, answer preflight requests with `cors.preflight(req)` before applying CORS headers to the actual response:
 
 ```moonbit
-#warnings("-67")
-pub async fn fetch(
+pub fn fetch(
   req : @http.Request,
   _env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,

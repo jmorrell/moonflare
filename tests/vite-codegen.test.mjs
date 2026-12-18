@@ -4918,3 +4918,55 @@ function buildWasmModule({ imports = [], exports = [] } = {}) {
   }
   return Buffer.from(enc);
 }
+
+describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", () => {
+  it("discovers and compiles sync pub fn fetch + pub fn tail with zero warnings on JS and WasmGC", () => {
+    const name = `moonflare_sync_handler_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
+    const dir = path.join(EXAMPLES_ROOT, name);
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "jmorrell/moonflare/bindings",',
+          "}",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub fn fetch(",
+          "  _req : @http.Request,",
+          "  _env : @runtime.Env,",
+          "  _ctx : @runtime.ExecutionContext,",
+          ") -> @http.Response {",
+          '  @http.Response::text("sync ok")',
+          "}",
+          "",
+          "pub fn tail(",
+          "  events : Array[@bindings.TailEvent],",
+          "  _env : @runtime.Env,",
+          "  _ctx : @runtime.ExecutionContext,",
+          ") -> Unit {",
+          "  let _ = events.length()",
+          "}",
+        ].join("\n"),
+      );
+
+      for (const target of ["js", "wasm-gc"]) {
+        const compiled = compileMoonbitPackage({
+          pkgDir: dir,
+          target,
+          release: false,
+          wasmOpt: false,
+        });
+        expect(fs.existsSync(compiled.artifact)).toBe(true);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

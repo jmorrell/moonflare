@@ -781,27 +781,30 @@ function detectHandlers({ cleanCombined, handlers }) {
     handlers.explicit = true;
   }
 
-  const fnHandlers = [
-    ["fetch", true],
-    ["scheduled", true],
-    ["queue", true],
-    ["tail", true],
-    ["email", true],
-    ["register", false],
-  ];
-  for (const [key, isAsync] of fnHandlers) {
+  for (const key of ["fetch", "scheduled", "queue", "tail", "email"]) {
     if (handlers[key]) continue;
-    const re = isAsync
-      ? new RegExp(`\\bpub\\s+async\\s+fn\\s+${key}\\b`)
-      : new RegExp(`\\bpub\\s+fn\\s+${key}\\s*\\(`);
-    handlers[key] = re.test(cleanCombined);
+    const asyncRe = new RegExp(`\\bpub\\s+async\\s+fn\\s+${key}\\s*\\(`);
+    const syncRe = new RegExp(`\\bpub\\s+fn\\s+${key}\\s*\\(`);
+    if (asyncRe.test(cleanCombined)) {
+      handlers[key] = true;
+      handlers[`${key}IsSync`] = false;
+    } else if (syncRe.test(cleanCombined)) {
+      handlers[key] = true;
+      handlers[`${key}IsSync`] = true;
+    }
+  }
+  if (!handlers.register) {
+    handlers.register = /\bpub\s+fn\s+register\s*\(/.test(cleanCombined);
   }
 
   // AppEnv detection from `.mbt` source is authoritative; capture the owner
   // alias so `@other.AppEnv` handlers wrap with `@other.AppEnv::from`.
   for (const key of ["fetch", "scheduled", "queue", "tail", "email"]) {
     if (!handlers[key]) continue;
-    const sig = findFnSignature(cleanCombined, key, { async: true });
+    const sig =
+      findFnSignature(cleanCombined, key, { async: !handlers[`${key}IsSync`] }) ??
+      findFnSignature(cleanCombined, key, { async: true }) ??
+      findFnSignature(cleanCombined, key, { async: false });
     const parts = sig ? splitTopLevelCommas(sig) : [];
     const envType = paramTypeOf(parts[1]);
     const owner = appEnvOwnerAlias(envType);

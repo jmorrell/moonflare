@@ -6,8 +6,7 @@ description: An introduction to Cloudflare Workers concepts for MoonBit develope
 Cloudflare runs your code when an event arrives. For an HTTP request, it calls your exported `fetch` function and sends the returned response to the client:
 
 ```moonbit
-#warnings("-67")
-pub async fn fetch(
+pub fn fetch(
   _req : @http.Request,
   _env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
@@ -82,8 +81,7 @@ Pick a Cloudflare service for durable state and background work:
 Once `fetch` returns an `@http.Response`, the runtime may freeze or terminate the isolate unless you tell it about background work with `ctx.wait_until(...)`. The closure type is `async fn() noraise`, so catch errors inside it:
 
 ```moonbit
-#warnings("-67")
-pub async fn fetch(
+pub fn fetch(
   req : @http.Request,
   env : AppEnv,
   ctx : @runtime.ExecutionContext,

@@ -18,6 +18,16 @@ export default defineConfig({
         },
       ],
       customCss: ["./src/styles/custom.css"],
+      components: {
+        SiteTitle: "./src/components/SiteTitle.astro",
+      },
+      head: [
+        {
+          tag: "script",
+          content:
+            'try{if(localStorage.getItem("moonflare-sidebar-collapsed")==="true"){document.documentElement.dataset.sidebarCollapsed="true"}}catch{}',
+        },
+      ],
       editLink: {
         baseUrl:
           "https://github.com/jmorrell/moonflare/edit/main/website/",

@@ -96,8 +96,7 @@ When a queue handler returns without error, Cloudflare implicitly acknowledges e
 Connect this Worker as a [Tail Worker](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) on a producer Worker to receive `tail` events:
 
 ```moonbit
-#warnings("-67")
-pub async fn tail(
+pub fn tail(
   events : Array[@bindings.TailEvent],
   _env : AppEnv,
   _ctx : @runtime.ExecutionContext,
@@ -118,8 +117,7 @@ pub async fn tail(
 Configure [inbound email routing](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) so matching mail invokes `email`:
 
 ```moonbit
-#warnings("-67")
-pub async fn email(
+pub fn email(
   message : @bindings.EmailMessage,
   _env : AppEnv,
   _ctx : @runtime.ExecutionContext,

@@ -1315,10 +1315,19 @@ export function createZeroBoilerplateWrapper({
     @${userAlias}.${key}(${event}, ${appEnvFrom(key)}(raw_env), ctx)
   })`;
 
+  const wrapSync = (key, event) =>
+    `  @bindings.on_${key}(async fn(${event}, raw_env, ctx) {
+    @${userAlias}.${key}(${event}, raw_env, ctx)
+  })`;
+
   if (handlers.fetch) {
     if (handlers.fetchUsesAppEnv) {
       initLines.push(`  @http.on_fetch(async fn(req, raw_env, ctx) {
     @${userAlias}.fetch(req, ${appEnvFrom("fetch")}(raw_env), ctx)
+  })`);
+    } else if (handlers.fetchIsSync) {
+      initLines.push(`  @http.on_fetch(async fn(req, raw_env, ctx) {
+    @${userAlias}.fetch(req, raw_env, ctx)
   })`);
     } else {
       initLines.push(`  @http.on_fetch(@${userAlias}.fetch)`);
@@ -1329,6 +1338,8 @@ export function createZeroBoilerplateWrapper({
     const event = key === "tail" ? "events" : key === "email" ? "message" : key === "queue" ? "batch" : "event";
     if (handlers[`${key}UsesAppEnv`]) {
       initLines.push(wrapEnv(key, event));
+    } else if (handlers[`${key}IsSync`]) {
+      initLines.push(wrapSync(key, event));
     } else {
       initLines.push(`  @bindings.on_${key}(@${userAlias}.${key})`);
     }
@@ -1421,6 +1432,8 @@ ${imports.join("\n")}
 }
 
 pkgtype(kind: "foreign_library")
+
+warnings = "-67"
 
 options(
   link: {

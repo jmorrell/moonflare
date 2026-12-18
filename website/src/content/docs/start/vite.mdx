@@ -56,7 +56,7 @@ Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
 
 At dev and build time, the plugin does three separate things:
 
-1. **Discovering handlers and classes.** It finds top-level `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
+1. **Discovering handlers and classes.** It finds top-level `pub fn` or `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
 2. **Generating `moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for supported bindings, typed local RPC clients, and `AppExports` for named Worker and Durable Object exports next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
 3. **Configuring Cloudflare resources.** `cloudflare.config.ts` declares bindings and exports for Cloudflare. The plugin does not create resources locally; `cf deploy` handles provisioning.
 
