@@ -3,7 +3,9 @@ title: Workflows
 description: Define durable Cloudflare Workflows with WorkflowEntrypoint, WorkflowStep, typed payloads, and runtime instance control in MoonFlare.
 ---
 
-[Cloudflare Workflows](https://developers.cloudflare.com/workflows/) run durable, multi-step orchestrations that survive sleeps, retries, and waits for external events. MoonFlare exposes a `@bindings.WorkflowEntrypoint` trait for the workflow definition and `@cf_sys.Workflow` / `@cf_sys.WorkflowInstance` for triggering and managing instances from your HTTP handlers.
+A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a job in steps. Cloudflare saves each completed step's result, so the workflow can resume after a delay, failure, or external event. Code outside step callbacks runs again on every replay, and step callbacks can run more than once, so keep external side effects idempotent. See Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/), [Workers API](https://developers.cloudflare.com/workflows/build/workers-api/), [Events and parameters](https://developers.cloudflare.com/workflows/build/events-and-parameters/), [Triggering Workflows](https://developers.cloudflare.com/workflows/build/trigger-workflows/), and [Sleeping and retrying](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/).
+
+MoonFlare exposes a `@bindings.WorkflowEntrypoint` trait for the workflow definition and `@cf_sys.Workflow` / `@cf_sys.WorkflowInstance` for triggering and managing instances from your HTTP handlers.
 
 ## Defining a Workflow
 
@@ -15,9 +17,37 @@ pub(open) trait WorkflowEntrypoint {
 }
 ```
 
-`moonflare/vite` discovers each `pub struct` implementing `@bindings.WorkflowEntrypoint` and `pub async fn <Name>::run(self, event, step)` and exports it as a Cloudflare `WorkflowEntrypoint` subclass.
+The MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) discover each `pub struct` implementing `@bindings.WorkflowEntrypoint` and `pub async fn <Name>::run(self, event, step)` and export it as a Cloudflare `WorkflowEntrypoint` subclass.
+
+Lead with typed payloads. Define `#derive(ToJson, FromJson)` structs and use `event.payload_as()` and `step.do_step_as()` instead of matching nested `Json` values:
 
 ```moonbit
+#derive(ToJson, FromJson, Eq)
+pub(all) struct OrderInput {
+  order_id : String
+  amount : Double
+}
+
+#derive(ToJson, FromJson, Eq)
+pub(all) struct ValidatedOrder {
+  order_id : String
+  amount : Double
+  attempt : Int32
+}
+
+#derive(ToJson, FromJson)
+pub(all) struct Approval {
+  approved_by : String
+}
+
+#derive(ToJson, FromJson, Eq)
+pub(all) struct CompletedOrder {
+  order_id : String
+  approved_by : String
+  status : String
+  attempt : Int32
+}
+
 pub struct OrderWorkflow {
   ctx : @runtime.ExecutionContext
   env : @runtime.Env
@@ -32,153 +62,63 @@ pub async fn OrderWorkflow::run(
   event : @bindings.WorkflowEvent,
   step : @bindings.WorkflowStep,
 ) -> Json raise Error {
-  let _ = self
-  let validated : Json = step.do_step("validate-order", async fn(step_ctx) {
-    let payload_obj = match event.payload {
-      Object(obj) => obj
-      _ => fail("order payload must be a JSON object")
-    }
-    let order_id = match payload_obj.get("orderId") {
-      Some(String(s)) => s
-      _ => fail("order payload is missing orderId")
-    }
-    let amount = match payload_obj.get("amount") {
-      Some(Number(n, ..)) => n
-      _ => fail("order payload is missing amount")
-    }
-    let out : Map[String, Json] = Map([])
-    out.set("orderId", Json::string(order_id))
-    out.set("amount", Json::number(amount))
-    out.set("attempt", Json::number(step_ctx.attempt.to_double()))
-    Json::object(out)
-  })
+  let validated : ValidatedOrder = step.do_step_as(
+    "validate-order",
+    async fn(step_ctx) {
+      let input : OrderInput = event.payload_as()
+      {
+        order_id: input.order_id,
+        amount: input.amount,
+        attempt: step_ctx.attempt,
+      }
+    },
+  )
 
   step.sleep("cooldown", "1 second")
 
-  let approval = step.wait_for_event(
+  let approval_event = step.wait_for_event(
     "await-approval",
     "order-approved",
     timeout="1 minute",
   )
-  let approved_by = match approval.payload {
-    Object(obj) => match obj.get("approvedBy") {
-      Some(String(s)) => s
-      _ => "manager"
-    }
-    _ => "manager"
-  }
+  let approval : Approval = approval_event.payload_as()
 
-  step.do_step(
+  let completed : CompletedOrder = step.do_step_as(
     "finalize-order",
     config=@bindings.WorkflowStepConfig::new(
       retries_limit=2,
       retries_delay="1 second",
+      retries_backoff="exponential",
     ),
-    async fn(_step_ctx) {
-      let out : Map[String, Json] = Map([])
-      out.set("orderId", Json::string(match validated {
-        Object(obj) => match obj.get("orderId") {
-          Some(String(s)) => s
-          _ => "unknown"
-        }
-        _ => "unknown"
-      }))
-      out.set("approvedBy", Json::string(approved_by))
-      out.set("status", Json::string("completed"))
-      Json::object(out)
+    async fn(step_ctx) {
+      {
+        order_id: validated.order_id,
+        approved_by: approval.approved_by,
+        status: "completed",
+        attempt: step_ctx.attempt,
+      }
     },
   )
+  ToJson::to_json(completed)
 }
 ```
+
+Use a consistent serialized field name such as `order_id` across the payload struct and the HTTP request body.
 
 ### `WorkflowEvent`
 
-```moonbit
-pub(all) struct WorkflowEvent {
-  payload : @json.Json
-  timestamp : String
-  instance_id : String
-  workflow_name : String
-}
-pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise
-```
-
-`event.payload_as[T]()` (or `event.payload` directly) decodes the JSON passed when the instance was created. Decode into any `#derive(FromJson)` struct rather than matching nested `Json` values manually. `timestamp` is a `String` ISO timestamp; `WorkflowEvent` does not expose a numeric `timestamp_ms` field.
+`event.payload_as()` decodes the JSON passed when the instance was created into any `#derive(FromJson)` struct; `event.payload` returns the raw `Json`. `WorkflowEvent` also has `timestamp : String` (an ISO timestamp), `instance_id : String`, and `workflow_name : String`.
 
 ### `WorkflowStep`
 
-```moonbit
-pub async fn WorkflowStep::do_step(
-  Self,
-  String,
-  config? : WorkflowStepConfig,
-  async (WorkflowStepContext) -> @json.Json,
-) -> @json.Json raise @runtime.HostError
-
-pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(
-  Self,
-  String,
-  config? : WorkflowStepConfig,
-  async (WorkflowStepContext) -> T,
-) -> T
-
-pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError
-pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @runtime.HostError
-pub async fn WorkflowStep::wait_for_event(
-  Self,
-  String,
-  String,
-  timeout? : String,
-) -> WorkflowStepEvent raise @runtime.HostError
-```
-
-| Method | Arguments | Behavior |
+| Workers API | MoonFlare | Behavior |
 | :--- | :--- | :--- |
-| `do_step` | step name, optional `WorkflowStepConfig`, async callback | Runs a named durable step; callback receives `WorkflowStepContext` and returns `Json` |
-| `do_step_as` | step name, optional `WorkflowStepConfig`, async callback | Typed durable step: callback returns `T` (`ToJson + FromJson`), result is returned as `T` |
-| `sleep` | step name, duration string (for example `"1 second"`) | Durable sleep |
-| `sleep_until` | step name, ISO-8601 timestamp string | Durable sleep until a wall-clock time |
-| `wait_for_event` | step name, event type string, optional `timeout` | Waits for a named event and returns `WorkflowStepEvent` |
+| `step.do(name, callback)` | `step.do_step(name, config?=, callback)` / `step.do_step_as(...)` | Runs a named durable step. The callback receives `WorkflowStepContext`; `do_step` returns `Json` and `do_step_as` returns a typed `T` (`ToJson + FromJson`) |
+| `step.sleep(name, duration)` | `step.sleep(name, duration)` | Durable sleep for a duration string such as `"1 second"` |
+| `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
+| `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int32`, and `attempt : Int32`. Configure retries and timeouts with labelled optional arguments:
-
-```moonbit
-pub(all) struct WorkflowStepConfig {
-  retries_limit : Int32?
-  retries_delay : String?
-  retries_backoff : String?
-  timeout : String?
-}
-pub fn WorkflowStepConfig::new(
-  retries_limit? : Int32,
-  retries_delay? : String,
-  retries_backoff? : String,
-  timeout? : String,
-) -> WorkflowStepConfig
-```
-
-```moonbit
-#derive(ToJson, FromJson, Eq)
-pub(all) struct ValidatedOrder {
-  order_id : String
-  amount : Double
-}
-
-let validated : ValidatedOrder = step.do_step_as(
-  "validate-order",
-  config=@bindings.WorkflowStepConfig::new(
-    retries_limit=3,
-    retries_delay="2 seconds",
-    retries_backoff="2",
-    timeout="30 seconds",
-  ),
-  async fn(step_ctx) {
-    let input = event.payload_as[ValidatedOrder]()
-    let _ = step_ctx.attempt
-    { order_id: input.order_id, amount: input.amount }
-  },
-)
-```
+`WorkflowStepContext` carries `step_name : String`, `step_count : Int32`, and `attempt : Int32`. Configure retries and timeouts on `do_step` or `do_step_as` with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `retries_backoff` accepts `"constant"`, `"linear"`, or `"exponential"`; durations are strings such as `"2 seconds"` or `"30 seconds"`.
 
 `WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `payload_as[T : @json.FromJson](Self) -> T raise`.
 
@@ -194,7 +134,6 @@ export default defineConfig({
     name: "moonflare-cf-workflows",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       ORDER_WORKFLOW: bindings.workflow({
         name: "order-workflow",
@@ -209,14 +148,7 @@ export default defineConfig({
 });
 ```
 
-`exports.workflow({ name })` registers the class; `bindings.workflow({ name, worker, exportName })` binds a workflow handle to it. Use a thin `entry.mjs` to re-export the class from your MoonBit entrypoint:
-
-```js
-import worker, { OrderWorkflow } from "./worker.mbt";
-
-export { OrderWorkflow };
-export default worker;
-```
+`exports.workflow({ name })` registers the class, and `bindings.workflow({ name, worker, exportName })` binds a workflow handle to it. The config uses `entry.mjs` to re-export `OrderWorkflow`; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
 With `generateTypes: true`, the binding becomes `env.order_workflow() -> @cf_sys.Workflow raise @cf_sys.CfError`. Without codegen, call `@cf_sys.Workflow::from_env(env, "ORDER_WORKFLOW")`.
 
@@ -232,55 +164,80 @@ pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise @cf_sy
 pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise @cf_sys.CfError
 ```
 
-`WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint)` accepts an optional instance ID, the JSON event payload for `WorkflowEvent.payload`, retention settings, and a location hint (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`).
+`WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint)` accepts an optional instance ID, the JSON event payload for `WorkflowEvent.payload`, retention settings, and a location hint (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`). Pass the instance ID separately with `id?=instance_id`; putting `id` inside `params` does not set the Cloudflare instance ID.
+
+A handler covering create, approve, and status uses `raise Error` so binding and workflow failures propagate instead of returning raw host error text to HTTP clients:
 
 ```moonbit
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response {
+) -> @http.Response raise Error {
+  let workflow = env.order_workflow()
   match (req.http_method, req.url.pathname) {
     (@http.Method::Post, "/orders") => {
-      let payload = req.json() catch {
-        @runtime.HostError(msg) =>
-          return @http.Response::json(
-            Json::object(Map([("error", Json::string(msg))])),
-            status=400,
-          )
+      let input : OrderInput = req.json_as()
+      let instance_id = req.query("id")
+      let instance = workflow.create(
+        options=@cf_sys.WorkflowInstanceCreateOptions::new(
+          id?=instance_id,
+          params=ToJson::to_json(input),
+        ),
+      )
+      @http.Response::json(
+        Json::object(Map([("id", Json::string(instance.id()))])),
+      )
+    }
+    (@http.Method::Post, "/orders/approve") => {
+      let id = match req.query("id") {
+        Some(id) => id
+        None => return @http.Response::text("missing id", status=400)
       }
-      let wf = env.order_workflow() catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-      }
-      let instance = wf.create(
-        options=@cf_sys.WorkflowInstanceCreateOptions::new(params=payload),
-      ) catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-      }
-      let id = instance.id() catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-      }
-      @http.Response::json(Json::object(Map([("id", Json::string(id))])))
+      let approval : Approval = req.json_as()
+      let instance = workflow.get(id)
+      let event = Json::object(
+        Map([
+          ("type", Json::string("order-approved")),
+          ("payload", ToJson::to_json(approval)),
+        ]),
+      )
+      instance.send_event(event)
+      @http.Response::json(
+        Json::object(Map([
+          ("ok", Json::boolean(true)),
+          ("id", Json::string(id)),
+        ])),
+      )
     }
     (@http.Method::Get, "/orders/status") => {
       let id = match req.query("id") {
-        Some(v) => v
+        Some(id) => id
         None => return @http.Response::text("missing id", status=400)
       }
-      let wf = env.order_workflow() catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-      }
-      let instance = wf.get(id) catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=404)
-      }
-      let status = instance.status() catch {
-        @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-      }
-      @http.Response::json(ToJson::to_json(status))
+      let status = workflow.get(id).status()
+      @http.Response::json_value(status)
     }
     _ => @http.Response::not_found()
   }
 }
+```
+
+Three requests against a running Worker:
+
+```bash
+curl -X POST 'http://localhost:5173/orders?id=order-42' \
+  -H 'content-type: application/json' \
+  -d '{"order_id":"ord-42","amount":125}'
+# {"id":"order-42"}
+
+curl -X POST 'http://localhost:5173/orders/approve?id=order-42' \
+  -H 'content-type: application/json' \
+  -d '{"approved_by":"ops"}'
+# {"ok":true,"id":"order-42"}
+
+curl 'http://localhost:5173/orders/status?id=order-42'
+# {"status":"complete","output":{"order_id":"ord-42","approved_by":"ops","status":"completed","attempt":1}}
 ```
 
 `WorkflowInstance` methods:
@@ -296,61 +253,8 @@ pub async fn fetch(
 | `restart` | `async (Self, options? : @json.Json) -> Unit raise @cf_sys.CfError` | Restarts from the beginning |
 | `delete` | `async (Self) -> Unit raise @cf_sys.CfError` | Deletes the instance |
 
-`InstanceStatus` has `status : String`, `error : @json.Json?`, and `output : @json.Json?`; it implements `ToJson` and `FromJson`, so `Response::json_value(status)` or `ToJson::to_json(status)` serializes it directly.
-
-Signal an event that `wait_for_event` is waiting on:
-
-```moonbit
-let instance = env.order_workflow().get(id) catch {
-  @cf_sys.CfError(msg) => return @http.Response::error(msg, status=404)
-}
-let payload = req.json() catch {
-  @runtime.HostError(msg) => return @http.Response::text(msg, status=400)
-}
-let event = Json::object(
-  Map([
-    ("type", Json::string("order-approved")),
-    ("payload", payload),
-  ]),
-)
-instance.send_event(event) catch {
-  @cf_sys.CfError(msg) => return @http.Response::error(msg, status=500)
-}
-```
+`InstanceStatus` has `status : String`, `error : @json.Json?`, and `output : @json.Json?`; it implements `ToJson` and `FromJson`, so `Response::json_value(status)` or `ToJson::to_json(status)` serializes it.
 
 ## Testing Workflows
 
-`@cloudflare/vitest-plugin` exposes `introspectWorkflowInstance` from `cloudflare:test` to control sleeps, mock events, wait for individual step results, and inspect final output in real `workerd`:
-
-```ts
-import { SELF, env, introspectWorkflowInstance } from "cloudflare:test";
-import { expect, it } from "vitest";
-
-it("runs OrderWorkflow through steps and wait_for_event", async () => {
-  const instanceId = "order-workflow-test-1";
-  await using instance = await introspectWorkflowInstance(
-    env.ORDER_WORKFLOW,
-    instanceId,
-  );
-  await instance.modify(async (m) => {
-    await m.disableSleeps();
-    await m.mockEvent({
-      type: "order-approved",
-      payload: { approvedBy: "qa" },
-    });
-  });
-
-  const res = await SELF.fetch("http://example.com/orders", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id: instanceId, orderId: "ord-42", amount: 125 }),
-  });
-  expect(res.status).toBe(200);
-
-  await instance.waitForStepResult({ name: "validate-order" });
-  await instance.waitForStatus("complete");
-  expect(await instance.getOutput()).toMatchObject({ status: "completed" });
-});
-```
-
-See the [Testing guide](/moonflare/testing/) for the full Vitest setup, `introspectWorkflowInstance` methods, and running the same suite against `js` and `wasm-gc`.
+See [Testing Workflows](/moonflare/testing/#workflows) for a complete `introspectWorkflowInstance` test that disables sleeps, mocks events, waits for step results, and inspects final output. See Cloudflare's [Vitest test APIs](https://developers.cloudflare.com/workers/testing/vitest-integration/test-apis/) for the underlying helpers.
