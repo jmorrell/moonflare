@@ -3,7 +3,7 @@ title: Durable Objects
 description: Define stateful Durable Objects with synchronous SQLite, KV storage, alarms, typed RPC, and hibernatable WebSockets in MoonFlare.
 ---
 
-A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) gives a named resource its own state and storage. Each Durable Object is one instance, addressed by name or ID, that processes requests one at a time and keeps its own storage. For example, every request for the same chat room can reach the same object, even when users connect from different locations.
+A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/) is a single instance, addressed by name or ID, that owns its storage and processes requests one at a time. Requests can interleave during external I/O. For example, every request for the same chat room can reach the same object, even when users connect from different locations.
 
 A Durable Object binding follows a short flow:
 
@@ -59,7 +59,7 @@ pub async fn Counter::get_count(self : Counter) -> Int32 raise Error {
 }
 ```
 
-A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package, which is the MoonBit equivalent of JavaScript's `export { Counter } from "./counter"`:
+A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package, which is the MoonBit equivalent of JavaScript's `export { Counter } from "./counter"`. In the root `moon.pkg`, import `my/worker/counter` before using `pub using @counter { type Counter }`:
 
 ```moonbit
 // worker.mbt
@@ -97,7 +97,7 @@ Set `worker` to your own Worker's `name` (`my-counter-worker`). The plugin uses 
 
 - `CounterNamespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `CounterStub`.
 - `CounterNamespace::new_unique_id(jurisdiction?=)` is `async` and raises `HostError`.
-- `CounterStub` exposes `fetch`, `fetch_http`, and every public instance method on the struct as a typed RPC method.
+- `CounterStub` exposes `fetch`, `fetch_http`, and eligible public, non-generic RPC methods on the struct as typed RPC methods. The generated `fetch_http` helper requires the `@http` import and an available method name.
 
 ```moonbit
 pub async fn fetch(
@@ -105,6 +105,10 @@ pub async fn fetch(
   env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
+  if req.http_method != @http.Method::Post {
+    return @http.Response::error("method not allowed", status=405)
+      .with_header("allow", "POST")
+  }
   let name = match req.query("name") {
     Some(v) => v
     None => "default"
@@ -172,7 +176,7 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
     #|   body TEXT NOT NULL,
     #|   done INTEGER NOT NULL DEFAULT 0
     #| )
-  ctx.storage.sql.exec(schema)
+  let _ = ctx.storage.sql.exec(schema)
   { ctx, }
 }
 
@@ -189,7 +193,7 @@ pub fn Notes::create_note(
     query,
     params=[Json::string(title), Json::string(body)],
   )
-  let note : Note? = res.one_as() catch { _ => None }
+  let note : Note? = res.one_as()
   match note {
     Some(note) => note
     None => fail("insert returned no row")
@@ -221,7 +225,7 @@ SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, 
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 ```
 
-If the callback raises `Error`, both SQLite and `storage.kv` writes roll back. The synchronous KV surface is `ctx.storage.kv`, which maps to Cloudflare's [legacy KV storage API](https://developers.cloudflare.com/durable-objects/api/legacy-kv-storage-api/):
+If the callback raises `Error`, both SQLite and `storage.kv` writes roll back. Async KV methods also work on SQLite-backed objects. The synchronous KV surface is `ctx.storage.kv`, which maps to Cloudflare's [Synchronous KV API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#synchronous-kv-api):
 
 ```moonbit
 pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise
@@ -249,7 +253,7 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
         #|   body TEXT NOT NULL,
         #|   done INTEGER NOT NULL DEFAULT 0
         #| )
-      ctx.storage.sql.exec(schema)
+      let _ = ctx.storage.sql.exec(schema)
       ctx.storage.kv.put_value("schema_version", 1)
     }
   })
@@ -291,7 +295,7 @@ The async `DurableObjectStorage::transaction` method is a legacy KV transaction 
 
 ### Asynchronous KV storage
 
-For simple JSON state, `DurableObjectStorage` also exposes async key-value methods. These operate on the same per-object Durable Object storage as `storage.kv`, not Workers KV. See the [legacy KV storage API](https://developers.cloudflare.com/durable-objects/api/legacy-kv-storage-api/).
+For simple JSON state, `DurableObjectStorage` also exposes async key-value methods. These operate on the same per-object Durable Object storage as `storage.kv`, not Workers KV, and also work on SQLite-backed objects. See the [Synchronous KV API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#synchronous-kv-api).
 
 | Method | Signature |
 | :--- | :--- |
@@ -306,32 +310,13 @@ Because these methods are `async`, call them from `async` methods or callbacks. 
 
 ### Concurrency and blocking
 
-A Durable Object handles one event at a time, but when a handler awaits asynchronous I/O (such as an outbound `fetch` or an async storage call), the runtime can interleave another incoming request for the same object. Two concurrent handlers can therefore read the same value before either writes, causing stale writes in read-modify-write logic. `DurableObjectContext::block_concurrency_while` prevents interleaving by holding other events until the callback finishes.
+Cloudflare protects consecutive Durable Object storage operations with input gates. External I/O such as `fetch()` can let another request run before your handler resumes. Use `block_concurrency_while` for initialization or when an invariant must survive external I/O. See [Rules of Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/).
 
 ```moonbit
 pub async fn[T] DurableObjectContext::block_concurrency_while(
   Self,
   async () -> T,
 ) -> T
-```
-
-Use a distinct method name so it does not collide with the simple `Counter::increment` above:
-
-```moonbit
-pub async fn Counter::increment_blocking(
-  self : Counter,
-  amount : Int32,
-) -> Int32 raise Error {
-  self.ctx.block_concurrency_while(async fn() {
-    let current : Int32 = match self.ctx.storage.get_as("count") {
-      Some(v) => v
-      None => 0
-    }
-    let next = current + amount
-    self.ctx.storage.put_value("count", next)
-    next
-  })
-}
 ```
 
 Cloudflare's native `state.blockConcurrencyWhile` resets the object if the callback throws. MoonFlare catches the MoonBit error inside the gate callback and re-raises it to the caller after the gate is released. See Cloudflare's [Durable Object State API](https://developers.cloudflare.com/durable-objects/api/state/).
@@ -365,7 +350,7 @@ A Durable Object can have only one scheduled alarm at a time; `set_alarm` replac
 
 ## Hibernatable WebSockets
 
-WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory. The runtime delivers messages to the `web_socket_message`, `web_socket_close`, and `web_socket_error` trait hooks when the object wakes. See Cloudflare's [WebSockets API](https://developers.cloudflare.com/workers/runtime-apis/websockets/) and [Durable Object lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/).
+WebSocket Hibernation keeps connections alive while the Durable Object is evicted from memory. The runtime delivers messages to the `web_socket_message`, `web_socket_close`, and `web_socket_error` trait hooks when the object wakes. See Cloudflare's [WebSockets API](https://developers.cloudflare.com/workers/runtime-apis/websockets/), [WebSocket Hibernation guide](https://developers.cloudflare.com/durable-objects/best-practices/websockets/), and [Durable Object lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/).
 
 When a WebSocket upgrade reaches `DurableObject::fetch(self, req)`, check the `Upgrade` header, create a pair, accept the server side with optional tags, serialize per-socket attachment state, and return a WebSocket upgrade response:
 
@@ -430,8 +415,6 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(self, ws, 
   }
 }
 ```
-
-The default `web_socket_close` hook acknowledges the close frame, and the default `web_socket_error` hook does nothing. Override them only if you need cleanup or logging.
 
 Useful `DurableObjectContext` WebSocket helpers:
 

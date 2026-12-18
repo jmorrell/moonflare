@@ -3,7 +3,7 @@ title: Workflows
 description: Define durable Cloudflare Workflows with WorkflowEntrypoint, WorkflowStep, typed payloads, and runtime instance control in MoonFlare.
 ---
 
-A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a job in steps. Cloudflare saves each completed step's result, so the workflow can resume after a delay, failure, or external event. Code outside step callbacks runs again on every replay, and step callbacks can run more than once, so keep external side effects idempotent. See Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/), [Workers API](https://developers.cloudflare.com/workflows/build/workers-api/), [Events and parameters](https://developers.cloudflare.com/workflows/build/events-and-parameters/), [Triggering Workflows](https://developers.cloudflare.com/workflows/build/trigger-workflows/), and [Sleeping and retrying](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/).
+A [Cloudflare Workflow](https://developers.cloudflare.com/workflows/) runs a job in steps. Cloudflare saves each completed step's result, so the workflow can resume after a delay, failure, or external event. Code outside step callbacks runs again on every replay, and step callbacks can run more than once, so keep external side effects idempotent. See Cloudflare's [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/).
 
 MoonFlare exposes a `@bindings.WorkflowEntrypoint` trait for the workflow definition and `@cf_sys.Workflow` / `@cf_sys.WorkflowInstance` for triggering and managing instances from your HTTP handlers.
 
@@ -17,9 +17,9 @@ pub(open) trait WorkflowEntrypoint {
 }
 ```
 
-The MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) discover each `pub struct` implementing `@bindings.WorkflowEntrypoint` and `pub async fn <Name>::run(self, event, step)` and export it as a Cloudflare `WorkflowEntrypoint` subclass.
+The MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) discover each `pub struct` implementing `@bindings.WorkflowEntrypoint` and `pub async fn <Name>::run(self, event, step)` and export it as a Cloudflare `WorkflowEntrypoint` subclass; see Cloudflare's [Workers API](https://developers.cloudflare.com/workflows/build/workers-api/) for the underlying API.
 
-Lead with typed payloads. Define `#derive(ToJson, FromJson)` structs and use `event.payload_as()` and `step.do_step_as()` instead of matching nested `Json` values:
+Define `#derive(ToJson, FromJson)` structs for payloads and step results, and decode them with `event.payload_as()` and `step.do_step_as()`:
 
 ```moonbit
 #derive(ToJson, FromJson, Eq)
@@ -58,13 +58,13 @@ pub impl @bindings.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
 }
 
 pub async fn OrderWorkflow::run(
-  self : OrderWorkflow,
+  _self : OrderWorkflow,
   event : @bindings.WorkflowEvent,
   step : @bindings.WorkflowStep,
 ) -> Json raise Error {
   let validated : ValidatedOrder = step.do_step_as(
     "validate-order",
-    async fn(step_ctx) {
+    (step_ctx) => {
       let input : OrderInput = event.payload_as()
       {
         order_id: input.order_id,
@@ -90,7 +90,7 @@ pub async fn OrderWorkflow::run(
       retries_delay="1 second",
       retries_backoff="exponential",
     ),
-    async fn(step_ctx) {
+    (step_ctx) => {
       {
         order_id: validated.order_id,
         approved_by: approval.approved_by,
@@ -107,7 +107,7 @@ Use a consistent serialized field name such as `order_id` across the payload str
 
 ### `WorkflowEvent`
 
-`event.payload_as()` decodes the JSON passed when the instance was created into any `#derive(FromJson)` struct; `event.payload` returns the raw `Json`. `WorkflowEvent` also has `timestamp : String` (an ISO timestamp), `instance_id : String`, and `workflow_name : String`.
+`event.payload_as()` decodes the JSON passed when the instance was created into any `#derive(FromJson)` struct; `event.payload` returns the raw `Json`. `WorkflowEvent` also has `timestamp : String` (an ISO timestamp), `instance_id : String`, and `workflow_name : String`. See Cloudflare's [Events and parameters](https://developers.cloudflare.com/workflows/build/events-and-parameters/).
 
 ### `WorkflowStep`
 
@@ -118,9 +118,9 @@ Use a consistent serialized field name such as `order_id` across the payload str
 | `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
 | `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int32`, and `attempt : Int32`. Configure retries and timeouts on `do_step` or `do_step_as` with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `retries_backoff` accepts `"constant"`, `"linear"`, or `"exponential"`; durations are strings such as `"2 seconds"` or `"30 seconds"`.
+`WorkflowStepContext` carries `step_name : String`, `step_count : Int32`, and `attempt : Int32`. Configure retries and timeouts on `do_step` or `do_step_as` with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `retries_backoff` accepts `"constant"`, `"linear"`, or `"exponential"`; durations are strings such as `"2 seconds"` or `"30 seconds"`. See Cloudflare's [Sleeping and retrying](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/).
 
-`WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `payload_as[T : @json.FromJson](Self) -> T raise`.
+`WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise`.
 
 ## Configuration
 
@@ -154,10 +154,10 @@ With `generateTypes: true`, the binding becomes `env.order_workflow() -> @cf_sys
 
 ## Creating and managing instances
 
-`@cf_sys.Workflow` is the workflow binding client:
+`@cf_sys.Workflow` is the workflow binding client. See Cloudflare's [Triggering Workflows](https://developers.cloudflare.com/workflows/build/trigger-workflows/) for instance creation options:
 
 ```moonbit
-pub fn Workflow::from_env[E : EnvLike](E, String) -> Workflow raise @cf_sys.CfError
+pub fn[E : EnvLike] Workflow::from_env(E, String) -> Self raise CfError
 pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @cf_sys.CfError
 pub async fn Workflow::get(Self, String) -> WorkflowInstance raise @cf_sys.CfError
 pub async fn Workflow::create_batch(Self, @json.Json) -> @json.Json raise @cf_sys.CfError
@@ -166,7 +166,9 @@ pub async fn Workflow::delete_batch(Self, Array[String]) -> @json.Json raise @cf
 
 `WorkflowInstanceCreateOptions::new(id? : String, params? : @json.Json, retention? : @json.Json, location_hint? : WorkflowInstanceLocationHint)` accepts an optional instance ID, the JSON event payload for `WorkflowEvent.payload`, retention settings, and a location hint (`Wnam`, `Enam`, `Sam`, `Weur`, `Eeur`, `Apac`, `ApacNe`, `ApacSe`, `Oc`, `Afr`, `Me`). Pass the instance ID separately with `id?=instance_id`; putting `id` inside `params` does not set the Cloudflare instance ID.
 
-A handler covering create, approve, and status uses `raise Error` so binding and workflow failures propagate instead of returning raw host error text to HTTP clients:
+This handler covers create, approve, and status. It declares `raise Error`, so binding and workflow failures propagate to the runtime's generic 500 response.
+
+**Security note:** This local example accepts unauthenticated requests. In production, authenticate the caller, authorize access to the order, and derive `approved_by` from the authenticated identity.
 
 ```moonbit
 pub async fn fetch(
@@ -177,7 +179,9 @@ pub async fn fetch(
   let workflow = env.order_workflow()
   match (req.http_method, req.url.pathname) {
     (@http.Method::Post, "/orders") => {
-      let input : OrderInput = req.json_as()
+      let input : OrderInput = req.json_as() catch {
+        _ => return @http.Response::error("invalid request body", status=400)
+      }
       let instance_id = req.query("id")
       let instance = workflow.create(
         options=@cf_sys.WorkflowInstanceCreateOptions::new(
@@ -194,7 +198,9 @@ pub async fn fetch(
         Some(id) => id
         None => return @http.Response::text("missing id", status=400)
       }
-      let approval : Approval = req.json_as()
+      let approval : Approval = req.json_as() catch {
+        _ => return @http.Response::error("invalid request body", status=400)
+      }
       let instance = workflow.get(id)
       let event = Json::object(
         Map([
@@ -223,7 +229,7 @@ pub async fn fetch(
 }
 ```
 
-Three requests against a running Worker:
+Use a fresh instance ID for each run. Wait for the approval step, send the event, then poll the status endpoint until the instance reaches `complete`.
 
 ```bash
 curl -X POST 'http://localhost:5173/orders?id=order-42' \
