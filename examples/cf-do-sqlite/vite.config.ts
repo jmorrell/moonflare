@@ -9,8 +9,8 @@ import { moonflareWasm } from "../../vite-plugin/wasm.mjs";
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
   target === "wasm-gc"
-    ? moonflareWasm({ generateTypes: true })
-    : moonflareJs({ generateTypes: true });
+    ? moonflareWasm()
+    : moonflareJs();
 
 export default defineConfig({
   plugins: [moonflarePlugin, cloudflare()],

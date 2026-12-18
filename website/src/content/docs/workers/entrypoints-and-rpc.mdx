@@ -28,7 +28,7 @@ pub async fn scheduled(
   _ctx : @runtime.ExecutionContext,
 ) -> Unit raise Error {
   let key = "cron:" + event.cron
-  env.cache().put_text(key, event.scheduled_time_ms.to_string())
+  env.kv().put_text(key, event.scheduled_time_ms.to_string())
 }
 ```
 
@@ -216,7 +216,7 @@ RPC rules enforced by the Vite codegen:
 
 ### Service bindings
 
-Configure a service binding in `cloudflare.config.ts` with `bindings.worker({ worker, exportName })`. When `worker` matches the current Worker's `name` and the local struct is discovered, `generateTypes: true` emits a typed `MathServiceClient` on `AppEnv`.
+Configure a service binding in `cloudflare.config.ts` with `bindings.worker({ worker, exportName })`. When `worker` matches the current Worker's `name` and the local struct is discovered, MoonFlare emits a typed `MathServiceClient` on `AppEnv`.
 
 ```ts
 // cloudflare.config.ts
@@ -397,7 +397,7 @@ export default defineConfig({
 });
 ```
 
-With `generateTypes: true`, `GREETING: bindings.text("hello")` and `API_KEY: bindings.secret()` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
+`GREETING: bindings.text("hello")` and `API_KEY: bindings.secret()` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
 
 `ExecutionContext` maps to Cloudflare's [context](https://developers.cloudflare.com/workers/runtime-apis/context/):
 

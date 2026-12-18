@@ -14,7 +14,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflareJs({ generateTypes: true }), cloudflare()],
+  plugins: [moonflareJs(), cloudflare()],
 });
 ```
 
@@ -48,7 +48,6 @@ Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
 | Option | Default | Applies to | Description |
 | :--- | :--- | :--- | :--- |
 | `release` | `true` | both | Passes `--release` to `moon build`. |
-| `generateTypes` | `false` | both | Generates `AppEnv` accessors for supported bindings, typed local RPC clients, and `AppExports` for named Worker and Durable Object exports. |
 | `minify` | `true` | both | Enables `environments.ssr.build.minify` during builds. |
 | `addServerTiming` | `false` | both | Adds a `Server-Timing: handler;dur=...` header to HTTP responses. |
 | `wasmOpt` | `true` | `moonflareWasm` only | Runs Binaryen `wasm-opt -Oz` on WasmGC output when `wasm-opt` is on `PATH`. |
@@ -58,12 +57,12 @@ Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
 At dev and build time, the plugin does three separate things:
 
 1. **Discovering handlers and classes.** It finds top-level `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
-2. **Generating `moonflare.generated.mbt`.** Only when `generateTypes: true`, the plugin reads `cloudflare.config.ts` and writes `AppEnv`, `AppExports`, and typed RPC clients next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
+2. **Generating `moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for supported bindings, typed local RPC clients, and `AppExports` for named Worker and Durable Object exports next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
 3. **Configuring Cloudflare resources.** `cloudflare.config.ts` declares bindings and exports for Cloudflare. The plugin does not create resources locally; `cf deploy` handles provisioning.
 
 Codegen maps each binding key to a snake-cased accessor. Three representative accessors:
 
-- `env.cache()` returns `@cf_sys.KVNamespace` for `CACHE: bindings.kv()`.
+- `env.kv()` returns `@cf_sys.KVNamespace` for `KV: bindings.kv()`.
 - `env.counter()` returns `CounterNamespace` for a local Durable Object binding.
 - `env.greeting()` returns `String` for `GREETING: bindings.text(...)`.
 
@@ -103,7 +102,7 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 
 export default defineConfig({
   plugins: [
-    moonflareJs({ generateTypes: true }),
+    moonflareJs(),
     moonflareWasm(),
     cloudflare(),
   ],
@@ -164,4 +163,4 @@ export default worker;
 
 ## Development reloads
 
-Changes to watched MoonBit sources, manifests, and configuration trigger a rebuild and reload. With `generateTypes` enabled, the plugin refreshes generated bindings when needed.
+Changes to watched MoonBit sources, manifests, and configuration trigger a rebuild and reload, refreshing `moonflare.generated.mbt` when bindings change.

@@ -150,7 +150,7 @@ export default defineConfig({
 
 `exports.workflow({ name })` registers the class, and `bindings.workflow({ name, worker, exportName })` binds a workflow handle to it. The config uses `entry.mjs` to re-export `OrderWorkflow`; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
-With `generateTypes: true`, the binding becomes `env.order_workflow() -> @cf_sys.Workflow raise @cf_sys.CfError`. Without codegen, call `@cf_sys.Workflow::from_env(env, "ORDER_WORKFLOW")`.
+On `AppEnv`, the binding becomes `env.order_workflow() -> @cf_sys.Workflow raise @cf_sys.CfError`. With a raw `@runtime.Env`, call `@cf_sys.Workflow::from_env(env, "ORDER_WORKFLOW")`.
 
 ## Creating and managing instances
 

@@ -50,7 +50,7 @@ import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
   plugins: [
-    moonflareJs({ generateTypes: true }),
+    moonflareJs(),
     cloudflare(),
   ],
 });
@@ -68,8 +68,8 @@ import { moonflareWasm } from "moonflare/vite/wasm";
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
   target === "wasm-gc"
-    ? moonflareWasm({ generateTypes: true })
-    : moonflareJs({ generateTypes: true });
+    ? moonflareWasm()
+    : moonflareJs();
 
 export default defineConfig({
   plugins: [moonflarePlugin, cloudflare()],
@@ -86,7 +86,7 @@ MOONFLARE_TARGET=wasm-gc cf build     # exact same .mbt compiled to WasmGC + was
 cf deploy                             # build & deploy directly to Cloudflare Workers
 ```
 
-See the [runnable examples](#examples) below and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for all plugin options (including `.mbt?wasm` compute modules and `generateTypes`).
+See the [runnable examples](#examples) below and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for all plugin options (including `.mbt?wasm` compute modules and `AppEnv` codegen).
 
 In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword. See the [Bindings guide](https://jmorrell.github.io/moonflare/bindings/overview/) for Cloudflare APIs and [JS vs. WasmGC](https://jmorrell.github.io/moonflare/start/targets/) for choosing a target.
 
@@ -102,7 +102,7 @@ In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `awa
 | **Durable Objects + SQLite + RPC** | Struct-based DOs (`pub using @notes { type Notes }`) auto-exported as Cloudflare `extends DurableObject` classes with embedded SQLite (`ctx.storage.sql.exec` / `database_size`), typed helpers (`get_as`, `put_value`, `rows_as`, `one_as`), `block_concurrency_while`, `incarnation`-safe caching, real Workers RPC methods, and `alarm()` |
 | **`WorkerEntrypoint` Service RPC & Loopback Exports** | `@bindings.WorkerEntrypoint` trait with RPC methods **and** `fetch()` handlers, `ctx.props()`, loopback `ctx.exports` via `DurableObjectNamespace::from_exports` / `ServiceFetcher::from_exports`, `ServiceFetcher`, and typed RPC stubs via `#derive(ToJson, FromJson)` |
 | **Cloudflare Workflows** | `@bindings.WorkflowEntrypoint` trait (`init(ctx, env)` + `pub async fn <Name>::run(self, event, step)`), `WorkflowStep` durable steps (`do_step`, `do_step_as`, `sleep`, `sleep_until`, `wait_for_event`), `WorkflowEvent` / `WorkflowStepEvent` (`payload_as`), `WorkflowStepContext`, `WorkflowStepConfig` retries & timeout, and triggering/status/events via `@cf_sys.Workflow` |
-| **Typed `AppEnv` & RPC Codegen** | `generateTypes: true` generates `moonflare.generated.mbt` with type-safe `AppEnv`, `AppExports`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` — zero stringly-typed binding names, manual JSON, or `env` self-binding duplication; `bindings.json(...)` maps to `Env::var_json` |
+| **Typed `AppEnv` & RPC Codegen** | Generates `moonflare.generated.mbt` from `cloudflare.config.ts` with type-safe `AppEnv`, `AppExports`, `<DO>Namespace`, `<DO>Stub`, and `<Svc>Client` — zero stringly-typed binding names, manual JSON, or `env` self-binding duplication; `bindings.json(...)` maps to `Env::var_json` |
 | **Standalone `jmorrell/cf_sys` Platform Bindings** | Independent MoonBit module — **zero dependency on `jmorrell/moonflare`** (depends only on `moonbitlang/core/json`) — the **single source of truth for all Cloudflare platform bindings**, auto-generated from `@cloudflare/workers-types` plus thin pure-MoonBit ergonomic extensions (`packages/cf_sys/extensions.mbt`): **39 Cloudflare & Web interfaces** (Web/Fetch/Streams/WebSocket/Crypto + KV, D1, R2, Queue, AI, Vectorize, Hyperdrive, Analytics Engine, Rate Limit, Cache, Images, Workflows, Tracing, Pipelines, Secrets Store, Stream, Container, DispatchNamespace, SendEmail, WorkerLoader), **12 literal-union enums**, **15 typed option structs** plus typed result structs, singletons/globals (`@cf_sys.tracing()`, `cache()`, `crypto()`, `caches()`, `fetch(...)`, `fetch_request(...)`), Web constructors (`Headers::new`, `Request::new`, `Response::new`, `Response::from_json`, `Response::redirect`), `CfError`, the `EnvLike` trait (raw `JsValue` and `@runtime.Env`), and the `SpanAttrValue` union trait |
 | **Workers KV** | `@cf_sys.KVNamespace::from_env(env, "KV")`: `get_text`, `get_json`, `get_as`, `get_bytes`, `put_text`, `put_value`, `put_bytes`, `delete`, typed `list() -> KVNamespaceListResult` (`KVNamespaceListKey`) |
 | **D1 SQLite** | `@cf_sys.D1Database` / `D1PreparedStatement`: `prepare`, `bind_values`, `bind_one`, `first`, `first_col`, `first_as`, `all() -> D1Result` (with `rows_as` + typed `D1Meta`), `run() -> D1Result`, `batch() -> Array[D1Result]`, `exec() -> D1ExecResult` |

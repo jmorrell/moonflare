@@ -6,7 +6,7 @@ This example demonstrates idiomatic struct-based Durable Objects in MoonBit with
 
 - [`counter/counter.mbt`](./counter/counter.mbt) — defines `pub struct Counter` in its own MoonBit package implementing `@bindings.DurableObject` (`init` + `alarm`) plus RPC methods (`increment`, `get_count`, `get_stats`).
 - [`worker.mbt`](./worker.mbt) — re-exports `Counter` via `pub using @counter { type Counter }` and handles HTTP requests with a typed `AppEnv` (`AppEnv::counter() -> CounterNamespace`, `CounterStub::increment/get_count/get_stats`) and `@router.Router` inside `pub async fn fetch(req, env, ctx)`. No `register()` or `mf_init()` boilerplate.
-- [`moonflare.generated.mbt`](./moonflare.generated.mbt) — generated typed `AppEnv`, `CounterNamespace`, and `CounterStub` produced by `generateTypes: true`.
+- [`moonflare.generated.mbt`](./moonflare.generated.mbt) — generated typed `AppEnv`, `CounterNamespace`, and `CounterStub` produced from `cloudflare.config.ts`.
 - [`cloudflare.config.ts`](./cloudflare.config.ts) — declares the `COUNTER` Durable Object binding and SQLite-backed `Counter` export.
 - [`vite.config.ts`](./vite.config.ts) — wires the split plugins `moonflareJs()` (`moonflare/vite/js`) and `moonflareWasm()` (`moonflare/vite/wasm`) alongside `cloudflare()`, automatically discovering `Counter`, its RPC methods, and `alarm()`.
 

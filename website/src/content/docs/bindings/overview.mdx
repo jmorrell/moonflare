@@ -74,7 +74,7 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 
 ## Getting a binding handle
 
-With `generateTypes: true`, the Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
+The Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
 
 ```moonbit
 // With an AppEnv from moonflare.generated.mbt
@@ -87,7 +87,7 @@ With an `AppEnv`, call `env.env()` to get the underlying `@runtime.Env`. The con
 | `cloudflare.config.ts` binding | Generated accessor | Return type |
 | --- | --- | --- |
 | `KV: bindings.kv()` | `env.kv()` | `@cf_sys.KVNamespace raise @cf_sys.CfError` |
-| `CACHE: bindings.kv()` | `env.cache()` | `@cf_sys.KVNamespace raise @cf_sys.CfError` |
+| `KV: bindings.kv()` | `env.kv()` | `@cf_sys.KVNamespace raise @cf_sys.CfError` |
 | `DB: bindings.d1()` | `env.db()` | `@cf_sys.D1Database raise @cf_sys.CfError` |
 | `UPLOADS: bindings.r2()` | `env.uploads()` | `@cf_sys.R2Bucket raise @cf_sys.CfError` |
 | `API_KEY: bindings.secret()` | `env.api_key()` | `async String raise @runtime.HostError` |

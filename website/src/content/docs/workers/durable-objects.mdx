@@ -93,7 +93,7 @@ export default defineConfig({
 });
 ```
 
-Set `worker` to your own Worker's `name` (`my-counter-worker`). The plugin uses that match to treat the binding as local and generate a typed namespace. With `generateTypes: true`, `AppEnv::counter()` returns a typed `CounterNamespace`:
+Set `worker` to your own Worker's `name` (`my-counter-worker`). The plugin uses that match to treat the binding as local and generate a typed `CounterNamespace` on `AppEnv`:
 
 - `CounterNamespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `CounterStub`.
 - `CounterNamespace::new_unique_id(jurisdiction?=)` is `async` and raises `HostError`.

@@ -10,11 +10,11 @@ const target = process.env.MOONFLARE_TARGET || "js";
 const plugins =
   target === "wasm-gc"
     ? [
-        moonflareWasm({ generateTypes: true }),
+        moonflareWasm(),
         cloudflare(),
       ]
     : [
-        moonflareJs({ generateTypes: true }),
+        moonflareJs(),
         moonflareWasm(),
         cloudflare(),
       ];

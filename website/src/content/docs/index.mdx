@@ -50,7 +50,7 @@ pub async fn fetch(
   </TabItem>
   <TabItem label="Workers KV">
 
-Set `generateTypes: true` in `moonflareJs(...)` in `vite.config.mjs` and add `CACHE: bindings.kv()` to `worker.env` in `cloudflare.config.ts`. MoonFlare exposes it as `env.cache()`.
+Add `KV: bindings.kv()` to `worker.env` in `cloudflare.config.ts`. MoonFlare generates `env.kv()` on `AppEnv`.
 
 ```moonbit
 pub async fn fetch(
@@ -60,7 +60,7 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   match req.http_method {
     @http.Method::Get =>
-      match env.cache().get_text(req.url.pathname) {
+      match env.kv().get_text(req.url.pathname) {
         Some(value) => @http.Response::text(value)
         None => @http.Response::not_found()
       }

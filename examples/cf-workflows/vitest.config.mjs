@@ -13,8 +13,8 @@ const root = fs.existsSync(path.join(dir, "node_modules"))
 const target = process.env.MOONFLARE_TARGET || "js";
 const moonflarePlugin =
   target === "wasm-gc"
-    ? moonflareWasm({ generateTypes: true })
-    : moonflareJs({ generateTypes: true });
+    ? moonflareWasm()
+    : moonflareJs();
 
 export default defineConfig({
   root,

@@ -3,7 +3,7 @@ title: From TypeScript to MoonBit
 description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1, Durable Objects, RPC, and Workflows.
 ---
 
-With `generateTypes: true`, MoonFlare turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
+MoonFlare reads `cloudflare.config.ts` and turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
 
 | Cloudflare Workers TypeScript | MoonFlare MoonBit |
 | :--- | :--- |

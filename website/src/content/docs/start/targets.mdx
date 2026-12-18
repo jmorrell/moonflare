@@ -64,7 +64,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareWasm } from "moonflare/vite/wasm";
 
 export default defineConfig({
-  plugins: [moonflareWasm({ generateTypes: true }), cloudflare()],
+  plugins: [moonflareWasm(), cloudflare()],
 });
 ```
 

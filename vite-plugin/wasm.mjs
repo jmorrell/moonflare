@@ -581,7 +581,6 @@ export function moonflareWasm(options = {}) {
   const wasmOpt = options.wasmOpt !== false;
   const minify = options.minify !== false;
   const release = options.release !== false;
-  const generateTypes = Boolean(options.generateTypes);
 
   const entryIds = new Set();
   const ownedWatchFiles = new Set();
@@ -671,7 +670,7 @@ export function moonflareWasm(options = {}) {
       for (const dep of workerConfig?.dependencies || []) watch(dep);
 
       const result = await withModuleBuildLock(buildRoot, async () => {
-        if (generateTypes) {
+        if (cfgPath) {
           await generateMoonflareTypes({
             pkgDir,
             target,

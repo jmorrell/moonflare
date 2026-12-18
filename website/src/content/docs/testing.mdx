@@ -21,7 +21,7 @@ Install the plugin alongside Vitest:
 npm install -D vitest @cloudflare/vitest-plugin
 ```
 
-Register `moonflareJs({ generateTypes: true })` before `cloudflareTest()` in `vitest.config.mjs`:
+Register `moonflareJs()` before `cloudflareTest()` in `vitest.config.mjs`:
 
 ```js
 // vitest.config.mjs
@@ -31,15 +31,15 @@ import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
   plugins: [
-    moonflareJs({ generateTypes: true }),
+    moonflareJs(),
     cloudflareTest({ config: "./cloudflare.config.ts" }),
   ],
 });
 ```
 
-Run `npx vitest run`. To run the same suite on WasmGC, swap `moonflareJs({ generateTypes: true })` for `moonflareWasm({ generateTypes: true })` and add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts`.
+Run `npx vitest run`. To run the same suite on WasmGC, swap `moonflareJs()` for `moonflareWasm()` and add `compatibilityFlags: ["wasm_esm_integration_builtins"]` to `cloudflare.config.ts`.
 
-These examples belong to separate Worker projects. If you type-check your tests with TypeScript, include Workers and Vitest plugin types, declare project bindings on `Cloudflare.Env`, and declare `Cloudflare.GlobalProps.mainModule` and `Cloudflare.GlobalProps.durableNamespaces` for loopback exports. MoonFlare's `generateTypes` produces MoonBit declarations.
+These examples belong to separate Worker projects. If you type-check your tests with TypeScript, include Workers and Vitest plugin types, declare project bindings on `Cloudflare.Env`, and declare `Cloudflare.GlobalProps.mainModule` and `Cloudflare.GlobalProps.durableNamespaces` for loopback exports. MoonFlare's codegen produces MoonBit declarations.
 
 ### Durable Object tests
 
@@ -180,7 +180,7 @@ it("runs OrderWorkflow across do_step, sleep, and waitForEvent", async () => {
 
 ### WorkerEntrypoint RPC and bindings
 
-`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc) for the matching handler. Because that example imports a standalone WasmGC module, its JS Vitest configuration uses both `moonflareJs({ generateTypes: true })` and `moonflareWasm()`.
+`@cloudflare/vitest-plugin` also drives `WorkerEntrypoint` service RPC and `@cf_sys` bindings. See the runnable [examples/cf-service-rpc](https://github.com/jmorrell/moonflare/tree/main/examples/cf-service-rpc) for the matching handler. Because that example imports a standalone WasmGC module, its JS Vitest configuration uses both `moonflareJs()` and `moonflareWasm()`.
 
 ```ts
 import { env, exports } from "cloudflare:workers";

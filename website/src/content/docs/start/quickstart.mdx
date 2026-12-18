@@ -51,7 +51,7 @@ import {
 }
 ```
 
-Add `vite.config.mjs` using `moonflareJs({ generateTypes: true })` alongside `@cloudflare/vite-plugin`:
+Add `vite.config.mjs` using `moonflareJs()` alongside `@cloudflare/vite-plugin`:
 
 ```js
 import { defineConfig } from "vite";
@@ -59,7 +59,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
-  plugins: [moonflareJs({ generateTypes: true }), cloudflare()],
+  plugins: [moonflareJs(), cloudflare()],
 });
 ```
 
@@ -103,7 +103,7 @@ pub async fn fetch(
 }
 ```
 
-With `generateTypes: true`, the Vite plugin reads `cloudflare.config.ts` and writes `moonflare.generated.mbt` with `AppEnv` and one typed accessor per binding. Here the `GREETING` binding becomes `env.greeting()`. The file is created the first time Vite compiles `worker.mbt` during `cf dev` or `cf build`, so your editor may show an unresolved `AppEnv` until then.
+The Vite plugin reads `cloudflare.config.ts` and writes `moonflare.generated.mbt` with `AppEnv` and one typed accessor per binding. Here the `GREETING` binding becomes `env.greeting()`. The file is created the first time Vite compiles `worker.mbt` during `cf dev` or `cf build`, so your editor may show an unresolved `AppEnv` until then.
 
 Commit `moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
@@ -125,22 +125,22 @@ Add a [Workers KV](https://developers.cloudflare.com/kv/) namespace to the `env`
 // cloudflare.config.ts (excerpt)
 env: {
   GREETING: bindings.text("Hello from MoonBit!"),
-  CACHE: bindings.kv(),
+  KV: bindings.kv(),
 },
 ```
 
-The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.cache() -> @cf_sys.KVNamespace raise @cf_sys.CfError`.
+The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.kv() -> @cf_sys.KVNamespace raise @cf_sys.CfError`.
 
 Add these arms to the `match` in `fetch`, before the `_` fallback:
 
 ```moonbit
-(@http.Method::Put, "/cache") => {
-  let kv = env.cache()
+(@http.Method::Put, "/kv") => {
+  let kv = env.kv()
   kv.put_text("last", req.text())
   @http.Response::text("stored")
 }
-(@http.Method::Get, "/cache") => {
-  let kv = env.cache()
+(@http.Method::Get, "/kv") => {
+  let kv = env.kv()
   match kv.get_text("last") {
     Some(value) => @http.Response::text(value)
     None => @http.Response::not_found()
@@ -151,8 +151,8 @@ Add these arms to the `match` in `fetch`, before the `_` fallback:
 Verify the endpoint with `curl` before moving on:
 
 ```bash
-curl -X PUT --data 'moonflare' http://localhost:5173/cache
-curl http://localhost:5173/cache
+curl -X PUT --data 'moonflare' http://localhost:5173/kv
+curl http://localhost:5173/kv
 ```
 
 The first command prints `stored` and the second prints `moonflare`. If Vite prints a different port, use that port instead of `5173`.
@@ -176,7 +176,7 @@ import { moonflareJs } from "moonflare/vite/js";
 
 export default defineConfig({
   plugins: [
-    moonflareJs({ generateTypes: true }),
+    moonflareJs(),
     cloudflareTest({ config: "./cloudflare.config.ts" }),
   ],
 });
@@ -196,12 +196,12 @@ describe("my-moonbit-worker", () => {
   });
 
   it("round-trips values through KV", async () => {
-    const putRes = await exports.default.fetch("http://example.com/cache", {
+    const putRes = await exports.default.fetch("http://example.com/kv", {
       method: "PUT",
       body: "moonflare",
     });
     expect(putRes.status).toBe(200);
-    const res = await exports.default.fetch("http://example.com/cache");
+    const res = await exports.default.fetch("http://example.com/kv");
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("moonflare");
   });
@@ -213,7 +213,7 @@ Run `npx vitest run`. The test plugin loads `cloudflare.config.ts` and runs your
 ## 6. Deploy
 
 :::caution
-This example gives anyone access to `PUT /cache`. Remove that route before deploying publicly, or require authentication. Use a dedicated tutorial KV namespace because the example reads and overwrites the key `last`.
+This example gives anyone access to `PUT /kv`. Remove that route before deploying publicly, or require authentication. Use a dedicated tutorial KV namespace because the example reads and overwrites the key `last`.
 :::
 
 Authenticate with Cloudflare if you have not deployed from this machine before:

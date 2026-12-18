@@ -12,6 +12,12 @@ pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @h
 // Errors
 
 // Types and methods
+pub struct AppEnv {
+  // private fields
+}
+pub fn AppEnv::env(Self) -> @runtime.Env
+pub fn AppEnv::from(@runtime.Env) -> Self
+pub async fn AppEnv::greeting(Self) -> String raise @runtime.HostError
 
 // Type aliases
 

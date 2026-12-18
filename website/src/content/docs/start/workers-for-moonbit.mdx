@@ -28,7 +28,7 @@ Your code runs in a V8 isolate, a lightweight sandbox with its own memory. Cloud
 
 MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, and `WorkflowEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
 
-Inside `async fn`, call asynchronous Workers APIs without `await`. To use generated binding accessors such as `let value = env.cache().get_text(key)`, change the `env` parameter to `env : AppEnv`.
+Inside `async fn`, call asynchronous Workers APIs without `await`. To use generated binding accessors such as `let value = env.kv().get_text(key)`, change the `env` parameter to `env : AppEnv`.
 
 ## Access services through bindings
 
@@ -48,18 +48,18 @@ export default defineConfig({
       API_KEY: bindings.secret(),
       DB: bindings.d1(),
       UPLOADS: bindings.r2(),
-      CACHE: bindings.kv(),
+      KV: bindings.kv(),
     },
   },
 });
 ```
 
-`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. With `generateTypes: true`, MoonFlare generates one accessor for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
+`bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. MoonFlare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
 - `env.api_key()` returns `String` (async, raises `@runtime.HostError` if the secret is missing).
 - `env.db()` returns `@cf_sys.D1Database`.
 - `env.uploads()` returns `@cf_sys.R2Bucket`.
-- `env.cache()` returns `@cf_sys.KVNamespace`.
+- `env.kv()` returns `@cf_sys.KVNamespace`.
 
 Read more in Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) and [Using `@cf_sys`](/moonflare/bindings/overview/).
 
@@ -90,7 +90,7 @@ pub async fn fetch(
 ) -> @http.Response {
   let path = req.url.pathname
   ctx.wait_until(async fn() noraise {
-    env.cache().put_text(
+    env.kv().put_text(
       "path:" + @cf_sys.crypto().random_uuid(),
       path,
       options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600.0),
