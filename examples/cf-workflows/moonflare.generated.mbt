@@ -15,6 +15,6 @@ pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
 }
 
 ///|
-pub fn AppEnv::order_workflow(self : AppEnv) -> @cf_sys.Workflow raise @cf_sys.CfError {
-  @cf_sys.Workflow::from_env(self.env, "ORDER_WORKFLOW")
+pub fn AppEnv::order_workflow(self : AppEnv) -> @cf.Workflow raise @cf.CfError {
+  @cf.Workflow::from_env(self.env, "ORDER_WORKFLOW")
 }

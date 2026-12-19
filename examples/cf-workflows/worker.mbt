@@ -104,18 +104,18 @@ pub async fn fetch(
         _ => None
       }
       let wf = env.order_workflow() catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       let instance = wf.create(
-        options=@cf_sys.WorkflowInstanceCreateOptions::new(
+        options=@cf.WorkflowInstanceCreateOptions::new(
           id?=instance_id,
           params=payload,
         ),
       ) catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       let id = instance.id() catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       @http.Response::json(Json::object(Map([("id", Json::string(id))])))
     }
@@ -125,13 +125,13 @@ pub async fn fetch(
         None => return json_error("missing id query parameter")
       }
       let wf = env.order_workflow() catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       let instance = wf.get(id) catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=404)
+        CfError(msg) => return json_error(msg, status=404)
       }
       let status = instance.status() catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       @http.Response::json(ToJson::to_json(status))
     }
@@ -145,13 +145,13 @@ pub async fn fetch(
           return json_error("invalid JSON body: \{msg}")
       }
       let wf = env.order_workflow() catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       let instance = wf.get(id) catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=404)
+        CfError(msg) => return json_error(msg, status=404)
       }
       instance.send_event_value(type_="order-approved", payload) catch {
-        @cf_sys.CfError(msg) => return json_error(msg, status=500)
+        CfError(msg) => return json_error(msg, status=500)
       }
       @http.Response::json(
         Json::object(

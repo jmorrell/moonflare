@@ -80,7 +80,7 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.put("/kv/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let kv = @cf_sys.KVNamespace::from_env(env, "SHOWCASE_KV")
+    let kv = @cf.KVNamespace::from_env(env, "SHOWCASE_KV")
     kv.put_text(key, req.text())
     @http.Response::json(
       json_object([("ok", Json::boolean(true)), ("key", Json::string(key))]),
@@ -88,7 +88,7 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.get("/kv/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let kv = @cf_sys.KVNamespace::from_env(env, "SHOWCASE_KV")
+    let kv = @cf.KVNamespace::from_env(env, "SHOWCASE_KV")
     match kv.get_text(key) {
       Some(value) =>
         @http.Response::json(
@@ -102,14 +102,14 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.delete("/kv/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let kv = @cf_sys.KVNamespace::from_env(env, "SHOWCASE_KV")
+    let kv = @cf.KVNamespace::from_env(env, "SHOWCASE_KV")
     kv.delete(key)
     @http.Response::json(
       json_object([("ok", Json::boolean(true)), ("key", Json::string(key))]),
     )
   })
   let _ = router.post("/d1/init", async fn(_req, env, _ctx) {
-    let db = @cf_sys.D1Database::from_env(env, "SHOWCASE_DB")
+    let db = @cf.D1Database::from_env(env, "SHOWCASE_DB")
     let result = db.exec(
       "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
     )
@@ -131,7 +131,7 @@ pub fn mf_init() -> Unit {
         }
       _ => raw
     }
-    let db = @cf_sys.D1Database::from_env(env, "SHOWCASE_DB")
+    let db = @cf.D1Database::from_env(env, "SHOWCASE_DB")
     let result = db
       .prepare("INSERT INTO items (name) VALUES (?)")
       .bind_one(name)
@@ -145,7 +145,7 @@ pub fn mf_init() -> Unit {
     )
   })
   let _ = router.get("/d1/items", async fn(_req, env, _ctx) {
-    let db = @cf_sys.D1Database::from_env(env, "SHOWCASE_DB")
+    let db = @cf.D1Database::from_env(env, "SHOWCASE_DB")
     let result = db.prepare("SELECT id, name FROM items ORDER BY id").all()
     @http.Response::json(
       json_object([
@@ -156,13 +156,13 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.put("/r2/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let bucket = @cf_sys.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
+    let bucket = @cf.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
     let content_type = match req.header("content-type") {
       Some(value) => value
       None => "application/octet-stream"
     }
-    let options = @cf_sys.R2PutOptions::new(
-      http_metadata=@cf_sys.R2HTTPMetadata::new(content_type=content_type),
+    let options = @cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(content_type=content_type),
     )
     let head = bucket.put_bytes(key, req.bytes(), options=options)
     @http.Response::json(
@@ -176,7 +176,7 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.get("/r2/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let bucket = @cf_sys.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
+    let bucket = @cf.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
     match bucket.get(key) {
       Some(obj) => {
         let content_type = match obj.http_metadata() {
@@ -194,7 +194,7 @@ pub fn mf_init() -> Unit {
   })
   let _ = router.delete("/r2/:key", async fn(req, env, _ctx) {
     let key = param_or_empty(req, "key")
-    let bucket = @cf_sys.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
+    let bucket = @cf.R2Bucket::from_env(env, "SHOWCASE_BUCKET")
     bucket.delete(key)
     @http.Response::json(
       json_object([("ok", Json::boolean(true)), ("key", Json::string(key))]),
@@ -217,7 +217,7 @@ pub fn mf_init() -> Unit {
     let body = @json.parse(raw) catch {
       _ => json_object([("message", Json::string(raw))])
     }
-    let producer = @cf_sys.Queue::from_env(env, "SHOWCASE_QUEUE")
+    let producer = @cf.Queue::from_env(env, "SHOWCASE_QUEUE")
     let _ = producer.send(body)
     @http.Response::json(
       json_object([("ok", Json::boolean(true)), ("sent", body)]),
@@ -251,7 +251,7 @@ pub fn mf_init() -> Unit {
       Some(value) => value
       None => "concurrent:b"
     }
-    let kv = @cf_sys.KVNamespace::from_env(env, "SHOWCASE_KV")
+    let kv = @cf.KVNamespace::from_env(env, "SHOWCASE_KV")
     let a = kv.get_text(key_a)
     let b = kv.get_text(key_b)
     @http.Response::json(
@@ -300,7 +300,7 @@ pub fn mf_init() -> Unit {
     }
   })
   @bindings.on_scheduled(async fn(event, env, _ctx) {
-    let kv = @cf_sys.KVNamespace::from_env(env, "SHOWCASE_KV")
+    let kv = @cf.KVNamespace::from_env(env, "SHOWCASE_KV")
     kv.put_text("last_cron", event.cron)
   })
 }
@@ -322,16 +322,16 @@ pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
 pub fn mf_cf_sys_resolve(
   call_id : Int32,
   ok : Int32,
-  val : @cf_sys.JsValue,
+  val : @cf.JsValue,
 ) -> Unit {
-  @cf_sys.resolve_promise(call_id, ok, val)
+  @cf.resolve_promise(call_id, ok, val)
 }
 
 ///|
 #export_name("mf_cf_sys_invoke_cb")
 pub fn mf_cf_sys_invoke_cb(
   cb_id : Int32,
-  arg : @cf_sys.JsValue,
-) -> @cf_sys.JsValue {
-  @cf_sys.invoke_callback(cb_id, arg)
+  arg : @cf.JsValue,
+) -> @cf.JsValue {
+  @cf.invoke_callback(cb_id, arg)
 }

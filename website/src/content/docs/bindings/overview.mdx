@@ -115,7 +115,7 @@ Binding operations raise `@cf.CfError`. Typed readers such as `get_as`, `first_a
 ```moonbit
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   let value = env.kv().get_text(key) catch {
-    @cf.CfError(msg) => {
+    CfError(msg) => {
       @runtime.log_error("kv.failed", data=Json::string(msg))
       return @http.Response::error("storage unavailable", status=500)
     }
@@ -126,6 +126,8 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   }
 }
 ```
+
+When matching `CfError` inside a polymorphic `Error` catch block (for example after `get_as`, which can raise either `CfError` or a JSON decode error), qualify the constructor as `@cf.CfError::CfError(msg)`.
 
 ## Types, options, and enums
 

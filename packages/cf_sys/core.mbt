@@ -6,6 +6,14 @@ pub suberror CfError {
 }
 
 ///|
+/// Return the underlying error message.
+pub fn CfError::message(self : CfError) -> String {
+  match self {
+    CfError(msg) => msg
+  }
+}
+
+///|
 /// Opaque JavaScript value handle (`any` on `--target js`, native Wasm `externref` on `--target wasm-gc`).
 #external
 pub type JsValue

@@ -2,7 +2,7 @@ import {
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
-  "jmorrell/cf_sys",
+  "jmorrell/moonflare/cf",
   "moonbitlang/core/json",
 }
 

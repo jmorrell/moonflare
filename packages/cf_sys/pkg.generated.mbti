@@ -76,6 +76,7 @@ pub fn tracing() -> Tracing raise CfError
 pub suberror CfError {
   CfError(String)
 }
+pub fn CfError::message(Self) -> String
 
 // Types and methods
 #external
