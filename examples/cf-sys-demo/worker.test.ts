@@ -1,4 +1,11 @@
-import { SELF, createExecutionContext, env } from "cloudflare:test";
+import {
+  SELF,
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
+import { EmailMessage } from "cloudflare:email";
+import { RpcTarget } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import worker from "./worker.mbt";
 
@@ -932,5 +939,338 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       ],
       ["get", { name: "named", getCode: "worker-code" }],
     ]);
+  });
+
+  it("constructs a real cloudflare:email EmailMessage and passes it to SendEmail::send", async () => {
+    const sent: unknown[] = [];
+    const mockEmail = {
+      async send(message: unknown) {
+        sent.push(message);
+        return { messageId: "real-email-msg-1" };
+      },
+    };
+    const res = await fetchWithTestEnv("/email-message", {
+      DEMO_EMAIL: mockEmail,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      from: "from@example.com",
+      to: "to@example.com",
+      messageId: "real-email-msg-1",
+    });
+    expect(sent).toHaveLength(1);
+    const emailObj = sent[0] as EmailMessage;
+    expect(emailObj.from).toBe("from@example.com");
+    expect(emailObj.to).toBe("to@example.com");
+    expect(emailObj.raw).toBeInstanceOf(ReadableStream);
+    expect(Object.getPrototypeOf(emailObj)).toBe(
+      Object.getPrototypeOf(new EmailMessage("a@b.com", "c@d.com", "hi")),
+    );
+    expect(await new Response(emailObj.raw).text()).toContain("Body text");
+  });
+
+  it("exercises upgraded BrowserRun binding (fetch, quick_action, acquire, limits, close_session)", async () => {
+    const calls: unknown[] = [];
+    const mockBrowser = {
+      async fetch(input: unknown, init?: unknown) {
+        calls.push(["fetch", input, init]);
+        return new Response("browser-fetch-ok", { status: 200 });
+      },
+      async quickAction(action: string, options: unknown) {
+        calls.push(["quickAction", action, options]);
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { "content-type": "image/png" },
+        });
+      },
+      async acquire(options?: unknown) {
+        calls.push(["acquire", options]);
+        return { sessionId: "sess-42" };
+      },
+      async limits() {
+        calls.push(["limits"]);
+        return {
+          activeSessions: [{ id: "sess-42" }],
+          maxConcurrentSessions: 10,
+          allowedBrowserAcquisitions: 5,
+          timeUntilNextAllowedBrowserAcquisition: 0,
+        };
+      },
+      async closeSession(sessionId: string) {
+        calls.push(["closeSession", sessionId]);
+        return { status: "closed" };
+      },
+    };
+    const res = await fetchWithTestEnv("/browser-run", {
+      DEMO_BROWSER: mockBrowser,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      fetched_text: "browser-fetch-ok",
+      shot_ct: "image/png",
+      session_id: "sess-42",
+      max_sessions: 10,
+      closed: { status: "closed" },
+    });
+    expect(calls).toEqual([
+      ["fetch", "https://example.com/", undefined],
+      ["quickAction", "screenshot", { url: "https://example.com" }],
+      ["acquire", { keepAlive: 60000 }],
+      ["limits"],
+      ["closeSession", "sess-42"],
+    ]);
+  });
+
+  it("exercises all new cf@1.2.0 bindings (AiSearch, AgentMemory, AnalyticsSQL, Artifacts, Flagship, Media, OidcToken, RealtimeKit, VersionMetadata, K2, OTLP, FederatedCredential/AWS)", async () => {
+    let k2Bytes: Uint8Array | null = null;
+    let otlpBytes: Uint8Array | null = null;
+    let otlpOpts: unknown = null;
+    const mockEnv = {
+      DEMO_AI_SEARCH_NS: {
+        get(name: string) {
+          return {
+            async search(params: unknown) {
+              return { instance: name, query: (params as { query: string }).query };
+            },
+            items: {
+              get(id: string) {
+                return {
+                  async info() {
+                    return { id, status: "completed" };
+                  },
+                };
+              },
+            },
+            jobs: {
+              async create(params?: { description?: string }) {
+                return {
+                  id: "job-7",
+                  source: "user",
+                  description: params?.description,
+                };
+              },
+            },
+          };
+        },
+      },
+      DEMO_AGENT_MEMORY: {
+        async getProfile(profileName: string) {
+          return {
+            async remember(mem: { content: string }) {
+              return {
+                id: `mem-${profileName}`,
+                type: "fact",
+                summary: mem.content,
+                content: mem.content,
+                sessionId: null,
+                createdAt: new Date("2026-01-01T00:00:00Z"),
+                updatedAt: new Date("2026-01-01T00:00:00Z"),
+              };
+            },
+            async recall(query: string) {
+              return {
+                count: 1,
+                answer: `answer:${query}`,
+                candidates: [],
+              };
+            },
+          };
+        },
+      },
+      DEMO_ANALYTICS_SQL: {
+        async query() {
+          return {
+            data: [{ c: 9 }],
+            rows: 1,
+            statistics: { elapsed_ms: 4, rows_read: 10, bytes_read: 128 },
+          };
+        },
+      },
+      DEMO_ARTIFACTS: {
+        async get(name: string) {
+          return {
+            async info() {
+              return {
+                id: "repo-1",
+                name,
+                description: null,
+                defaultBranch: "main",
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z",
+                lastPushAt: null,
+                source: null,
+                readOnly: false,
+                remote: "https://artifacts.cloudflare.com/my-repo",
+              };
+            },
+            async createToken(scope?: string) {
+              return {
+                id: "tok-1",
+                plaintext: "secret",
+                scope: scope ?? "write",
+                expiresAt: "2026-01-02T00:00:00Z",
+              };
+            },
+          };
+        },
+      },
+      DEMO_FLAGSHIP: {
+        async getBooleanValue(_key: string, _def: boolean) {
+          return true;
+        },
+        async getStringValue(_key: string, _def: string) {
+          return "dark";
+        },
+      },
+      DEMO_MEDIA: {
+        input(_stream: ReadableStream) {
+          return {
+            transform() {
+              return {
+                output() {
+                  return {
+                    async contentType() {
+                      return "image/jpeg";
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      },
+      DEMO_OIDC: {
+        async getToken() {
+          return "eyJ.oidc.jwt";
+        },
+      },
+      DEMO_RTK: {
+        async createMeeting(opts?: { title?: string }) {
+          return {
+            id: "meet-1",
+            title: opts?.title,
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            async addParticipant(p: {
+              custom_participant_id: string;
+              preset_name: string;
+              name?: string;
+            }) {
+              return {
+                id: "part-1",
+                custom_participant_id: p.custom_participant_id,
+                preset_name: p.preset_name,
+                name: p.name ?? null,
+                created_at: "2026-01-01T00:00:00Z",
+                updated_at: "2026-01-01T00:00:00Z",
+                token: "join-token-xyz",
+              };
+            },
+          };
+        },
+      },
+      DEMO_VERSION: {
+        id: "ver-abc",
+        tag: "v1.2.0",
+        timestamp: "2026-12-19T00:00:00Z",
+      },
+      DEMO_K2: {
+        async send(records: Array<{ content: Uint8Array; headers?: Record<string, string> }>) {
+          k2Bytes = records[0]?.content ?? null;
+          return { success: true };
+        },
+      },
+      DEMO_OTLP: {
+        async ingest(payload: Uint8Array, options?: unknown) {
+          otlpBytes = payload;
+          otlpOpts = options;
+          return new Response(null, { status: 202 });
+        },
+      },
+      DEMO_FED: {
+        async fetch() {
+          return new Response("ok", { status: 201 });
+        },
+      },
+      DEMO_AWS: {
+        async handle() {
+          return {
+            response: {
+              statusCode: 200,
+              headers: { "x-amz-request-id": "req-1" },
+              body: null,
+            },
+          };
+        },
+      },
+    };
+
+    const res = await fetchWithTestEnv("/cf-1-2-bindings", mockEnv);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ai_search: { instance: "docs", query: "moonbit workers" },
+      ai_item: { id: "item-1", status: "completed" },
+      ai_job_id: "job-7",
+      memory_id: "mem-user-42",
+      recall_answer: "answer:language",
+      sql_rows: 1,
+      repo_name: "my-repo",
+      token_id: "tok-1",
+      flag_on: true,
+      flag_str: "dark",
+      media_ct: "image/jpeg",
+      oidc_jwt: "eyJ.oidc.jwt",
+      meeting_id: "meet-1",
+      participant_token: "join-token-xyz",
+      version: "ver-abc:v1.2.0:2026-12-19T00:00:00Z",
+      k2_ok: true,
+      otlp_status: 202,
+      fed_status: 201,
+      aws_status: 200,
+    });
+    expect(new TextDecoder().decode(k2Bytes!)).toBe("hello-k2");
+    expect(Array.from(otlpBytes!)).toEqual([0x0a, 0x00]);
+    expect(otlpOpts).toEqual({ contentType: "application/x-protobuf" });
+  });
+
+  it("exercises real cloudflare:workers wait_until, with_env/with_exports/with_env_and_exports, and RpcStub", async () => {
+    let disposed = false;
+    class DemoTarget extends RpcTarget {
+      ping(who: string) {
+        return `pong:${who}`;
+      }
+      [Symbol.dispose]() {
+        disposed = true;
+      }
+    }
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(
+      new Request("http://example.com/workers-builtins"),
+      { ...env, DEMO_RPC_TARGET: new DemoTarget() } as never,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      sync_env: "from-with-env",
+      async_env: "from-with-env:scoped-val",
+      exports_val: "exp-tag",
+      both_val: "from-with-env|exp-tag",
+      is_target: true,
+      rpc_res: "pong:moonflare",
+    });
+    // Poll with timeout until both top-level waitUntil tasks finish writing to KV.
+    const waitForKv = async (key: string, expected: string, timeoutMs = 2000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = await env.DEMO_KV.get(key);
+        if (val === expected) return val;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      return await env.DEMO_KV.get(key);
+    };
+    expect(await waitForKv("cf-wait-until", "done-cf-handle")).toBe("done-cf-handle");
+    expect(await waitForKv("rt-wait-until", "done-rt")).toBe("done-rt");
+    expect(disposed).toBe(true);
   });
 });

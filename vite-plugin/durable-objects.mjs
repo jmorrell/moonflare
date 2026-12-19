@@ -473,6 +473,26 @@ export function renderWorkflowEntrypointMoonbitCode({
   return { helperBlocks, initLines };
 }
 
+/**
+ * Emit `mf_init` registrations for discovered trait-based
+ * `PipelineTransformationEntrypoint` structs.
+ */
+export function renderPipelineTransformationEntrypointMoonbitCode({
+  pipelineEntrypoints,
+  userAlias,
+}) {
+  const helperBlocks = [];
+  const initLines = [];
+  for (const spec of pipelineEntrypoints || []) {
+    const cls = spec.name;
+    initLines.push(`  @bindings.on_pipeline_transform(${JSON.stringify(cls)}, async fn(ctx, env, records, metadata) {
+    let inst : @${userAlias}.${cls} = @bindings.PipelineTransformationEntrypoint::init(ctx, env)
+    @bindings.PipelineTransformationEntrypoint::run(inst, records, metadata)
+  })`);
+  }
+  return { helperBlocks, initLines };
+}
+
 // ---------------------------------------------------------------------------
 // cloudflare.config cross-validation
 // ---------------------------------------------------------------------------
@@ -494,6 +514,7 @@ export async function validateCloudflareConfigExports({
   workflowNames = [],
   workflowEntrypointNames = [],
   workflows = [],
+  pipelineEntrypointNames = [],
 }) {
   let loaded = config;
   let cfgPath = configPath || (pkgDir ? findCloudflareConfig(pkgDir) : null);
@@ -507,7 +528,10 @@ export async function validateCloudflareConfigExports({
 
   const cfgName = cfgPath ? path.basename(cfgPath) : "cloudflare.config.ts";
   const exportedDo = new Set(allDoNames || []);
-  const exportedSvc = new Set(serviceEntrypointNames || []);
+  const exportedSvc = new Set([
+    ...(serviceEntrypointNames || []),
+    ...(pipelineEntrypointNames || []),
+  ]);
   const exportedWorkflows = new Set([
     ...(workflowNames || []),
     ...(workflowEntrypointNames || []),

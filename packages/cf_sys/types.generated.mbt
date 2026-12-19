@@ -57,7 +57,7 @@ pub type SecretsStoreSecret
 pub type Pipeline
 
 ///|
-/// Binding entrypoint for Cloudflare Stream. Usage: - Binding-level operations: `await env.STREAM.videos.upload` `await env.STREAM.videos.createDirectUpload` `await env.STREAM.clip` `await env.STREAM.videos.*` `await env.STREAM.watermarks.*` - Per-video operations: `await env.STREAM.video(id).downloads.*` `await env.STREAM.video(id).captions.*` Example usage: ```ts await env.STREAM.video(id).downloads.generate(); const video = env.STREAM.video(id) const captions = video.captions.list(); const videoDetails = video.details() ```
+/// Binding entrypoint for Cloudflare Stream. Usage: - Binding-level operations: `await env.STREAM.upload` `await env.STREAM.createDirectUpload` `await env.STREAM.clip` `await env.STREAM.videos.*` `await env.STREAM.watermarks.*` `await env.STREAM.liveInputs.*` - Per-video operations: `await env.STREAM.video(id).downloads.*` `await env.STREAM.video(id).captions.*` - Per-live-input operations: `await env.STREAM.liveInput(id).outputs.*` `await env.STREAM.liveInput(id).videos.*` Example usage: ```ts await env.STREAM.video(id).downloads.generate(); const video = env.STREAM.video(id); const captions = await video.captions.list(); const videoDetails = await video.details(); ```
 #external
 pub type StreamBinding
 
@@ -182,6 +182,11 @@ pub type RateLimit
 pub type DispatchNamespace
 
 ///|
+/// An email message that can be sent from a Worker.
+#external
+pub type EmailMessage
+
+///|
 /// A binding that allows a Worker to send email messages.
 #external
 pub type SendEmail
@@ -195,6 +200,151 @@ pub type Container
 /// Cloudflare `WorkerLoader` handle.
 #external
 pub type WorkerLoader
+
+///|
+/// Browser Run API binding for automating headless browsers.
+#external
+pub type BrowserRun
+
+///|
+/// Connection capability returned by `connectSession()` and `launch()`.
+#external
+pub type BrowserRunConnection
+
+///|
+/// Methods exposed by the nested `devtools` binding target.
+#external
+pub type BrowserRunDevtools
+
+///|
+/// Namespace-level AI Search service. Used as the type of `env.AI_SEARCH` (namespace binding via `ai_search_namespaces`). Scoped to a single namespace. Provides dynamic instance access, creation, deletion, and multi-instance search/chat operations.
+#external
+pub type AiSearchNamespace
+
+///|
+/// Instance-level AI Search service. Used as: - The return type of `AiSearchNamespace.get(name)` (namespace binding) - The type of `env.BLOG_SEARCH` (single instance binding via `ai_search`) Provides search, chat, update, stats, items, and jobs operations.
+#external
+pub type AiSearchInstance
+
+///|
+/// Items collection service for an AI Search instance. Provides list, upload, and access to individual items.
+#external
+pub type AiSearchItems
+
+///|
+/// Single item service for an AI Search instance. Provides info, download, sync, logs, and chunks operations on a specific item.
+#external
+pub type AiSearchItem
+
+///|
+/// Cloudflare `AiSearchItemContentResult` handle.
+#external
+pub type AiSearchItemContentResult
+
+///|
+/// Jobs collection service for an AI Search instance. Provides list, create, and access to individual jobs.
+#external
+pub type AiSearchJobs
+
+///|
+/// Single job service for an AI Search instance. Provides info, logs, and cancel operations for a specific job.
+#external
+pub type AiSearchJob
+
+///|
+/// Namespace-level Agent Memory binding. Used as the type of an `env.MEMORY`-style binding backed by the Agent Memory product.
+#external
+pub type AgentMemoryNamespace
+
+///|
+/// A single Agent Memory profile, scoped to a profile name. Returned by .
+#external
+pub type AgentMemoryProfile
+
+///|
+/// An Analytics SQL binding.
+#external
+pub type AnalyticsSQLBinding
+
+///|
+/// Artifacts binding — namespace-level operations. Methods may throw `ArtifactsError` with code `INTERNAL_ERROR` if an unexpected service error occurs.
+#external
+pub type Artifacts
+
+///|
+/// Repository capability returned by . Metadata is available through , not as properties on the capability. Methods may throw `ArtifactsError` with code `INTERNAL_ERROR` if an unexpected service error occurs. The capability is an RPC stub. Dispose of it when finished, for example with `using repo = await env.ARTIFACTS.get(name);`, to release it before the request ends.
+#external
+pub type ArtifactsRepo
+
+///|
+/// Feature flags binding for evaluating feature flags from a Cloudflare Workers script.
+#external
+pub type Flagship
+
+///|
+/// Media binding for transforming media streams. Provides the entry point for media transformation operations.
+#external
+pub type MediaBinding
+
+///|
+/// Media transformer for applying transformation operations to media content. Handles sizing, fitting, and other input transformation parameters.
+#external
+pub type MediaTransformer
+
+///|
+/// Generator for producing media transformation results. Configures the output format and parameters for the transformed media.
+#external
+pub type MediaTransformationGenerator
+
+///|
+/// Result of a media transformation operation. Provides multiple ways to access the transformed media content.
+#external
+pub type MediaTransformationResult
+
+///|
+/// An `oidc_token` binding: issues OpenID Connect tokens for the Worker's own identity, to exchange for cloud credentials or send to an API as a bearer token. Each binding has one audience, set in its config.
+#external
+pub type OidcTokenBinding
+
+///|
+/// Main interface for creating meetings in the app configured for your binding.
+#external
+pub type RealtimeKitBinding
+
+///|
+/// Meeting details captured when the meeting was created. Use addParticipant() to add participants to this meeting. Use `using` to release the meeting handle when finished.
+#external
+pub type RealtimeKitMeeting
+
+///|
+/// The interface for "version_metadata" binding providing metadata about the Worker Version using this binding.
+#external
+pub type WorkerVersionMetadata
+
+///|
+/// The K2 producer RPC interface. Batches use one byte representation.
+#external
+pub type K2Producer
+
+///|
+/// The OTLP binding's RPC interface. Keep in sync with `OTLP_BINDING_TYPE` in Wrangler's type generation.
+#external
+pub type OtlpIngester
+
+///|
+/// The `fetch()` that every `federated_credentials` binding offers. The Worker never holds the binding's credential or the OIDC token it was exchanged for. A binding error is thrown as an `Error` whose message starts with the code, which starts with the provider, such as `aws_host_not_allowed`.
+#external
+pub type FederatedCredentialBinding
+
+///|
+/// A `federated_credentials` binding with `provider: "aws"`. It assumes the IAM role set in its config: `fetch()` signs requests to AWS hosts with the role's session (SigV4), never requests to STS, and `handle()` does the same for the AWS SDK v3.
+#external
+pub type AwsCredentialBinding
+
+///|
+/// The AWS SDK v3 `HttpResponse` that `AwsCredentialBinding.handle()` returns.
+#external
+pub type AwsCredentialBindingResponse
 
 ///|
 /// Metadata retrieval level for Vectorize queries.
@@ -233,6 +383,98 @@ pub impl @json.FromJson for VectorizeReturnMetadata with from_json(json, path) {
 }
 
 ///|
+/// Quick action names accepted by `BrowserRun::quick_action`.
+#derive(Eq, Debug)
+pub(all) enum BrowserRunQuickAction {
+  Screenshot
+  Pdf
+  Content
+  Scrape
+  Links
+  Snapshot
+  Json
+  Markdown
+  AccessibilityTree
+}
+
+///|
+pub impl ToJson for BrowserRunQuickAction with to_json(self) {
+  match self {
+    BrowserRunQuickAction::Screenshot => Json::string("screenshot")
+    BrowserRunQuickAction::Pdf => Json::string("pdf")
+    BrowserRunQuickAction::Content => Json::string("content")
+    BrowserRunQuickAction::Scrape => Json::string("scrape")
+    BrowserRunQuickAction::Links => Json::string("links")
+    BrowserRunQuickAction::Snapshot => Json::string("snapshot")
+    BrowserRunQuickAction::Json => Json::string("json")
+    BrowserRunQuickAction::Markdown => Json::string("markdown")
+    BrowserRunQuickAction::AccessibilityTree => Json::string("accessibilityTree")
+  }
+}
+
+///|
+pub impl @json.FromJson for BrowserRunQuickAction with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "screenshot" {
+        BrowserRunQuickAction::Screenshot
+      } else if s == "pdf" {
+        BrowserRunQuickAction::Pdf
+      } else if s == "content" {
+        BrowserRunQuickAction::Content
+      } else if s == "scrape" {
+        BrowserRunQuickAction::Scrape
+      } else if s == "links" {
+        BrowserRunQuickAction::Links
+      } else if s == "snapshot" {
+        BrowserRunQuickAction::Snapshot
+      } else if s == "json" {
+        BrowserRunQuickAction::Json
+      } else if s == "markdown" {
+        BrowserRunQuickAction::Markdown
+      } else if s == "accessibilityTree" {
+        BrowserRunQuickAction::AccessibilityTree
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown BrowserRunQuickAction value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for BrowserRunQuickAction"))
+  }
+}
+
+///|
+/// Status of a RealtimeKit meeting.
+#derive(Eq, Debug)
+pub(all) enum RealtimeKitMeetingStatus {
+  Active
+  Inactive
+}
+
+///|
+pub impl ToJson for RealtimeKitMeetingStatus with to_json(self) {
+  match self {
+    RealtimeKitMeetingStatus::Active => Json::string("ACTIVE")
+    RealtimeKitMeetingStatus::Inactive => Json::string("INACTIVE")
+  }
+}
+
+///|
+pub impl @json.FromJson for RealtimeKitMeetingStatus with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "ACTIVE" {
+        RealtimeKitMeetingStatus::Active
+      } else if s == "INACTIVE" {
+        RealtimeKitMeetingStatus::Inactive
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown RealtimeKitMeetingStatus value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for RealtimeKitMeetingStatus"))
+  }
+}
+
+///|
 /// TypeScript literal union `TracingSpanStatusCode`.
 #derive(Eq, Debug)
 pub(all) enum TracingSpanStatusCode {
@@ -265,6 +507,258 @@ pub impl @json.FromJson for TracingSpanStatusCode with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for TracingSpanStatusCode"))
+  }
+}
+
+///|
+/// TypeScript literal union `BrowserRunCloseSessionStatus`.
+#derive(Eq, Debug)
+pub(all) enum BrowserRunCloseSessionStatus {
+  Closing
+  Closed
+}
+
+///|
+pub impl ToJson for BrowserRunCloseSessionStatus with to_json(self) {
+  match self {
+    BrowserRunCloseSessionStatus::Closing => Json::string("closing")
+    BrowserRunCloseSessionStatus::Closed => Json::string("closed")
+  }
+}
+
+///|
+pub impl @json.FromJson for BrowserRunCloseSessionStatus with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "closing" {
+        BrowserRunCloseSessionStatus::Closing
+      } else if s == "closed" {
+        BrowserRunCloseSessionStatus::Closed
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown BrowserRunCloseSessionStatus value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for BrowserRunCloseSessionStatus"))
+  }
+}
+
+///|
+/// TypeScript literal union `AiSearchJobSource`.
+#derive(Eq, Debug)
+pub(all) enum AiSearchJobSource {
+  User
+  Schedule
+}
+
+///|
+pub impl ToJson for AiSearchJobSource with to_json(self) {
+  match self {
+    AiSearchJobSource::User => Json::string("user")
+    AiSearchJobSource::Schedule => Json::string("schedule")
+  }
+}
+
+///|
+pub impl @json.FromJson for AiSearchJobSource with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "user" {
+        AiSearchJobSource::User
+      } else if s == "schedule" {
+        AiSearchJobSource::Schedule
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AiSearchJobSource value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchJobSource"))
+  }
+}
+
+///|
+/// Memory type — every memory is classified into exactly one.
+#derive(Eq, Debug)
+pub(all) enum AgentMemoryMemoryType {
+  Fact
+  Event
+  Instruction
+  Task
+}
+
+///|
+pub impl ToJson for AgentMemoryMemoryType with to_json(self) {
+  match self {
+    AgentMemoryMemoryType::Fact => Json::string("fact")
+    AgentMemoryMemoryType::Event => Json::string("event")
+    AgentMemoryMemoryType::Instruction => Json::string("instruction")
+    AgentMemoryMemoryType::Task => Json::string("task")
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryMemoryType with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "fact" {
+        AgentMemoryMemoryType::Fact
+      } else if s == "event" {
+        AgentMemoryMemoryType::Event
+      } else if s == "instruction" {
+        AgentMemoryMemoryType::Instruction
+      } else if s == "task" {
+        AgentMemoryMemoryType::Task
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AgentMemoryMemoryType value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AgentMemoryMemoryType"))
+  }
+}
+
+///|
+/// TypeScript literal union `ArtifactsTokenScope`.
+#derive(Eq, Debug)
+pub(all) enum ArtifactsTokenScope {
+  Read
+  Write
+}
+
+///|
+pub impl ToJson for ArtifactsTokenScope with to_json(self) {
+  match self {
+    ArtifactsTokenScope::Read => Json::string("read")
+    ArtifactsTokenScope::Write => Json::string("write")
+  }
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTokenScope with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "read" {
+        ArtifactsTokenScope::Read
+      } else if s == "write" {
+        ArtifactsTokenScope::Write
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ArtifactsTokenScope value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsTokenScope"))
+  }
+}
+
+///|
+/// TypeScript literal union `ArtifactsTokenState`.
+#derive(Eq, Debug)
+pub(all) enum ArtifactsTokenState {
+  Active
+  Expired
+  Revoked
+}
+
+///|
+pub impl ToJson for ArtifactsTokenState with to_json(self) {
+  match self {
+    ArtifactsTokenState::Active => Json::string("active")
+    ArtifactsTokenState::Expired => Json::string("expired")
+    ArtifactsTokenState::Revoked => Json::string("revoked")
+  }
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTokenState with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "active" {
+        ArtifactsTokenState::Active
+      } else if s == "expired" {
+        ArtifactsTokenState::Expired
+      } else if s == "revoked" {
+        ArtifactsTokenState::Revoked
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ArtifactsTokenState value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsTokenState"))
+  }
+}
+
+///|
+/// Classification of a Git tree entry derived from its mode. `tree` is a directory, `blob` is a regular file, `symlink` is a symbolic link, `gitlink` is a submodule reference, and `exec` is an executable file.
+#derive(Eq, Debug)
+pub(all) enum ArtifactsTreeEntryType {
+  Tree
+  Blob
+  Symlink
+  Gitlink
+  Exec
+}
+
+///|
+pub impl ToJson for ArtifactsTreeEntryType with to_json(self) {
+  match self {
+    ArtifactsTreeEntryType::Tree => Json::string("tree")
+    ArtifactsTreeEntryType::Blob => Json::string("blob")
+    ArtifactsTreeEntryType::Symlink => Json::string("symlink")
+    ArtifactsTreeEntryType::Gitlink => Json::string("gitlink")
+    ArtifactsTreeEntryType::Exec => Json::string("exec")
+  }
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTreeEntryType with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "tree" {
+        ArtifactsTreeEntryType::Tree
+      } else if s == "blob" {
+        ArtifactsTreeEntryType::Blob
+      } else if s == "symlink" {
+        ArtifactsTreeEntryType::Symlink
+      } else if s == "gitlink" {
+        ArtifactsTreeEntryType::Gitlink
+      } else if s == "exec" {
+        ArtifactsTreeEntryType::Exec
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ArtifactsTreeEntryType value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsTreeEntryType"))
+  }
+}
+
+///|
+/// Coarse Git ref classification derived from the full ref namespace.
+#derive(Eq, Debug)
+pub(all) enum ArtifactsGitRefKind {
+  Branch
+  Tag
+  Other
+}
+
+///|
+pub impl ToJson for ArtifactsGitRefKind with to_json(self) {
+  match self {
+    ArtifactsGitRefKind::Branch => Json::string("branch")
+    ArtifactsGitRefKind::Tag => Json::string("tag")
+    ArtifactsGitRefKind::Other => Json::string("other")
+  }
+}
+
+///|
+pub impl @json.FromJson for ArtifactsGitRefKind with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "branch" {
+        ArtifactsGitRefKind::Branch
+      } else if s == "tag" {
+        ArtifactsGitRefKind::Tag
+      } else if s == "other" {
+        ArtifactsGitRefKind::Other
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown ArtifactsGitRefKind value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsGitRefKind"))
   }
 }
 
@@ -705,6 +1199,434 @@ pub impl @json.FromJson for QueueContentType with from_json(json, path) {
 }
 
 ///|
+/// The UI mode for a live-view link.
+#derive(Eq, Debug)
+pub(all) enum BrowserRunLiveViewMode {
+  Devtools
+  Tab
+  Full
+}
+
+///|
+pub impl ToJson for BrowserRunLiveViewMode with to_json(self) {
+  match self {
+    BrowserRunLiveViewMode::Devtools => Json::string("devtools")
+    BrowserRunLiveViewMode::Tab => Json::string("tab")
+    BrowserRunLiveViewMode::Full => Json::string("full")
+  }
+}
+
+///|
+pub impl @json.FromJson for BrowserRunLiveViewMode with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "devtools" {
+        BrowserRunLiveViewMode::Devtools
+      } else if s == "tab" {
+        BrowserRunLiveViewMode::Tab
+      } else if s == "full" {
+        BrowserRunLiveViewMode::Full
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown BrowserRunLiveViewMode value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for BrowserRunLiveViewMode"))
+  }
+}
+
+///|
+/// TypeScript literal union `AiSearchInstancesOrderBy`.
+#derive(Eq, Debug)
+pub(all) enum AiSearchInstancesOrderBy {
+  CreatedAt
+}
+
+///|
+pub impl ToJson for AiSearchInstancesOrderBy with to_json(self) {
+  match self {
+    AiSearchInstancesOrderBy::CreatedAt => Json::string("created_at")
+  }
+}
+
+///|
+pub impl @json.FromJson for AiSearchInstancesOrderBy with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "created_at" {
+        AiSearchInstancesOrderBy::CreatedAt
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AiSearchInstancesOrderBy value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchInstancesOrderBy"))
+  }
+}
+
+///|
+/// TypeScript literal union `AiSearchOrderDirection`.
+#derive(Eq, Debug)
+pub(all) enum AiSearchOrderDirection {
+  Asc
+  Desc
+}
+
+///|
+pub impl ToJson for AiSearchOrderDirection with to_json(self) {
+  match self {
+    AiSearchOrderDirection::Asc => Json::string("asc")
+    AiSearchOrderDirection::Desc => Json::string("desc")
+  }
+}
+
+///|
+pub impl @json.FromJson for AiSearchOrderDirection with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "asc" {
+        AiSearchOrderDirection::Asc
+      } else if s == "desc" {
+        AiSearchOrderDirection::Desc
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AiSearchOrderDirection value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchOrderDirection"))
+  }
+}
+
+///|
+/// TypeScript literal union `AiSearchItemsSortBy`.
+#derive(Eq, Debug)
+pub(all) enum AiSearchItemsSortBy {
+  Status
+  ModifiedAt
+}
+
+///|
+pub impl ToJson for AiSearchItemsSortBy with to_json(self) {
+  match self {
+    AiSearchItemsSortBy::Status => Json::string("status")
+    AiSearchItemsSortBy::ModifiedAt => Json::string("modified_at")
+  }
+}
+
+///|
+pub impl @json.FromJson for AiSearchItemsSortBy with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "status" {
+        AiSearchItemsSortBy::Status
+      } else if s == "modified_at" {
+        AiSearchItemsSortBy::ModifiedAt
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AiSearchItemsSortBy value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchItemsSortBy"))
+  }
+}
+
+///|
+/// TypeScript literal union `AiSearchItemStatus`.
+#derive(Eq, Debug)
+pub(all) enum AiSearchItemStatus {
+  Queued
+  Running
+  Completed
+  Error
+  Skipped
+  Outdated
+}
+
+///|
+pub impl ToJson for AiSearchItemStatus with to_json(self) {
+  match self {
+    AiSearchItemStatus::Queued => Json::string("queued")
+    AiSearchItemStatus::Running => Json::string("running")
+    AiSearchItemStatus::Completed => Json::string("completed")
+    AiSearchItemStatus::Error => Json::string("error")
+    AiSearchItemStatus::Skipped => Json::string("skipped")
+    AiSearchItemStatus::Outdated => Json::string("outdated")
+  }
+}
+
+///|
+pub impl @json.FromJson for AiSearchItemStatus with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "queued" {
+        AiSearchItemStatus::Queued
+      } else if s == "running" {
+        AiSearchItemStatus::Running
+      } else if s == "completed" {
+        AiSearchItemStatus::Completed
+      } else if s == "error" {
+        AiSearchItemStatus::Error
+      } else if s == "skipped" {
+        AiSearchItemStatus::Skipped
+      } else if s == "outdated" {
+        AiSearchItemStatus::Outdated
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AiSearchItemStatus value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchItemStatus"))
+  }
+}
+
+///|
+/// TypeScript literal union `AgentMemoryMessageRole`.
+#derive(Eq, Debug)
+pub(all) enum AgentMemoryMessageRole {
+  System
+  User
+  Assistant
+}
+
+///|
+pub impl ToJson for AgentMemoryMessageRole with to_json(self) {
+  match self {
+    AgentMemoryMessageRole::System => Json::string("system")
+    AgentMemoryMessageRole::User => Json::string("user")
+    AgentMemoryMessageRole::Assistant => Json::string("assistant")
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryMessageRole with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "system" {
+        AgentMemoryMessageRole::System
+      } else if s == "user" {
+        AgentMemoryMessageRole::User
+      } else if s == "assistant" {
+        AgentMemoryMessageRole::Assistant
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AgentMemoryMessageRole value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AgentMemoryMessageRole"))
+  }
+}
+
+///|
+/// Search intensity for recall.
+#derive(Eq, Debug)
+pub(all) enum AgentMemoryThinkingLevel {
+  Low
+  Medium
+  High
+}
+
+///|
+pub impl ToJson for AgentMemoryThinkingLevel with to_json(self) {
+  match self {
+    AgentMemoryThinkingLevel::Low => Json::string("low")
+    AgentMemoryThinkingLevel::Medium => Json::string("medium")
+    AgentMemoryThinkingLevel::High => Json::string("high")
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryThinkingLevel with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "low" {
+        AgentMemoryThinkingLevel::Low
+      } else if s == "medium" {
+        AgentMemoryThinkingLevel::Medium
+      } else if s == "high" {
+        AgentMemoryThinkingLevel::High
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AgentMemoryThinkingLevel value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AgentMemoryThinkingLevel"))
+  }
+}
+
+///|
+/// Response verbosity for recall.
+#derive(Eq, Debug)
+pub(all) enum AgentMemoryResponseLength {
+  Short
+  Medium
+  Long
+}
+
+///|
+pub impl ToJson for AgentMemoryResponseLength with to_json(self) {
+  match self {
+    AgentMemoryResponseLength::Short => Json::string("short")
+    AgentMemoryResponseLength::Medium => Json::string("medium")
+    AgentMemoryResponseLength::Long => Json::string("long")
+  }
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryResponseLength with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "short" {
+        AgentMemoryResponseLength::Short
+      } else if s == "medium" {
+        AgentMemoryResponseLength::Medium
+      } else if s == "long" {
+        AgentMemoryResponseLength::Long
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown AgentMemoryResponseLength value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for AgentMemoryResponseLength"))
+  }
+}
+
+///|
+/// TypeScript literal union `MediaFit`.
+#derive(Eq, Debug)
+pub(all) enum MediaFit {
+  Contain
+  Cover
+  ScaleDown
+}
+
+///|
+pub impl ToJson for MediaFit with to_json(self) {
+  match self {
+    MediaFit::Contain => Json::string("contain")
+    MediaFit::Cover => Json::string("cover")
+    MediaFit::ScaleDown => Json::string("scale-down")
+  }
+}
+
+///|
+pub impl @json.FromJson for MediaFit with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "contain" {
+        MediaFit::Contain
+      } else if s == "cover" {
+        MediaFit::Cover
+      } else if s == "scale-down" {
+        MediaFit::ScaleDown
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown MediaFit value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for MediaFit"))
+  }
+}
+
+///|
+/// TypeScript literal union `MediaOutputMode`.
+#derive(Eq, Debug)
+pub(all) enum MediaOutputMode {
+  Video
+  Spritesheet
+  Frame
+  Audio
+}
+
+///|
+pub impl ToJson for MediaOutputMode with to_json(self) {
+  match self {
+    MediaOutputMode::Video => Json::string("video")
+    MediaOutputMode::Spritesheet => Json::string("spritesheet")
+    MediaOutputMode::Frame => Json::string("frame")
+    MediaOutputMode::Audio => Json::string("audio")
+  }
+}
+
+///|
+pub impl @json.FromJson for MediaOutputMode with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "video" {
+        MediaOutputMode::Video
+      } else if s == "spritesheet" {
+        MediaOutputMode::Spritesheet
+      } else if s == "frame" {
+        MediaOutputMode::Frame
+      } else if s == "audio" {
+        MediaOutputMode::Audio
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown MediaOutputMode value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for MediaOutputMode"))
+  }
+}
+
+///|
+/// TypeScript literal union `MediaOutputFormat`.
+#derive(Eq, Debug)
+pub(all) enum MediaOutputFormat {
+  Jpg
+  Png
+  M4a
+}
+
+///|
+pub impl ToJson for MediaOutputFormat with to_json(self) {
+  match self {
+    MediaOutputFormat::Jpg => Json::string("jpg")
+    MediaOutputFormat::Png => Json::string("png")
+    MediaOutputFormat::M4a => Json::string("m4a")
+  }
+}
+
+///|
+pub impl @json.FromJson for MediaOutputFormat with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "jpg" {
+        MediaOutputFormat::Jpg
+      } else if s == "png" {
+        MediaOutputFormat::Png
+      } else if s == "m4a" {
+        MediaOutputFormat::M4a
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown MediaOutputFormat value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for MediaOutputFormat"))
+  }
+}
+
+///|
+/// TypeScript literal union `OtlpContentType`.
+#derive(Eq, Debug)
+pub(all) enum OtlpContentType {
+  Protobuf
+  Json
+}
+
+///|
+pub impl ToJson for OtlpContentType with to_json(self) {
+  match self {
+    OtlpContentType::Protobuf => Json::string("application/x-protobuf")
+    OtlpContentType::Json => Json::string("application/json")
+  }
+}
+
+///|
+pub impl @json.FromJson for OtlpContentType with from_json(json, path) {
+  match json {
+    String(s) => {
+      if s == "application/x-protobuf" {
+        OtlpContentType::Protobuf
+      } else if s == "application/json" {
+        OtlpContentType::Json
+      } else {
+        raise @json.JsonDecodeError((path, "Unknown OtlpContentType value: \{s}"))
+      }
+    }
+    _ => raise @json.JsonDecodeError((path, "Expected string for OtlpContentType"))
+  }
+}
+
+///|
 /// Cloudflare `TracingSpanContext` data structure.
 pub(all) struct TracingSpanContext {
   trace_id : String
@@ -722,24 +1644,24 @@ pub impl ToJson for TracingSpanContext with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for TracingSpanContext with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let trace_id : String = match m.get("traceId") {
-        Some(v) => @json.from_json(v, path=path.add_key("traceId"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'traceId' on TracingSpanContext"))
+pub impl @json.FromJson for TracingSpanContext with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let trace_id : String = match __m.get("traceId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("traceId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'traceId' on TracingSpanContext"))
       }
-      let span_id : String = match m.get("spanId") {
-        Some(v) => @json.from_json(v, path=path.add_key("spanId"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'spanId' on TracingSpanContext"))
+      let span_id : String = match __m.get("spanId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("spanId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'spanId' on TracingSpanContext"))
       }
-      let trace_flags : Double = match m.get("traceFlags") {
-        Some(v) => @json.from_json(v, path=path.add_key("traceFlags"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'traceFlags' on TracingSpanContext"))
+      let trace_flags : Double = match __m.get("traceFlags") {
+        Some(v) => @json.from_json(v, path=__path.add_key("traceFlags"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'traceFlags' on TracingSpanContext"))
       }
       { trace_id, span_id, trace_flags, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for TracingSpanContext"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for TracingSpanContext"))
   }
 }
 
@@ -762,20 +1684,20 @@ pub impl ToJson for TracingSpanStatus with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for TracingSpanStatus with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let code : TracingSpanStatusCode = match m.get("code") {
-        Some(v) => @json.from_json(v, path=path.add_key("code"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'code' on TracingSpanStatus"))
+pub impl @json.FromJson for TracingSpanStatus with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let code : TracingSpanStatusCode = match __m.get("code") {
+        Some(v) => @json.from_json(v, path=__path.add_key("code"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'code' on TracingSpanStatus"))
       }
-      let message : String? = match m.get("message") {
+      let message : String? = match __m.get("message") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("message")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("message")))
       }
       { code, message, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for TracingSpanStatus"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for TracingSpanStatus"))
   }
 }
 
@@ -793,16 +1715,16 @@ pub impl ToJson for RateLimitOutcome with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for RateLimitOutcome with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let success : Bool = match m.get("success") {
-        Some(v) => @json.from_json(v, path=path.add_key("success"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'success' on RateLimitOutcome"))
+pub impl @json.FromJson for RateLimitOutcome with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let success : Bool = match __m.get("success") {
+        Some(v) => @json.from_json(v, path=__path.add_key("success"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on RateLimitOutcome"))
       }
       { success, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for RateLimitOutcome"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for RateLimitOutcome"))
   }
 }
 
@@ -857,60 +1779,60 @@ pub impl ToJson for D1Meta with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for D1Meta with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let duration : Double = match m.get("duration") {
-        Some(v) => @json.from_json(v, path=path.add_key("duration"))
+pub impl @json.FromJson for D1Meta with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let duration : Double = match __m.get("duration") {
+        Some(v) => @json.from_json(v, path=__path.add_key("duration"))
         None => 0.0
       }
-      let size_after : Double = match m.get("size_after") {
-        Some(v) => @json.from_json(v, path=path.add_key("size_after"))
+      let size_after : Double = match __m.get("size_after") {
+        Some(v) => @json.from_json(v, path=__path.add_key("size_after"))
         None => 0.0
       }
-      let rows_read : Double = match m.get("rows_read") {
-        Some(v) => @json.from_json(v, path=path.add_key("rows_read"))
+      let rows_read : Double = match __m.get("rows_read") {
+        Some(v) => @json.from_json(v, path=__path.add_key("rows_read"))
         None => 0.0
       }
-      let rows_written : Double = match m.get("rows_written") {
-        Some(v) => @json.from_json(v, path=path.add_key("rows_written"))
+      let rows_written : Double = match __m.get("rows_written") {
+        Some(v) => @json.from_json(v, path=__path.add_key("rows_written"))
         None => 0.0
       }
-      let last_row_id : Double = match m.get("last_row_id") {
-        Some(v) => @json.from_json(v, path=path.add_key("last_row_id"))
+      let last_row_id : Double = match __m.get("last_row_id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("last_row_id"))
         None => 0.0
       }
-      let changed_db : Bool = match m.get("changed_db") {
-        Some(v) => @json.from_json(v, path=path.add_key("changed_db"))
+      let changed_db : Bool = match __m.get("changed_db") {
+        Some(v) => @json.from_json(v, path=__path.add_key("changed_db"))
         None => false
       }
-      let changes : Double = match m.get("changes") {
-        Some(v) => @json.from_json(v, path=path.add_key("changes"))
+      let changes : Double = match __m.get("changes") {
+        Some(v) => @json.from_json(v, path=__path.add_key("changes"))
         None => 0.0
       }
-      let served_by_region : String? = match m.get("served_by_region") {
+      let served_by_region : String? = match __m.get("served_by_region") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_region")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_region")))
       }
-      let served_by_colo : String? = match m.get("served_by_colo") {
+      let served_by_colo : String? = match __m.get("served_by_colo") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_colo")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_colo")))
       }
-      let served_by_primary : Bool? = match m.get("served_by_primary") {
+      let served_by_primary : Bool? = match __m.get("served_by_primary") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("served_by_primary")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_primary")))
       }
-      let timings : Json? = match m.get("timings") {
+      let timings : Json? = match __m.get("timings") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("timings")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("timings")))
       }
-      let total_attempts : Double? = match m.get("total_attempts") {
+      let total_attempts : Double? = match __m.get("total_attempts") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("total_attempts")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("total_attempts")))
       }
       { duration, size_after, rows_read, rows_written, last_row_id, changed_db, changes, served_by_region, served_by_colo, served_by_primary, timings, total_attempts, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1Meta"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for D1Meta"))
   }
 }
 
@@ -932,24 +1854,24 @@ pub impl ToJson for D1Result with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for D1Result with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let success : Bool = match m.get("success") {
-        Some(v) => @json.from_json(v, path=path.add_key("success"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'success' on D1Result"))
+pub impl @json.FromJson for D1Result with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let success : Bool = match __m.get("success") {
+        Some(v) => @json.from_json(v, path=__path.add_key("success"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on D1Result"))
       }
-      let meta : D1Meta = match m.get("meta") {
-        Some(v) => @json.from_json(v, path=path.add_key("meta"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'meta' on D1Result"))
+      let meta : D1Meta = match __m.get("meta") {
+        Some(v) => @json.from_json(v, path=__path.add_key("meta"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'meta' on D1Result"))
       }
-      let results : Array[Json] = match m.get("results") {
-        Some(v) => @json.from_json(v, path=path.add_key("results"))
+      let results : Array[Json] = match __m.get("results") {
+        Some(v) => @json.from_json(v, path=__path.add_key("results"))
         None => []
       }
       { success, meta, results, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1Result"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for D1Result"))
   }
 }
 
@@ -969,20 +1891,20 @@ pub impl ToJson for D1ExecResult with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for D1ExecResult with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let count : Double = match m.get("count") {
-        Some(v) => @json.from_json(v, path=path.add_key("count"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'count' on D1ExecResult"))
+pub impl @json.FromJson for D1ExecResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let count : Double = match __m.get("count") {
+        Some(v) => @json.from_json(v, path=__path.add_key("count"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'count' on D1ExecResult"))
       }
-      let duration : Double = match m.get("duration") {
-        Some(v) => @json.from_json(v, path=path.add_key("duration"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'duration' on D1ExecResult"))
+      let duration : Double = match __m.get("duration") {
+        Some(v) => @json.from_json(v, path=__path.add_key("duration"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'duration' on D1ExecResult"))
       }
       { count, duration, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for D1ExecResult"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for D1ExecResult"))
   }
 }
 
@@ -1010,24 +1932,24 @@ pub impl ToJson for KVNamespaceListKey with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for KVNamespaceListKey with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let name : String = match m.get("name") {
-        Some(v) => @json.from_json(v, path=path.add_key("name"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'name' on KVNamespaceListKey"))
+pub impl @json.FromJson for KVNamespaceListKey with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on KVNamespaceListKey"))
       }
-      let expiration : Double? = match m.get("expiration") {
+      let expiration : Double? = match __m.get("expiration") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("expiration")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("expiration")))
       }
-      let metadata : Json? = match m.get("metadata") {
+      let metadata : Json? = match __m.get("metadata") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("metadata")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
       }
       { name, expiration, metadata, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for KVNamespaceListKey"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for KVNamespaceListKey"))
   }
 }
 
@@ -1057,28 +1979,28 @@ pub impl ToJson for KVNamespaceListResult with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for KVNamespaceListResult with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let list_complete : Bool = match m.get("list_complete") {
-        Some(v) => @json.from_json(v, path=path.add_key("list_complete"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'list_complete' on KVNamespaceListResult"))
+pub impl @json.FromJson for KVNamespaceListResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let list_complete : Bool = match __m.get("list_complete") {
+        Some(v) => @json.from_json(v, path=__path.add_key("list_complete"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'list_complete' on KVNamespaceListResult"))
       }
-      let keys : Array[KVNamespaceListKey] = match m.get("keys") {
-        Some(v) => @json.from_json(v, path=path.add_key("keys"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'keys' on KVNamespaceListResult"))
+      let keys : Array[KVNamespaceListKey] = match __m.get("keys") {
+        Some(v) => @json.from_json(v, path=__path.add_key("keys"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'keys' on KVNamespaceListResult"))
       }
-      let cursor : String? = match m.get("cursor") {
+      let cursor : String? = match __m.get("cursor") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("cursor")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
       }
-      let cache_status : String? = match m.get("cacheStatus") {
+      let cache_status : String? = match __m.get("cacheStatus") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("cacheStatus")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cacheStatus")))
       }
       { list_complete, keys, cursor, cache_status, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for KVNamespaceListResult"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for KVNamespaceListResult"))
   }
 }
 
@@ -1096,16 +2018,16 @@ pub impl ToJson for VectorizeAsyncMutation with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for VectorizeAsyncMutation with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let mutation_id : String = match m.get("mutationId") {
-        Some(v) => @json.from_json(v, path=path.add_key("mutationId"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'mutationId' on VectorizeAsyncMutation"))
+pub impl @json.FromJson for VectorizeAsyncMutation with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let mutation_id : String = match __m.get("mutationId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("mutationId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'mutationId' on VectorizeAsyncMutation"))
       }
       { mutation_id, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeAsyncMutation"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeAsyncMutation"))
   }
 }
 
@@ -1140,32 +2062,32 @@ pub impl ToJson for VectorizeMatch with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for VectorizeMatch with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let values : Array[Double]? = match m.get("values") {
+pub impl @json.FromJson for VectorizeMatch with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let values : Array[Double]? = match __m.get("values") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("values")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("values")))
       }
-      let id : String = match m.get("id") {
-        Some(v) => @json.from_json(v, path=path.add_key("id"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'id' on VectorizeMatch"))
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on VectorizeMatch"))
       }
-      let namespace_ : String? = match m.get("namespace") {
+      let namespace_ : String? = match __m.get("namespace") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("namespace")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("namespace")))
       }
-      let metadata : Json? = match m.get("metadata") {
+      let metadata : Json? = match __m.get("metadata") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("metadata")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
       }
-      let score : Double = match m.get("score") {
-        Some(v) => @json.from_json(v, path=path.add_key("score"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'score' on VectorizeMatch"))
+      let score : Double = match __m.get("score") {
+        Some(v) => @json.from_json(v, path=__path.add_key("score"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'score' on VectorizeMatch"))
       }
       { values, id, namespace_, metadata, score, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeMatch"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeMatch"))
   }
 }
 
@@ -1185,20 +2107,20 @@ pub impl ToJson for VectorizeMatches with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for VectorizeMatches with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let matches : Array[VectorizeMatch] = match m.get("matches") {
-        Some(v) => @json.from_json(v, path=path.add_key("matches"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'matches' on VectorizeMatches"))
+pub impl @json.FromJson for VectorizeMatches with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let matches : Array[VectorizeMatch] = match __m.get("matches") {
+        Some(v) => @json.from_json(v, path=__path.add_key("matches"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'matches' on VectorizeMatches"))
       }
-      let count : Double = match m.get("count") {
-        Some(v) => @json.from_json(v, path=path.add_key("count"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'count' on VectorizeMatches"))
+      let count : Double = match __m.get("count") {
+        Some(v) => @json.from_json(v, path=__path.add_key("count"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'count' on VectorizeMatches"))
       }
       { matches, count, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for VectorizeMatches"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeMatches"))
   }
 }
 
@@ -1226,24 +2148,1872 @@ pub impl ToJson for InstanceStatus with to_json(self) {
 }
 
 ///|
-pub impl @json.FromJson for InstanceStatus with from_json(json, path) {
-  match json {
-    Object(m) => {
-      let status : String = match m.get("status") {
-        Some(v) => @json.from_json(v, path=path.add_key("status"))
-        None => raise @json.JsonDecodeError((path, "Missing field 'status' on InstanceStatus"))
+pub impl @json.FromJson for InstanceStatus with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let status : String = match __m.get("status") {
+        Some(v) => @json.from_json(v, path=__path.add_key("status"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'status' on InstanceStatus"))
       }
-      let error : Json? = match m.get("error") {
+      let error : Json? = match __m.get("error") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("error")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
       }
-      let output : Json? = match m.get("output") {
+      let output : Json? = match __m.get("output") {
         Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=path.add_key("output")))
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("output")))
       }
       { status, error, output, }
     }
-    _ => raise @json.JsonDecodeError((path, "Expected JSON object for InstanceStatus"))
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for InstanceStatus"))
+  }
+}
+
+///|
+/// The returned data after sending an email
+pub(all) struct EmailSendResult {
+  message_id : String
+}
+
+///|
+pub impl ToJson for EmailSendResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("messageId", ToJson::to_json(self.message_id))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for EmailSendResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let message_id : String = match __m.get("messageId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("messageId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'messageId' on EmailSendResult"))
+      }
+      { message_id, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for EmailSendResult"))
+  }
+}
+
+///|
+/// A browser target returned by the DevTools JSON methods.
+pub(all) struct BrowserRunDevToolsTarget {
+  id : String
+  type_ : String
+  url : String
+  title : String?
+  description : String?
+  web_socket_debugger_url : String?
+  devtools_frontend_url : String?
+}
+
+///|
+pub impl ToJson for BrowserRunDevToolsTarget with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("type", ToJson::to_json(self.type_))
+  m.set("url", ToJson::to_json(self.url))
+  match self.title {
+    Some(v) => m.set("title", ToJson::to_json(v))
+    None => ()
+  }
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  match self.web_socket_debugger_url {
+    Some(v) => m.set("webSocketDebuggerUrl", ToJson::to_json(v))
+    None => ()
+  }
+  match self.devtools_frontend_url {
+    Some(v) => m.set("devtoolsFrontendUrl", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunDevToolsTarget with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on BrowserRunDevToolsTarget"))
+      }
+      let type_ : String = match __m.get("type") {
+        Some(v) => @json.from_json(v, path=__path.add_key("type"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on BrowserRunDevToolsTarget"))
+      }
+      let url : String = match __m.get("url") {
+        Some(v) => @json.from_json(v, path=__path.add_key("url"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'url' on BrowserRunDevToolsTarget"))
+      }
+      let title : String? = match __m.get("title") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("title")))
+      }
+      let description : String? = match __m.get("description") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("description")))
+      }
+      let web_socket_debugger_url : String? = match __m.get("webSocketDebuggerUrl") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("webSocketDebuggerUrl")))
+      }
+      let devtools_frontend_url : String? = match __m.get("devtoolsFrontendUrl") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("devtoolsFrontendUrl")))
+      }
+      { id, type_, url, title, description, web_socket_debugger_url, devtools_frontend_url, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunDevToolsTarget"))
+  }
+}
+
+///|
+/// Metadata returned when a browser session is acquired.
+pub(all) struct BrowserRunAcquireResult {
+  session_id : String
+  targets : Array[BrowserRunDevToolsTarget]?
+}
+
+///|
+pub impl ToJson for BrowserRunAcquireResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("sessionId", ToJson::to_json(self.session_id))
+  match self.targets {
+    Some(v) => m.set("targets", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunAcquireResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let session_id : String = match __m.get("sessionId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("sessionId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'sessionId' on BrowserRunAcquireResult"))
+      }
+      let targets : Array[BrowserRunDevToolsTarget]? = match __m.get("targets") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("targets")))
+      }
+      { session_id, targets, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunAcquireResult"))
+  }
+}
+
+///|
+/// A browser session returned by the session-management methods.
+pub(all) struct BrowserRunSession {
+  session_id : String
+  start_time : Double?
+  end_time : Double?
+  close_reason : Double?
+  close_reason_text : String?
+  connection_id : String?
+  connection_start_time : Double?
+  connection_end_time : Double?
+  last_updated : Double?
+  web_socket_debugger_url : String?
+  devtools_frontend_url : String?
+}
+
+///|
+pub impl ToJson for BrowserRunSession with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("sessionId", ToJson::to_json(self.session_id))
+  match self.start_time {
+    Some(v) => m.set("startTime", ToJson::to_json(v))
+    None => ()
+  }
+  match self.end_time {
+    Some(v) => m.set("endTime", ToJson::to_json(v))
+    None => ()
+  }
+  match self.close_reason {
+    Some(v) => m.set("closeReason", ToJson::to_json(v))
+    None => ()
+  }
+  match self.close_reason_text {
+    Some(v) => m.set("closeReasonText", ToJson::to_json(v))
+    None => ()
+  }
+  match self.connection_id {
+    Some(v) => m.set("connectionId", ToJson::to_json(v))
+    None => ()
+  }
+  match self.connection_start_time {
+    Some(v) => m.set("connectionStartTime", ToJson::to_json(v))
+    None => ()
+  }
+  match self.connection_end_time {
+    Some(v) => m.set("connectionEndTime", ToJson::to_json(v))
+    None => ()
+  }
+  match self.last_updated {
+    Some(v) => m.set("lastUpdated", ToJson::to_json(v))
+    None => ()
+  }
+  match self.web_socket_debugger_url {
+    Some(v) => m.set("webSocketDebuggerUrl", ToJson::to_json(v))
+    None => ()
+  }
+  match self.devtools_frontend_url {
+    Some(v) => m.set("devtoolsFrontendUrl", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunSession with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let session_id : String = match __m.get("sessionId") {
+        Some(v) => @json.from_json(v, path=__path.add_key("sessionId"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'sessionId' on BrowserRunSession"))
+      }
+      let start_time : Double? = match __m.get("startTime") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("startTime")))
+      }
+      let end_time : Double? = match __m.get("endTime") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("endTime")))
+      }
+      let close_reason : Double? = match __m.get("closeReason") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("closeReason")))
+      }
+      let close_reason_text : String? = match __m.get("closeReasonText") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("closeReasonText")))
+      }
+      let connection_id : String? = match __m.get("connectionId") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("connectionId")))
+      }
+      let connection_start_time : Double? = match __m.get("connectionStartTime") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("connectionStartTime")))
+      }
+      let connection_end_time : Double? = match __m.get("connectionEndTime") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("connectionEndTime")))
+      }
+      let last_updated : Double? = match __m.get("lastUpdated") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("lastUpdated")))
+      }
+      let web_socket_debugger_url : String? = match __m.get("webSocketDebuggerUrl") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("webSocketDebuggerUrl")))
+      }
+      let devtools_frontend_url : String? = match __m.get("devtoolsFrontendUrl") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("devtoolsFrontendUrl")))
+      }
+      { session_id, start_time, end_time, close_reason, close_reason_text, connection_id, connection_start_time, connection_end_time, last_updated, web_socket_debugger_url, devtools_frontend_url, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunSession"))
+  }
+}
+
+///|
+/// Account browser-session and browser-time limits.
+pub(all) struct BrowserRunLimits {
+  active_sessions : Array[Json]
+  max_concurrent_sessions : Double
+  allowed_browser_acquisitions : Double
+  time_until_next_allowed_browser_acquisition : Double
+  used_browser_time_seconds : Double?
+}
+
+///|
+pub impl ToJson for BrowserRunLimits with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("activeSessions", ToJson::to_json(self.active_sessions))
+  m.set("maxConcurrentSessions", ToJson::to_json(self.max_concurrent_sessions))
+  m.set("allowedBrowserAcquisitions", ToJson::to_json(self.allowed_browser_acquisitions))
+  m.set("timeUntilNextAllowedBrowserAcquisition", ToJson::to_json(self.time_until_next_allowed_browser_acquisition))
+  match self.used_browser_time_seconds {
+    Some(v) => m.set("usedBrowserTimeSeconds", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunLimits with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let active_sessions : Array[Json] = match __m.get("activeSessions") {
+        Some(v) => @json.from_json(v, path=__path.add_key("activeSessions"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'activeSessions' on BrowserRunLimits"))
+      }
+      let max_concurrent_sessions : Double = match __m.get("maxConcurrentSessions") {
+        Some(v) => @json.from_json(v, path=__path.add_key("maxConcurrentSessions"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'maxConcurrentSessions' on BrowserRunLimits"))
+      }
+      let allowed_browser_acquisitions : Double = match __m.get("allowedBrowserAcquisitions") {
+        Some(v) => @json.from_json(v, path=__path.add_key("allowedBrowserAcquisitions"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits"))
+      }
+      let time_until_next_allowed_browser_acquisition : Double = match __m.get("timeUntilNextAllowedBrowserAcquisition") {
+        Some(v) => @json.from_json(v, path=__path.add_key("timeUntilNextAllowedBrowserAcquisition"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'timeUntilNextAllowedBrowserAcquisition' on BrowserRunLimits"))
+      }
+      let used_browser_time_seconds : Double? = match __m.get("usedBrowserTimeSeconds") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("usedBrowserTimeSeconds")))
+      }
+      { active_sessions, max_concurrent_sessions, allowed_browser_acquisitions, time_until_next_allowed_browser_acquisition, used_browser_time_seconds, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunLimits"))
+  }
+}
+
+///|
+/// Result returned when closing a browser session.
+pub(all) struct BrowserRunCloseSessionResult {
+  status : BrowserRunCloseSessionStatus
+}
+
+///|
+pub impl ToJson for BrowserRunCloseSessionResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("status", ToJson::to_json(self.status))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunCloseSessionResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let status : BrowserRunCloseSessionStatus = match __m.get("status") {
+        Some(v) => @json.from_json(v, path=__path.add_key("status"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'status' on BrowserRunCloseSessionResult"))
+      }
+      { status, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunCloseSessionResult"))
+  }
+}
+
+///|
+/// Result returned by DevTools target activation and close methods.
+pub(all) struct BrowserRunTargetActionResult {
+  message : String
+}
+
+///|
+pub impl ToJson for BrowserRunTargetActionResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("message", ToJson::to_json(self.message))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for BrowserRunTargetActionResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let message : String = match __m.get("message") {
+        Some(v) => @json.from_json(v, path=__path.add_key("message"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'message' on BrowserRunTargetActionResult"))
+      }
+      { message, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunTargetActionResult"))
+  }
+}
+
+///|
+/// Cloudflare `AiSearchJobInfo` data structure.
+pub(all) struct AiSearchJobInfo {
+  id : String
+  source : AiSearchJobSource
+  description : String?
+  last_seen_at : String?
+  started_at : String?
+  ended_at : String?
+  end_reason : String?
+}
+
+///|
+pub impl ToJson for AiSearchJobInfo with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("source", ToJson::to_json(self.source))
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  match self.last_seen_at {
+    Some(v) => m.set("last_seen_at", ToJson::to_json(v))
+    None => ()
+  }
+  match self.started_at {
+    Some(v) => m.set("started_at", ToJson::to_json(v))
+    None => ()
+  }
+  match self.ended_at {
+    Some(v) => m.set("ended_at", ToJson::to_json(v))
+    None => ()
+  }
+  match self.end_reason {
+    Some(v) => m.set("end_reason", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AiSearchJobInfo with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AiSearchJobInfo"))
+      }
+      let source : AiSearchJobSource = match __m.get("source") {
+        Some(v) => @json.from_json(v, path=__path.add_key("source"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'source' on AiSearchJobInfo"))
+      }
+      let description : String? = match __m.get("description") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("description")))
+      }
+      let last_seen_at : String? = match __m.get("last_seen_at") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("last_seen_at")))
+      }
+      let started_at : String? = match __m.get("started_at") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("started_at")))
+      }
+      let ended_at : String? = match __m.get("ended_at") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("ended_at")))
+      }
+      let end_reason : String? = match __m.get("end_reason") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("end_reason")))
+      }
+      { id, source, description, last_seen_at, started_at, ended_at, end_reason, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AiSearchJobInfo"))
+  }
+}
+
+///|
+/// A stored memory returned from remember(), get(), and delete().
+pub(all) struct AgentMemoryMemory {
+  id : String
+  type_ : AgentMemoryMemoryType
+  summary : String
+  content : String
+  session_id : String?
+  created_at : String
+  updated_at : String
+}
+
+///|
+pub impl ToJson for AgentMemoryMemory with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("type", ToJson::to_json(self.type_))
+  m.set("summary", ToJson::to_json(self.summary))
+  m.set("content", ToJson::to_json(self.content))
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("createdAt", ToJson::to_json(self.created_at))
+  m.set("updatedAt", ToJson::to_json(self.updated_at))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryMemory with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AgentMemoryMemory"))
+      }
+      let type_ : AgentMemoryMemoryType = match __m.get("type") {
+        Some(v) => @json.from_json(v, path=__path.add_key("type"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on AgentMemoryMemory"))
+      }
+      let summary : String = match __m.get("summary") {
+        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryMemory"))
+      }
+      let content : String = match __m.get("content") {
+        Some(v) => @json.from_json(v, path=__path.add_key("content"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'content' on AgentMemoryMemory"))
+      }
+      let session_id : String? = match __m.get("sessionId") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("sessionId")))
+      }
+      let created_at : String = match __m.get("createdAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on AgentMemoryMemory"))
+      }
+      let updated_at : String = match __m.get("updatedAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on AgentMemoryMemory"))
+      }
+      { id, type_, summary, content, session_id, created_at, updated_at, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryMemory"))
+  }
+}
+
+///|
+/// Single entry in a list() response. Same shape as Memory minus full content.
+pub(all) struct AgentMemoryMemoryListEntry {
+  id : String
+  type_ : AgentMemoryMemoryType
+  summary : String
+  session_id : String?
+  created_at : String
+  updated_at : String
+}
+
+///|
+pub impl ToJson for AgentMemoryMemoryListEntry with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("type", ToJson::to_json(self.type_))
+  m.set("summary", ToJson::to_json(self.summary))
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("createdAt", ToJson::to_json(self.created_at))
+  m.set("updatedAt", ToJson::to_json(self.updated_at))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryMemoryListEntry with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AgentMemoryMemoryListEntry"))
+      }
+      let type_ : AgentMemoryMemoryType = match __m.get("type") {
+        Some(v) => @json.from_json(v, path=__path.add_key("type"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on AgentMemoryMemoryListEntry"))
+      }
+      let summary : String = match __m.get("summary") {
+        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryMemoryListEntry"))
+      }
+      let session_id : String? = match __m.get("sessionId") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("sessionId")))
+      }
+      let created_at : String = match __m.get("createdAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on AgentMemoryMemoryListEntry"))
+      }
+      let updated_at : String = match __m.get("updatedAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on AgentMemoryMemoryListEntry"))
+      }
+      { id, type_, summary, session_id, created_at, updated_at, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryMemoryListEntry"))
+  }
+}
+
+///|
+/// A scored memory candidate in a recall result.
+pub(all) struct AgentMemoryScoredCandidate {
+  id : String
+  summary : String
+  session_id : String?
+  score : Double
+}
+
+///|
+pub impl ToJson for AgentMemoryScoredCandidate with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("summary", ToJson::to_json(self.summary))
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("score", ToJson::to_json(self.score))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryScoredCandidate with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AgentMemoryScoredCandidate"))
+      }
+      let summary : String = match __m.get("summary") {
+        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryScoredCandidate"))
+      }
+      let session_id : String? = match __m.get("sessionId") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("sessionId")))
+      }
+      let score : Double = match __m.get("score") {
+        Some(v) => @json.from_json(v, path=__path.add_key("score"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'score' on AgentMemoryScoredCandidate"))
+      }
+      { id, summary, session_id, score, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryScoredCandidate"))
+  }
+}
+
+///|
+/// Response from the getSummary() method.
+pub(all) struct AgentMemoryGetSummaryResponse {
+  summary : String
+}
+
+///|
+pub impl ToJson for AgentMemoryGetSummaryResponse with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("summary", ToJson::to_json(self.summary))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryGetSummaryResponse with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let summary : String = match __m.get("summary") {
+        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryGetSummaryResponse"))
+      }
+      { summary, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryGetSummaryResponse"))
+  }
+}
+
+///|
+/// Response from the recall() method.
+pub(all) struct AgentMemoryRecallResult {
+  count : Double
+  answer : String
+  candidates : Array[AgentMemoryScoredCandidate]
+}
+
+///|
+pub impl ToJson for AgentMemoryRecallResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("count", ToJson::to_json(self.count))
+  m.set("answer", ToJson::to_json(self.answer))
+  m.set("candidates", ToJson::to_json(self.candidates))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryRecallResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let count : Double = match __m.get("count") {
+        Some(v) => @json.from_json(v, path=__path.add_key("count"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'count' on AgentMemoryRecallResult"))
+      }
+      let answer : String = match __m.get("answer") {
+        Some(v) => @json.from_json(v, path=__path.add_key("answer"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'answer' on AgentMemoryRecallResult"))
+      }
+      let candidates : Array[AgentMemoryScoredCandidate] = match __m.get("candidates") {
+        Some(v) => @json.from_json(v, path=__path.add_key("candidates"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'candidates' on AgentMemoryRecallResult"))
+      }
+      { count, answer, candidates, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryRecallResult"))
+  }
+}
+
+///|
+/// Response from the list() method.
+pub(all) struct AgentMemoryListMemoriesResult {
+  memories : Array[AgentMemoryMemoryListEntry]
+  cursor : String?
+}
+
+///|
+pub impl ToJson for AgentMemoryListMemoriesResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("memories", ToJson::to_json(self.memories))
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AgentMemoryListMemoriesResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let memories : Array[AgentMemoryMemoryListEntry] = match __m.get("memories") {
+        Some(v) => @json.from_json(v, path=__path.add_key("memories"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'memories' on AgentMemoryListMemoriesResult"))
+      }
+      let cursor : String? = match __m.get("cursor") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
+      }
+      { memories, cursor, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryListMemoriesResult"))
+  }
+}
+
+///|
+/// Execution statistics returned by Analytics SQL.
+pub(all) struct AnalyticsSQLStatistics {
+  elapsed_ms : Double
+  rows_read : Double
+  bytes_read : Double
+}
+
+///|
+pub impl ToJson for AnalyticsSQLStatistics with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("elapsed_ms", ToJson::to_json(self.elapsed_ms))
+  m.set("rows_read", ToJson::to_json(self.rows_read))
+  m.set("bytes_read", ToJson::to_json(self.bytes_read))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AnalyticsSQLStatistics with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let elapsed_ms : Double = match __m.get("elapsed_ms") {
+        Some(v) => @json.from_json(v, path=__path.add_key("elapsed_ms"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'elapsed_ms' on AnalyticsSQLStatistics"))
+      }
+      let rows_read : Double = match __m.get("rows_read") {
+        Some(v) => @json.from_json(v, path=__path.add_key("rows_read"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'rows_read' on AnalyticsSQLStatistics"))
+      }
+      let bytes_read : Double = match __m.get("bytes_read") {
+        Some(v) => @json.from_json(v, path=__path.add_key("bytes_read"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'bytes_read' on AnalyticsSQLStatistics"))
+      }
+      { elapsed_ms, rows_read, bytes_read, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AnalyticsSQLStatistics"))
+  }
+}
+
+///|
+/// The rows and execution statistics returned by an Analytics SQL query.
+pub(all) struct AnalyticsSQLResult {
+  data : Array[Json]
+  rows : Double
+  statistics : AnalyticsSQLStatistics
+}
+
+///|
+pub impl ToJson for AnalyticsSQLResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("data", ToJson::to_json(self.data))
+  m.set("rows", ToJson::to_json(self.rows))
+  m.set("statistics", ToJson::to_json(self.statistics))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for AnalyticsSQLResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let data : Array[Json] = match __m.get("data") {
+        Some(v) => @json.from_json(v, path=__path.add_key("data"))
+        None => []
+      }
+      let rows : Double = match __m.get("rows") {
+        Some(v) => @json.from_json(v, path=__path.add_key("rows"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'rows' on AnalyticsSQLResult"))
+      }
+      let statistics : AnalyticsSQLStatistics = match __m.get("statistics") {
+        Some(v) => @json.from_json(v, path=__path.add_key("statistics"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'statistics' on AnalyticsSQLResult"))
+      }
+      { data, rows, statistics, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AnalyticsSQLResult"))
+  }
+}
+
+///|
+/// Information about a repository.
+pub(all) struct ArtifactsRepoInfo {
+  id : String
+  name : String
+  description : String?
+  default_branch : String
+  created_at : String
+  updated_at : String
+  last_push_at : String?
+  source : String?
+  read_only : Bool
+  remote : String
+}
+
+///|
+pub impl ToJson for ArtifactsRepoInfo with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("name", ToJson::to_json(self.name))
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("defaultBranch", ToJson::to_json(self.default_branch))
+  m.set("createdAt", ToJson::to_json(self.created_at))
+  m.set("updatedAt", ToJson::to_json(self.updated_at))
+  match self.last_push_at {
+    Some(v) => m.set("lastPushAt", ToJson::to_json(v))
+    None => ()
+  }
+  match self.source {
+    Some(v) => m.set("source", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("readOnly", ToJson::to_json(self.read_only))
+  m.set("remote", ToJson::to_json(self.remote))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsRepoInfo with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on ArtifactsRepoInfo"))
+      }
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsRepoInfo"))
+      }
+      let description : String? = match __m.get("description") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("description")))
+      }
+      let default_branch : String = match __m.get("defaultBranch") {
+        Some(v) => @json.from_json(v, path=__path.add_key("defaultBranch"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'defaultBranch' on ArtifactsRepoInfo"))
+      }
+      let created_at : String = match __m.get("createdAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on ArtifactsRepoInfo"))
+      }
+      let updated_at : String = match __m.get("updatedAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on ArtifactsRepoInfo"))
+      }
+      let last_push_at : String? = match __m.get("lastPushAt") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("lastPushAt")))
+      }
+      let source : String? = match __m.get("source") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("source")))
+      }
+      let read_only : Bool = match __m.get("readOnly") {
+        Some(v) => @json.from_json(v, path=__path.add_key("readOnly"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'readOnly' on ArtifactsRepoInfo"))
+      }
+      let remote : String = match __m.get("remote") {
+        Some(v) => @json.from_json(v, path=__path.add_key("remote"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'remote' on ArtifactsRepoInfo"))
+      }
+      { id, name, description, default_branch, created_at, updated_at, last_push_at, source, read_only, remote, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsRepoInfo"))
+  }
+}
+
+///|
+/// Result of creating a repository — includes the initial access token.
+pub(all) struct ArtifactsCreateRepoResult {
+  id : String
+  name : String
+  description : String?
+  default_branch : String
+  remote : String
+  token : String
+}
+
+///|
+pub impl ToJson for ArtifactsCreateRepoResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("name", ToJson::to_json(self.name))
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("defaultBranch", ToJson::to_json(self.default_branch))
+  m.set("remote", ToJson::to_json(self.remote))
+  m.set("token", ToJson::to_json(self.token))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsCreateRepoResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on ArtifactsCreateRepoResult"))
+      }
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsCreateRepoResult"))
+      }
+      let description : String? = match __m.get("description") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("description")))
+      }
+      let default_branch : String = match __m.get("defaultBranch") {
+        Some(v) => @json.from_json(v, path=__path.add_key("defaultBranch"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'defaultBranch' on ArtifactsCreateRepoResult"))
+      }
+      let remote : String = match __m.get("remote") {
+        Some(v) => @json.from_json(v, path=__path.add_key("remote"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'remote' on ArtifactsCreateRepoResult"))
+      }
+      let token : String = match __m.get("token") {
+        Some(v) => @json.from_json(v, path=__path.add_key("token"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'token' on ArtifactsCreateRepoResult"))
+      }
+      { id, name, description, default_branch, remote, token, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsCreateRepoResult"))
+  }
+}
+
+///|
+/// Paginated list of repositories.
+pub(all) struct ArtifactsRepoListResult {
+  repos : Array[ArtifactsRepoListEntry]
+  total : Double
+  cursor : String?
+}
+
+///|
+pub impl ToJson for ArtifactsRepoListResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("repos", ToJson::to_json(self.repos))
+  m.set("total", ToJson::to_json(self.total))
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsRepoListResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let repos : Array[ArtifactsRepoListEntry] = match __m.get("repos") {
+        Some(v) => @json.from_json(v, path=__path.add_key("repos"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'repos' on ArtifactsRepoListResult"))
+      }
+      let total : Double = match __m.get("total") {
+        Some(v) => @json.from_json(v, path=__path.add_key("total"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'total' on ArtifactsRepoListResult"))
+      }
+      let cursor : String? = match __m.get("cursor") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
+      }
+      { repos, total, cursor, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsRepoListResult"))
+  }
+}
+
+///|
+/// Result of creating an access token.
+pub(all) struct ArtifactsCreateTokenResult {
+  id : String
+  plaintext : String
+  scope : ArtifactsTokenScope
+  expires_at : String
+}
+
+///|
+pub impl ToJson for ArtifactsCreateTokenResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("plaintext", ToJson::to_json(self.plaintext))
+  m.set("scope", ToJson::to_json(self.scope))
+  m.set("expiresAt", ToJson::to_json(self.expires_at))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsCreateTokenResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on ArtifactsCreateTokenResult"))
+      }
+      let plaintext : String = match __m.get("plaintext") {
+        Some(v) => @json.from_json(v, path=__path.add_key("plaintext"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'plaintext' on ArtifactsCreateTokenResult"))
+      }
+      let scope : ArtifactsTokenScope = match __m.get("scope") {
+        Some(v) => @json.from_json(v, path=__path.add_key("scope"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'scope' on ArtifactsCreateTokenResult"))
+      }
+      let expires_at : String = match __m.get("expiresAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("expiresAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'expiresAt' on ArtifactsCreateTokenResult"))
+      }
+      { id, plaintext, scope, expires_at, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsCreateTokenResult"))
+  }
+}
+
+///|
+/// Token metadata (no plaintext).
+pub(all) struct ArtifactsTokenInfo {
+  id : String
+  scope : ArtifactsTokenScope
+  state : ArtifactsTokenState
+  created_at : String
+  expires_at : String
+}
+
+///|
+pub impl ToJson for ArtifactsTokenInfo with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("scope", ToJson::to_json(self.scope))
+  m.set("state", ToJson::to_json(self.state))
+  m.set("createdAt", ToJson::to_json(self.created_at))
+  m.set("expiresAt", ToJson::to_json(self.expires_at))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTokenInfo with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on ArtifactsTokenInfo"))
+      }
+      let scope : ArtifactsTokenScope = match __m.get("scope") {
+        Some(v) => @json.from_json(v, path=__path.add_key("scope"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'scope' on ArtifactsTokenInfo"))
+      }
+      let state : ArtifactsTokenState = match __m.get("state") {
+        Some(v) => @json.from_json(v, path=__path.add_key("state"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'state' on ArtifactsTokenInfo"))
+      }
+      let created_at : String = match __m.get("createdAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on ArtifactsTokenInfo"))
+      }
+      let expires_at : String = match __m.get("expiresAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("expiresAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'expiresAt' on ArtifactsTokenInfo"))
+      }
+      { id, scope, state, created_at, expires_at, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsTokenInfo"))
+  }
+}
+
+///|
+/// Paginated list of tokens for a repository.
+pub(all) struct ArtifactsTokenListResult {
+  tokens : Array[ArtifactsTokenInfo]
+  total : Double
+}
+
+///|
+pub impl ToJson for ArtifactsTokenListResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("tokens", ToJson::to_json(self.tokens))
+  m.set("total", ToJson::to_json(self.total))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTokenListResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let tokens : Array[ArtifactsTokenInfo] = match __m.get("tokens") {
+        Some(v) => @json.from_json(v, path=__path.add_key("tokens"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'tokens' on ArtifactsTokenListResult"))
+      }
+      let total : Double = match __m.get("total") {
+        Some(v) => @json.from_json(v, path=__path.add_key("total"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'total' on ArtifactsTokenListResult"))
+      }
+      { tokens, total, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsTokenListResult"))
+  }
+}
+
+///|
+/// An immediate child of a Git tree returned by .
+pub(all) struct ArtifactsTreeEntry {
+  name : String
+  mode : String
+  hash : String
+  type_ : ArtifactsTreeEntryType
+  size : Double?
+}
+
+///|
+pub impl ToJson for ArtifactsTreeEntry with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("name", ToJson::to_json(self.name))
+  m.set("mode", ToJson::to_json(self.mode))
+  m.set("hash", ToJson::to_json(self.hash))
+  m.set("type", ToJson::to_json(self.type_))
+  match self.size {
+    Some(v) => m.set("size", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTreeEntry with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsTreeEntry"))
+      }
+      let mode : String = match __m.get("mode") {
+        Some(v) => @json.from_json(v, path=__path.add_key("mode"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'mode' on ArtifactsTreeEntry"))
+      }
+      let hash : String = match __m.get("hash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("hash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'hash' on ArtifactsTreeEntry"))
+      }
+      let type_ : ArtifactsTreeEntryType = match __m.get("type") {
+        Some(v) => @json.from_json(v, path=__path.add_key("type"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on ArtifactsTreeEntry"))
+      }
+      let size : Double? = match __m.get("size") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("size")))
+      }
+      { name, mode, hash, type_, size, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsTreeEntry"))
+  }
+}
+
+///|
+/// A decoded Git tree entry with its path relative to the requested tree root.
+pub(all) struct ArtifactsTreePathEntry {
+  name : String
+  mode : String
+  hash : String
+  type_ : ArtifactsTreeEntryType
+  size : Double?
+  path : String
+}
+
+///|
+pub impl ToJson for ArtifactsTreePathEntry with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("name", ToJson::to_json(self.name))
+  m.set("mode", ToJson::to_json(self.mode))
+  m.set("hash", ToJson::to_json(self.hash))
+  m.set("type", ToJson::to_json(self.type_))
+  match self.size {
+    Some(v) => m.set("size", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("path", ToJson::to_json(self.path))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTreePathEntry with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsTreePathEntry"))
+      }
+      let mode : String = match __m.get("mode") {
+        Some(v) => @json.from_json(v, path=__path.add_key("mode"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'mode' on ArtifactsTreePathEntry"))
+      }
+      let hash : String = match __m.get("hash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("hash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'hash' on ArtifactsTreePathEntry"))
+      }
+      let type_ : ArtifactsTreeEntryType = match __m.get("type") {
+        Some(v) => @json.from_json(v, path=__path.add_key("type"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on ArtifactsTreePathEntry"))
+      }
+      let size : Double? = match __m.get("size") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("size")))
+      }
+      let path : String = match __m.get("path") {
+        Some(v) => @json.from_json(v, path=__path.add_key("path"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'path' on ArtifactsTreePathEntry"))
+      }
+      { name, mode, hash, type_, size, path, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsTreePathEntry"))
+  }
+}
+
+///|
+/// Result of a path-resolved tree listing returned by .
+pub(all) struct ArtifactsTreeListing {
+  tree_hash : String
+  path : String
+  truncated : Bool
+  entries : Array[ArtifactsTreePathEntry]
+  cursor : String?
+  incomplete : Bool?
+}
+
+///|
+pub impl ToJson for ArtifactsTreeListing with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("treeHash", ToJson::to_json(self.tree_hash))
+  m.set("path", ToJson::to_json(self.path))
+  m.set("truncated", ToJson::to_json(self.truncated))
+  m.set("entries", ToJson::to_json(self.entries))
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  match self.incomplete {
+    Some(v) => m.set("incomplete", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsTreeListing with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let tree_hash : String = match __m.get("treeHash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("treeHash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'treeHash' on ArtifactsTreeListing"))
+      }
+      let path : String = match __m.get("path") {
+        Some(v) => @json.from_json(v, path=__path.add_key("path"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'path' on ArtifactsTreeListing"))
+      }
+      let truncated : Bool = match __m.get("truncated") {
+        Some(v) => @json.from_json(v, path=__path.add_key("truncated"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'truncated' on ArtifactsTreeListing"))
+      }
+      let entries : Array[ArtifactsTreePathEntry] = match __m.get("entries") {
+        Some(v) => @json.from_json(v, path=__path.add_key("entries"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'entries' on ArtifactsTreeListing"))
+      }
+      let cursor : String? = match __m.get("cursor") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
+      }
+      let incomplete : Bool? = match __m.get("incomplete") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("incomplete")))
+      }
+      { tree_hash, path, truncated, entries, cursor, incomplete, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsTreeListing"))
+  }
+}
+
+///|
+/// Decoded metadata returned by and .
+pub(all) struct ArtifactsCommitMetadata {
+  hash : String
+  tree_hash : String
+  message : String
+  author : ArtifactsGitIdentity
+  committer : ArtifactsGitIdentity
+  parents : Array[String]
+  authored_at : Double
+  committed_at : Double
+}
+
+///|
+pub impl ToJson for ArtifactsCommitMetadata with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("hash", ToJson::to_json(self.hash))
+  m.set("treeHash", ToJson::to_json(self.tree_hash))
+  m.set("message", ToJson::to_json(self.message))
+  m.set("author", ToJson::to_json(self.author))
+  m.set("committer", ToJson::to_json(self.committer))
+  m.set("parents", ToJson::to_json(self.parents))
+  m.set("authoredAt", ToJson::to_json(self.authored_at))
+  m.set("committedAt", ToJson::to_json(self.committed_at))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsCommitMetadata with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let hash : String = match __m.get("hash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("hash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'hash' on ArtifactsCommitMetadata"))
+      }
+      let tree_hash : String = match __m.get("treeHash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("treeHash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'treeHash' on ArtifactsCommitMetadata"))
+      }
+      let message : String = match __m.get("message") {
+        Some(v) => @json.from_json(v, path=__path.add_key("message"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'message' on ArtifactsCommitMetadata"))
+      }
+      let author : ArtifactsGitIdentity = match __m.get("author") {
+        Some(v) => @json.from_json(v, path=__path.add_key("author"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'author' on ArtifactsCommitMetadata"))
+      }
+      let committer : ArtifactsGitIdentity = match __m.get("committer") {
+        Some(v) => @json.from_json(v, path=__path.add_key("committer"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'committer' on ArtifactsCommitMetadata"))
+      }
+      let parents : Array[String] = match __m.get("parents") {
+        Some(v) => @json.from_json(v, path=__path.add_key("parents"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'parents' on ArtifactsCommitMetadata"))
+      }
+      let authored_at : Double = match __m.get("authoredAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("authoredAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'authoredAt' on ArtifactsCommitMetadata"))
+      }
+      let committed_at : Double = match __m.get("committedAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("committedAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'committedAt' on ArtifactsCommitMetadata"))
+      }
+      { hash, tree_hash, message, author, committer, parents, authored_at, committed_at, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsCommitMetadata"))
+  }
+}
+
+///|
+/// Symbolic `HEAD` target and its stored object hash.
+pub(all) struct ArtifactsGitHeadRef {
+  target : String
+  hash : String?
+}
+
+///|
+pub impl ToJson for ArtifactsGitHeadRef with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("target", ToJson::to_json(self.target))
+  match self.hash {
+    Some(v) => m.set("hash", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsGitHeadRef with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let target : String = match __m.get("target") {
+        Some(v) => @json.from_json(v, path=__path.add_key("target"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'target' on ArtifactsGitHeadRef"))
+      }
+      let hash : String? = match __m.get("hash") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("hash")))
+      }
+      { target, hash, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsGitHeadRef"))
+  }
+}
+
+///|
+/// One ref returned by .
+pub(all) struct ArtifactsGitRefEntry {
+  name : String
+  short_name : String
+  kind : ArtifactsGitRefKind
+  hash : String
+  peeled_hash : String?
+}
+
+///|
+pub impl ToJson for ArtifactsGitRefEntry with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("name", ToJson::to_json(self.name))
+  m.set("shortName", ToJson::to_json(self.short_name))
+  m.set("kind", ToJson::to_json(self.kind))
+  m.set("hash", ToJson::to_json(self.hash))
+  match self.peeled_hash {
+    Some(v) => m.set("peeledHash", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsGitRefEntry with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsGitRefEntry"))
+      }
+      let short_name : String = match __m.get("shortName") {
+        Some(v) => @json.from_json(v, path=__path.add_key("shortName"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'shortName' on ArtifactsGitRefEntry"))
+      }
+      let kind : ArtifactsGitRefKind = match __m.get("kind") {
+        Some(v) => @json.from_json(v, path=__path.add_key("kind"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'kind' on ArtifactsGitRefEntry"))
+      }
+      let hash : String = match __m.get("hash") {
+        Some(v) => @json.from_json(v, path=__path.add_key("hash"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'hash' on ArtifactsGitRefEntry"))
+      }
+      let peeled_hash : String? = match __m.get("peeledHash") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("peeledHash")))
+      }
+      { name, short_name, kind, hash, peeled_hash, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsGitRefEntry"))
+  }
+}
+
+///|
+/// One page of repository refs alongside the repository `HEAD` target.
+pub(all) struct ArtifactsListRefsResult {
+  head : ArtifactsGitHeadRef
+  refs : Array[ArtifactsGitRefEntry]
+  cursor : String?
+}
+
+///|
+pub impl ToJson for ArtifactsListRefsResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("head", ToJson::to_json(self.head))
+  m.set("refs", ToJson::to_json(self.refs))
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsListRefsResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let head : ArtifactsGitHeadRef = match __m.get("head") {
+        Some(v) => @json.from_json(v, path=__path.add_key("head"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'head' on ArtifactsListRefsResult"))
+      }
+      let refs : Array[ArtifactsGitRefEntry] = match __m.get("refs") {
+        Some(v) => @json.from_json(v, path=__path.add_key("refs"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'refs' on ArtifactsListRefsResult"))
+      }
+      let cursor : String? = match __m.get("cursor") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
+      }
+      { head, refs, cursor, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsListRefsResult"))
+  }
+}
+
+///|
+/// Cloudflare `FlagshipEvaluationDetails` data structure.
+pub(all) struct FlagshipEvaluationDetails {
+  flag_key : String
+  value : Json
+  variant : String?
+  reason : String?
+  error_code : String?
+  error_message : String?
+}
+
+///|
+pub impl ToJson for FlagshipEvaluationDetails with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("flagKey", ToJson::to_json(self.flag_key))
+  m.set("value", ToJson::to_json(self.value))
+  match self.variant {
+    Some(v) => m.set("variant", ToJson::to_json(v))
+    None => ()
+  }
+  match self.reason {
+    Some(v) => m.set("reason", ToJson::to_json(v))
+    None => ()
+  }
+  match self.error_code {
+    Some(v) => m.set("errorCode", ToJson::to_json(v))
+    None => ()
+  }
+  match self.error_message {
+    Some(v) => m.set("errorMessage", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for FlagshipEvaluationDetails with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let flag_key : String = match __m.get("flagKey") {
+        Some(v) => @json.from_json(v, path=__path.add_key("flagKey"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'flagKey' on FlagshipEvaluationDetails"))
+      }
+      let value : Json = match __m.get("value") {
+        Some(v) => @json.from_json(v, path=__path.add_key("value"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'value' on FlagshipEvaluationDetails"))
+      }
+      let variant : String? = match __m.get("variant") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("variant")))
+      }
+      let reason : String? = match __m.get("reason") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("reason")))
+      }
+      let error_code : String? = match __m.get("errorCode") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("errorCode")))
+      }
+      let error_message : String? = match __m.get("errorMessage") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("errorMessage")))
+      }
+      { flag_key, value, variant, reason, error_code, error_message, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for FlagshipEvaluationDetails"))
+  }
+}
+
+///|
+/// Participant details and the authentication token needed to join the meeting.
+pub(all) struct RealtimeKitParticipant {
+  id : String
+  custom_participant_id : String
+  preset_name : String
+  name : String?
+  picture : String?
+  created_at : String
+  updated_at : String
+  token : String
+  not_before : String?
+  expires_on : String?
+}
+
+///|
+pub impl ToJson for RealtimeKitParticipant with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("custom_participant_id", ToJson::to_json(self.custom_participant_id))
+  m.set("preset_name", ToJson::to_json(self.preset_name))
+  match self.name {
+    Some(v) => m.set("name", ToJson::to_json(v))
+    None => ()
+  }
+  match self.picture {
+    Some(v) => m.set("picture", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("created_at", ToJson::to_json(self.created_at))
+  m.set("updated_at", ToJson::to_json(self.updated_at))
+  m.set("token", ToJson::to_json(self.token))
+  match self.not_before {
+    Some(v) => m.set("not_before", ToJson::to_json(v))
+    None => ()
+  }
+  match self.expires_on {
+    Some(v) => m.set("expires_on", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for RealtimeKitParticipant with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on RealtimeKitParticipant"))
+      }
+      let custom_participant_id : String = match __m.get("custom_participant_id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("custom_participant_id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'custom_participant_id' on RealtimeKitParticipant"))
+      }
+      let preset_name : String = match __m.get("preset_name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("preset_name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'preset_name' on RealtimeKitParticipant"))
+      }
+      let name : String? = match __m.get("name") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("name")))
+      }
+      let picture : String? = match __m.get("picture") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("picture")))
+      }
+      let created_at : String = match __m.get("created_at") {
+        Some(v) => @json.from_json(v, path=__path.add_key("created_at"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'created_at' on RealtimeKitParticipant"))
+      }
+      let updated_at : String = match __m.get("updated_at") {
+        Some(v) => @json.from_json(v, path=__path.add_key("updated_at"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'updated_at' on RealtimeKitParticipant"))
+      }
+      let token : String = match __m.get("token") {
+        Some(v) => @json.from_json(v, path=__path.add_key("token"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'token' on RealtimeKitParticipant"))
+      }
+      let not_before : String? = match __m.get("not_before") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("not_before")))
+      }
+      let expires_on : String? = match __m.get("expires_on") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("expires_on")))
+      }
+      { id, custom_participant_id, preset_name, name, picture, created_at, updated_at, token, not_before, expires_on, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for RealtimeKitParticipant"))
+  }
+}
+
+///|
+/// A complete-batch append outcome. An unsuccessful append may have committed.
+pub(all) struct K2ProduceResult {
+  success : Bool
+  error : K2ProduceError?
+}
+
+///|
+pub impl ToJson for K2ProduceResult with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("success", ToJson::to_json(self.success))
+  match self.error {
+    Some(v) => m.set("error", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for K2ProduceResult with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let success : Bool = match __m.get("success") {
+        Some(v) => @json.from_json(v, path=__path.add_key("success"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on K2ProduceResult"))
+      }
+      let error : K2ProduceError? = match __m.get("error") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
+      }
+      { success, error, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for K2ProduceResult"))
+  }
+}
+
+///|
+/// Error details returned in a failed `K2ProduceResult`.
+pub(all) struct K2ProduceError {
+  code : Double
+  message : String
+  retryable : Bool
+}
+
+///|
+pub impl ToJson for K2ProduceError with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("code", ToJson::to_json(self.code))
+  m.set("message", ToJson::to_json(self.message))
+  m.set("retryable", ToJson::to_json(self.retryable))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for K2ProduceError with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let code : Double = match __m.get("code") {
+        Some(v) => @json.from_json(v, path=__path.add_key("code"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'code' on K2ProduceError"))
+      }
+      let message : String = match __m.get("message") {
+        Some(v) => @json.from_json(v, path=__path.add_key("message"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'message' on K2ProduceError"))
+      }
+      let retryable : Bool = match __m.get("retryable") {
+        Some(v) => @json.from_json(v, path=__path.add_key("retryable"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'retryable' on K2ProduceError"))
+      }
+      { code, message, retryable, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for K2ProduceError"))
+  }
+}
+
+///|
+/// Git commit author or committer identity.
+pub(all) struct ArtifactsGitIdentity {
+  name : String
+  email : String
+}
+
+///|
+pub impl ToJson for ArtifactsGitIdentity with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("name", ToJson::to_json(self.name))
+  m.set("email", ToJson::to_json(self.email))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsGitIdentity with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsGitIdentity"))
+      }
+      let email : String = match __m.get("email") {
+        Some(v) => @json.from_json(v, path=__path.add_key("email"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'email' on ArtifactsGitIdentity"))
+      }
+      { name, email, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsGitIdentity"))
+  }
+}
+
+///|
+/// Repository entry returned by `Artifacts::list` (all `ArtifactsRepoInfo` fields except `remote`).
+pub(all) struct ArtifactsRepoListEntry {
+  id : String
+  name : String
+  description : String?
+  default_branch : String
+  created_at : String
+  updated_at : String
+  last_push_at : String?
+  source : String?
+  read_only : Bool
+}
+
+///|
+pub impl ToJson for ArtifactsRepoListEntry with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("id", ToJson::to_json(self.id))
+  m.set("name", ToJson::to_json(self.name))
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("defaultBranch", ToJson::to_json(self.default_branch))
+  m.set("createdAt", ToJson::to_json(self.created_at))
+  m.set("updatedAt", ToJson::to_json(self.updated_at))
+  match self.last_push_at {
+    Some(v) => m.set("lastPushAt", ToJson::to_json(v))
+    None => ()
+  }
+  match self.source {
+    Some(v) => m.set("source", ToJson::to_json(v))
+    None => ()
+  }
+  m.set("readOnly", ToJson::to_json(self.read_only))
+  Json::object(m)
+}
+
+///|
+pub impl @json.FromJson for ArtifactsRepoListEntry with from_json(__json, __path) {
+  match __json {
+    Object(__m) => {
+      let id : String = match __m.get("id") {
+        Some(v) => @json.from_json(v, path=__path.add_key("id"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on ArtifactsRepoListEntry"))
+      }
+      let name : String = match __m.get("name") {
+        Some(v) => @json.from_json(v, path=__path.add_key("name"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on ArtifactsRepoListEntry"))
+      }
+      let description : String? = match __m.get("description") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("description")))
+      }
+      let default_branch : String = match __m.get("defaultBranch") {
+        Some(v) => @json.from_json(v, path=__path.add_key("defaultBranch"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'defaultBranch' on ArtifactsRepoListEntry"))
+      }
+      let created_at : String = match __m.get("createdAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on ArtifactsRepoListEntry"))
+      }
+      let updated_at : String = match __m.get("updatedAt") {
+        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on ArtifactsRepoListEntry"))
+      }
+      let last_push_at : String? = match __m.get("lastPushAt") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("lastPushAt")))
+      }
+      let source : String? = match __m.get("source") {
+        Some(Null) | None => None
+        Some(v) => Some(@json.from_json(v, path=__path.add_key("source")))
+      }
+      let read_only : Bool = match __m.get("readOnly") {
+        Some(v) => @json.from_json(v, path=__path.add_key("readOnly"))
+        None => raise @json.JsonDecodeError((__path, "Missing field 'readOnly' on ArtifactsRepoListEntry"))
+      }
+      { id, name, description, default_branch, created_at, updated_at, last_push_at, source, read_only, }
+    }
+    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsRepoListEntry"))
   }
 }
 
@@ -1434,6 +4204,141 @@ pub fn[E : EnvLike] WorkerLoader::from_env(
   binding : String,
 ) -> WorkerLoader raise CfError {
   WorkerLoader::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `BrowserRun` binding handle from `env[binding]`.
+pub fn[E : EnvLike] BrowserRun::from_env(
+  env : E,
+  binding : String,
+) -> BrowserRun raise CfError {
+  BrowserRun::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AiSearchInstance` binding handle from `env[binding]`.
+pub fn[E : EnvLike] AiSearchInstance::from_env(
+  env : E,
+  binding : String,
+) -> AiSearchInstance raise CfError {
+  AiSearchInstance::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AiSearchNamespace` binding handle from `env[binding]`.
+pub fn[E : EnvLike] AiSearchNamespace::from_env(
+  env : E,
+  binding : String,
+) -> AiSearchNamespace raise CfError {
+  AiSearchNamespace::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AgentMemoryNamespace` binding handle from `env[binding]`.
+pub fn[E : EnvLike] AgentMemoryNamespace::from_env(
+  env : E,
+  binding : String,
+) -> AgentMemoryNamespace raise CfError {
+  AgentMemoryNamespace::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AnalyticsSQLBinding` binding handle from `env[binding]`.
+pub fn[E : EnvLike] AnalyticsSQLBinding::from_env(
+  env : E,
+  binding : String,
+) -> AnalyticsSQLBinding raise CfError {
+  AnalyticsSQLBinding::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `Artifacts` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Artifacts::from_env(
+  env : E,
+  binding : String,
+) -> Artifacts raise CfError {
+  Artifacts::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `Flagship` binding handle from `env[binding]`.
+pub fn[E : EnvLike] Flagship::from_env(
+  env : E,
+  binding : String,
+) -> Flagship raise CfError {
+  Flagship::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `MediaBinding` binding handle from `env[binding]`.
+pub fn[E : EnvLike] MediaBinding::from_env(
+  env : E,
+  binding : String,
+) -> MediaBinding raise CfError {
+  MediaBinding::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `OidcTokenBinding` binding handle from `env[binding]`.
+pub fn[E : EnvLike] OidcTokenBinding::from_env(
+  env : E,
+  binding : String,
+) -> OidcTokenBinding raise CfError {
+  OidcTokenBinding::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `RealtimeKitBinding` binding handle from `env[binding]`.
+pub fn[E : EnvLike] RealtimeKitBinding::from_env(
+  env : E,
+  binding : String,
+) -> RealtimeKitBinding raise CfError {
+  RealtimeKitBinding::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `WorkerVersionMetadata` binding handle from `env[binding]`.
+pub fn[E : EnvLike] WorkerVersionMetadata::from_env(
+  env : E,
+  binding : String,
+) -> WorkerVersionMetadata raise CfError {
+  WorkerVersionMetadata::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `K2Producer` binding handle from `env[binding]`.
+pub fn[E : EnvLike] K2Producer::from_env(
+  env : E,
+  binding : String,
+) -> K2Producer raise CfError {
+  K2Producer::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `OtlpIngester` binding handle from `env[binding]`.
+pub fn[E : EnvLike] OtlpIngester::from_env(
+  env : E,
+  binding : String,
+) -> OtlpIngester raise CfError {
+  OtlpIngester::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve a `FederatedCredentialBinding` handle from `env[binding]`.
+pub fn[E : EnvLike] FederatedCredentialBinding::from_env(
+  env : E,
+  binding : String,
+) -> FederatedCredentialBinding raise CfError {
+  FederatedCredentialBinding::from_js_value(env.get_binding_js(binding))
+}
+
+///|
+/// Resolve an `AwsCredentialBinding` handle from `env[binding]`.
+pub fn[E : EnvLike] AwsCredentialBinding::from_env(
+  env : E,
+  binding : String,
+) -> AwsCredentialBinding raise CfError {
+  AwsCredentialBinding::from_js_value(env.get_binding_js(binding))
 }
 
 ///|
@@ -2639,6 +5544,1674 @@ pub fn R2PutOptions::to_js_value(self : R2PutOptions) -> JsValue raise CfError {
 }
 
 ///|
+/// Options for acquiring a new browser session.
+pub(all) struct BrowserRunAcquireOptions {
+  keep_alive : Double?
+  recording : Bool?
+  location : String?
+  outbound_by_host : Json?
+  guardrails : Json?
+  targets : Bool?
+  live_view_url_expires_in_ms : Double?
+}
+
+///|
+pub fn BrowserRunAcquireOptions::new(
+  keep_alive? : Double,
+  recording? : Bool,
+  location? : String,
+  outbound_by_host? : Json,
+  guardrails? : Json,
+  targets? : Bool,
+  live_view_url_expires_in_ms? : Double,
+) -> BrowserRunAcquireOptions {
+  {
+    keep_alive,
+    recording,
+    location,
+    outbound_by_host,
+    guardrails,
+    targets,
+    live_view_url_expires_in_ms,
+  }
+}
+
+///|
+pub impl ToJson for BrowserRunAcquireOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.keep_alive {
+    Some(v) => m.set("keepAlive", ToJson::to_json(v))
+    None => ()
+  }
+  match self.recording {
+    Some(v) => m.set("recording", ToJson::to_json(v))
+    None => ()
+  }
+  match self.location {
+    Some(v) => m.set("location", ToJson::to_json(v))
+    None => ()
+  }
+  match self.outbound_by_host {
+    Some(v) => m.set("outboundByHost", ToJson::to_json(v))
+    None => ()
+  }
+  match self.guardrails {
+    Some(v) => m.set("guardrails", ToJson::to_json(v))
+    None => ()
+  }
+  match self.targets {
+    Some(v) => m.set("targets", ToJson::to_json(v))
+    None => ()
+  }
+  match self.live_view_url_expires_in_ms {
+    Some(v) => m.set("liveViewUrlExpiresInMs", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn BrowserRunAcquireOptions::to_js_value(self : BrowserRunAcquireOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.keep_alive {
+    Some(v) => js_object_set(obj, "keepAlive", js_from_double(v))
+    None => ()
+  }
+  match self.recording {
+    Some(v) => js_object_set(obj, "recording", js_from_bool(v))
+    None => ()
+  }
+  match self.location {
+    Some(v) => js_object_set(obj, "location", js_from_string(v))
+    None => ()
+  }
+  match self.outbound_by_host {
+    Some(v) => js_object_set(obj, "outboundByHost", json_to_js(v))
+    None => ()
+  }
+  match self.guardrails {
+    Some(v) => js_object_set(obj, "guardrails", json_to_js(v))
+    None => ()
+  }
+  match self.targets {
+    Some(v) => js_object_set(obj, "targets", js_from_bool(v))
+    None => ()
+  }
+  match self.live_view_url_expires_in_ms {
+    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for connecting to an already-acquired browser session.
+pub(all) struct BrowserRunConnectOptions {
+  target_id : String?
+}
+
+///|
+pub fn BrowserRunConnectOptions::new(
+  target_id? : String,
+) -> BrowserRunConnectOptions {
+  {
+    target_id,
+  }
+}
+
+///|
+pub impl ToJson for BrowserRunConnectOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.target_id {
+    Some(v) => m.set("targetId", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn BrowserRunConnectOptions::to_js_value(self : BrowserRunConnectOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.target_id {
+    Some(v) => js_object_set(obj, "targetId", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for minting a live-view link.
+pub(all) struct BrowserRunLiveViewOptions {
+  mode : BrowserRunLiveViewMode?
+  target_id : String?
+  expires_in_ms : Double?
+  guardrails : Json?
+}
+
+///|
+pub fn BrowserRunLiveViewOptions::new(
+  mode? : BrowserRunLiveViewMode,
+  target_id? : String,
+  expires_in_ms? : Double,
+  guardrails? : Json,
+) -> BrowserRunLiveViewOptions {
+  {
+    mode,
+    target_id,
+    expires_in_ms,
+    guardrails,
+  }
+}
+
+///|
+pub impl ToJson for BrowserRunLiveViewOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.mode {
+    Some(v) => m.set("mode", ToJson::to_json(v))
+    None => ()
+  }
+  match self.target_id {
+    Some(v) => m.set("targetId", ToJson::to_json(v))
+    None => ()
+  }
+  match self.expires_in_ms {
+    Some(v) => m.set("expiresInMs", ToJson::to_json(v))
+    None => ()
+  }
+  match self.guardrails {
+    Some(v) => m.set("guardrails", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn BrowserRunLiveViewOptions::to_js_value(self : BrowserRunLiveViewOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.mode {
+    Some(v) => js_object_set(obj, "mode", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.target_id {
+    Some(v) => js_object_set(obj, "targetId", js_from_string(v))
+    None => ()
+  }
+  match self.expires_in_ms {
+    Some(v) => js_object_set(obj, "expiresInMs", js_from_double(v))
+    None => ()
+  }
+  match self.guardrails {
+    Some(v) => js_object_set(obj, "guardrails", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options shared by DevTools target-listing and target-creation methods.
+pub(all) struct BrowserRunTargetOptions {
+  live_view_url_expires_in_ms : Double?
+}
+
+///|
+pub fn BrowserRunTargetOptions::new(
+  live_view_url_expires_in_ms? : Double,
+) -> BrowserRunTargetOptions {
+  {
+    live_view_url_expires_in_ms,
+  }
+}
+
+///|
+pub impl ToJson for BrowserRunTargetOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.live_view_url_expires_in_ms {
+    Some(v) => m.set("liveViewUrlExpiresInMs", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn BrowserRunTargetOptions::to_js_value(self : BrowserRunTargetOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.live_view_url_expires_in_ms {
+    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Pagination, search, and ordering parameters for listing instances within a namespace.
+pub(all) struct AiSearchListInstancesParams {
+  page : Double?
+  per_page : Double?
+  search : String?
+  order_by : AiSearchInstancesOrderBy?
+  order_by_direction : AiSearchOrderDirection?
+}
+
+///|
+pub fn AiSearchListInstancesParams::new(
+  page? : Double,
+  per_page? : Double,
+  search? : String,
+  order_by? : AiSearchInstancesOrderBy,
+  order_by_direction? : AiSearchOrderDirection,
+) -> AiSearchListInstancesParams {
+  {
+    page,
+    per_page,
+    search,
+    order_by,
+    order_by_direction,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchListInstancesParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.page {
+    Some(v) => m.set("page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => m.set("per_page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.search {
+    Some(v) => m.set("search", ToJson::to_json(v))
+    None => ()
+  }
+  match self.order_by {
+    Some(v) => m.set("order_by", ToJson::to_json(v))
+    None => ()
+  }
+  match self.order_by_direction {
+    Some(v) => m.set("order_by_direction", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.page {
+    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    None => ()
+  }
+  match self.search {
+    Some(v) => js_object_set(obj, "search", js_from_string(v))
+    None => ()
+  }
+  match self.order_by {
+    Some(v) => js_object_set(obj, "order_by", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.order_by_direction {
+    Some(v) => js_object_set(obj, "order_by_direction", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchListItemsParams` options struct.
+pub(all) struct AiSearchListItemsParams {
+  page : Double?
+  per_page : Double?
+  search : String?
+  sort_by : AiSearchItemsSortBy?
+  status : AiSearchItemStatus?
+  source : String?
+  metadata_filter : String?
+  item_id : String?
+  key : String?
+}
+
+///|
+pub fn AiSearchListItemsParams::new(
+  page? : Double,
+  per_page? : Double,
+  search? : String,
+  sort_by? : AiSearchItemsSortBy,
+  status? : AiSearchItemStatus,
+  source? : String,
+  metadata_filter? : String,
+  item_id? : String,
+  key? : String,
+) -> AiSearchListItemsParams {
+  {
+    page,
+    per_page,
+    search,
+    sort_by,
+    status,
+    source,
+    metadata_filter,
+    item_id,
+    key,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchListItemsParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.page {
+    Some(v) => m.set("page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => m.set("per_page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.search {
+    Some(v) => m.set("search", ToJson::to_json(v))
+    None => ()
+  }
+  match self.sort_by {
+    Some(v) => m.set("sort_by", ToJson::to_json(v))
+    None => ()
+  }
+  match self.status {
+    Some(v) => m.set("status", ToJson::to_json(v))
+    None => ()
+  }
+  match self.source {
+    Some(v) => m.set("source", ToJson::to_json(v))
+    None => ()
+  }
+  match self.metadata_filter {
+    Some(v) => m.set("metadata_filter", ToJson::to_json(v))
+    None => ()
+  }
+  match self.item_id {
+    Some(v) => m.set("item_id", ToJson::to_json(v))
+    None => ()
+  }
+  match self.key {
+    Some(v) => m.set("key", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchListItemsParams::to_js_value(self : AiSearchListItemsParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.page {
+    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    None => ()
+  }
+  match self.search {
+    Some(v) => js_object_set(obj, "search", js_from_string(v))
+    None => ()
+  }
+  match self.sort_by {
+    Some(v) => js_object_set(obj, "sort_by", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.status {
+    Some(v) => js_object_set(obj, "status", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.source {
+    Some(v) => js_object_set(obj, "source", js_from_string(v))
+    None => ()
+  }
+  match self.metadata_filter {
+    Some(v) => js_object_set(obj, "metadata_filter", js_from_string(v))
+    None => ()
+  }
+  match self.item_id {
+    Some(v) => js_object_set(obj, "item_id", js_from_string(v))
+    None => ()
+  }
+  match self.key {
+    Some(v) => js_object_set(obj, "key", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchUploadItemOptions` options struct.
+pub(all) struct AiSearchUploadItemOptions {
+  metadata : Json?
+}
+
+///|
+pub fn AiSearchUploadItemOptions::new(
+  metadata? : Json,
+) -> AiSearchUploadItemOptions {
+  {
+    metadata,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchUploadItemOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.metadata {
+    Some(v) => m.set("metadata", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchUploadItemOptions::to_js_value(self : AiSearchUploadItemOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.metadata {
+    Some(v) => js_object_set(obj, "metadata", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchItemLogsParams` options struct.
+pub(all) struct AiSearchItemLogsParams {
+  limit : Double?
+  cursor : String?
+}
+
+///|
+pub fn AiSearchItemLogsParams::new(
+  limit? : Double,
+  cursor? : String,
+) -> AiSearchItemLogsParams {
+  {
+    limit,
+    cursor,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchItemLogsParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchItemLogsParams::to_js_value(self : AiSearchItemLogsParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchItemChunksParams` options struct.
+pub(all) struct AiSearchItemChunksParams {
+  limit : Double?
+  offset : Double?
+}
+
+///|
+pub fn AiSearchItemChunksParams::new(
+  limit? : Double,
+  offset? : Double,
+) -> AiSearchItemChunksParams {
+  {
+    limit,
+    offset,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchItemChunksParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.offset {
+    Some(v) => m.set("offset", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchItemChunksParams::to_js_value(self : AiSearchItemChunksParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.offset {
+    Some(v) => js_object_set(obj, "offset", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchListJobsParams` options struct.
+pub(all) struct AiSearchListJobsParams {
+  page : Double?
+  per_page : Double?
+}
+
+///|
+pub fn AiSearchListJobsParams::new(
+  page? : Double,
+  per_page? : Double,
+) -> AiSearchListJobsParams {
+  {
+    page,
+    per_page,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchListJobsParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.page {
+    Some(v) => m.set("page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => m.set("per_page", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchListJobsParams::to_js_value(self : AiSearchListJobsParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.page {
+    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchCreateJobParams` options struct.
+pub(all) struct AiSearchCreateJobParams {
+  description : String?
+}
+
+///|
+pub fn AiSearchCreateJobParams::new(
+  description? : String,
+) -> AiSearchCreateJobParams {
+  {
+    description,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchCreateJobParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchCreateJobParams::to_js_value(self : AiSearchCreateJobParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.description {
+    Some(v) => js_object_set(obj, "description", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `AiSearchJobLogsParams` options struct.
+pub(all) struct AiSearchJobLogsParams {
+  page : Double?
+  per_page : Double?
+}
+
+///|
+pub fn AiSearchJobLogsParams::new(
+  page? : Double,
+  per_page? : Double,
+) -> AiSearchJobLogsParams {
+  {
+    page,
+    per_page,
+  }
+}
+
+///|
+pub impl ToJson for AiSearchJobLogsParams with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.page {
+    Some(v) => m.set("page", ToJson::to_json(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => m.set("per_page", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.page {
+    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    None => ()
+  }
+  match self.per_page {
+    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// A conversation message passed to ingest().
+pub(all) struct AgentMemoryMessage {
+  role : AgentMemoryMessageRole
+  content : String
+  timestamp : String?
+}
+
+///|
+pub fn AgentMemoryMessage::new(
+  role~ : AgentMemoryMessageRole,
+  content~ : String,
+  timestamp? : String,
+) -> AgentMemoryMessage {
+  {
+    role,
+    content,
+    timestamp,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryMessage with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("role", ToJson::to_json(self.role))
+  m.set("content", ToJson::to_json(self.content))
+  match self.timestamp {
+    Some(v) => m.set("timestamp", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryMessage::to_js_value(self : AgentMemoryMessage) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "role", json_to_js(ToJson::to_json(self.role)))
+  js_object_set(obj, "content", js_from_string(self.content))
+  match self.timestamp {
+    Some(v) => js_object_set(obj, "timestamp", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Raw memory content passed to remember().
+pub(all) struct AgentMemoryIncomingMemory {
+  content : String
+  session_id : String?
+}
+
+///|
+pub fn AgentMemoryIncomingMemory::new(
+  content~ : String,
+  session_id? : String,
+) -> AgentMemoryIncomingMemory {
+  {
+    content,
+    session_id,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryIncomingMemory with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("content", ToJson::to_json(self.content))
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryIncomingMemory::to_js_value(self : AgentMemoryIncomingMemory) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "content", js_from_string(self.content))
+  match self.session_id {
+    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for the ingest() method.
+pub(all) struct AgentMemoryIngestOptions {
+  session_id : String?
+}
+
+///|
+pub fn AgentMemoryIngestOptions::new(
+  session_id? : String,
+) -> AgentMemoryIngestOptions {
+  {
+    session_id,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryIngestOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryIngestOptions::to_js_value(self : AgentMemoryIngestOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.session_id {
+    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for the getSummary() method.
+pub(all) struct AgentMemoryGetSummaryOptions {
+  session_id : String?
+}
+
+///|
+pub fn AgentMemoryGetSummaryOptions::new(
+  session_id? : String,
+) -> AgentMemoryGetSummaryOptions {
+  {
+    session_id,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryGetSummaryOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryGetSummaryOptions::to_js_value(self : AgentMemoryGetSummaryOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.session_id {
+    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for the recall() method. `referenceDate` accepts a Date object, an ISO-8601 date string (YYYY-MM-DD), or a full ISO-8601 datetime string. When provided, this date is used as "today" for resolving relative time references ("how many days ago", "last week") instead of the server's wall-clock time.
+pub(all) struct AgentMemoryRecallOptions {
+  thinking_level : AgentMemoryThinkingLevel?
+  response_length : AgentMemoryResponseLength?
+  reference_date : String?
+}
+
+///|
+pub fn AgentMemoryRecallOptions::new(
+  thinking_level? : AgentMemoryThinkingLevel,
+  response_length? : AgentMemoryResponseLength,
+  reference_date? : String,
+) -> AgentMemoryRecallOptions {
+  {
+    thinking_level,
+    response_length,
+    reference_date,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryRecallOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.thinking_level {
+    Some(v) => m.set("thinkingLevel", ToJson::to_json(v))
+    None => ()
+  }
+  match self.response_length {
+    Some(v) => m.set("responseLength", ToJson::to_json(v))
+    None => ()
+  }
+  match self.reference_date {
+    Some(v) => m.set("referenceDate", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryRecallOptions::to_js_value(self : AgentMemoryRecallOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.thinking_level {
+    Some(v) => js_object_set(obj, "thinkingLevel", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.response_length {
+    Some(v) => js_object_set(obj, "responseLength", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.reference_date {
+    Some(v) => js_object_set(obj, "referenceDate", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for the list() method. `cursor` is the opaque continuation token returned by the previous page; pass it back unchanged to fetch the next page. `sessionId` and `type` are exact-match filters; combining them is allowed.
+pub(all) struct AgentMemoryListMemoriesOptions {
+  limit : Double?
+  cursor : String?
+  session_id : String?
+  type_ : AgentMemoryMemoryType?
+}
+
+///|
+pub fn AgentMemoryListMemoriesOptions::new(
+  limit? : Double,
+  cursor? : String,
+  session_id? : String,
+  type_? : AgentMemoryMemoryType,
+) -> AgentMemoryListMemoriesOptions {
+  {
+    limit,
+    cursor,
+    session_id,
+    type_,
+  }
+}
+
+///|
+pub impl ToJson for AgentMemoryListMemoriesOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  match self.session_id {
+    Some(v) => m.set("sessionId", ToJson::to_json(v))
+    None => ()
+  }
+  match self.type_ {
+    Some(v) => m.set("type", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemoriesOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  match self.session_id {
+    Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
+    None => ()
+  }
+  match self.type_ {
+    Some(v) => js_object_set(obj, "type", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// An Analytics SQL query and its optional positional or named parameters.
+pub(all) struct AnalyticsSQLQuery {
+  query : String
+  params : Json?
+}
+
+///|
+pub fn AnalyticsSQLQuery::new(
+  query~ : String,
+  params? : Json,
+) -> AnalyticsSQLQuery {
+  {
+    query,
+    params,
+  }
+}
+
+///|
+pub impl ToJson for AnalyticsSQLQuery with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("query", ToJson::to_json(self.query))
+  match self.params {
+    Some(v) => m.set("params", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn AnalyticsSQLQuery::to_js_value(self : AnalyticsSQLQuery) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "query", js_from_string(self.query))
+  match self.params {
+    Some(v) => js_object_set(obj, "params", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for path-resolved, recursive, and cursor-paginated tree listing.
+pub(all) struct ArtifactsTreeLookup {
+  ref_ : String?
+  path : String?
+  recursive : Bool?
+  limit : Double?
+  max_depth : Double?
+  cursor : String?
+}
+
+///|
+pub fn ArtifactsTreeLookup::new(
+  ref_? : String,
+  path? : String,
+  recursive? : Bool,
+  limit? : Double,
+  max_depth? : Double,
+  cursor? : String,
+) -> ArtifactsTreeLookup {
+  {
+    ref_,
+    path,
+    recursive,
+    limit,
+    max_depth,
+    cursor,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsTreeLookup with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.ref_ {
+    Some(v) => m.set("ref", ToJson::to_json(v))
+    None => ()
+  }
+  match self.path {
+    Some(v) => m.set("path", ToJson::to_json(v))
+    None => ()
+  }
+  match self.recursive {
+    Some(v) => m.set("recursive", ToJson::to_json(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.max_depth {
+    Some(v) => m.set("maxDepth", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsTreeLookup::to_js_value(self : ArtifactsTreeLookup) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.ref_ {
+    Some(v) => js_object_set(obj, "ref", js_from_string(v))
+    None => ()
+  }
+  match self.path {
+    Some(v) => js_object_set(obj, "path", js_from_string(v))
+    None => ()
+  }
+  match self.recursive {
+    Some(v) => js_object_set(obj, "recursive", js_from_bool(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.max_depth {
+    Some(v) => js_object_set(obj, "maxDepth", js_from_double(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for paginated repository ref listing.
+pub(all) struct ArtifactsListRefsOptions {
+  prefix : String?
+  limit : Double?
+  cursor : String?
+}
+
+///|
+pub fn ArtifactsListRefsOptions::new(
+  prefix? : String,
+  limit? : Double,
+  cursor? : String,
+) -> ArtifactsListRefsOptions {
+  {
+    prefix,
+    limit,
+    cursor,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsListRefsOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.prefix {
+    Some(v) => m.set("prefix", ToJson::to_json(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsListRefsOptions::to_js_value(self : ArtifactsListRefsOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.prefix {
+    Some(v) => js_object_set(obj, "prefix", js_from_string(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Configuration options for transforming media input. Controls how the media should be resized and fitted.
+pub(all) struct MediaTransformationInputOptions {
+  fit : MediaFit?
+  width : Double?
+  height : Double?
+}
+
+///|
+pub fn MediaTransformationInputOptions::new(
+  fit? : MediaFit,
+  width? : Double,
+  height? : Double,
+) -> MediaTransformationInputOptions {
+  {
+    fit,
+    width,
+    height,
+  }
+}
+
+///|
+pub impl ToJson for MediaTransformationInputOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.fit {
+    Some(v) => m.set("fit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.width {
+    Some(v) => m.set("width", ToJson::to_json(v))
+    None => ()
+  }
+  match self.height {
+    Some(v) => m.set("height", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn MediaTransformationInputOptions::to_js_value(self : MediaTransformationInputOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.fit {
+    Some(v) => js_object_set(obj, "fit", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.width {
+    Some(v) => js_object_set(obj, "width", js_from_double(v))
+    None => ()
+  }
+  match self.height {
+    Some(v) => js_object_set(obj, "height", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Configuration options for Media Transformations output. Controls the format, timing, and type of the generated output.
+pub(all) struct MediaTransformationOutputOptions {
+  mode : MediaOutputMode?
+  audio : Bool?
+  time : String?
+  duration : String?
+  image_count : Double?
+  format : MediaOutputFormat?
+}
+
+///|
+pub fn MediaTransformationOutputOptions::new(
+  mode? : MediaOutputMode,
+  audio? : Bool,
+  time? : String,
+  duration? : String,
+  image_count? : Double,
+  format? : MediaOutputFormat,
+) -> MediaTransformationOutputOptions {
+  {
+    mode,
+    audio,
+    time,
+    duration,
+    image_count,
+    format,
+  }
+}
+
+///|
+pub impl ToJson for MediaTransformationOutputOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.mode {
+    Some(v) => m.set("mode", ToJson::to_json(v))
+    None => ()
+  }
+  match self.audio {
+    Some(v) => m.set("audio", ToJson::to_json(v))
+    None => ()
+  }
+  match self.time {
+    Some(v) => m.set("time", ToJson::to_json(v))
+    None => ()
+  }
+  match self.duration {
+    Some(v) => m.set("duration", ToJson::to_json(v))
+    None => ()
+  }
+  match self.image_count {
+    Some(v) => m.set("imageCount", ToJson::to_json(v))
+    None => ()
+  }
+  match self.format {
+    Some(v) => m.set("format", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn MediaTransformationOutputOptions::to_js_value(self : MediaTransformationOutputOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.mode {
+    Some(v) => js_object_set(obj, "mode", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  match self.audio {
+    Some(v) => js_object_set(obj, "audio", js_from_bool(v))
+    None => ()
+  }
+  match self.time {
+    Some(v) => js_object_set(obj, "time", js_from_string(v))
+    None => ()
+  }
+  match self.duration {
+    Some(v) => js_object_set(obj, "duration", js_from_string(v))
+    None => ()
+  }
+  match self.image_count {
+    Some(v) => js_object_set(obj, "imageCount", js_from_double(v))
+    None => ()
+  }
+  match self.format {
+    Some(v) => js_object_set(obj, "format", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Controls when a participant's join token can be used. The token is valid from not_before up to, but not including, expires_on. The validity period cannot exceed 100 days and defaults to 100 days from now.
+pub(all) struct RealtimeKitParticipantTokenValidity {
+  not_before : String?
+  expires_on : String?
+}
+
+///|
+pub fn RealtimeKitParticipantTokenValidity::new(
+  not_before? : String,
+  expires_on? : String,
+) -> RealtimeKitParticipantTokenValidity {
+  {
+    not_before,
+    expires_on,
+  }
+}
+
+///|
+pub impl ToJson for RealtimeKitParticipantTokenValidity with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.not_before {
+    Some(v) => m.set("not_before", ToJson::to_json(v))
+    None => ()
+  }
+  match self.expires_on {
+    Some(v) => m.set("expires_on", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn RealtimeKitParticipantTokenValidity::to_js_value(self : RealtimeKitParticipantTokenValidity) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.not_before {
+    Some(v) => js_object_set(obj, "not_before", js_from_string(v))
+    None => ()
+  }
+  match self.expires_on {
+    Some(v) => js_object_set(obj, "expires_on", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Settings for creating a meeting.
+pub(all) struct RealtimeKitCreateMeetingOptions {
+  title : String?
+  record_on_start : Bool?
+  live_stream_on_start : Bool?
+  recording_config : Json?
+  ai_config : Json?
+  persist_chat : Bool?
+  summarize_on_end : Bool?
+  transcribe_on_end : Bool?
+  session_keep_alive_time_in_secs : Double?
+}
+
+///|
+pub fn RealtimeKitCreateMeetingOptions::new(
+  title? : String,
+  record_on_start? : Bool,
+  live_stream_on_start? : Bool,
+  recording_config? : Json,
+  ai_config? : Json,
+  persist_chat? : Bool,
+  summarize_on_end? : Bool,
+  transcribe_on_end? : Bool,
+  session_keep_alive_time_in_secs? : Double,
+) -> RealtimeKitCreateMeetingOptions {
+  {
+    title,
+    record_on_start,
+    live_stream_on_start,
+    recording_config,
+    ai_config,
+    persist_chat,
+    summarize_on_end,
+    transcribe_on_end,
+    session_keep_alive_time_in_secs,
+  }
+}
+
+///|
+pub impl ToJson for RealtimeKitCreateMeetingOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.title {
+    Some(v) => m.set("title", ToJson::to_json(v))
+    None => ()
+  }
+  match self.record_on_start {
+    Some(v) => m.set("record_on_start", ToJson::to_json(v))
+    None => ()
+  }
+  match self.live_stream_on_start {
+    Some(v) => m.set("live_stream_on_start", ToJson::to_json(v))
+    None => ()
+  }
+  match self.recording_config {
+    Some(v) => m.set("recording_config", ToJson::to_json(v))
+    None => ()
+  }
+  match self.ai_config {
+    Some(v) => m.set("ai_config", ToJson::to_json(v))
+    None => ()
+  }
+  match self.persist_chat {
+    Some(v) => m.set("persist_chat", ToJson::to_json(v))
+    None => ()
+  }
+  match self.summarize_on_end {
+    Some(v) => m.set("summarize_on_end", ToJson::to_json(v))
+    None => ()
+  }
+  match self.transcribe_on_end {
+    Some(v) => m.set("transcribe_on_end", ToJson::to_json(v))
+    None => ()
+  }
+  match self.session_keep_alive_time_in_secs {
+    Some(v) => m.set("session_keep_alive_time_in_secs", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn RealtimeKitCreateMeetingOptions::to_js_value(self : RealtimeKitCreateMeetingOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.title {
+    Some(v) => js_object_set(obj, "title", js_from_string(v))
+    None => ()
+  }
+  match self.record_on_start {
+    Some(v) => js_object_set(obj, "record_on_start", js_from_bool(v))
+    None => ()
+  }
+  match self.live_stream_on_start {
+    Some(v) => js_object_set(obj, "live_stream_on_start", js_from_bool(v))
+    None => ()
+  }
+  match self.recording_config {
+    Some(v) => js_object_set(obj, "recording_config", json_to_js(v))
+    None => ()
+  }
+  match self.ai_config {
+    Some(v) => js_object_set(obj, "ai_config", json_to_js(v))
+    None => ()
+  }
+  match self.persist_chat {
+    Some(v) => js_object_set(obj, "persist_chat", js_from_bool(v))
+    None => ()
+  }
+  match self.summarize_on_end {
+    Some(v) => js_object_set(obj, "summarize_on_end", js_from_bool(v))
+    None => ()
+  }
+  match self.transcribe_on_end {
+    Some(v) => js_object_set(obj, "transcribe_on_end", js_from_bool(v))
+    None => ()
+  }
+  match self.session_keep_alive_time_in_secs {
+    Some(v) => js_object_set(obj, "session_keep_alive_time_in_secs", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Details of the participant to add to a meeting.
+pub(all) struct RealtimeKitAddParticipantOptions {
+  custom_participant_id : String
+  preset_name : String
+  name : String?
+  picture : String?
+  token : RealtimeKitParticipantTokenValidity?
+}
+
+///|
+pub fn RealtimeKitAddParticipantOptions::new(
+  custom_participant_id~ : String,
+  preset_name~ : String,
+  name? : String,
+  picture? : String,
+  token? : RealtimeKitParticipantTokenValidity,
+) -> RealtimeKitAddParticipantOptions {
+  {
+    custom_participant_id,
+    preset_name,
+    name,
+    picture,
+    token,
+  }
+}
+
+///|
+pub impl ToJson for RealtimeKitAddParticipantOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("custom_participant_id", ToJson::to_json(self.custom_participant_id))
+  m.set("preset_name", ToJson::to_json(self.preset_name))
+  match self.name {
+    Some(v) => m.set("name", ToJson::to_json(v))
+    None => ()
+  }
+  match self.picture {
+    Some(v) => m.set("picture", ToJson::to_json(v))
+    None => ()
+  }
+  match self.token {
+    Some(v) => m.set("token", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn RealtimeKitAddParticipantOptions::to_js_value(self : RealtimeKitAddParticipantOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "custom_participant_id", js_from_string(self.custom_participant_id))
+  js_object_set(obj, "preset_name", js_from_string(self.preset_name))
+  match self.name {
+    Some(v) => js_object_set(obj, "name", js_from_string(v))
+    None => ()
+  }
+  match self.picture {
+    Some(v) => js_object_set(obj, "picture", js_from_string(v))
+    None => ()
+  }
+  match self.token {
+    Some(v) => js_object_set(obj, "token", v.to_js_value())
+    None => ()
+  }
+  obj
+}
+
+///|
+/// An opaque K2 record with optional application headers.
+pub(all) struct K2Record {
+  content : Bytes
+  headers : Map[String, String]?
+}
+
+///|
+pub fn K2Record::new(
+  content~ : Bytes,
+  headers? : Map[String, String],
+) -> K2Record {
+  {
+    content,
+    headers,
+  }
+}
+
+///|
+pub fn K2Record::to_js_value(self : K2Record) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "content", js_from_bytes(self.content))
+  match self.headers {
+    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for `OtlpIngester.ingest()`.
+pub(all) struct OtlpIngestOptions {
+  content_type : OtlpContentType?
+}
+
+///|
+pub fn OtlpIngestOptions::new(
+  content_type? : OtlpContentType,
+) -> OtlpIngestOptions {
+  {
+    content_type,
+  }
+}
+
+///|
+pub impl ToJson for OtlpIngestOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.content_type {
+    Some(v) => m.set("contentType", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn OtlpIngestOptions::to_js_value(self : OtlpIngestOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.content_type {
+    Some(v) => js_object_set(obj, "contentType", json_to_js(ToJson::to_json(v)))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// The AWS SDK v3 `HttpRequest` that `AwsCredentialBinding.handle()` takes.
+pub(all) struct AwsCredentialBindingRequest {
+  method_ : String
+  protocol : String
+  hostname : String
+  port : Double?
+  path : String
+  query : Json?
+  headers : Map[String, String]
+  body : JsValue?
+}
+
+///|
+pub fn AwsCredentialBindingRequest::new(
+  method_~ : String,
+  protocol~ : String,
+  hostname~ : String,
+  port? : Double,
+  path~ : String,
+  query? : Json,
+  headers~ : Map[String, String],
+  body? : JsValue,
+) -> AwsCredentialBindingRequest {
+  {
+    method_,
+    protocol,
+    hostname,
+    port,
+    path,
+    query,
+    headers,
+    body,
+  }
+}
+
+///|
+pub fn AwsCredentialBindingRequest::to_js_value(self : AwsCredentialBindingRequest) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "method", js_from_string(self.method_))
+  js_object_set(obj, "protocol", js_from_string(self.protocol))
+  js_object_set(obj, "hostname", js_from_string(self.hostname))
+  match self.port {
+    Some(v) => js_object_set(obj, "port", js_from_double(v))
+    None => ()
+  }
+  js_object_set(obj, "path", js_from_string(self.path))
+  match self.query {
+    Some(v) => js_object_set(obj, "query", json_to_js(v))
+    None => ()
+  }
+  js_object_set(obj, "headers", string_map_to_js(self.headers))
+  match self.body {
+    Some(v) => js_object_set(obj, "body", v)
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `WorkflowInstance::send_event` options struct. Maps `type_` to the JS `"type"` field.
 pub(all) struct WorkflowSendEventOptions {
   type_ : String
@@ -2673,6 +7246,257 @@ pub fn WorkflowSendEventOptions::to_js_value(self : WorkflowSendEventOptions) ->
   js_object_set(obj, "type", js_from_string(self.type_))
   match self.payload {
     Some(v) => js_object_set(obj, "payload", json_to_js(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for `Artifacts::create`.
+pub(all) struct ArtifactsCreateRepoOptions {
+  read_only : Bool?
+  description : String?
+  set_default_branch : String?
+}
+
+///|
+pub fn ArtifactsCreateRepoOptions::new(
+  read_only? : Bool,
+  description? : String,
+  set_default_branch? : String,
+) -> ArtifactsCreateRepoOptions {
+  {
+    read_only,
+    description,
+    set_default_branch,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsCreateRepoOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.read_only {
+    Some(v) => m.set("readOnly", ToJson::to_json(v))
+    None => ()
+  }
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  match self.set_default_branch {
+    Some(v) => m.set("setDefaultBranch", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsCreateRepoOptions::to_js_value(self : ArtifactsCreateRepoOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.read_only {
+    Some(v) => js_object_set(obj, "readOnly", js_from_bool(v))
+    None => ()
+  }
+  match self.description {
+    Some(v) => js_object_set(obj, "description", js_from_string(v))
+    None => ()
+  }
+  match self.set_default_branch {
+    Some(v) => js_object_set(obj, "setDefaultBranch", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for `Artifacts::list`.
+pub(all) struct ArtifactsListReposOptions {
+  limit : Double?
+  cursor : String?
+}
+
+///|
+pub fn ArtifactsListReposOptions::new(
+  limit? : Double,
+  cursor? : String,
+) -> ArtifactsListReposOptions {
+  {
+    limit,
+    cursor,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsListReposOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => m.set("cursor", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsListReposOptions::to_js_value(self : ArtifactsListReposOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.cursor {
+    Some(v) => js_object_set(obj, "cursor", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Arguments for `ArtifactsRepo::read_file`.
+pub(all) struct ArtifactsReadFileArgs {
+  ref_ : String
+  path : String
+}
+
+///|
+pub fn ArtifactsReadFileArgs::new(
+  ref_~ : String,
+  path~ : String,
+) -> ArtifactsReadFileArgs {
+  {
+    ref_,
+    path,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsReadFileArgs with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  m.set("ref", ToJson::to_json(self.ref_))
+  m.set("path", ToJson::to_json(self.path))
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsReadFileArgs::to_js_value(self : ArtifactsReadFileArgs) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "ref", js_from_string(self.ref_))
+  js_object_set(obj, "path", js_from_string(self.path))
+  obj
+}
+
+///|
+/// Options for `ArtifactsRepo::log`.
+pub(all) struct ArtifactsLogOptions {
+  ref_ : String?
+  limit : Double?
+  offset : Double?
+}
+
+///|
+pub fn ArtifactsLogOptions::new(
+  ref_? : String,
+  limit? : Double,
+  offset? : Double,
+) -> ArtifactsLogOptions {
+  {
+    ref_,
+    limit,
+    offset,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsLogOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.ref_ {
+    Some(v) => m.set("ref", ToJson::to_json(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => m.set("limit", ToJson::to_json(v))
+    None => ()
+  }
+  match self.offset {
+    Some(v) => m.set("offset", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsLogOptions::to_js_value(self : ArtifactsLogOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.ref_ {
+    Some(v) => js_object_set(obj, "ref", js_from_string(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  match self.offset {
+    Some(v) => js_object_set(obj, "offset", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Options for `ArtifactsRepo::fork`.
+pub(all) struct ArtifactsForkOptions {
+  description : String?
+  read_only : Bool?
+  default_branch_only : Bool?
+}
+
+///|
+pub fn ArtifactsForkOptions::new(
+  description? : String,
+  read_only? : Bool,
+  default_branch_only? : Bool,
+) -> ArtifactsForkOptions {
+  {
+    description,
+    read_only,
+    default_branch_only,
+  }
+}
+
+///|
+pub impl ToJson for ArtifactsForkOptions with to_json(self) {
+  let m : Map[String, Json] = Map([])
+  match self.description {
+    Some(v) => m.set("description", ToJson::to_json(v))
+    None => ()
+  }
+  match self.read_only {
+    Some(v) => m.set("readOnly", ToJson::to_json(v))
+    None => ()
+  }
+  match self.default_branch_only {
+    Some(v) => m.set("defaultBranchOnly", ToJson::to_json(v))
+    None => ()
+  }
+  Json::object(m)
+}
+
+///|
+pub fn ArtifactsForkOptions::to_js_value(self : ArtifactsForkOptions) -> JsValue raise CfError {
+  let obj = js_object_new()
+  match self.description {
+    Some(v) => js_object_set(obj, "description", js_from_string(v))
+    None => ()
+  }
+  match self.read_only {
+    Some(v) => js_object_set(obj, "readOnly", js_from_bool(v))
+    None => ()
+  }
+  match self.default_branch_only {
+    Some(v) => js_object_set(obj, "defaultBranchOnly", js_from_bool(v))
     None => ()
   }
   obj

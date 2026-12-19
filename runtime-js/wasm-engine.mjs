@@ -2,7 +2,13 @@
  * Wasm / WasmGC host adapter (tree-shakeable core without default op handlers).
  */
 
-import { allocHandle, getHandle, releaseHandlesByOwner } from "./ops/handles.mjs";
+import {
+  allocHandle,
+  getHandle,
+  releaseHandlesByOwner,
+  retainHandleScope,
+  releaseHandleScope,
+} from "./ops/handles.mjs";
 import { settleAllWaitUntil } from "./ops/core.mjs";
 
 const textEncoder = new TextEncoder();
@@ -83,7 +89,7 @@ function toWasmModule(input) {
 export function createWasmEngineWith(
   wasmModule,
   hostDispatch,
-  { cfSysFactory = null, cfWorkers = null } = {},
+  { cfSysFactory = null, cfWorkers = null, cfEmail = null } = {},
 ) {
   const module = toWasmModule(wasmModule);
   const EMPTY_BYTES = new Uint8Array(0);
@@ -436,7 +442,22 @@ export function createWasmEngineWith(
   if (typeof cfSysFactory === "function") {
     imports.cf_sys = cfSysFactory({
       getContext: () => activeContext,
+      runInContext: (savedContext, fn) => {
+        const prevContext = activeContext;
+        const prevTaskId = activeTaskId;
+        activeContext = savedContext;
+        activeTaskId = null;
+        try {
+          return fn();
+        } finally {
+          activeContext = prevContext;
+          activeTaskId = prevTaskId;
+        }
+      },
+      retainHandleScope,
+      releaseHandleScope,
       cfWorkers,
+      cfEmail,
       streamToHandle: (stream) => {
         if (!stream) {
           throw new Error("[moonflare] cannot convert nullish stream to handle");
@@ -519,6 +540,9 @@ export function createWasmEngineWith(
     const taskContext = context || {};
     if (engine && !taskContext.engine) {
       taskContext.engine = engine;
+    }
+    if (cfWorkers && !taskContext.cfWorkers) {
+      taskContext.cfWorkers = cfWorkers;
     }
     if (!taskContext.waitUntilMap) {
       taskContext.waitUntilMap = defaultWaitUntilMap;

@@ -1,6 +1,6 @@
 ---
 title: Entrypoints & RPC
-description: Export fetch, scheduled, queue, tail, and email handlers, define typed WorkerEntrypoint RPC services, and call services through bindings or loopback ctx.exports.
+description: Export fetch, scheduled, queue, tail, and email handlers, define WorkerEntrypoint and PipelineTransformationEntrypoint classes, and use cloudflare:workers runtime helpers.
 ---
 
 Cloudflare Workers can export event handlers and named service entrypoints from one script. Export a public handler from your MoonBit package, and the MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`) connect it to the corresponding Workers event.
@@ -408,3 +408,73 @@ pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 `ctx.wait_until` keeps background work alive after the response is returned. The closure is `noraise`, so catch errors inside it. See [Background work needs `ctx.wait_until`](/moonflare/start/workers-for-moonbit/#background-work-needs-ctxwait_until) for an example.
 
 `pass_through_on_exception` falls back to origin behavior on unhandled exceptions when the Worker is routed through a proxy.
+
+## Pipeline transformations
+
+Implement `@bindings.PipelineTransformationEntrypoint` to export a [Cloudflare Pipelines](https://developers.cloudflare.com/basin-pipelines/) transformation class backed by `PipelineTransformationEntrypoint` from `"cloudflare:pipelines"`:
+
+```moonbit
+pub struct EnrichEvents {
+  env : @runtime.Env
+}
+
+pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {
+  { env, }
+}
+
+pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with run(
+  self,
+  records,
+  metadata,
+) {
+  ignore(self)
+  let out : Array[Json] = []
+  for rec in records {
+    match rec {
+      Object(m) => {
+        m["pipeline"] = Json::string(metadata.pipeline_name)
+        out.push(Json::object(m))
+      }
+      other => out.push(other)
+    }
+  }
+  out
+}
+```
+
+Declare the class in `cloudflare.config.ts` under `exports: { EnrichEvents: exports.worker() }`. The Vite plugins discover local structs and `pub using` re-exports implementing `@bindings.PipelineTransformationEntrypoint`, emit `import { PipelineTransformationEntrypoint } from "cloudflare:pipelines"` only when needed, and wire both `--target js` and `--target wasm-gc`. `PipelineBatchMetadata` exposes `pipeline_id : String` and `pipeline_name : String`.
+
+## `cloudflare:workers` runtime helpers
+
+MoonFlare exposes the top-level runtime helpers from [`cloudflare:workers`](https://developers.cloudflare.com/workers/runtime-apis/context/) on both `--target js` and `--target wasm-gc`:
+
+### Global `wait_until`
+
+Schedule background work from helper functions without threading `ctx : @runtime.ExecutionContext`:
+
+```moonbit
+@runtime.wait_until(async fn() noraise {
+  let _ = @bindings.fetch("https://hooks.example.com/audit") catch { _ => return }
+})
+```
+
+`@cf.wait_until(work)` and `@cf.wait_until_promise(js_promise)` also delegate to `waitUntil` from `"cloudflare:workers"`.
+
+### Scoped `env` and `exports` (`with_env`, `with_exports`)
+
+Read ambient runtime bindings via `@cf.env()` and `@cf.exports()`, or override them for the dynamic scope of a sync or async callback:
+
+- `@cf.with_env(env_js, fn)` / `@cf.with_env_async(env_js, async_fn)`
+- `@cf.with_exports(exports_js, fn)` / `@cf.with_exports_async(exports_js, async_fn)`
+- `@cf.with_env_and_exports(env_js, exports_js, fn)` / `@cf.with_env_and_exports_async(env_js, exports_js, async_fn)`
+
+Because `@cf.JsValue` implements `@cf.EnvLike`, pass `@cf.env()` directly to any binding constructor (for example `@cf.KVNamespace::from_env(@cf.env(), "KV")`) to read from the scoped environment. Note that on both targets, `with_env` scopes the ambient `cloudflare:workers` `env` export, not an `@runtime.Env` handle already captured as a handler parameter.
+
+### `RpcStub` and `RpcTarget`
+
+For [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/lifecycle/) object capabilities and stub lifetimes:
+
+- `@cf.RpcStub::new(target_js)` wraps a target in a `cloudflare:workers` `RpcStub`; call `dup()`, `call(method_name, args?=)`, and `dispose()`.
+- `@cf.RpcTarget::from_js_value(js)` wraps an existing `RpcTarget` handle with `RpcTarget::is_instance(js)` and `dispose()`.
+
+`RpcStub` creation, duplication, dynamic RPC calls, and disposal work on both `--target js` and `--target wasm-gc`. Defining a new JavaScript `class extends RpcTarget` subclass remains JS-class-based (via `extern "js"` on `--target js` or JS interop).

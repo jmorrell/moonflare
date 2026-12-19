@@ -4,7 +4,7 @@ MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit**, wit
 - **`moonflare/vite/js`** (`--target js`): zero-overhead native V8 interop (direct `Request`/`Response`/`Promise`/`ReadableStream`/`WebSocket`/Cloudflare bindings, zero host shim).
 - **`moonflare/vite/wasm`** (`--target wasm-gc` with `wasm_esm_integration_builtins` / `wasm:js-string`, or linear `--target wasm`): compiled Wasm module + isolate-local JS handle table (`runtime-js/ops/handles.mjs`) + tree-shaken host ops (`runtime-js/ops/*.mjs`).
 
-The repo is a **`moon.work` workspace** with two MoonBit modules: standalone **`jmorrell/cf_sys`** (`packages/cf_sys/`, 39 Cloudflare & Web interfaces, 12 enums, 15 option structs; depends only on `moonbitlang/core/json` — zero MoonFlare dependency) and **`jmorrell/moonflare`** (`packages/moonflare/`, which imports `jmorrell/cf_sys@0.1.0`).
+The repo is a **`moon.work` workspace** with two MoonBit modules: standalone **`jmorrell/cf_sys`** (`packages/cf_sys/`, 69 Cloudflare & Web interfaces, 34 enums, 53 option structs, 47 data structs; depends only on `moonbitlang/core/json` — zero MoonFlare dependency) and **`jmorrell/moonflare`** (`packages/moonflare/`, which imports `jmorrell/cf_sys@0.1.0`).
 
 ---
 
@@ -42,7 +42,7 @@ moonflare/                        # moon.work workspace root
 │   ├── cf_sys/                   # Standalone jmorrell/cf_sys (depends only on moonbitlang/core/json, 0 MoonFlare dep)
 │   │   ├── moon.mod              # jmorrell/cf_sys module
 │   │   ├── core.mbt              # CfError, EnvLike, Singleton/global helpers, Web constructors
-│   │   └── types.generated.mbt   # 39 interfaces, 12 literal-union enums, 15 typed option structs
+│   │   └── types.generated.mbt   # 69 interfaces, 34 literal-union enums, 53 typed option structs, 47 data structs
 │   └── moonflare/                # jmorrell/moonflare module (imports jmorrell/cf_sys@0.1.0)
 │       ├── moon.mod
 │       ├── runtime/              # CPS async runtime + JS native dispatch (worker_js.mbt) & Wasm dispatch (worker_wasm.mbt)
@@ -78,6 +78,10 @@ moonflare/                        # moon.work workspace root
 - `9` — `KIND_TAIL`: Tail Worker `tail(events, env, ctx)`
 - `10` — `KIND_EMAIL`: Email Routing `email(message, env, ctx)`
 - `11` — `KIND_SERVICE_RPC`: `WorkerEntrypoint` Service Binding RPC call
+- `12` — `KIND_SERVICE_FETCH`: `WorkerEntrypoint` Service Binding HTTP `fetch(request)`
+- `13` — `KIND_WORKFLOW_RUN`: `WorkflowEntrypoint` `run(event, step)`
+- `14` — `KIND_WORKFLOW_STEP_CALLBACK`: `WorkflowStep` `do_step` callback invocation
+- `15` — `KIND_PIPELINE_TRANSFORM`: `PipelineTransformationEntrypoint` `run(records, metadata)`
 
 ---
 

@@ -4,6 +4,13 @@ pub(all) suberror HostError {
 }
 
 ///|
+pub impl Show for HostError with output(self, logger) {
+  match self {
+    HostError(msg) => logger.write_string(msg)
+  }
+}
+
+///|
 pub(all) struct HostResponse {
   meta : String
   body : Bytes

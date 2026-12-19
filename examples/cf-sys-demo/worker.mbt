@@ -759,7 +759,7 @@ pub async fn fetch(
           ("text", Json::string("hello")),
         ])),
       )
-      @http.Response::json(res)
+      @http.Response::json(ToJson::to_json(res))
     }
     "/container" => {
       let c = @cf_sys.Container::from_env(env, "DEMO_CONTAINER")
@@ -818,6 +818,284 @@ pub async fn fetch(
       let out : Map[String, Json] = Map([])
       out.set("loaded", loaded)
       out.set("got", got)
+      @http.Response::json(Json::object(out))
+    }
+    "/email-message" => {
+      let mailer = @cf_sys.SendEmail::from_env(env, "DEMO_EMAIL")
+      let msg = @cf_sys.EmailMessage::new(
+        "from@example.com",
+        "to@example.com",
+        "From: from@example.com\r\nTo: to@example.com\r\nSubject: Hello\r\n\r\nBody text",
+      )
+      let from_val = msg.from()
+      let to_val = msg.to()
+      let _raw_stream = msg.raw()
+      let res = mailer.send(msg)
+      let out : Map[String, Json] = Map([])
+      out.set("from", Json::string(from_val))
+      out.set("to", Json::string(to_val))
+      out.set("messageId", Json::string(res.message_id))
+      @http.Response::json(Json::object(out))
+    }
+    "/browser-run" => {
+      let browser = @cf_sys.BrowserRun::from_env(env, "DEMO_BROWSER")
+      let fetched = browser.fetch("https://example.com/")
+      let fetched_text = fetched.text()
+      let shot = browser.quick_action(
+        @cf_sys.BrowserRunQuickAction::Screenshot,
+        Json::object(Map([("url", Json::string("https://example.com"))])),
+      )
+      let shot_ct = shot.headers().get("content-type").unwrap_or("")
+      let acq = browser.acquire(
+        options=@cf_sys.BrowserRunAcquireOptions::new(keep_alive=60000.0),
+      )
+      let limits = browser.limits()
+      let closed = browser.close_session(acq.session_id)
+      let out : Map[String, Json] = Map([])
+      out.set("fetched_text", Json::string(fetched_text))
+      out.set("shot_ct", Json::string(shot_ct))
+      out.set("session_id", Json::string(acq.session_id))
+      out.set(
+        "max_sessions",
+        Json::number(limits.max_concurrent_sessions),
+      )
+      out.set("closed", ToJson::to_json(closed))
+      @http.Response::json(Json::object(out))
+    }
+    "/cf-1-2-bindings" => {
+      // 1. AiSearchNamespace + AiSearchInstance + Items + Jobs
+      let ai_ns = @cf_sys.AiSearchNamespace::from_env(env, "DEMO_AI_SEARCH_NS")
+      let ai_inst = ai_ns.get("docs")
+      let ai_search_res = ai_inst.search_query("moonbit workers")
+      let ai_item = ai_inst.items().get("item-1")
+      let ai_item_info = ai_item.info()
+      let ai_job = ai_inst.jobs().create(
+        params=@cf_sys.AiSearchCreateJobParams::new(description="reindex"),
+      )
+
+      // 2. AgentMemoryNamespace + AgentMemoryProfile
+      let mem_ns = @cf_sys.AgentMemoryNamespace::from_env(env, "DEMO_AGENT_MEMORY")
+      let profile = mem_ns.get_profile("user-42")
+      let remembered = profile.remember(
+        @cf_sys.AgentMemoryIncomingMemory::new(content="Prefers MoonBit"),
+      )
+      let recalled = profile.recall(
+        "language",
+        options=@cf_sys.AgentMemoryRecallOptions::new(
+          thinking_level=@cf_sys.AgentMemoryThinkingLevel::Low,
+          response_length=@cf_sys.AgentMemoryResponseLength::Short,
+        ),
+      )
+
+      // 3. AnalyticsSQLBinding
+      let sql = @cf_sys.AnalyticsSQLBinding::from_env(env, "DEMO_ANALYTICS_SQL")
+      let sql_res = sql.query_sql("SELECT count() AS c FROM events")
+
+      // 4. Artifacts + ArtifactsRepo
+      let artifacts = @cf_sys.Artifacts::from_env(env, "DEMO_ARTIFACTS")
+      let repo = artifacts.get("my-repo")
+      let repo_info = repo.info()
+      let token = repo.create_token(
+        scope=@cf_sys.ArtifactsTokenScope::Read,
+        ttl=300.0,
+      )
+
+      // 5. Flagship
+      let flags = @cf_sys.Flagship::from_env(env, "DEMO_FLAGSHIP")
+      let flag_on = flags.get_boolean_value("new-ui", false)
+      let flag_str = flags.get_string_value("theme", "light")
+
+      // 6. MediaBinding
+      let media = @cf_sys.MediaBinding::from_env(env, "DEMO_MEDIA")
+      let input_stream = @cf_sys.ReadableStream::from_bytes(b"mp4bytes")
+      let media_res = media
+        .input(input_stream)
+        .transform(
+          transform=@cf_sys.MediaTransformationInputOptions::new(
+            fit=@cf_sys.MediaFit::Cover,
+            width=320.0,
+          ),
+        )
+        .output(
+          output=@cf_sys.MediaTransformationOutputOptions::new(
+            mode=@cf_sys.MediaOutputMode::Frame,
+            format=@cf_sys.MediaOutputFormat::Jpg,
+          ),
+        )
+      let media_ct = media_res.content_type()
+
+      // 7. OidcTokenBinding
+      let oidc = @cf_sys.OidcTokenBinding::from_env(env, "DEMO_OIDC")
+      let oidc_jwt = oidc.get_token()
+
+      // 8. RealtimeKitBinding + RealtimeKitMeeting
+      let rtk = @cf_sys.RealtimeKitBinding::from_env(env, "DEMO_RTK")
+      let meeting = rtk.create_meeting(
+        options=@cf_sys.RealtimeKitCreateMeetingOptions::new(title="Standup"),
+      )
+      let meeting_id = meeting.id()
+      let participant = meeting.add_participant(
+        @cf_sys.RealtimeKitAddParticipantOptions::new(
+          custom_participant_id="u-1",
+          preset_name="host",
+          name="Jeremy",
+        ),
+      )
+
+      // 9. WorkerVersionMetadata
+      let ver = @cf_sys.WorkerVersionMetadata::from_env(env, "DEMO_VERSION")
+      let ver_id = ver.id()
+      let ver_tag = ver.tag()
+      let ver_ts = ver.timestamp()
+
+      // 10. K2Producer
+      let k2 = @cf_sys.K2Producer::from_env(env, "DEMO_K2")
+      let k2_res = k2.send([
+        @cf_sys.K2Record::new(
+          content=b"hello-k2",
+          headers=Map([("x-key", "v1")]),
+        ),
+      ])
+
+      // 11. OtlpIngester
+      let otlp = @cf_sys.OtlpIngester::from_env(env, "DEMO_OTLP")
+      let otlp_resp = otlp.ingest_bytes(
+        b"\x0a\x00",
+        options=@cf_sys.OtlpIngestOptions::new(
+          content_type=@cf_sys.OtlpContentType::Protobuf,
+        ),
+      )
+      let otlp_status = otlp_resp.status()
+
+      // 12. FederatedCredentialBinding & AwsCredentialBinding
+      let fed = @cf_sys.FederatedCredentialBinding::from_env(env, "DEMO_FED")
+      let fed_resp = fed.fetch("https://api.anthropic.com/v1/messages")
+      let fed_status = fed_resp.status()
+      let aws = @cf_sys.AwsCredentialBinding::from_env(env, "DEMO_AWS")
+      let aws_resp = aws.handle_response(
+        @cf_sys.AwsCredentialBindingRequest::new(
+          method_="GET",
+          protocol="https:",
+          hostname="s3.us-east-1.amazonaws.com",
+          path="/bucket/key",
+          headers=Map([("host", "s3.us-east-1.amazonaws.com")]),
+        ),
+      )
+      let aws_status = aws_resp.status_code()
+
+      let out : Map[String, Json] = Map([])
+      out.set("ai_search", ai_search_res)
+      out.set("ai_item", ai_item_info)
+      out.set("ai_job_id", Json::string(ai_job.id))
+      out.set("memory_id", Json::string(remembered.id))
+      out.set("recall_answer", Json::string(recalled.answer))
+      out.set("sql_rows", Json::number(sql_res.rows))
+      out.set("repo_name", Json::string(repo_info.name))
+      out.set("token_id", Json::string(token.id))
+      out.set("flag_on", Json::boolean(flag_on))
+      out.set("flag_str", Json::string(flag_str))
+      out.set("media_ct", Json::string(media_ct))
+      out.set("oidc_jwt", Json::string(oidc_jwt))
+      out.set("meeting_id", Json::string(meeting_id))
+      out.set("participant_token", Json::string(participant.token))
+      out.set("version", Json::string("\{ver_id}:\{ver_tag}:\{ver_ts}"))
+      out.set("k2_ok", Json::boolean(k2_res.success))
+      out.set("otlp_status", Json::number(otlp_status))
+      out.set("fed_status", Json::number(fed_status))
+      out.set("aws_status", Json::number(aws_status))
+      @http.Response::json(Json::object(out))
+    }
+    "/workers-builtins" => {
+      // 1. Top-level wait_until without ctx (also verifies WasmGC keeps request
+      //    handleScope open across @cf_sys.wait_until after fetch returns).
+      let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
+      @cf_sys.wait_until(async fn() noraise {
+        @runtime.sleep_ms(10) catch { _ => () }
+        let handle_ok = try {
+          let (readable, writer) = @http.create_stream_pair()
+          writer.close()
+          readable.cancel()
+          true
+        } catch {
+          _ => false
+        }
+        let marker = if handle_ok { "done-cf-handle" } else { "handle-closed" }
+        kv.put_text("cf-wait-until", marker) catch { _ => () }
+      })
+      @runtime.wait_until(async fn() noraise {
+        @runtime.sleep_ms(10) catch { _ => () }
+        kv.put_text("rt-wait-until", "done-rt") catch { _ => () }
+      })
+
+      // 2. with_env + with_env_async + @cf_sys.env()
+      let custom_env = @cf_sys.js_object_new()
+      @cf_sys.js_object_set(
+        custom_env,
+        "GREETING",
+        @cf_sys.js_from_string("from-with-env"),
+      )
+      @cf_sys.js_object_set(custom_env, "CUSTOM_KV", kv.as_js_value())
+      let sync_env_val = @cf_sys.with_env(custom_env, () => {
+        @cf_sys.js_as_string(
+          @cf_sys.js_object_get(@cf_sys.env(), "GREETING"),
+        )
+      })
+      let async_env_val = @cf_sys.with_env_async(custom_env, async fn() {
+        let scoped_kv = @cf_sys.KVNamespace::from_env(
+          @cf_sys.env(),
+          "CUSTOM_KV",
+        )
+        scoped_kv.put_text("scoped-key", "scoped-val")
+        let after_await = @cf_sys.js_as_string(
+          @cf_sys.js_object_get(@cf_sys.env(), "GREETING"),
+        )
+        let got = scoped_kv.get_text("scoped-key").unwrap_or("")
+        "\{after_await}:\{got}"
+      })
+
+      // 3. with_exports + with_env_and_exports
+      let custom_exports = @cf_sys.js_object_new()
+      @cf_sys.js_object_set(
+        custom_exports,
+        "TAG",
+        @cf_sys.js_from_string("exp-tag"),
+      )
+      let exports_val = @cf_sys.with_exports(custom_exports, () => {
+        @cf_sys.js_as_string(@cf_sys.js_object_get(@cf_sys.exports(), "TAG"))
+      })
+      let both_val = @cf_sys.with_env_and_exports(
+        custom_env,
+        custom_exports,
+        () => {
+          let e = @cf_sys.js_as_string(
+            @cf_sys.js_object_get(@cf_sys.env(), "GREETING"),
+          )
+          let x = @cf_sys.js_as_string(
+            @cf_sys.js_object_get(@cf_sys.exports(), "TAG"),
+          )
+          "\{e}|\{x}"
+        },
+      )
+
+      // 4. RpcStub interop (new, dup, call, dispose)
+      let raw_target = @cf_sys.EnvLike::get_binding_js(env, "DEMO_RPC_TARGET")
+      let is_target = @cf_sys.RpcTarget::is_instance(raw_target)
+      let stub = @cf_sys.RpcStub::new(raw_target)
+      let duped = stub.dup()
+      let rpc_res = @cf_sys.js_as_string(
+        duped.call("ping", args=[@cf_sys.js_from_string("moonflare")]),
+      )
+      duped.dispose()
+      stub.dispose()
+      @cf_sys.RpcTarget::from_js_value(raw_target).dispose()
+
+      let out : Map[String, Json] = Map([])
+      out.set("sync_env", Json::string(sync_env_val))
+      out.set("async_env", Json::string(async_env_val))
+      out.set("exports_val", Json::string(exports_val))
+      out.set("both_val", Json::string(both_val))
+      out.set("is_target", Json::boolean(is_target))
+      out.set("rpc_res", Json::string(rpc_res))
       @http.Response::json(Json::object(out))
     }
     _ => @http.Response::not_found()

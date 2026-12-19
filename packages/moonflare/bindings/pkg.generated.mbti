@@ -4,6 +4,7 @@ package "jmorrell/moonflare/bindings"
 import {
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -36,6 +37,8 @@ pub fn on_durable_object_ws_message(String, async (DurableObjectContext, @runtim
 
 pub fn on_email(async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
+pub fn on_pipeline_transform(String, async (@runtime.ExecutionContext, @runtime.Env, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]) -> Unit
+
 pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
 
 pub fn on_scheduled(async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
@@ -53,6 +56,12 @@ pub fn service(@runtime.Env, String) -> ServiceFetcher
 pub fn websocket_upgrade_response(WebSocket, headers? : @http.Headers) -> @http.Response
 
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror NonRetryableError {
+  NonRetryableError(String)
+}
+pub fn NonRetryableError::message(Self) -> String
+pub impl Show for NonRetryableError
 
 // Types and methods
 pub struct DurableObjectContext {
@@ -156,6 +165,11 @@ pub fn MessageBatch::ack(Self, String) -> Unit
 pub fn MessageBatch::ack_all(Self) -> Unit
 pub fn MessageBatch::retry(Self, String, delay_seconds? : Int32) -> Unit
 pub fn MessageBatch::retry_all(Self) -> Unit
+
+pub(all) struct PipelineBatchMetadata {
+  pipeline_id : String
+  pipeline_name : String
+}
 
 pub(all) struct QueueMessage {
   id : String
@@ -269,7 +283,7 @@ pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise
 pub struct WorkflowStep {
   // private fields
 }
-pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json raise @runtime.HostError
+pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json
 pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
 pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError
 pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @runtime.HostError
@@ -306,6 +320,12 @@ pub(open) trait DurableObject {
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
   async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
   async fn web_socket_error(Self, WebSocket, String) -> Unit = _
+  fn retryable_methods(Self) -> Array[String] = _
+}
+
+pub(open) trait PipelineTransformationEntrypoint {
+  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  async fn run(Self, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]
 }
 
 pub(open) trait WorkerEntrypoint {

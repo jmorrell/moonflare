@@ -6,6 +6,11 @@
  * envelope, no PendingCall registry, and no host dispatcher shim.
  */
 
+import {
+  applyRetryableMethods,
+  resolveEntrypointBaseClass,
+} from "./ops/common.mjs";
+
 export function initNativeJsHandlers(mfInit) {
   let handlers = null;
   function getHandlers() {
@@ -157,8 +162,15 @@ export function createNativeWorkerEntrypointClass(
 export function createNativeWorkflowEntrypointClass(
   className,
   getHandlers,
-  { baseClass } = {},
+  { baseClass, NonRetryableError } = {},
 ) {
+  if (
+    typeof NonRetryableError === "function" &&
+    typeof globalThis !== "undefined" &&
+    !globalThis.__mf_NonRetryableError
+  ) {
+    globalThis.__mf_NonRetryableError = NonRetryableError;
+  }
   const Base =
     typeof baseClass === "function"
       ? baseClass
@@ -191,10 +203,45 @@ export function createNativeWorkflowEntrypointClass(
   return MoonFlareNativeWorkflowEntrypoint;
 }
 
+export function createNativePipelineTransformationEntrypointClass(
+  className,
+  getHandlers,
+  { baseClass } = {},
+) {
+  const Base = resolveEntrypointBaseClass(baseClass);
+
+  class MoonFlareNativePipelineTransformationEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+
+    async run(records, metadata) {
+      const h = getHandlers();
+      const fn = h.pipelineTransform && h.pipelineTransform[className];
+      if (!fn) {
+        throw new Error(
+          `No PipelineTransformationEntrypoint run handler registered for ${className}`,
+        );
+      }
+      return await fn(records, metadata, this.env, this.ctx);
+    }
+  }
+
+  return MoonFlareNativePipelineTransformationEntrypoint;
+}
+
 export function createNativeDurableObjectClass(
   className,
   getHandlers,
-  { baseClass, rpcMethods = [], hasWebSocket = false } = {},
+  {
+    baseClass,
+    rpcMethods = [],
+    hasWebSocket = false,
+    retryable = null,
+    retryableMethods = [],
+  } = {},
 ) {
   const Base =
     typeof baseClass === "function"
@@ -284,6 +331,13 @@ export function createNativeDurableObjectClass(
       }
     };
   }
+
+  applyRetryableMethods(
+    MoonFlareNativeDurableObject,
+    className,
+    retryable,
+    retryableMethods,
+  );
 
   return MoonFlareNativeDurableObject;
 }

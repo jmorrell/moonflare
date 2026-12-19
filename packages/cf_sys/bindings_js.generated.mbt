@@ -864,6 +864,19 @@ pub fn StreamBinding::as_js_value(self : StreamBinding) -> JsValue {
 }
 
 ///|
+extern "js" fn js_stream_binding_get_live_inputs(self : StreamBinding) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["liveInputs"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn StreamBinding::live_inputs(self : StreamBinding) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_stream_binding_get_live_inputs(self))
+  raw
+}
+
+///|
 extern "js" fn js_stream_binding_video(self : StreamBinding, id : String) -> JsValue =
   #| (self, id) => {
   #|   try { return { ok: true, value: self["video"](id) }; }
@@ -917,6 +930,20 @@ extern "js" fn js_stream_binding_clip(self : StreamBinding, video_id : String, p
 pub async fn StreamBinding::clip(self : StreamBinding, video_id : String, params : Json) -> Json raise CfError {
   let raw = await_promise(js_stream_binding_clip(self, video_id, json_to_js(params)))
   js_to_json(raw)
+}
+
+///|
+extern "js" fn js_stream_binding_live_input(self : StreamBinding, id : String) -> JsValue =
+  #| (self, id) => {
+  #|   try { return { ok: true, value: self["liveInput"](id) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Returns a handle scoped to a single live input for per-input operations.
+pub fn StreamBinding::live_input(self : StreamBinding, id : String) -> JsValue raise CfError {
+  let raw = unwrap_sync_envelope(js_stream_binding_live_input(self, id))
+  raw
 }
 
 ///|
@@ -3392,6 +3419,78 @@ pub fn DispatchNamespace::get(self : DispatchNamespace, name : String, args? : J
 }
 
 ///|
+extern "js" fn js_cast_email_message(v : JsValue) -> EmailMessage = #| (v) => v
+
+///|
+pub fn EmailMessage::from_js_value(v : JsValue) -> EmailMessage {
+  js_cast_email_message(v)
+}
+
+///|
+extern "js" fn js_as_val_email_message(v : EmailMessage) -> JsValue = #| (v) => v
+
+///|
+pub fn EmailMessage::as_js_value(self : EmailMessage) -> JsValue {
+  js_as_val_email_message(self)
+}
+
+///|
+extern "js" fn js_email_message_get_from(self : EmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["from"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Envelope From attribute of the email message.
+pub fn EmailMessage::from(self : EmailMessage) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_email_message_get_from(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_email_message_get_to(self : EmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["to"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Envelope To attribute of the email message.
+pub fn EmailMessage::to(self : EmailMessage) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_email_message_get_to(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_email_message_get_raw(self : EmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["raw"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Stream of the email message content.
+pub fn EmailMessage::raw(self : EmailMessage) -> ReadableStream raise CfError {
+  let raw = unwrap_sync_envelope(js_email_message_get_raw(self))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_email_message_ctor_new(from : String, to : String, raw : JsValue) -> JsValue =
+  #| (from, to, raw) => {
+  #|   try { return { ok: true, value: (() => { const __m = (globalThis && globalThis.__mf_cf_email); const __C = __m && __m["EmailMessage"]; if (typeof __C !== "function") throw new Error("[cf_sys] cloudflare:email export \"EmailMessage\" is not available"); return new __C(from, to, raw); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Construct a new `EmailMessage` imported from `"cloudflare:email"` (`new EmailMessage(from, to, raw)`).
+pub fn[V : EmailMessageBody] EmailMessage::new(from : String, to : String, raw : V) -> EmailMessage raise CfError {
+  let raw = unwrap_sync_envelope(js_email_message_ctor_new(from, to, EmailMessageBody::to_js_email_body(raw)))
+  EmailMessage::from_js_value(raw)
+}
+
+///|
 extern "js" fn js_cast_send_email(v : JsValue) -> SendEmail = #| (v) => v
 
 ///|
@@ -3415,9 +3514,9 @@ extern "js" fn js_send_email_send(self : SendEmail, message : JsValue) -> JsProm
   #| }
 
 ///|
-pub async fn SendEmail::send(self : SendEmail, message : Json) -> Json raise CfError {
-  let raw = await_promise(js_send_email_send(self, json_to_js(message)))
-  js_to_json(raw)
+pub async fn[V : SendEmailInput] SendEmail::send(self : SendEmail, message : V) -> EmailSendResult raise CfError {
+  let raw = await_promise(js_send_email_send(self, SendEmailInput::to_js_email_input(message)))
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
@@ -3616,6 +3715,2528 @@ extern "js" fn js_worker_loader_load(self : WorkerLoader, code : JsValue) -> JsV
 pub fn WorkerLoader::load(self : WorkerLoader, code : Json) -> Json raise CfError {
   let raw = unwrap_sync_envelope(js_worker_loader_load(self, json_to_js(code)))
   js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_browser_run(v : JsValue) -> BrowserRun = #| (v) => v
+
+///|
+pub fn BrowserRun::from_js_value(v : JsValue) -> BrowserRun {
+  js_cast_browser_run(v)
+}
+
+///|
+extern "js" fn js_as_val_browser_run(v : BrowserRun) -> JsValue = #| (v) => v
+
+///|
+pub fn BrowserRun::as_js_value(self : BrowserRun) -> JsValue {
+  js_as_val_browser_run(self)
+}
+
+///|
+extern "js" fn js_browser_run_get_devtools(self : BrowserRun) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["devtools"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// DevTools JSON methods exposed through one nested binding target.
+pub fn BrowserRun::devtools(self : BrowserRun) -> BrowserRunDevtools raise CfError {
+  let raw = unwrap_sync_envelope(js_browser_run_get_devtools(self))
+  BrowserRunDevtools::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_fetch(self : BrowserRun, input : String, init : JsValue) -> JsPromise =
+  #| (self, input, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.
+pub async fn BrowserRun::fetch(self : BrowserRun, input : String, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_browser_run_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_fetch_request(self : BrowserRun, request : Request, init : JsValue) -> JsPromise =
+  #| (self, request, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.
+pub async fn BrowserRun::fetch_request(self : BrowserRun, request : Request, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_browser_run_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_quick_action(self : BrowserRun, action : JsValue, options : JsValue) -> JsPromise =
+  #| (self, action, options) => {
+  #|   try { return Promise.resolve(self["quickAction"](action, options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Take a screenshot of a web page.
+pub async fn BrowserRun::quick_action(self : BrowserRun, action : BrowserRunQuickAction, options : Json) -> Response raise CfError {
+  let raw = await_promise(js_browser_run_quick_action(self, json_to_js(ToJson::to_json(action)), json_to_js(options)))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_acquire(self : BrowserRun, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["acquire"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Acquire a new browser session and return its metadata.
+pub async fn BrowserRun::acquire(self : BrowserRun, options? : BrowserRunAcquireOptions) -> BrowserRunAcquireResult raise CfError {
+  let raw = await_promise(js_browser_run_acquire(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_launch(self : BrowserRun, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["launch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Acquire a browser session and return a session-pinned WebSocket capability.
+pub async fn BrowserRun::launch(self : BrowserRun, options? : BrowserRunAcquireOptions) -> BrowserRunConnection raise CfError {
+  let raw = await_promise(js_browser_run_launch(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  BrowserRunConnection::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_connect_session(self : BrowserRun, session_id : String, options : JsValue) -> JsPromise =
+  #| (self, session_id, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [session_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["connectSession"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Return a session-pinned WebSocket capability for an existing session.
+pub async fn BrowserRun::connect_session(self : BrowserRun, session_id : String, options? : BrowserRunConnectOptions) -> BrowserRunConnection raise CfError {
+  let raw = await_promise(js_browser_run_connect_session(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  BrowserRunConnection::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_get_live_view(self : BrowserRun, session_id : String, options : JsValue) -> JsPromise =
+  #| (self, session_id, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [session_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getLiveView"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Mint an authenticated live-view link for a browser session.
+pub async fn BrowserRun::get_live_view(self : BrowserRun, session_id : String, options? : BrowserRunLiveViewOptions) -> Json raise CfError {
+  let raw = await_promise(js_browser_run_get_live_view(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_browser_run_list_sessions(self : BrowserRun, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["listSessions"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List the caller's active browser sessions.
+pub async fn BrowserRun::list_sessions(self : BrowserRun, options? : Json) -> Array[BrowserRunSession] raise CfError {
+  let raw = await_promise(js_browser_run_list_sessions(self, json_opt_to_js(options)))
+  {
+  let __arr = raw
+  let __out : Array[BrowserRunSession] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_browser_run_history(self : BrowserRun, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["history"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List recent active and closed browser sessions.
+pub async fn BrowserRun::history(self : BrowserRun, options? : Json) -> Array[BrowserRunSession] raise CfError {
+  let raw = await_promise(js_browser_run_history(self, json_opt_to_js(options)))
+  {
+  let __arr = raw
+  let __out : Array[BrowserRunSession] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_browser_run_limits(self : BrowserRun) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["limits"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Return the caller's browser-session and browser-time limits.
+pub async fn BrowserRun::limits(self : BrowserRun) -> BrowserRunLimits raise CfError {
+  let raw = await_promise(js_browser_run_limits(self))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_get_session(self : BrowserRun, session_id : String) -> JsPromise =
+  #| (self, session_id) => {
+  #|   try { return Promise.resolve(self["getSession"](session_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Return details for one browser session, or `null` when it does not exist.
+pub async fn BrowserRun::get_session(self : BrowserRun, session_id : String) -> BrowserRunSession? raise CfError {
+  let raw = await_promise(js_browser_run_get_session(self, session_id))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(decode_data_struct(js_to_json(v)))
+  }
+}
+
+///|
+extern "js" fn js_browser_run_close_session(self : BrowserRun, session_id : String) -> JsPromise =
+  #| (self, session_id) => {
+  #|   try { return Promise.resolve(self["closeSession"](session_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Close a browser session.
+pub async fn BrowserRun::close_session(self : BrowserRun, session_id : String) -> BrowserRunCloseSessionResult raise CfError {
+  let raw = await_promise(js_browser_run_close_session(self, session_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_script(self : BrowserRun, code : String, options : JsValue) -> JsPromise =
+  #| (self, code, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [code, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["script"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Run a script against a new browser session.
+pub async fn BrowserRun::script(self : BrowserRun, code : String, options? : Json) -> Response raise CfError {
+  let raw = await_promise(js_browser_run_script(self, code, json_opt_to_js(options)))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_browser_run_connection(v : JsValue) -> BrowserRunConnection = #| (v) => v
+
+///|
+pub fn BrowserRunConnection::from_js_value(v : JsValue) -> BrowserRunConnection {
+  js_cast_browser_run_connection(v)
+}
+
+///|
+extern "js" fn js_as_val_browser_run_connection(v : BrowserRunConnection) -> JsValue = #| (v) => v
+
+///|
+pub fn BrowserRunConnection::as_js_value(self : BrowserRunConnection) -> JsValue {
+  js_as_val_browser_run_connection(self)
+}
+
+///|
+extern "js" fn js_browser_run_connection_get_session_id(self : BrowserRunConnection) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["sessionId"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn BrowserRunConnection::session_id(self : BrowserRunConnection) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_browser_run_connection_get_session_id(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_browser_run_connection_get_web_socket(self : BrowserRunConnection) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["webSocket"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// A session-pinned Fetcher. Use its `fetch()` method for a WebSocket upgrade.
+pub fn BrowserRunConnection::web_socket(self : BrowserRunConnection) -> Fetcher raise CfError {
+  let raw = unwrap_sync_envelope(js_browser_run_connection_get_web_socket(self))
+  Fetcher::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_browser_run_connection_get_targets(self : BrowserRunConnection) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["targets"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[BrowserRunDevToolsTarget]? raise CfError {
+  let raw = unwrap_sync_envelope(js_browser_run_connection_get_targets(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some({
+  let __arr = v
+  let __out : Array[BrowserRunDevToolsTarget] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+})
+  }
+}
+
+///|
+extern "js" fn js_cast_browser_run_devtools(v : JsValue) -> BrowserRunDevtools = #| (v) => v
+
+///|
+pub fn BrowserRunDevtools::from_js_value(v : JsValue) -> BrowserRunDevtools {
+  js_cast_browser_run_devtools(v)
+}
+
+///|
+extern "js" fn js_as_val_browser_run_devtools(v : BrowserRunDevtools) -> JsValue = #| (v) => v
+
+///|
+pub fn BrowserRunDevtools::as_js_value(self : BrowserRunDevtools) -> JsValue {
+  js_as_val_browser_run_devtools(self)
+}
+
+///|
+extern "js" fn js_browser_run_devtools_get_version(self : BrowserRunDevtools, session_id : String) -> JsPromise =
+  #| (self, session_id) => {
+  #|   try { return Promise.resolve(self["getVersion"](session_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::get_version(self : BrowserRunDevtools, session_id : String) -> Json raise CfError {
+  let raw = await_promise(js_browser_run_devtools_get_version(self, session_id))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_browser_run_devtools_get_protocol(self : BrowserRunDevtools, session_id : String) -> JsPromise =
+  #| (self, session_id) => {
+  #|   try { return Promise.resolve(self["getProtocol"](session_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::get_protocol(self : BrowserRunDevtools, session_id : String) -> Json raise CfError {
+  let raw = await_promise(js_browser_run_devtools_get_protocol(self, session_id))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_browser_run_devtools_list_targets(self : BrowserRunDevtools, session_id : String, options : JsValue) -> JsPromise =
+  #| (self, session_id, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [session_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["listTargets"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::list_targets(self : BrowserRunDevtools, session_id : String, options? : BrowserRunTargetOptions) -> Array[BrowserRunDevToolsTarget] raise CfError {
+  let raw = await_promise(js_browser_run_devtools_list_targets(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  {
+  let __arr = raw
+  let __out : Array[BrowserRunDevToolsTarget] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_browser_run_devtools_get_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> JsPromise =
+  #| (self, session_id, target_id) => {
+  #|   try { return Promise.resolve(self["getTarget"](session_id, target_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::get_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunDevToolsTarget raise CfError {
+  let raw = await_promise(js_browser_run_devtools_get_target(self, session_id, target_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_devtools_new_target(self : BrowserRunDevtools, session_id : String, url : JsValue, options : JsValue) -> JsPromise =
+  #| (self, session_id, url, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [session_id, url, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["newTarget"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::new_target(self : BrowserRunDevtools, session_id : String, url? : String, options? : BrowserRunTargetOptions) -> BrowserRunDevToolsTarget raise CfError {
+  let raw = await_promise(js_browser_run_devtools_new_target(self, session_id, string_opt_to_js(url), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_devtools_activate_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> JsPromise =
+  #| (self, session_id, target_id) => {
+  #|   try { return Promise.resolve(self["activateTarget"](session_id, target_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::activate_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunTargetActionResult raise CfError {
+  let raw = await_promise(js_browser_run_devtools_activate_target(self, session_id, target_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_browser_run_devtools_close_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> JsPromise =
+  #| (self, session_id, target_id) => {
+  #|   try { return Promise.resolve(self["closeTarget"](session_id, target_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn BrowserRunDevtools::close_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunTargetActionResult raise CfError {
+  let raw = await_promise(js_browser_run_devtools_close_target(self, session_id, target_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_ai_search_namespace(v : JsValue) -> AiSearchNamespace = #| (v) => v
+
+///|
+pub fn AiSearchNamespace::from_js_value(v : JsValue) -> AiSearchNamespace {
+  js_cast_ai_search_namespace(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_namespace(v : AiSearchNamespace) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchNamespace::as_js_value(self : AiSearchNamespace) -> JsValue {
+  js_as_val_ai_search_namespace(self)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_get(self : AiSearchNamespace, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["get"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Get an instance by name within the bound namespace.
+pub fn AiSearchNamespace::get(self : AiSearchNamespace, name : String) -> AiSearchInstance raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_namespace_get(self, name))
+  AiSearchInstance::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_list(self : AiSearchNamespace, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List instances in the bound namespace.
+pub async fn AiSearchNamespace::list(self : AiSearchNamespace, params? : AiSearchListInstancesParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_namespace_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_create(self : AiSearchNamespace, config : JsValue) -> JsPromise =
+  #| (self, config) => {
+  #|   try { return Promise.resolve(self["create"](config)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create a new instance within the bound namespace.
+pub async fn AiSearchNamespace::create(self : AiSearchNamespace, config : Json) -> AiSearchInstance raise CfError {
+  let raw = await_promise(js_ai_search_namespace_create(self, json_to_js(config)))
+  AiSearchInstance::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_delete(self : AiSearchNamespace, name : String) -> JsPromise =
+  #| (self, name) => {
+  #|   try { return Promise.resolve(self["delete"](name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete an instance from the bound namespace.
+pub async fn AiSearchNamespace::delete(self : AiSearchNamespace, name : String) -> Unit raise CfError {
+  let raw = await_promise(js_ai_search_namespace_delete(self, name))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_ai_search_namespace_search(self : AiSearchNamespace, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["search"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Search across multiple instances within the bound namespace. Fans out to the specified instance_ids and merges results.
+pub async fn AiSearchNamespace::search(self : AiSearchNamespace, params : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_namespace_search(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_chat_completions(self : AiSearchNamespace, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["chatCompletions"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Generate chat completions across multiple instances within the bound namespace. Fans out to the specified instance_ids, merges context, and generates a response.
+pub async fn AiSearchNamespace::chat_completions(self : AiSearchNamespace, params : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_namespace_chat_completions(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_namespace_chat_completions_stream(self : AiSearchNamespace, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["chatCompletions"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Generate chat completions across multiple instances within the bound namespace (streaming). Fans out to the specified instance_ids, merges context, and generates a response.
+pub async fn AiSearchNamespace::chat_completions_stream(self : AiSearchNamespace, params : Json) -> ReadableStream raise CfError {
+  let raw = await_promise(js_ai_search_namespace_chat_completions_stream(self, json_to_js(params)))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_ai_search_instance(v : JsValue) -> AiSearchInstance = #| (v) => v
+
+///|
+pub fn AiSearchInstance::from_js_value(v : JsValue) -> AiSearchInstance {
+  js_cast_ai_search_instance(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_instance(v : AiSearchInstance) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchInstance::as_js_value(self : AiSearchInstance) -> JsValue {
+  js_as_val_ai_search_instance(self)
+}
+
+///|
+extern "js" fn js_ai_search_instance_get_items(self : AiSearchInstance) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["items"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Items collection — list, upload, and manage items in this instance.
+pub fn AiSearchInstance::items(self : AiSearchInstance) -> AiSearchItems raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_instance_get_items(self))
+  AiSearchItems::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_get_jobs(self : AiSearchInstance) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["jobs"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Jobs collection — list, create, and inspect indexing jobs.
+pub fn AiSearchInstance::jobs(self : AiSearchInstance) -> AiSearchJobs raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_instance_get_jobs(self))
+  AiSearchJobs::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_search(self : AiSearchInstance, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["search"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Search the AI Search instance for relevant chunks.
+pub async fn AiSearchInstance::search(self : AiSearchInstance, params : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_instance_search(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_chat_completions(self : AiSearchInstance, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["chatCompletions"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Generate chat completions with AI Search context.
+pub async fn AiSearchInstance::chat_completions(self : AiSearchInstance, params : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_instance_chat_completions(self, json_to_js(params)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_chat_completions_stream(self : AiSearchInstance, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["chatCompletions"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Generate chat completions with AI Search context (streaming).
+pub async fn AiSearchInstance::chat_completions_stream(self : AiSearchInstance, params : Json) -> ReadableStream raise CfError {
+  let raw = await_promise(js_ai_search_instance_chat_completions_stream(self, json_to_js(params)))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_update(self : AiSearchInstance, config : JsValue) -> JsPromise =
+  #| (self, config) => {
+  #|   try { return Promise.resolve(self["update"](config)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Update the instance configuration.
+pub async fn AiSearchInstance::update(self : AiSearchInstance, config : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_instance_update(self, json_to_js(config)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_info(self : AiSearchInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["info"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get metadata about this instance.
+pub async fn AiSearchInstance::info(self : AiSearchInstance) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_instance_info(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_instance_stats(self : AiSearchInstance) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["stats"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get instance statistics (item count, indexing status, etc.).
+pub async fn AiSearchInstance::stats(self : AiSearchInstance) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_instance_stats(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_ai_search_items(v : JsValue) -> AiSearchItems = #| (v) => v
+
+///|
+pub fn AiSearchItems::from_js_value(v : JsValue) -> AiSearchItems {
+  js_cast_ai_search_items(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_items(v : AiSearchItems) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchItems::as_js_value(self : AiSearchItems) -> JsValue {
+  js_as_val_ai_search_items(self)
+}
+
+///|
+extern "js" fn js_ai_search_items_list(self : AiSearchItems, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List items in this instance.
+pub async fn AiSearchItems::list(self : AiSearchItems, params? : AiSearchListItemsParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_items_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_upload_text(self : AiSearchItems, name : String, content : String, options : JsValue) -> JsPromise =
+  #| (self, name, content, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
+pub async fn AiSearchItems::upload_text(self : AiSearchItems, name : String, content : String, options? : AiSearchUploadItemOptions) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_items_upload_text(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_upload_stream(self : AiSearchItems, name : String, content : ReadableStream, options : JsValue) -> JsPromise =
+  #| (self, name, content, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
+pub async fn AiSearchItems::upload_stream(self : AiSearchItems, name : String, content : ReadableStream, options? : AiSearchUploadItemOptions) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_items_upload_stream(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_upload_and_poll_text(self : AiSearchItems, name : String, content : String, options : JsValue) -> JsPromise =
+  #| (self, name, content, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["uploadAndPoll"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
+pub async fn AiSearchItems::upload_and_poll_text(self : AiSearchItems, name : String, content : String, options? : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_items_upload_and_poll_text(self, name, content, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_upload_and_poll_stream(self : AiSearchItems, name : String, content : ReadableStream, options : JsValue) -> JsPromise =
+  #| (self, name, content, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["uploadAndPoll"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
+pub async fn AiSearchItems::upload_and_poll_stream(self : AiSearchItems, name : String, content : ReadableStream, options? : Json) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_items_upload_and_poll_stream(self, name, content, json_opt_to_js(options)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_get(self : AiSearchItems, item_id : String) -> JsValue =
+  #| (self, item_id) => {
+  #|   try { return { ok: true, value: self["get"](item_id) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Get an item by ID.
+pub fn AiSearchItems::get(self : AiSearchItems, item_id : String) -> AiSearchItem raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_items_get(self, item_id))
+  AiSearchItem::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_items_delete(self : AiSearchItems, item_id : String) -> JsPromise =
+  #| (self, item_id) => {
+  #|   try { return Promise.resolve(self["delete"](item_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete an item from the instance.
+pub async fn AiSearchItems::delete(self : AiSearchItems, item_id : String) -> Unit raise CfError {
+  let raw = await_promise(js_ai_search_items_delete(self, item_id))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_ai_search_item(v : JsValue) -> AiSearchItem = #| (v) => v
+
+///|
+pub fn AiSearchItem::from_js_value(v : JsValue) -> AiSearchItem {
+  js_cast_ai_search_item(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_item(v : AiSearchItem) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchItem::as_js_value(self : AiSearchItem) -> JsValue {
+  js_as_val_ai_search_item(self)
+}
+
+///|
+extern "js" fn js_ai_search_item_info(self : AiSearchItem) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["info"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get metadata about this item.
+pub async fn AiSearchItem::info(self : AiSearchItem) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_item_info(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_download(self : AiSearchItem) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["download"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Download the item's content.
+pub async fn AiSearchItem::download(self : AiSearchItem) -> AiSearchItemContentResult raise CfError {
+  let raw = await_promise(js_ai_search_item_download(self))
+  AiSearchItemContentResult::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_sync(self : AiSearchItem) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["sync"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Trigger re-indexing of this item.
+pub async fn AiSearchItem::sync(self : AiSearchItem) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_item_sync(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_logs(self : AiSearchItem, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["logs"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Retrieve processing logs for this item (cursor-based pagination).
+pub async fn AiSearchItem::logs(self : AiSearchItem, params? : AiSearchItemLogsParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_item_logs(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_chunks(self : AiSearchItem, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["chunks"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List indexed chunks for this item (offset-based pagination).
+pub async fn AiSearchItem::chunks(self : AiSearchItem, params? : AiSearchItemChunksParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_item_chunks(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_cast_ai_search_item_content_result(v : JsValue) -> AiSearchItemContentResult = #| (v) => v
+
+///|
+pub fn AiSearchItemContentResult::from_js_value(v : JsValue) -> AiSearchItemContentResult {
+  js_cast_ai_search_item_content_result(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_item_content_result(v : AiSearchItemContentResult) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchItemContentResult::as_js_value(self : AiSearchItemContentResult) -> JsValue {
+  js_as_val_ai_search_item_content_result(self)
+}
+
+///|
+extern "js" fn js_ai_search_item_content_result_get_body(self : AiSearchItemContentResult) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["body"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AiSearchItemContentResult::body(self : AiSearchItemContentResult) -> ReadableStream raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_item_content_result_get_body(self))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_content_result_get_content_type(self : AiSearchItemContentResult) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["contentType"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AiSearchItemContentResult::content_type(self : AiSearchItemContentResult) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_item_content_result_get_content_type(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_content_result_get_filename(self : AiSearchItemContentResult) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["filename"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AiSearchItemContentResult::filename(self : AiSearchItemContentResult) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_item_content_result_get_filename(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_ai_search_item_content_result_get_size(self : AiSearchItemContentResult) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["size"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AiSearchItemContentResult::size(self : AiSearchItemContentResult) -> Double raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_item_content_result_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_cast_ai_search_jobs(v : JsValue) -> AiSearchJobs = #| (v) => v
+
+///|
+pub fn AiSearchJobs::from_js_value(v : JsValue) -> AiSearchJobs {
+  js_cast_ai_search_jobs(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_jobs(v : AiSearchJobs) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchJobs::as_js_value(self : AiSearchJobs) -> JsValue {
+  js_as_val_ai_search_jobs(self)
+}
+
+///|
+extern "js" fn js_ai_search_jobs_list(self : AiSearchJobs, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List jobs for this instance.
+pub async fn AiSearchJobs::list(self : AiSearchJobs, params? : AiSearchListJobsParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_jobs_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_jobs_create(self : AiSearchJobs, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create a new indexing job.
+pub async fn AiSearchJobs::create(self : AiSearchJobs, params? : AiSearchCreateJobParams) -> AiSearchJobInfo raise CfError {
+  let raw = await_promise(js_ai_search_jobs_create(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_ai_search_jobs_get(self : AiSearchJobs, job_id : String) -> JsValue =
+  #| (self, job_id) => {
+  #|   try { return { ok: true, value: self["get"](job_id) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Get a job by ID.
+pub fn AiSearchJobs::get(self : AiSearchJobs, job_id : String) -> AiSearchJob raise CfError {
+  let raw = unwrap_sync_envelope(js_ai_search_jobs_get(self, job_id))
+  AiSearchJob::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_ai_search_job(v : JsValue) -> AiSearchJob = #| (v) => v
+
+///|
+pub fn AiSearchJob::from_js_value(v : JsValue) -> AiSearchJob {
+  js_cast_ai_search_job(v)
+}
+
+///|
+extern "js" fn js_as_val_ai_search_job(v : AiSearchJob) -> JsValue = #| (v) => v
+
+///|
+pub fn AiSearchJob::as_js_value(self : AiSearchJob) -> JsValue {
+  js_as_val_ai_search_job(self)
+}
+
+///|
+extern "js" fn js_ai_search_job_info(self : AiSearchJob) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["info"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get metadata about this job.
+pub async fn AiSearchJob::info(self : AiSearchJob) -> AiSearchJobInfo raise CfError {
+  let raw = await_promise(js_ai_search_job_info(self))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_ai_search_job_logs(self : AiSearchJob, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["logs"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get logs for this job.
+pub async fn AiSearchJob::logs(self : AiSearchJob, params? : AiSearchJobLogsParams) -> Json raise CfError {
+  let raw = await_promise(js_ai_search_job_logs(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_ai_search_job_cancel(self : AiSearchJob) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["cancel"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Cancel a running job.
+pub async fn AiSearchJob::cancel(self : AiSearchJob) -> AiSearchJobInfo raise CfError {
+  let raw = await_promise(js_ai_search_job_cancel(self))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_agent_memory_namespace(v : JsValue) -> AgentMemoryNamespace = #| (v) => v
+
+///|
+pub fn AgentMemoryNamespace::from_js_value(v : JsValue) -> AgentMemoryNamespace {
+  js_cast_agent_memory_namespace(v)
+}
+
+///|
+extern "js" fn js_as_val_agent_memory_namespace(v : AgentMemoryNamespace) -> JsValue = #| (v) => v
+
+///|
+pub fn AgentMemoryNamespace::as_js_value(self : AgentMemoryNamespace) -> JsValue {
+  js_as_val_agent_memory_namespace(self)
+}
+
+///|
+extern "js" fn js_agent_memory_namespace_get_profile(self : AgentMemoryNamespace, profile_name : String) -> JsPromise =
+  #| (self, profile_name) => {
+  #|   try { return Promise.resolve(self["getProfile"](profile_name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a memory profile by name. Profiles are isolated by namespace and addressed by a compound key (namespaceId:profileName).
+pub async fn AgentMemoryNamespace::get_profile(self : AgentMemoryNamespace, profile_name : String) -> AgentMemoryProfile raise CfError {
+  let raw = await_promise(js_agent_memory_namespace_get_profile(self, profile_name))
+  AgentMemoryProfile::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_agent_memory_namespace_delete_profile(self : AgentMemoryNamespace, profile_name : String) -> JsPromise =
+  #| (self, profile_name) => {
+  #|   try { return Promise.resolve(self["deleteProfile"](profile_name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Soft-delete a profile and schedule deferred purge. Marks all memories and messages as deleted.
+pub async fn AgentMemoryNamespace::delete_profile(self : AgentMemoryNamespace, profile_name : String) -> Unit raise CfError {
+  let raw = await_promise(js_agent_memory_namespace_delete_profile(self, profile_name))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_agent_memory_profile(v : JsValue) -> AgentMemoryProfile = #| (v) => v
+
+///|
+pub fn AgentMemoryProfile::from_js_value(v : JsValue) -> AgentMemoryProfile {
+  js_cast_agent_memory_profile(v)
+}
+
+///|
+extern "js" fn js_as_val_agent_memory_profile(v : AgentMemoryProfile) -> JsValue = #| (v) => v
+
+///|
+pub fn AgentMemoryProfile::as_js_value(self : AgentMemoryProfile) -> JsValue {
+  js_as_val_agent_memory_profile(self)
+}
+
+///|
+extern "js" fn js_agent_memory_profile_get(self : AgentMemoryProfile, memory_id : String) -> JsPromise =
+  #| (self, memory_id) => {
+  #|   try { return Promise.resolve(self["get"](memory_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Retrieve a memory by ID.
+pub async fn AgentMemoryProfile::get(self : AgentMemoryProfile, memory_id : String) -> AgentMemoryMemory raise CfError {
+  let raw = await_promise(js_agent_memory_profile_get(self, memory_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_delete(self : AgentMemoryProfile, memory_id : String) -> JsPromise =
+  #| (self, memory_id) => {
+  #|   try { return Promise.resolve(self["delete"](memory_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete a memory by ID. Removes the memory and any source messages linked by the memory's source message IDs.
+pub async fn AgentMemoryProfile::delete(self : AgentMemoryProfile, memory_id : String) -> AgentMemoryMemory raise CfError {
+  let raw = await_promise(js_agent_memory_profile_delete(self, memory_id))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_remember(self : AgentMemoryProfile, memory : JsValue) -> JsPromise =
+  #| (self, memory) => {
+  #|   try { return Promise.resolve(self["remember"](memory)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Store a memory in this profile. The content is automatically classified, summarized, and indexed.
+pub async fn AgentMemoryProfile::remember(self : AgentMemoryProfile, memory : AgentMemoryIncomingMemory) -> AgentMemoryMemory raise CfError {
+  let raw = await_promise(js_agent_memory_profile_remember(self, memory.to_js_value()))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_ingest(self : AgentMemoryProfile, messages : JsValue, options : JsValue) -> JsPromise =
+  #| (self, messages, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [messages, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Extract memories from a conversation.
+pub async fn AgentMemoryProfile::ingest(self : AgentMemoryProfile, messages : Array[AgentMemoryMessage], options? : AgentMemoryIngestOptions) -> Unit raise CfError {
+  let raw = await_promise(js_agent_memory_profile_ingest(self, js_array_from_values(messages.map((__v) => __v.to_js_value())), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_agent_memory_profile_get_summary(self : AgentMemoryProfile, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getSummary"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a profile summary.
+pub async fn AgentMemoryProfile::get_summary(self : AgentMemoryProfile, options? : AgentMemoryGetSummaryOptions) -> AgentMemoryGetSummaryResponse raise CfError {
+  let raw = await_promise(js_agent_memory_profile_get_summary(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_recall(self : AgentMemoryProfile, query : String, options : JsValue) -> JsPromise =
+  #| (self, query, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [query, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["recall"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Recall memories in this profile.
+pub async fn AgentMemoryProfile::recall(self : AgentMemoryProfile, query : String, options? : AgentMemoryRecallOptions) -> AgentMemoryRecallResult raise CfError {
+  let raw = await_promise(js_agent_memory_profile_recall(self, query, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_list(self : AgentMemoryProfile, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List active memories in this profile. Returns a paginated, filterable view of stored memories. Superseded versions are excluded. Use the returned `cursor` (when present) to fetch the next page.
+pub async fn AgentMemoryProfile::list(self : AgentMemoryProfile, options? : AgentMemoryListMemoriesOptions) -> AgentMemoryListMemoriesResult raise CfError {
+  let raw = await_promise(js_agent_memory_profile_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_agent_memory_profile_delete_session(self : AgentMemoryProfile, session_id : String) -> JsPromise =
+  #| (self, session_id) => {
+  #|   try { return Promise.resolve(self["deleteSession"](session_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Soft-delete every memory and message in this profile that is tagged with `sessionId`. Idempotent: deleting a sessionId that has no rows is a no-op.
+pub async fn AgentMemoryProfile::delete_session(self : AgentMemoryProfile, session_id : String) -> Unit raise CfError {
+  let raw = await_promise(js_agent_memory_profile_delete_session(self, session_id))
+  let _ = raw
+  ()
+}
+
+///|
+extern "js" fn js_cast_analytics_sql_binding(v : JsValue) -> AnalyticsSQLBinding = #| (v) => v
+
+///|
+pub fn AnalyticsSQLBinding::from_js_value(v : JsValue) -> AnalyticsSQLBinding {
+  js_cast_analytics_sql_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_analytics_sql_binding(v : AnalyticsSQLBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn AnalyticsSQLBinding::as_js_value(self : AnalyticsSQLBinding) -> JsValue {
+  js_as_val_analytics_sql_binding(self)
+}
+
+///|
+extern "js" fn js_analytics_sql_binding_query(self : AnalyticsSQLBinding, request : JsValue) -> JsPromise =
+  #| (self, request) => {
+  #|   try { return Promise.resolve(self["query"](request)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+pub async fn AnalyticsSQLBinding::query(self : AnalyticsSQLBinding, request : AnalyticsSQLQuery) -> AnalyticsSQLResult raise CfError {
+  let raw = await_promise(js_analytics_sql_binding_query(self, request.to_js_value()))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_artifacts(v : JsValue) -> Artifacts = #| (v) => v
+
+///|
+pub fn Artifacts::from_js_value(v : JsValue) -> Artifacts {
+  js_cast_artifacts(v)
+}
+
+///|
+extern "js" fn js_as_val_artifacts(v : Artifacts) -> JsValue = #| (v) => v
+
+///|
+pub fn Artifacts::as_js_value(self : Artifacts) -> JsValue {
+  js_as_val_artifacts(self)
+}
+
+///|
+extern "js" fn js_artifacts_create(self : Artifacts, name : String, opts : JsValue) -> JsPromise =
+  #| (self, name, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create a new repository with an initial access token.
+pub async fn Artifacts::create(self : Artifacts, name : String, opts? : ArtifactsCreateRepoOptions) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(js_artifacts_create(self, name, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_get(self : Artifacts, name : String) -> JsPromise =
+  #| (self, name) => {
+  #|   try { return Promise.resolve(self["get"](name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a handle to an existing repository.
+pub async fn Artifacts::get(self : Artifacts, name : String) -> ArtifactsRepo raise CfError {
+  let raw = await_promise(js_artifacts_get(self, name))
+  ArtifactsRepo::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_artifacts_import_(self : Artifacts, params : JsValue) -> JsPromise =
+  #| (self, params) => {
+  #|   try { return Promise.resolve(self["import"](params)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Import a repository from an external git remote.
+pub async fn Artifacts::import_(self : Artifacts, params : Json) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(js_artifacts_import_(self, json_to_js(params)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_list(self : Artifacts, opts : JsValue) -> JsPromise =
+  #| (self, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List repositories with cursor-based pagination.
+pub async fn Artifacts::list(self : Artifacts, opts? : ArtifactsListReposOptions) -> ArtifactsRepoListResult raise CfError {
+  let raw = await_promise(js_artifacts_list(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_delete(self : Artifacts, name : String) -> JsPromise =
+  #| (self, name) => {
+  #|   try { return Promise.resolve(self["delete"](name)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Delete a repository and all associated tokens.
+pub async fn Artifacts::delete(self : Artifacts, name : String) -> Bool raise CfError {
+  let raw = await_promise(js_artifacts_delete(self, name))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_cast_artifacts_repo(v : JsValue) -> ArtifactsRepo = #| (v) => v
+
+///|
+pub fn ArtifactsRepo::from_js_value(v : JsValue) -> ArtifactsRepo {
+  js_cast_artifacts_repo(v)
+}
+
+///|
+extern "js" fn js_as_val_artifacts_repo(v : ArtifactsRepo) -> JsValue = #| (v) => v
+
+///|
+pub fn ArtifactsRepo::as_js_value(self : ArtifactsRepo) -> JsValue {
+  js_as_val_artifacts_repo(self)
+}
+
+///|
+extern "js" fn js_artifacts_repo_create_token(self : ArtifactsRepo, scope : JsValue, ttl : JsValue) -> JsPromise =
+  #| (self, scope, ttl) => {
+  #|   try { return Promise.resolve((() => { const __a = [scope, ttl]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["createToken"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Create an access token for this repo.
+pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : ArtifactsTokenScope, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
+  let raw = await_promise(js_artifacts_repo_create_token(self, match scope { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }, to_json_opt_to_js(ttl)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_repo_list_tokens(self : ArtifactsRepo) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["listTokens"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List tokens for this repo (metadata only, no plaintext).
+pub async fn ArtifactsRepo::list_tokens(self : ArtifactsRepo) -> ArtifactsTokenListResult raise CfError {
+  let raw = await_promise(js_artifacts_repo_list_tokens(self))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_repo_revoke_token(self : ArtifactsRepo, token_or_id : String) -> JsPromise =
+  #| (self, token_or_id) => {
+  #|   try { return Promise.resolve(self["revokeToken"](token_or_id)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Revoke a token by plaintext or ID.
+pub async fn ArtifactsRepo::revoke_token(self : ArtifactsRepo, token_or_id : String) -> Bool raise CfError {
+  let raw = await_promise(js_artifacts_repo_revoke_token(self, token_or_id))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_artifacts_repo_info(self : ArtifactsRepo) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["info"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Retrieve current repository metadata. Each call performs a fresh lookup.
+pub async fn ArtifactsRepo::info(self : ArtifactsRepo) -> ArtifactsRepoInfo raise CfError {
+  let raw = await_promise(js_artifacts_repo_info(self))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_repo_read_blob(self : ArtifactsRepo, hash : String) -> JsPromise =
+  #| (self, hash) => {
+  #|   try { return Promise.resolve(self["readBlob"](hash)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Read the raw bytes of a Git blob by object ID.
+pub async fn ArtifactsRepo::read_blob(self : ArtifactsRepo, hash : String) -> JsValue? raise CfError {
+  let raw = await_promise(js_artifacts_repo_read_blob(self, hash))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(v)
+  }
+}
+
+///|
+extern "js" fn js_artifacts_repo_read_tree(self : ArtifactsRepo, opts : JsValue) -> JsPromise =
+  #| (self, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["readTree"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Read a tree resolved by optional ref, directory path, recursion flag, and cursor pagination. Passing no argument or `undefined` lists the `HEAD` root tree.
+pub async fn ArtifactsRepo::read_tree(self : ArtifactsRepo, opts? : ArtifactsTreeLookup) -> ArtifactsTreeListing? raise CfError {
+  let raw = await_promise(js_artifacts_repo_read_tree(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(decode_data_struct(js_to_json(v)))
+  }
+}
+
+///|
+extern "js" fn js_artifacts_repo_read_tree_by_hash(self : ArtifactsRepo, hash : String) -> JsPromise =
+  #| (self, hash) => {
+  #|   try { return Promise.resolve(self["readTree"](hash)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Read the immediate children of a Git tree by object ID. A commit hash reads that commit's root tree.
+pub async fn ArtifactsRepo::read_tree_by_hash(self : ArtifactsRepo, hash : String) -> Array[ArtifactsTreeEntry]? raise CfError {
+  let raw = await_promise(js_artifacts_repo_read_tree_by_hash(self, hash))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some({
+  let __arr = v
+  let __out : Array[ArtifactsTreeEntry] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+})
+  }
+}
+
+///|
+extern "js" fn js_artifacts_repo_read_commit(self : ArtifactsRepo, hash : String) -> JsPromise =
+  #| (self, hash) => {
+  #|   try { return Promise.resolve(self["readCommit"](hash)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Decode a Git commit by object ID.
+pub async fn ArtifactsRepo::read_commit(self : ArtifactsRepo, hash : String) -> ArtifactsCommitMetadata? raise CfError {
+  let raw = await_promise(js_artifacts_repo_read_commit(self, hash))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(decode_data_struct(js_to_json(v)))
+  }
+}
+
+///|
+extern "js" fn js_artifacts_repo_read_file(self : ArtifactsRepo, args : JsValue) -> JsPromise =
+  #| (self, args) => {
+  #|   try { return Promise.resolve(self["readFile"](args)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .
+pub async fn ArtifactsRepo::read_file(self : ArtifactsRepo, args : ArtifactsReadFileArgs) -> JsValue? raise CfError {
+  let raw = await_promise(js_artifacts_repo_read_file(self, args.to_js_value()))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(v)
+  }
+}
+
+///|
+extern "js" fn js_artifacts_repo_log(self : ArtifactsRepo, opts : JsValue) -> JsPromise =
+  #| (self, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["log"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List commits along the first-parent chain, newest first.
+pub async fn ArtifactsRepo::log(self : ArtifactsRepo, opts? : ArtifactsLogOptions) -> Array[ArtifactsCommitMetadata] raise CfError {
+  let raw = await_promise(js_artifacts_repo_log(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  {
+  let __arr = raw
+  let __out : Array[ArtifactsCommitMetadata] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(decode_data_struct(js_to_json(__v)))
+  }
+  __out
+}
+}
+
+///|
+extern "js" fn js_artifacts_repo_list_refs(self : ArtifactsRepo, opts : JsValue) -> JsPromise =
+  #| (self, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["listRefs"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// List repository refs (branches, tags, and `HEAD` target) with optional prefix filtering and cursor pagination. `peeledHash` is populated only when an annotated tag peels to a commit within peel limits (omitted for lightweight tags, tags targeting trees/blobs, or tags that cannot be peeled).
+pub async fn ArtifactsRepo::list_refs(self : ArtifactsRepo, opts? : ArtifactsListRefsOptions) -> ArtifactsListRefsResult raise CfError {
+  let raw = await_promise(js_artifacts_repo_list_refs(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_artifacts_repo_fork(self : ArtifactsRepo, name : String, opts : JsValue) -> JsPromise =
+  #| (self, name, opts) => {
+  #|   try { return Promise.resolve((() => { const __a = [name, opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fork"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Fork this repo to a new repo.
+pub async fn ArtifactsRepo::fork(self : ArtifactsRepo, name : String, opts? : ArtifactsForkOptions) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(js_artifacts_repo_fork(self, name, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_flagship(v : JsValue) -> Flagship = #| (v) => v
+
+///|
+pub fn Flagship::from_js_value(v : JsValue) -> Flagship {
+  js_cast_flagship(v)
+}
+
+///|
+extern "js" fn js_as_val_flagship(v : Flagship) -> JsValue = #| (v) => v
+
+///|
+pub fn Flagship::as_js_value(self : Flagship) -> JsValue {
+  js_as_val_flagship(self)
+}
+
+///|
+extern "js" fn js_flagship_get(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a flag value without type checking.
+pub async fn Flagship::get(self : Flagship, flag_key : String, default_value? : Json, context? : Json) -> Json raise CfError {
+  let raw = await_promise(js_flagship_get(self, flag_key, json_opt_to_js(default_value), json_opt_to_js(context)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getValue"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a flag value, inferring its expected type from the default value.
+pub async fn Flagship::get_value(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> Json raise CfError {
+  let raw = await_promise(js_flagship_get_value(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getDetails"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a flag value with full evaluation details, inferring its expected type from the default value.
+pub async fn Flagship::get_details(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(js_flagship_get_details(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_flagship_get_boolean_value(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getBooleanValue"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a boolean flag value.
+pub async fn Flagship::get_boolean_value(self : Flagship, flag_key : String, default_value : Bool, context? : Json) -> Bool raise CfError {
+  let raw = await_promise(js_flagship_get_boolean_value(self, flag_key, default_value, json_opt_to_js(context)))
+  js_as_bool(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_string_value(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getStringValue"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a string flag value.
+pub async fn Flagship::get_string_value(self : Flagship, flag_key : String, default_value : String, context? : Json) -> String raise CfError {
+  let raw = await_promise(js_flagship_get_string_value(self, flag_key, default_value, json_opt_to_js(context)))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_number_value(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getNumberValue"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a number flag value.
+pub async fn Flagship::get_number_value(self : Flagship, flag_key : String, default_value : Double, context? : Json) -> Double raise CfError {
+  let raw = await_promise(js_flagship_get_number_value(self, flag_key, default_value, json_opt_to_js(context)))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_object_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getObjectValue"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get an object flag value.
+pub async fn Flagship::get_object_value(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> Json raise CfError {
+  let raw = await_promise(js_flagship_get_object_value(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_flagship_get_boolean_details(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getBooleanDetails"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a boolean flag value with full evaluation details.
+pub async fn Flagship::get_boolean_details(self : Flagship, flag_key : String, default_value : Bool, context? : Json) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(js_flagship_get_boolean_details(self, flag_key, default_value, json_opt_to_js(context)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_flagship_get_string_details(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getStringDetails"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a string flag value with full evaluation details.
+pub async fn Flagship::get_string_details(self : Flagship, flag_key : String, default_value : String, context? : Json) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(js_flagship_get_string_details(self, flag_key, default_value, json_opt_to_js(context)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_flagship_get_number_details(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getNumberDetails"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get a number flag value with full evaluation details.
+pub async fn Flagship::get_number_details(self : Flagship, flag_key : String, default_value : Double, context? : Json) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(js_flagship_get_number_details(self, flag_key, default_value, json_opt_to_js(context)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_flagship_get_object_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise =
+  #| (self, flag_key, default_value, context) => {
+  #|   try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getObjectDetails"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Get an object flag value with full evaluation details.
+pub async fn Flagship::get_object_details(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(js_flagship_get_object_details(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_media_binding(v : JsValue) -> MediaBinding = #| (v) => v
+
+///|
+pub fn MediaBinding::from_js_value(v : JsValue) -> MediaBinding {
+  js_cast_media_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_media_binding(v : MediaBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn MediaBinding::as_js_value(self : MediaBinding) -> JsValue {
+  js_as_val_media_binding(self)
+}
+
+///|
+extern "js" fn js_media_binding_input(self : MediaBinding, media : ReadableStream) -> JsValue =
+  #| (self, media) => {
+  #|   try { return { ok: true, value: self["input"](media) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Creates a media transformer from an input stream.
+pub fn MediaBinding::input(self : MediaBinding, media : ReadableStream) -> MediaTransformer raise CfError {
+  let raw = unwrap_sync_envelope(js_media_binding_input(self, media))
+  MediaTransformer::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_media_transformer(v : JsValue) -> MediaTransformer = #| (v) => v
+
+///|
+pub fn MediaTransformer::from_js_value(v : JsValue) -> MediaTransformer {
+  js_cast_media_transformer(v)
+}
+
+///|
+extern "js" fn js_as_val_media_transformer(v : MediaTransformer) -> JsValue = #| (v) => v
+
+///|
+pub fn MediaTransformer::as_js_value(self : MediaTransformer) -> JsValue {
+  js_as_val_media_transformer(self)
+}
+
+///|
+extern "js" fn js_media_transformer_transform(self : MediaTransformer, transform : JsValue) -> JsValue =
+  #| (self, transform) => {
+  #|   try { return { ok: true, value: (() => { const __a = [transform]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["transform"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Applies transformation options to the media content.
+pub fn MediaTransformer::transform(self : MediaTransformer, transform? : MediaTransformationInputOptions) -> MediaTransformationGenerator raise CfError {
+  let raw = unwrap_sync_envelope(js_media_transformer_transform(self, match transform { Some(v) => v.to_js_value(); None => js_undefined() }))
+  MediaTransformationGenerator::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_media_transformer_output(self : MediaTransformer, output : JsValue) -> JsValue =
+  #| (self, output) => {
+  #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Generates the final media output with specified options.
+pub fn MediaTransformer::output(self : MediaTransformer, output? : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
+  let raw = unwrap_sync_envelope(js_media_transformer_output(self, match output { Some(v) => v.to_js_value(); None => js_undefined() }))
+  MediaTransformationResult::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_media_transformation_generator(v : JsValue) -> MediaTransformationGenerator = #| (v) => v
+
+///|
+pub fn MediaTransformationGenerator::from_js_value(v : JsValue) -> MediaTransformationGenerator {
+  js_cast_media_transformation_generator(v)
+}
+
+///|
+extern "js" fn js_as_val_media_transformation_generator(v : MediaTransformationGenerator) -> JsValue = #| (v) => v
+
+///|
+pub fn MediaTransformationGenerator::as_js_value(self : MediaTransformationGenerator) -> JsValue {
+  js_as_val_media_transformation_generator(self)
+}
+
+///|
+extern "js" fn js_media_transformation_generator_output(self : MediaTransformationGenerator, output : JsValue) -> JsValue =
+  #| (self, output) => {
+  #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Generates the final media output with specified options.
+pub fn MediaTransformationGenerator::output(self : MediaTransformationGenerator, output? : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
+  let raw = unwrap_sync_envelope(js_media_transformation_generator_output(self, match output { Some(v) => v.to_js_value(); None => js_undefined() }))
+  MediaTransformationResult::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_media_transformation_result(v : JsValue) -> MediaTransformationResult = #| (v) => v
+
+///|
+pub fn MediaTransformationResult::from_js_value(v : JsValue) -> MediaTransformationResult {
+  js_cast_media_transformation_result(v)
+}
+
+///|
+extern "js" fn js_as_val_media_transformation_result(v : MediaTransformationResult) -> JsValue = #| (v) => v
+
+///|
+pub fn MediaTransformationResult::as_js_value(self : MediaTransformationResult) -> JsValue {
+  js_as_val_media_transformation_result(self)
+}
+
+///|
+extern "js" fn js_media_transformation_result_media(self : MediaTransformationResult) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["media"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Returns the transformed media as a readable stream of bytes.
+pub async fn MediaTransformationResult::media(self : MediaTransformationResult) -> ReadableStream raise CfError {
+  let raw = await_promise(js_media_transformation_result_media(self))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_media_transformation_result_response(self : MediaTransformationResult) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["response"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Returns the transformed media as an HTTP response object.
+pub async fn MediaTransformationResult::response(self : MediaTransformationResult) -> Response raise CfError {
+  let raw = await_promise(js_media_transformation_result_response(self))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_media_transformation_result_content_type(self : MediaTransformationResult) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["contentType"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Returns the MIME type of the transformed media.
+pub async fn MediaTransformationResult::content_type(self : MediaTransformationResult) -> String raise CfError {
+  let raw = await_promise(js_media_transformation_result_content_type(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_oidc_token_binding(v : JsValue) -> OidcTokenBinding = #| (v) => v
+
+///|
+pub fn OidcTokenBinding::from_js_value(v : JsValue) -> OidcTokenBinding {
+  js_cast_oidc_token_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_oidc_token_binding(v : OidcTokenBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn OidcTokenBinding::as_js_value(self : OidcTokenBinding) -> JsValue {
+  js_as_val_oidc_token_binding(self)
+}
+
+///|
+extern "js" fn js_oidc_token_binding_get_token(self : OidcTokenBinding) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["getToken"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Returns a newly signed JWT for the configured audience, valid for 5 minutes. Each call gets a new `jti`. Call it when you need a token; don't store the token across requests.
+pub async fn OidcTokenBinding::get_token(self : OidcTokenBinding) -> String raise CfError {
+  let raw = await_promise(js_oidc_token_binding_get_token(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_realtime_kit_binding(v : JsValue) -> RealtimeKitBinding = #| (v) => v
+
+///|
+pub fn RealtimeKitBinding::from_js_value(v : JsValue) -> RealtimeKitBinding {
+  js_cast_realtime_kit_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_realtime_kit_binding(v : RealtimeKitBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn RealtimeKitBinding::as_js_value(self : RealtimeKitBinding) -> JsValue {
+  js_as_val_realtime_kit_binding(self)
+}
+
+///|
+extern "js" fn js_realtime_kit_binding_create_meeting(self : RealtimeKitBinding, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["createMeeting"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Creates a meeting and returns its details along with a method for adding participants.
+pub async fn RealtimeKitBinding::create_meeting(self : RealtimeKitBinding, options? : RealtimeKitCreateMeetingOptions) -> RealtimeKitMeeting raise CfError {
+  let raw = await_promise(js_realtime_kit_binding_create_meeting(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  RealtimeKitMeeting::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_realtime_kit_meeting(v : JsValue) -> RealtimeKitMeeting = #| (v) => v
+
+///|
+pub fn RealtimeKitMeeting::from_js_value(v : JsValue) -> RealtimeKitMeeting {
+  js_cast_realtime_kit_meeting(v)
+}
+
+///|
+extern "js" fn js_as_val_realtime_kit_meeting(v : RealtimeKitMeeting) -> JsValue = #| (v) => v
+
+///|
+pub fn RealtimeKitMeeting::as_js_value(self : RealtimeKitMeeting) -> JsValue {
+  js_as_val_realtime_kit_meeting(self)
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_id(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["id"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Unique identifier of the meeting.
+pub fn RealtimeKitMeeting::id(self : RealtimeKitMeeting) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_title(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["title"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Human-readable meeting title.
+pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_title(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_created_at(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["created_at"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// When the meeting was created, as an ISO date-time string.
+pub fn RealtimeKitMeeting::created_at(self : RealtimeKitMeeting) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_created_at(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_updated_at(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["updated_at"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// When the meeting was last updated, as an ISO date-time string.
+pub fn RealtimeKitMeeting::updated_at(self : RealtimeKitMeeting) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_updated_at(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_record_on_start(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["record_on_start"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Whether recording starts when a participant joins.
+pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_record_on_start(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_bool(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_live_stream_on_start(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["live_stream_on_start"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Whether livestreaming starts when the meeting starts.
+pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_live_stream_on_start(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_bool(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_persist_chat(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["persist_chat"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Whether meeting chat persists for a week.
+pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_persist_chat(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_bool(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_summarize_on_end(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["summarize_on_end"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Whether a meeting summary is generated using transcripts.
+pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_summarize_on_end(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_bool(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_transcribe_on_end(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["transcribe_on_end"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Whether a transcript is generated when the meeting ends.
+pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_transcribe_on_end(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_bool(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_recording_config(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["recording_config"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Recording settings for the meeting. Storage credentials are not included.
+pub fn RealtimeKitMeeting::recording_config(self : RealtimeKitMeeting) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_recording_config(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_ai_config(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["ai_config"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Transcription and summarization settings.
+pub fn RealtimeKitMeeting::ai_config(self : RealtimeKitMeeting) -> Json? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_ai_config(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_to_json(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_status(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["status"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Participants cannot join an INACTIVE meeting.
+pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> RealtimeKitMeetingStatus? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_status(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(decode_data_struct(js_to_json(v)))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["session_keep_alive_time_in_secs"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// Session keep-alive duration, 60 to 600 seconds.
+pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double? raise CfError {
+  let raw = unwrap_sync_envelope(js_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_double(v))
+  }
+}
+
+///|
+extern "js" fn js_realtime_kit_meeting_add_participant(self : RealtimeKitMeeting, options : JsValue) -> JsPromise =
+  #| (self, options) => {
+  #|   try { return Promise.resolve(self["addParticipant"](options)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Adds a participant to this meeting and returns their details and join token.
+pub async fn RealtimeKitMeeting::add_participant(self : RealtimeKitMeeting, options : RealtimeKitAddParticipantOptions) -> RealtimeKitParticipant raise CfError {
+  let raw = await_promise(js_realtime_kit_meeting_add_participant(self, options.to_js_value()))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_worker_version_metadata(v : JsValue) -> WorkerVersionMetadata = #| (v) => v
+
+///|
+pub fn WorkerVersionMetadata::from_js_value(v : JsValue) -> WorkerVersionMetadata {
+  js_cast_worker_version_metadata(v)
+}
+
+///|
+extern "js" fn js_as_val_worker_version_metadata(v : WorkerVersionMetadata) -> JsValue = #| (v) => v
+
+///|
+pub fn WorkerVersionMetadata::as_js_value(self : WorkerVersionMetadata) -> JsValue {
+  js_as_val_worker_version_metadata(self)
+}
+
+///|
+extern "js" fn js_worker_version_metadata_get_id(self : WorkerVersionMetadata) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["id"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The ID of the Worker Version using this binding
+pub fn WorkerVersionMetadata::id(self : WorkerVersionMetadata) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_worker_version_metadata_get_id(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_worker_version_metadata_get_tag(self : WorkerVersionMetadata) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["tag"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The tag of the Worker Version using this binding
+pub fn WorkerVersionMetadata::tag(self : WorkerVersionMetadata) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_worker_version_metadata_get_tag(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_worker_version_metadata_get_timestamp(self : WorkerVersionMetadata) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["timestamp"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+/// The timestamp of when the Worker Version was uploaded
+pub fn WorkerVersionMetadata::timestamp(self : WorkerVersionMetadata) -> String raise CfError {
+  let raw = unwrap_sync_envelope(js_worker_version_metadata_get_timestamp(self))
+  js_as_string(raw)
+}
+
+///|
+extern "js" fn js_cast_k2_producer(v : JsValue) -> K2Producer = #| (v) => v
+
+///|
+pub fn K2Producer::from_js_value(v : JsValue) -> K2Producer {
+  js_cast_k2_producer(v)
+}
+
+///|
+extern "js" fn js_as_val_k2_producer(v : K2Producer) -> JsValue = #| (v) => v
+
+///|
+pub fn K2Producer::as_js_value(self : K2Producer) -> JsValue {
+  js_as_val_k2_producer(self)
+}
+
+///|
+extern "js" fn js_k2_producer_send(self : K2Producer, records : JsValue) -> JsPromise =
+  #| (self, records) => {
+  #|   try { return Promise.resolve(self["send"](records)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Atomically appends a batch of opaque records to the stream.
+pub async fn K2Producer::send(self : K2Producer, records : Array[K2Record]) -> K2ProduceResult raise CfError {
+  let raw = await_promise(js_k2_producer_send(self, js_array_from_values(records.map((__v) => __v.to_js_value()))))
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+extern "js" fn js_cast_otlp_ingester(v : JsValue) -> OtlpIngester = #| (v) => v
+
+///|
+pub fn OtlpIngester::from_js_value(v : JsValue) -> OtlpIngester {
+  js_cast_otlp_ingester(v)
+}
+
+///|
+extern "js" fn js_as_val_otlp_ingester(v : OtlpIngester) -> JsValue = #| (v) => v
+
+///|
+pub fn OtlpIngester::as_js_value(self : OtlpIngester) -> JsValue {
+  js_as_val_otlp_ingester(self)
+}
+
+///|
+extern "js" fn js_otlp_ingester_ingest(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise =
+  #| (self, payload, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Ingests one OTLP traces export request.
+pub async fn OtlpIngester::ingest(self : OtlpIngester, payload : Json, options? : OtlpIngestOptions) -> Response raise CfError {
+  let raw = await_promise(js_otlp_ingester_ingest(self, json_to_js(payload), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_otlp_ingester_ingest_bytes(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise =
+  #| (self, payload, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Ingests one OTLP traces export request.
+pub async fn OtlpIngester::ingest_bytes(self : OtlpIngester, payload : Bytes, options? : OtlpIngestOptions) -> Response raise CfError {
+  let raw = await_promise(js_otlp_ingester_ingest_bytes(self, js_from_bytes(payload), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_otlp_ingester_ingest_text(self : OtlpIngester, payload : String, options : JsValue) -> JsPromise =
+  #| (self, payload, options) => {
+  #|   try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Ingests one OTLP traces export request.
+pub async fn OtlpIngester::ingest_text(self : OtlpIngester, payload : String, options? : OtlpIngestOptions) -> Response raise CfError {
+  let raw = await_promise(js_otlp_ingester_ingest_text(self, payload, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_federated_credential_binding(v : JsValue) -> FederatedCredentialBinding = #| (v) => v
+
+///|
+pub fn FederatedCredentialBinding::from_js_value(v : JsValue) -> FederatedCredentialBinding {
+  js_cast_federated_credential_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_federated_credential_binding(v : FederatedCredentialBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn FederatedCredentialBinding::as_js_value(self : FederatedCredentialBinding) -> JsValue {
+  js_as_val_federated_credential_binding(self)
+}
+
+///|
+extern "js" fn js_federated_credential_binding_fetch(self : FederatedCredentialBinding, input : String, init : JsValue) -> JsPromise =
+  #| (self, input, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
+pub async fn FederatedCredentialBinding::fetch(self : FederatedCredentialBinding, input : String, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_federated_credential_binding_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_federated_credential_binding_fetch_request(self : FederatedCredentialBinding, request : Request, init : JsValue) -> JsPromise =
+  #| (self, request, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
+pub async fn FederatedCredentialBinding::fetch_request(self : FederatedCredentialBinding, request : Request, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_federated_credential_binding_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_cast_aws_credential_binding(v : JsValue) -> AwsCredentialBinding = #| (v) => v
+
+///|
+pub fn AwsCredentialBinding::from_js_value(v : JsValue) -> AwsCredentialBinding {
+  js_cast_aws_credential_binding(v)
+}
+
+///|
+extern "js" fn js_as_val_aws_credential_binding(v : AwsCredentialBinding) -> JsValue = #| (v) => v
+
+///|
+pub fn AwsCredentialBinding::as_js_value(self : AwsCredentialBinding) -> JsValue {
+  js_as_val_aws_credential_binding(self)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_fetch(self : AwsCredentialBinding, input : String, init : JsValue) -> JsPromise =
+  #| (self, input, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
+pub async fn AwsCredentialBinding::fetch(self : AwsCredentialBinding, input : String, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_aws_credential_binding_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_fetch_request(self : AwsCredentialBinding, request : Request, init : JsValue) -> JsPromise =
+  #| (self, request, init) => {
+  #|   try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
+pub async fn AwsCredentialBinding::fetch_request(self : AwsCredentialBinding, request : Request, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(js_aws_credential_binding_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_handle(self : AwsCredentialBinding, request : JsValue) -> JsPromise =
+  #| (self, request) => {
+  #|   try { return Promise.resolve(self["handle"](request)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+/// An AWS SDK v3 request handler. Pass the SDK's request as a plain object: `handle({ ...request })`.
+pub async fn AwsCredentialBinding::handle(self : AwsCredentialBinding, request : AwsCredentialBindingRequest) -> JsValue raise CfError {
+  let raw = await_promise(js_aws_credential_binding_handle(self, request.to_js_value()))
+  raw
+}
+
+///|
+extern "js" fn js_cast_aws_credential_binding_response(v : JsValue) -> AwsCredentialBindingResponse = #| (v) => v
+
+///|
+pub fn AwsCredentialBindingResponse::from_js_value(v : JsValue) -> AwsCredentialBindingResponse {
+  js_cast_aws_credential_binding_response(v)
+}
+
+///|
+extern "js" fn js_as_val_aws_credential_binding_response(v : AwsCredentialBindingResponse) -> JsValue = #| (v) => v
+
+///|
+pub fn AwsCredentialBindingResponse::as_js_value(self : AwsCredentialBindingResponse) -> JsValue {
+  js_as_val_aws_credential_binding_response(self)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_response_get_status_code(self : AwsCredentialBindingResponse) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["statusCode"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResponse) -> Double raise CfError {
+  let raw = unwrap_sync_envelope(js_aws_credential_binding_response_get_status_code(self))
+  js_as_double(raw)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_response_get_headers(self : AwsCredentialBindingResponse) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["headers"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AwsCredentialBindingResponse::headers(self : AwsCredentialBindingResponse) -> Json raise CfError {
+  let raw = unwrap_sync_envelope(js_aws_credential_binding_response_get_headers(self))
+  js_to_json(raw)
+}
+
+///|
+extern "js" fn js_aws_credential_binding_response_get_body(self : AwsCredentialBindingResponse) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["body"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+pub fn AwsCredentialBindingResponse::body(self : AwsCredentialBindingResponse) -> ReadableStream? raise CfError {
+  let raw = unwrap_sync_envelope(js_aws_credential_binding_response_get_body(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(ReadableStream::from_js_value(v))
+  }
 }
 
 ///|

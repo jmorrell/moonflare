@@ -129,19 +129,22 @@ export function moonflareWasm(options = {}) {
         }
       }
 
-      const { doSpecs, svcSpecs, workflowSpecs } = buildClassSpecs({
+      const { doSpecs, svcSpecs, workflowSpecs, pipelineSpecs } = buildClassSpecs({
         durableObjects: result.durableObjects,
         serviceEntrypoints: result.serviceEntrypoints,
         workflows: result.workflows,
+        pipelineEntrypoints: result.pipelineEntrypoints,
         explicitDurableObjects,
       });
       validateJsIdentifiers(doSpecs, "Durable Object");
       validateJsIdentifiers(svcSpecs, "WorkerEntrypoint");
       validateJsIdentifiers(workflowSpecs, "WorkflowEntrypoint");
+      validateJsIdentifiers(pipelineSpecs, "PipelineTransformationEntrypoint");
 
       const allDoNames = Array.from(doSpecs.keys());
       const allSvcNames = Array.from(svcSpecs.keys());
       const allWorkflowNames = Array.from(workflowSpecs.keys());
+      const allPipelineNames = Array.from(pipelineSpecs.keys());
       await validateCloudflareDurableObjectExports({
         pkgDir,
         config: workerConfig,
@@ -149,6 +152,7 @@ export function moonflareWasm(options = {}) {
         allDoNames,
         serviceEntrypointNames: allSvcNames,
         workflowNames: allWorkflowNames,
+        pipelineEntrypointNames: allPipelineNames,
       });
 
       const bindingGroups = detectUsedBindings(result.artifact, {
@@ -158,6 +162,9 @@ export function moonflareWasm(options = {}) {
 
       const wasmImports = readWasmImports(result.artifact);
       const usesCfSys = wasmImports.some((imp) => imp.module === "cf_sys");
+      const usesCfEmail = wasmImports.some(
+        (imp) => imp.module === "cf_sys" && imp.name.startsWith("EmailMessage_ctor_"),
+      );
       const usesCoreTrace =
         !usesCfSys &&
         wasmImports.some(
@@ -165,11 +172,26 @@ export function moonflareWasm(options = {}) {
             imp.module === "wasm:js/string-constants" &&
             imp.name === "core.trace_route",
         );
+      const usesGlobalWaitUntil =
+        !usesCfSys &&
+        wasmImports.some(
+          (imp) =>
+            imp.module === "wasm:js/string-constants" &&
+            imp.name === "ctx.wait_until_global_start",
+        );
+      const usesCfWorkers = usesCfSys || usesCoreTrace || usesGlobalWaitUntil;
+      const usesRetryable = Array.from(doSpecs.values()).some(
+        (spec) => spec.retryableMethods && spec.retryableMethods.length > 0,
+      );
 
       const lines = [];
-      if (usesCfSys || usesCoreTrace) {
+      if (usesCfWorkers) {
         lines.push(`import * as __mf_cf_workers from "cloudflare:workers";`);
         lines.push(`globalThis.__mf_cf_workers = __mf_cf_workers;`);
+      }
+      if (usesCfEmail) {
+        lines.push(`import * as __mf_cf_email from "cloudflare:email";`);
+        lines.push(`globalThis.__mf_cf_email = __mf_cf_email;`);
       }
       if (usesCfSys) {
         lines.push(
@@ -181,11 +203,19 @@ export function moonflareWasm(options = {}) {
       if (allDoNames.length > 0) {
         lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
       }
+      if (usesRetryable) {
+        lines.push(`import { retryable as __mf_retryable } from "cloudflare:durable-objects";`);
+      }
       if (allSvcNames.length > 0) {
         lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
       if (allWorkflowNames.length > 0) {
         lines.push(`import { WorkflowEntrypoint as __mf_WorkflowEntrypoint } from "cloudflare:workers";`);
+        lines.push(`import { NonRetryableError as __mf_NonRetryableError } from "cloudflare:workflows";`);
+        lines.push(`globalThis.__mf_NonRetryableError = __mf_NonRetryableError;`);
+      }
+      if (allPipelineNames.length > 0) {
+        lines.push(`import { PipelineTransformationEntrypoint as __mf_PipelineTransformationEntrypoint } from "cloudflare:pipelines";`);
       }
       lines.push(`import __mf_wasmMod from ${JSON.stringify(`${result.artifact}?module`)};`);
       lines.push(
@@ -194,14 +224,29 @@ export function moonflareWasm(options = {}) {
         )};`,
       );
       lines.push(...generateDispatcherCode(RUNTIME_JS_DIR, bindingGroups));
+      const shimImports = [
+        "createWorker as __mf_createWorker",
+        "createDurableObjectClass as __mf_createDurableObjectClass",
+        "createWorkerEntrypointClass as __mf_createWorkerEntrypointClass",
+        "createWorkflowEntrypointClass as __mf_createWorkflowEntrypointClass",
+      ];
+      if (allPipelineNames.length > 0) {
+        shimImports.push(
+          "createPipelineTransformationEntrypointClass as __mf_createPipelineTransformationEntrypointClass",
+        );
+      }
       lines.push(
-        `import { createWorker as __mf_createWorker, createDurableObjectClass as __mf_createDurableObjectClass, createWorkerEntrypointClass as __mf_createWorkerEntrypointClass, createWorkflowEntrypointClass as __mf_createWorkflowEntrypointClass } from ${JSON.stringify(
+        `import { ${shimImports.join(", ")} } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "shim.mjs"),
         )};`,
       );
+      const engineOpts = [];
+      if (usesCfSys) engineOpts.push(`cfSysFactory: __mf_createCfSysImports`);
+      if (usesCfWorkers) engineOpts.push(`cfWorkers: __mf_cf_workers`);
+      if (usesCfEmail) engineOpts.push(`cfEmail: __mf_cf_email`);
       lines.push(
-        usesCfSys
-          ? `const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch, { cfSysFactory: __mf_createCfSysImports, cfWorkers: __mf_cf_workers });`
+        engineOpts.length > 0
+          ? `const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch, { ${engineOpts.join(", ")} });`
           : `const __mf_engine = __mf_createWasmEngineWith(__mf_wasmMod, __mf_hostDispatch);`,
       );
       lines.push(
@@ -210,12 +255,16 @@ export function moonflareWasm(options = {}) {
         }, streamRequestBody: ${streamRequestBody ? "true" : "false"} });`,
       );
       for (const [name, spec] of doSpecs.entries()) {
+        const retryablePart =
+          spec.retryableMethods && spec.retryableMethods.length > 0
+            ? `, retryable: __mf_retryable, retryableMethods: ${JSON.stringify(spec.retryableMethods)}`
+            : "";
         lines.push(
           `export const ${name} = __mf_createDurableObjectClass(${JSON.stringify(
             name,
           )}, () => __mf_engine, { baseClass: __mf_DurableObject, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
-          )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"} });`,
+          )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"}${retryablePart} });`,
         );
       }
       for (const [name, spec] of svcSpecs.entries()) {
@@ -231,7 +280,14 @@ export function moonflareWasm(options = {}) {
         lines.push(
           `export const ${name} = __mf_createWorkflowEntrypointClass(${JSON.stringify(
             name,
-          )}, () => __mf_engine, { baseClass: __mf_WorkflowEntrypoint });`,
+          )}, () => __mf_engine, { baseClass: __mf_WorkflowEntrypoint, NonRetryableError: __mf_NonRetryableError });`,
+        );
+      }
+      for (const [name] of pipelineSpecs.entries()) {
+        lines.push(
+          `export const ${name} = __mf_createPipelineTransformationEntrypointClass(${JSON.stringify(
+            name,
+          )}, () => __mf_engine, { baseClass: __mf_PipelineTransformationEntrypoint });`,
         );
       }
       return `${lines.join("\n")}\n`;

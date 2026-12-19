@@ -1,4 +1,28 @@
 ///|
+/// Fatal error raised inside a Workflow step (`WorkflowStep::do_step`) or
+/// `WorkflowEntrypoint::run` to fail immediately without triggering retries
+/// (`NonRetryableError` from `"cloudflare:workflows"`).
+#derive(Debug)
+pub(all) suberror NonRetryableError {
+  NonRetryableError(String)
+}
+
+///|
+/// Return the underlying error message of a `NonRetryableError`.
+pub fn NonRetryableError::message(self : NonRetryableError) -> String {
+  match self {
+    NonRetryableError(msg) => msg
+  }
+}
+
+///|
+pub impl Show for NonRetryableError with output(self, logger) {
+  match self {
+    NonRetryableError(msg) => logger.write_string(msg)
+  }
+}
+
+///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare
 /// `WorkflowEntrypoint` via `moonflare/vite`, then define:
 ///

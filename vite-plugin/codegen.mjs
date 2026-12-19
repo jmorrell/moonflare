@@ -79,7 +79,7 @@ const LABELLED_KINDS = {
   assets: { type: "@bindings.ServiceFetcher", fn: "assets" },
 };
 
-// Cloudflare bindings exposed through the standalone `@cf_sys` package.
+// Cloudflare bindings exposed through the standalone `@cf_sys` / `@cf` package.
 const CF_SYS_KINDS = {
   kv: "KVNamespace",
   d1: "D1Database",
@@ -92,7 +92,7 @@ const CF_SYS_KINDS = {
   ai: "Ai",
   images: "ImagesBinding",
   workflow: "Workflow",
-  browser: "Fetcher",
+  browser: "BrowserRun",
   pipeline: "Pipeline",
   secretsStore: "SecretsStoreSecret",
   stream: "StreamBinding",
@@ -100,6 +100,21 @@ const CF_SYS_KINDS = {
   dispatchNamespace: "DispatchNamespace",
   sendEmail: "SendEmail",
   workerLoader: "WorkerLoader",
+  aiSearch: "AiSearchInstance",
+  aiSearchNamespace: "AiSearchNamespace",
+  agentMemory: "AgentMemoryNamespace",
+  analyticsSql: "AnalyticsSQLBinding",
+  artifacts: "Artifacts",
+  flagship: "Flagship",
+  media: "MediaBinding",
+  oidcToken: "OidcTokenBinding",
+  realtimeKit: "RealtimeKitBinding",
+  versionMetadata: "WorkerVersionMetadata",
+  mtlsCertificate: "Fetcher",
+  vpcService: "Fetcher",
+  vpcNetwork: "Fetcher",
+  k2: "K2Producer",
+  otlp: "OtlpIngester",
 };
 
 function resolveCfSysAlias(importedAliases) {
@@ -171,6 +186,24 @@ function renderAppEnvAccessor({
   if (labelled) {
     return `pub fn AppEnv::${method}(self : AppEnv) -> ${labelled.type} {
   @bindings.${labelled.fn}(self.env, binding=${JSON.stringify(binding)})
+}`;
+  }
+
+  if (entry.kind === "federatedCredential") {
+    const alias = cfSysAlias || "cf";
+    const cfType =
+      entry.provider === "aws"
+        ? "AwsCredentialBinding"
+        : "FederatedCredentialBinding";
+    return `pub fn AppEnv::${method}(self : AppEnv) -> @${alias}.${cfType} raise @${alias}.CfError {
+  @${alias}.${cfType}::from_env(self.env, ${JSON.stringify(binding)})
+}`;
+  }
+
+  if (entry.kind === "logfwdr") {
+    const alias = cfSysAlias || "cf";
+    return `pub fn AppEnv::${method}(self : AppEnv) -> @${alias}.JsValue raise @${alias}.CfError {
+  @${alias}.EnvLike::get_binding_js(self.env, ${JSON.stringify(binding)})
 }`;
   }
 
@@ -457,6 +490,7 @@ function assembleContent({
     seen.set(method, entry.key);
   }
 
+  const warnings = [];
   for (const entry of envBindings) {
     const accessor = renderAppEnvAccessor({
       entry,
@@ -465,7 +499,15 @@ function assembleContent({
       workerName,
       cfSysAlias,
     });
-    if (accessor) items.push(accessor);
+    if (accessor) {
+      items.push(accessor);
+    } else {
+      const msg =
+        `[moonflare/vite] Unrecognized Cloudflare binding type "${entry.type ?? entry.kind}" ` +
+        `for env.${entry.key} — skipping AppEnv accessor generation.`;
+      warnings.push(msg);
+      console.warn(msg);
+    }
   }
 
   const allSpecs = [...durableObjects, ...serviceEntrypoints];
@@ -482,9 +524,12 @@ function assembleContent({
   }
   items.push(...renderAppExports(configExports, doNames, svcNames));
 
-  return `${GENERATED_HEADER}
+  return {
+    content: `${GENERATED_HEADER}
 ${items.map((item) => `///|\n${item}`).join("\n\n")}
-`;
+`,
+    warnings,
+  };
 }
 
 /**
@@ -612,7 +657,7 @@ export async function generateMoonflareTypes({
   const doNames = new Set(durableObjects.map((d) => d.name));
   const svcNames = new Set(serviceEntrypoints.map((s) => s.name));
 
-  const content = assembleContent({
+  const { content, warnings } = assembleContent({
     envBindings,
     configExports,
     doNames,
@@ -660,5 +705,6 @@ export async function generateMoonflareTypes({
     durableObjects,
     serviceEntrypoints,
     dependencies,
+    warnings,
   };
 }

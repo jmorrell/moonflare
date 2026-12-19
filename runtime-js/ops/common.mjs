@@ -144,3 +144,32 @@ export function createHostDispatcher(handlers, syncHandlers = []) {
   };
   return executeHostOp;
 }
+
+export function resolveEntrypointBaseClass(baseClass) {
+  if (typeof baseClass === "function") return baseClass;
+  return class {
+    constructor(ctx, env) {
+      this.ctx = ctx;
+      this.env = env;
+    }
+  };
+}
+
+export function applyRetryableMethods(cls, className, retryable, retryableMethods) {
+  if (!Array.isArray(retryableMethods) || retryableMethods.length === 0) return;
+  if (typeof retryable !== "function") {
+    throw new Error(
+      `[moonflare] Durable Object "${className}" declared retryableMethods (${retryableMethods.join(", ")}) but retryable() from "cloudflare:durable-objects" was not provided`,
+    );
+  }
+  const fns = retryableMethods.map((methodName) => {
+    const fn = cls.prototype[methodName];
+    if (typeof fn !== "function") {
+      throw new Error(
+        `[moonflare] Durable Object "${className}" cannot mark unknown method "${methodName}" as retryable`,
+      );
+    }
+    return fn;
+  });
+  retryable(...fns);
+}

@@ -1,6 +1,6 @@
 ---
 title: Observability
-description: Tracing spans, structured logging, and clocks and timers for MoonBit Workers.
+description: Tracing spans, structured logging, clocks and timers, version metadata, and OTLP ingestion for MoonBit Workers.
 ---
 
 Use logs to record events and tracing to see which operations take time. MoonFlare exposes Cloudflare's tracing and logging APIs and adds route annotations from `@router.Router`.
@@ -141,3 +141,29 @@ pub async fn timed_job() -> Int64 raise Error {
 ```
 
 On deployed Workers, `Date.now()` (and therefore `now_ms()`) is frozen during CPU-only execution and only advances after I/O. Use it for timestamps and elapsed time across I/O, not for measuring CPU work. See Cloudflare's [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
+
+## Version Metadata
+
+Official docs: [Version Metadata binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)
+
+Configure `CF_VERSION_METADATA: bindings.versionMetadata()` to expose the deployed version ID, tag, and deployment timestamp as synchronous getters on `@cf.WorkerVersionMetadata`:
+
+```moonbit
+pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
+  let meta = env.cf_version_metadata()
+  @http.Response::json(
+    Json::object(Map([
+      ("id", Json::string(meta.id())),
+      ("tag", Json::string(meta.tag())),
+      ("timestamp", Json::string(meta.timestamp())),
+    ])),
+  )
+}
+```
+
+## OTLP and Logfwdr
+
+- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload, options?=)`, `ingest_bytes(bytes, options?=)`, and `ingest_text(text, options?=)`. Set `content_type` in `@cf.OtlpIngestOptions` to `@cf.OtlpContentType::Protobuf` or `@cf.OtlpContentType::Json`.
+- **Logfwdr (`bindings.logfwdr({ destination })`)** maps to `@cf.JsValue` for forwarding logs to a configured logfwdr destination.
+
+See [Workers Observability](https://developers.cloudflare.com/workers/observability/) for destination and trace configuration.

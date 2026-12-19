@@ -64,6 +64,15 @@ extern "js" fn js_new_promise(
   #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg) => reject(new Error(msg))))
 
 ///|
+extern "js" fn js_global_wait_until(promise : JsAny) -> Unit =
+  #| (p) => {
+  #|   const mod = globalThis && globalThis.__mf_cf_workers;
+  #|   if (mod && typeof mod.waitUntil === "function") {
+  #|     mod.waitUntil(p);
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
   #| (ctx, p) => {
   #|   if (ctx && typeof ctx.waitUntil === "function") {
@@ -244,6 +253,18 @@ extern "js" fn js_set_sink_workflow_run(
   #|   const sink = globalThis.__mf_js_sink;
   #|   if (sink) {
   #|     (sink.workflowRun ||= Object.create(null))[cls] = h;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_set_sink_pipeline_transform(
+  class_name : String,
+  handler : (JsAny, JsAny, JsAny, JsAny) -> JsAny,
+) -> Unit =
+  #| (cls, h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) {
+  #|     (sink.pipelineTransform ||= Object.create(null))[cls] = h;
   #|   }
   #| }
 
@@ -457,6 +478,17 @@ extern "js" fn js_ctx_is_stale(ctx : JsAny) -> Bool =
   #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
 
 ///|
+/// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until(work : async () -> Unit noraise) -> Unit {
+  let promise = run_js_promise(async fn() {
+    work()
+    js_undef()
+  })
+  js_global_wait_until(promise)
+}
+
+///|
 /// Schedule background work directly via Cloudflare's `ctx.waitUntil(...)`.
 pub fn ExecutionContext::wait_until(
   self : ExecutionContext,
@@ -663,14 +695,32 @@ pub fn register_js_service_fetch(
 }
 
 ///|
-/// Register a native JS WorkflowEntrypoint run handler by class name.
-pub fn register_js_workflow_run(
+/// Register a native JS WorkflowEntrypoint run handler returning its own JS Promise
+/// (used by `@bindings.on_workflow_run` so `NonRetryableError` rejects as a real
+/// `cloudflare:workflows` `NonRetryableError`).
+pub fn register_js_workflow_run_raw(
+  class_name : String,
+  handler : (JsAny, JsAny, Env, ExecutionContext) -> JsAny,
+) -> Unit {
+  js_set_sink_workflow_run(class_name, fn(event, step, env, ctx) {
+    handler(event, step, Env::from_js(env), ExecutionContext::from_js(ctx))
+  })
+}
+
+///|
+/// Register a native JS PipelineTransformationEntrypoint run handler by class name.
+pub fn register_js_pipeline_transform(
   class_name : String,
   handler : async (JsAny, JsAny, Env, ExecutionContext) -> JsAny raise Error,
 ) -> Unit {
-  js_set_sink_workflow_run(class_name, fn(event, step, env, ctx) {
+  js_set_sink_pipeline_transform(class_name, fn(records, metadata, env, ctx) {
     run_js_promise(async fn() {
-      handler(event, step, Env::from_js(env), ExecutionContext::from_js(ctx))
+      handler(
+        records,
+        metadata,
+        Env::from_js(env),
+        ExecutionContext::from_js(ctx),
+      )
     })
   })
 }

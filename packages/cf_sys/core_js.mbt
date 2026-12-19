@@ -114,13 +114,23 @@ extern "js" fn js_array_get(arr : JsValue, index : Int32) -> JsValue =
   #| (arr, index) => arr[index]
 
 ///|
-extern "js" fn js_object_new() -> JsValue = #| () => ({})
+pub extern "js" fn js_object_new() -> JsValue = #| () => ({})
 
 ///|
-extern "js" fn js_object_set(obj : JsValue, key : String, value : JsValue) -> Unit =
+pub extern "js" fn js_object_set(
+  obj : JsValue,
+  key : String,
+  value : JsValue,
+) -> Unit =
   #| (obj, key, value) => {
-  #|   obj[key] = value
+  #|   if (obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")) {
+  #|     obj[key] = value
+  #|   }
   #| }
+
+///|
+pub extern "js" fn js_object_get(obj : JsValue, key : String) -> JsValue =
+  #| (obj, key) => obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function") ? obj[key] : undefined
 
 ///|
 extern "js" fn js_env_ok(env : JsValue) -> Bool =
@@ -288,6 +298,64 @@ fn cf_global_get(name : String) -> JsValue raise CfError {
 fn cf_sys_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|
+extern "js" fn js_cast_promise(v : JsValue) -> JsPromise = #| (v) => v
+
+///|
+extern "js" fn js_wait_until_promise(p : JsPromise) -> JsValue =
+  #| (p) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_workers;
+  #|     if (!mod || typeof mod.waitUntil !== "function") {
+  #|       return { ok: false, error: '[cf_sys] cloudflare:workers export "waitUntil" is not available' };
+  #|     }
+  #|     mod.waitUntil(Promise.resolve(p));
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_wait_until_task(
+  starter : (() -> Unit) -> Unit,
+) -> JsValue =
+  #| (starter) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_workers;
+  #|     if (!mod || typeof mod.waitUntil !== "function") {
+  #|       return { ok: false, error: '[cf_sys] cloudflare:workers export "waitUntil" is not available' };
+  #|     }
+  #|     const p = new Promise((resolve) => starter(() => resolve(undefined)));
+  #|     mod.waitUntil(p);
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+/// Register a `JsPromise` with top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until_promise(promise : JsPromise) -> Unit raise CfError {
+  let _ = unwrap_sync_envelope(js_wait_until_promise(promise))
+  ()
+}
+
+///|
+/// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until(work : async () -> Unit noraise) -> Unit raise CfError {
+  let env = js_wait_until_task(fn(on_ok) {
+    cf_sys_run_async(async fn() noraise {
+      work()
+      on_ok()
+    })
+  })
+  let _ = unwrap_sync_envelope(env)
+  ()
+}
+
+///|
 extern "js" fn js_tracing_enter_span_sync(
   self : Tracing,
   name : String,
@@ -297,9 +365,7 @@ extern "js" fn js_tracing_enter_span_sync(
   #|   try {
   #|     self.enterSpan(name, (span) => {
   #|       const err = cb(span);
-  #|       if (err !== null && err !== undefined) {
-  #|         throw new Error(String(err));
-  #|       }
+  #|       if (err !== null && err !== undefined) throw new Error(String(err));
   #|     });
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
@@ -316,11 +382,9 @@ extern "js" fn js_tracing_enter_span_async(
   #| (self, name, starter) => {
   #|   try {
   #|     const p = Promise.resolve(
-  #|       self.enterSpan(name, (span) => {
-  #|         return new Promise((resolve, reject) => {
-  #|           starter(span, () => resolve(undefined), (msg) => reject(new Error(msg)));
-  #|         });
-  #|       }),
+  #|       self.enterSpan(name, (span) => new Promise((resolve, reject) => {
+  #|         starter(span, () => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|       })),
   #|     );
   #|     return { ok: true, value: p };
   #|   } catch (e) {
@@ -332,15 +396,13 @@ extern "js" fn js_tracing_enter_span_async(
 extern "js" fn js_tracing_with_active_span_sync(
   self : Tracing,
   span : Span,
-  cb : () -> JsValue,
+  cb : (JsValue) -> JsValue,
 ) -> JsValue =
   #| (self, span, cb) => {
   #|   try {
   #|     self.withActiveSpan(span, () => {
-  #|       const err = cb();
-  #|       if (err !== null && err !== undefined) {
-  #|         throw new Error(String(err));
-  #|       }
+  #|       const err = cb(undefined);
+  #|       if (err !== null && err !== undefined) throw new Error(String(err));
   #|     });
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
@@ -352,16 +414,14 @@ extern "js" fn js_tracing_with_active_span_sync(
 extern "js" fn js_tracing_with_active_span_async(
   self : Tracing,
   span : Span,
-  starter : (() -> Unit, (String) -> Unit) -> Unit,
+  starter : (JsValue, () -> Unit, (String) -> Unit) -> Unit,
 ) -> JsValue =
   #| (self, span, starter) => {
   #|   try {
   #|     const p = Promise.resolve(
-  #|       self.withActiveSpan(span, () => {
-  #|         return new Promise((resolve, reject) => {
-  #|           starter(() => resolve(undefined), (msg) => reject(new Error(msg)));
-  #|         });
-  #|       }),
+  #|       self.withActiveSpan(span, () => new Promise((resolve, reject) => {
+  #|         starter(undefined, () => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|       })),
   #|     );
   #|     return { ok: true, value: p };
   #|   } catch (e) {
@@ -370,20 +430,67 @@ extern "js" fn js_tracing_with_active_span_async(
   #| }
 
 ///|
-extern "js" fn js_cast_promise(v : JsValue) -> JsPromise = #| (v) => v
+extern "js" fn js_with_workers_scope_sync(
+  export_name : String,
+  arg1 : JsValue,
+  arg2 : JsValue,
+  arity : Int32,
+  cb : (JsValue) -> JsValue,
+) -> JsValue =
+  #| (exportName, arg1, arg2, arity, cb) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_workers;
+  #|     const fn = mod && mod[exportName];
+  #|     if (typeof fn !== "function") {
+  #|       return { ok: false, error: `[cf_sys] cloudflare:workers export "${exportName}" is not available` };
+  #|     }
+  #|     const run = () => {
+  #|       const err = cb(undefined);
+  #|       if (err !== null && err !== undefined) throw new Error(String(err));
+  #|     };
+  #|     if (arity === 2) fn(arg1, arg2, run);
+  #|     else fn(arg1, run);
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
 
 ///|
-/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
-/// ending the span when `f` completes or raises.
-pub fn[T] Tracing::enter_span(
-  self : Tracing,
-  name : String,
-  f : (Span) -> T raise Error,
+extern "js" fn js_with_workers_scope_async(
+  export_name : String,
+  arg1 : JsValue,
+  arg2 : JsValue,
+  arity : Int32,
+  starter : (JsValue, () -> Unit, (String) -> Unit) -> Unit,
+) -> JsValue =
+  #| (exportName, arg1, arg2, arity, starter) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_workers;
+  #|     const fn = mod && mod[exportName];
+  #|     if (typeof fn !== "function") {
+  #|       return { ok: false, error: `[cf_sys] cloudflare:workers export "${exportName}" is not available` };
+  #|     }
+  #|     const run = () => new Promise((resolve, reject) => {
+  #|       starter(undefined, () => resolve(undefined), (msg) => reject(new Error(msg)));
+  #|     });
+  #|     const p = Promise.resolve(arity === 2 ? fn(arg1, arg2, run) : fn(arg1, run));
+  #|     return { ok: true, value: p };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+fn[T] run_scoped_sync(
+  label : String,
+  invoke : ((JsValue) -> JsValue) -> JsValue,
+  f : (JsValue) -> T raise Error,
 ) -> T raise Error {
   let result_ref : Ref[T?] = { val: None, }
   let err_ref : Ref[Error?] = { val: None, }
-  let env = js_tracing_enter_span_sync(self, name, fn(raw_span) {
-    let val = f(Span::from_js_value(raw_span)) catch {
+  let env = invoke(fn(arg) {
+    let val = f(arg) catch {
       e => {
         err_ref.val = Some(e)
         return js_from_string("\{e}")
@@ -399,8 +506,62 @@ pub fn[T] Tracing::enter_span(
   let _ = unwrap_sync_envelope(env)
   match result_ref.val {
     Some(v) => v
-    None => raise CfError("Tracing::enter_span callback did not produce a value")
+    None => raise CfError("\{label} callback did not produce a value")
   }
+}
+
+///|
+async fn[T] run_scoped_async(
+  label : String,
+  invoke : ((JsValue, () -> Unit, (String) -> Unit) -> Unit) -> JsValue,
+  f : async (JsValue) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let env = invoke(fn(arg, on_ok, on_err) {
+    cf_sys_run_async(async fn() noraise {
+      let val = f(arg) catch {
+        e => {
+          err_ref.val = Some(e)
+          on_err("\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      on_ok()
+    })
+  })
+  let promise = js_cast_promise(unwrap_sync_envelope(env))
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None => raise CfError("\{label} callback did not produce a value")
+  }
+}
+
+///|
+/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
+/// ending the span when `f` completes or raises.
+pub fn[T] Tracing::enter_span(
+  self : Tracing,
+  name : String,
+  f : (Span) -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "Tracing::enter_span",
+    fn(cb) { js_tracing_enter_span_sync(self, name, cb) },
+    (raw) => f(Span::from_js_value(raw)),
+  )
 }
 
 ///|
@@ -411,42 +572,11 @@ pub async fn[T] Tracing::enter_span_async(
   name : String,
   f : async (Span) -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let env = js_tracing_enter_span_async(self, name, fn(
-    raw_span,
-    on_ok,
-    on_err,
-  ) {
-    cf_sys_run_async(async fn() noraise {
-      let val = f(Span::from_js_value(raw_span)) catch {
-        e => {
-          err_ref.val = Some(e)
-          on_err("\{e}")
-          return
-        }
-      }
-      result_ref.val = Some(val)
-      on_ok()
-    })
-  })
-  let promise = js_cast_promise(unwrap_sync_envelope(env))
-  let _ = await_promise(promise) catch {
-    e =>
-      match err_ref.val {
-        Some(orig) => raise orig
-        None => raise e
-      }
-  }
-  match err_ref.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError("Tracing::enter_span_async callback did not produce a value")
-  }
+  run_scoped_async(
+    "Tracing::enter_span_async",
+    fn(starter) { js_tracing_enter_span_async(self, name, starter) },
+    async fn(raw) { f(Span::from_js_value(raw)) },
+  )
 }
 
 ///|
@@ -456,28 +586,11 @@ pub fn[T] Tracing::with_active_span(
   span : Span,
   f : () -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let env = js_tracing_with_active_span_sync(self, span, fn() {
-    let val = f() catch {
-      e => {
-        err_ref.val = Some(e)
-        return js_from_string("\{e}")
-      }
-    }
-    result_ref.val = Some(val)
-    js_undefined()
-  })
-  match err_ref.val {
-    Some(e) => raise e
-    None => ()
-  }
-  let _ = unwrap_sync_envelope(env)
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError("Tracing::with_active_span callback did not produce a value")
-  }
+  run_scoped_sync(
+    "Tracing::with_active_span",
+    fn(cb) { js_tracing_with_active_span_sync(self, span, cb) },
+    (_unused) => f(),
+  )
 }
 
 ///|
@@ -487,40 +600,236 @@ pub async fn[T] Tracing::with_active_span_async(
   span : Span,
   f : async () -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let env = js_tracing_with_active_span_async(self, span, fn(on_ok, on_err) {
-    cf_sys_run_async(async fn() noraise {
-      let val = f() catch {
-        e => {
-          err_ref.val = Some(e)
-          on_err("\{e}")
-          return
-        }
-      }
-      result_ref.val = Some(val)
-      on_ok()
-    })
-  })
-  let promise = js_cast_promise(unwrap_sync_envelope(env))
-  let _ = await_promise(promise) catch {
-    e =>
-      match err_ref.val {
-        Some(orig) => raise orig
-        None => raise e
-      }
+  run_scoped_async(
+    "Tracing::with_active_span_async",
+    fn(starter) { js_tracing_with_active_span_async(self, span, starter) },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `env` replaced by `new_env`.
+pub fn[T] with_env(
+  new_env : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_env",
+    fn(cb) { js_with_workers_scope_sync("withEnv", new_env, js_undefined(), 1, cb) },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `env` replaced by `new_env`.
+pub async fn[T] with_env_async(
+  new_env : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_env_async",
+    fn(starter) {
+      js_with_workers_scope_async("withEnv", new_env, js_undefined(), 1, starter)
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `exports` replaced by `new_exports`.
+pub fn[T] with_exports(
+  new_exports : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_exports",
+    fn(cb) {
+      js_with_workers_scope_sync("withExports", new_exports, js_undefined(), 1, cb)
+    },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `exports` replaced by `new_exports`.
+pub async fn[T] with_exports_async(
+  new_exports : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_exports_async",
+    fn(starter) {
+      js_with_workers_scope_async("withExports", new_exports, js_undefined(), 1, starter)
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `env` and `exports` replaced.
+pub fn[T] with_env_and_exports(
+  new_env : JsValue,
+  new_exports : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_env_and_exports",
+    fn(cb) {
+      js_with_workers_scope_sync("withEnvAndExports", new_env, new_exports, 2, cb)
+    },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `env` and `exports` replaced.
+pub async fn[T] with_env_and_exports_async(
+  new_env : JsValue,
+  new_exports : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_env_and_exports_async",
+    fn(starter) {
+      js_with_workers_scope_async("withEnvAndExports", new_env, new_exports, 2, starter)
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+extern "js" fn js_cast_rpc_target(v : JsValue) -> RpcTarget = #| (v) => v
+
+///|
+extern "js" fn js_as_val_rpc_target(v : RpcTarget) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn js_cast_rpc_stub(v : JsValue) -> RpcStub = #| (v) => v
+
+///|
+extern "js" fn js_as_val_rpc_stub(v : RpcStub) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn js_rpc_dispose(v : JsValue) -> JsValue =
+  #| (v) => {
+  #|   try {
+  #|     if (v && typeof Symbol !== "undefined" && typeof v[Symbol.dispose] === "function") {
+  #|       v[Symbol.dispose]();
+  #|     }
+  #|     return { ok: true, value: undefined };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_rpc_target_is_instance(v : JsValue) -> Bool =
+  #| (v) => {
+  #|   const mod = globalThis && globalThis.__mf_cf_workers;
+  #|   const Ctor = mod && mod.RpcTarget;
+  #|   return typeof Ctor === "function" && v instanceof Ctor;
+  #| }
+
+///|
+extern "js" fn js_rpc_stub_new(target : JsValue) -> JsValue =
+  #| (target) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_workers;
+  #|     const Ctor = mod && mod.RpcStub;
+  #|     if (typeof Ctor !== "function") {
+  #|       return { ok: false, error: '[cf_sys] cloudflare:workers export "RpcStub" is not available' };
+  #|     }
+  #|     return { ok: true, value: new Ctor(target) };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_rpc_stub_dup(stub : RpcStub) -> JsValue =
+  #| (stub) => {
+  #|   try {
+  #|     return { ok: true, value: stub.dup() };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_rpc_stub_call(
+  stub : RpcStub,
+  method_name : String,
+  args : JsValue,
+) -> JsPromise =
+  #| (stub, methodName, args) => {
+  #|   try {
+  #|     if (!stub || typeof stub[methodName] !== "function") {
+  #|       return Promise.reject(new Error(`[cf_sys] RpcStub method "${methodName}" is not a function`));
+  #|     }
+  #|     return Promise.resolve(stub[methodName](...(Array.isArray(args) ? args : [])));
+  #|   } catch (e) {
+  #|     return Promise.reject(e);
+  #|   }
+  #| }
+
+///|
+pub fn RpcTarget::from_js_value(v : JsValue) -> RpcTarget {
+  js_cast_rpc_target(v)
+}
+
+///|
+pub fn RpcTarget::as_js_value(self : RpcTarget) -> JsValue {
+  js_as_val_rpc_target(self)
+}
+
+///|
+pub fn RpcTarget::is_instance(v : JsValue) -> Bool {
+  js_rpc_target_is_instance(v)
+}
+
+///|
+pub fn RpcTarget::dispose(self : RpcTarget) -> Unit raise CfError {
+  let _ = unwrap_sync_envelope(js_rpc_dispose(self.as_js_value()))
+  ()
+}
+
+///|
+pub fn RpcStub::from_js_value(v : JsValue) -> RpcStub {
+  js_cast_rpc_stub(v)
+}
+
+///|
+pub fn RpcStub::as_js_value(self : RpcStub) -> JsValue {
+  js_as_val_rpc_stub(self)
+}
+
+///|
+pub fn RpcStub::new(target : JsValue) -> RpcStub raise CfError {
+  RpcStub::from_js_value(unwrap_sync_envelope(js_rpc_stub_new(target)))
+}
+
+///|
+pub fn RpcStub::dup(self : RpcStub) -> RpcStub raise CfError {
+  RpcStub::from_js_value(unwrap_sync_envelope(js_rpc_stub_dup(self)))
+}
+
+///|
+pub fn RpcStub::dispose(self : RpcStub) -> Unit raise CfError {
+  let _ = unwrap_sync_envelope(js_rpc_dispose(self.as_js_value()))
+  ()
+}
+
+///|
+pub async fn RpcStub::call(
+  self : RpcStub,
+  method_name : String,
+  args? : Array[JsValue],
+) -> JsValue raise CfError {
+  let js_args = match args {
+    Some(a) => js_array_from_values(a)
+    None => js_array_new()
   }
-  match err_ref.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError(
-        "Tracing::with_active_span_async callback did not produce a value",
-      )
-  }
+  await_promise(js_rpc_stub_call(self, method_name, js_args))
 }
 
 ///|

@@ -220,3 +220,47 @@ pub async fn Request::read_bytes(self : Request) -> Bytes raise CfError {
 pub async fn Response::read_bytes(self : Response) -> Bytes raise CfError {
   js_as_bytes(self.bytes())
 }
+
+///|
+/// Send an HTTP request via a `Fetcher` binding (`ASSETS`, mTLS, VPC service/network, or Service binding) using a URL string.
+pub async fn Fetcher::fetch_url(
+  self : Fetcher,
+  url : String,
+  init? : RequestInit,
+) -> Response raise CfError {
+  let req = Request::new(url, init?)
+  Response::from_js_value(self.fetch(req.as_js_value()))
+}
+
+///|
+/// Convenience query helper for `AiSearchInstance::search` using a plain query string.
+pub async fn AiSearchInstance::search_query(
+  self : AiSearchInstance,
+  query : String,
+) -> Json raise CfError {
+  self.search(Json::object(Map([("query", Json::string(query))])))
+}
+
+///|
+/// Convenience SQL helper for `AnalyticsSQLBinding::query` using a query string and optional params JSON.
+pub async fn AnalyticsSQLBinding::query_sql(
+  self : AnalyticsSQLBinding,
+  query : String,
+  params? : Json,
+) -> AnalyticsSQLResult raise CfError {
+  self.query(AnalyticsSQLQuery::new(query~, params?))
+}
+
+///|
+/// Run an AWS SDK v3 signed request through `AwsCredentialBinding::handle` and unwrap the `response` object.
+pub async fn AwsCredentialBinding::handle_response(
+  self : AwsCredentialBinding,
+  request : AwsCredentialBindingRequest,
+) -> AwsCredentialBindingResponse raise CfError {
+  let raw = self.handle(request)
+  let resp = js_object_get(raw, "response")
+  if js_is_nullish(resp) {
+    raise CfError("AwsCredentialBinding::handle returned no response property")
+  }
+  AwsCredentialBindingResponse::from_js_value(resp)
+}

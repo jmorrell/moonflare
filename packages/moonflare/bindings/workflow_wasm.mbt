@@ -39,21 +39,44 @@ fn workflow_step_config_json(config : WorkflowStepConfig) -> Json {
 }
 
 ///|
+fn encode_workflow_outcome(
+  outcome : Result[Json, Error],
+) -> @runtime.EventResult raise Error {
+  let out = meta_map()
+  match outcome {
+    Ok(val) => {
+      out.set("result", val)
+      { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    }
+    Err(NonRetryableError(msg)) => {
+      out.set("nonRetryableError", Json::string(msg))
+      { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    }
+    Err(err) => raise err
+  }
+}
+
+///|
 /// Run a named durable step on Cloudflare Workflows (WasmGC target).
 pub async fn WorkflowStep::do_step(
   self : WorkflowStep,
   name : String,
   config? : WorkflowStepConfig,
   callback : async (WorkflowStepContext) -> Json raise Error,
-) -> Json raise @runtime.HostError {
+) -> Json raise Error {
   let _ = self
   let callback_id = @runtime.register_workflow_step_callback(async fn(
     step_name,
     step_count,
     attempt,
-  ) {
+  ) -> @runtime.EventResult raise Error {
     let ctx : WorkflowStepContext = { step_name, step_count, attempt }
-    callback(ctx)
+    let outcome : Result[Json, Error] = try {
+      Ok(callback(ctx))
+    } catch {
+      err => Err(err)
+    }
+    encode_workflow_outcome(outcome)
   })
   let m = meta_map()
   m.set("name", Json::string(name))
@@ -74,6 +97,10 @@ pub async fn WorkflowStep::do_step(
   match outcome {
     Ok(resp) => {
       let obj = parse_meta_object(resp.meta)
+      match obj.get("nonRetryableError") {
+        Some(String(msg)) => raise NonRetryableError(msg)
+        _ => ()
+      }
       match obj.get("result") {
         Some(v) => v
         None => Json::null()
@@ -183,9 +210,11 @@ pub fn on_workflow_run(
       workflow_name: obj_get_string_or(event_obj, "workflowName", ""),
     }
     let step : WorkflowStep = WorkflowStep::{ }
-    let result = handler(ctx, env, event, step)
-    let out = meta_map()
-    out.set("result", result)
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    let outcome : Result[Json, Error] = try {
+      Ok(handler(ctx, env, event, step))
+    } catch {
+      err => Err(err)
+    }
+    encode_workflow_outcome(outcome)
   })
 }

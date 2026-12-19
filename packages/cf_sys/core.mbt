@@ -1,7 +1,7 @@
 ///|
 /// Error raised by `cf_sys` host calls and JSON conversions.
 #derive(Debug)
-pub suberror CfError {
+pub(all) suberror CfError {
   CfError(String)
 }
 
@@ -22,6 +22,37 @@ pub type JsValue
 /// Opaque JavaScript `Promise` handle (`externref` on `--target wasm-gc`).
 #external
 pub type JsPromise
+
+///|
+/// Opaque handle to a Cloudflare Workers `RpcTarget` (`cloudflare:workers`).
+///
+/// Subclassing `RpcTarget` is JS-class-based; this handle supports passing,
+/// inspecting, and disposing `RpcTarget` instances on both JS and WasmGC.
+#external
+pub type RpcTarget
+
+///|
+/// Opaque handle to a Cloudflare Workers `RpcStub` (`cloudflare:workers`).
+///
+/// Supports constructing (`RpcStub::new`), duplicating (`dup`), calling remote
+/// methods (`call`), and disposing (`dispose`) on both JS and WasmGC.
+#external
+pub type RpcStub
+
+///|
+/// Ambient Cloudflare Workers `env` object (`import { env } from "cloudflare:workers"`).
+///
+/// Implements `EnvLike`, so you can pass `@cf.env()` to `KVNamespace::from_env`
+/// etc., including inside `with_env` / `with_env_and_exports` scopes.
+pub fn env() -> JsValue raise CfError {
+  cf_workers_export("env")
+}
+
+///|
+/// Ambient Cloudflare Workers `exports` object (`import { exports } from "cloudflare:workers"`).
+pub fn exports() -> JsValue raise CfError {
+  cf_workers_export("exports")
+}
 
 ///|
 /// Something that can resolve a named Cloudflare binding handle.
@@ -144,5 +175,42 @@ pub impl CryptoAlgorithm for String with to_js_algorithm(self) {
 
 ///|
 pub impl CryptoAlgorithm for Json with to_js_algorithm(self) {
+  json_to_js(self)
+}
+
+///|
+/// Conversion trait for raw MIME content accepted by `EmailMessage::new`.
+pub(open) trait EmailMessageBody {
+  fn to_js_email_body(Self) -> JsValue raise CfError
+}
+
+///|
+pub impl EmailMessageBody for String with to_js_email_body(self) {
+  js_from_string(self)
+}
+
+///|
+pub impl EmailMessageBody for Bytes with to_js_email_body(self) {
+  ReadableStream::from_bytes(self).as_js_value()
+}
+
+///|
+pub impl EmailMessageBody for ReadableStream with to_js_email_body(self) {
+  self.as_js_value()
+}
+
+///|
+/// Conversion trait for inputs accepted by `SendEmail::send` (`EmailMessage` or JSON `EmailMessageBuilder`).
+pub(open) trait SendEmailInput {
+  fn to_js_email_input(Self) -> JsValue raise CfError
+}
+
+///|
+pub impl SendEmailInput for EmailMessage with to_js_email_input(self) {
+  self.as_js_value()
+}
+
+///|
+pub impl SendEmailInput for Json with to_js_email_input(self) {
   json_to_js(self)
 }
