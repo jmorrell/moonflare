@@ -5060,10 +5060,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         initNativeJsHandlers,
         createNativePipelineTransformationEntrypointClass,
       } = await import("../runtime-js/native-js-worker.mjs");
-      const { createPipelineTransformationEntrypointClass } = await import(
-        "../runtime-js/shim.mjs"
-      );
-      const { createWasmEngine } = await import("../runtime-js/wasm-host.mjs");
+      const { build } = await import("esbuild");
+      const { Miniflare } = await import("miniflare");
 
       const compiledJs = compileMoonbitPackage({
         pkgDir: appDir,
@@ -5086,33 +5084,81 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         { id: 2, pipeline: "events-prod" },
       ]);
 
+      // Run the WasmGC artifact inside Miniflare with wasm_esm_integration_builtins
+      // so wasm:js/string-constants works on both Node 22 (CI) and newer Node versions.
       const compiledWasm = compileMoonbitPackage({
         pkgDir: appDir,
         target: "wasm-gc",
         release: false,
         wasmOpt: false,
       });
-      const wasmMod = new WebAssembly.Module(
-        fs.readFileSync(compiledWasm.artifact),
-        {
-          builtins: ["js-string"],
-          importedStringConstants: "wasm:js/string-constants",
+      const wasmEntrySource = `
+import wasmModule from "./worker.wasm";
+import { createPipelineTransformationEntrypointClass } from ${JSON.stringify(path.join(ROOT, "runtime-js", "shim.mjs"))};
+import { createWasmEngine } from ${JSON.stringify(path.join(ROOT, "runtime-js", "wasm-host.mjs"))};
+const engine = createWasmEngine(wasmModule);
+const WasmEnrich = createPipelineTransformationEntrypointClass("EnrichEvents", () => engine);
+export default {
+  async fetch() {
+    const inst = new WasmEnrich({}, {});
+    const records = await inst.run(
+      [{ id: 1 }, { id: 2 }],
+      { pipelineId: "pipe-1", pipelineName: "events-prod" },
+    );
+    return Response.json(records);
+  },
+};
+`;
+      const bundled = await build({
+        stdin: {
+          contents: wasmEntrySource,
+          resolveDir: ROOT,
+          sourcefile: "pipeline-ep-entry.mjs",
         },
-      );
-      const engine = createWasmEngine(wasmMod);
-      const WasmEnrich = createPipelineTransformationEntrypointClass(
-        "EnrichEvents",
-        () => engine,
-      );
-      const wasmInst = new WasmEnrich({}, {});
-      const wasmRecords = await wasmInst.run(
-        [{ id: 1 }, { id: 2 }],
-        { pipelineId: "pipe-1", pipelineName: "events-prod" },
-      );
-      expect(wasmRecords).toEqual([
-        { id: 1, pipeline: "events-prod" },
-        { id: 2, pipeline: "events-prod" },
-      ]);
+        bundle: true,
+        format: "esm",
+        target: "es2022",
+        platform: "neutral",
+        write: false,
+        external: ["./worker.wasm"],
+      });
+      const mf = new Miniflare({
+        workers: [
+          {
+            config: {
+              name: "pipeline-ep-wasm",
+              compatibilityDate: "2026-03-01",
+              compatibilityFlags: ["wasm_esm_integration_builtins"],
+              manifest: {
+                mainModule: "worker.mjs",
+                modules: {
+                  "worker.mjs": {
+                    type: "esm",
+                    contents: bundled.outputFiles[0].text,
+                  },
+                  "worker.wasm": {
+                    type: "wasm",
+                    contents: new Uint8Array(
+                      fs.readFileSync(compiledWasm.artifact),
+                    ),
+                  },
+                },
+              },
+            },
+          },
+        ],
+      });
+      try {
+        const res = await mf.dispatchFetch("https://example.com/");
+        expect(res.status).toBe(200);
+        const wasmRecords = await res.json();
+        expect(wasmRecords).toEqual([
+          { id: 1, pipeline: "events-prod" },
+          { id: 2, pipeline: "events-prod" },
+        ]);
+      } finally {
+        await mf.dispose();
+      }
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
