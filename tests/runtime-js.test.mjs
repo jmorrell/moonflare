@@ -9,7 +9,17 @@ import { settleAllWaitUntil } from "../runtime-js/ops/core.mjs";
 import {
   createWorker,
   createDurableObjectClass,
+  createWorkflowEntrypointClass,
+  createPipelineTransformationEntrypointClass,
 } from "../runtime-js/shim.mjs";
+import {
+  createNativeJsWorker,
+  initNativeJsHandlers,
+  createNativeDurableObjectClass,
+  createNativeWorkflowEntrypointClass,
+  createNativePipelineTransformationEntrypointClass,
+} from "../runtime-js/native-js-worker.mjs";
+import { dispatchWorkflowOp } from "../runtime-js/ops/workflow.mjs";
 import {
   allocHandle,
   getHandle,
@@ -24,7 +34,6 @@ import {
   hasHandle,
 } from "../runtime-js/ops/handles.mjs";
 import { dispatchStreamOp } from "../runtime-js/ops/stream.mjs";
-import { createNativeJsWorker } from "../runtime-js/native-js-worker.mjs";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -2601,5 +2610,250 @@ describe("structured Workers logging", () => {
       { code: "error", message: "boom" },
       { code: "error" },
     ]);
+  });
+});
+
+describe("cf@1.2.0 runtime-js shims (PipelineTransformationEntrypoint, DO retryable, Workflow NonRetryableError, global waitUntil)", () => {
+  it("wires DO retryable() on both Wasm shim and native JS shim and validates arguments", () => {
+    const wrappedWasm = [];
+    const fakeRetryableWasm = (...fns) => {
+      wrappedWasm.push(...fns);
+    };
+    const engine = { async dispatch() { return { meta: '{"result":1}', body: new Uint8Array(0) }; } };
+    const WasmDo = createDurableObjectClass("Counter", () => engine, {
+      rpcMethods: ["get_count", "increment"],
+      retryable: fakeRetryableWasm,
+      retryableMethods: ["get_count"],
+    });
+    expect(wrappedWasm).toHaveLength(1);
+    expect(wrappedWasm[0]).toBe(WasmDo.prototype.get_count);
+
+    expect(() =>
+      createDurableObjectClass("Counter", () => engine, {
+        rpcMethods: ["get_count"],
+        retryableMethods: ["get_count"],
+      }),
+    ).toThrow(/retryable\(\) from "cloudflare:durable-objects" was not provided/);
+
+    expect(() =>
+      createDurableObjectClass("Counter", () => engine, {
+        rpcMethods: ["get_count"],
+        retryable: fakeRetryableWasm,
+        retryableMethods: ["missing"],
+      }),
+    ).toThrow(/unknown method "missing"/);
+
+    const wrappedJs = [];
+    const fakeRetryableJs = (...fns) => {
+      wrappedJs.push(...fns);
+    };
+    const getHandlers = initNativeJsHandlers(() => {});
+    const JsDo = createNativeDurableObjectClass("Counter", getHandlers, {
+      rpcMethods: ["get_count", "increment"],
+      retryable: fakeRetryableJs,
+      retryableMethods: ["get_count"],
+    });
+    expect(wrappedJs).toHaveLength(1);
+    expect(wrappedJs[0]).toBe(JsDo.prototype.get_count);
+
+    expect(() =>
+      createNativeDurableObjectClass("Counter", getHandlers, {
+        rpcMethods: ["get_count"],
+        retryableMethods: ["get_count"],
+      }),
+    ).toThrow(/retryable\(\) from "cloudflare:durable-objects" was not provided/);
+
+    expect(() =>
+      createNativeDurableObjectClass("Counter", getHandlers, {
+        rpcMethods: ["get_count"],
+        retryable: fakeRetryableJs,
+        retryableMethods: ["missing"],
+      }),
+    ).toThrow(/unknown method "missing"/);
+  });
+
+  it("dispatches PipelineTransformationEntrypoint on both Wasm shim and native JS shim", async () => {
+    const dispatches = [];
+    const engine = {
+      async dispatch(kind, metaStr) {
+        dispatches.push({ kind, meta: JSON.parse(metaStr) });
+        return {
+          meta: JSON.stringify({ records: [{ ok: true, id: 7 }] }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    class BasePipeline {
+      constructor(ctx, env) {
+        this.ctx = ctx;
+        this.env = env;
+      }
+    }
+    const WasmPipe = createPipelineTransformationEntrypointClass(
+      "FilterPipe",
+      () => engine,
+      { baseClass: BasePipeline },
+    );
+    const wasmInst = new WasmPipe({ c: 1 }, { e: 2 });
+    expect(wasmInst).toBeInstanceOf(BasePipeline);
+    const wasmOut = await wasmInst.run([{ id: 7 }], {
+      pipelineId: "p-1",
+      pipelineName: "ingest",
+    });
+    expect(wasmOut).toEqual([{ ok: true, id: 7 }]);
+    expect(dispatches).toEqual([
+      {
+        kind: 15,
+        meta: {
+          className: "FilterPipe",
+          records: [{ id: 7 }],
+          metadata: { pipelineId: "p-1", pipelineName: "ingest" },
+        },
+      },
+    ]);
+
+    const calls = [];
+    const getHandlers = initNativeJsHandlers(() => {
+      globalThis.__mf_js_sink.pipelineTransform = {
+        FilterPipe: async (records, metadata, env, ctx) => {
+          calls.push({ records, metadata, env, ctx });
+          return records.map((r) => ({ ...r, name: metadata.pipelineName }));
+        },
+      };
+    });
+    const JsPipe = createNativePipelineTransformationEntrypointClass(
+      "FilterPipe",
+      getHandlers,
+      { baseClass: BasePipeline },
+    );
+    const jsInst = new JsPipe({ c: 1 }, { e: 2 });
+    expect(jsInst).toBeInstanceOf(BasePipeline);
+    const jsOut = await jsInst.run([{ id: 9 }], {
+      pipelineId: "p-2",
+      pipelineName: "clicks",
+    });
+    expect(jsOut).toEqual([{ id: 9, name: "clicks" }]);
+    expect(calls[0].metadata).toEqual({
+      pipelineId: "p-2",
+      pipelineName: "clicks",
+    });
+  });
+
+  it("propagates NonRetryableError in workflow step and run on both Wasm and native JS shims", async () => {
+    class MockNonRetryableError extends Error {
+      constructor(message) {
+        super(message);
+        this.name = "NonRetryableError";
+      }
+    }
+
+    // 1. Wasm step callback returning nonRetryableError throws MockNonRetryableError into step.do,
+    //    and workerd's "NonRetryableError: ..." error wrapper is decoded back to nonRetryable: true.
+    let thrownInsideStep = null;
+    const step = {
+      async do(_name, cb) {
+        try {
+          return await cb();
+        } catch (err) {
+          thrownInsideStep = err;
+          throw new Error(`NonRetryableError: ${err.message}`);
+        }
+      },
+    };
+    const engine = {
+      async dispatch(kind, metaStr) {
+        expect(kind).toBe(14);
+        expect(JSON.parse(metaStr).callbackId).toBe(1);
+        return {
+          meta: JSON.stringify({ nonRetryableError: "bad card" }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const opRes = await dispatchWorkflowOp(
+      "workflow.step_do",
+      { name: "charge", callbackId: 1 },
+      new Uint8Array(0),
+      {
+        engine,
+        workflowStep: step,
+        NonRetryableError: MockNonRetryableError,
+      },
+    );
+    expect(thrownInsideStep).toBeInstanceOf(MockNonRetryableError);
+    expect(thrownInsideStep.message).toBe("bad card");
+    expect(JSON.parse(opRes.meta)).toEqual({
+      nonRetryableError: "bad card",
+    });
+
+    // 2. Wasm WorkflowEntrypoint run returning nonRetryableError throws MockNonRetryableError.
+    const wfEngine = {
+      async dispatch() {
+        return {
+          meta: JSON.stringify({ nonRetryableError: "fatal run" }),
+          body: new Uint8Array(0),
+        };
+      },
+    };
+    const WasmWf = createWorkflowEntrypointClass("OrderWf", () => wfEngine, {
+      NonRetryableError: MockNonRetryableError,
+    });
+    const wfInst = new WasmWf({}, {});
+    await expect(wfInst.run({}, {})).rejects.toBeInstanceOf(
+      MockNonRetryableError,
+    );
+    await expect(wfInst.run({}, {})).rejects.toThrow("fatal run");
+
+    // 3. Native JS WorkflowEntrypoint preserves NonRetryableError.
+    const getHandlers = initNativeJsHandlers(() => {
+      globalThis.__mf_js_sink.workflowRun = {
+        OrderWf: async () => {
+          throw new MockNonRetryableError("native fatal");
+        },
+      };
+    });
+    const JsWf = createNativeWorkflowEntrypointClass("OrderWf", getHandlers, {
+      NonRetryableError: MockNonRetryableError,
+    });
+    const jsWfInst = new JsWf({}, {});
+    await expect(jsWfInst.run({}, {})).rejects.toBeInstanceOf(
+      MockNonRetryableError,
+    );
+  });
+
+  it("handles ctx.wait_until_global_start using cfWorkers.waitUntil and settles on ctx.wait_until_end", async () => {
+    const scheduled = [];
+    const ctx = {
+      cfWorkers: {
+        waitUntil(p) {
+          scheduled.push(p);
+        },
+      },
+    };
+    const startRes = await executeHostOp(
+      "ctx.wait_until_global_start",
+      JSON.stringify({ taskId: 42, bgId: 1 }),
+      new Uint8Array(0),
+      ctx,
+    );
+    expect(parseMeta(startRes)).toEqual({ ok: true });
+    expect(scheduled).toHaveLength(1);
+
+    let done = false;
+    scheduled[0].then(() => {
+      done = true;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+
+    await executeHostOp(
+      "ctx.wait_until_end",
+      JSON.stringify({ taskId: 42, bgId: 1 }),
+      new Uint8Array(0),
+      ctx,
+    );
+    await Promise.resolve();
+    expect(done).toBe(true);
+    settleAllWaitUntil(ctx.waitUntilMap);
   });
 });

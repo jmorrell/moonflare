@@ -66,6 +66,10 @@ fn wasm_object_set(obj : JsValue, key : String, value : JsValue) -> Unit =
   "cf_sys" "object_set"
 
 ///|
+fn wasm_object_get(obj : JsValue, key : String) -> JsValue =
+  "cf_sys" "object_get"
+
+///|
 fn wasm_global_get(name : String) -> JsValue = "cf_sys" "global_get"
 
 ///|
@@ -81,10 +85,65 @@ fn wasm_has_error() -> Int32 = "cf_sys" "has_error"
 fn wasm_take_error() -> String = "cf_sys" "take_error"
 
 ///|
-fn wasm_env_binding(name : String) -> JsValue = "cf_sys" "env_binding"
+fn wasm_js_binding(env : JsValue, name : String) -> JsValue = "cf_sys" "js_binding"
 
 ///|
 fn wasm_cf_workers_export(name : String) -> JsValue = "cf_sys" "cf_workers_export"
+
+///|
+fn wasm_wait_until_promise(p : JsPromise) -> JsValue = "cf_sys" "wait_until_promise"
+
+///|
+fn wasm_wait_until_start(cb_id : Int32) -> JsValue = "cf_sys" "wait_until_start"
+
+///|
+fn wasm_with_workers_scope_sync(
+  export_name : String,
+  arg1 : JsValue,
+  arg2 : JsValue,
+  arity : Int32,
+  cb_id : Int32,
+) -> JsValue = "cf_sys" "with_workers_scope_sync"
+
+///|
+fn wasm_with_workers_scope_async(
+  export_name : String,
+  arg1 : JsValue,
+  arg2 : JsValue,
+  arity : Int32,
+  cb_id : Int32,
+) -> JsPromise = "cf_sys" "with_workers_scope_async"
+
+///|
+fn wasm_cast_rpc_target(v : JsValue) -> RpcTarget = "cf_sys" "identity"
+
+///|
+fn wasm_as_val_rpc_target(v : RpcTarget) -> JsValue = "cf_sys" "identity"
+
+///|
+fn wasm_cast_rpc_stub(v : JsValue) -> RpcStub = "cf_sys" "identity"
+
+///|
+fn wasm_as_val_rpc_stub(v : RpcStub) -> JsValue = "cf_sys" "identity"
+
+///|
+fn wasm_rpc_stub_new(target : JsValue) -> JsValue = "cf_sys" "rpc_stub_new"
+
+///|
+fn wasm_rpc_stub_dup(stub : RpcStub) -> JsValue = "cf_sys" "rpc_stub_dup"
+
+///|
+fn wasm_rpc_dispose(v : JsValue) -> JsValue = "cf_sys" "rpc_dispose"
+
+///|
+fn wasm_rpc_stub_call(
+  stub : RpcStub,
+  method_name : String,
+  args : JsValue,
+) -> JsPromise = "cf_sys" "rpc_stub_call"
+
+///|
+fn wasm_rpc_target_is_instance(v : JsValue) -> Int32 = "cf_sys" "rpc_target_is_instance"
 
 ///|
 fn wasm_await_promise(call_id : Int32, p : JsPromise) -> Unit = "cf_sys" "await_promise"
@@ -220,13 +279,18 @@ fn js_array_get(arr : JsValue, index : Int32) -> JsValue {
 }
 
 ///|
-fn js_object_new() -> JsValue {
+pub fn js_object_new() -> JsValue {
   wasm_object_new()
 }
 
 ///|
-fn js_object_set(obj : JsValue, key : String, value : JsValue) -> Unit {
+pub fn js_object_set(obj : JsValue, key : String, value : JsValue) -> Unit {
   wasm_object_set(obj, key, value)
+}
+
+///|
+pub fn js_object_get(obj : JsValue, key : String) -> JsValue {
+  wasm_object_get(obj, key)
 }
 
 ///|
@@ -255,8 +319,7 @@ pub fn js_to_json(v : JsValue) -> Json raise CfError {
 
 ///|
 pub impl EnvLike for JsValue with get_binding_js(self, name) {
-  let _ = self
-  check_sync_result(wasm_env_binding(name))
+  check_sync_result(wasm_js_binding(self, name))
 }
 
 ///|
@@ -341,18 +404,27 @@ fn cf_sys_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
 let pending_callbacks : Map[Int32, (JsValue) -> JsValue] = Map([])
 
 ///|
+let active_async_cbs : Map[Int32, Unit] = Map([])
+
+///|
 let next_callback_id : Ref[Int32] = { val: 1, }
 
 ///|
-fn register_callback(cb : (JsValue) -> JsValue) -> Int32 {
+fn alloc_callback_id() -> Int32 {
   let mut id = next_callback_id.val
   if id <= 0 {
     id = 1
   }
-  while pending_callbacks.contains(id) {
+  while pending_callbacks.contains(id) || active_async_cbs.contains(id) {
     id = if id >= 2147483647 { 1 } else { id + 1 }
   }
   next_callback_id.val = if id >= 2147483647 { 1 } else { id + 1 }
+  id
+}
+
+///|
+fn register_callback(cb : (JsValue) -> JsValue) -> Int32 {
+  let id = alloc_callback_id()
   pending_callbacks.set(id, cb)
   id
 }
@@ -370,17 +442,44 @@ pub fn invoke_callback(cb_id : Int32, arg : JsValue) -> JsValue {
 }
 
 ///|
-/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
-/// ending the span when `f` completes or raises.
-pub fn[T] Tracing::enter_span(
-  self : Tracing,
-  name : String,
-  f : (Span) -> T raise Error,
+/// Register a `JsPromise` with top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until_promise(promise : JsPromise) -> Unit raise CfError {
+  let _ = check_sync_result(wasm_wait_until_promise(promise))
+  ()
+}
+
+///|
+/// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until(work : async () -> Unit noraise) -> Unit raise CfError {
+  let cb_id_box : Ref[Int32] = { val: 0, }
+  let cb_id = register_callback(fn(_unused) {
+    let id = cb_id_box.val
+    active_async_cbs.set(id, ())
+    cf_sys_run_async(async fn() noraise {
+      work()
+      active_async_cbs.remove(id)
+      wasm_settle_async_cb(id, 1, "")
+    })
+    js_undefined()
+  })
+  cb_id_box.val = cb_id
+  errdefer pending_callbacks.remove(cb_id)
+  let _ = check_sync_result(wasm_wait_until_start(cb_id))
+  ()
+}
+
+///|
+fn[T] run_scoped_sync(
+  label : String,
+  invoke : (Int32) -> JsValue,
+  f : (JsValue) -> T raise Error,
 ) -> T raise Error {
   let result_ref : Ref[T?] = { val: None, }
   let err_ref : Ref[Error?] = { val: None, }
-  let cb_id = register_callback(fn(raw_span) {
-    let val = f(Span::from_js_value(raw_span)) catch {
+  let cb_id = register_callback(fn(arg) {
+    let val = f(arg) catch {
       e => {
         err_ref.val = Some(e)
         return js_from_string("\{e}")
@@ -389,7 +488,7 @@ pub fn[T] Tracing::enter_span(
     result_ref.val = Some(val)
     js_undefined()
   })
-  let raw = wasm_tracing_enter_span_sync(self, name, cb_id)
+  let raw = invoke(cb_id)
   pending_callbacks.remove(cb_id)
   match err_ref.val {
     Some(e) => {
@@ -403,8 +502,70 @@ pub fn[T] Tracing::enter_span(
   let _ = check_sync_result(raw)
   match result_ref.val {
     Some(v) => v
-    None => raise CfError("Tracing::enter_span callback did not produce a value")
+    None => raise CfError("\{label} callback did not produce a value")
   }
+}
+
+///|
+async fn[T] run_scoped_async(
+  label : String,
+  invoke : (Int32) -> JsPromise,
+  f : async (JsValue) -> T raise Error,
+) -> T raise Error {
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
+  let cb_id_box : Ref[Int32] = { val: 0, }
+  let cb_id = register_callback(fn(arg) {
+    let id = cb_id_box.val
+    cf_sys_run_async(async fn() noraise {
+      let val = f(arg) catch {
+        e => {
+          err_ref.val = Some(e)
+          wasm_settle_async_cb(id, 0, "\{e}")
+          return
+        }
+      }
+      result_ref.val = Some(val)
+      wasm_settle_async_cb(id, 1, "")
+    })
+    js_undefined()
+  })
+  cb_id_box.val = cb_id
+  let promise = invoke(cb_id)
+  if wasm_has_error() != 0 {
+    pending_callbacks.remove(cb_id)
+    raise CfError(wasm_take_error())
+  }
+  let _ = await_promise(promise) catch {
+    e =>
+      match err_ref.val {
+        Some(orig) => raise orig
+        None => raise e
+      }
+  }
+  match err_ref.val {
+    Some(e) => raise e
+    None => ()
+  }
+  match result_ref.val {
+    Some(v) => v
+    None => raise CfError("\{label} callback did not produce a value")
+  }
+}
+
+///|
+/// Enter a scoped span (`tracing.enterSpan(name, callback)`), automatically
+/// ending the span when `f` completes or raises.
+pub fn[T] Tracing::enter_span(
+  self : Tracing,
+  name : String,
+  f : (Span) -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "Tracing::enter_span",
+    fn(cb_id) { wasm_tracing_enter_span_sync(self, name, cb_id) },
+    (raw) => f(Span::from_js_value(raw)),
+  )
 }
 
 ///|
@@ -415,46 +576,11 @@ pub async fn[T] Tracing::enter_span_async(
   name : String,
   f : async (Span) -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let cb_id_box : Ref[Int32] = { val: 0, }
-  let cb_id = register_callback(fn(raw_span) {
-    let id = cb_id_box.val
-    cf_sys_run_async(async fn() noraise {
-      let val = f(Span::from_js_value(raw_span)) catch {
-        e => {
-          err_ref.val = Some(e)
-          wasm_settle_async_cb(id, 0, "\{e}")
-          return
-        }
-      }
-      result_ref.val = Some(val)
-      wasm_settle_async_cb(id, 1, "")
-    })
-    js_undefined()
-  })
-  cb_id_box.val = cb_id
-  let promise = wasm_tracing_enter_span_async(self, name, cb_id)
-  if wasm_has_error() != 0 {
-    pending_callbacks.remove(cb_id)
-    raise CfError(wasm_take_error())
-  }
-  let _ = await_promise(promise) catch {
-    e =>
-      match err_ref.val {
-        Some(orig) => raise orig
-        None => raise e
-      }
-  }
-  match err_ref.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError("Tracing::enter_span_async callback did not produce a value")
-  }
+  run_scoped_async(
+    "Tracing::enter_span_async",
+    fn(cb_id) { wasm_tracing_enter_span_async(self, name, cb_id) },
+    async fn(raw) { f(Span::from_js_value(raw)) },
+  )
 }
 
 ///|
@@ -464,35 +590,11 @@ pub fn[T] Tracing::with_active_span(
   span : Span,
   f : () -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let cb_id = register_callback(fn(_unused) {
-    let val = f() catch {
-      e => {
-        err_ref.val = Some(e)
-        return js_from_string("\{e}")
-      }
-    }
-    result_ref.val = Some(val)
-    js_undefined()
-  })
-  let raw = wasm_tracing_with_active_span_sync(self, span, cb_id)
-  pending_callbacks.remove(cb_id)
-  match err_ref.val {
-    Some(e) => {
-      if wasm_has_error() != 0 {
-        let _ = wasm_take_error()
-      }
-      raise e
-    }
-    None => ()
-  }
-  let _ = check_sync_result(raw)
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError("Tracing::with_active_span callback did not produce a value")
-  }
+  run_scoped_sync(
+    "Tracing::with_active_span",
+    fn(cb_id) { wasm_tracing_with_active_span_sync(self, span, cb_id) },
+    (_unused) => f(),
+  )
 }
 
 ///|
@@ -502,48 +604,187 @@ pub async fn[T] Tracing::with_active_span_async(
   span : Span,
   f : async () -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None, }
-  let err_ref : Ref[Error?] = { val: None, }
-  let cb_id_box : Ref[Int32] = { val: 0, }
-  let cb_id = register_callback(fn(_unused) {
-    let id = cb_id_box.val
-    cf_sys_run_async(async fn() noraise {
-      let val = f() catch {
-        e => {
-          err_ref.val = Some(e)
-          wasm_settle_async_cb(id, 0, "\{e}")
-          return
-        }
-      }
-      result_ref.val = Some(val)
-      wasm_settle_async_cb(id, 1, "")
-    })
-    js_undefined()
-  })
-  cb_id_box.val = cb_id
-  let promise = wasm_tracing_with_active_span_async(self, span, cb_id)
-  if wasm_has_error() != 0 {
-    pending_callbacks.remove(cb_id)
-    raise CfError(wasm_take_error())
-  }
-  let _ = await_promise(promise) catch {
-    e =>
-      match err_ref.val {
-        Some(orig) => raise orig
-        None => raise e
-      }
-  }
-  match err_ref.val {
-    Some(e) => raise e
-    None => ()
-  }
-  match result_ref.val {
-    Some(v) => v
-    None =>
-      raise CfError(
-        "Tracing::with_active_span_async callback did not produce a value",
+  run_scoped_async(
+    "Tracing::with_active_span_async",
+    fn(cb_id) { wasm_tracing_with_active_span_async(self, span, cb_id) },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `env` replaced by `new_env`.
+pub fn[T] with_env(
+  new_env : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_env",
+    fn(cb_id) {
+      wasm_with_workers_scope_sync("withEnv", new_env, js_undefined(), 1, cb_id)
+    },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `env` replaced by `new_env`.
+pub async fn[T] with_env_async(
+  new_env : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_env_async",
+    fn(cb_id) {
+      wasm_with_workers_scope_async("withEnv", new_env, js_undefined(), 1, cb_id)
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `exports` replaced by `new_exports`.
+pub fn[T] with_exports(
+  new_exports : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_exports",
+    fn(cb_id) {
+      wasm_with_workers_scope_sync(
+        "withExports",
+        new_exports,
+        js_undefined(),
+        1,
+        cb_id,
       )
+    },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `exports` replaced by `new_exports`.
+pub async fn[T] with_exports_async(
+  new_exports : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_exports_async",
+    fn(cb_id) {
+      wasm_with_workers_scope_async(
+        "withExports",
+        new_exports,
+        js_undefined(),
+        1,
+        cb_id,
+      )
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+/// Run a synchronous function with ambient `cloudflare:workers` `env` and `exports` replaced.
+pub fn[T] with_env_and_exports(
+  new_env : JsValue,
+  new_exports : JsValue,
+  f : () -> T raise Error,
+) -> T raise Error {
+  run_scoped_sync(
+    "with_env_and_exports",
+    fn(cb_id) {
+      wasm_with_workers_scope_sync(
+        "withEnvAndExports",
+        new_env,
+        new_exports,
+        2,
+        cb_id,
+      )
+    },
+    (_unused) => f(),
+  )
+}
+
+///|
+/// Run an async function with ambient `cloudflare:workers` `env` and `exports` replaced.
+pub async fn[T] with_env_and_exports_async(
+  new_env : JsValue,
+  new_exports : JsValue,
+  f : async () -> T raise Error,
+) -> T raise Error {
+  run_scoped_async(
+    "with_env_and_exports_async",
+    fn(cb_id) {
+      wasm_with_workers_scope_async(
+        "withEnvAndExports",
+        new_env,
+        new_exports,
+        2,
+        cb_id,
+      )
+    },
+    async fn(_unused) { f() },
+  )
+}
+
+///|
+pub fn RpcTarget::from_js_value(v : JsValue) -> RpcTarget {
+  wasm_cast_rpc_target(v)
+}
+
+///|
+pub fn RpcTarget::as_js_value(self : RpcTarget) -> JsValue {
+  wasm_as_val_rpc_target(self)
+}
+
+///|
+pub fn RpcTarget::is_instance(v : JsValue) -> Bool {
+  wasm_rpc_target_is_instance(v) != 0
+}
+
+///|
+pub fn RpcTarget::dispose(self : RpcTarget) -> Unit raise CfError {
+  let _ = check_sync_result(wasm_rpc_dispose(self.as_js_value()))
+  ()
+}
+
+///|
+pub fn RpcStub::from_js_value(v : JsValue) -> RpcStub {
+  wasm_cast_rpc_stub(v)
+}
+
+///|
+pub fn RpcStub::as_js_value(self : RpcStub) -> JsValue {
+  wasm_as_val_rpc_stub(self)
+}
+
+///|
+pub fn RpcStub::new(target : JsValue) -> RpcStub raise CfError {
+  RpcStub::from_js_value(check_sync_result(wasm_rpc_stub_new(target)))
+}
+
+///|
+pub fn RpcStub::dup(self : RpcStub) -> RpcStub raise CfError {
+  RpcStub::from_js_value(check_sync_result(wasm_rpc_stub_dup(self)))
+}
+
+///|
+pub fn RpcStub::dispose(self : RpcStub) -> Unit raise CfError {
+  let _ = check_sync_result(wasm_rpc_dispose(self.as_js_value()))
+  ()
+}
+
+///|
+pub async fn RpcStub::call(
+  self : RpcStub,
+  method_name : String,
+  args? : Array[JsValue],
+) -> JsValue raise CfError {
+  let js_args = match args {
+    Some(a) => js_array_from_values(a)
+    None => js_array_new()
   }
+  await_promise(wasm_rpc_stub_call(self, method_name, js_args))
 }
 
 ///|

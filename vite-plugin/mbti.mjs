@@ -567,28 +567,80 @@ function extractMethodsForStruct(sourceText, structName) {
 }
 
 function detectTrait({ cleanCombined, name }) {
-  if (
-    new RegExp(
-      `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\b`,
-    ).test(cleanCombined)
-  ) {
-    return "DurableObject";
+  const matched = [];
+  for (const traitName of [
+    "DurableObject",
+    "WorkerEntrypoint",
+    "WorkflowEntrypoint",
+    "PipelineTransformationEntrypoint",
+  ]) {
+    if (
+      new RegExp(
+        `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?${traitName}\\s+for\\s+${name}\\b`,
+      ).test(cleanCombined)
+    ) {
+      matched.push(traitName);
+    }
   }
-  if (
-    new RegExp(
-      `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?WorkerEntrypoint\\s+for\\s+${name}\\b`,
-    ).test(cleanCombined)
-  ) {
-    return "WorkerEntrypoint";
+  if (matched.length > 1) {
+    throw new Error(
+      `[moonflare/vite] Struct "${name}" implements multiple entrypoint traits (${matched.join(", ")}). Each exported struct may implement only one Cloudflare entrypoint trait.`,
+    );
   }
-  if (
-    new RegExp(
-      `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?WorkflowEntrypoint\\s+for\\s+${name}\\b`,
-    ).test(cleanCombined)
-  ) {
-    return "WorkflowEntrypoint";
+  return matched[0] || null;
+}
+
+function extractDurableObjectRetryableMethods(rawCommentStripped, name, allowedMethods) {
+  const re = new RegExp(
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?retryable_methods\\s*\\(`,
+    "g",
+  );
+  const m = re.exec(rawCommentStripped);
+  if (!m) return [];
+  const openParen = re.lastIndex - 1;
+  const closeParen = scanBalancedParens(rawCommentStripped, openParen);
+  if (closeParen < 0) return [];
+  const afterParen = rawCommentStripped.slice(closeParen + 1);
+  const braceRel = afterParen.indexOf("{");
+  if (braceRel < 0) return [];
+  const openBrace = closeParen + 1 + braceRel;
+  const body = extractBalancedBlock(rawCommentStripped, openBrace, "{", "}");
+  if (body === null) return [];
+  const trimmed = body.trim();
+  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
+    throw new Error(
+      `[moonflare/vite] DurableObject "${name}::retryable_methods" must return a static string array literal (e.g. ["get", "reset"]).`,
+    );
   }
-  return null;
+  const inner = trimmed.slice(1, -1).trim();
+  if (inner.length === 0) return [];
+  const items = splitTopLevelCommas(inner).filter((s) => s.trim().length > 0);
+  const methods = [];
+  const seen = new Set();
+  for (const item of items) {
+    const s = item.trim();
+    let methodName;
+    try {
+      methodName = JSON.parse(s);
+    } catch {
+      methodName = null;
+    }
+    if (typeof methodName !== "string" || methodName.length === 0) {
+      throw new Error(
+        `[moonflare/vite] DurableObject "${name}::retryable_methods" must contain only string literals; got ${s}.`,
+      );
+    }
+    if (!allowedMethods.has(methodName)) {
+      throw new Error(
+        `[moonflare/vite] DurableObject "${name}::retryable_methods" lists "${methodName}", which is not an exported method on "${name}".`,
+      );
+    }
+    if (!seen.has(methodName)) {
+      seen.add(methodName);
+      methods.push(methodName);
+    }
+  }
+  return methods;
 }
 
 function detectDurableObjectLifecycle(cleanCombined, name) {
@@ -611,6 +663,7 @@ const DO_LIFECYCLE = new Set([
   "web_socket_message",
   "web_socket_close",
   "web_socket_error",
+  "retryable_methods",
   "new",
 ]);
 const SVC_LIFECYCLE = new Set(["init", "new"]);
@@ -657,8 +710,15 @@ function discoverStructsInDir(pkgDir, owner, target) {
   if (fs.existsSync(pkgManifest)) watchFiles.push(pkgManifest);
   // Mask string literals/comments and blank out `#cfg`-gated items PER FILE so
   // an inactive item at the end of one file can never spill into the next file.
-  const cleanCombined = files
-    .map((f) => prepareSourceForDiscovery(fs.readFileSync(f, "utf8"), target))
+  const rawSources = files.map((f) => fs.readFileSync(f, "utf8"));
+  const cleanCombined = rawSources
+    .map((src) => prepareSourceForDiscovery(src, target))
+    .join("\n");
+  const commentStrippedCombined = rawSources
+    .map((src) => {
+      const stripped = stripMoonbitComments(src);
+      return target ? maskInactiveTargetItems(stripped, target) : stripped;
+    })
     .join("\n");
 
   const mbtiPath = path.join(pkgDir, "pkg.generated.mbti");
@@ -700,6 +760,18 @@ function discoverStructsInDir(pkgDir, owner, target) {
       spec.hasWsError = lifecycle.has("web_socket_error");
       spec.hasWebSocket =
         spec.hasWsMessage || spec.hasWsClose || spec.hasWsError;
+      const allowedRetryable = new Set([
+        ...(spec.rpcMethods || []).map((m) => m.name),
+        ...(spec.hasFetch ? ["fetch"] : []),
+        ...(spec.hasAlarm ? ["alarm"] : []),
+      ]);
+      spec.retryableMethods = lifecycle.has("retryable_methods")
+        ? extractDurableObjectRetryableMethods(
+            commentStrippedCombined,
+            name,
+            allowedRetryable,
+          )
+        : [];
     } else if (trait === "WorkerEntrypoint") {
       const instanceMethods = extractMethodsForStruct(cleanCombined, name).filter(
         (m) => m.params.length > 0 && isReceiverParam(m.params[0], name),
@@ -728,6 +800,9 @@ function discoverStructsInDir(pkgDir, owner, target) {
         runMethod.returnType,
         mbtiRun ? mbtiRun.returnType : "",
       );
+      spec.hasRun = true;
+      spec.rpcMethods = [];
+    } else if (trait === "PipelineTransformationEntrypoint") {
       spec.hasRun = true;
       spec.rpcMethods = [];
     }
@@ -846,6 +921,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
   const durableObjects = [];
   const serviceEntrypoints = [];
   const workflows = [];
+  const pipelineEntrypoints = [];
 
   const pkgFiles = listMbtFiles(pkgDir, target);
   watchFiles.push(...pkgFiles);
@@ -869,6 +945,9 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
     if (spec.trait === "DurableObject") durableObjects.push(spec);
     else if (spec.trait === "WorkerEntrypoint") serviceEntrypoints.push(spec);
     else if (spec.trait === "WorkflowEntrypoint") workflows.push(spec);
+    else if (spec.trait === "PipelineTransformationEntrypoint") {
+      pipelineEntrypoints.push(spec);
+    }
   }
 
   const pkgImports = parseMoonPkgImports(pkgDir);
@@ -921,6 +1000,9 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
       if (spec.trait === "DurableObject") durableObjects.push(spec);
       else if (spec.trait === "WorkerEntrypoint") serviceEntrypoints.push(spec);
       else if (spec.trait === "WorkflowEntrypoint") workflows.push(spec);
+      else if (spec.trait === "PipelineTransformationEntrypoint") {
+        pipelineEntrypoints.push(spec);
+      }
     }
   }
 
@@ -929,6 +1011,7 @@ export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
     durableObjects,
     serviceEntrypoints,
     workflows,
+    pipelineEntrypoints,
     watchFiles: [...new Set(watchFiles)],
     importedAliases: Object.fromEntries(pkgImports),
   };

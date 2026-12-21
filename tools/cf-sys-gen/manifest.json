@@ -1,13 +1,40 @@
 {
   "$comment": "Allowlist & disambiguation manifest for the .d.ts -> cf_sys generator.",
   "sourceDts": "node_modules/@cloudflare/workers-types/index.d.ts",
+  "extraSourceDts": [
+    {
+      "path": "node_modules/@cloudflare/config/dist/public.d.mts",
+      "only": [
+        "K2Producer",
+        "K2Record",
+        "K2ProduceResult",
+        "OtlpIngester",
+        "OtlpIngestOptions",
+        "OtlpIngestPayload"
+      ]
+    }
+  ],
   "enumNames": {
     "ImageTransform.fit": "ImageFit",
     "ImageTransform.flip": "ImageFlip",
     "ImageTransform.segment": "ImageSegment",
     "ImageTransform.rotate": "ImageRotate",
     "ImageOutputOptions.format": "ImageOutputFormat",
-    "ImageInputOptions.encoding": "ImageInputEncoding"
+    "ImageInputOptions.encoding": "ImageInputEncoding",
+    "MediaTransformationInputOptions.fit": "MediaFit",
+    "MediaTransformationOutputOptions.mode": "MediaOutputMode",
+    "MediaTransformationOutputOptions.format": "MediaOutputFormat",
+    "OtlpIngestOptions.contentType": "OtlpContentType",
+    "AgentMemoryMessage.role": "AgentMemoryMessageRole",
+    "ArtifactsCreateTokenResult.scope": "ArtifactsTokenScope",
+    "ArtifactsTokenInfo.scope": "ArtifactsTokenScope",
+    "ArtifactsTokenInfo.state": "ArtifactsTokenState",
+    "BrowserRunCloseSessionResult.status": "BrowserRunCloseSessionStatus",
+    "AiSearchListInstancesParams.order_by": "AiSearchInstancesOrderBy",
+    "AiSearchListInstancesParams.order_by_direction": "AiSearchOrderDirection",
+    "AiSearchListItemsParams.sort_by": "AiSearchItemsSortBy",
+    "AiSearchListItemsParams.status": "AiSearchItemStatus",
+    "AiSearchJobInfo.source": "AiSearchJobSource"
   },
   "enumVariants": {
     "ImageRotate": {
@@ -15,6 +42,10 @@
       "90": "Deg90",
       "180": "Deg180",
       "270": "Deg270"
+    },
+    "OtlpContentType": {
+      "application/x-protobuf": "Protobuf",
+      "application/json": "Json"
     }
   },
   "extraEnums": {
@@ -25,6 +56,29 @@
         "none": "None_",
         "indexed": "Indexed",
         "all": "All"
+      }
+    },
+    "BrowserRunQuickAction": {
+      "base": "string",
+      "doc": "Quick action names accepted by `BrowserRun::quick_action`.",
+      "members": {
+        "screenshot": "Screenshot",
+        "pdf": "Pdf",
+        "content": "Content",
+        "scrape": "Scrape",
+        "links": "Links",
+        "snapshot": "Snapshot",
+        "json": "Json",
+        "markdown": "Markdown",
+        "accessibilityTree": "AccessibilityTree"
+      }
+    },
+    "RealtimeKitMeetingStatus": {
+      "base": "string",
+      "doc": "Status of a RealtimeKit meeting.",
+      "members": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Inactive"
       }
     }
   },
@@ -185,6 +239,81 @@
       "type": "WorkerLoader",
       "ctorName": "from_env",
       "doc": "Resolve a `WorkerLoader` binding handle from `env[binding]`."
+    },
+    {
+      "type": "BrowserRun",
+      "ctorName": "from_env",
+      "doc": "Resolve a `BrowserRun` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AiSearchInstance",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AiSearchInstance` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AiSearchNamespace",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AiSearchNamespace` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AgentMemoryNamespace",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AgentMemoryNamespace` binding handle from `env[binding]`."
+    },
+    {
+      "type": "AnalyticsSQLBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AnalyticsSQLBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Artifacts",
+      "ctorName": "from_env",
+      "doc": "Resolve an `Artifacts` binding handle from `env[binding]`."
+    },
+    {
+      "type": "Flagship",
+      "ctorName": "from_env",
+      "doc": "Resolve a `Flagship` binding handle from `env[binding]`."
+    },
+    {
+      "type": "MediaBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve a `MediaBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "OidcTokenBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve an `OidcTokenBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "RealtimeKitBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve a `RealtimeKitBinding` binding handle from `env[binding]`."
+    },
+    {
+      "type": "WorkerVersionMetadata",
+      "ctorName": "from_env",
+      "doc": "Resolve a `WorkerVersionMetadata` binding handle from `env[binding]`."
+    },
+    {
+      "type": "K2Producer",
+      "ctorName": "from_env",
+      "doc": "Resolve a `K2Producer` binding handle from `env[binding]`."
+    },
+    {
+      "type": "OtlpIngester",
+      "ctorName": "from_env",
+      "doc": "Resolve an `OtlpIngester` binding handle from `env[binding]`."
+    },
+    {
+      "type": "FederatedCredentialBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve a `FederatedCredentialBinding` handle from `env[binding]`."
+    },
+    {
+      "type": "AwsCredentialBinding",
+      "ctorName": "from_env",
+      "doc": "Resolve an `AwsCredentialBinding` handle from `env[binding]`."
     }
   ],
   "optionStructs": [
@@ -205,7 +334,36 @@
     "RateLimitOptions",
     "R2ListOptions",
     "R2HTTPMetadata",
-    "R2PutOptions"
+    "R2PutOptions",
+    "BrowserRunAcquireOptions",
+    "BrowserRunConnectOptions",
+    "BrowserRunLiveViewOptions",
+    "BrowserRunTargetOptions",
+    "AiSearchListInstancesParams",
+    "AiSearchListItemsParams",
+    "AiSearchUploadItemOptions",
+    "AiSearchItemLogsParams",
+    "AiSearchItemChunksParams",
+    "AiSearchListJobsParams",
+    "AiSearchCreateJobParams",
+    "AiSearchJobLogsParams",
+    "AgentMemoryMessage",
+    "AgentMemoryIncomingMemory",
+    "AgentMemoryIngestOptions",
+    "AgentMemoryGetSummaryOptions",
+    "AgentMemoryRecallOptions",
+    "AgentMemoryListMemoriesOptions",
+    "AnalyticsSQLQuery",
+    "ArtifactsTreeLookup",
+    "ArtifactsListRefsOptions",
+    "MediaTransformationInputOptions",
+    "MediaTransformationOutputOptions",
+    "RealtimeKitParticipantTokenValidity",
+    "RealtimeKitCreateMeetingOptions",
+    "RealtimeKitAddParticipantOptions",
+    "K2Record",
+    "OtlpIngestOptions",
+    "AwsCredentialBindingRequest"
   ],
   "extraOptionStructs": [
     {
@@ -214,6 +372,49 @@
       "fields": [
         { "jsName": "type", "mbtName": "type_", "type": "string", "required": true },
         { "jsName": "payload", "mbtName": "payload", "type": "json?", "required": false }
+      ]
+    },
+    {
+      "name": "ArtifactsCreateRepoOptions",
+      "doc": "Options for `Artifacts::create`.",
+      "fields": [
+        { "jsName": "readOnly", "mbtName": "read_only", "type": "bool?", "required": false },
+        { "jsName": "description", "mbtName": "description", "type": "string?", "required": false },
+        { "jsName": "setDefaultBranch", "mbtName": "set_default_branch", "type": "string?", "required": false }
+      ]
+    },
+    {
+      "name": "ArtifactsListReposOptions",
+      "doc": "Options for `Artifacts::list`.",
+      "fields": [
+        { "jsName": "limit", "mbtName": "limit", "type": "double?", "required": false },
+        { "jsName": "cursor", "mbtName": "cursor", "type": "string?", "required": false }
+      ]
+    },
+    {
+      "name": "ArtifactsReadFileArgs",
+      "doc": "Arguments for `ArtifactsRepo::read_file`.",
+      "fields": [
+        { "jsName": "ref", "mbtName": "ref_", "type": "string", "required": true },
+        { "jsName": "path", "mbtName": "path", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "ArtifactsLogOptions",
+      "doc": "Options for `ArtifactsRepo::log`.",
+      "fields": [
+        { "jsName": "ref", "mbtName": "ref_", "type": "string?", "required": false },
+        { "jsName": "limit", "mbtName": "limit", "type": "double?", "required": false },
+        { "jsName": "offset", "mbtName": "offset", "type": "double?", "required": false }
+      ]
+    },
+    {
+      "name": "ArtifactsForkOptions",
+      "doc": "Options for `ArtifactsRepo::fork`.",
+      "fields": [
+        { "jsName": "description", "mbtName": "description", "type": "string?", "required": false },
+        { "jsName": "readOnly", "mbtName": "read_only", "type": "bool?", "required": false },
+        { "jsName": "defaultBranchOnly", "mbtName": "default_branch_only", "type": "bool?", "required": false }
       ]
     }
   ],
@@ -253,6 +454,31 @@
       "sha512": "skip",
       "storageClass": "string?",
       "ssecKey": "skip"
+    },
+    "AgentMemoryMessage": {
+      "timestamp": "string?"
+    },
+    "AgentMemoryRecallOptions": {
+      "referenceDate": "string?"
+    },
+    "AnalyticsSQLQuery": {
+      "params": "json?"
+    },
+    "BrowserRunLiveViewOptions": {
+      "guardrails": "json?"
+    },
+    "RealtimeKitCreateMeetingOptions": {
+      "recording_config": "json?",
+      "ai_config": "json?"
+    },
+    "K2Record": {
+      "content": "bytes",
+      "headers": "string_map?"
+    },
+    "AwsCredentialBindingRequest": {
+      "query": "json?",
+      "headers": "string_map",
+      "body": "js_value?"
     }
   },
   "interfaces": {
@@ -1112,13 +1338,35 @@
         }
       }
     },
+    "EmailMessage": {
+      "constructors": [
+        {
+          "name": "new",
+          "module": "cloudflare:email",
+          "exportName": "EmailMessage",
+          "params": [
+            { "name": "from", "type": "string" },
+            { "name": "to", "type": "string" },
+            { "name": "raw", "type": { "trait": "EmailMessageBody", "method": "to_js_email_body" } }
+          ],
+          "doc": "Construct a new `EmailMessage` imported from `\"cloudflare:email\"` (`new EmailMessage(from, to, raw)`)."
+        }
+      ],
+      "properties": {
+        "from": { "name": "from" },
+        "to": { "name": "to" },
+        "raw": { "name": "raw", "type": "ReadableStream" }
+      }
+    },
     "SendEmail": {
       "methods": {
         "send": {
           "name": "send",
           "overloadIndex": 0,
-          "paramTypes": { "message": "json" },
-          "returnType": "async:json"
+          "paramTypes": {
+            "message": { "trait": "SendEmailInput", "method": "to_js_email_input" }
+          },
+          "returnType": "async:EmailSendResult"
         }
       }
     },
@@ -1170,6 +1418,717 @@
           "returnType": "json"
         }
       }
+    },
+    "BrowserRun": {
+      "properties": {
+        "devtools": { "name": "devtools", "type": "BrowserRunDevtools" }
+      },
+      "overloads": {
+        "fetch": [
+          {
+            "name": "fetch",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "string", "init": "RequestInit?" },
+            "returnType": "async:Response"
+          },
+          {
+            "name": "fetch_request",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "Request", "init": "RequestInit?" },
+            "paramNames": { "input": "request" },
+            "returnType": "async:Response"
+          }
+        ],
+        "quickAction": [
+          {
+            "name": "quick_action",
+            "overloadIndex": 0,
+            "paramTypes": { "action": "BrowserRunQuickAction", "options": "json" },
+            "returnType": "async:Response"
+          }
+        ]
+      },
+      "methods": {
+        "acquire": {
+          "name": "acquire",
+          "paramTypes": { "options": "BrowserRunAcquireOptions?" },
+          "returnType": "async:BrowserRunAcquireResult"
+        },
+        "launch": {
+          "name": "launch",
+          "paramTypes": { "options": "BrowserRunAcquireOptions?" },
+          "returnType": "async:BrowserRunConnection"
+        },
+        "connectSession": {
+          "name": "connect_session",
+          "paramTypes": { "sessionId": "string", "options": "BrowserRunConnectOptions?" },
+          "returnType": "async:BrowserRunConnection"
+        },
+        "getLiveView": {
+          "name": "get_live_view",
+          "paramTypes": { "sessionId": "string", "options": "BrowserRunLiveViewOptions?" },
+          "returnType": "async:json"
+        },
+        "listSessions": {
+          "name": "list_sessions",
+          "paramTypes": { "options": "json?" },
+          "returnType": "async:BrowserRunSession[]"
+        },
+        "history": {
+          "name": "history",
+          "paramTypes": { "options": "json?" },
+          "returnType": "async:BrowserRunSession[]"
+        },
+        "limits": {
+          "name": "limits",
+          "returnType": "async:BrowserRunLimits"
+        },
+        "getSession": {
+          "name": "get_session",
+          "paramTypes": { "sessionId": "string" },
+          "returnType": "async:BrowserRunSession?"
+        },
+        "closeSession": {
+          "name": "close_session",
+          "paramTypes": { "sessionId": "string" },
+          "returnType": "async:BrowserRunCloseSessionResult"
+        },
+        "script": {
+          "name": "script",
+          "overloadIndex": 0,
+          "paramTypes": { "code": "string", "options": "json?" },
+          "returnType": "async:Response"
+        }
+      }
+    },
+    "BrowserRunConnection": {
+      "properties": {
+        "sessionId": { "name": "session_id", "type": "string" },
+        "webSocket": { "name": "web_socket", "type": "Fetcher" },
+        "targets": { "name": "targets", "type": "BrowserRunDevToolsTarget[]?" }
+      }
+    },
+    "BrowserRunDevtools": {
+      "methods": {
+        "getVersion": {
+          "name": "get_version",
+          "paramTypes": { "sessionId": "string" },
+          "returnType": "async:json"
+        },
+        "getProtocol": {
+          "name": "get_protocol",
+          "paramTypes": { "sessionId": "string" },
+          "returnType": "async:json"
+        },
+        "listTargets": {
+          "name": "list_targets",
+          "paramTypes": { "sessionId": "string", "options": "BrowserRunTargetOptions?" },
+          "returnType": "async:BrowserRunDevToolsTarget[]"
+        },
+        "getTarget": {
+          "name": "get_target",
+          "paramTypes": { "sessionId": "string", "targetId": "string" },
+          "returnType": "async:BrowserRunDevToolsTarget"
+        },
+        "newTarget": {
+          "name": "new_target",
+          "paramTypes": { "sessionId": "string", "url": "string?", "options": "BrowserRunTargetOptions?" },
+          "returnType": "async:BrowserRunDevToolsTarget"
+        },
+        "activateTarget": {
+          "name": "activate_target",
+          "paramTypes": { "sessionId": "string", "targetId": "string" },
+          "returnType": "async:BrowserRunTargetActionResult"
+        },
+        "closeTarget": {
+          "name": "close_target",
+          "paramTypes": { "sessionId": "string", "targetId": "string" },
+          "returnType": "async:BrowserRunTargetActionResult"
+        }
+      }
+    },
+    "AiSearchNamespace": {
+      "overloads": {
+        "chatCompletions": [
+          {
+            "name": "chat_completions",
+            "overloadIndex": 1,
+            "paramTypes": { "params": "json" },
+            "returnType": "async:json"
+          },
+          {
+            "name": "chat_completions_stream",
+            "overloadIndex": 0,
+            "paramTypes": { "params": "json" },
+            "returnType": "async:ReadableStream"
+          }
+        ]
+      },
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": { "name": "string" },
+          "returnType": "AiSearchInstance"
+        },
+        "list": {
+          "name": "list",
+          "paramTypes": { "params": "AiSearchListInstancesParams?" },
+          "returnType": "async:json"
+        },
+        "create": {
+          "name": "create",
+          "paramTypes": { "config": "json" },
+          "returnType": "async:AiSearchInstance"
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "name": "string" },
+          "returnType": "async:void"
+        },
+        "search": {
+          "name": "search",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "AiSearchInstance": {
+      "properties": {
+        "items": { "name": "items", "type": "AiSearchItems" },
+        "jobs": { "name": "jobs", "type": "AiSearchJobs" }
+      },
+      "overloads": {
+        "chatCompletions": [
+          {
+            "name": "chat_completions",
+            "overloadIndex": 1,
+            "paramTypes": { "params": "json" },
+            "returnType": "async:json"
+          },
+          {
+            "name": "chat_completions_stream",
+            "overloadIndex": 0,
+            "paramTypes": { "params": "json" },
+            "returnType": "async:ReadableStream"
+          }
+        ]
+      },
+      "methods": {
+        "search": {
+          "name": "search",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:json"
+        },
+        "update": {
+          "name": "update",
+          "paramTypes": { "config": "json" },
+          "returnType": "async:json"
+        },
+        "info": {
+          "name": "info",
+          "returnType": "async:json"
+        },
+        "stats": {
+          "name": "stats",
+          "returnType": "async:json"
+        }
+      }
+    },
+    "AiSearchItems": {
+      "overloads": {
+        "upload": [
+          {
+            "name": "upload_text",
+            "overloadIndex": 0,
+            "paramTypes": { "name": "string", "content": "string", "options": "AiSearchUploadItemOptions?" },
+            "returnType": "async:json"
+          },
+          {
+            "name": "upload_stream",
+            "overloadIndex": 0,
+            "paramTypes": { "name": "string", "content": "ReadableStream", "options": "AiSearchUploadItemOptions?" },
+            "returnType": "async:json"
+          }
+        ],
+        "uploadAndPoll": [
+          {
+            "name": "upload_and_poll_text",
+            "overloadIndex": 0,
+            "paramTypes": { "name": "string", "content": "string", "options": "json?" },
+            "returnType": "async:json"
+          },
+          {
+            "name": "upload_and_poll_stream",
+            "overloadIndex": 0,
+            "paramTypes": { "name": "string", "content": "ReadableStream", "options": "json?" },
+            "returnType": "async:json"
+          }
+        ]
+      },
+      "methods": {
+        "list": {
+          "name": "list",
+          "paramTypes": { "params": "AiSearchListItemsParams?" },
+          "returnType": "async:json"
+        },
+        "get": {
+          "name": "get",
+          "paramTypes": { "itemId": "string" },
+          "returnType": "AiSearchItem"
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "itemId": "string" },
+          "returnType": "async:void"
+        }
+      }
+    },
+    "AiSearchItem": {
+      "methods": {
+        "info": { "name": "info", "returnType": "async:json" },
+        "download": { "name": "download", "returnType": "async:AiSearchItemContentResult" },
+        "sync": { "name": "sync", "returnType": "async:json" },
+        "logs": {
+          "name": "logs",
+          "paramTypes": { "params": "AiSearchItemLogsParams?" },
+          "returnType": "async:json"
+        },
+        "chunks": {
+          "name": "chunks",
+          "paramTypes": { "params": "AiSearchItemChunksParams?" },
+          "returnType": "async:json"
+        }
+      }
+    },
+    "AiSearchItemContentResult": {
+      "properties": {
+        "body": { "name": "body", "type": "ReadableStream" },
+        "contentType": { "name": "content_type", "type": "string" },
+        "filename": { "name": "filename", "type": "string" },
+        "size": { "name": "size", "type": "double" }
+      }
+    },
+    "AiSearchJobs": {
+      "methods": {
+        "list": {
+          "name": "list",
+          "paramTypes": { "params": "AiSearchListJobsParams?" },
+          "returnType": "async:json"
+        },
+        "create": {
+          "name": "create",
+          "paramTypes": { "params": "AiSearchCreateJobParams?" },
+          "returnType": "async:AiSearchJobInfo"
+        },
+        "get": {
+          "name": "get",
+          "paramTypes": { "jobId": "string" },
+          "returnType": "AiSearchJob"
+        }
+      }
+    },
+    "AiSearchJob": {
+      "methods": {
+        "info": { "name": "info", "returnType": "async:AiSearchJobInfo" },
+        "logs": {
+          "name": "logs",
+          "paramTypes": { "params": "AiSearchJobLogsParams?" },
+          "returnType": "async:json"
+        },
+        "cancel": { "name": "cancel", "returnType": "async:AiSearchJobInfo" }
+      }
+    },
+    "AgentMemoryNamespace": {
+      "methods": {
+        "getProfile": {
+          "name": "get_profile",
+          "paramTypes": { "profileName": "string" },
+          "returnType": "async:AgentMemoryProfile"
+        },
+        "deleteProfile": {
+          "name": "delete_profile",
+          "paramTypes": { "profileName": "string" },
+          "returnType": "async:void"
+        }
+      }
+    },
+    "AgentMemoryProfile": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": { "memoryId": "string" },
+          "returnType": "async:AgentMemoryMemory"
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "memoryId": "string" },
+          "returnType": "async:AgentMemoryMemory"
+        },
+        "remember": {
+          "name": "remember",
+          "paramTypes": { "memory": "AgentMemoryIncomingMemory" },
+          "returnType": "async:AgentMemoryMemory"
+        },
+        "ingest": {
+          "name": "ingest",
+          "paramTypes": { "messages": "AgentMemoryMessage[]", "options": "AgentMemoryIngestOptions?" },
+          "returnType": "async:void"
+        },
+        "getSummary": {
+          "name": "get_summary",
+          "paramTypes": { "options": "AgentMemoryGetSummaryOptions?" },
+          "returnType": "async:AgentMemoryGetSummaryResponse"
+        },
+        "recall": {
+          "name": "recall",
+          "paramTypes": { "query": "string", "options": "AgentMemoryRecallOptions?" },
+          "returnType": "async:AgentMemoryRecallResult"
+        },
+        "list": {
+          "name": "list",
+          "paramTypes": { "options": "AgentMemoryListMemoriesOptions?" },
+          "returnType": "async:AgentMemoryListMemoriesResult"
+        },
+        "deleteSession": {
+          "name": "delete_session",
+          "paramTypes": { "sessionId": "string" },
+          "returnType": "async:void"
+        }
+      }
+    },
+    "AnalyticsSQLBinding": {
+      "methods": {
+        "query": {
+          "name": "query",
+          "paramTypes": { "request": "AnalyticsSQLQuery" },
+          "returnType": "async:AnalyticsSQLResult"
+        }
+      }
+    },
+    "Artifacts": {
+      "methods": {
+        "create": {
+          "name": "create",
+          "paramTypes": { "name": "string", "opts": "ArtifactsCreateRepoOptions?" },
+          "returnType": "async:ArtifactsCreateRepoResult"
+        },
+        "get": {
+          "name": "get",
+          "paramTypes": { "name": "string" },
+          "returnType": "async:ArtifactsRepo"
+        },
+        "import": {
+          "name": "import_",
+          "paramTypes": { "params": "json" },
+          "returnType": "async:ArtifactsCreateRepoResult"
+        },
+        "list": {
+          "name": "list",
+          "paramTypes": { "opts": "ArtifactsListReposOptions?" },
+          "returnType": "async:ArtifactsRepoListResult"
+        },
+        "delete": {
+          "name": "delete",
+          "paramTypes": { "name": "string" },
+          "returnType": "async:bool"
+        }
+      }
+    },
+    "ArtifactsRepo": {
+      "overloads": {
+        "readTree": [
+          {
+            "name": "read_tree",
+            "overloadIndex": 0,
+            "paramTypes": { "opts": "ArtifactsTreeLookup?" },
+            "returnType": "async:ArtifactsTreeListing?"
+          },
+          {
+            "name": "read_tree_by_hash",
+            "overloadIndex": 1,
+            "paramTypes": { "hash": "string" },
+            "returnType": "async:ArtifactsTreeEntry[]?"
+          }
+        ]
+      },
+      "methods": {
+        "createToken": {
+          "name": "create_token",
+          "paramTypes": { "scope": "ArtifactsTokenScope?", "ttl": "double?" },
+          "returnType": "async:ArtifactsCreateTokenResult"
+        },
+        "listTokens": {
+          "name": "list_tokens",
+          "returnType": "async:ArtifactsTokenListResult"
+        },
+        "revokeToken": {
+          "name": "revoke_token",
+          "paramTypes": { "tokenOrId": "string" },
+          "returnType": "async:bool"
+        },
+        "info": {
+          "name": "info",
+          "returnType": "async:ArtifactsRepoInfo"
+        },
+        "readBlob": {
+          "name": "read_blob",
+          "paramTypes": { "hash": "string" },
+          "returnType": "async:js_value?"
+        },
+        "readCommit": {
+          "name": "read_commit",
+          "paramTypes": { "hash": "string" },
+          "returnType": "async:ArtifactsCommitMetadata?"
+        },
+        "readFile": {
+          "name": "read_file",
+          "paramTypes": { "args": "ArtifactsReadFileArgs" },
+          "returnType": "async:js_value?"
+        },
+        "log": {
+          "name": "log",
+          "paramTypes": { "opts": "ArtifactsLogOptions?" },
+          "returnType": "async:ArtifactsCommitMetadata[]"
+        },
+        "listRefs": {
+          "name": "list_refs",
+          "paramTypes": { "opts": "ArtifactsListRefsOptions?" },
+          "returnType": "async:ArtifactsListRefsResult"
+        },
+        "fork": {
+          "name": "fork",
+          "paramTypes": { "name": "string", "opts": "ArtifactsForkOptions?" },
+          "returnType": "async:ArtifactsCreateRepoResult"
+        }
+      }
+    },
+    "Flagship": {
+      "methods": {
+        "get": {
+          "name": "get",
+          "paramTypes": { "flagKey": "string", "defaultValue": "json?", "context": "json?" },
+          "returnType": "async:json"
+        },
+        "getValue": {
+          "name": "get_value",
+          "paramTypes": { "flagKey": "string", "defaultValue": "json", "context": "json?" },
+          "returnType": "async:json"
+        },
+        "getDetails": {
+          "name": "get_details",
+          "paramTypes": { "flagKey": "string", "defaultValue": "json", "context": "json?" },
+          "returnType": "async:FlagshipEvaluationDetails"
+        },
+        "getBooleanValue": {
+          "name": "get_boolean_value",
+          "paramTypes": { "flagKey": "string", "defaultValue": "bool", "context": "json?" },
+          "returnType": "async:bool"
+        },
+        "getStringValue": {
+          "name": "get_string_value",
+          "paramTypes": { "flagKey": "string", "defaultValue": "string", "context": "json?" },
+          "returnType": "async:string"
+        },
+        "getNumberValue": {
+          "name": "get_number_value",
+          "paramTypes": { "flagKey": "string", "defaultValue": "double", "context": "json?" },
+          "returnType": "async:double"
+        },
+        "getObjectValue": {
+          "name": "get_object_value",
+          "paramTypes": { "flagKey": "string", "defaultValue": "json", "context": "json?" },
+          "returnType": "async:json"
+        },
+        "getBooleanDetails": {
+          "name": "get_boolean_details",
+          "paramTypes": { "flagKey": "string", "defaultValue": "bool", "context": "json?" },
+          "returnType": "async:FlagshipEvaluationDetails"
+        },
+        "getStringDetails": {
+          "name": "get_string_details",
+          "paramTypes": { "flagKey": "string", "defaultValue": "string", "context": "json?" },
+          "returnType": "async:FlagshipEvaluationDetails"
+        },
+        "getNumberDetails": {
+          "name": "get_number_details",
+          "paramTypes": { "flagKey": "string", "defaultValue": "double", "context": "json?" },
+          "returnType": "async:FlagshipEvaluationDetails"
+        },
+        "getObjectDetails": {
+          "name": "get_object_details",
+          "paramTypes": { "flagKey": "string", "defaultValue": "json", "context": "json?" },
+          "returnType": "async:FlagshipEvaluationDetails"
+        }
+      }
+    },
+    "MediaBinding": {
+      "methods": {
+        "input": {
+          "name": "input",
+          "paramTypes": { "media": "ReadableStream" },
+          "returnType": "MediaTransformer"
+        }
+      }
+    },
+    "MediaTransformer": {
+      "methods": {
+        "transform": {
+          "name": "transform",
+          "paramTypes": { "transform": "MediaTransformationInputOptions?" },
+          "returnType": "MediaTransformationGenerator"
+        },
+        "output": {
+          "name": "output",
+          "paramTypes": { "output": "MediaTransformationOutputOptions?" },
+          "returnType": "MediaTransformationResult"
+        }
+      }
+    },
+    "MediaTransformationGenerator": {
+      "methods": {
+        "output": {
+          "name": "output",
+          "paramTypes": { "output": "MediaTransformationOutputOptions?" },
+          "returnType": "MediaTransformationResult"
+        }
+      }
+    },
+    "MediaTransformationResult": {
+      "methods": {
+        "media": { "name": "media", "returnType": "async:ReadableStream" },
+        "response": { "name": "response", "returnType": "async:Response" },
+        "contentType": { "name": "content_type", "returnType": "async:string" }
+      }
+    },
+    "OidcTokenBinding": {
+      "methods": {
+        "getToken": { "name": "get_token", "returnType": "async:string" }
+      }
+    },
+    "RealtimeKitBinding": {
+      "methods": {
+        "createMeeting": {
+          "name": "create_meeting",
+          "paramTypes": { "options": "RealtimeKitCreateMeetingOptions?" },
+          "returnType": "async:RealtimeKitMeeting"
+        }
+      }
+    },
+    "RealtimeKitMeeting": {
+      "properties": {
+        "id": { "name": "id", "type": "string" },
+        "title": { "name": "title", "type": "string?" },
+        "created_at": { "name": "created_at", "type": "string" },
+        "updated_at": { "name": "updated_at", "type": "string" },
+        "record_on_start": { "name": "record_on_start", "type": "bool?" },
+        "live_stream_on_start": { "name": "live_stream_on_start", "type": "bool?" },
+        "persist_chat": { "name": "persist_chat", "type": "bool?" },
+        "summarize_on_end": { "name": "summarize_on_end", "type": "bool?" },
+        "transcribe_on_end": { "name": "transcribe_on_end", "type": "bool?" },
+        "recording_config": { "name": "recording_config", "type": "json?" },
+        "ai_config": { "name": "ai_config", "type": "json?" },
+        "status": { "name": "status", "type": "RealtimeKitMeetingStatus?" },
+        "session_keep_alive_time_in_secs": { "name": "session_keep_alive_time_in_secs", "type": "double?" }
+      },
+      "methods": {
+        "addParticipant": {
+          "name": "add_participant",
+          "paramTypes": { "options": "RealtimeKitAddParticipantOptions" },
+          "returnType": "async:RealtimeKitParticipant"
+        }
+      }
+    },
+    "WorkerVersionMetadata": {
+      "properties": {
+        "id": { "name": "id", "type": "string" },
+        "tag": { "name": "tag", "type": "string" },
+        "timestamp": { "name": "timestamp", "type": "string" }
+      }
+    },
+    "K2Producer": {
+      "methods": {
+        "send": {
+          "name": "send",
+          "paramTypes": { "records": "K2Record[]" },
+          "returnType": "async:K2ProduceResult"
+        }
+      }
+    },
+    "OtlpIngester": {
+      "overloads": {
+        "ingest": [
+          {
+            "name": "ingest",
+            "overloadIndex": 0,
+            "paramTypes": { "payload": "json", "options": "OtlpIngestOptions?" },
+            "returnType": "async:Response"
+          },
+          {
+            "name": "ingest_bytes",
+            "overloadIndex": 0,
+            "paramTypes": { "payload": "bytes", "options": "OtlpIngestOptions?" },
+            "returnType": "async:Response"
+          },
+          {
+            "name": "ingest_text",
+            "overloadIndex": 0,
+            "paramTypes": { "payload": "string", "options": "OtlpIngestOptions?" },
+            "returnType": "async:Response"
+          }
+        ]
+      }
+    },
+    "FederatedCredentialBinding": {
+      "overloads": {
+        "fetch": [
+          {
+            "name": "fetch",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "string", "init": "RequestInit?" },
+            "returnType": "async:Response"
+          },
+          {
+            "name": "fetch_request",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "Request", "init": "RequestInit?" },
+            "paramNames": { "input": "request" },
+            "returnType": "async:Response"
+          }
+        ]
+      }
+    },
+    "AwsCredentialBinding": {
+      "overloads": {
+        "fetch": [
+          {
+            "name": "fetch",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "string", "init": "RequestInit?" },
+            "returnType": "async:Response"
+          },
+          {
+            "name": "fetch_request",
+            "overloadIndex": 0,
+            "paramTypes": { "input": "Request", "init": "RequestInit?" },
+            "paramNames": { "input": "request" },
+            "returnType": "async:Response"
+          }
+        ]
+      },
+      "methods": {
+        "handle": {
+          "name": "handle",
+          "paramTypes": { "request": "AwsCredentialBindingRequest" },
+          "returnType": "async:js_value"
+        }
+      }
+    },
+    "AwsCredentialBindingResponse": {
+      "properties": {
+        "statusCode": { "name": "status_code", "type": "double" },
+        "headers": { "name": "headers", "type": "json" },
+        "body": { "name": "body", "type": "ReadableStream?" }
+      }
     }
   },
   "dataStructOverrides": {
@@ -1205,8 +2164,70 @@
       "status": "string",
       "error": "json?",
       "output": "json?"
+    },
+    "AgentMemoryMemory": {
+      "createdAt": "string",
+      "updatedAt": "string"
+    },
+    "AgentMemoryMemoryListEntry": {
+      "createdAt": "string",
+      "updatedAt": "string"
+    },
+    "AnalyticsSQLResult": {
+      "data": { "type": "json[]", "default": "[]" },
+      "statistics": "AnalyticsSQLStatistics"
+    },
+    "ArtifactsRepoListResult": {
+      "repos": "ArtifactsRepoListEntry[]"
+    },
+    "ArtifactsCommitMetadata": {
+      "author": "ArtifactsGitIdentity",
+      "committer": "ArtifactsGitIdentity"
+    },
+    "BrowserRunLimits": {
+      "activeSessions": "json[]"
+    },
+    "FlagshipEvaluationDetails": {
+      "value": "json"
+    },
+    "K2ProduceResult": {
+      "error": "K2ProduceError?"
     }
   },
+  "extraDataStructs": [
+    {
+      "name": "K2ProduceError",
+      "doc": "Error details returned in a failed `K2ProduceResult`.",
+      "fields": [
+        { "jsName": "code", "mbtName": "code", "type": "double" },
+        { "jsName": "message", "mbtName": "message", "type": "string" },
+        { "jsName": "retryable", "mbtName": "retryable", "type": "bool" }
+      ]
+    },
+    {
+      "name": "ArtifactsGitIdentity",
+      "doc": "Git commit author or committer identity.",
+      "fields": [
+        { "jsName": "name", "mbtName": "name", "type": "string" },
+        { "jsName": "email", "mbtName": "email", "type": "string" }
+      ]
+    },
+    {
+      "name": "ArtifactsRepoListEntry",
+      "doc": "Repository entry returned by `Artifacts::list` (all `ArtifactsRepoInfo` fields except `remote`).",
+      "fields": [
+        { "jsName": "id", "mbtName": "id", "type": "string" },
+        { "jsName": "name", "mbtName": "name", "type": "string" },
+        { "jsName": "description", "mbtName": "description", "type": "string?" },
+        { "jsName": "defaultBranch", "mbtName": "default_branch", "type": "string" },
+        { "jsName": "createdAt", "mbtName": "created_at", "type": "string" },
+        { "jsName": "updatedAt", "mbtName": "updated_at", "type": "string" },
+        { "jsName": "lastPushAt", "mbtName": "last_push_at", "type": "string?" },
+        { "jsName": "source", "mbtName": "source", "type": "string?" },
+        { "jsName": "readOnly", "mbtName": "read_only", "type": "bool" }
+      ]
+    }
+  ],
   "dataStructs": [
     "TracingSpanContext",
     "TracingSpanStatus",
@@ -1219,6 +2240,38 @@
     "VectorizeAsyncMutation",
     "VectorizeMatch",
     "VectorizeMatches",
-    "InstanceStatus"
+    "InstanceStatus",
+    "EmailSendResult",
+    "BrowserRunDevToolsTarget",
+    "BrowserRunAcquireResult",
+    "BrowserRunSession",
+    "BrowserRunLimits",
+    "BrowserRunCloseSessionResult",
+    "BrowserRunTargetActionResult",
+    "AiSearchJobInfo",
+    "AgentMemoryMemory",
+    "AgentMemoryMemoryListEntry",
+    "AgentMemoryScoredCandidate",
+    "AgentMemoryGetSummaryResponse",
+    "AgentMemoryRecallResult",
+    "AgentMemoryListMemoriesResult",
+    "AnalyticsSQLStatistics",
+    "AnalyticsSQLResult",
+    "ArtifactsRepoInfo",
+    "ArtifactsCreateRepoResult",
+    "ArtifactsRepoListResult",
+    "ArtifactsCreateTokenResult",
+    "ArtifactsTokenInfo",
+    "ArtifactsTokenListResult",
+    "ArtifactsTreeEntry",
+    "ArtifactsTreePathEntry",
+    "ArtifactsTreeListing",
+    "ArtifactsCommitMetadata",
+    "ArtifactsGitHeadRef",
+    "ArtifactsGitRefEntry",
+    "ArtifactsListRefsResult",
+    "FlagshipEvaluationDetails",
+    "RealtimeKitParticipant",
+    "K2ProduceResult"
   ]
 }

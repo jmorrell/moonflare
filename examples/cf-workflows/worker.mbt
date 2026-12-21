@@ -19,31 +19,95 @@ fn object_string_or(obj : Map[String, Json], key : String, fallback : String) ->
 }
 
 ///|
+/// Test-only in-isolate attempt counter used by `worker.test.ts` (via
+/// `/orders/attempts`) to assert retry counts locally. In production, workflow
+/// steps and HTTP handlers may run in separate isolates — persist counters in
+/// KV or a Durable Object instead.
+let validate_attempts : Map[String, Int32] = Map([])
+
+///|
+fn bump_validate_attempts(instance_id : String) -> Int32 {
+  let next = match validate_attempts.get(instance_id) {
+    Some(n) => n + 1
+    None => 1
+  }
+  validate_attempts.set(instance_id, next)
+  next
+}
+
+///|
 pub async fn OrderWorkflow::run(
   self : OrderWorkflow,
   event : @bindings.WorkflowEvent,
   step : @bindings.WorkflowStep,
 ) -> Json raise Error {
   let _ = self
-  let validated : @json.Json = step.do_step("validate-order", async fn(step_ctx) {
-    let payload_obj = match event.payload {
-      Object(obj) => obj
-      _ => fail("order payload must be a JSON object")
+  let top_fail_mode = match event.payload {
+    Object(obj) => object_string_or(obj, "failMode", "")
+    _ => ""
+  }
+  if top_fail_mode == "run-non-retryable" {
+    raise @bindings.NonRetryableError("fatal top-level error")
+  }
+  if top_fail_mode == "catch-non-retryable" {
+    let caught_msg : String = try {
+      let _ = step.do_step(
+        "validate-order",
+        config=@bindings.WorkflowStepConfig::new(
+          retries_limit=3,
+          retries_delay="10 milliseconds",
+        ),
+        async fn(_step_ctx) {
+          let _ = bump_validate_attempts(event.instance_id)
+          raise @bindings.NonRetryableError("invalid payment method")
+        },
+      )
+      ""
+    } catch {
+      @bindings.NonRetryableError(msg) => msg
+      err => "unexpected: \{err}"
     }
-    let order_id = match payload_obj.get("orderId") {
-      Some(String(s)) => s
-      _ => fail("order payload is missing orderId")
-    }
-    let amount = match payload_obj.get("amount") {
-      Some(Number(n, ..)) => n
-      _ => fail("order payload is missing amount")
-    }
-    let out : Map[String, Json] = Map([])
-    out.set("orderId", Json::string(order_id))
-    out.set("amount", Json::number(amount))
-    out.set("attempt", Json::number(step_ctx.attempt.to_double()))
-    Json::object(out)
-  })
+    return Json::object(
+      Map([
+        ("caught", Json::boolean(true)),
+        ("reason", Json::string(caught_msg)),
+      ]),
+    )
+  }
+  let validated : @json.Json = step.do_step(
+    "validate-order",
+    config=@bindings.WorkflowStepConfig::new(
+      retries_limit=3,
+      retries_delay="10 milliseconds",
+    ),
+    async fn(step_ctx) {
+      let recorded_attempts = bump_validate_attempts(event.instance_id)
+      let payload_obj = match event.payload {
+        Object(obj) => obj
+        _ => fail("order payload must be a JSON object")
+      }
+      let fail_mode = object_string_or(payload_obj, "failMode", "")
+      if fail_mode == "non-retryable" {
+        raise @bindings.NonRetryableError("invalid payment method")
+      }
+      if fail_mode == "retry-once" && recorded_attempts == 1 {
+        fail("transient validation failure")
+      }
+      let order_id = match payload_obj.get("orderId") {
+        Some(String(s)) => s
+        _ => fail("order payload is missing orderId")
+      }
+      let amount = match payload_obj.get("amount") {
+        Some(Number(n, ..)) => n
+        _ => fail("order payload is missing amount")
+      }
+      let out : Map[String, Json] = Map([])
+      out.set("orderId", Json::string(order_id))
+      out.set("amount", Json::number(amount))
+      out.set("attempt", Json::number(step_ctx.attempt.to_double()))
+      Json::object(out)
+    },
+  )
   step.sleep("cooldown", "1 second")
   let approval = step.wait_for_event(
     "await-approval",
@@ -118,6 +182,24 @@ pub async fn fetch(
         CfError(msg) => return json_error(msg, status=500)
       }
       @http.Response::json(Json::object(Map([("id", Json::string(id))])))
+    }
+    (@http.Method::Get, "/orders/attempts") => {
+      let id = match req.query("id") {
+        Some(v) => v
+        None => return json_error("missing id query parameter")
+      }
+      let count = match validate_attempts.get(id) {
+        Some(n) => n
+        None => 0
+      }
+      @http.Response::json(
+        Json::object(
+          Map([
+            ("id", Json::string(id)),
+            ("attempts", Json::number(count.to_double())),
+          ]),
+        ),
+      )
     }
     (@http.Method::Get, "/orders/status") => {
       let id = match req.query("id") {

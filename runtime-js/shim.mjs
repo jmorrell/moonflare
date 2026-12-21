@@ -20,6 +20,14 @@ import {
   getHandleEntry,
 } from "./ops/handles.mjs";
 import { cancelAndUnlockStream } from "./ops/stream.mjs";
+import {
+  applyRetryableMethods,
+  resolveEntrypointBaseClass,
+} from "./ops/common.mjs";
+import { makeNonRetryableError } from "./ops/workflow.mjs";
+
+const KIND_WORKFLOW_RUN = 13;
+const KIND_PIPELINE_TRANSFORM = 15;
 
 const waitUntilMapsByEngine = new WeakMap();
 
@@ -475,22 +483,14 @@ export function createWorkerEntrypointClass(
 export function createWorkflowEntrypointClass(
   className,
   getEngine,
-  { baseClass } = {},
+  { baseClass, NonRetryableError } = {},
 ) {
   if (typeof getEngine !== "function") {
     throw new Error(
       "[moonflare] createWorkflowEntrypointClass requires a getEngine() function",
     );
   }
-  const Base =
-    typeof baseClass === "function"
-      ? baseClass
-      : class {
-          constructor(ctx, env) {
-            this.ctx = ctx;
-            this.env = env;
-          }
-        };
+  const Base = resolveEntrypointBaseClass(baseClass);
 
   class MoonFlareWorkflowEntrypoint extends Base {
     constructor(ctx, env) {
@@ -524,15 +524,21 @@ export function createWorkflowEntrypointClass(
           event: { payload, timestamp, instanceId, workflowName },
         });
         const result = await engine.dispatch(
-          13,
+          KIND_WORKFLOW_RUN,
           meta,
           new Uint8Array(0),
           makeContext(engine, this.env, this.ctx, {
             handleScope: scope,
             workflowStep: step,
+            NonRetryableError,
           }),
         );
         const parsed = parseResultMeta(result);
+        if (parsed && typeof parsed.nonRetryableError === "string") {
+          throw makeNonRetryableError(parsed.nonRetryableError, {
+            NonRetryableError,
+          });
+        }
         return parsed && Object.prototype.hasOwnProperty.call(parsed, "result")
           ? parsed.result
           : null;
@@ -543,6 +549,61 @@ export function createWorkflowEntrypointClass(
   }
 
   return MoonFlareWorkflowEntrypoint;
+}
+
+export function createPipelineTransformationEntrypointClass(
+  className,
+  getEngine,
+  { baseClass } = {},
+) {
+  if (typeof getEngine !== "function") {
+    throw new Error(
+      "[moonflare] createPipelineTransformationEntrypointClass requires a getEngine() function",
+    );
+  }
+  const Base = resolveEntrypointBaseClass(baseClass);
+
+  class MoonFlarePipelineTransformationEntrypoint extends Base {
+    constructor(ctx, env) {
+      super(ctx, env);
+      this.ctx = ctx;
+      this.env = env;
+    }
+
+    async run(records, metadata) {
+      const engine = getEngine();
+      const scope = beginHandleScope();
+      try {
+        const md = metadata || {};
+        const meta = JSON.stringify({
+          className,
+          records: Array.isArray(records) ? records : [],
+          metadata: {
+            pipelineId:
+              md.pipelineId !== undefined && md.pipelineId !== null
+                ? String(md.pipelineId)
+                : "",
+            pipelineName:
+              md.pipelineName !== undefined && md.pipelineName !== null
+                ? String(md.pipelineName)
+                : "",
+          },
+        });
+        const result = await engine.dispatch(
+          KIND_PIPELINE_TRANSFORM,
+          meta,
+          new Uint8Array(0),
+          makeContext(engine, this.env, this.ctx, { handleScope: scope }),
+        );
+        const parsed = parseResultMeta(result);
+        return parsed && Array.isArray(parsed.records) ? parsed.records : [];
+      } finally {
+        endHandleScope(scope);
+      }
+    }
+  }
+
+  return MoonFlarePipelineTransformationEntrypoint;
 }
 
 function durableObjectBase() {
@@ -557,7 +618,13 @@ let nextDoIncarnation = 1;
 export function createDurableObjectClass(
   className,
   getEngine,
-  { baseClass, rpcMethods = [], hasWebSocket = false } = {},
+  {
+    baseClass,
+    rpcMethods = [],
+    hasWebSocket = false,
+    retryable = null,
+    retryableMethods = [],
+  } = {},
 ) {
   if (typeof getEngine !== "function") {
     throw new Error(
@@ -806,6 +873,13 @@ export function createDurableObjectClass(
       }
     };
   }
+
+  applyRetryableMethods(
+    MoonFlareDurableObject,
+    className,
+    retryable,
+    retryableMethods,
+  );
 
   return MoonFlareDurableObject;
 }

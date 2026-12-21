@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +19,7 @@ import { loadCloudflareWorkerConfig } from "../vite-plugin/config-loader.mjs";
 import {
   qualifyType,
   renderDurableObjectMoonbitCode,
+  renderPipelineTransformationEntrypointMoonbitCode,
   renderServiceEntrypointMoonbitCode,
   renderWorkflowEntrypointMoonbitCode,
   validateCloudflareConfigExports,
@@ -4399,9 +4400,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       );
       expect(prod.content).toContain('@cf_sys.Workflow::from_env(self.env, "WORKFLOW")');
       expect(prod.content).toContain(
-        "pub fn AppEnv::browser(self : AppEnv) -> @cf_sys.Fetcher raise @cf_sys.CfError",
+        "pub fn AppEnv::browser(self : AppEnv) -> @cf_sys.BrowserRun raise @cf_sys.CfError",
       );
-      expect(prod.content).toContain('@cf_sys.Fetcher::from_env(self.env, "BROWSER")');
+      expect(prod.content).toContain('@cf_sys.BrowserRun::from_env(self.env, "BROWSER")');
       expect(prod.content).toContain(
         "pub fn AppEnv::kv(self : AppEnv) -> @cf_sys.KVNamespace raise @cf_sys.CfError",
       );
@@ -4628,5 +4629,868 @@ describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", 
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins", () => {
+  it("generates typed AppEnv accessors for all 41 cf@1.2.0 bindings and compiles on JS and WasmGC", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cf-1-2-all-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "all_cf_1_2_bindings"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/cf",',
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "moonbitlang/core/json",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "all-bindings-worker",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          '      AGENT_MEMORY: bindings.agentMemory({ namespace: "mem" }),',
+          "      AI: bindings.ai(),",
+          '      AI_SEARCH: bindings.aiSearch({ name: "docs" }),',
+          '      AI_SEARCH_NS: bindings.aiSearchNamespace({ namespace: "default" }),',
+          '      AE: bindings.analyticsEngineDataset({ name: "metrics" }),',
+          "      ANALYTICS_SQL: bindings.analyticsSql(),",
+          '      ARTIFACTS: bindings.artifacts({ namespace: "repos" }),',
+          "      ASSETS: bindings.assets(),",
+          "      BROWSER: bindings.browser(),",
+          '      DB: bindings.d1({ name: "main-db" }),',
+          '      DISPATCH: bindings.dispatchNamespace({ namespace: "ns" }),',
+          '      MY_DO: bindings.durableObject({ worker: "self", exportName: "MyDo" }),',
+          '      AWS_CRED: bindings.federatedCredential({ provider: "aws", roleArn: "arn:aws:iam::123456789012:role/test", region: "us-east-1" }),',
+          '      GCP_CRED: bindings.federatedCredential({ provider: "gcp", workloadIdentityProvider: "projects/123/locations/global/workloadIdentityPools/p/providers/g" }),',
+          '      FLAGSHIP: bindings.flagship({ id: "flagship-1" }),',
+          '      HD: bindings.hyperdrive({ id: "hd-1" }),',
+          "      IMAGES: bindings.images(),",
+          '      CFG_JSON: bindings.json({ ok: true }),',
+          '      K2: bindings.k2({ id: "k2-stream" }),',
+          "      KV: bindings.kv(),",
+          '      LOGFWDR: bindings.logfwdr({ destination: "dest" }),',
+          "      MEDIA: bindings.media(),",
+          '      MTLS: bindings.mtlsCertificate({ id: "cert-1" }),',
+          '      OIDC: bindings.oidcToken({ audience: "https://api.example.com" }),',
+          "      OTLP: bindings.otlp(),",
+          '      PIPE: bindings.pipeline({ streamId: "stream-1" }),',
+          '      JOBS: bindings.queue({ name: "jobs" }),',
+          '      BUCKET: bindings.r2({ name: "files" }),',
+          '      RL: bindings.rateLimit({ namespace: "rl", simple: { limit: 10, period: 60 } }),',
+          '      RTK: bindings.realtimeKit({ id: "rtk-app" }),',
+          "      API_KEY: bindings.secret(),",
+          '      STORE_SECRET: bindings.secretsStoreSecret({ storeId: "store-1", secretName: "tok" }),',
+          "      MAILER: bindings.sendEmail(),",
+          "      STREAM: bindings.stream(),",
+          '      APP_ENV: bindings.text("prod"),',
+          '      VEC: bindings.vectorize({ name: "idx" }),',
+          "      VERSION: bindings.versionMetadata(),",
+          '      VPC_NET: bindings.vpcNetwork({ tunnelId: "tunnel-1" }),',
+          '      VPC_SVC: bindings.vpcService({ id: "vpc-svc-1" }),',
+          '      SVC: bindings.worker({ worker: "remote-svc" }),',
+          "      LOADER: bindings.workerLoader(),",
+          '      WF: bindings.workflow({ worker: "self", exportName: "MyWf" }),',
+          "    },",
+          "    exports: {",
+          "      MyDo: exports.durableObject(),",
+          '      MyWf: exports.workflow({ name: "my-wf" }),',
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct MyDo {",
+          "  _ctx : @bindings.DurableObjectContext",
+          "}",
+          "pub impl @bindings.DurableObject for MyDo with init(ctx, _env) {",
+          "  { _ctx: ctx }",
+          "}",
+          "pub fn MyDo::ping(self : MyDo) -> String {",
+          "  ignore(self)",
+          '  "pong"',
+          "}",
+          "",
+          "pub struct MyWf {",
+          "  _env : @runtime.Env",
+          "}",
+          "pub impl @bindings.WorkflowEntrypoint for MyWf with init(_ctx, env) {",
+          "  { _env: env }",
+          "}",
+          "pub async fn MyWf::run(self : MyWf, _event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error {",
+          "  ignore(self)",
+          '  step.sleep("wait", "1 second")',
+          '  Json::string("ok")',
+          "}",
+          "",
+          "pub async fn fetch(",
+          "  _req : @http.Request,",
+          "  env : AppEnv,",
+          "  _ctx : @runtime.ExecutionContext,",
+          ") -> @http.Response raise Error {",
+          "  let _ : @cf.AgentMemoryNamespace = env.agent_memory()",
+          "  let _ : @cf.Ai = env.ai()",
+          "  let _ : @cf.AiSearchInstance = env.ai_search()",
+          "  let _ : @cf.AiSearchNamespace = env.ai_search_ns()",
+          "  let _ : @cf.AnalyticsEngineDataset = env.ae()",
+          "  let _ : @cf.AnalyticsSQLBinding = env.analytics_sql()",
+          "  let _ : @cf.Artifacts = env.artifacts()",
+          "  let _ : @bindings.ServiceFetcher = env.assets()",
+          "  let _ : @cf.BrowserRun = env.browser()",
+          "  let _ : @cf.D1Database = env.db()",
+          "  let _ : @cf.DispatchNamespace = env.dispatch()",
+          "  let _ : MyDoNamespace = env.my_do()",
+          "  let _ : @cf.AwsCredentialBinding = env.aws_cred()",
+          "  let _ : @cf.FederatedCredentialBinding = env.gcp_cred()",
+          "  let _ : @cf.Flagship = env.flagship()",
+          "  let _ : @cf.Hyperdrive = env.hd()",
+          "  let _ : @cf.ImagesBinding = env.images()",
+          "  let _ : Json? = env.cfg_json()",
+          "  let _ : @cf.K2Producer = env.k2()",
+          "  let _ : @cf.KVNamespace = env.kv()",
+          "  let _ : @cf.JsValue = env.logfwdr()",
+          "  let _ : @cf.MediaBinding = env.media()",
+          "  let _ : @cf.Fetcher = env.mtls()",
+          "  let _ : @cf.OidcTokenBinding = env.oidc()",
+          "  let _ : @cf.OtlpIngester = env.otlp()",
+          "  let _ : @cf.Pipeline = env.pipe()",
+          "  let _ : @cf.Queue = env.jobs()",
+          "  let _ : @cf.R2Bucket = env.bucket()",
+          "  let _ : @cf.RateLimit = env.rl()",
+          "  let _ : @cf.RealtimeKitBinding = env.rtk()",
+          "  let _ : String = env.api_key()",
+          "  let _ : @cf.SecretsStoreSecret = env.store_secret()",
+          "  let _ : @cf.SendEmail = env.mailer()",
+          "  let _ : @cf.StreamBinding = env.stream()",
+          "  let _ : String = env.app_env()",
+          "  let _ : @cf.Vectorize = env.vec()",
+          "  let _ : @cf.WorkerVersionMetadata = env.version()",
+          "  let _ : @cf.Fetcher = env.vpc_net()",
+          "  let _ : @cf.Fetcher = env.vpc_svc()",
+          "  let _ : @bindings.ServiceFetcher = env.svc()",
+          "  let _ : @cf.WorkerLoader = env.loader()",
+          "  let _ : @cf.Workflow = env.wf()",
+          '  @http.Response::text("all-41-ok")',
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const loaded = await loadCloudflareWorkerConfig(
+        path.join(appDir, "cloudflare.config.ts"),
+      );
+      // 42 entries because federatedCredential is exercised for both aws and gcp.
+      expect(loaded.worker.env).toHaveLength(42);
+      expect(loaded.worker.env.find((e) => e.key === "AWS_CRED")).toMatchObject({
+        kind: "federatedCredential",
+        provider: "aws",
+      });
+      expect(loaded.worker.env.find((e) => e.key === "GCP_CRED")).toMatchObject({
+        kind: "federatedCredential",
+        provider: "gcp",
+      });
+
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        for (const target of ["js", "wasm-gc"]) {
+          const gen = await generateMoonflareTypes({
+            pkgDir: appDir,
+            moduleRoot: appDir,
+            moduleName: "all_cf_1_2_bindings",
+            target,
+          });
+          expect(gen.warnings).toEqual([]);
+          expect(gen.content).toContain("AppEnv::browser(self : AppEnv) -> @cf.BrowserRun");
+          expect(gen.content).toContain("AppEnv::aws_cred(self : AppEnv) -> @cf.AwsCredentialBinding");
+          expect(gen.content).toContain("AppEnv::gcp_cred(self : AppEnv) -> @cf.FederatedCredentialBinding");
+          expect(gen.content).toContain("AppEnv::k2(self : AppEnv) -> @cf.K2Producer");
+          expect(gen.content).toContain("AppEnv::otlp(self : AppEnv) -> @cf.OtlpIngester");
+          expect(gen.content).toContain("AppEnv::logfwdr(self : AppEnv) -> @cf.JsValue");
+          expect(gen.content).toContain("AppEnv::mtls(self : AppEnv) -> @cf.Fetcher");
+          expect(gen.content).toContain("AppEnv::vpc_svc(self : AppEnv) -> @cf.Fetcher");
+          expect(gen.content).toContain("AppEnv::vpc_net(self : AppEnv) -> @cf.Fetcher");
+          expect(gen.content).toContain("AppEnv::version(self : AppEnv) -> @cf.WorkerVersionMetadata");
+
+          const compiled = compileMoonbitPackage({
+            pkgDir: appDir,
+            target,
+            release: false,
+            wasmOpt: false,
+          });
+          expect(fs.existsSync(compiled.artifact)).toBe(true);
+        }
+        expect(warnSpy).not.toHaveBeenCalled();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("emits a clear warning instead of silently skipping unrecognized future binding types", async () => {
+    const dir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-unknown-binding-")),
+    );
+    try {
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/runtime",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          "export default {",
+          "  worker: {",
+          '    name: "future-worker",',
+          "    env: {",
+          '      NEXT_GEN: { type: "future-quantum-binding" },',
+          "    },",
+          "  },",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const res = await generateMoonflareTypes({
+          pkgDir: dir,
+          moduleRoot: dir,
+          moduleName: "probe",
+          target: "js",
+          write: false,
+        });
+        expect(res.warnings).toHaveLength(1);
+        expect(res.warnings[0]).toContain("NEXT_GEN");
+        expect(res.warnings[0]).toContain("future-quantum-binding");
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("NEXT_GEN"));
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining("future-quantum-binding"),
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers PipelineTransformationEntrypoint, validates exports, and emits cloudflare:pipelines on JS and WasmGC", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-pipeline-ep-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "pipeline_ep_worker"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          '  "moonbitlang/core/json",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        [
+          'import { defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "pipeline-ep-worker",',
+          '    compatibilityDate: "2026-03-01",',
+          "    exports: {",
+          "      EnrichEvents: exports.worker(),",
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct EnrichEvents {",
+          "  _env : @runtime.Env",
+          "}",
+          "pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {",
+          "  { _env: env }",
+          "}",
+          "pub impl @bindings.PipelineTransformationEntrypoint for EnrichEvents with run(self, records, metadata) {",
+          "  ignore(self)",
+          "  let out : Array[Json] = []",
+          "  for rec in records {",
+          "    let obj : Map[String, Json] = match rec {",
+          "      Object(m) => m",
+          "      _ => {}",
+          "    }",
+          '    obj["pipeline"] = Json::string(metadata.pipeline_name)',
+          "    out.push(Json::object(obj))",
+          "  }",
+          "  out",
+          "}",
+          "pub fn fetch(_req : @http.Request, _env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
+          '  @http.Response::text("ok")',
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const discovered = discoverPackage({
+        pkgDir: appDir,
+        moduleName: "pipeline_ep_worker",
+        moduleRoot: appDir,
+      });
+      expect(discovered.pipelineEntrypoints).toHaveLength(1);
+      expect(discovered.pipelineEntrypoints[0].name).toBe("EnrichEvents");
+
+      const { initLines } = renderPipelineTransformationEntrypointMoonbitCode({
+        pipelineEntrypoints: discovered.pipelineEntrypoints,
+        userAlias: "user",
+      });
+      const wrapperCode = initLines.join("\n");
+      expect(wrapperCode).toContain("on_pipeline_transform");
+      expect(wrapperCode).toContain('"EnrichEvents"');
+
+      // Worker export in cloudflare.config.ts is satisfied by a PipelineTransformationEntrypoint.
+      expect(() =>
+        validateCloudflareConfigExports({
+          config: {
+            worker: {
+              exports: [{ key: "EnrichEvents", kind: "worker", type: "worker" }],
+            },
+          },
+          allDoNames: [],
+          serviceEntrypointNames: [],
+          workflowNames: [],
+          pipelineEntrypointNames: ["EnrichEvents"],
+        }),
+      ).not.toThrow();
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflareJs({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain(
+        'import { PipelineTransformationEntrypoint as __mf_PipelineTransformationEntrypoint } from "cloudflare:pipelines";',
+      );
+      expect(jsOut).toContain(
+        'export const EnrichEvents = __mf_createNativePipelineTransformationEntrypointClass("EnrichEvents"',
+      );
+
+      const wasmOut = await moonflareWasm({
+        release: false,
+        wasmOpt: false,
+      }).load.call(ctx, path.join(appDir, "worker.mbt"));
+      expect(wasmOut).toContain(
+        'import { PipelineTransformationEntrypoint as __mf_PipelineTransformationEntrypoint } from "cloudflare:pipelines";',
+      );
+      expect(wasmOut).toContain(
+        'export const EnrichEvents = __mf_createPipelineTransformationEntrypointClass("EnrichEvents"',
+      );
+
+      // Actually execute the compiled JS and WasmGC artifacts end-to-end.
+      const { pathToFileURL } = await import("node:url");
+      const {
+        initNativeJsHandlers,
+        createNativePipelineTransformationEntrypointClass,
+      } = await import("../runtime-js/native-js-worker.mjs");
+      const { build } = await import("esbuild");
+      const { Miniflare } = await import("miniflare");
+
+      const compiledJs = compileMoonbitPackage({
+        pkgDir: appDir,
+        target: "js",
+        release: false,
+        wasmOpt: false,
+      });
+      const jsMod = await import(pathToFileURL(compiledJs.artifact).href);
+      const JsEnrich = createNativePipelineTransformationEntrypointClass(
+        "EnrichEvents",
+        initNativeJsHandlers(jsMod.mf_init),
+      );
+      const jsInst = new JsEnrich({}, {});
+      const jsRecords = await jsInst.run(
+        [{ id: 1 }, { id: 2 }],
+        { pipelineId: "pipe-1", pipelineName: "events-prod" },
+      );
+      expect(jsRecords).toEqual([
+        { id: 1, pipeline: "events-prod" },
+        { id: 2, pipeline: "events-prod" },
+      ]);
+
+      // Run the WasmGC artifact inside Miniflare with wasm_esm_integration_builtins
+      // so wasm:js/string-constants works on both Node 22 (CI) and newer Node versions.
+      const compiledWasm = compileMoonbitPackage({
+        pkgDir: appDir,
+        target: "wasm-gc",
+        release: false,
+        wasmOpt: false,
+      });
+      const wasmEntrySource = `
+import wasmModule from "./worker.wasm";
+import { createPipelineTransformationEntrypointClass } from ${JSON.stringify(path.join(ROOT, "runtime-js", "shim.mjs"))};
+import { createWasmEngine } from ${JSON.stringify(path.join(ROOT, "runtime-js", "wasm-host.mjs"))};
+const engine = createWasmEngine(wasmModule);
+const WasmEnrich = createPipelineTransformationEntrypointClass("EnrichEvents", () => engine);
+export default {
+  async fetch() {
+    const inst = new WasmEnrich({}, {});
+    const records = await inst.run(
+      [{ id: 1 }, { id: 2 }],
+      { pipelineId: "pipe-1", pipelineName: "events-prod" },
+    );
+    return Response.json(records);
+  },
+};
+`;
+      const bundled = await build({
+        stdin: {
+          contents: wasmEntrySource,
+          resolveDir: ROOT,
+          sourcefile: "pipeline-ep-entry.mjs",
+        },
+        bundle: true,
+        format: "esm",
+        target: "es2022",
+        platform: "neutral",
+        write: false,
+        external: ["./worker.wasm"],
+      });
+      const mf = new Miniflare({
+        workers: [
+          {
+            config: {
+              name: "pipeline-ep-wasm",
+              compatibilityDate: "2026-03-01",
+              compatibilityFlags: ["wasm_esm_integration_builtins"],
+              manifest: {
+                mainModule: "worker.mjs",
+                modules: {
+                  "worker.mjs": {
+                    type: "esm",
+                    contents: bundled.outputFiles[0].text,
+                  },
+                  "worker.wasm": {
+                    type: "wasm",
+                    contents: new Uint8Array(
+                      fs.readFileSync(compiledWasm.artifact),
+                    ),
+                  },
+                },
+              },
+            },
+          },
+        ],
+      });
+      try {
+        const res = await mf.dispatchFetch("https://example.com/");
+        expect(res.status).toBe(200);
+        const wasmRecords = await res.json();
+        expect(wasmRecords).toEqual([
+          { id: 1, pipeline: "events-prod" },
+          { id: 2, pipeline: "events-prod" },
+        ]);
+      } finally {
+        await mf.dispose();
+      }
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers and validates DurableObject retryable_methods and emits cloudflare:durable-objects only when used", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-do-retryable-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "do_retryable_worker"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter {",
+          "  _ctx : @bindings.DurableObjectContext",
+          "}",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
+          "  { _ctx: ctx }",
+          "}",
+          "pub impl @bindings.DurableObject for Counter with retryable_methods(_self) {",
+          '  ["get_count"]',
+          "}",
+          "pub fn Counter::get_count(self : Counter) -> Int {",
+          "  ignore(self)",
+          "  42",
+          "}",
+          "pub fn fetch(_req : @http.Request, _env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
+          '  @http.Response::text("ok")',
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const discovered = discoverPackage({
+        pkgDir: appDir,
+        moduleName: "do_retryable_worker",
+        moduleRoot: appDir,
+      });
+      expect(discovered.durableObjects[0].retryableMethods).toEqual(["get_count"]);
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflareJs({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain(
+        'import { retryable as __mf_retryable } from "cloudflare:durable-objects";',
+      );
+      expect(jsOut).toContain('retryable: __mf_retryable, retryableMethods: ["get_count"]');
+
+      const wasmOut = await moonflareWasm({
+        release: false,
+        wasmOpt: false,
+      }).load.call(ctx, path.join(appDir, "worker.mbt"));
+      expect(wasmOut).toContain(
+        'import { retryable as __mf_retryable } from "cloudflare:durable-objects";',
+      );
+      expect(wasmOut).toContain('retryable: __mf_retryable, retryableMethods: ["get_count"]');
+
+      // Unknown method name in retryable_methods must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          'pub impl @bindings.DurableObject for Counter with retryable_methods(_self) { ["does_not_exist"] }',
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/lists "does_not_exist", which is not an exported method/);
+
+      // Dynamic expression in retryable_methods must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "fn names() -> Array[String] { [] }",
+          "pub impl @bindings.DurableObject for Counter with retryable_methods(_self) { names() }",
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/static string array literal/);
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("emits cloudflare:email, cloudflare:workflows, and cloudflare:workers imports on JS and WasmGC", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cf-builtins-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "cf_builtins_worker"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/bindings",',
+          '  "jmorrell/moonflare/cf",',
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct DemoWf { _env : @runtime.Env }",
+          "pub impl @bindings.WorkflowEntrypoint for DemoWf with init(_ctx, env) { { _env: env } }",
+          "pub async fn DemoWf::run(self : DemoWf, _event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error {",
+          "  ignore(self)",
+          '  let _ = step.do_step("fail-fast", async fn(_step_ctx) -> Json raise Error {',
+          '    let _ = self._env.var_opt("UNUSED")',
+          '    raise @bindings.NonRetryableError("stop now")',
+          "  })",
+          '  Json::string("ok")',
+          "}",
+          "pub async fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
+          '  @runtime.wait_until(async fn() noraise { let _ = env.var_opt("BG") catch { _ => None } })',
+          '  let msg = @cf.EmailMessage::new("a@example.com", "b@example.com", "Subject: hi\\r\\n\\r\\nhello")',
+          '  let mailer = @cf.SendEmail::from_env(env, "MAILER")',
+          "  let _ = mailer.send(msg)",
+          '  @http.Response::text("ok")',
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflareJs({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
+      expect(jsOut).toContain('import * as __mf_cf_email from "cloudflare:email";');
+      expect(jsOut).toContain(
+        'import { NonRetryableError as __mf_NonRetryableError } from "cloudflare:workflows";',
+      );
+      expect(jsOut).not.toContain("cloudflare:durable-objects");
+      expect(jsOut).not.toContain("cloudflare:pipelines");
+
+      const wasmOut = await moonflareWasm({
+        release: false,
+        wasmOpt: false,
+      }).load.call(ctx, path.join(appDir, "worker.mbt"));
+      expect(wasmOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
+      expect(wasmOut).toContain('import * as __mf_cf_email from "cloudflare:email";');
+      expect(wasmOut).toContain(
+        'import { NonRetryableError as __mf_NonRetryableError } from "cloudflare:workflows";',
+      );
+      expect(wasmOut).toContain("cfEmail: __mf_cf_email");
+      expect(wasmOut).not.toContain("cloudflare:durable-objects");
+      expect(wasmOut).not.toContain("cloudflare:pipelines");
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("emits cloudflare:workers when only @runtime.wait_until is used without @cf", async () => {
+    const workDir = linkRootNodeModules(
+      fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-runtime-wait-until-")),
+    );
+    try {
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "runtime_wait_until_worker"',
+          'version = "0.1.0"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/runtime",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
+          '  @runtime.wait_until(async fn() noraise { let _ = env.var_opt("BG") catch { _ => None } })',
+          '  @http.Response::text("bg-ok")',
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflareJs({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
+
+      const wasmOut = await moonflareWasm({
+        release: false,
+        wasmOpt: false,
+      }).load.call(ctx, path.join(appDir, "worker.mbt"));
+      expect(wasmOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
+      expect(wasmOut).toContain("cfWorkers: __mf_cf_workers");
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects structs implementing multiple entrypoint traits and duplicate export names across groups", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-multi-trait-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "moon.pkg"),
+        'import {\n  "jmorrell/moonflare/bindings",\n  "jmorrell/moonflare/runtime",\n}\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, "worker.mbt"),
+        [
+          "pub struct Dual { _env : @runtime.Env }",
+          "pub impl @bindings.WorkerEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
+          "pub impl @bindings.PipelineTransformationEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: dir,
+          moduleName: "probe",
+          moduleRoot: dir,
+        }),
+      ).toThrow(/implements multiple entrypoint traits/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    expect(() =>
+      buildClassSpecs({
+        workflows: [{ name: "Shared" }],
+        pipelineEntrypoints: [{ name: "Shared" }],
+      }),
+    ).toThrow(/Duplicate entrypoint export name "Shared"/);
   });
 });

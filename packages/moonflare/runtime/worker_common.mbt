@@ -44,6 +44,9 @@ pub const KIND_WORKFLOW_RUN : Int32 = 13
 pub const KIND_WORKFLOW_STEP_CALLBACK : Int32 = 14
 
 ///|
+pub const KIND_PIPELINE_TRANSFORM : Int32 = 15
+
+///|
 pub(all) struct EventPayload {
   meta : String
   body : Bytes

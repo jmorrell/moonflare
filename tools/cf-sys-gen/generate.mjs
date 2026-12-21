@@ -62,6 +62,7 @@ const RESERVED_MBT_IDENTS = new Set([
   "default",
   "namespace",
   "include",
+  "ref",
 ]);
 
 function toSnakeCase(name) {
@@ -337,6 +338,7 @@ function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet, enum
     case "bool":
     case "double":
     case "int":
+    case "bytes":
     case "json":
     case "js_value":
     case "string_map":
@@ -563,43 +565,105 @@ function resolveDeclMembers(decl, declMap, typeAliasMap, visited) {
   return out;
 }
 
-function normalizeOptionStructFieldType(t) {
+function normalizeOptionStructFieldType(t, { preserveJsValue = false } = {}) {
   if (!t) return { kind: "json" };
-  if (t.kind === "js_value") return { kind: "json" };
+  if (t.kind === "js_value" && !preserveJsValue) return { kind: "json" };
   if (t.kind === "option") {
-    const inner = normalizeOptionStructFieldType(t.inner);
+    const inner = normalizeOptionStructFieldType(t.inner, { preserveJsValue });
     if (inner.kind === "option") return inner;
     return { kind: "option", inner };
   }
   if (t.kind === "array") {
-    return { kind: "array", inner: normalizeOptionStructFieldType(t.inner) };
+    return { kind: "array", inner: normalizeOptionStructFieldType(t.inner, { preserveJsValue }) };
   }
   return t;
 }
 
+function resolveRelativeDtsPath(fromFile, specifier) {
+  if (!specifier || !specifier.startsWith(".")) return null;
+  const base = path.resolve(path.dirname(fromFile), specifier);
+  const candidates = [base];
+  if (base.endsWith(".mjs")) candidates.push(base.replace(/\.mjs$/, ".d.mts"));
+  if (base.endsWith(".js")) candidates.push(base.replace(/\.js$/, ".d.ts"));
+  if (base.endsWith(".cjs")) candidates.push(base.replace(/\.cjs$/, ".d.cts"));
+  candidates.push(`${base}.d.mts`, `${base}.d.ts`);
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+  }
+  return null;
+}
+
+function loadDtsDeclarations(entryPath, declMap, typeAliasMap, { only = null, allowOverwrite = true } = {}) {
+  const visitedFiles = new Set();
+  const onlySet = Array.isArray(only) ? new Set(only) : null;
+  const resolvedEntry = path.resolve(entryPath);
+  if (!fs.existsSync(resolvedEntry)) {
+    throw new Error(`[cf-sys-gen] Missing declaration file: ${entryPath}`);
+  }
+
+  function visitFile(filePath, canOverwrite) {
+    const resolved = path.resolve(filePath);
+    if (visitedFiles.has(resolved) || !fs.existsSync(resolved)) return null;
+    visitedFiles.add(resolved);
+    const sourceText = fs.readFileSync(resolved, "utf8");
+    const sf = ts.createSourceFile(resolved, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+
+    const referencedFiles = [];
+    function collect(node) {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier)
+      ) {
+        const nextFile = resolveRelativeDtsPath(resolved, node.moduleSpecifier.text);
+        if (nextFile) referencedFiles.push(nextFile);
+      }
+      if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) {
+        if (node.name) {
+          const name = node.name.text;
+          if ((!onlySet || onlySet.has(name)) && (canOverwrite || (!declMap.has(name) && !typeAliasMap.has(name)))) {
+            const list = declMap.get(name) || [];
+            list.push(node);
+            declMap.set(name, list);
+          }
+        }
+      } else if (ts.isTypeAliasDeclaration(node)) {
+        const name = node.name.text;
+        if ((!onlySet || onlySet.has(name)) && (canOverwrite || (!declMap.has(name) && !typeAliasMap.has(name)))) {
+          typeAliasMap.set(name, node);
+        }
+      }
+      ts.forEachChild(node, collect);
+    }
+    collect(sf);
+
+    for (const nextFile of referencedFiles) {
+      visitFile(nextFile, false);
+    }
+    return sf;
+  }
+
+  return visitFile(resolvedEntry, allowOverwrite);
+}
+
 function extractIr(manifest) {
   const dtsPath = path.resolve(ROOT, manifest.sourceDts);
-  const sourceText = fs.readFileSync(dtsPath, "utf8");
-  const sf = ts.createSourceFile(dtsPath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-
   const declMap = new Map();
   const typeAliasMap = new Map();
-  function collect(node) {
-    if (ts.isInterfaceDeclaration(node) || ts.isClassDeclaration(node)) {
-      if (node.name) {
-        const list = declMap.get(node.name.text) || [];
-        list.push(node);
-        declMap.set(node.name.text, list);
-      }
-    } else if (ts.isTypeAliasDeclaration(node)) {
-      typeAliasMap.set(node.name.text, node);
-    }
-    ts.forEachChild(node, collect);
+  const sf = loadDtsDeclarations(dtsPath, declMap, typeAliasMap, { allowOverwrite: true });
+
+  for (const extra of manifest.extraSourceDts || []) {
+    const extraPath = path.resolve(ROOT, typeof extra === "string" ? extra : extra.path);
+    const only = typeof extra === "object" && extra ? extra.only : null;
+    loadDtsDeclarations(extraPath, declMap, typeAliasMap, { only, allowOverwrite: false });
   }
-  collect(sf);
 
   const handleSet = new Set(Object.keys(manifest.interfaces));
-  const dataStructSet = new Set(manifest.dataStructs || []);
+  const extraDataStructs = manifest.extraDataStructs || [];
+  const dataStructSet = new Set([
+    ...(manifest.dataStructs || []),
+    ...extraDataStructs.map((entry) => entry.name),
+  ]);
   const optionStructNames = (manifest.optionStructs || []).map((entry) =>
     typeof entry === "string" ? entry : entry.name,
   );
@@ -1058,6 +1122,41 @@ function extractIr(manifest) {
     });
   }
 
+  for (const extra of extraDataStructs) {
+    const fields = [];
+    const seen = new Set();
+    for (const f of extra.fields || []) {
+      const jsName = f.jsName || f.name;
+      if (!jsName || seen.has(jsName)) continue;
+      seen.add(jsName);
+      const mbtName = safeMbtIdent(f.mbtName || f.name || jsName);
+      let fieldType = parseOverrideType(
+        f.type !== undefined ? f.type : "json",
+        handleSet,
+        dataStructSet,
+        optionStructSet,
+        enumMap,
+      );
+      fieldType = normalizeOptionStructFieldType(fieldType);
+      const optional = f.optional !== undefined ? Boolean(f.optional) : fieldType.kind === "option";
+      if (optional && fieldType.kind !== "option") {
+        fieldType = { kind: "option", inner: fieldType };
+      }
+      fields.push({
+        jsName,
+        mbtName,
+        optional,
+        type: fieldType,
+        default: typeof f.default === "string" ? f.default : undefined,
+      });
+    }
+    dataStructs.push({
+      name: extra.name,
+      doc: extra.doc || `Cloudflare \`${extra.name}\` data structure.`,
+      fields,
+    });
+  }
+
   // Extract option structs (interfaces, classes, and `type X = { ... }` aliases)
   const optionStructs = [];
   const optionStructOverrides = manifest.optionStructOverrides || {};
@@ -1117,7 +1216,9 @@ function extractIr(manifest) {
       } else {
         fieldType = classifyStructFieldType(member.type, structName, jsName);
       }
-      fieldType = normalizeOptionStructFieldType(fieldType);
+      fieldType = normalizeOptionStructFieldType(fieldType, {
+        preserveJsValue: hasTypeOverride,
+      });
       if (optional) {
         if (fieldType.kind !== "option") {
           fieldType = { kind: "option", inner: fieldType };
@@ -1160,7 +1261,9 @@ function extractIr(manifest) {
         optionStructSet,
         enumMap,
       );
-      fieldType = normalizeOptionStructFieldType(fieldType);
+      fieldType = normalizeOptionStructFieldType(fieldType, {
+        preserveJsValue: true,
+      });
       let required = f.required !== undefined ? Boolean(f.required) : fieldType.kind !== "option";
       if (!required) {
         if (fieldType.kind !== "option") {
@@ -1368,6 +1471,8 @@ function extractIr(manifest) {
         jsName: "constructor",
         mbtName: safeMbtIdent(c.name || "new"),
         doc: c.doc || "",
+        module: c.module || null,
+        exportName: c.exportName || ifaceName,
         params,
         typeParams,
         fixedArgs: {},
@@ -1481,6 +1586,8 @@ function mbtType(t) {
       return "Double";
     case "int":
       return "Int32";
+    case "bytes":
+      return "Bytes";
     case "json":
       return "Json";
     case "js_value":
@@ -1558,6 +1665,8 @@ function valueToJsValueExpr(expr, t) {
       return `js_from_double(${expr})`;
     case "int":
       return `js_from_int(${expr})`;
+    case "bytes":
+      return `js_from_bytes(${expr})`;
     case "json":
       return `json_to_js(${expr})`;
     case "js_value":
@@ -1579,7 +1688,7 @@ function valueToJsValueExpr(expr, t) {
         return `js_array_from_values(${expr})`;
       }
       if (t.inner.kind === "option_struct") {
-        return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
+        return `js_array_from_values(${expr}.map((__v) => __v.to_js_value()))`;
       }
       if (t.inner.kind === "double") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
@@ -1636,6 +1745,8 @@ function marshalArgToJsValue(expr, t) {
       return expr;
     case "json":
       return `json_to_js(${expr})`;
+    case "bytes":
+      return `js_from_bytes(${expr})`;
     case "string_map":
       return `string_map_to_js(${expr})`;
     case "data":
@@ -1651,7 +1762,7 @@ function marshalArgToJsValue(expr, t) {
         return `js_array_from_values(${expr})`;
       }
       if (t.inner.kind === "option_struct") {
-        return `js_array_from_values(${expr}.map(fn(__v) { __v.to_js_value() }))`;
+        return `js_array_from_values(${expr}.map((__v) => __v.to_js_value()))`;
       }
       if (t.inner.kind === "double") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
@@ -1670,6 +1781,9 @@ function marshalArgToJsValue(expr, t) {
     case "option": {
       const inner = t.inner;
       if (inner.kind === "json") return `json_opt_to_js(${expr})`;
+      if (inner.kind === "bytes") {
+        return `match ${expr} { Some(v) => js_from_bytes(v); None => js_undefined() }`;
+      }
       if (inner.kind === "string") return `string_opt_to_js(${expr})`;
       if (inner.kind === "js_value") return `js_opt_to_js(${expr})`;
       if (inner.kind === "string_map") {
@@ -1715,6 +1829,8 @@ function unmarshalJsValue(expr, t) {
       return `js_as_double(${expr})`;
     case "int":
       return `js_as_int(${expr})`;
+    case "bytes":
+      return `js_as_bytes(${expr})`;
     case "json":
       return `js_to_json(${expr})`;
     case "js_value":
@@ -1782,6 +1898,31 @@ function jsStaticCallee(typeName, jsName) {
 
 function jsCtorCallee(typeName) {
   return `new globalThis[${JSON.stringify(typeName)}]`;
+}
+
+function buildCtorInvokeExpr(typeName, c, { forWasmBridge = false } = {}) {
+  if (!c.module) {
+    return buildJsInvokeExpr(jsCtorCallee(typeName), c);
+  }
+  const exportName = c.exportName || typeName;
+  const jsCallArgs = buildJsCallArgs(c);
+  let modExpr;
+  if (c.module === "cloudflare:email") {
+    modExpr = forWasmBridge
+      ? "((globalThis && globalThis.__mf_cf_email) || cfEmail)"
+      : "(globalThis && globalThis.__mf_cf_email)";
+  } else if (c.module === "cloudflare:workers") {
+    modExpr = forWasmBridge
+      ? "((globalThis && globalThis.__mf_cf_workers) || cfWorkers)"
+      : "(globalThis && globalThis.__mf_cf_workers)";
+  } else {
+    throw new Error(`Unsupported constructor module: ${c.module}`);
+  }
+  const errMsg = JSON.stringify(`[cf_sys] ${c.module} export "${exportName}" is not available`);
+  if (c.params.some((p) => p.optional)) {
+    return `(() => { const __m = ${modExpr}; const __C = __m && __m[${JSON.stringify(exportName)}]; if (typeof __C !== "function") throw new Error(${errMsg}); const __a = [${jsCallArgs.join(", ")}]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new __C(...__a); })()`;
+  }
+  return `(() => { const __m = ${modExpr}; const __C = __m && __m[${JSON.stringify(exportName)}]; if (typeof __C !== "function") throw new Error(${errMsg}); return new __C(${jsCallArgs.join(", ")}); })()`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1896,22 +2037,22 @@ function emitSharedTypes(ir) {
 
     // FromJson impl using original camelCase JS field names
     out.push(`///|`);
-    out.push(`pub impl @json.FromJson for ${st.name} with from_json(json, path) {`);
-    out.push(`  match json {`);
-    out.push(`    Object(m) => {`);
+    out.push(`pub impl @json.FromJson for ${st.name} with from_json(__json, __path) {`);
+    out.push(`  match __json {`);
+    out.push(`    Object(__m) => {`);
     for (const f of st.fields) {
       if (f.type.kind === "option") {
-        out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match m.get(${JSON.stringify(f.jsName)}) {`);
+        out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match __m.get(${JSON.stringify(f.jsName)}) {`);
         out.push(`        Some(Null) | None => None`);
-        out.push(`        Some(v) => Some(@json.from_json(v, path=path.add_key(${JSON.stringify(f.jsName)})))`);
+        out.push(`        Some(v) => Some(@json.from_json(v, path=__path.add_key(${JSON.stringify(f.jsName)})))`);
         out.push(`      }`);
       } else {
-        out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match m.get(${JSON.stringify(f.jsName)}) {`);
-        out.push(`        Some(v) => @json.from_json(v, path=path.add_key(${JSON.stringify(f.jsName)}))`);
+        out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match __m.get(${JSON.stringify(f.jsName)}) {`);
+        out.push(`        Some(v) => @json.from_json(v, path=__path.add_key(${JSON.stringify(f.jsName)}))`);
         if (f.default !== undefined) {
           out.push(`        None => ${f.default}`);
         } else {
-          out.push(`        None => raise @json.JsonDecodeError((path, "Missing field '${f.jsName}' on ${st.name}"))`);
+          out.push(`        None => raise @json.JsonDecodeError((__path, "Missing field '${f.jsName}' on ${st.name}"))`);
         }
         out.push(`      }`);
       }
@@ -1919,7 +2060,7 @@ function emitSharedTypes(ir) {
     const fieldInits = st.fields.map((f) => f.mbtName).join(", ");
     out.push(`      { ${fieldInits}, }`);
     out.push(`    }`);
-    out.push(`    _ => raise @json.JsonDecodeError((path, "Expected JSON object for ${st.name}"))`);
+    out.push(`    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ${st.name}"))`);
     out.push(`  }`);
     out.push(`}`);
     out.push("");
@@ -2121,7 +2262,7 @@ function emitJsBindings(ir) {
       const ffiName = `js_${snakeType}_ctor_${c.mbtName}`;
       const ffiParams = c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`);
       const jsParamNames = c.params.map((p) => p.mbtName);
-      const callExpr = buildJsInvokeExpr(jsCtorCallee(typeName), c);
+      const callExpr = buildCtorInvokeExpr(typeName, c, { forWasmBridge: false });
       emitJsExtern(out, ffiName, ffiParams, jsParamNames, callExpr, false);
       const pubParams = c.params.map(mbtParamDecl);
       const callArgsMbt = c.params.map((p) => marshalArgToJsValue(p.mbtName, p.type));
@@ -2435,7 +2576,7 @@ function emitJsBridge(ir) {
     for (const c of iface.constructors || []) {
       const importName = `${typeName}_ctor_${c.mbtName}`;
       const jsParamNames = c.params.map((p) => p.mbtName);
-      const invokeExpr = buildJsInvokeExpr(jsCtorCallee(typeName), c);
+      const invokeExpr = buildCtorInvokeExpr(typeName, c, { forWasmBridge: true });
       methodEntries.push(emitBridgeEntry(importName, jsParamNames, invokeExpr, false));
     }
     for (const m of iface.staticMethods || []) {
@@ -2474,15 +2615,39 @@ function errorMessage(err) {
 
 export function createCfSysImports({
   getContext,
+  runInContext = null,
   awaitPromise,
   resolvePromise,
   invokeCallback,
   streamToHandle = null,
   handleToStream = null,
+  retainHandleScope = null,
+  releaseHandleScope = null,
   cfWorkers = null,
+  cfEmail = null,
 } = {}) {
   let lastError = null;
   const asyncCbSettlers = new Map();
+
+  function retainActiveScope() {
+    const ctx = typeof getContext === "function" ? getContext() : null;
+    const scope = ctx && ctx.handleScope;
+    if (scope && !scope.closed && typeof retainHandleScope === "function") {
+      retainHandleScope(scope);
+      return scope;
+    }
+    return null;
+  }
+
+  function releaseScope(scope) {
+    if (scope && typeof releaseHandleScope === "function") {
+      try {
+        releaseHandleScope(scope);
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   function runSync(fn) {
     lastError = null;
@@ -2492,6 +2657,39 @@ export function createCfSysImports({
       lastError = errorMessage(err);
       return undefined;
     }
+  }
+
+  function getCfWorkersExport(exportName) {
+    const mod = (globalThis && globalThis.__mf_cf_workers) || cfWorkers;
+    if (!mod || mod[exportName] === undefined || mod[exportName] === null) {
+      throw new Error(
+        \`[moonflare/cf_sys] cloudflare:workers export "\${String(exportName)}" is not available\`,
+      );
+    }
+    return mod[exportName];
+  }
+
+  function invokeScopedSync(cbId, arg) {
+    const err = typeof invokeCallback === "function" ? invokeCallback(cbId, arg) : undefined;
+    if (err !== null && err !== undefined) {
+      throw new Error(String(err));
+    }
+  }
+
+  function invokeScopedAsync(cbId, arg) {
+    return new Promise((resolve, reject) => {
+      asyncCbSettlers.set(cbId, { resolve, reject });
+      try {
+        const err = typeof invokeCallback === "function" ? invokeCallback(cbId, arg) : undefined;
+        if (err !== null && err !== undefined) {
+          asyncCbSettlers.delete(cbId);
+          reject(new Error(String(err)));
+        }
+      } catch (e) {
+        asyncCbSettlers.delete(cbId);
+        reject(e);
+      }
+    });
   }
 
   return {
@@ -2614,7 +2812,14 @@ export function createCfSysImports({
       return {};
     },
     object_set(obj, key, value) {
-      obj[key] = value;
+      if (obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")) {
+        obj[key] = value;
+      }
+    },
+    object_get(obj, key) {
+      return obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")
+        ? obj[key]
+        : undefined;
     },
     global_get(name) {
       return runSync(() => {
@@ -2652,16 +2857,130 @@ export function createCfSysImports({
         return env[name];
       });
     },
-    cf_workers_export(exportName) {
+    js_binding(envObj, name) {
       return runSync(() => {
-        const mod = (globalThis && globalThis.__mf_cf_workers) || cfWorkers;
-        if (!mod || mod[exportName] === undefined || mod[exportName] === null) {
-          throw new Error(
-            \`[moonflare/cf_sys] cloudflare:workers export "\${String(exportName)}" is not available\`,
-          );
+        if (!envObj || typeof envObj !== "object" || envObj[name] === undefined || envObj[name] === null) {
+          throw new Error(\`[moonflare/cf_sys] Missing env binding "\${String(name)}"\`);
         }
-        return mod[exportName];
+        return envObj[name];
       });
+    },
+    cf_workers_export(exportName) {
+      return runSync(() => getCfWorkersExport(exportName));
+    },
+    wait_until_promise(promise) {
+      return runSync(() => {
+        const waitUntil = getCfWorkersExport("waitUntil");
+        const scope = retainActiveScope();
+        const wrapped = Promise.resolve(promise).finally(() => releaseScope(scope));
+        try {
+          waitUntil(wrapped);
+        } catch (err) {
+          releaseScope(scope);
+          throw err;
+        }
+        return undefined;
+      });
+    },
+    wait_until_start(cbId) {
+      return runSync(() => {
+        const waitUntil = getCfWorkersExport("waitUntil");
+        const savedCtx = typeof getContext === "function" ? getContext() : null;
+        const scope = retainActiveScope();
+        const promise = new Promise((resolve, reject) => {
+          asyncCbSettlers.set(cbId, { resolve, reject, scope });
+        });
+        try {
+          waitUntil(promise);
+        } catch (err) {
+          asyncCbSettlers.delete(cbId);
+          releaseScope(scope);
+          throw err;
+        }
+        Promise.resolve().then(() => {
+          const start = () => {
+            try {
+              const err =
+                typeof invokeCallback === "function"
+                  ? invokeCallback(cbId, undefined)
+                  : undefined;
+              if (err !== null && err !== undefined) {
+                const entry = asyncCbSettlers.get(cbId);
+                if (entry) {
+                  asyncCbSettlers.delete(cbId);
+                  releaseScope(entry.scope);
+                  entry.reject(new Error(String(err)));
+                }
+              }
+            } catch (err) {
+              const entry = asyncCbSettlers.get(cbId);
+              if (entry) {
+                asyncCbSettlers.delete(cbId);
+                releaseScope(entry.scope);
+                entry.reject(err);
+              }
+            }
+          };
+          if (typeof runInContext === "function") {
+            runInContext(savedCtx, start);
+          } else {
+            start();
+          }
+        });
+        return undefined;
+      });
+    },
+    with_workers_scope_sync(exportName, arg1, arg2, arity, cbId) {
+      return runSync(() => {
+        const fn = getCfWorkersExport(exportName);
+        if (arity === 2) {
+          fn(arg1, arg2, () => invokeScopedSync(cbId, undefined));
+        } else {
+          fn(arg1, () => invokeScopedSync(cbId, undefined));
+        }
+        return undefined;
+      });
+    },
+    with_workers_scope_async(exportName, arg1, arg2, arity, cbId) {
+      return runSync(() => {
+        const fn = getCfWorkersExport(exportName);
+        if (arity === 2) {
+          return Promise.resolve(fn(arg1, arg2, () => invokeScopedAsync(cbId, undefined)));
+        }
+        return Promise.resolve(fn(arg1, () => invokeScopedAsync(cbId, undefined)));
+      });
+    },
+    rpc_stub_new(target) {
+      return runSync(() => {
+        const RpcStubCtor = getCfWorkersExport("RpcStub");
+        return new RpcStubCtor(target);
+      });
+    },
+    rpc_stub_dup(stub) {
+      return runSync(() => stub.dup());
+    },
+    rpc_dispose(target) {
+      return runSync(() => {
+        if (target && typeof Symbol !== "undefined" && typeof target[Symbol.dispose] === "function") {
+          target[Symbol.dispose]();
+        }
+        return undefined;
+      });
+    },
+    rpc_stub_call(stub, methodName, args) {
+      try {
+        if (!stub || typeof stub[methodName] !== "function") {
+          return Promise.reject(new Error(\`[cf_sys] RpcStub method "\${String(methodName)}" is not a function\`));
+        }
+        return Promise.resolve(stub[methodName](...(Array.isArray(args) ? args : [])));
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    },
+    rpc_target_is_instance(v) {
+      const mod = (globalThis && globalThis.__mf_cf_workers) || cfWorkers;
+      const RpcTargetCtor = mod && mod.RpcTarget;
+      return typeof RpcTargetCtor === "function" && v instanceof RpcTargetCtor ? 1 : 0;
     },
     await_promise(callId, promise) {
       if (typeof awaitPromise === "function") {
@@ -2677,6 +2996,7 @@ export function createCfSysImports({
       const entry = asyncCbSettlers.get(cbId);
       if (!entry) return;
       asyncCbSettlers.delete(cbId);
+      releaseScope(entry.scope);
       if (okFlag) {
         entry.resolve(undefined);
       } else {
@@ -2685,66 +3005,24 @@ export function createCfSysImports({
     },
     tracing_enter_span_sync(self, name, cbId) {
       return runSync(() => {
-        self.enterSpan(name, (span) => {
-          const err = typeof invokeCallback === "function" ? invokeCallback(cbId, span) : undefined;
-          if (err !== null && err !== undefined) {
-            throw new Error(String(err));
-          }
-        });
+        self.enterSpan(name, (span) => invokeScopedSync(cbId, span));
         return undefined;
       });
     },
     tracing_enter_span_async(self, name, cbId) {
       return runSync(() => {
-        return Promise.resolve(
-          self.enterSpan(name, (span) => {
-            return new Promise((resolve, reject) => {
-              asyncCbSettlers.set(cbId, { resolve, reject });
-              try {
-                const err = typeof invokeCallback === "function" ? invokeCallback(cbId, span) : undefined;
-                if (err !== null && err !== undefined) {
-                  asyncCbSettlers.delete(cbId);
-                  reject(new Error(String(err)));
-                }
-              } catch (e) {
-                asyncCbSettlers.delete(cbId);
-                reject(e);
-              }
-            });
-          }),
-        );
+        return Promise.resolve(self.enterSpan(name, (span) => invokeScopedAsync(cbId, span)));
       });
     },
     tracing_with_active_span_sync(self, span, cbId) {
       return runSync(() => {
-        self.withActiveSpan(span, () => {
-          const err = typeof invokeCallback === "function" ? invokeCallback(cbId, undefined) : undefined;
-          if (err !== null && err !== undefined) {
-            throw new Error(String(err));
-          }
-        });
+        self.withActiveSpan(span, () => invokeScopedSync(cbId, undefined));
         return undefined;
       });
     },
     tracing_with_active_span_async(self, span, cbId) {
       return runSync(() => {
-        return Promise.resolve(
-          self.withActiveSpan(span, () => {
-            return new Promise((resolve, reject) => {
-              asyncCbSettlers.set(cbId, { resolve, reject });
-              try {
-                const err = typeof invokeCallback === "function" ? invokeCallback(cbId, undefined) : undefined;
-                if (err !== null && err !== undefined) {
-                  asyncCbSettlers.delete(cbId);
-                  reject(new Error(String(err)));
-                }
-              } catch (e) {
-                asyncCbSettlers.delete(cbId);
-                reject(e);
-              }
-            });
-          }),
-        );
+        return Promise.resolve(self.withActiveSpan(span, () => invokeScopedAsync(cbId, undefined)));
       });
     },
 
@@ -2760,16 +3038,34 @@ function emitMoonflareCfReexport(ir) {
     "JsValue",
     "JsPromise",
     "CfError",
+    "RpcTarget",
+    "RpcStub",
     ...ir.interfaces.map((i) => i.name),
     ...(ir.enums || []).map((e) => e.name),
     ...ir.dataStructs.map((s) => s.name),
     ...(ir.optionStructs || []).map((s) => s.name),
   ]);
-  const traitNames = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm"];
+  const traitNames = [
+    "EnvLike",
+    "SpanAttrValue",
+    "CryptoAlgorithm",
+    "EmailMessageBody",
+    "SendEmailInput",
+  ];
   const valueNames = new Set([
     ...(ir.singletons || []).map((s) => s.moonbitName),
     ...(ir.globalSingletons || []).map((s) => s.moonbitName),
     ...(ir.globalFunctions || []).map((g) => g.mbtName),
+    "env",
+    "exports",
+    "wait_until",
+    "wait_until_promise",
+    "with_env",
+    "with_env_async",
+    "with_exports",
+    "with_exports_async",
+    "with_env_and_exports",
+    "with_env_and_exports_async",
     "js_undefined",
     "js_null",
     "js_is_nullish",
@@ -2784,6 +3080,9 @@ function emitMoonflareCfReexport(ir) {
     "js_from_double",
     "js_from_bytes",
     "js_array_from_values",
+    "js_object_new",
+    "js_object_set",
+    "js_object_get",
     "js_opt_to_js",
     "json_to_js",
     "js_to_json",

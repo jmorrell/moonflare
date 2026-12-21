@@ -1,6 +1,6 @@
 ---
 title: Storage & Data
-description: Workers KV, D1, R2, Cache API, and Hyperdrive bindings in @cf.
+description: Workers KV, D1, R2, Cache API, Hyperdrive, Artifacts, Agent Memory, and Analytics SQL bindings in @cf.
 ---
 
 All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf`](/moonflare/bindings/overview/). Binding operations raise `@cf.CfError`; option structs are plain value constructors.
@@ -12,6 +12,9 @@ All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessor
 | Store uploaded files and large objects | R2 Object Storage | [R2 Object Storage](#r2-object-storage) |
 | Cache HTTP responses at the edge | Cache API | [Cache API](#cache-api) |
 | Connect to an external Postgres database | Hyperdrive | [Hyperdrive](#hyperdrive) |
+| Store Git-compatible repositories and files | Artifacts | [Artifacts](#artifacts) |
+| Persist and recall memory for AI agents | Agent Memory | [Agent Memory](#agent-memory) |
+| Run SQL queries against analytics datasets | Analytics SQL | [Analytics SQL](#analytics-sql) |
 
 ## Workers KV
 
@@ -286,3 +289,54 @@ Cache API deletion affects the current location. Workers Caching has a separate 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
 Hyperdrive getters are synchronous. Read `connection_string()` on the server and pass it to your Postgres driver. MoonFlare does not bundle a MoonBit Postgres driver today: use `@bindings.connect_tcp(hd.host(), hd.port().to_int())` to speak the Postgres wire protocol yourself, or call a JavaScript Postgres driver through `extern "js"` FFI (JS target only). Never return the connection string, `password()`, or other credentials in an HTTP response or log. `Hyperdrive::host()`, `port()`, `user()`, `database()`, `ip()`, and `connect()` are also available; see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for full signatures.
+
+## Artifacts
+
+Official docs: [Artifacts Workers binding](https://developers.cloudflare.com/artifacts/api/workers-binding/)
+
+Configure `ARTIFACTS: bindings.artifacts({ namespace: "repos" })` and use `env.artifacts()`. `Artifacts` manages repositories (`create`, `get`, `list`, `delete`, `import_`) and returns an `@cf.ArtifactsRepo` handle for reading files and trees, inspecting git logs, and managing refs and tokens:
+
+```moonbit
+pub async fn read_readme(env : AppEnv, repo_name : String) -> @http.Response raise Error {
+  let repo = env.artifacts().get(repo_name)
+  match repo.read_file(@cf.ArtifactsReadFileArgs::new(ref_="main", path="README.md")) {
+    Some(raw) => @http.Response::text(@runtime.decode_utf8_lossy(@cf.js_as_bytes(raw)))
+    None => @http.Response::not_found()
+  }
+}
+```
+
+`ArtifactsRepo` exposes `info`, `read_file`, `read_blob`, `read_tree`, `read_tree_by_hash`, `read_commit`, `log`, `list_refs`, `create_token`, `list_tokens`, `revoke_token`, and `fork`.
+
+## Agent Memory
+
+Official docs: [Agent Memory Workers API](https://developers.cloudflare.com/agent-memory/api/workers-api/)
+
+Configure `MEMORY: bindings.agentMemory({ namespace: "assistant" })` and use `env.memory()`. Call `get_profile(id)` to obtain an `@cf.AgentMemoryProfile` handle scoped to a user or session, then store and recall memories:
+
+```moonbit
+pub async fn recall_context(
+  env : AppEnv,
+  user_id : String,
+  query : String,
+) -> Json raise Error {
+  let profile = env.memory().get_profile(user_id)
+  let recalled = profile.recall(query)
+  ToJson::to_json(recalled)
+}
+```
+
+`AgentMemoryProfile` exposes `remember`, `recall`, `ingest`, `list`, `get`, `delete`, `get_summary`, and `delete_session`.
+
+## Analytics SQL
+
+Official docs: [Analytics SQL binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/)
+
+Configure `ANALYTICS_SQL: bindings.analyticsSql()` and use `env.analytics_sql()`. Call `query_sql(sql, params?=)` for quick queries or `query(q)` with `@cf.AnalyticsSQLQuery`:
+
+```moonbit
+pub async fn recent_counts(env : AppEnv) -> Json raise Error {
+  let res = env.analytics_sql().query_sql("SELECT count() AS total FROM events")
+  ToJson::to_json(res)
+}
+```

@@ -116,19 +116,22 @@ export function moonflareJs(options = {}) {
         }
       }
 
-      const { doSpecs, svcSpecs, workflowSpecs } = buildClassSpecs({
+      const { doSpecs, svcSpecs, workflowSpecs, pipelineSpecs } = buildClassSpecs({
         durableObjects: result.durableObjects,
         serviceEntrypoints: result.serviceEntrypoints,
         workflows: result.workflows,
+        pipelineEntrypoints: result.pipelineEntrypoints,
         explicitDurableObjects,
       });
       validateJsIdentifiers(doSpecs, "Durable Object");
       validateJsIdentifiers(svcSpecs, "WorkerEntrypoint");
       validateJsIdentifiers(workflowSpecs, "WorkflowEntrypoint");
+      validateJsIdentifiers(pipelineSpecs, "PipelineTransformationEntrypoint");
 
       const allDoNames = Array.from(doSpecs.keys());
       const allSvcNames = Array.from(svcSpecs.keys());
       const allWorkflowNames = Array.from(workflowSpecs.keys());
+      const allPipelineNames = Array.from(pipelineSpecs.keys());
       await validateCloudflareDurableObjectExports({
         pkgDir,
         config: workerConfig,
@@ -136,28 +139,57 @@ export function moonflareJs(options = {}) {
         allDoNames,
         serviceEntrypointNames: allSvcNames,
         workflowNames: allWorkflowNames,
+        pipelineEntrypointNames: allPipelineNames,
       });
 
       const artifactSrc = fs.readFileSync(result.artifact, "utf8");
       const usesCfWorkers = artifactSrc.includes("__mf_cf_workers");
+      const usesCfEmail = artifactSrc.includes("__mf_cf_email");
+      const usesRetryable = Array.from(doSpecs.values()).some(
+        (spec) => spec.retryableMethods && spec.retryableMethods.length > 0,
+      );
 
       const lines = [];
       if (usesCfWorkers) {
         lines.push(`import * as __mf_cf_workers from "cloudflare:workers";`);
         lines.push(`globalThis.__mf_cf_workers = __mf_cf_workers;`);
       }
+      if (usesCfEmail) {
+        lines.push(`import * as __mf_cf_email from "cloudflare:email";`);
+        lines.push(`globalThis.__mf_cf_email = __mf_cf_email;`);
+      }
       if (allDoNames.length > 0) {
         lines.push(`import { DurableObject as __mf_DurableObject } from "cloudflare:workers";`);
+      }
+      if (usesRetryable) {
+        lines.push(`import { retryable as __mf_retryable } from "cloudflare:durable-objects";`);
       }
       if (allSvcNames.length > 0) {
         lines.push(`import { WorkerEntrypoint as __mf_WorkerEntrypoint } from "cloudflare:workers";`);
       }
       if (allWorkflowNames.length > 0) {
         lines.push(`import { WorkflowEntrypoint as __mf_WorkflowEntrypoint } from "cloudflare:workers";`);
+        lines.push(`import { NonRetryableError as __mf_NonRetryableError } from "cloudflare:workflows";`);
+        lines.push(`globalThis.__mf_NonRetryableError = __mf_NonRetryableError;`);
+      }
+      if (allPipelineNames.length > 0) {
+        lines.push(`import { PipelineTransformationEntrypoint as __mf_PipelineTransformationEntrypoint } from "cloudflare:pipelines";`);
       }
       lines.push(`import { mf_init as __mf_init } from ${JSON.stringify(result.artifact)};`);
+      const runtimeImports = [
+        "initNativeJsHandlers as __mf_initNativeJsHandlers",
+        "createNativeJsWorker as __mf_createNativeJsWorker",
+        "createNativeDurableObjectClass as __mf_createNativeDurableObjectClass",
+        "createNativeWorkerEntrypointClass as __mf_createNativeWorkerEntrypointClass",
+        "createNativeWorkflowEntrypointClass as __mf_createNativeWorkflowEntrypointClass",
+      ];
+      if (allPipelineNames.length > 0) {
+        runtimeImports.push(
+          "createNativePipelineTransformationEntrypointClass as __mf_createNativePipelineTransformationEntrypointClass",
+        );
+      }
       lines.push(
-        `import { initNativeJsHandlers as __mf_initNativeJsHandlers, createNativeJsWorker as __mf_createNativeJsWorker, createNativeDurableObjectClass as __mf_createNativeDurableObjectClass, createNativeWorkerEntrypointClass as __mf_createNativeWorkerEntrypointClass, createNativeWorkflowEntrypointClass as __mf_createNativeWorkflowEntrypointClass } from ${JSON.stringify(
+        `import { ${runtimeImports.join(", ")} } from ${JSON.stringify(
           path.join(RUNTIME_JS_DIR, "native-js-worker.mjs"),
         )};`,
       );
@@ -168,12 +200,16 @@ export function moonflareJs(options = {}) {
         } });`,
       );
       for (const [name, spec] of doSpecs.entries()) {
+        const retryablePart =
+          spec.retryableMethods && spec.retryableMethods.length > 0
+            ? `, retryable: __mf_retryable, retryableMethods: ${JSON.stringify(spec.retryableMethods)}`
+            : "";
         lines.push(
           `export const ${name} = __mf_createNativeDurableObjectClass(${JSON.stringify(
             name,
           )}, __mf_getHandlers, { baseClass: __mf_DurableObject, rpcMethods: ${JSON.stringify(
             spec.rpcMethods,
-          )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"} });`,
+          )}, hasWebSocket: ${spec.hasWebSocket ? "true" : "false"}${retryablePart} });`,
         );
       }
       for (const [name, spec] of svcSpecs.entries()) {
@@ -189,7 +225,14 @@ export function moonflareJs(options = {}) {
         lines.push(
           `export const ${name} = __mf_createNativeWorkflowEntrypointClass(${JSON.stringify(
             name,
-          )}, __mf_getHandlers, { baseClass: __mf_WorkflowEntrypoint });`,
+          )}, __mf_getHandlers, { baseClass: __mf_WorkflowEntrypoint, NonRetryableError: __mf_NonRetryableError });`,
+        );
+      }
+      for (const [name] of pipelineSpecs.entries()) {
+        lines.push(
+          `export const ${name} = __mf_createNativePipelineTransformationEntrypointClass(${JSON.stringify(
+            name,
+          )}, __mf_getHandlers, { baseClass: __mf_PipelineTransformationEntrypoint });`,
         );
       }
       return `${lines.join("\n")}\n`;

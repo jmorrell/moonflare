@@ -1,6 +1,6 @@
 ---
 title: Platform & AI
-description: Queues, Static Assets, outbound fetch, TCP sockets, Workers AI, Vectorize, Images, Rate Limiting, Analytics Engine, and Web Crypto bindings.
+description: Queues, Static Assets, outbound fetch, TCP sockets, Workers AI, Vectorize, Images, Browser Run, Send Email, Rate Limiting, Analytics Engine, Web Crypto, and cf@1.2 platform bindings.
 ---
 
 Platform bindings use `@cf`; outbound fetch, static assets, and TCP helpers live in `@bindings`. See [Using `@cf`](/moonflare/bindings/overview/) for `AppEnv`, `from_env`, and the `CfError` / `HostError` split.
@@ -323,17 +323,62 @@ pub async fn sign_and_verify_hmac(
 
 To verify a signature supplied by a caller, import the key with `["verify"]` and pass the caller's bytes to `subtle.verify`. `Crypto::random_uuid()` returns a UUID when you need one. See [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
+## Browser Run
+
+Configure `BROWSER: bindings.browser()` and use `env.browser()`, which returns `@cf.BrowserRun`. It retains `fetch` / `fetch_request` for raw HTTP requests and exposes `quick_action(action, params)` (`Screenshot`, `Pdf`, `Content`, `Scrape`, `Links`, `Snapshot`, `Json`, `Markdown`, `AccessibilityTree`), `launch`, `acquire`, `connect_session`, `close_session`, `devtools`, and `script`:
+
+```moonbit
+pub async fn page_markdown(env : AppEnv, url : String) -> String raise Error {
+  let resp = env
+    .browser()
+    .quick_action(
+      @cf.BrowserRunQuickAction::Markdown,
+      Json::object(Map([("url", Json::string(url))])),
+    )
+  resp.text()
+}
+```
+
+See the [Browser Run binding reference](https://developers.cloudflare.com/browser-run/reference/browser-binding-api/).
+
+## Send Email
+
+Configure `MAILER: bindings.sendEmail()` and construct a real `EmailMessage` from `"cloudflare:email"` with `@cf.EmailMessage::new(from, to, body)` (accepting `String`, `Bytes`, or `@cf.ReadableStream`). Pass it directly to `SendEmail::send`, which also accepts raw `Json` and returns a typed `@cf.EmailSendResult`:
+
+```moonbit
+pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
+  let msg = @cf.EmailMessage::new(
+    "noreply@example.com",
+    to,
+    "From: noreply@example.com\r\nTo: \{to}\r\nSubject: Welcome\r\n\r\nHello from MoonFlare!",
+  )
+  let res = env.mailer().send(msg)
+  res.message_id
+}
+```
+
+The Vite plugins emit `import * as __mf_cf_email from "cloudflare:email"` automatically when `EmailMessage::new` is used on either `--target js` or `--target wasm-gc`. See [Email Sending Workers API](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/).
+
 ## Additional bindings
 
 | Binding | MoonBit type | Key methods | Cloudflare docs |
 | --- | --- | --- | --- |
+| AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | `search`, `search_query`, `chat_completions`, `items`, `jobs`, `get` | [AI Search](https://developers.cloudflare.com/ai-search/api/search/workers-binding/), [Namespaces](https://developers.cloudflare.com/ai-search/api/namespaces/workers-binding/) |
 | Pipelines | `@cf.Pipeline` | `async send(Json) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| K2 Streams | `@cf.K2Producer` | `async send(Array[K2Record]) -> K2ProduceResult` | [K2 produce](https://developers.cloudflare.com/k2/features/produce/#produce-from-a-worker) |
 | Secrets Store | `@cf.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
 | Stream | `@cf.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |
+| Media Transformations | `@cf.MediaBinding`, `MediaTransformer` | `input`, `transform`, `output`, `response`, `media` | [Media Transformations](https://developers.cloudflare.com/stream/transform-videos/bindings/) |
+| Flagship | `@cf.Flagship` | `get`, `get_boolean_value`, `get_string_value`, `get_number_value`, `get_*_details` | [Flagship](https://developers.cloudflare.com/flagship/binding/) |
+| RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | `create_meeting`, `add_participant`, `id`, `title`, `status` | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
 | Containers | `@cf.Container` | `start`, `monitor`, `signal`, `destroy`, `exec`, `get_tcp_port` | [Containers](https://developers.cloudflare.com/containers/) |
 | Dispatch Namespaces | `@cf.DispatchNamespace` | `get(name, args?, options?) -> Fetcher` | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
-| Send Email | `@cf.SendEmail` | `async send(Json) -> Json` | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
 | Worker Loader | `@cf.WorkerLoader` | `load(Json)`, `get(name?, code)` | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
-| Browser Rendering | `@cf.Fetcher` | `async fetch(input, init?)`, `from_env(env, "BROWSER")` | [Browser Run](https://developers.cloudflare.com/browser-run/) |
+| OIDC Tokens | `@cf.OidcTokenBinding` | `async get_token() -> String` | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
+| Federated Credentials | `@cf.AwsCredentialBinding`, `FederatedCredentialBinding` | `fetch`, `handle` / `handle_response` (AWS) | [Workers Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
+| mTLS Certificates | `@cf.Fetcher` | `fetch`, `fetch_url` | [mTLS binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/) |
+| Workers VPC | `@cf.Fetcher` | `fetch`, `fetch_url` (`vpcService` & `vpcNetwork`) | [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/), [VPC Networks](https://developers.cloudflare.com/workers-vpc/configuration/vpc-networks/) |
+
+For `bindings.federatedCredential({ provider, ... })`, `provider: "aws"` generates an `@cf.AwsCredentialBinding` accessor (with `fetch` plus `handle` / `handle_response`), while other providers (`"gcp"`, `"anthropic"`, `"openai"`) generate `@cf.FederatedCredentialBinding`.
 
 For the Workflows client and server APIs, see [Workflows](/moonflare/workers/workflows/). Full signatures for every type above are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).

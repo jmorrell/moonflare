@@ -129,20 +129,102 @@ fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @runtime.JsAny {
 }
 
 ///|
+extern "js" fn js_new_workflow_promise(
+  executor : ((@runtime.JsAny) -> Unit, (String, Bool) -> Unit) -> Unit,
+) -> @runtime.JsAny =
+  #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg, nonRetryable) => {
+  #|   if (nonRetryable) {
+  #|     const Ctor = globalThis && globalThis.__mf_NonRetryableError;
+  #|     if (typeof Ctor === "function") {
+  #|       reject(new Ctor(msg));
+  #|       return;
+  #|     }
+  #|     const err = new Error(msg);
+  #|     err.name = "NonRetryableError";
+  #|     reject(err);
+  #|     return;
+  #|   }
+  #|   reject(new Error(msg));
+  #| }))
+
+///|
+extern "js" fn js_workflow_promise_then(
+  p : @runtime.JsAny,
+  on_ok : (@runtime.JsAny) -> Unit,
+  on_err : (String, Bool) -> Unit,
+) -> Unit =
+  #| (p, ok, err) => {
+  #|   Promise.resolve(p).then(
+  #|     (v) => ok(v),
+  #|     (e) => {
+  #|       const Ctor = globalThis && globalThis.__mf_NonRetryableError;
+  #|       const rawMsg = e && e.message ? String(e.message) : String(e);
+  #|       const hasPrefix = rawMsg.startsWith("NonRetryableError:");
+  #|       const isNonRetryable = Boolean(
+  #|         (typeof Ctor === "function" && e instanceof Ctor) ||
+  #|         (e && e.name === "NonRetryableError") ||
+  #|         hasPrefix,
+  #|       );
+  #|       const msg = hasPrefix
+  #|         ? rawMsg.replace(/^NonRetryableError:\s*/, "")
+  #|         : rawMsg;
+  #|       err(msg, isNonRetryable);
+  #|     },
+  #|   );
+  #| }
+
+///|
+fn run_workflow_promise(
+  work : async () -> @runtime.JsAny raise Error,
+) -> @runtime.JsAny {
+  js_new_workflow_promise(fn(resolve, reject) {
+    @runtime.spawn_background(async fn() {
+      try {
+        let v = work()
+        resolve(v)
+      } catch {
+        NonRetryableError(msg) => reject(msg, true)
+        err => reject("\{err}", false)
+      }
+    })
+  })
+}
+
+///|
+async fn[T, E : Error] workflow_suspend(
+  f : ((T) -> Unit, (E) -> Unit) -> Unit,
+) -> T raise E = "%async.suspend"
+
+///|
+async fn await_workflow_promise(
+  p : @runtime.JsAny,
+) -> @runtime.JsAny raise Error {
+  workflow_suspend(fn(on_ok, on_err : (Error) -> Unit) {
+    js_workflow_promise_then(p, on_ok, fn(msg, is_non_retryable) {
+      if is_non_retryable {
+        on_err(NonRetryableError(msg))
+      } else {
+        on_err(@runtime.HostError(msg))
+      }
+    })
+  })
+}
+
+///|
 /// Run a named durable step on Cloudflare Workflows (JS target).
 pub async fn WorkflowStep::do_step(
   self : WorkflowStep,
   name : String,
   config? : WorkflowStepConfig,
   callback : async (WorkflowStepContext) -> Json raise Error,
-) -> Json raise @runtime.HostError {
+) -> Json raise Error {
   let config_js = match config {
     Some(cfg) => workflow_step_config_to_js(cfg)
     None => @runtime.js_undefined()
   }
-  let result = @runtime.await_js(
+  let result = await_workflow_promise(
     js_workflow_step_do(self.raw, name, config_js, fn(js_ctx) {
-      @runtime.run_js_promise(async fn() {
+      run_workflow_promise(async fn() {
         let step_obj = js_obj_prop(js_ctx, "step")
         let step_name = js_prop_str_or(step_obj, "name", name)
         let step_count = js_prop_int_or(step_obj, "count", 0)
@@ -229,15 +311,17 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_js_workflow_run(class_name, async fn(
+  @runtime.register_js_workflow_run_raw(class_name, fn(
     raw_event,
     raw_step,
     env,
     ctx,
   ) {
-    let event = workflow_event_from_js(raw_event)
-    let step : WorkflowStep = { raw: raw_step }
-    let result = handler(ctx, env, event, step)
-    @runtime.json_to_js_val(result)
+    run_workflow_promise(async fn() {
+      let event = workflow_event_from_js(raw_event)
+      let step : WorkflowStep = { raw: raw_step }
+      let result = handler(ctx, env, event, step)
+      @runtime.json_to_js_val(result)
+    })
   })
 }

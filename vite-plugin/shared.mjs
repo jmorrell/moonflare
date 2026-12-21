@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { discoverPackage, parseMoonPkgImports } from "./mbti.mjs";
 import {
   renderDurableObjectMoonbitCode,
+  renderPipelineTransformationEntrypointMoonbitCode,
   renderServiceEntrypointMoonbitCode,
   renderWorkflowEntrypointMoonbitCode,
 } from "./durable-objects.mjs";
@@ -1081,6 +1082,7 @@ export function buildClassSpecs({
   durableObjects = [],
   serviceEntrypoints = [],
   workflows = [],
+  pipelineEntrypoints = [],
   explicitDurableObjects = [],
 } = {}) {
   const doSpecs = new Map();
@@ -1088,11 +1090,18 @@ export function buildClassSpecs({
     doSpecs.set(spec.name, {
       rpcMethods: (spec.rpcMethods || []).map((m) => m.name),
       hasWebSocket: Boolean(spec.hasWebSocket),
+      retryableMethods: Array.isArray(spec.retryableMethods)
+        ? [...spec.retryableMethods]
+        : [],
     });
   }
   for (const name of explicitDurableObjects) {
     if (!doSpecs.has(name)) {
-      doSpecs.set(name, { rpcMethods: [], hasWebSocket: false });
+      doSpecs.set(name, {
+        rpcMethods: [],
+        hasWebSocket: false,
+        retryableMethods: [],
+      });
     }
   }
   const svcSpecs = new Map();
@@ -1109,7 +1118,28 @@ export function buildClassSpecs({
       runReturnType: spec.runReturnType || "Json",
     });
   }
-  return { doSpecs, svcSpecs, workflowSpecs };
+  const pipelineSpecs = new Map();
+  for (const spec of pipelineEntrypoints) {
+    pipelineSpecs.set(spec.name, {});
+  }
+  const seenExports = new Map();
+  for (const [label, specs] of [
+    ["DurableObject", doSpecs],
+    ["WorkerEntrypoint", svcSpecs],
+    ["WorkflowEntrypoint", workflowSpecs],
+    ["PipelineTransformationEntrypoint", pipelineSpecs],
+  ]) {
+    for (const name of specs.keys()) {
+      const prev = seenExports.get(name);
+      if (prev) {
+        throw new Error(
+          `[moonflare/vite] Duplicate entrypoint export name "${name}" declared as both ${prev} and ${label}.`,
+        );
+      }
+      seenExports.set(name, label);
+    }
+  }
+  return { doSpecs, svcSpecs, workflowSpecs, pipelineSpecs };
 }
 
 export const JS_RESERVED_WORDS = new Set([
@@ -1243,6 +1273,7 @@ export function createZeroBoilerplateWrapper({
   durableObjects,
   serviceEntrypoints,
   workflows = [],
+  pipelineEntrypoints = [],
   importedAliases = {},
 }) {
   const rel = path.relative(moduleRoot, pkgDir).split(path.sep).join("/");
@@ -1260,6 +1291,7 @@ export function createZeroBoilerplateWrapper({
     ...(durableObjects || []),
     ...(serviceEntrypoints || []),
     ...(workflows || []),
+    ...(pipelineEntrypoints || []),
   ]) {
     if (spec.pkgAlias && spec.importPath) addTaken(spec.pkgAlias, spec.importPath);
     for (const [a, p] of Object.entries(spec.importMap || {})) addTaken(a, p);
@@ -1277,6 +1309,7 @@ export function createZeroBoilerplateWrapper({
     ...(durableObjects || []),
     ...(serviceEntrypoints || []),
     ...(workflows || []),
+    ...(pipelineEntrypoints || []),
   ];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
     extraBlocked: [...Object.keys(WRAPPER_KNOWN_IMPORTS), userAlias],
@@ -1305,6 +1338,10 @@ export function createZeroBoilerplateWrapper({
     importedAliases,
     nonJsonAliases,
     sharedJsonAlias,
+  });
+  const pipeCode = renderPipelineTransformationEntrypointMoonbitCode({
+    pipelineEntrypoints,
+    userAlias,
   });
 
   const initLines = ["  @host_ffi.install()"];
@@ -1347,11 +1384,13 @@ export function createZeroBoilerplateWrapper({
   initLines.push(...doCode.initLines);
   initLines.push(...svcCode.initLines);
   initLines.push(...wfCode.initLines);
+  initLines.push(...pipeCode.initLines);
 
   const helperBlocks = [
     ...doCode.helperBlocks,
     ...svcCode.helperBlocks,
     ...wfCode.helperBlocks,
+    ...pipeCode.helperBlocks,
   ];
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
@@ -1416,6 +1455,7 @@ pub fn mf_cf_sys_invoke_cb(cb_id : Int32, arg : @mf_cf_sys.JsValue) -> @mf_cf_sy
     durableObjects,
     serviceEntrypoints,
     workflows,
+    pipelineEntrypoints,
   });
 
   // Exclusive, atomic wrapper directory creation. `mkdtempSync` guarantees
@@ -1606,6 +1646,7 @@ function resolveWrapperImports(
     durableObjects = [],
     serviceEntrypoints = [],
     workflows = [],
+    pipelineEntrypoints = [],
   },
 ) {
   const masked = maskMoonbitLiteralsAndComments(entryText);
@@ -1623,7 +1664,12 @@ function resolveWrapperImports(
   while ((sm = synJsonRe.exec(masked))) {
     known[sm[1]] = "moonbitlang/core/json";
   }
-  const allSpecs = [...durableObjects, ...serviceEntrypoints, ...workflows];
+  const allSpecs = [
+    ...durableObjects,
+    ...serviceEntrypoints,
+    ...workflows,
+    ...pipelineEntrypoints,
+  ];
   const nonJsonAliases = collectNonJsonAliases(importedAliases, allSpecs, {
     extraBlocked: Object.keys(WRAPPER_KNOWN_IMPORTS),
   });
@@ -1964,8 +2010,15 @@ export function compileMoonbitPackage({
   const moduleName = readModuleName(moduleRoot);
 
   return withModuleBuildLock(buildRoot, () => {
-    const { handlers, durableObjects, serviceEntrypoints, workflows, watchFiles: discoveredWatchFiles, importedAliases } =
-      discoverPackage({ moduleRoot, moduleName, pkgDir, target });
+    const {
+      handlers,
+      durableObjects,
+      serviceEntrypoints,
+      workflows,
+      pipelineEntrypoints = [],
+      watchFiles: discoveredWatchFiles,
+      importedAliases,
+    } = discoverPackage({ moduleRoot, moduleName, pkgDir, target });
     const rawWatchFiles = [...discoveredWatchFiles];
     const workManifest = path.join(buildRoot, "moon.work");
     if (fs.existsSync(workManifest)) rawWatchFiles.push(workManifest);
@@ -1984,11 +2037,12 @@ export function compileMoonbitPackage({
           handlers.register ||
           durableObjects.length > 0 ||
           serviceEntrypoints.length > 0 ||
-          workflows.length > 0;
+          workflows.length > 0 ||
+          pipelineEntrypoints.length > 0;
         if (!hasEntry) {
           throw new Error(
             `[moonflare/vite] No worker entrypoint found in "${pkgDir}". ` +
-              "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint/WorkflowEntrypoint struct), " +
+              "Export `pub async fn fetch(...)` (or scheduled/queue/Durable Object/WorkerEntrypoint/WorkflowEntrypoint/PipelineTransformationEntrypoint struct), " +
               'or declare explicit #export_name("mf_init").',
           );
         } else {
@@ -2001,6 +2055,7 @@ export function compileMoonbitPackage({
             durableObjects,
             serviceEntrypoints,
             workflows,
+            pipelineEntrypoints,
             importedAliases,
           });
           buildPkgDir = wrapper.wrapperDir;
@@ -2059,6 +2114,7 @@ export function compileMoonbitPackage({
         durableObjects,
         serviceEntrypoints,
         workflows,
+        pipelineEntrypoints,
         watchFiles,
       };
     } finally {

@@ -122,6 +122,25 @@ Use a consistent serialized field name such as `order_id` across the payload str
 
 `WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise`.
 
+### Stopping retries with `NonRetryableError`
+
+Raise `@bindings.NonRetryableError("reason")` inside a `step.do_step` callback or directly in `run` to fail immediately without consuming step retries:
+
+```moonbit
+let validated = step.do_step(
+  "validate-order",
+  config=@bindings.WorkflowStepConfig::new(retries_limit=3),
+  async fn(_step_ctx) {
+    if !is_valid_card(order) {
+      raise @bindings.NonRetryableError("invalid payment method")
+    }
+    Json::object(Map([("ok", Json::boolean(true))]))
+  },
+)
+```
+
+On both `--target js` and `--target wasm-gc`, MoonFlare throws a real `NonRetryableError` imported from `"cloudflare:workflows"` into `workerd`, so retries are skipped immediately. You can catch `@bindings.NonRetryableError(msg)` around `step.do_step` inside `run` to handle permanent step failures, or let it propagate to terminate the Workflow instance. See Cloudflare's [NonRetryableError docs](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/#nonretryableerror).
+
 ## Configuration
 
 Declare the workflow export and binding in `cloudflare.config.ts`:

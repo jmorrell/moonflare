@@ -66,6 +66,7 @@ pub(open) trait DurableObject {
     Bool,
   ) -> Unit raise Error = _
   async web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
+  retryable_methods(Self) -> Array[String] = _
 }
 
 ///|
@@ -108,6 +109,11 @@ impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
 ///|
 impl DurableObject with web_socket_error(_self, _ws, _error) {
   ()
+}
+
+///|
+impl DurableObject with retryable_methods(_self) {
+  []
 }
 
 ///|

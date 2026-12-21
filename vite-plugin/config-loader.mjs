@@ -43,6 +43,23 @@ const ENV_BINDING_KINDS = {
   "dispatch-namespace": "dispatchNamespace",
   "send-email": "sendEmail",
   "worker-loader": "workerLoader",
+  "ai-search": "aiSearch",
+  "ai-search-namespace": "aiSearchNamespace",
+  "agent-memory": "agentMemory",
+  "analytics-sql": "analyticsSql",
+  artifacts: "artifacts",
+  flagship: "flagship",
+  media: "media",
+  "oidc-token": "oidcToken",
+  "realtime-kit": "realtimeKit",
+  "version-metadata": "versionMetadata",
+  "mtls-certificate": "mtlsCertificate",
+  "vpc-service": "vpcService",
+  "vpc-network": "vpcNetwork",
+  k2: "k2",
+  otlp: "otlp",
+  "federated-credential": "federatedCredential",
+  logfwdr: "logfwdr",
 };
 
 const HISTORICAL_DURABLE_OBJECT_STATES = new Set([
@@ -87,6 +104,9 @@ export function normalizeWorkerConfig(config) {
       entry.isLocal = isLocalWorkerTarget(def, name);
     }
     if (def.type === "workflow") entry.name = def.name ?? null;
+    if (def.type === "federated-credential") {
+      entry.provider = typeof def.provider === "string" ? def.provider : null;
+    }
     if (def.type === "text" || def.type === "json") entry.value = def.value;
     env.push(entry);
   }

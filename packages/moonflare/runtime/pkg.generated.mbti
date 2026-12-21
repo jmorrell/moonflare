@@ -23,6 +23,8 @@ pub const KIND_EMAIL : Int32 = 10
 
 pub const KIND_FETCH : Int32 = 0
 
+pub const KIND_PIPELINE_TRANSFORM : Int32 = 15
+
 pub const KIND_QUEUE : Int32 = 2
 
 pub const KIND_SCHEDULED : Int32 = 1
@@ -93,6 +95,8 @@ pub fn register_js_email(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
 pub fn register_js_fetch(async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
+pub fn register_js_pipeline_transform(String, async (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
+
 pub fn register_js_queue(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
 pub fn register_js_scheduled(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
@@ -103,7 +107,7 @@ pub fn register_js_service_rpc(String, async (String, JsAny, Env, ExecutionConte
 
 pub fn register_js_tail(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn register_js_workflow_run(String, async (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
+pub fn register_js_workflow_run_raw(String, (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
 
 pub fn resolve(Int32, Int32) -> Unit
 
@@ -117,10 +121,13 @@ pub fn spawn_background(async () -> Unit) -> Unit
 
 pub fn stringify_json(@json.Json) -> String
 
+pub fn wait_until(async () -> Unit noraise) -> Unit
+
 // Errors
 pub(all) suberror HostError {
   HostError(String)
 }
+pub impl Show for HostError
 
 // Types and methods
 pub struct Env {

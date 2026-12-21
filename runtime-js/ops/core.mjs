@@ -68,7 +68,8 @@ export async function dispatchCoreOp(op, meta, _body, context) {
     }
     case "ctx.wait_until":
       return ok({ ok: true });
-    case "ctx.wait_until_start": {
+    case "ctx.wait_until_start":
+    case "ctx.wait_until_global_start": {
       if (!context.waitUntilMap) context.waitUntilMap = new Map();
       const key = waitUntilKey(meta);
       let resolve;
@@ -83,10 +84,20 @@ export async function dispatchCoreOp(op, meta, _body, context) {
       const entry = { resolve, promise, scope };
       context.waitUntilMap.set(key, entry);
       try {
-        const ctx = context && context.ctx;
-        const waitUntil = ctx ? ctx.waitUntil : undefined;
-        if (typeof waitUntil === "function") {
-          waitUntil.call(ctx, promise);
+        const cfWorkers =
+          op === "ctx.wait_until_global_start"
+            ? (context && context.cfWorkers) ||
+              (typeof globalThis !== "undefined" ? globalThis.__mf_cf_workers : null)
+            : null;
+        const globalWaitUntil = cfWorkers ? cfWorkers.waitUntil : undefined;
+        if (typeof globalWaitUntil === "function") {
+          globalWaitUntil(promise);
+        } else {
+          const ctx = context && context.ctx;
+          const waitUntil = ctx ? ctx.waitUntil : undefined;
+          if (typeof waitUntil === "function") {
+            waitUntil.call(ctx, promise);
+          }
         }
       } catch (err) {
         context.waitUntilMap.delete(key);

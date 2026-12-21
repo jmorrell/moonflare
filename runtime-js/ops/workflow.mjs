@@ -17,6 +17,37 @@ function parseResultMeta(result) {
   return JSON.parse(result.meta);
 }
 
+function getNonRetryableCtor(context) {
+  const ctor =
+    (context && context.NonRetryableError) ||
+    (typeof globalThis !== "undefined" ? globalThis.__mf_NonRetryableError : null);
+  return typeof ctor === "function" ? ctor : null;
+}
+
+export function makeNonRetryableError(message, context) {
+  const Ctor = getNonRetryableCtor(context);
+  if (Ctor) return new Ctor(message);
+  const err = new Error(message);
+  err.name = "NonRetryableError";
+  return err;
+}
+
+export function isNonRetryableError(err, context) {
+  if (!err) return false;
+  const Ctor = getNonRetryableCtor(context);
+  if (Ctor && err instanceof Ctor) return true;
+  if (err.name === "NonRetryableError") return true;
+  const msg = err && typeof err.message === "string" ? err.message : "";
+  return msg.startsWith("NonRetryableError:");
+}
+
+export function nonRetryableErrorMessage(err) {
+  const raw = err && err.message ? String(err.message) : String(err);
+  return raw.startsWith("NonRetryableError:")
+    ? raw.replace(/^NonRetryableError:\s*/, "")
+    : raw;
+}
+
 export async function dispatchWorkflowOp(op, meta, body, context) {
   void body;
   switch (op) {
@@ -65,13 +96,24 @@ export async function dispatchWorkflowOp(op, meta, body, context) {
           context,
         );
         const parsed = parseResultMeta(res);
+        if (parsed && typeof parsed.nonRetryableError === "string") {
+          throw makeNonRetryableError(parsed.nonRetryableError, context);
+        }
         return Object.prototype.hasOwnProperty.call(parsed, "result")
           ? parsed.result
           : null;
       };
-      const result = config
-        ? await step.do(name, config, run)
-        : await step.do(name, run);
+      let result;
+      try {
+        result = config
+          ? await step.do(name, config, run)
+          : await step.do(name, run);
+      } catch (err) {
+        if (isNonRetryableError(err, context)) {
+          return ok({ nonRetryableError: nonRetryableErrorMessage(err) });
+        }
+        throw err;
+      }
       return ok({ result: result === undefined ? null : result });
     }
     case "workflow.step_sleep": {

@@ -7,8 +7,21 @@ pub fn Env::new() -> Env {
 }
 
 ///|
+fn wasm_cf_sys_env_binding(name : String) -> @cf_sys.JsValue = "cf_sys" "env_binding"
+
+///|
+fn wasm_cf_sys_has_error() -> Int32 = "cf_sys" "has_error"
+
+///|
+fn wasm_cf_sys_take_error() -> String = "cf_sys" "take_error"
+
+///|
 pub impl @cf_sys.EnvLike for Env with get_binding_js(_self, name) {
-  @cf_sys.EnvLike::get_binding_js(@cf_sys.js_undefined(), name)
+  let v = wasm_cf_sys_env_binding(name)
+  if wasm_cf_sys_has_error() != 0 {
+    raise @cf_sys.CfError(wasm_cf_sys_take_error())
+  }
+  v
 }
 
 ///|
@@ -84,18 +97,17 @@ pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
 }
 
 ///|
-/// Schedule background work via Cloudflare's `ctx.waitUntil(...)`.
-pub fn ExecutionContext::wait_until(
-  self : ExecutionContext,
+fn run_wait_until_op(
+  start_op : String,
+  task_id : Int32,
   work : async () -> Unit noraise,
 ) -> Unit {
-  let task_id = self.task_id
   spawn_background_with_id(async fn(bg_id : Int32) {
     let m : Map[String, Json] = Map([])
     m.set("taskId", Json::number(task_id.to_double()))
     m.set("bgId", Json::number(bg_id.to_double()))
     let start_resp = try {
-      Some(host_call("ctx.wait_until_start", Json::object(m)))
+      Some(host_call(start_op, Json::object(m)))
     } catch {
       _ => None
     }
@@ -118,6 +130,22 @@ pub fn ExecutionContext::wait_until(
       _ => None
     }
   })
+}
+
+///|
+/// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
+/// without needing an `ExecutionContext`.
+pub fn wait_until(work : async () -> Unit noraise) -> Unit {
+  run_wait_until_op("ctx.wait_until_global_start", active_task_id.val, work)
+}
+
+///|
+/// Schedule background work via Cloudflare's `ctx.waitUntil(...)`.
+pub fn ExecutionContext::wait_until(
+  self : ExecutionContext,
+  work : async () -> Unit noraise,
+) -> Unit {
+  run_wait_until_op("ctx.wait_until_start", self.task_id, work)
 }
 
 ///|
@@ -215,9 +243,15 @@ let workflow_run_handlers : Map[
 ] = Map([])
 
 ///|
+let pipeline_transform_handlers : Map[
+  String,
+  async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+] = Map([])
+
+///|
 let workflow_step_callbacks : Map[
   Int32,
-  async (String, Int32, Int32) -> Json raise Error,
+  async (String, Int32, Int32) -> EventResult raise Error,
 ] = Map([])
 
 ///|
@@ -240,7 +274,7 @@ fn alloc_workflow_step_callback_id() -> Int32 {
 ///|
 /// Register a workflow step callback and return its callback ID.
 pub fn register_workflow_step_callback(
-  callback : async (String, Int32, Int32) -> Json raise Error,
+  callback : async (String, Int32, Int32) -> EventResult raise Error,
 ) -> Int32 {
   let id = alloc_workflow_step_callback_id()
   workflow_step_callbacks.set(id, callback)
@@ -372,6 +406,15 @@ pub fn register_raw_workflow_run(
   handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
 ) -> Unit {
   workflow_run_handlers.set(class_name, handler)
+}
+
+///|
+/// Register a PipelineTransformationEntrypoint run handler by class name.
+pub fn register_raw_pipeline_transform(
+  class_name : String,
+  handler : async (EventPayload, Env, ExecutionContext) -> EventResult raise Error,
+) -> Unit {
+  pipeline_transform_handlers.set(class_name, handler)
 }
 
 ///|
@@ -539,18 +582,20 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
           let step_count = meta_get_i32(obj, "stepCount", 0)
           let attempt = meta_get_i32(obj, "attempt", 1)
           match workflow_step_callbacks.get(callback_id) {
-            Some(cb) => {
-              let result = cb(step_name, step_count, attempt)
-              let out : Map[String, Json] = Map([])
-              out.set("result", result)
-              Ok({
-                meta: stringify_json(Json::object(out)),
-                body: b"",
-              })
-            }
+            Some(cb) => Ok(cb(step_name, step_count, attempt))
             None =>
               Err(
                 "No WorkflowStep callback registered for id \{callback_id}",
+              )
+          }
+        }
+        KIND_PIPELINE_TRANSFORM => {
+          let cls = extract_class_name(meta)
+          match pipeline_transform_handlers.get(cls) {
+            Some(h) => Ok(h(payload, env, ctx))
+            None =>
+              Err(
+                "No PipelineTransformationEntrypoint run handler registered for \{cls}",
               )
           }
         }

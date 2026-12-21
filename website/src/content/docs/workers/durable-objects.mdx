@@ -23,6 +23,7 @@ pub(open) trait DurableObject {
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
   async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
   async fn web_socket_error(Self, WebSocket, String) -> Unit = _
+  fn retryable_methods(Self) -> Array[String] = _
 }
 ```
 
@@ -142,6 +143,18 @@ Call `@bindings.durable_object(env, "COUNTER") -> @bindings.DurableObjectNamespa
 </details>
 
 `fetch_http` forwards the full response, including streaming bodies and WebSocket 101 upgrades. For RPC, derive `ToJson` and `FromJson` on structs crossing the boundary; the same RPC parameter rules as [`WorkerEntrypoint`](/moonflare/workers/entrypoints-and-rpc/) apply. See Cloudflare's [Workers RPC docs](https://developers.cloudflare.com/workers/runtime-apis/rpc/).
+
+### Retryable RPC methods
+
+Cloudflare's `retryable` helper from `"cloudflare:durable-objects"` marks idempotent Durable Object RPC methods as safe to re-run after a transient disconnect. It does not enable automatic retries by itself or change how many retries are attempted. Implement `retryable_methods` on your `@bindings.DurableObject` with a static string array literal naming the retry-safe methods:
+
+```moonbit
+pub impl @bindings.DurableObject for Counter with retryable_methods(_self) {
+  ["get_count"]
+}
+```
+
+The Vite plugins validate that every entry matches an exported method on the struct and emit `import { retryable } from "cloudflare:durable-objects"` only when `retryable_methods` is non-empty, calling `retryable(...)` on the generated class prototype on both `--target js` and `--target wasm-gc`. Only mark idempotent read or retry-safe methods as retryable. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
 
 ## Storage
 

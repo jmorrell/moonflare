@@ -63,3 +63,9 @@ pub async fn Counter::get_stats(
 pub impl @bindings.DurableObject for Counter with alarm(self) {
   self.ctx.storage.put("count", Json::number(0.0))
 }
+
+///|
+/// Mark read-only RPC methods safe for automatic retry via `cloudflare:durable-objects`.
+pub impl @bindings.DurableObject for Counter with retryable_methods(_self) {
+  ["get_count", "get_stats"]
+}
