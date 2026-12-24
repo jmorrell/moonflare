@@ -44,18 +44,18 @@ extern "js" fn js_queue_retry_id(
 pub fn on_queue(
   handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_queue(async fn(raw_batch, env, ctx) {
+  @host.register_js_queue(async fn(raw_batch, env, ctx) {
     let queue_name = js_prop_str_or(raw_batch, "queue", "")
-    let raw_msgs = js_obj_prop(raw_batch, "messages")
+    let raw_msgs = @js_ffi.js_obj_prop(raw_batch, "messages")
     let messages : Array[QueueMessage] = []
-    let len = js_array_len(raw_msgs)
+    let len = @js_ffi.js_array_len(raw_msgs)
     for i = 0; i < len; i = i + 1 {
-      let item = js_array_get(raw_msgs, i)
+      let item = @js_ffi.js_array_get(raw_msgs, i)
       messages.push({
         id: js_prop_str_or(item, "id", ""),
         timestamp_ms: js_queue_timestamp_ms(item).to_int64(),
         attempts: js_prop_int_or(item, "attempts", 0),
-        body: @runtime.js_val_to_json(js_obj_prop(item, "body")),
+        body: @runtime.js_val_to_json(@js_ffi.js_obj_prop(item, "body")),
       })
     }
     let batch = MessageBatch::new(queue_name, messages)
@@ -71,7 +71,7 @@ pub fn on_queue(
       for r in batch.retries {
         let (id, delay_seconds) = r
         let delay_arg = match delay_seconds {
-          Some(d) => js_from_int(d)
+          Some(d) => @js_ffi.js_int(d)
           None => @js_ffi.js_undefined()
         }
         js_queue_retry_id(raw_batch, id, delay_arg)

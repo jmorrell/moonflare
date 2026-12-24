@@ -1,17 +1,37 @@
 ///|
-extern "js" fn js_undef() -> @runtime.JsAny =
+pub extern "js" fn js_undefined() -> @cf_sys.JsValue =
   #| () => undefined
 
 ///|
-extern "js" fn js_is_nullish_raw(v : @runtime.JsAny) -> Bool =
+pub extern "js" fn js_null() -> @cf_sys.JsValue =
+  #| () => null
+
+///|
+pub extern "js" fn js_bool(b : Bool) -> @cf_sys.JsValue =
+  #| (b) => b
+
+///|
+pub extern "js" fn js_num(n : Double) -> @cf_sys.JsValue =
+  #| (n) => n
+
+///|
+pub extern "js" fn js_str(s : String) -> @cf_sys.JsValue =
+  #| (s) => s
+
+///|
+pub extern "js" fn js_int(n : Int) -> @cf_sys.JsValue =
+  #| (n) => n
+
+///|
+pub extern "js" fn js_is_nullish(v : @cf_sys.JsValue) -> Bool =
   #| (v) => v === null || v === undefined
 
 ///|
-extern "js" fn js_as_string_raw(v : @runtime.JsAny) -> String =
+pub extern "js" fn js_as_string(v : @cf_sys.JsValue) -> String =
   #| (v) => String(v)
 
 ///|
-extern "js" fn js_as_bytes_raw(v : @runtime.JsAny) -> Bytes =
+pub extern "js" fn js_as_bytes(v : @cf_sys.JsValue) -> Bytes =
   #| (v) => {
   #|   if (v instanceof Uint8Array) return v;
   #|   if (ArrayBuffer.isView(v)) {
@@ -21,57 +41,75 @@ extern "js" fn js_as_bytes_raw(v : @runtime.JsAny) -> Bytes =
   #| }
 
 ///|
-extern "js" fn js_as_int_raw(v : @runtime.JsAny) -> Int =
+pub extern "js" fn js_as_int(v : @cf_sys.JsValue) -> Int =
   #| (v) => v | 0
 
 ///|
-extern "js" fn js_as_double_raw(v : @runtime.JsAny) -> Double =
+pub extern "js" fn js_as_double(v : @cf_sys.JsValue) -> Double =
   #| (v) => Number(v)
 
 ///|
-extern "js" fn js_as_bool_raw(v : @runtime.JsAny) -> Bool =
+pub extern "js" fn js_as_bool(v : @cf_sys.JsValue) -> Bool =
   #| (v) => Boolean(v)
 
 ///|
-pub fn js_undefined() -> @runtime.JsAny {
-  js_undef()
-}
+pub extern "js" fn js_obj_new() -> @cf_sys.JsValue =
+  #| () => ({})
 
 ///|
-pub fn js_is_nullish(v : @runtime.JsAny) -> Bool {
-  js_is_nullish_raw(v)
-}
+pub extern "js" fn js_obj_prop(
+  obj : @cf_sys.JsValue,
+  key : String,
+) -> @cf_sys.JsValue =
+  #| (o, k) => (o != null ? o[k] : undefined)
 
 ///|
-pub fn js_as_string(v : @runtime.JsAny) -> String {
-  js_as_string_raw(v)
-}
+pub extern "js" fn js_obj_set(
+  obj : @cf_sys.JsValue,
+  key : String,
+  val : @cf_sys.JsValue,
+) -> Unit =
+  #| (o, k, v) => { o[k] = v; }
 
 ///|
-pub fn js_as_bytes(v : @runtime.JsAny) -> Bytes {
-  js_as_bytes_raw(v)
-}
+pub extern "js" fn js_array_new() -> @cf_sys.JsValue =
+  #| () => []
 
 ///|
-pub fn js_as_int(v : @runtime.JsAny) -> Int {
-  js_as_int_raw(v)
-}
+pub extern "js" fn js_array_with_len(len : Int) -> @cf_sys.JsValue =
+  #| (len) => new Array(len)
 
 ///|
-pub fn js_as_double(v : @runtime.JsAny) -> Double {
-  js_as_double_raw(v)
-}
+pub extern "js" fn js_array_push(
+  arr : @cf_sys.JsValue,
+  val : @cf_sys.JsValue,
+) -> Unit =
+  #| (a, v) => { a.push(v); }
 
 ///|
-pub fn js_as_bool(v : @runtime.JsAny) -> Bool {
-  js_as_bool_raw(v)
-}
+pub extern "js" fn js_array_len(arr : @cf_sys.JsValue) -> Int =
+  #| (a) => (Array.isArray(a) ? a.length : 0)
+
+///|
+pub extern "js" fn js_array_get(
+  arr : @cf_sys.JsValue,
+  idx : Int,
+) -> @cf_sys.JsValue =
+  #| (a, i) => a[i]
+
+///|
+pub extern "js" fn js_array_set(
+  arr : @cf_sys.JsValue,
+  idx : Int,
+  val : @cf_sys.JsValue,
+) -> Unit =
+  #| (a, i, v) => { a[i] = v; }
 
 ///|
 /// Cancel a native JS ReadableStream immediately, first cancelling and
 /// unlocking any reader tracked for it so locked/partially-read streams
 /// still unblock their upstream producer.
-pub extern "js" fn cancel_js_stream(stream : @runtime.JsAny) -> Unit =
+pub extern "js" fn cancel_js_stream(stream : @cf_sys.JsValue) -> Unit =
   #| (stream) => {
   #|   try {
   #|     const map = globalThis.__mf_js_stream_readers;
@@ -87,8 +125,8 @@ pub extern "js" fn cancel_js_stream(stream : @runtime.JsAny) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_set_sink_fetch(
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+pub extern "js" fn js_set_sink_fetch(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -96,8 +134,8 @@ extern "js" fn js_set_sink_fetch(
   #| }
 
 ///|
-extern "js" fn js_set_sink_scheduled(
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+pub extern "js" fn js_set_sink_scheduled(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -105,8 +143,8 @@ extern "js" fn js_set_sink_scheduled(
   #| }
 
 ///|
-extern "js" fn js_set_sink_queue(
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+pub extern "js" fn js_set_sink_queue(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -114,9 +152,9 @@ extern "js" fn js_set_sink_queue(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_fetch(
+pub extern "js" fn js_set_sink_do_fetch(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -126,9 +164,9 @@ extern "js" fn js_set_sink_do_fetch(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_alarm(
+pub extern "js" fn js_set_sink_do_alarm(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -138,9 +176,9 @@ extern "js" fn js_set_sink_do_alarm(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_rpc(
+pub extern "js" fn js_set_sink_do_rpc(
   class_name : String,
-  handler : (@runtime.JsAny, String, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, String, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -150,9 +188,9 @@ extern "js" fn js_set_sink_do_rpc(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_ws_message(
+pub extern "js" fn js_set_sink_do_ws_message(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -162,9 +200,9 @@ extern "js" fn js_set_sink_do_ws_message(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_ws_close(
+pub extern "js" fn js_set_sink_do_ws_close(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, Int, String, Bool, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, Int, String, Bool, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -174,9 +212,9 @@ extern "js" fn js_set_sink_do_ws_close(
   #| }
 
 ///|
-extern "js" fn js_set_sink_do_ws_error(
+pub extern "js" fn js_set_sink_do_ws_error(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, String, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, String, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -186,8 +224,8 @@ extern "js" fn js_set_sink_do_ws_error(
   #| }
 
 ///|
-extern "js" fn js_set_sink_tail(
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+pub extern "js" fn js_set_sink_tail(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -195,8 +233,8 @@ extern "js" fn js_set_sink_tail(
   #| }
 
 ///|
-extern "js" fn js_set_sink_email(
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+pub extern "js" fn js_set_sink_email(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -204,9 +242,9 @@ extern "js" fn js_set_sink_email(
   #| }
 
 ///|
-extern "js" fn js_set_sink_service_rpc(
+pub extern "js" fn js_set_sink_service_rpc(
   class_name : String,
-  handler : (String, @runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (String, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -216,9 +254,9 @@ extern "js" fn js_set_sink_service_rpc(
   #| }
 
 ///|
-extern "js" fn js_set_sink_service_fetch(
+pub extern "js" fn js_set_sink_service_fetch(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -228,9 +266,9 @@ extern "js" fn js_set_sink_service_fetch(
   #| }
 
 ///|
-extern "js" fn js_set_sink_workflow_run(
+pub extern "js" fn js_set_sink_workflow_run(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -240,9 +278,9 @@ extern "js" fn js_set_sink_workflow_run(
   #| }
 
 ///|
-extern "js" fn js_set_sink_pipeline_transform(
+pub extern "js" fn js_set_sink_pipeline_transform(
   class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
 ) -> Unit =
   #| (cls, h) => {
   #|   const sink = globalThis.__mf_js_sink;
@@ -250,245 +288,3 @@ extern "js" fn js_set_sink_pipeline_transform(
   #|     (sink.pipelineTransform ||= Object.create(null))[cls] = h;
   #|   }
   #| }
-
-///|
-/// Register the native JS fetch handler directly with the Worker entrypoint sink.
-pub fn register_js_fetch(
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_fetch(fn(req, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        req,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}
-
-///|
-/// Register the native JS scheduled handler directly with the Worker entrypoint sink.
-pub fn register_js_scheduled(
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_scheduled(fn(ctrl, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        ctrl,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register the native JS queue handler directly with the Worker entrypoint sink.
-pub fn register_js_queue(
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_queue(fn(batch, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        batch,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object fetch handler by class name.
-pub fn register_js_do_fetch(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_do_fetch(class_name, fn(state, req, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, req, @runtime.Env::from_js(env))
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object alarm handler by class name.
-pub fn register_js_do_alarm(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_alarm(class_name, fn(state, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, @runtime.Env::from_js(env))
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object RPC dispatcher by class name.
-pub fn register_js_do_rpc(
-  class_name : String,
-  handler : async (@runtime.JsAny, String, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_do_rpc(class_name, fn(state, method_name, args, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, method_name, args, @runtime.Env::from_js(env))
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object WebSocket Hibernation message handler.
-pub fn register_js_do_ws_message(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_message(class_name, fn(state, ws, msg, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, ws, msg, @runtime.Env::from_js(env))
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object WebSocket Hibernation close handler.
-pub fn register_js_do_ws_close(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.JsAny, Int, String, Bool, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_close(class_name, fn(
-    state,
-    ws,
-    code,
-    reason,
-    was_clean,
-    env,
-  ) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, ws, code, reason, was_clean, @runtime.Env::from_js(env))
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Durable Object WebSocket Hibernation error handler.
-pub fn register_js_do_ws_error(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.JsAny, String, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_error(class_name, fn(state, ws, err_msg, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, ws, err_msg, @runtime.Env::from_js(env))
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Tail Worker handler.
-pub fn register_js_tail(
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_tail(fn(events, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        events,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS Email Routing handler.
-pub fn register_js_email(
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_email(fn(message, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        message,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      js_undef()
-    })
-  })
-}
-
-///|
-/// Register a native JS WorkerEntrypoint RPC dispatcher by class name.
-pub fn register_js_service_rpc(
-  class_name : String,
-  handler : async (String, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_service_rpc(class_name, fn(method_name, args, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        method_name,
-        args,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}
-
-///|
-/// Register a native JS WorkerEntrypoint fetch handler by class name.
-pub fn register_js_service_fetch(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_service_fetch(class_name, fn(raw_req, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        raw_req,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}
-
-///|
-/// Register a native JS WorkflowEntrypoint run handler returning its own JS Promise.
-pub fn register_js_workflow_run_raw(
-  class_name : String,
-  handler : (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny,
-) -> Unit {
-  js_set_sink_workflow_run(class_name, fn(event, step, env, ctx) {
-    handler(
-      event,
-      step,
-      @runtime.Env::from_js(env),
-      @runtime.ExecutionContext::from_js(ctx),
-    )
-  })
-}
-
-///|
-/// Register a native JS PipelineTransformationEntrypoint run handler by class name.
-pub fn register_js_pipeline_transform(
-  class_name : String,
-  handler : async (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny raise Error,
-) -> Unit {
-  js_set_sink_pipeline_transform(class_name, fn(records, metadata, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        records,
-        metadata,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}

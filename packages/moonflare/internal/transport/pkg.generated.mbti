@@ -34,6 +34,8 @@ pub const KIND_WORKFLOW_RUN : Int32 = 13
 
 pub const KIND_WORKFLOW_STEP_CALLBACK : Int32 = 14
 
+pub fn run_async(async () -> Unit noraise) -> Unit
+
 // Errors
 
 // Types and methods

@@ -1,0 +1,20 @@
+import {
+  "jmorrell/moonflare/runtime",
+}
+
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/internal/js_ffi",
+}
+
+#cfg(target="wasm-gc")
+import {
+  "jmorrell/moonflare/internal/transport",
+}
+
+options(
+  targets: {
+    "host_js.mbt": [ "js" ],
+    "host_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

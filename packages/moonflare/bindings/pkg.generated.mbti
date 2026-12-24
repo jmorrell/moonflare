@@ -2,6 +2,7 @@
 package "jmorrell/moonflare/bindings"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
   "moonbitlang/core/debug",
@@ -75,7 +76,7 @@ pub struct DurableObjectContext {
 }
 pub async fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
-pub fn DurableObjectContext::from_js_state(String, @runtime.JsAny) -> Self
+pub fn DurableObjectContext::from_js_state(String, @cf_sys.JsValue) -> Self
 pub async fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @runtime.HostError
 pub async fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @runtime.HostError
 pub async fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @runtime.HostError
@@ -258,8 +259,6 @@ pub struct WebSocket {
 pub async fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
 pub async fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
 pub async fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
-pub fn WebSocket::from_js(@runtime.JsAny) -> Self
-pub fn WebSocket::raw_js(Self) -> @runtime.JsAny
 pub async fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
 pub async fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
 pub async fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError

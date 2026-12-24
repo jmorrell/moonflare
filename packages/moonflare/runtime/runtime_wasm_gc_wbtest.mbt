@@ -8,7 +8,7 @@ test "mock host_call works on wasm-gc" {
     }),
   )
   let out : Ref[String] = { val: "" }
-  run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let payload = encode_utf8("hello")
     let res = @transport.host_call("kv.get", Json::string("k1"), body=payload) catch {
       _ => { meta: "err", body: b"" }
@@ -33,7 +33,7 @@ test "env var_opt reads mock env" {
   )
   let found : Ref[String?] = { val: None }
   let missing : Ref[String?] = { val: Some("x") }
-  run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let env = Env::new()
     found.val = env.var_opt("API_KEY") catch { _ => None }
     missing.val = env.var_opt("MISSING") catch { _ => Some("err") }
@@ -47,7 +47,7 @@ test "env var_opt reads mock env" {
 test "host_call fails fast when no transport is installed" {
   @transport.reset_for_test()
   let got_err : Ref[Bool] = { val: false }
-  run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let _ = @transport.host_call("kv.get", Json::string("k")) catch {
       @transport.TransportError(msg) => {
         got_err.val = msg.contains("No platform host transport")
@@ -133,4 +133,14 @@ test "real suspend/resume handles reverse-order interleaved tasks and drains cle
   assert_eq(@transport.pending_call_count(), 0)
 
   @transport.reset_for_test()
+}
+
+///|
+test "TransportError Show, Debug, and message" {
+  let err : @transport.TransportError = @transport.TransportError::TransportError(
+    "transport boom",
+  )
+  assert_eq(err.message(), "transport boom")
+  assert_eq(err.to_string(), "transport boom")
+  assert_eq("\{err}", "transport boom")
 }

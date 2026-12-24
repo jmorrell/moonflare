@@ -131,9 +131,9 @@ pub async fn ServiceFetcher::rpc(
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
   let svc = self.resolve_js()
-  let js_args = js_array_new()
+  let js_args = @js_ffi.js_array_new()
   for arg in args {
-    js_array_push(js_args, @runtime.json_to_js_val(arg))
+    @js_ffi.js_array_push(js_args, @runtime.json_to_js_val(arg))
   }
   let res = @runtime.await_js(js_service_rpc(svc, method_name, js_args))
   @runtime.js_val_to_json(res)
@@ -148,7 +148,7 @@ pub fn on_service_fetch(
     @http.Request,
   ) -> @http.Response raise Error,
 ) -> Unit {
-  @js_ffi.register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
+  @host.register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
     let req = @http.Request::from_js(raw_req)
     let resp = handler(ctx, env, req)
     resp.to_js_response()
@@ -165,16 +165,16 @@ pub fn on_service_rpc(
     Array[Json],
   ) -> Json raise Error,
 ) -> Unit {
-  @js_ffi.register_js_service_rpc(class_name, async fn(
+  @host.register_js_service_rpc(class_name, async fn(
     method_name,
     raw_args,
     env,
     ctx,
   ) {
     let args : Array[Json] = []
-    let len = js_array_len(raw_args)
+    let len = @js_ffi.js_array_len(raw_args)
     for i = 0; i < len; i = i + 1 {
-      args.push(@runtime.js_val_to_json(js_array_get(raw_args, i)))
+      args.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_args, i)))
     }
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)

@@ -1,6 +1,26 @@
 ///|
+#derive(Debug)
 pub(all) suberror TransportError {
   TransportError(String)
+}
+
+///|
+/// Return the underlying error message.
+pub fn TransportError::message(self : TransportError) -> String {
+  match self {
+    TransportError(msg) => msg
+  }
+}
+
+///|
+/// Return the error message as a `String`.
+pub fn TransportError::to_string(self : TransportError) -> String {
+  self.message()
+}
+
+///|
+pub impl Show for TransportError with output(self, logger) {
+  logger.write_string(self.message())
 }
 
 ///|
@@ -34,9 +54,6 @@ pub(all) struct PlatformTransport {
 async fn[T, E : Error] suspend(
   f : ((T) -> Unit, (E) -> Unit) -> Unit,
 ) -> T raise E = "%async.suspend"
-
-///|
-fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|
 priv struct PendingCall {
@@ -167,7 +184,7 @@ pub fn spawn_background_with_id(
   let bg_id = alloc_background_task_id()
   let prev = active_task_id_ref.val
   active_task_id_ref.val = bg_id
-  run_async_raw(async fn() noraise {
+  run_async(async fn() noraise {
     let _ = try {
       f(bg_id)
     } catch {
@@ -671,7 +688,7 @@ pub fn dispatch(task_id : Int32, kind : Int32) -> Unit {
   let props = extract_props(meta)
   let prev_task = active_task_id_ref.val
   active_task_id_ref.val = task_id
-  run_async_raw(async fn() noraise {
+  run_async(async fn() noraise {
     let result : Result[RawResult, String] = try {
       match kind {
         KIND_FETCH =>

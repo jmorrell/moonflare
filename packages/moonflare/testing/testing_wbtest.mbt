@@ -469,7 +469,7 @@ test "TestEnv run preserves external mock host (wasm)" {
     let _ = env.var_opt("X") catch { _ => None }
   })
   let seen : Ref[String] = { val: "" }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = @transport.host_call("probe.op", Json::object(Map([]))) catch {
       _ => { meta: "ERR", body: b"" }
     }

@@ -98,7 +98,7 @@ pub fn ReadableStream::from_js(raw : @runtime.JsAny) -> ReadableStream {
 
 ///|
 /// Return the underlying native JS `ReadableStream`.
-pub fn ReadableStream::raw_js(self : ReadableStream) -> @runtime.JsAny {
+fn ReadableStream::raw_js(self : ReadableStream) -> @runtime.JsAny {
   self.raw
 }
 

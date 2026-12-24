@@ -1477,7 +1477,7 @@ pub fn TestEnv::run(
     fn(js_env, ctx_js) {
       let env = @runtime.Env::from_js(js_env)
       let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-      @runtime.run_async_for_test(async fn() noraise {
+      @transport.run_async(async fn() noraise {
         try {
           work(env, ctx)
           completed.val = true
@@ -1572,7 +1572,7 @@ pub async fn TestEnv::run_async(
   ) {
     let env = @runtime.Env::from_js(js_env)
     let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-    @runtime.run_async_for_test(async fn() noraise {
+    @transport.run_async(async fn() noraise {
       let mut has_err = false
       work(env, ctx) catch {
         e => {

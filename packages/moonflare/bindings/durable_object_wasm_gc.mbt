@@ -4,7 +4,7 @@ pub struct DurableObjectResponse {
   headers : Array[(String, String)]
   body : Bytes
   priv ws_upgrade : WebSocket?
-  priv stream_handle : Int32
+  priv stream_handle : Int
 }
 
 ///|
@@ -42,7 +42,7 @@ pub fn DurableObjectResponse::websocket_upgrade(
 
 ///|
 #derive(Eq)
-pub(all) struct DurableObjectNamespace {
+pub struct DurableObjectNamespace {
   binding : String
   priv export_name : String?
 }
@@ -78,7 +78,7 @@ fn set_do_namespace_meta(
 }
 
 ///|
-pub(all) struct DurableObjectStub {
+pub struct DurableObjectStub {
   binding : String
   name : String?
   id : String?
@@ -235,7 +235,7 @@ pub async fn DurableObjectStub::rpc(
 }
 
 ///|
-pub(all) struct SqlStorage {
+pub struct SqlStorage {
   do_id : String
 }
 
@@ -295,7 +295,7 @@ pub fn SqlStorage::database_size(
 
 ///|
 /// Synchronous KV API (`state.storage.kv`) available on SQLite-backed Durable Objects.
-pub(all) struct SyncKvStorage {
+pub struct SyncKvStorage {
   do_id : String
 }
 
@@ -376,7 +376,7 @@ pub fn SyncKvStorage::list(
 }
 
 ///|
-pub(all) struct DurableObjectStorage {
+pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
   kv : SyncKvStorage
@@ -713,7 +713,7 @@ pub fn DurableObjectResponse::from_http(
   let parsed = @runtime.parse_json(ev.meta) catch { _ => Json::null() }
   let headers : Array[(String, String)] = []
   let mut ws_upgrade : WebSocket? = None
-  let mut stream_handle : Int32 = 0
+  let mut stream_handle : Int = 0
   match parsed {
     Object(obj) => {
       match obj.get("headers") {

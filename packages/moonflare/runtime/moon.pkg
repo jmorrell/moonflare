@@ -1,10 +1,15 @@
 import {
   "jmorrell/cf_sys",
+  "jmorrell/moonflare/internal/transport",
+}
+
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/internal/js_ffi",
 }
 
 #cfg(target="wasm-gc")
 import {
-  "jmorrell/moonflare/internal/transport",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
 }

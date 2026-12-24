@@ -8,15 +8,15 @@ import {
 }
 
 // Values
-pub async fn await_js(JsAny) -> JsAny raise HostError
+pub async fn await_js(@cf_sys.JsValue) -> @cf_sys.JsValue raise HostError
 
 pub fn decode_utf8_lossy(Bytes) -> String
 
 pub fn encode_utf8(String) -> Bytes
 
-pub fn js_val_to_json(JsAny) -> @json.Json
+pub fn js_val_to_json(@cf_sys.JsValue) -> @json.Json
 
-pub fn json_to_js_val(@json.Json) -> JsAny
+pub fn json_to_js_val(@json.Json) -> @cf_sys.JsValue
 
 pub fn log_error(String, data? : @json.Json) -> Unit
 
@@ -30,9 +30,7 @@ pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError
 
-pub fn run_async_for_test(async () -> Unit noraise) -> Unit
-
-pub fn run_js_promise(async () -> JsAny) -> JsAny
+pub fn run_js_promise(async () -> @cf_sys.JsValue) -> @cf_sys.JsValue
 
 pub async fn sleep_ms(Int32) -> Unit raise HostError
 
@@ -55,10 +53,10 @@ pub impl Show for HostError
 pub struct Env {
   // private fields
 }
-pub fn Env::from_js(JsAny) -> Self
-pub fn Env::js_binding(Self, String) -> JsAny raise HostError
+pub fn Env::from_js(@cf_sys.JsValue) -> Self
+pub fn Env::js_binding(Self, String) -> @cf_sys.JsValue raise HostError
 pub fn Env::new() -> Self
-pub fn Env::raw_js(Self) -> JsAny
+pub fn Env::raw_js(Self) -> @cf_sys.JsValue
 pub async fn Env::var_json(Self, String) -> @json.Json? raise HostError
 pub async fn Env::var_opt(Self, String) -> String? raise HostError
 pub async fn Env::var_required(Self, String) -> String raise HostError
@@ -75,19 +73,16 @@ pub(all) struct EventResult {
 }
 
 pub struct ExecutionContext {
-  task_id : Int32
   // private fields
 }
-pub fn ExecutionContext::from_js(JsAny) -> Self
+pub fn ExecutionContext::from_js(@cf_sys.JsValue) -> Self
 pub fn ExecutionContext::new(Int32, props? : @json.Json) -> Self
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 pub fn ExecutionContext::props(Self) -> @json.Json
-pub fn ExecutionContext::raw_js(Self) -> JsAny
+pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
-#external
-pub type JsAny
-
 // Type aliases
+pub using @cf_sys {type JsValue as JsAny}
 
 // Traits

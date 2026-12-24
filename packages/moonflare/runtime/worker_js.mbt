@@ -4,22 +4,6 @@ async fn[T, E : Error] suspend(
 ) -> T raise E = "%async.suspend"
 
 ///|
-extern "js" fn js_empty_obj() -> JsAny =
-  #| () => ({})
-
-///|
-extern "js" fn js_undef() -> JsAny =
-  #| () => undefined
-
-///|
-extern "js" fn js_is_nullish_raw(v : JsAny) -> Bool =
-  #| (v) => v === null || v === undefined
-
-///|
-extern "js" fn js_as_string_raw(v : JsAny) -> String =
-  #| (v) => String(v)
-
-///|
 extern "js" fn js_env_var_raw(env : JsAny, name : String) -> JsAny =
   #| (env, name) => {
   #|   if (!env || typeof env !== "object") return null;
@@ -98,7 +82,7 @@ pub async fn await_js(p : JsAny) -> JsAny raise HostError {
 /// Run a MoonBit async function and expose its completion as a native JS Promise.
 pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
   js_new_promise(fn(resolve, reject) {
-    run_async_raw(async fn() noraise {
+    @transport.run_async(async fn() noraise {
       try {
         let v = work()
         resolve(v)
@@ -114,7 +98,7 @@ pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
 /// task cancellation on the JS target, so this simply runs `f` detached, with
 /// errors swallowed (handle them inside `f`).
 pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
-  run_async_raw(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let _ = try {
       f()
     } catch {
@@ -131,7 +115,7 @@ pub struct Env {
 
 ///|
 pub fn Env::new() -> Env {
-  { raw: js_empty_obj() }
+  { raw: @js_ffi.js_obj_new() }
 }
 
 ///|
@@ -158,12 +142,8 @@ pub fn Env::js_binding(self : Env, name : String) -> JsAny raise HostError {
 }
 
 ///|
-extern "js" fn js_raw_to_cf_sys_js_value(v : JsAny) -> @cf_sys.JsValue =
-  #| (v) => v
-
-///|
 pub impl @cf_sys.EnvLike for Env with get_binding_js(self, name) {
-  @cf_sys.EnvLike::get_binding_js(js_raw_to_cf_sys_js_value(self.raw), name)
+  @cf_sys.EnvLike::get_binding_js(self.raw, name)
 }
 
 ///|
@@ -185,10 +165,10 @@ extern "js" fn js_env_binding_try(
 #warnings("-67-24")
 pub async fn Env::var_opt(self : Env, name : String) -> String? raise HostError {
   let v = js_env_var_raw(self.raw, name)
-  if js_is_nullish_raw(v) {
+  if @js_ffi.js_is_nullish(v) {
     None
   } else {
-    Some(js_as_string_raw(v))
+    Some(@js_ffi.js_as_string(v))
   }
 }
 
@@ -209,7 +189,7 @@ pub async fn Env::var_required(
 #warnings("-67-24")
 pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
   let v = js_env_raw_value(self.raw, name)
-  if js_is_nullish_raw(v) {
+  if @js_ffi.js_is_nullish(v) {
     None
   } else {
     let converted = js_val_to_json(v)
@@ -229,22 +209,21 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 ///|
 /// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
 pub struct ExecutionContext {
-  task_id : Int
   priv raw : JsAny
   priv fallback_props : Json
 }
 
 ///|
 pub fn ExecutionContext::new(
-  task_id : Int,
+  _task_id : Int,
   props~ : Json = Json::null(),
 ) -> ExecutionContext {
-  { task_id, raw: js_undef(), fallback_props: props }
+  { raw: @js_ffi.js_undefined(), fallback_props: props }
 }
 
 ///|
 pub fn ExecutionContext::from_js(raw : JsAny) -> ExecutionContext {
-  { task_id: 0, raw, fallback_props: Json::null() }
+  { raw, fallback_props: Json::null() }
 }
 
 ///|
@@ -256,7 +235,7 @@ pub fn ExecutionContext::raw_js(self : ExecutionContext) -> JsAny {
 /// Read the `ctx.props` metadata attached to a loopback `WorkerEntrypoint` call.
 pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
   let v = js_ctx_props_raw(self.raw)
-  if js_is_nullish_raw(v) {
+  if @js_ffi.js_is_nullish(v) {
     self.fallback_props
   } else {
     js_val_to_json(v)
@@ -273,7 +252,7 @@ extern "js" fn js_ctx_is_stale(ctx : JsAny) -> Bool =
 pub fn wait_until(work : async () -> Unit noraise) -> Unit {
   let promise = run_js_promise(async fn() {
     work()
-    js_undef()
+    @js_ffi.js_undefined()
   })
   js_global_wait_until(promise)
 }
@@ -289,7 +268,7 @@ pub fn ExecutionContext::wait_until(
   }
   let promise = run_js_promise(async fn() {
     work()
-    js_undef()
+    @js_ffi.js_undefined()
   })
   js_ctx_wait_until(self.raw, promise)
 }

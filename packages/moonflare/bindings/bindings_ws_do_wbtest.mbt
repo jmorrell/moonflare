@@ -165,7 +165,7 @@ test "bindings: default web_socket_close acknowledges close codes" {
     }),
   )
   let ws = WebSocket::from_handle(42)
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let inst = CloseAckTestDo::{ }
     let _ = DurableObject::web_socket_close(inst, ws, 1006, "", true) catch {
       _ => ()

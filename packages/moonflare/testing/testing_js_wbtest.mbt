@@ -872,7 +872,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
             h2,
             fn(st, at) { build_scope(env1, st, at) },
             fn(_js_env, _ctx_js, on_done) {
-              @runtime.run_async_for_test(async fn() noraise {
+              @transport.run_async(async fn() noraise {
                 let _ = @runtime.await_js(
                   js_run_async_scope(
                     h2,
@@ -953,7 +953,7 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
             },
             fn(js_env, _ctx_js, on_done) {
               let e = @runtime.Env::from_js(js_env)
-              @runtime.run_async_for_test(async fn() noraise {
+              @transport.run_async(async fn() noraise {
                 let do_ctx = env.do_context(e, "do-inc-async")
                 do_ctx.storage.put("k2", Json::string("async")) catch { _ => () }
                 on_done(false)
@@ -1076,7 +1076,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
             build_scope,
             fn(js_env, _c, on_done) {
               let e = @runtime.Env::from_js(js_env)
-              @runtime.run_async_for_test(async fn() noraise {
+              @transport.run_async(async fn() noraise {
                 let ns = test_kv(env, e, "KV")
                 ns.put("after", "rollback") catch { _ => () }
                 follow_up_ok.val = true
@@ -1277,7 +1277,7 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
       ) {
         let e = @runtime.Env::from_js(js_env)
         let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-        @runtime.run_async_for_test(async fn() noraise {
+        @transport.run_async(async fn() noraise {
           let ns = test_kv(env, e, "KV")
           ns.put("k", "saved") catch { _ => () }
           let shared = wb_js_delay_ms(5)
@@ -1468,7 +1468,7 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
         on_done : (Bool) -> Unit,
       ) {
         let e = @runtime.Env::from_js(js_env)
-        @runtime.run_async_for_test(async fn() noraise {
+        @transport.run_async(async fn() noraise {
           let mut failed = false
           try {
             let ns = test_kv(env3, e, "KV")
@@ -1821,7 +1821,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
         on_done : (Bool) -> Unit,
       ) {
         let e = @runtime.Env::from_js(js_env)
-        @runtime.run_async_for_test(async fn() noraise {
+        @transport.run_async(async fn() noraise {
           let ns = test_kv(iso_env, e, "KV")
           ns.put("iso", "ok") catch { _ => () }
           iso_ran.val = true

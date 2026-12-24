@@ -29,7 +29,7 @@ extern "js" fn js_global_fetch(
 ///|
 fn opt_timeout_js(v : Int?) -> @runtime.JsAny {
   match v {
-    Some(ms) => js_from_int(ms)
+    Some(ms) => @js_ffi.js_int(ms)
     None => @js_ffi.js_undefined()
   }
 }
@@ -37,7 +37,7 @@ fn opt_timeout_js(v : Int?) -> @runtime.JsAny {
 ///|
 fn opt_redirect_js(v : String?) -> @runtime.JsAny {
   match v {
-    Some(redirect) => js_from_string(redirect)
+    Some(redirect) => @js_ffi.js_str(redirect)
     None => @js_ffi.js_undefined()
   }
 }

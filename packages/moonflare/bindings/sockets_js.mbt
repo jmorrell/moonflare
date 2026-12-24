@@ -7,7 +7,7 @@ pub struct TcpSocket {
 ///|
 extern "js" fn js_tcp_connect(
   hostname : String,
-  port : Int32,
+  port : Int,
   secure_transport : String,
   allow_half_open : Bool,
 ) -> @runtime.JsAny =

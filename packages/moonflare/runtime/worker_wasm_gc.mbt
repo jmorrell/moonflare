@@ -5,12 +5,12 @@ async fn transport_host_call(
   body~ : Bytes = b"",
 ) -> @transport.TransportResponse raise HostError {
   @transport.host_call(op, meta, body~) catch {
-    @transport.TransportError(msg) => raise HostError(msg)
+    err => raise HostError(err.message())
   }
 }
 
 ///|
-pub(all) struct Env {}
+pub struct Env {}
 
 ///|
 pub fn Env::new() -> Env {
@@ -87,8 +87,8 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 }
 
 ///|
-pub(all) struct ExecutionContext {
-  task_id : Int
+pub struct ExecutionContext {
+  priv task_id : Int
   priv props : Json
 }
 
@@ -119,31 +119,28 @@ fn run_wait_until_op(
   work : async () -> Unit noraise,
 ) -> Unit {
   @transport.spawn_background_with_id(async fn(bg_id : Int) {
-    let m : Map[String, Json] = {
-      "taskId": Json::number(task_id.to_double()),
-      "bgId": Json::number(bg_id.to_double()),
-    }
+    let start_meta : Json = { "taskId": task_id, "bgId": bg_id }
     let start_resp = try {
-      Some(transport_host_call(start_op, Json::object(m)))
+      Some(transport_host_call(start_op, start_meta))
     } catch {
       _ => None
     }
-    match start_resp {
+    let token : Json? = match start_resp {
       None => return
       Some(resp) => {
         let parsed = parse_json(resp.meta) catch { _ => Json::null() }
         match parsed {
-          Object(obj) =>
-            match obj.get("token") {
-              Some(tok) => m.set("token", tok)
-              None => ()
-            }
-          _ => ()
+          Object(obj) => obj.get("token")
+          _ => None
         }
       }
     }
     work()
-    let _ = Some(transport_host_call("ctx.wait_until_end", Json::object(m))) catch {
+    let end_meta : Json = match token {
+      Some(tok) => { "taskId": task_id, "bgId": bg_id, "token": tok }
+      None => start_meta
+    }
+    let _ = Some(transport_host_call("ctx.wait_until_end", end_meta)) catch {
       _ => None
     }
   })
@@ -175,7 +172,7 @@ pub fn ExecutionContext::pass_through_on_exception(
   self : ExecutionContext,
 ) -> Unit {
   let task_id = self.task_id
-  run_async_raw(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let _ = Some(
       transport_host_call("ctx.pass_through_on_exception", { "taskId": task_id }),
     ) catch {

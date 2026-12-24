@@ -1,44 +1,4 @@
 ///|
-extern "js" fn js_obj_prop(obj : @runtime.JsAny, key : String) -> @runtime.JsAny =
-  #| (o, k) => (o != null ? o[k] : undefined)
-
-///|
-extern "js" fn js_array_new() -> @runtime.JsAny =
-  #| () => []
-
-///|
-extern "js" fn js_array_push(arr : @runtime.JsAny, val : @runtime.JsAny) -> Unit =
-  #| (a, v) => { a.push(v); }
-
-///|
-extern "js" fn js_array_len(arr : @runtime.JsAny) -> Int32 =
-  #| (a) => (Array.isArray(a) ? a.length : 0)
-
-///|
-extern "js" fn js_array_get(arr : @runtime.JsAny, idx : Int32) -> @runtime.JsAny =
-  #| (a, i) => a[i]
-
-///|
-extern "js" fn js_obj_new() -> @runtime.JsAny =
-  #| () => ({})
-
-///|
-extern "js" fn js_obj_set(
-  obj : @runtime.JsAny,
-  key : String,
-  val : @runtime.JsAny,
-) -> Unit =
-  #| (o, k, v) => { o[k] = v; }
-
-///|
-extern "js" fn js_from_string(s : String) -> @runtime.JsAny =
-  #| (s) => s
-
-///|
-extern "js" fn js_from_int(n : Int32) -> @runtime.JsAny =
-  #| (n) => n
-
-///|
 extern "js" fn js_pairs_from_headers(
   headers : @runtime.JsAny,
   push : (String, String) -> Unit,
@@ -57,12 +17,12 @@ fn js_headers_to_pairs(headers : @runtime.JsAny) -> Array[(String, String)] {
 
 ///|
 fn js_pairs_to_js_headers(pairs : Array[(String, String)]) -> @runtime.JsAny {
-  let arr = js_array_new()
+  let arr = @js_ffi.js_array_new()
   for pair in pairs {
-    let entry = js_array_new()
-    js_array_push(entry, js_from_string(pair.0))
-    js_array_push(entry, js_from_string(pair.1))
-    js_array_push(arr, entry)
+    let entry = @js_ffi.js_array_new()
+    @js_ffi.js_array_push(entry, @js_ffi.js_str(pair.0))
+    @js_ffi.js_array_push(entry, @js_ffi.js_str(pair.1))
+    @js_ffi.js_array_push(arr, entry)
   }
   arr
 }
@@ -73,7 +33,7 @@ fn js_prop_str_or(
   key : String,
   default : String,
 ) -> String {
-  let v = js_obj_prop(obj, key)
+  let v = @js_ffi.js_obj_prop(obj, key)
   if @js_ffi.js_is_nullish(v) {
     default
   } else {
@@ -85,9 +45,9 @@ fn js_prop_str_or(
 fn js_prop_int_or(
   obj : @runtime.JsAny,
   key : String,
-  default : Int32,
-) -> Int32 {
-  let v = js_obj_prop(obj, key)
+  default : Int,
+) -> Int {
+  let v = @js_ffi.js_obj_prop(obj, key)
   if @js_ffi.js_is_nullish(v) {
     default
   } else {
@@ -101,7 +61,7 @@ fn js_prop_int64_or(
   key : String,
   default : Int64,
 ) -> Int64 {
-  let v = js_obj_prop(obj, key)
+  let v = @js_ffi.js_obj_prop(obj, key)
   if @js_ffi.js_is_nullish(v) {
     default
   } else {
@@ -111,7 +71,7 @@ fn js_prop_int64_or(
 
 ///|
 fn js_prop_bool_or(obj : @runtime.JsAny, key : String, default : Bool) -> Bool {
-  let v = js_obj_prop(obj, key)
+  let v = @js_ffi.js_obj_prop(obj, key)
   if @js_ffi.js_is_nullish(v) {
     default
   } else {

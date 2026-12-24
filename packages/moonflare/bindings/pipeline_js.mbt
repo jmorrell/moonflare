@@ -9,16 +9,16 @@ pub fn on_pipeline_transform(
     PipelineBatchMetadata,
   ) -> Array[Json] raise Error,
 ) -> Unit {
-  @js_ffi.register_js_pipeline_transform(class_name, async fn(
+  @host.register_js_pipeline_transform(class_name, async fn(
     raw_records,
     raw_meta,
     env,
     ctx,
   ) {
     let records : Array[Json] = []
-    let len = js_array_len(raw_records)
+    let len = @js_ffi.js_array_len(raw_records)
     for i = 0; i < len; i = i + 1 {
-      records.push(@runtime.js_val_to_json(js_array_get(raw_records, i)))
+      records.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_records, i)))
     }
     let metadata : PipelineBatchMetadata = {
       pipeline_id: js_prop_str_or(raw_meta, "pipelineId", ""),

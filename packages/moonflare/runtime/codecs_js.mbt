@@ -1,7 +1,6 @@
 ///|
 /// Opaque handle to any JavaScript value (only available on the `js` target).
-#external
-pub type JsAny
+pub type JsAny = @cf_sys.JsValue
 
 ///|
 extern "js" fn js_encode_utf8(s : String) -> Bytes =
@@ -16,38 +15,6 @@ extern "js" fn js_decode_utf8(b : Bytes) -> String =
   #|   const dec = (globalThis.__mf_td ||= new TextDecoder());
   #|   return dec.decode(b);
   #| }
-
-///|
-extern "js" fn js_null() -> JsAny =
-  #| () => null
-
-///|
-extern "js" fn js_bool(b : Bool) -> JsAny =
-  #| (b) => b
-
-///|
-extern "js" fn js_num(n : Double) -> JsAny =
-  #| (n) => n
-
-///|
-extern "js" fn js_str(s : String) -> JsAny =
-  #| (s) => s
-
-///|
-extern "js" fn js_arr(len : Int32) -> JsAny =
-  #| (len) => new Array(len)
-
-///|
-extern "js" fn js_arr_set(arr : JsAny, idx : Int32, v : JsAny) -> Unit =
-  #| (arr, idx, v) => { arr[idx] = v; }
-
-///|
-extern "js" fn js_obj() -> JsAny =
-  #| () => ({})
-
-///|
-extern "js" fn js_obj_set(obj : JsAny, key : String, v : JsAny) -> Unit =
-  #| (obj, key, v) => { obj[key] = v; }
 
 ///|
 extern "js" fn js_stringify(v : JsAny) -> String =
@@ -109,22 +76,22 @@ extern "js" fn js_json_parse_try(
 /// Convert a MoonBit `Json` value directly into a native JS value.
 pub fn json_to_js_val(value : Json) -> JsAny {
   match value {
-    Null => js_null()
-    True => js_bool(true)
-    False => js_bool(false)
-    Number(n, ..) => js_num(n)
-    String(s) => js_str(s)
+    Null => @js_ffi.js_null()
+    True => @js_ffi.js_bool(true)
+    False => @js_ffi.js_bool(false)
+    Number(n, ..) => @js_ffi.js_num(n)
+    String(s) => @js_ffi.js_str(s)
     Array(arr) => {
-      let out = js_arr(arr.length())
+      let out = @js_ffi.js_array_with_len(arr.length())
       for i = 0; i < arr.length(); i = i + 1 {
-        js_arr_set(out, i, json_to_js_val(arr[i]))
+        @js_ffi.js_array_set(out, i, json_to_js_val(arr[i]))
       }
       out
     }
     Object(map) => {
-      let out = js_obj()
+      let out = @js_ffi.js_obj_new()
       for k, v in map {
-        js_obj_set(out, k, json_to_js_val(v))
+        @js_ffi.js_obj_set(out, k, json_to_js_val(v))
       }
       out
     }

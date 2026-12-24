@@ -4,9 +4,7 @@ async fn host_call(
   meta : Json,
   body~ : Bytes = b"",
 ) -> @transport.TransportResponse raise @runtime.HostError {
-  @transport.host_call(op, meta, body~) catch {
-    @transport.TransportError(msg) => raise @runtime.HostError(msg)
-  }
+  @host.host_call(op, meta, body~)
 }
 
 ///|
@@ -15,9 +13,7 @@ fn host_call_sync(
   meta : Json,
   body~ : Bytes = b"",
 ) -> @transport.TransportResponse raise @runtime.HostError {
-  @transport.host_call_sync(op, meta, body~) catch {
-    @transport.TransportError(msg) => raise @runtime.HostError(msg)
-  }
+  @host.host_call_sync(op, meta, body~)
 }
 
 ///|
@@ -34,9 +30,9 @@ fn opt_string_json(v : String?) -> Json {
 }
 
 ///|
-fn opt_int_json(v : Int32?) -> Json {
+fn opt_int_json(v : Int?) -> Json {
   match v {
-    Some(n) => Json::number(n.to_double())
+    Some(n) => ToJson::to_json(n)
     None => Json::null()
   }
 }
@@ -63,10 +59,7 @@ fn obj_get_string_or(
   key : String,
   default : String,
 ) -> String {
-  match obj_get_string(obj, key) {
-    Some(s) => s
-    None => default
-  }
+  obj_get_string(obj, key).unwrap_or(default)
 }
 
 ///|
@@ -86,8 +79,8 @@ fn obj_get_bool_or(
 fn obj_get_int_or(
   obj : Map[String, Json],
   key : String,
-  default : Int32,
-) -> Int32 {
+  default : Int,
+) -> Int {
   match obj.get(key) {
     Some(Number(n, ..)) => n.to_int()
     _ => default

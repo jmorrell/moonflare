@@ -1,6 +1,7 @@
 import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
+  "jmorrell/moonflare/internal/host",
   "moonbitlang/core/json",
 }
 
@@ -16,7 +17,7 @@ import {
 
 options(
   targets: {
-    "helpers_js.mbt": [ "js" ],
+    "internal_js.mbt": [ "js" ],
     "durable_object_js.mbt": [ "js" ],
     "websocket_js.mbt": [ "js" ],
     "queue_js.mbt": [ "js" ],

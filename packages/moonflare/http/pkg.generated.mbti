@@ -20,15 +20,6 @@ pub fn percent_decode(String) -> String
 // Errors
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum BodyState {
-  Unread
-  Reading
-  Buffered
-  Streaming
-  Failed
-}
-
 pub(all) struct CfProperties {
   colo : String?
   country : String?
@@ -69,8 +60,8 @@ pub(all) enum FormField {
   File(name~ : String, content_type~ : String, data~ : Bytes)
 }
 
-pub(all) struct Headers {
-  mut items : Array[(String, String)]
+pub struct Headers {
+  // private fields
 }
 pub fn Headers::append(Self, String, String) -> Unit
 pub fn Headers::delete(Self, String) -> Unit
@@ -104,8 +95,7 @@ pub struct ReadableStream {
 pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_cf_sys(@cf_sys.ReadableStream) -> Self raise @cf_sys.CfError
-pub fn ReadableStream::from_js(@runtime.JsAny) -> Self
-pub fn ReadableStream::raw_js(Self) -> @runtime.JsAny
+pub fn ReadableStream::from_js(@cf_sys.JsValue) -> Self
 pub async fn ReadableStream::read(Self) -> Bytes? raise @runtime.HostError
 pub async fn ReadableStream::read_all(Self) -> Bytes raise @runtime.HostError
 pub fn ReadableStream::to_cf_sys(Self) -> @cf_sys.ReadableStream raise @cf_sys.CfError
@@ -122,7 +112,7 @@ pub fn Request::cookie(Self, String) -> String?
 pub fn Request::cookies(Self) -> Map[String, String]
 pub async fn Request::form_data(Self) -> FormData raise @runtime.HostError
 pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostError
-pub fn Request::from_js(@runtime.JsAny) -> Self
+pub fn Request::from_js(@cf_sys.JsValue) -> Self
 pub fn Request::header(Self, String) -> String?
 pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
@@ -140,8 +130,8 @@ pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String) -> Self
 pub fn Response::error(String, status? : Int32) -> Self
-pub fn Response::from_stream_js(@runtime.JsAny, status? : Int32, headers? : Headers) -> Self
-pub fn Response::from_websocket_js(@runtime.JsAny, headers? : Headers) -> Self
+pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : Headers) -> Self
+pub fn Response::from_websocket_js(@cf_sys.JsValue, headers? : Headers) -> Self
 pub fn Response::header(Self, String) -> String?
 pub fn Response::headers_all(Self, String) -> Array[String]
 pub fn Response::html(String, status? : Int32) -> Self
@@ -153,11 +143,11 @@ pub fn Response::not_found(msg? : String) -> Self
 pub fn Response::redirect(String, status? : Int32) -> Self
 pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Self raise @runtime.HostError
 pub fn Response::stream(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Self
-pub fn Response::stream_js(Self) -> @runtime.JsAny?
+pub fn Response::stream_js(Self) -> @cf_sys.JsValue?
 pub fn Response::text(String, status? : Int32) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
-pub fn Response::to_js_response(Self) -> @runtime.JsAny
-pub fn Response::websocket_js(Self) -> @runtime.JsAny?
+pub fn Response::to_js_response(Self) -> @cf_sys.JsValue
+pub fn Response::websocket_js(Self) -> @cf_sys.JsValue?
 pub fn Response::with_appended_header(Self, String, String) -> Self
 pub fn Response::with_cookie(Self, SetCookie) -> Self
 pub fn Response::with_cors(Self, Request, Cors) -> Self

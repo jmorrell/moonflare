@@ -1,6 +1,7 @@
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/internal/host",
   "moonbitlang/core/json",
 }
 
@@ -16,6 +17,7 @@ import {
 
 #cfg(target="js")
 import {
+  "jmorrell/moonflare/internal/transport",
   "moonbitlang/core/async",
 } for "wbtest"
 

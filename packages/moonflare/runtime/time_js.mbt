@@ -2,7 +2,7 @@
 extern "js" fn js_date_now() -> Double = #| () => Date.now()
 
 ///|
-extern "js" fn js_set_timeout_promise(ms : Int32) -> JsAny =
+extern "js" fn js_set_timeout_promise(ms : Int) -> JsAny =
   #| (ms) => new Promise((resolve) => setTimeout(resolve, ms > 0 ? ms : 0))
 
 ///|

@@ -15,8 +15,13 @@ import {
 
 #cfg(target="js")
 import {
+  "jmorrell/moonflare/internal/transport",
   "moonbitlang/core/json",
 } for "wbtest"
+
+import {
+  "jmorrell/moonflare/internal/transport",
+} for "test"
 
 options(
   targets: {

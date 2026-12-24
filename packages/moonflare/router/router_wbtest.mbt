@@ -28,7 +28,7 @@ test "Router static route and default not found" {
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
   let missing_status : Ref[Int32] = { val: 0, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/plaintext"),
       @runtime.Env::new(),
@@ -84,7 +84,7 @@ test "Router named params and wildcard tail" {
   let post_body : Ref[String] = { val: "", }
   let wildcard_body : Ref[String] = { val: "", }
   let root_wildcard : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let r1 = router.handle(
       make_request(@http.Method::Get, "/users/alice"),
       @runtime.Env::new(),
@@ -148,7 +148,7 @@ test "Router method registration and 405 handling" {
   let get_status : Ref[Int32] = { val: 0, }
   let allow : Ref[String?] = { val: None, }
   let any_body : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let p = router.handle(
       make_request(@http.Method::Post, "/items"),
       @runtime.Env::new(),
@@ -210,7 +210,7 @@ test "Router middleware execution order and response mutation" {
   let status : Ref[Int32] = { val: 0, }
   let h1 : Ref[String?] = { val: None, }
   let h2 : Ref[String?] = { val: None, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/chain"),
       @runtime.Env::new(),
@@ -243,7 +243,7 @@ test "Router middleware can short-circuit" {
     })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/secret"),
       @runtime.Env::new(),
@@ -276,7 +276,7 @@ test "Router custom not_found and on_error fallbacks" {
   let nf_body : Ref[String] = { val: "", }
   let err_status : Ref[Int32] = { val: 0, }
   let err_body : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let nf = router.handle(
       make_request(@http.Method::Get, "/nope"),
       @runtime.Env::new(),
@@ -307,7 +307,7 @@ test "Router default error fallback returns 500" {
   })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/boom"),
       @runtime.Env::new(),
@@ -339,7 +339,7 @@ test "Router prefers static route over param and param over wildcard" {
   let static_body : Ref[String] = { val: "", }
   let param_body : Ref[String] = { val: "", }
   let wild_body : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let a = router.handle(
       make_request(@http.Method::Get, "/users/me"),
       @runtime.Env::new(),
@@ -401,7 +401,7 @@ test "Router use_cors handles preflight OPTIONS and adds CORS headers to respons
   let preflight_origin : Ref[String?] = { val: None, }
   let get_status : Ref[Int32] = { val: 0, }
   let get_origin : Ref[String?] = { val: None, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let p = router.handle(
       preflight_req,
       @runtime.Env::new(),
@@ -447,7 +447,7 @@ test "Router[E] supports custom typed env and Context[E]" {
   let ok_body : Ref[String] = { val: "" }
   let err_status : Ref[Int] = { val: 0 }
   let err_body : Ref[String] = { val: "" }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let ok = router.handle_context(
       Context::new(
         make_request(@http.Method::Get, "/greet/moon"),

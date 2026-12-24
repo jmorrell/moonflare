@@ -521,7 +521,7 @@ pub fn TestEnv::run(
   }
   let work_err : Ref[Error?] = { val: None }
   let completed : Ref[Bool] = { val: false }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     try {
       let env = @runtime.Env::new()
       let ctx = @runtime.ExecutionContext::new(scope_id)

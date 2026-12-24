@@ -2,16 +2,12 @@ import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/internal/transport",
 }
 
 #cfg(target="js")
 import {
   "jmorrell/moonflare/internal/js_ffi",
-}
-
-#cfg(target="wasm-gc")
-import {
-  "jmorrell/moonflare/internal/transport",
 }
 
 import {

@@ -44,13 +44,13 @@ pub fn percent_decode(input : String) -> String {
 
 ///|
 /// Parsed URL with query parameters already decoded.
-pub(all) struct Url {
+pub struct Url {
   raw : String
   scheme : String
   host : String
   pathname : String
   search : String
-  query : Map[String, String]
+  priv query : Map[String, String]
 }
 
 ///|

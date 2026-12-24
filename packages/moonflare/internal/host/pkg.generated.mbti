@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/internal/host"
+
+import {
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/runtime",
+}
+
+// Values
+pub fn register_js_do_alarm(String, async (@cf_sys.JsValue, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_fetch(String, async (@cf_sys.JsValue, @cf_sys.JsValue, @runtime.Env) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_do_rpc(String, async (@cf_sys.JsValue, String, @cf_sys.JsValue, @runtime.Env) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_do_ws_close(String, async (@cf_sys.JsValue, @cf_sys.JsValue, Int32, String, Bool, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_ws_error(String, async (@cf_sys.JsValue, @cf_sys.JsValue, String, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_ws_message(String, async (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_email(async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_fetch(async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_pipeline_transform(String, async (@cf_sys.JsValue, @cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_queue(async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_scheduled(async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_service_fetch(String, async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_service_rpc(String, async (String, @cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue) -> Unit
+
+pub fn register_js_tail(async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_workflow_run_raw(String, (@cf_sys.JsValue, @cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

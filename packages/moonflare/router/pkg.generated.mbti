@@ -18,14 +18,6 @@ pub(all) struct Context[E] {
 }
 pub fn[E] Context::new(@http.Request, E, @runtime.ExecutionContext) -> Self[E]
 
-pub struct Middleware[E] {
-  // private fields
-}
-
-pub struct Route[E] {
-  // private fields
-}
-
 pub struct Router[E] {
   // private fields
 }

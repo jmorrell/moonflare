@@ -162,7 +162,7 @@ test "Request::from_event parses meta and body" {
   let text_out : Ref[String] = { val: "", }
   let bytes_len : Ref[Int32] = { val: 0, }
   let json_ok : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     text_out.val = req.text() catch { _ => "" }
     let b = req.bytes() catch { _ => b"" }
     bytes_len.val = b.length()
@@ -387,7 +387,7 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
   let payload : @runtime.EventPayload = { meta, body, }
   let req = Request::from_event(payload)
   let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1 } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     decoded.val = req.json_as() catch { _ => { name: "", count: -1 } }
   })
   assert_eq(decoded.val, value)
@@ -404,7 +404,7 @@ test "Request::form_data parses urlencoded bodies" {
     body=@runtime.encode_utf8("name=Alice+Smith&city=New%20York&tags=a&tags=b&empty="),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   let form = form_ref.val
@@ -434,7 +434,7 @@ test "Request::form_data parses multipart text and file fields" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   let form = form_ref.val
@@ -460,7 +460,7 @@ test "Request::form_data parses multipart text and file fields" {
     body=@runtime.encode_utf8(raw),
   )
   let quoted_form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     quoted_form_ref.val = quoted_req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(quoted_form_ref.val.get_text("title"), Some("Hello World"))
@@ -473,7 +473,7 @@ test "ReadableStream from_bytes read, read_all, and cancel on wasm" {
   let eof_out : Ref[Bool] = { val: false, }
   let all_out : Ref[Bytes] = { val: b"", }
   let after_cancel_eof : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
     first_out.val = s1.read() catch { _ => None }
     let second = s1.read() catch { _ => None }
@@ -588,7 +588,7 @@ test "stream pair and SseWriter operate via host stream ops on wasm" {
     }),
   )
   let all_out : Ref[Bytes] = { val: b"", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let (stream, writer) = create_stream_pair() catch {
       _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
     }
@@ -612,7 +612,7 @@ test "stream pair and SseWriter operate via host stream ops on wasm" {
 #cfg(target="js")
 async test "stream pair and SseWriter stream SSE on js" {
   let (stream, writer) = create_stream_pair()
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let sse = SseWriter::new(writer)
     let _ = sse.send("hello", event="greeting", id="7", retry=5000) catch {
       _ => ()
@@ -717,7 +717,7 @@ test "Response::sse sets SSE headers and streams producer output on wasm" {
   )
   let resp_out : Ref[(Int32, String?, String?)] = { val: (0, None, None) }
   let stream_out : Ref[Bytes] = { val: b"", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = Response::sse(async fn(sse) {
       sse.send("hello", event="greeting")
       sse.send("world")
@@ -729,7 +729,7 @@ test "Response::sse sets SSE headers and streams producer output on wasm" {
       resp.header("content-type"),
       resp.header("cache-control"),
     )
-    let stream = ReadableStream::from_handle(resp.stream_handle())
+    let stream = ReadableStream::from_handle(resp.stream_handle_id)
     stream_out.val = stream.read_all() catch { _ => b"" }
   })
   let (status, content_type, cache_control) = resp_out.val
@@ -771,7 +771,7 @@ test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
   let payload : @runtime.EventPayload = { meta, body: b"", }
   let req = Request::from_event(payload)
   let drained_ref : Ref[Bytes] = { val: b"", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     drained_ref.val = req.bytes() catch { _ => b"" }
   })
   assert_eq(@runtime.decode_utf8_lossy(drained_ref.val), "drained")
@@ -780,7 +780,7 @@ test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
   let payload2 : @runtime.EventPayload = { meta: stream_meta, body: b"", }
   let req2 = Request::from_event(payload2)
   match req2.body_stream() {
-    Some(s) => assert_eq(s.handle_id(), 88)
+    Some(s) => assert_eq(s.handle, 88)
     None => assert_true(false)
   }
   @transport.reset_for_test()
@@ -817,7 +817,7 @@ async test "buffered Response::stream preserves bytes on js" {
 #cfg(target="js")
 async test "SseWriter normalizes CR/LF and rejects injection on js" {
   let (stream, writer) = create_stream_pair()
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let sse = SseWriter::new(writer)
     let _ = sse.send("a\r\nb\rc", event="ev\rt", id="id\rx", retry=5) catch {
       _ => ()
@@ -916,7 +916,7 @@ test "SseWriter normalizes CR/LF and rejects injection on wasm" {
   let all_out : Ref[Bytes] = { val: b"", }
   let nul_rejected : Ref[Bool] = { val: false, }
   let neg_rejected : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let (stream, writer) = create_stream_pair() catch {
       _ => (ReadableStream::from_bytes(b""), { handle: 0, closed: false })
     }
@@ -1025,7 +1025,7 @@ test "Request::form_data handles mid-line boundary and quoted filename" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(
@@ -1043,7 +1043,7 @@ test "Request::form_data handles mid-line boundary and quoted filename" {
     body=@runtime.encode_utf8(raw2),
   )
   let form2_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     form2_ref.val = req2.form_data() catch { _ => { entries: [] } }
   })
   match form2_ref.val.get("file") {
@@ -1068,7 +1068,7 @@ test "Request::form_data rejects multipart missing closing boundary" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -1083,7 +1083,7 @@ test "Request::form_data rejects multipart missing closing boundary" {
 test "Request body_stream then bytes raises Body already used" {
   let streamed : Ref[Bool] = { val: false, }
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let req = Request::new(
       Method::Post,
       Url::parse("https://example.com/"),
@@ -1129,7 +1129,7 @@ async test "Request bytes then body_stream replays buffered body on js" {
 #cfg(target="wasm-gc")
 test "Request bytes then body_stream replays buffered body on wasm" {
   let replayed : Ref[String] = { val: "", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let req = Request::new(
       Method::Post,
       Url::parse("https://example.com/"),
@@ -1156,7 +1156,7 @@ test "Request text() then bytes() preserves original bytes with malformed UTF-8"
   )
   let text_ref : Ref[String] = { val: "", }
   let bytes_ref : Ref[Bytes] = { val: b"", }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     text_ref.val = req.text() catch { _ => "" }
     bytes_ref.val = req.bytes() catch { _ => b"" }
   })
@@ -1185,7 +1185,7 @@ test "Request::form_data accepts an optional multipart preamble" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(form_ref.val.get_text("field"), Some("value"))
@@ -1203,7 +1203,7 @@ test "Request::form_data rejects --boundary--junk closing delimiter" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -1226,7 +1226,7 @@ test "Request::form_data rejects a body with no opening boundary" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -1250,7 +1250,7 @@ test "Request::form_data rejects an oversized Content-Length before reading" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false

@@ -47,7 +47,7 @@ extern "js" fn js_ws_send_bytes(
 ///|
 extern "js" fn js_ws_close(
   ws : @runtime.JsAny,
-  code : Int32,
+  code : Int,
   reason : String,
 ) -> @runtime.JsAny =
   #| (ws, code, reason) => {
@@ -94,12 +94,12 @@ pub struct WebSocket {
 }
 
 ///|
-pub fn WebSocket::from_js(raw : @runtime.JsAny) -> WebSocket {
+fn WebSocket::from_js(raw : @runtime.JsAny) -> WebSocket {
   { raw, }
 }
 
 ///|
-pub fn WebSocket::raw_js(self : WebSocket) -> @runtime.JsAny {
+fn WebSocket::raw_js(self : WebSocket) -> @runtime.JsAny {
   self.raw
 }
 
@@ -108,8 +108,8 @@ pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostE
   let _marker = WebSocketPair::{ }
   let pair = @runtime.await_js(js_ws_pair())
   (
-    WebSocket::{ raw: js_array_get(pair, 0) },
-    WebSocket::{ raw: js_array_get(pair, 1) },
+    WebSocket::{ raw: @js_ffi.js_array_get(pair, 0) },
+    WebSocket::{ raw: @js_ffi.js_array_get(pair, 1) },
   )
 }
 

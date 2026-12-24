@@ -1,23 +1,23 @@
 ///|
 /// A WebSocket reference bridged to Wasm/WasmGC via the host handle table.
 pub struct WebSocket {
-  priv handle : Int32
+  priv handle : Int
 }
 
 ///|
-pub fn WebSocket::from_handle(handle : Int32) -> WebSocket {
+fn WebSocket::from_handle(handle : Int) -> WebSocket {
   { handle, }
 }
 
 ///|
-pub fn WebSocket::handle_id(self : WebSocket) -> Int32 {
+fn WebSocket::handle_id(self : WebSocket) -> Int {
   self.handle
 }
 
 ///|
 pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError {
-  let _marker = WebSocketPair::{ }
-  let resp = host_call("ws.pair", Json::object(meta_map()))
+  let _marker = WebSocketPair::{}
+  let resp = host_call("ws.pair", Json::empty_object())
   let obj = parse_meta_object(resp.meta)
   let client = obj_get_int_or(obj, "clientHandle", 0)
   let server = obj_get_int_or(obj, "serverHandle", 0)
@@ -28,9 +28,7 @@ pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostE
 pub async fn WebSocket::accept(
   self : WebSocket,
 ) -> Unit raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  let _ = host_call("ws.accept", Json::object(m))
+  let _ = host_call("ws.accept", { "handle": self.handle })
   ()
 }
 
@@ -39,10 +37,7 @@ pub async fn WebSocket::send_text(
   self : WebSocket,
   text : String,
 ) -> Unit raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  m.set("text", Json::string(text))
-  let _ = host_call("ws.send_text", Json::object(m))
+  let _ = host_call("ws.send_text", { "handle": self.handle, "text": text })
   ()
 }
 
@@ -51,9 +46,7 @@ pub async fn WebSocket::send_bytes(
   self : WebSocket,
   data : Bytes,
 ) -> Unit raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  let _ = host_call("ws.send_bytes", Json::object(m), body=data)
+  let _ = host_call("ws.send_bytes", { "handle": self.handle }, body=data)
   ()
 }
 
@@ -63,11 +56,11 @@ pub async fn WebSocket::close(
   code~ : Int = 1000,
   reason~ : String = "",
 ) -> Unit raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  m.set("code", Json::number(code.to_double()))
-  m.set("reason", Json::string(reason))
-  let _ = host_call("ws.close", Json::object(m))
+  let _ = host_call("ws.close", {
+    "handle": self.handle,
+    "code": code,
+    "reason": reason,
+  })
   ()
 }
 
@@ -76,10 +69,10 @@ pub async fn WebSocket::serialize_attachment(
   self : WebSocket,
   value : Json,
 ) -> Unit raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  m.set("value", value)
-  let _ = host_call("ws.serialize_attachment", Json::object(m))
+  let _ = host_call("ws.serialize_attachment", {
+    "handle": self.handle,
+    "value": value,
+  })
   ()
 }
 
@@ -87,19 +80,12 @@ pub async fn WebSocket::serialize_attachment(
 pub async fn WebSocket::deserialize_attachment(
   self : WebSocket,
 ) -> Json? raise @runtime.HostError {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  let resp = host_call("ws.deserialize_attachment", Json::object(m))
+  let resp = host_call("ws.deserialize_attachment", { "handle": self.handle })
   let obj = parse_meta_object(resp.meta)
   if !obj_get_bool_or(obj, "found", false) {
     None
   } else {
-    Some(
-      match obj.get("value") {
-        Some(v) => v
-        None => Json::null()
-      },
-    )
+    Some(obj.get("value").unwrap_or(Json::null()))
   }
 }
 

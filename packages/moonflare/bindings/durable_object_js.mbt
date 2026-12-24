@@ -70,7 +70,7 @@ extern "js" fn js_do_new_unique_id(
   #| })
 
 ///|
-extern "js" fn js_resp_status(r : @runtime.JsAny) -> Int32 =
+extern "js" fn js_resp_status(r : @runtime.JsAny) -> Int =
   #| (r) => r.status | 0
 
 ///|
@@ -614,7 +614,7 @@ pub async fn DurableObjectNamespace::new_unique_id(
     self.export_name,
   )
   let jurisdiction_arg = match jurisdiction {
-    Some(j) => js_from_string(j)
+    Some(j) => @js_ffi.js_str(j)
     None => @js_ffi.js_undefined()
   }
   let id = @runtime.await_js(js_do_new_unique_id(ns, jurisdiction_arg))
@@ -636,15 +636,15 @@ pub async fn DurableObjectStub::fetch(
     self.export_name,
   )
   let name_arg = match self.name {
-    Some(n) => js_from_string(n)
+    Some(n) => @js_ffi.js_str(n)
     None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
-    Some(i) => js_from_string(i)
+    Some(i) => @js_ffi.js_str(i)
     None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
-    Some(h) => js_from_string(h)
+    Some(h) => @js_ffi.js_str(h)
     None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
@@ -696,15 +696,15 @@ pub async fn DurableObjectStub::fetch_http(
     self.export_name,
   )
   let name_arg = match self.name {
-    Some(n) => js_from_string(n)
+    Some(n) => @js_ffi.js_str(n)
     None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
-    Some(i) => js_from_string(i)
+    Some(i) => @js_ffi.js_str(i)
     None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
-    Some(h) => js_from_string(h)
+    Some(h) => @js_ffi.js_str(h)
     None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
@@ -752,20 +752,20 @@ pub async fn DurableObjectStub::rpc(
     self.export_name,
   )
   let name_arg = match self.name {
-    Some(n) => js_from_string(n)
+    Some(n) => @js_ffi.js_str(n)
     None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
-    Some(i) => js_from_string(i)
+    Some(i) => @js_ffi.js_str(i)
     None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
-    Some(h) => js_from_string(h)
+    Some(h) => @js_ffi.js_str(h)
     None => @js_ffi.js_undefined()
   }
-  let js_args = js_array_new()
+  let js_args = @js_ffi.js_array_new()
   for a in args {
-    js_array_push(js_args, @runtime.json_to_js_val(a))
+    @js_ffi.js_array_push(js_args, @runtime.json_to_js_val(a))
   }
   let res = @runtime.await_js(
     js_do_stub_rpc(ns, name_arg, id_arg, location_arg, method_name, js_args),
@@ -786,28 +786,28 @@ pub fn SqlStorage::exec(
   query : String,
   params~ : Array[Json] = [],
 ) -> SqlStorageResult raise @runtime.HostError {
-  let js_params = js_array_new()
+  let js_params = @js_ffi.js_array_new()
   for p in params {
-    js_array_push(js_params, @runtime.json_to_js_val(p))
+    @js_ffi.js_array_push(js_params, @runtime.json_to_js_val(p))
   }
   let envelope = js_do_sql_exec_sync(self.raw_storage, query, js_params)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
-  let res = js_obj_prop(envelope, "value")
-  let raw_rows = js_obj_prop(res, "rows")
+  let res = @js_ffi.js_obj_prop(envelope, "value")
+  let raw_rows = @js_ffi.js_obj_prop(res, "rows")
   let rows : Array[Json] = []
-  let row_len = js_array_len(raw_rows)
+  let row_len = @js_ffi.js_array_len(raw_rows)
   for i = 0; i < row_len; i = i + 1 {
-    rows.push(@runtime.js_val_to_json(js_array_get(raw_rows, i)))
+    rows.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_rows, i)))
   }
-  let raw_cols = js_obj_prop(res, "columnNames")
+  let raw_cols = @js_ffi.js_obj_prop(res, "columnNames")
   let column_names : Array[String] = []
-  let col_len = js_array_len(raw_cols)
+  let col_len = @js_ffi.js_array_len(raw_cols)
   for i = 0; i < col_len; i = i + 1 {
-    column_names.push(@js_ffi.js_as_string(js_array_get(raw_cols, i)))
+    column_names.push(@js_ffi.js_as_string(@js_ffi.js_array_get(raw_cols, i)))
   }
   {
     rows,
@@ -825,10 +825,10 @@ pub fn SqlStorage::database_size(
   let envelope = js_do_sql_database_size_sync(self.raw_storage)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
-  @js_ffi.js_as_double(js_obj_prop(envelope, "value")).to_int64()
+  @js_ffi.js_as_double(@js_ffi.js_obj_prop(envelope, "value")).to_int64()
 }
 
 ///|
@@ -846,13 +846,13 @@ pub fn SyncKvStorage::get(
   let envelope = js_do_kv_get_sync(self.raw_storage, key)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
   if !js_prop_bool_or(envelope, "found", false) {
     None
   } else {
-    Some(@runtime.js_val_to_json(js_obj_prop(envelope, "value")))
+    Some(@runtime.js_val_to_json(@js_ffi.js_obj_prop(envelope, "value")))
   }
 }
 
@@ -869,7 +869,7 @@ pub fn SyncKvStorage::put(
   )
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
 }
@@ -882,7 +882,7 @@ pub fn SyncKvStorage::delete(
   let envelope = js_do_kv_delete_sync(self.raw_storage, key)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
   js_prop_bool_or(envelope, "value", false)
@@ -895,26 +895,26 @@ pub fn SyncKvStorage::list(
   limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let prefix_arg = match prefix {
-    Some(p) => js_from_string(p)
+    Some(p) => @js_ffi.js_str(p)
     None => @js_ffi.js_undefined()
   }
   let limit_arg = match limit {
-    Some(n) => js_from_int(n)
+    Some(n) => @js_ffi.js_int(n)
     None => @js_ffi.js_undefined()
   }
   let envelope = js_do_kv_list_sync(self.raw_storage, prefix_arg, limit_arg)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
-  let entries = js_obj_prop(envelope, "value")
+  let entries = @js_ffi.js_obj_prop(envelope, "value")
   let out : Array[(String, Json)] = []
-  let len = js_array_len(entries)
+  let len = @js_ffi.js_array_len(entries)
   for i = 0; i < len; i = i + 1 {
-    let pair = js_array_get(entries, i)
-    let k = @js_ffi.js_as_string(js_array_get(pair, 0))
-    let v = @runtime.js_val_to_json(js_array_get(pair, 1))
+    let pair = @js_ffi.js_array_get(entries, i)
+    let k = @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0))
+    let v = @runtime.js_val_to_json(@js_ffi.js_array_get(pair, 1))
     out.push((k, v))
   }
   out
@@ -968,22 +968,22 @@ pub async fn DurableObjectStorage::list(
   prefix? : String,
   limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
-  let opts = js_obj_new()
+  let opts = @js_ffi.js_obj_new()
   match prefix {
-    Some(p) => js_obj_set(opts, "prefix", js_from_string(p))
+    Some(p) => @js_ffi.js_obj_set(opts, "prefix", @js_ffi.js_str(p))
     None => ()
   }
   match limit {
-    Some(l) => js_obj_set(opts, "limit", js_from_int(l))
+    Some(l) => @js_ffi.js_obj_set(opts, "limit", @js_ffi.js_int(l))
     None => ()
   }
   let entries = @runtime.await_js(js_do_storage_list(self.raw_storage, opts))
   let out : Array[(String, Json)] = []
-  let len = js_array_len(entries)
+  let len = @js_ffi.js_array_len(entries)
   for i = 0; i < len; i = i + 1 {
-    let pair = js_array_get(entries, i)
-    let k = @js_ffi.js_as_string(js_array_get(pair, 0))
-    let v = @runtime.js_val_to_json(js_array_get(pair, 1))
+    let pair = @js_ffi.js_array_get(entries, i)
+    let k = @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0))
+    let v = @runtime.js_val_to_json(@js_ffi.js_array_get(pair, 1))
     out.push((k, v))
   }
   out
@@ -1041,7 +1041,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
   })
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
     )
   }
   match err.val {
@@ -1058,7 +1058,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
 }
 
 ///|
-extern "js" fn js_do_state_incarnation(state : @runtime.JsAny) -> Int32 =
+extern "js" fn js_do_state_incarnation(state : @runtime.JsAny) -> Int =
   #| (state) => {
   #|   if (state && typeof state === "object") {
   #|     let map = globalThis.__mf_do_incarnations;
@@ -1132,9 +1132,9 @@ pub async fn DurableObjectContext::accept_websocket(
   tags~ : Array[String] = [],
 ) -> Unit raise @runtime.HostError {
   let state = do_state_for(self)
-  let tags_js = js_array_new()
+  let tags_js = @js_ffi.js_array_new()
   for tag in tags {
-    js_array_push(tags_js, js_from_string(tag))
+    @js_ffi.js_array_push(tags_js, @js_ffi.js_str(tag))
   }
   let _ = @runtime.await_js(
     js_do_state_accept_websocket(state, ws.raw_js(), tags_js),
@@ -1149,14 +1149,14 @@ pub async fn DurableObjectContext::get_websockets(
 ) -> Array[WebSocket] raise @runtime.HostError {
   let state = do_state_for(self)
   let tag_arg = match tag {
-    Some(t) => js_from_string(t)
+    Some(t) => @js_ffi.js_str(t)
     None => @js_ffi.js_undefined()
   }
   let list = @runtime.await_js(js_do_state_get_websockets(state, tag_arg))
   let out : Array[WebSocket] = []
-  let len = js_array_len(list)
+  let len = @js_ffi.js_array_len(list)
   for i = 0; i < len; i = i + 1 {
-    out.push(WebSocket::from_js(js_array_get(list, i)))
+    out.push(WebSocket::from_js(@js_ffi.js_array_get(list, i)))
   }
   out
 }
@@ -1169,9 +1169,9 @@ pub async fn DurableObjectContext::get_tags(
   let state = do_state_for(self)
   let list = @runtime.await_js(js_do_state_get_tags(state, ws.raw_js()))
   let out : Array[String] = []
-  let len = js_array_len(list)
+  let len = @js_ffi.js_array_len(list)
   for i = 0; i < len; i = i + 1 {
-    out.push(@js_ffi.js_as_string(js_array_get(list, i)))
+    out.push(@js_ffi.js_as_string(@js_ffi.js_array_get(list, i)))
   }
   out
 }
@@ -1322,7 +1322,7 @@ pub fn on_durable_object_fetch(
   class_name : String,
   handler : async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_fetch(class_name, async fn(state, req, _env) {
+  @host.register_js_do_fetch(class_name, async fn(state, req, _env) {
     let ctx = do_context_from_js(class_name, state)
     let body = @js_ffi.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
     let do_req : DurableObjectRequest = {
@@ -1341,7 +1341,7 @@ pub fn on_durable_object_fetch_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_fetch(class_name, async fn(state, req, env) {
+  @host.register_js_do_fetch(class_name, async fn(state, req, env) {
     let ctx = do_context_from_js(class_name, state)
     let body = @js_ffi.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
     let do_req : DurableObjectRequest = {
@@ -1370,7 +1370,7 @@ pub fn on_durable_object_alarm_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_alarm(class_name, async fn(state, env) {
+  @host.register_js_do_alarm(class_name, async fn(state, env) {
     let ctx = do_context_from_js(class_name, state)
     handler(ctx, env)
   })
@@ -1381,7 +1381,7 @@ pub fn on_durable_object_rpc(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_rpc(class_name, async fn(
+  @host.register_js_do_rpc(class_name, async fn(
     state,
     method_name,
     raw_args,
@@ -1389,9 +1389,9 @@ pub fn on_durable_object_rpc(
   ) {
     let ctx = do_context_from_js(class_name, state)
     let args : Array[Json] = []
-    let len = js_array_len(raw_args)
+    let len = @js_ffi.js_array_len(raw_args)
     for i = 0; i < len; i = i + 1 {
-      args.push(@runtime.js_val_to_json(js_array_get(raw_args, i)))
+      args.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_args, i)))
     }
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)
@@ -1403,7 +1403,7 @@ pub fn on_durable_object_ws_message(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_ws_message(class_name, async fn(
+  @host.register_js_do_ws_message(class_name, async fn(
     state,
     raw_ws,
     raw_msg,
@@ -1425,7 +1425,7 @@ pub fn on_durable_object_ws_close(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int, String, Bool) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_ws_close(class_name, async fn(
+  @host.register_js_do_ws_close(class_name, async fn(
     state,
     raw_ws,
     code,
@@ -1444,7 +1444,7 @@ pub fn on_durable_object_ws_error(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_do_ws_error(class_name, async fn(
+  @host.register_js_do_ws_error(class_name, async fn(
     state,
     raw_ws,
     err_msg,

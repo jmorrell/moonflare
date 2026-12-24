@@ -2,10 +2,10 @@
 /// Outgoing HTTP response.
 pub struct Response {
   status : Int
-  headers : Headers
-  body : Bytes
-  priv stream_handle_id : Int32
-  priv ws_handle_id : Int32
+  priv headers : Headers
+  priv body : Bytes
+  priv stream_handle_id : Int
+  priv ws_handle_id : Int
 }
 
 ///|
@@ -25,7 +25,7 @@ pub fn Response::new(
 
 ///|
 pub fn Response::from_stream_handle(
-  stream_handle : Int32,
+  stream_handle : Int,
   status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
@@ -34,24 +34,10 @@ pub fn Response::from_stream_handle(
 
 ///|
 pub fn Response::from_websocket_handle(
-  ws_handle : Int32,
+  ws_handle : Int,
   headers~ : Headers = Headers::new(),
 ) -> Response {
   { status: 101, headers, body: b"", stream_handle_id: 0, ws_handle_id: ws_handle }
-}
-
-///|
-/// Return the underlying host stream handle (`0` if this is not a streaming
-/// response).
-pub fn Response::stream_handle(self : Response) -> Int32 {
-  self.stream_handle_id
-}
-
-///|
-/// Return the underlying host WebSocket handle (`0` if this is not a WebSocket
-/// upgrade response).
-pub fn Response::websocket_handle(self : Response) -> Int32 {
-  self.ws_handle_id
 }
 
 ///|
@@ -198,23 +184,17 @@ pub fn Response::body_text(self : Response) -> String {
 /// Serialize this response into the runtime's event result wire format.
 pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let meta_obj : Map[String, @json.Json] = {
-    "status": @json.Json::number(self.status.to_double()),
+    "status": ToJson::to_json(self.status),
     "headers": ToJson::to_json(self.headers),
   }
   // Always forward `streamHandle` even for null-body statuses (204/205/304) so
   // the JS shim can cancel/unlock the stream and abort its paired writer cleanly
   // instead of stranding a background producer behind a retained handle scope.
   if self.stream_handle_id != 0 {
-    meta_obj.set(
-      "streamHandle",
-      @json.Json::number(self.stream_handle_id.to_double()),
-    )
+    meta_obj.set("streamHandle", ToJson::to_json(self.stream_handle_id))
   }
   if self.ws_handle_id != 0 {
-    meta_obj.set(
-      "webSocketHandle",
-      @json.Json::number(self.ws_handle_id.to_double()),
-    )
+    meta_obj.set("webSocketHandle", ToJson::to_json(self.ws_handle_id))
   }
   {
     meta: @runtime.stringify_json(@json.Json::object(meta_obj)),

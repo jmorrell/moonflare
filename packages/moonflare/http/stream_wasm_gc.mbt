@@ -1,19 +1,6 @@
 ///|
-async fn stream_host_call(
-  op : String,
-  meta : @json.Json,
-  body~ : Bytes = b"",
-) -> @transport.TransportResponse raise @runtime.HostError {
-  @transport.host_call(op, meta, body~) catch {
-    @transport.TransportError(msg) => raise @runtime.HostError(msg)
-  }
-}
-
-///|
-fn stream_meta_handle(handle : Int32) -> @json.Json {
-  let m : Map[String, @json.Json] = Map([])
-  m.set("handle", @json.Json::number(handle.to_double()))
-  @json.Json::object(m)
+fn stream_meta_handle(handle : Int) -> @json.Json {
+  { "handle": handle }
 }
 
 ///|
@@ -27,10 +14,7 @@ fn stream_parse_meta_object(
 }
 
 ///|
-fn stream_meta_int(
-  obj : Map[String, @json.Json],
-  key : String,
-) -> Int32 {
+fn stream_meta_int(obj : Map[String, @json.Json], key : String) -> Int {
   match obj.get(key) {
     Some(@json.Json::Number(n, ..)) => n.to_int()
     _ => 0
@@ -38,10 +22,7 @@ fn stream_meta_int(
 }
 
 ///|
-fn stream_meta_bool(
-  obj : Map[String, @json.Json],
-  key : String,
-) -> Bool {
+fn stream_meta_bool(obj : Map[String, @json.Json], key : String) -> Bool {
   match obj.get(key) {
     Some(@json.Json::True) => true
     Some(@json.Json::False) => false
@@ -52,20 +33,14 @@ fn stream_meta_bool(
 ///|
 /// Streaming readable body backed by a host handle or an in-memory buffer.
 pub struct ReadableStream {
-  priv mut handle : Int32
+  priv mut handle : Int
   priv mut buffered : Bytes?
 }
 
 ///|
 /// Wrap a host stream handle.
-pub fn ReadableStream::from_handle(handle : Int32) -> ReadableStream {
+pub fn ReadableStream::from_handle(handle : Int) -> ReadableStream {
   { handle, buffered: None }
-}
-
-///|
-/// Return the underlying host stream handle (`0` for buffered streams).
-pub fn ReadableStream::handle_id(self : ReadableStream) -> Int32 {
-  self.handle
 }
 
 ///|
@@ -93,10 +68,7 @@ pub fn ReadableStream::to_cf_sys(
   if self.handle != 0 {
     @cf_sys.readable_stream_from_handle(self.handle)
   } else {
-    let bytes = match self.buffered {
-      Some(b) => b
-      None => b""
-    }
+    let bytes = self.buffered.unwrap_or(b"")
     @cf_sys.ReadableStream::from_bytes(bytes)
   }
 }
@@ -104,11 +76,8 @@ pub fn ReadableStream::to_cf_sys(
 ///|
 /// For buffered streams, return the remaining buffered bytes (empty for host
 /// streams or already-drained buffered streams).
-pub fn ReadableStream::buffered_bytes_remaining(self : ReadableStream) -> Bytes {
-  match self.buffered {
-    Some(data) => data
-    None => b""
-  }
+fn ReadableStream::buffered_bytes_remaining(self : ReadableStream) -> Bytes {
+  self.buffered.unwrap_or(b"")
 }
 
 ///|
@@ -117,10 +86,7 @@ pub async fn ReadableStream::read(
   self : ReadableStream,
 ) -> Bytes? raise @runtime.HostError {
   if self.handle != 0 {
-    let resp = stream_host_call(
-      "stream.read",
-      stream_meta_handle(self.handle),
-    )
+    let resp = @host.host_call("stream.read", stream_meta_handle(self.handle))
     let obj = stream_parse_meta_object(resp.meta)
     if stream_meta_bool(obj, "done") {
       self.handle = 0
@@ -149,7 +115,7 @@ pub async fn ReadableStream::read_all(
   self : ReadableStream,
 ) -> Bytes raise @runtime.HostError {
   if self.handle != 0 {
-    let resp = stream_host_call(
+    let resp = @host.host_call(
       "stream.read_all",
       stream_meta_handle(self.handle),
     )
@@ -172,10 +138,7 @@ pub async fn ReadableStream::cancel(
   self : ReadableStream,
 ) -> Unit raise @runtime.HostError {
   if self.handle != 0 {
-    let _ = stream_host_call(
-      "stream.cancel",
-      stream_meta_handle(self.handle),
-    )
+    let _ = @host.host_call("stream.cancel", stream_meta_handle(self.handle))
     self.handle = 0
   }
   self.buffered = None
@@ -185,7 +148,7 @@ pub async fn ReadableStream::cancel(
 ///|
 /// Streaming writable chunk sink backed by a host writer handle.
 pub struct StreamWriter {
-  priv mut handle : Int32
+  priv mut handle : Int
   priv mut closed : Bool
 }
 
@@ -195,8 +158,7 @@ pub async fn create_stream_pair() -> (
   ReadableStream,
   StreamWriter,
 ) raise @runtime.HostError {
-  let meta : Map[String, @json.Json] = Map([])
-  let resp = stream_host_call("stream.create", @json.Json::object(meta))
+  let resp = @host.host_call("stream.create", @json.Json::empty_object())
   let obj = stream_parse_meta_object(resp.meta)
   let readable_handle = stream_meta_int(obj, "readableHandle")
   let writer_handle = stream_meta_int(obj, "writerHandle")
@@ -218,7 +180,7 @@ pub async fn StreamWriter::write_bytes(
   if self.closed || self.handle == 0 {
     raise @runtime.HostError("StreamWriter is closed")
   }
-  let _ = stream_host_call(
+  let _ = @host.host_call(
     "stream.write",
     stream_meta_handle(self.handle),
     body=chunk,
@@ -245,10 +207,7 @@ pub async fn StreamWriter::close(
   }
   self.closed = true
   if self.handle != 0 {
-    let _ = stream_host_call(
-      "stream.close",
-      stream_meta_handle(self.handle),
-    )
+    let _ = @host.host_call("stream.close", stream_meta_handle(self.handle))
     self.handle = 0
   }
   ()
@@ -265,10 +224,10 @@ pub async fn StreamWriter::abort(
   }
   self.closed = true
   if self.handle != 0 {
-    let m : Map[String, @json.Json] = Map([])
-    m.set("handle", @json.Json::number(self.handle.to_double()))
-    m.set("reason", @json.Json::string(reason))
-    let _ = stream_host_call("stream.abort", @json.Json::object(m))
+    let _ = @host.host_call(
+      "stream.abort",
+      { "handle": self.handle, "reason": reason },
+    )
     self.handle = 0
   }
   ()

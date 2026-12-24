@@ -62,7 +62,7 @@ test "durable object client and storage operations" {
   let alarm_before : Ref[Int64?] = { val: Some(1L), }
   let alarm_after : Ref[Int64?] = { val: None, }
   let alarm_deleted : Ref[Int64?] = { val: Some(1L), }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let env = @runtime.Env::new()
     let ns = durable_object(env, "COUNTER")
     let stub = ns.get_by_name("room-1")
@@ -239,19 +239,23 @@ test "durable object server registration and dispatch" {
 ///|
 test "queue consumer dispatch ack retry and batch flags" {
   @transport.reset_for_test()
+  let handler_ctx_task : Ref[Int] = { val: -1, }
   @transport.set_mock_host(
-    Some(fn(_op, _meta, _body) {
+    Some(fn(op, meta, _body) {
+      if op == "ctx.pass_through_on_exception" {
+        let obj = parse_meta_object(meta) catch { _ => Map([]) }
+        handler_ctx_task.val = obj_get_int_or(obj, "taskId", -1)
+      }
       Ok(mock_host_response("{\"value\":null}", b""))
     }),
   )
   let queue_name : Ref[String] = { val: "", }
-  let msg_count : Ref[Int32] = { val: 0, }
+  let msg_count : Ref[Int] = { val: 0, }
   let msg0_id : Ref[String] = { val: "", }
   let msg0_ts : Ref[Int64] = { val: 0L, }
-  let msg0_attempts : Ref[Int32] = { val: 0, }
+  let msg0_attempts : Ref[Int] = { val: 0, }
   let msg0_body : Ref[String] = { val: "", }
   let msg1_body : Ref[String] = { val: "", }
-  let handler_ctx_task : Ref[Int32] = { val: -1, }
   on_queue(async fn(batch, env, ctx) {
     let _ = env.var_opt("__async_probe") catch { _ => None }
     queue_name.val = batch.queue_name
@@ -265,7 +269,7 @@ test "queue consumer dispatch ack retry and batch flags" {
       msg0_body.val = m0.body.stringify()
       msg1_body.val = m1.body.stringify()
     }
-    handler_ctx_task.val = ctx.task_id
+    ctx.pass_through_on_exception()
     batch.ack("id1")
     batch.retry("id2", delay_seconds=10)
   })
@@ -342,19 +346,23 @@ test "queue consumer dispatch ack retry and batch flags" {
 ///|
 test "cron scheduled trigger dispatch" {
   @transport.reset_for_test()
+  let seen_task : Ref[Int] = { val: -1, }
   @transport.set_mock_host(
-    Some(fn(_op, _meta, _body) {
+    Some(fn(op, meta, _body) {
+      if op == "ctx.pass_through_on_exception" {
+        let obj = parse_meta_object(meta) catch { _ => Map([]) }
+        seen_task.val = obj_get_int_or(obj, "taskId", -1)
+      }
       Ok(mock_host_response("{\"value\":null}", b""))
     }),
   )
   let seen_cron : Ref[String] = { val: "", }
   let seen_time : Ref[Int64] = { val: 0L, }
-  let seen_task : Ref[Int32] = { val: -1, }
   on_scheduled(async fn(event, env, ctx) {
     let _ = env.var_opt("__async_probe") catch { _ => None }
     seen_cron.val = event.cron
     seen_time.val = event.scheduled_time_ms
-    seen_task.val = ctx.task_id
+    ctx.pass_through_on_exception()
   })
   let in_meta : Ref[String] = { val: "", }
   let in_body : Ref[Bytes] = { val: b"", }
@@ -421,7 +429,7 @@ test "outbound fetch binding and error propagation" {
   let status2 : Ref[Int32] = { val: 0, }
   let ok2 : Ref[Bool] = { val: true, }
   let error_msg : Ref[String?] = { val: None, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = fetch("https://example.com/json") catch {
       _ => { status: 0, headers: [], body: b"", }
     }
@@ -492,7 +500,7 @@ test "tcp socket connect metadata and read/write error propagation" {
   let write_err : Ref[Bool] = { val: false, }
   let read_err : Ref[Bool] = { val: false, }
   let close_err : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let sock = connect_tcp(
       "example.com",
       443,
@@ -543,7 +551,7 @@ test "tcp socket close succeeds and is repeatable" {
     }),
   )
   let closed : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let sock = connect_tcp("example.com", 80) catch {
       @runtime.HostError(_) => TcpSocket::{ handle: 0 }
     }
@@ -607,7 +615,7 @@ test "fetch_stream returns metadata and body handle on wasm" {
   let text_val : Ref[String?] = { val: None, }
   let empty_text : Ref[String?] = { val: None, }
   let canceled : Ref[Bool] = { val: false, }
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let resp = fetch_stream(
       "https://example.com/start",
       timeout_ms=50,

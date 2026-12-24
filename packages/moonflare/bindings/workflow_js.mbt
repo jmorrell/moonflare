@@ -83,7 +83,9 @@ extern "js" fn js_workflow_step_wait_for_event(
 
 ///|
 fn workflow_event_from_js(raw_event : @runtime.JsAny) -> WorkflowEvent {
-  let payload = @runtime.js_val_to_json(js_obj_prop(raw_event, "payload"))
+  let payload = @runtime.js_val_to_json(
+    @js_ffi.js_obj_prop(raw_event, "payload"),
+  )
   {
     payload,
     timestamp: js_workflow_event_timestamp(raw_event),
@@ -94,35 +96,35 @@ fn workflow_event_from_js(raw_event : @runtime.JsAny) -> WorkflowEvent {
 
 ///|
 fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @runtime.JsAny {
-  let out = js_obj_new()
-  let retries = js_obj_new()
+  let out = @js_ffi.js_obj_new()
+  let retries = @js_ffi.js_obj_new()
   let mut has_retries = false
   match config.retries_limit {
     Some(limit) => {
-      js_obj_set(retries, "limit", js_from_int(limit))
+      @js_ffi.js_obj_set(retries, "limit", @js_ffi.js_int(limit))
       has_retries = true
     }
     None => ()
   }
   match config.retries_delay {
     Some(delay) => {
-      js_obj_set(retries, "delay", js_from_string(delay))
+      @js_ffi.js_obj_set(retries, "delay", @js_ffi.js_str(delay))
       has_retries = true
     }
     None => ()
   }
   match config.retries_backoff {
     Some(backoff) => {
-      js_obj_set(retries, "backoff", js_from_string(backoff))
+      @js_ffi.js_obj_set(retries, "backoff", @js_ffi.js_str(backoff))
       has_retries = true
     }
     None => ()
   }
   if has_retries {
-    js_obj_set(out, "retries", retries)
+    @js_ffi.js_obj_set(out, "retries", retries)
   }
   match config.timeout {
-    Some(timeout) => js_obj_set(out, "timeout", js_from_string(timeout))
+    Some(timeout) => @js_ffi.js_obj_set(out, "timeout", @js_ffi.js_str(timeout))
     None => ()
   }
   out
@@ -225,7 +227,7 @@ pub async fn WorkflowStep::do_step(
   let result = await_workflow_promise(
     js_workflow_step_do(self.raw, name, config_js, fn(js_ctx) {
       run_workflow_promise(async fn() {
-        let step_obj = js_obj_prop(js_ctx, "step")
+        let step_obj = @js_ffi.js_obj_prop(js_ctx, "step")
         let step_name = js_prop_str_or(step_obj, "name", name)
         let step_count = js_prop_int_or(step_obj, "count", 0)
         let attempt = js_prop_int_or(js_ctx, "attempt", 1)
@@ -286,7 +288,7 @@ pub async fn WorkflowStep::wait_for_event(
   timeout? : String,
 ) -> WorkflowStepEvent raise @runtime.HostError {
   let timeout_js = match timeout {
-    Some(t) => js_from_string(t)
+    Some(t) => @js_ffi.js_str(t)
     None => @js_ffi.js_undefined()
   }
   let raw = @runtime.await_js(
@@ -294,7 +296,7 @@ pub async fn WorkflowStep::wait_for_event(
   )
   let event_type_value = js_prop_str_or(raw, "type", event_type)
   {
-    payload: @runtime.js_val_to_json(js_obj_prop(raw, "payload")),
+    payload: @runtime.js_val_to_json(@js_ffi.js_obj_prop(raw, "payload")),
     timestamp: js_prop_str_or(raw, "timestamp", ""),
     event_type: event_type_value,
   }
@@ -311,7 +313,7 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  @js_ffi.register_js_workflow_run_raw(class_name, fn(
+  @host.register_js_workflow_run_raw(class_name, fn(
     raw_event,
     raw_step,
     env,

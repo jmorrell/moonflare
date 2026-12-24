@@ -12,7 +12,7 @@ struct TestEnv {
 test "router generic Router[E], sync handlers, and on_error(Error)" {
   let r1_ref : Ref[@http.Response?] = Ref(None)
   let r2_ref : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async_for_test(async fn() noraise {
+  @transport.run_async(async fn() noraise {
     let app : @router.Router[TestEnv] = @router.Router::new()
     let _ = app
       .get("/hi/:name", fn(req, env, _ctx) {

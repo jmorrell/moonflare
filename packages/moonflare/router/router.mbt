@@ -17,15 +17,15 @@ pub fn[E] Context::new(
 }
 
 ///|
-pub struct Route[E] {
-  priv http_method : @http.Method?
-  priv pattern : String
-  priv handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error
+priv struct Route[E] {
+  http_method : @http.Method?
+  pattern : String
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error
 }
 
 ///|
-pub struct Middleware[E] {
-  priv call : async (
+priv struct Middleware[E] {
+  call : async (
     @http.Request,
     E,
     @runtime.ExecutionContext,

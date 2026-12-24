@@ -1,14 +1,14 @@
 ///|
 /// Incoming HTTP request with parsed URL, headers, body, cf metadata, and route params.
-pub(all) struct Request {
+pub struct Request {
   http_method : Method
   url : Url
-  headers : Headers
-  mut body : Bytes
-  mut params : Map[String, String]
-  cf_props : CfProperties
-  mut body_stream_handle : Int32
-  mut body_state : BodyState
+  priv headers : Headers
+  priv mut body : Bytes
+  priv mut params : Map[String, String]
+  priv cf_props : CfProperties
+  priv mut body_stream_handle : Int
+  priv mut body_state : BodyState
 }
 
 ///|

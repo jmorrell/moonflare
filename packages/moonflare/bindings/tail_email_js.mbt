@@ -34,11 +34,11 @@ extern "js" fn js_tail_script_name(event : @runtime.JsAny) -> @runtime.JsAny =
 
 ///|
 fn js_json_array_prop(obj : @runtime.JsAny, key : String) -> Array[Json] {
-  let raw = js_obj_prop(obj, key)
+  let raw = @js_ffi.js_obj_prop(obj, key)
   let out : Array[Json] = []
-  let len = js_array_len(raw)
+  let len = @js_ffi.js_array_len(raw)
   for i = 0; i < len; i = i + 1 {
-    out.push(@runtime.js_val_to_json(js_array_get(raw, i)))
+    out.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw, i)))
   }
   out
 }
@@ -51,11 +51,11 @@ pub fn on_tail(
     @runtime.ExecutionContext,
   ) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_tail(async fn(raw_events, env, ctx) {
+  @host.register_js_tail(async fn(raw_events, env, ctx) {
     let events : Array[TailEvent] = []
-    let len = js_array_len(raw_events)
+    let len = @js_ffi.js_array_len(raw_events)
     for i = 0; i < len; i = i + 1 {
-      let item = js_array_get(raw_events, i)
+      let item = @js_ffi.js_array_get(raw_events, i)
       let script_name = match js_tail_script_name(item) {
         v =>
           if @js_ffi.js_is_nullish(v) {
@@ -124,12 +124,12 @@ extern "js" fn js_email_headers_pairs(msg : @runtime.JsAny) -> @runtime.JsAny =
 fn js_email_headers(msg : @runtime.JsAny) -> Array[(String, String)] {
   let pairs = js_email_headers_pairs(msg)
   let out : Array[(String, String)] = []
-  let len = js_array_len(pairs)
+  let len = @js_ffi.js_array_len(pairs)
   for i = 0; i < len; i = i + 1 {
-    let pair = js_array_get(pairs, i)
+    let pair = @js_ffi.js_array_get(pairs, i)
     out.push((
-      @js_ffi.js_as_string(js_array_get(pair, 0)),
-      @js_ffi.js_as_string(js_array_get(pair, 1)),
+      @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0)),
+      @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 1)),
     ))
   }
   out
@@ -174,7 +174,7 @@ pub fn on_email(
     @runtime.ExecutionContext,
   ) -> Unit raise Error,
 ) -> Unit {
-  @js_ffi.register_js_email(async fn(raw_msg, env, ctx) {
+  @host.register_js_email(async fn(raw_msg, env, ctx) {
     let raw_bytes = @js_ffi.js_as_bytes(
       @runtime.await_js(js_email_raw_bytes(raw_msg)),
     )
@@ -190,11 +190,11 @@ pub fn on_email(
     }
     handler(msg, env, ctx)
     let reject_arg = match msg.reject_reason {
-      Some(reason) => js_from_string(reason)
+      Some(reason) => @js_ffi.js_str(reason)
       None => @js_ffi.js_undefined()
     }
     let forward_arg = match msg.forward_to {
-      Some(rcpt) => js_from_string(rcpt)
+      Some(rcpt) => @js_ffi.js_str(rcpt)
       None => @js_ffi.js_undefined()
     }
     let _ = @runtime.await_js(js_email_apply(raw_msg, reject_arg, forward_arg))

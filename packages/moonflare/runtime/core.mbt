@@ -24,15 +24,6 @@ pub impl Show for HostError with output(self, logger) {
 }
 
 ///|
-fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
-
-///|
-/// Run an async block (primarily for unit tests).
-pub fn run_async_for_test(f : async () -> Unit noraise) -> Unit {
-  run_async_raw(f)
-}
-
-///|
 /// Lightweight ASCII base-10 signed integer parser (avoids pulling in strconv tables).
 pub fn parse_int(raw : String) -> Int? {
   let s = raw.trim()

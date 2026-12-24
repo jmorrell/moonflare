@@ -2,55 +2,83 @@
 package "jmorrell/moonflare/internal/js_ffi"
 
 import {
-  "jmorrell/moonflare/runtime",
+  "jmorrell/cf_sys",
 }
 
 // Values
-pub fn cancel_js_stream(@runtime.JsAny) -> Unit
+pub fn cancel_js_stream(@cf_sys.JsValue) -> Unit
 
-pub fn js_as_bool(@runtime.JsAny) -> Bool
+pub fn js_array_get(@cf_sys.JsValue, Int32) -> @cf_sys.JsValue
 
-pub fn js_as_bytes(@runtime.JsAny) -> Bytes
+pub fn js_array_len(@cf_sys.JsValue) -> Int32
 
-pub fn js_as_double(@runtime.JsAny) -> Double
+pub fn js_array_new() -> @cf_sys.JsValue
 
-pub fn js_as_int(@runtime.JsAny) -> Int32
+pub fn js_array_push(@cf_sys.JsValue, @cf_sys.JsValue) -> Unit
 
-pub fn js_as_string(@runtime.JsAny) -> String
+pub fn js_array_set(@cf_sys.JsValue, Int32, @cf_sys.JsValue) -> Unit
 
-pub fn js_is_nullish(@runtime.JsAny) -> Bool
+pub fn js_array_with_len(Int32) -> @cf_sys.JsValue
 
-pub fn js_undefined() -> @runtime.JsAny
+pub fn js_as_bool(@cf_sys.JsValue) -> Bool
 
-pub fn register_js_do_alarm(String, async (@runtime.JsAny, @runtime.Env) -> Unit) -> Unit
+pub fn js_as_bytes(@cf_sys.JsValue) -> Bytes
 
-pub fn register_js_do_fetch(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny) -> Unit
+pub fn js_as_double(@cf_sys.JsValue) -> Double
 
-pub fn register_js_do_rpc(String, async (@runtime.JsAny, String, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny) -> Unit
+pub fn js_as_int(@cf_sys.JsValue) -> Int32
 
-pub fn register_js_do_ws_close(String, async (@runtime.JsAny, @runtime.JsAny, Int32, String, Bool, @runtime.Env) -> Unit) -> Unit
+pub fn js_as_string(@cf_sys.JsValue) -> String
 
-pub fn register_js_do_ws_error(String, async (@runtime.JsAny, @runtime.JsAny, String, @runtime.Env) -> Unit) -> Unit
+pub fn js_bool(Bool) -> @cf_sys.JsValue
 
-pub fn register_js_do_ws_message(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.Env) -> Unit) -> Unit
+pub fn js_int(Int32) -> @cf_sys.JsValue
 
-pub fn register_js_email(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn js_is_nullish(@cf_sys.JsValue) -> Bool
 
-pub fn register_js_fetch(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+pub fn js_null() -> @cf_sys.JsValue
 
-pub fn register_js_pipeline_transform(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+pub fn js_num(Double) -> @cf_sys.JsValue
 
-pub fn register_js_queue(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn js_obj_new() -> @cf_sys.JsValue
 
-pub fn register_js_scheduled(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn js_obj_prop(@cf_sys.JsValue, String) -> @cf_sys.JsValue
 
-pub fn register_js_service_fetch(String, async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+pub fn js_obj_set(@cf_sys.JsValue, String, @cf_sys.JsValue) -> Unit
 
-pub fn register_js_service_rpc(String, async (String, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+pub fn js_set_sink_do_alarm(String, (@cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
 
-pub fn register_js_tail(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn js_set_sink_do_fetch(String, (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
 
-pub fn register_js_workflow_run_raw(String, (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+pub fn js_set_sink_do_rpc(String, (@cf_sys.JsValue, String, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_do_ws_close(String, (@cf_sys.JsValue, @cf_sys.JsValue, Int32, String, Bool, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_do_ws_error(String, (@cf_sys.JsValue, @cf_sys.JsValue, String, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_do_ws_message(String, (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_email((@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_fetch((@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_pipeline_transform(String, (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_queue((@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_scheduled((@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_service_fetch(String, (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_service_rpc(String, (String, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_tail((@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_set_sink_workflow_run(String, (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue) -> Unit
+
+pub fn js_str(String) -> @cf_sys.JsValue
+
+pub fn js_undefined() -> @cf_sys.JsValue
 
 // Errors
 

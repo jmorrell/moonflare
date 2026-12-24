@@ -16,6 +16,5 @@ test "runtime codecs, JSON, and ExecutionContext public API" {
   let parsed = @runtime.parse_json("{\"k\":\"v\"}")
   assert_eq(@runtime.stringify_json(parsed), "{\"k\":\"v\"}")
   let ctx = @runtime.ExecutionContext::new(7, props={ "tenant": "acme" })
-  assert_eq(ctx.task_id, 7)
   assert_eq(@runtime.stringify_json(ctx.props()), "{\"tenant\":\"acme\"}")
 }

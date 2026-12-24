@@ -1,6 +1,6 @@
 #cfg(target="js")
 import {
-  "jmorrell/moonflare/runtime",
+  "jmorrell/cf_sys",
 }
 
 options(
