@@ -190,7 +190,7 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_close(
 /// Workers RPC: the number of currently connected WebSockets.
 pub async fn ChatRoom::get_connection_count(
   self : ChatRoom,
-) -> Int32 raise Error {
+) -> Int raise Error {
   self.ctx.get_websockets().length()
 }
 
@@ -249,7 +249,7 @@ pub async fn fetch(
           }
           @http.Response::json({
             "room": name,
-            "connections": count.to_double(),
+            "connections": count,
             "users": Json::array(user_json),
           })
         } else if rest.length() > 0 {

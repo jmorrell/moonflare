@@ -1,10 +1,10 @@
 ///|
 /// Durable Object defined in its own MoonBit package (`counter/`).
-/// Re-exported from `worker.mbt` via `pub using @counter { type Counter }`.
+/// Re-exported from `src/worker.mbt` via `pub using @counter { type Counter }`.
 pub struct Counter {
   ctx : @bindings.DurableObjectContext
   env : @runtime.Env
-  mut in_memory_calls : Int32
+  mut in_memory_calls : Int
 }
 
 ///|
@@ -18,21 +18,21 @@ pub impl @bindings.DurableObject for Counter with init(ctx, env) {
 /// Workers RPC method: increment the persisted counter by `amount`.
 pub async fn Counter::increment(
   self : Counter,
-  amount : Int32,
-) -> Int32 raise Error {
+  amount : Int,
+) -> Int raise Error {
   self.in_memory_calls = self.in_memory_calls + 1
   let current = match self.ctx.storage.get("count") {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
   }
   let next = current + amount
-  self.ctx.storage.put("count", Json::number(next.to_double()))
+  self.ctx.storage.put("count", ToJson::to_json(next))
   next
 }
 
 ///|
 /// Workers RPC method: return the persisted counter value.
-pub async fn Counter::get_count(self : Counter) -> Int32 raise Error {
+pub async fn Counter::get_count(self : Counter) -> Int raise Error {
   match self.ctx.storage.get("count") {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
@@ -51,8 +51,8 @@ pub async fn Counter::get_stats(
   )
   {
     "label": label,
-    "count": count.to_double(),
-    "in_memory_calls": self.in_memory_calls.to_double(),
+    "count": count,
+    "in_memory_calls": self.in_memory_calls,
     "env_tag": tag,
   }
 }
@@ -60,7 +60,7 @@ pub async fn Counter::get_stats(
 ///|
 /// Durable Object alarm lifecycle hook: reset the counter to zero.
 pub impl @bindings.DurableObject for Counter with alarm(self) {
-  self.ctx.storage.put("count", Json::number(0.0))
+  self.ctx.storage.put("count", ToJson::to_json(0))
 }
 
 ///|

@@ -15,49 +15,54 @@ pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
 }
 
 ///|
-pub fn AppEnv::rooms(self : AppEnv) -> ChatRoomNamespace {
-  { ns: @bindings.durable_object(self.env, "ROOMS"), }
+pub async fn AppEnv::env_tag(self : AppEnv) -> String raise @runtime.HostError {
+  self.env.var_required("ENV_TAG")
 }
 
 ///|
-pub struct ChatRoomNamespace {
+pub fn AppEnv::counter(self : AppEnv) -> CounterNamespace {
+  { ns: @bindings.durable_object(self.env, "COUNTER"), }
+}
+
+///|
+pub struct CounterNamespace {
   priv ns : @bindings.DurableObjectNamespace
 }
 
 ///|
-pub fn ChatRoomNamespace::get_by_name(
-  self : ChatRoomNamespace,
+pub fn CounterNamespace::get_by_name(
+  self : CounterNamespace,
   name : String,
   location_hint? : String,
-) -> ChatRoomStub {
+) -> CounterStub {
   { stub: self.ns.get_by_name(name, location_hint?), }
 }
 
 ///|
-pub fn ChatRoomNamespace::get_by_id(
-  self : ChatRoomNamespace,
+pub fn CounterNamespace::get_by_id(
+  self : CounterNamespace,
   id : String,
   location_hint? : String,
-) -> ChatRoomStub {
+) -> CounterStub {
   { stub: self.ns.get_by_id(id, location_hint?), }
 }
 
 ///|
-pub async fn ChatRoomNamespace::new_unique_id(
-  self : ChatRoomNamespace,
+pub async fn CounterNamespace::new_unique_id(
+  self : CounterNamespace,
   jurisdiction? : String,
 ) -> String raise @runtime.HostError {
   self.ns.new_unique_id(jurisdiction?)
 }
 
 ///|
-pub struct ChatRoomStub {
+pub struct CounterStub {
   priv stub : @bindings.DurableObjectStub
 }
 
 ///|
-pub async fn ChatRoomStub::fetch(
-  self : ChatRoomStub,
+pub async fn CounterStub::fetch(
+  self : CounterStub,
   url : String,
   http_method~ : String = "GET",
   headers~ : Array[(String, String)] = [],
@@ -67,8 +72,8 @@ pub async fn ChatRoomStub::fetch(
 }
 
 ///|
-pub async fn ChatRoomStub::fetch_http(
-  self : ChatRoomStub,
+pub async fn CounterStub::fetch_http(
+  self : CounterStub,
   url : String,
   http_method~ : String = "GET",
   headers~ : Array[(String, String)] = [],
@@ -78,15 +83,27 @@ pub async fn ChatRoomStub::fetch_http(
 }
 
 ///|
-pub async fn ChatRoomStub::get_connection_count(self : ChatRoomStub) -> Int32 raise Error {
-  let raw = self.stub.rpc("get_connection_count")
+pub async fn CounterStub::increment(
+  self : CounterStub,
+  amount : Int,
+) -> Int raise Error {
+  let raw = self.stub.rpc("increment", args=[ToJson::to_json(amount)])
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }
 
 ///|
-pub async fn ChatRoomStub::get_users(self : ChatRoomStub) -> Array[String] raise Error {
-  let raw = self.stub.rpc("get_users")
-  (@json.from_json(raw) : Array[String])
+pub async fn CounterStub::get_count(self : CounterStub) -> Int raise Error {
+  let raw = self.stub.rpc("get_count")
+  (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
+}
+
+///|
+pub async fn CounterStub::get_stats(
+  self : CounterStub,
+  label : String,
+) -> Json raise Error {
+  let raw = self.stub.rpc("get_stats", args=[ToJson::to_json(label)])
+  raw
 }
 
 ///|
@@ -100,6 +117,6 @@ pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
 }
 
 ///|
-pub fn AppExports::chat_room(self : AppExports) -> ChatRoomNamespace {
-  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "ChatRoom"), }
+pub fn AppExports::counter(self : AppExports) -> CounterNamespace {
+  { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter"), }
 }

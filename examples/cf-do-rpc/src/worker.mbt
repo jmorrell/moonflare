@@ -1,15 +1,13 @@
 ///|
-/// Re-export the `Counter` Durable Object defined in `./counter/counter.mbt`
-/// — the MoonBit equivalent of JS's `export { Counter } from "./counter"`.
+/// Re-export the `Counter` Durable Object defined in `../counter/counter.mbt`
+/// — the MoonBit equivalent of JS's `export { Counter } from "../counter"`.
 /// `moonflare/vite` automatically discovers `Counter`, generates a Cloudflare
 /// `DurableObject` subclass with RPC methods (`increment`, `get_count`,
 /// `get_stats`) + `alarm()`, and exports it with zero `register()` boilerplate.
 pub using @counter { type Counter }
 
 ///|
-fn build_router() -> @router.Router[AppEnv] {
-  let router : @router.Router[AppEnv] = @router.Router::new()
-  router
+let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
   .post("/rooms/:name/inc", async fn(req, env, _ctx) {
     let name = req.param("name").unwrap_or("default")
     let delta = match req.query("by") {
@@ -44,10 +42,6 @@ fn build_router() -> @router.Router[AppEnv] {
     let count = stub.get_count()
     @http.Response::json({ "room": name, "count": count })
   })
-}
-
-///|
-let app : @router.Router[AppEnv] = build_router()
 
 ///|
 /// Equivalent to JS's `export default { async fetch(req, env, ctx) { ... } }`.

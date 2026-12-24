@@ -38,9 +38,9 @@ pub async fn MathServiceClient::fetch(
 ///|
 pub async fn MathServiceClient::add(
   self : MathServiceClient,
-  a : Int32,
-  b : Int32,
-) -> Int32 raise Error {
+  a : Int,
+  b : Int,
+) -> Int raise Error {
   let raw = self.svc.rpc("add", args=[ToJson::to_json(a), ToJson::to_json(b)])
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }

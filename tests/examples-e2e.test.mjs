@@ -188,9 +188,17 @@ async function pollUntil(fn, { timeoutMs = 5_000, intervalMs = 50 } = {}) {
 }
 
 describe("generated moonflare.generated.mbt drift check", () => {
-  for (const name of ["cf-do-rpc", "cf-do-sqlite", "cf-ws-chat", "cf-service-rpc"]) {
-    it(`examples/${name}/moonflare.generated.mbt matches generateMoonflareTypes output`, async () => {
-      const pkgDir = path.join(ROOT, "examples", name);
+  for (const name of [
+    "cf-vite-starter",
+    "cf-do-rpc",
+    "cf-do-sqlite",
+    "cf-ws-chat",
+    "cf-service-rpc",
+    "cf-exports-props",
+    "cf-workflows",
+  ]) {
+    it(`examples/${name}/src/moonflare.generated.mbt matches generateMoonflareTypes output`, async () => {
+      const pkgDir = path.join(ROOT, "examples", name, "src");
       const generatedPath = path.join(pkgDir, "moonflare.generated.mbt");
       const committed = fs.readFileSync(generatedPath, "utf8");
       const res = await generateMoonflareTypes({

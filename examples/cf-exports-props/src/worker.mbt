@@ -19,16 +19,13 @@ pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
 }
 
 ///|
-pub fn Counter::increment(self : Counter, delta : Int32) -> Int32 raise Error {
+pub fn Counter::increment(self : Counter, delta : Int) -> Int raise Error {
   let sql =
     #| UPDATE counter_state
     #| SET value = value + ?
     #| WHERE id = 1
     #| RETURNING value
-  let res = self.ctx.storage.sql.exec(
-    sql,
-    params=[Json::number(delta.to_double())],
-  )
+  let res = self.ctx.storage.sql.exec(sql, params=[ToJson::to_json(delta)])
   match res.one() {
     Some(Object(row)) =>
       match row.get("value") {
@@ -40,7 +37,7 @@ pub fn Counter::increment(self : Counter, delta : Int32) -> Int32 raise Error {
 }
 
 ///|
-pub fn Counter::get(self : Counter) -> Int32 raise Error {
+pub fn Counter::get(self : Counter) -> Int raise Error {
   let sql =
     #| SELECT value FROM counter_state WHERE id = 1
   let res = self.ctx.storage.sql.exec(sql)
@@ -96,7 +93,7 @@ pub fn Greeter::greet(self : Greeter, name : String) -> String {
 }
 
 ///|
-fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+fn json_error(message : String, status~ : Int = 400) -> @http.Response {
   @http.Response::json({ "error": message }, status~)
 }
 
@@ -134,7 +131,7 @@ pub async fn fetch(
       let value = stub.increment(delta) catch {
         err => return json_error("\{err}", status=500)
       }
-      @http.Response::json({ "name": name, "value": value.to_double() })
+      @http.Response::json({ "name": name, "value": value })
     }
     (@http.Method::Get, "/counter/get") => {
       let name = query_or(req, "name", "default")
@@ -142,7 +139,7 @@ pub async fn fetch(
       let value = stub.get() catch {
         err => return json_error("\{err}", status=500)
       }
-      @http.Response::json({ "name": name, "value": value.to_double() })
+      @http.Response::json({ "name": name, "value": value })
     }
     (@http.Method::Get, "/greeter/fetch") => {
       let prefix = query_or(req, "prefix", "Hello")

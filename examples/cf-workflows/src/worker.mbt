@@ -23,10 +23,10 @@ fn object_string_or(obj : Map[String, Json], key : String, fallback : String) ->
 /// `/orders/attempts`) to assert retry counts locally. In production, workflow
 /// steps and HTTP handlers may run in separate isolates — persist counters in
 /// KV or a Durable Object instead.
-let validate_attempts : Map[String, Int32] = Map([])
+let validate_attempts : Map[String, Int] = Map([])
 
 ///|
-fn bump_validate_attempts(instance_id : String) -> Int32 {
+fn bump_validate_attempts(instance_id : String) -> Int {
   let next = validate_attempts.get(instance_id).unwrap_or(0) + 1
   validate_attempts.set(instance_id, next)
   next
@@ -96,7 +96,7 @@ pub async fn OrderWorkflow::run(
       {
         "orderId": order_id,
         "amount": amount,
-        "attempt": step_ctx.attempt.to_double(),
+        "attempt": step_ctx.attempt,
       }
     },
   )
@@ -125,14 +125,14 @@ pub async fn OrderWorkflow::run(
         "orderId": order_id,
         "approvedBy": approved_by,
         "status": "completed",
-        "attempt": step_ctx.attempt.to_double(),
+        "attempt": step_ctx.attempt,
       }
     },
   )
 }
 
 ///|
-fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+fn json_error(message : String, status~ : Int = 400) -> @http.Response {
   @http.Response::json({ "error": message }, status~)
 }
 
@@ -178,7 +178,7 @@ pub async fn fetch(
         None => return json_error("missing id query parameter")
       }
       let count = validate_attempts.get(id).unwrap_or(0)
-      @http.Response::json({ "id": id, "attempts": count.to_double() })
+      @http.Response::json({ "id": id, "attempts": count })
     }
     (@http.Method::Get, "/orders/status") => {
       let id = match req.query("id") {

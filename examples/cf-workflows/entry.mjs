@@ -1,4 +1,4 @@
-import worker, { OrderWorkflow } from "./worker.mbt";
+import worker, { OrderWorkflow } from "./src/worker.mbt";
 
 export { OrderWorkflow };
 export default worker;

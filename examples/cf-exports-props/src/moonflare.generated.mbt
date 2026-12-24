@@ -15,13 +15,8 @@ pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
 }
 
 ///|
-pub async fn AppEnv::env_tag(self : AppEnv) -> String raise @runtime.HostError {
-  self.env.var_required("ENV_TAG")
-}
-
-///|
-pub fn AppEnv::counter(self : AppEnv) -> CounterNamespace {
-  { ns: @bindings.durable_object(self.env, "COUNTER"), }
+pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {
+  self.env.var_json("FEATURE_FLAGS")
 }
 
 ///|
@@ -85,25 +80,46 @@ pub async fn CounterStub::fetch_http(
 ///|
 pub async fn CounterStub::increment(
   self : CounterStub,
-  amount : Int32,
-) -> Int32 raise Error {
-  let raw = self.stub.rpc("increment", args=[ToJson::to_json(amount)])
+  delta : Int,
+) -> Int raise Error {
+  let raw = self.stub.rpc("increment", args=[ToJson::to_json(delta)])
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }
 
 ///|
-pub async fn CounterStub::get_count(self : CounterStub) -> Int32 raise Error {
-  let raw = self.stub.rpc("get_count")
+pub async fn CounterStub::get(self : CounterStub) -> Int raise Error {
+  let raw = self.stub.rpc("get")
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }
 
 ///|
-pub async fn CounterStub::get_stats(
-  self : CounterStub,
-  label : String,
-) -> Json raise Error {
-  let raw = self.stub.rpc("get_stats", args=[ToJson::to_json(label)])
-  raw
+pub struct GreeterClient {
+  priv svc : @bindings.ServiceFetcher
+}
+
+///|
+pub async fn GreeterClient::fetch(
+  self : GreeterClient,
+  url : String,
+  http_method~ : String = "GET",
+  headers~ : Array[(String, String)] = [],
+  body~ : Bytes = b"",
+) -> @http.Response raise @runtime.HostError {
+  let resp = self.svc.fetch(url, http_method~, headers~, body~)
+  let out_headers = @http.Headers::new()
+  for pair in resp.headers {
+    out_headers.append(pair.0, pair.1)
+  }
+  @http.Response::new(resp.body, status=resp.status, headers=out_headers)
+}
+
+///|
+pub async fn GreeterClient::greet(
+  self : GreeterClient,
+  name : String,
+) -> String raise Error {
+  let raw = self.svc.rpc("greet", args=[ToJson::to_json(name)])
+  (@json.from_json(raw) : String)
 }
 
 ///|
@@ -119,4 +135,9 @@ pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
 ///|
 pub fn AppExports::counter(self : AppExports) -> CounterNamespace {
   { ns: @bindings.DurableObjectNamespace::from_exports(self.ctx, "Counter"), }
+}
+
+///|
+pub fn AppExports::greeter(self : AppExports, props? : Json) -> GreeterClient {
+  { svc: @bindings.ServiceFetcher::from_exports(self.ctx, "Greeter", props?), }
 }

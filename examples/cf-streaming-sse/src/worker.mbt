@@ -1,12 +1,12 @@
 ///|
-const MAX_SSE_COUNT : Int32 = 1000
+const MAX_SSE_COUNT : Int = 1000
 
 ///|
-const MAX_SSE_PAD : Int32 = 65536
+const MAX_SSE_PAD : Int = 65536
 
 ///|
 priv struct SseRunState {
-  mut sent : Int32
+  mut sent : Int
   mut aborted : Bool
 }
 
@@ -14,16 +14,12 @@ priv struct SseRunState {
 let latest_sse_run : Ref[SseRunState?] = Ref(None)
 
 ///|
-fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+fn json_error(message : String, status~ : Int = 400) -> @http.Response {
   @http.Response::json({ "error": message }, status~)
 }
 
 ///|
-fn query_int_strict(
-  url : @http.Url,
-  key : String,
-  default_val : Int32,
-) -> Int32? {
+fn query_int_strict(url : @http.Url, key : String, default_val : Int) -> Int? {
   match url.query_get(key) {
     None => Some(default_val)
     Some(raw) => @runtime.parse_int(raw)
@@ -31,12 +27,12 @@ fn query_int_strict(
 }
 
 ///|
-fn make_padding(len : Int32) -> String {
+fn make_padding(len : Int) -> String {
   if len <= 0 {
     return ""
   }
   let buf = StringBuilder()
-  let mut i : Int32 = 0
+  let mut i : Int = 0
   while i < len {
     buf.write_char('x')
     i = i + 1
@@ -79,7 +75,7 @@ pub async fn fetch(
         errdefer {
           state.aborted = true
         }
-        let mut i : Int32 = 1
+        let mut i : Int = 1
         while i <= count {
           let payload = if pad > 0 {
             "{\"n\":\{i},\"pad\":\"\{padding}\"}"
@@ -100,7 +96,7 @@ pub async fn fetch(
         Some(s) => (s.sent, s.aborted)
         None => (0, false)
       }
-      @http.Response::json({ "sent": sent.to_double(), "aborted": aborted })
+      @http.Response::json({ "sent": sent, "aborted": aborted })
     }
     (@http.Method::Post, "/echo-stream") =>
       // Stream the request body straight back out (native ReadableStream).
@@ -163,7 +159,7 @@ pub async fn fetch(
               "name": field_name,
               "filename": name,
               "content_type": content_type,
-              "size": data.length().to_double(),
+              "size": data.length(),
             })
         }
       }

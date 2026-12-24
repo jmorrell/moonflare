@@ -296,7 +296,7 @@ export function renderDurableObjectMoonbitCode({
     const getterName = `mf_do_${cls}_get`;
 
     helperBlocks.push(`///|
-let ${mapName} : Map[String, (Int32, @${userAlias}.${cls})] = Map([])
+let ${mapName} : Map[String, (Int, @${userAlias}.${cls})] = Map([])
 
 ///|
 async fn ${getterName}(

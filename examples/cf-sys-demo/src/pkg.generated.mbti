@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare_examples/cf-sys-demo"
+package "jmorrell/moonflare_examples/cf-sys-demo/src"
 
 import {
   "jmorrell/cf_sys",

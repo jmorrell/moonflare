@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare_examples/cf-streaming-sse"
+package "jmorrell/moonflare_examples/cf-streaming-sse/src"
 
 import {
   "jmorrell/moonflare/http",

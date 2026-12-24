@@ -4,8 +4,8 @@
 #derive(ToJson, FromJson, Eq)
 pub(all) struct CalcInput {
   op : String
-  a : Int32
-  b : Int32
+  a : Int
+  b : Int
 }
 
 ///|
@@ -13,7 +13,7 @@ pub(all) struct CalcInput {
 #derive(ToJson, FromJson, Eq)
 pub(all) struct CalcResult {
   op : String
-  value : Int32
+  value : Int
   label : String
 }
 
@@ -30,7 +30,7 @@ pub impl @bindings.WorkerEntrypoint for MathService with init(ctx, _env) {
 
 ///|
 /// Workers RPC method: add two 32-bit integers.
-pub fn MathService::add(self : MathService, a : Int32, b : Int32) -> Int32 {
+pub fn MathService::add(self : MathService, a : Int, b : Int) -> Int {
   let _ = self.ctx
   a + b
 }
@@ -64,16 +64,12 @@ pub fn MathService::compute(
 }
 
 ///|
-fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
+fn json_error(message : String, status~ : Int = 400) -> @http.Response {
   @http.Response::json({ "error": message }, status~)
 }
 
 ///|
-fn query_int_strict(
-  url : @http.Url,
-  key : String,
-  default_val : Int32,
-) -> Int32? {
+fn query_int_strict(url : @http.Url, key : String, default_val : Int) -> Int? {
   match url.query_get(key) {
     None => Some(default_val)
     Some(raw) => @runtime.parse_int(raw)
@@ -99,11 +95,7 @@ pub async fn fetch(
       let sum = env.math().add(a, b) catch {
         _ => return json_error("MathService RPC failed", status=502)
       }
-      @http.Response::json({
-        "a": a.to_double(),
-        "b": b.to_double(),
-        "sum": sum.to_double(),
-      })
+      @http.Response::json({ "a": a, "b": b, "sum": sum })
     }
     (@http.Method::Post, "/compute") => {
       let raw = req.json() catch {

@@ -87,11 +87,26 @@ export const CLOUDFLARE_CONFIG_FILENAMES = [
 ];
 
 export function findCloudflareConfig(pkgDir) {
-  for (const file of CLOUDFLARE_CONFIG_FILENAMES) {
-    const p = path.join(pkgDir, file);
-    if (fs.existsSync(p)) return p;
+  let dir = path.resolve(pkgDir);
+  while (true) {
+    for (const file of CLOUDFLARE_CONFIG_FILENAMES) {
+      const p = path.join(dir, file);
+      if (fs.existsSync(p)) return p;
+    }
+    // Stop at module/package boundaries so an unrelated parent workspace config
+    // is never accidentally picked up.
+    if (
+      fs.existsSync(path.join(dir, "moon.mod")) ||
+      fs.existsSync(path.join(dir, "moon.mod.json")) ||
+      fs.existsSync(path.join(dir, "moon.work")) ||
+      fs.existsSync(path.join(dir, "package.json"))
+    ) {
+      return null;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
   }
-  return null;
 }
 
 export function withMoonPath(env = process.env) {

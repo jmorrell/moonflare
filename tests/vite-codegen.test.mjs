@@ -133,7 +133,7 @@ describe(".mbti parser", () => {
     const { handlers, durableObjects } = discoverPackage({
       moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
-      pkgDir: DO_RPC_DIR,
+      pkgDir: path.join(DO_RPC_DIR, "src"),
     });
     expect(handlers.fetch).toBe(true);
     expect(handlers.fetchUsesAppEnv).toBe(true);
@@ -148,15 +148,15 @@ describe(".mbti parser", () => {
     ]);
     const increment = counter.rpcMethods.find((m) => m.name === "increment");
     expect(increment.params.map((p) => p.name)).toEqual(["self", "amount"]);
-    expect(increment.params[1].type).toBe("Int32");
-    expect(increment.returnType).toBe("Int32");
+    expect(increment.params[1].type).toBe("Int");
+    expect(increment.returnType).toBe("Int");
   });
 
   it("discoverPackage finds the Notes DO with typed RPC methods", () => {
     const { durableObjects } = discoverPackage({
       moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
-      pkgDir: DO_SQLITE_DIR,
+      pkgDir: path.join(DO_SQLITE_DIR, "src"),
     });
     const notes = durableObjects.find((d) => d.name === "Notes");
     expect(notes).toBeTruthy();
@@ -174,7 +174,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
     const { durableObjects } = discoverPackage({
       moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
-      pkgDir: DO_SQLITE_DIR,
+      pkgDir: path.join(DO_SQLITE_DIR, "src"),
     });
     const { helperBlocks } = renderDurableObjectMoonbitCode({
       durableObjects,
@@ -197,7 +197,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
     const { durableObjects } = discoverPackage({
       moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
-      pkgDir: DO_SQLITE_DIR,
+      pkgDir: path.join(DO_SQLITE_DIR, "src"),
     });
     const { initLines } = renderDurableObjectMoonbitCode({
       durableObjects,

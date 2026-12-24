@@ -1,11 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare_examples/cf-do-rpc"
+package "jmorrell/moonflare_examples/cf-exports-props/src"
 
 import {
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
-  "jmorrell/moonflare_examples/cf-do-rpc/counter",
   "moonbitlang/core/json",
 }
 
@@ -18,9 +17,8 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 pub struct AppEnv {
   // private fields
 }
-pub fn AppEnv::counter(Self) -> CounterNamespace
 pub fn AppEnv::env(Self) -> @runtime.Env
-pub async fn AppEnv::env_tag(Self) -> String raise @runtime.HostError
+pub async fn AppEnv::feature_flags(Self) -> @json.Json? raise @runtime.HostError
 pub fn AppEnv::from(@runtime.Env) -> Self
 
 pub struct AppExports {
@@ -28,6 +26,14 @@ pub struct AppExports {
 }
 pub fn AppExports::counter(Self) -> CounterNamespace
 pub fn AppExports::from(@runtime.ExecutionContext) -> Self
+pub fn AppExports::greeter(Self, props? : @json.Json) -> GreeterClient
+
+pub struct Counter {
+  ctx : @bindings.DurableObjectContext
+}
+pub fn Counter::get(Self) -> Int32 raise
+pub fn Counter::increment(Self, Int32) -> Int32 raise
+pub impl @bindings.DurableObject for Counter
 
 pub struct CounterNamespace {
   // private fields
@@ -41,11 +47,22 @@ pub struct CounterStub {
 }
 pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
 pub async fn CounterStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
-pub async fn CounterStub::get_count(Self) -> Int32
-pub async fn CounterStub::get_stats(Self, String) -> @json.Json
+pub async fn CounterStub::get(Self) -> Int32
 pub async fn CounterStub::increment(Self, Int32) -> Int32
 
+pub struct Greeter {
+  ctx : @runtime.ExecutionContext
+}
+pub fn Greeter::fetch(Self, @http.Request) -> @http.Response
+pub fn Greeter::greet(Self, String) -> String
+pub impl @bindings.WorkerEntrypoint for Greeter
+
+pub struct GreeterClient {
+  // private fields
+}
+pub async fn GreeterClient::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn GreeterClient::greet(Self, String) -> String
+
 // Type aliases
-pub using @counter {type Counter}
 
 // Traits

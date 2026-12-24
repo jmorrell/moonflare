@@ -1,5 +1,5 @@
 ///|
-/// Re-export the SQLite-backed `Notes` Durable Object from `./notes/notes.mbt`.
+/// Re-export the SQLite-backed `Notes` Durable Object from `../notes/notes.mbt`.
 pub using @notes { type Notes }
 
 ///|
@@ -47,9 +47,7 @@ fn parse_pagination(
 }
 
 ///|
-fn build_router() -> @router.Router[AppEnv] {
-  let router : @router.Router[AppEnv] = @router.Router::new()
-  router
+let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
   .post("/boards/:board/notes", async fn(req, env, _ctx) {
     let board = board_of(req)
     let payload = req.json() catch {
@@ -137,10 +135,6 @@ fn build_router() -> @router.Router[AppEnv] {
     let stub = env.notes().get_by_name(board)
     @http.Response::json(stub.stats())
   })
-}
-
-///|
-let app : @router.Router[AppEnv] = build_router()
 
 ///|
 /// `env` is the generated typed `AppEnv`; `moonflare/vite` wraps it with

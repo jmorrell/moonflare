@@ -78,7 +78,7 @@ pub async fn NotesStub::fetch_http(
 }
 
 ///|
-pub async fn NotesStub::schema_version(self : NotesStub) -> Int32 raise Error {
+pub async fn NotesStub::schema_version(self : NotesStub) -> Int raise Error {
   let raw = self.stub.rpc("schema_version")
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }
@@ -89,7 +89,7 @@ pub async fn NotesStub::create_pair_atomic(
   first_title : String,
   second_title : String,
   fail_second : Bool,
-) -> Int32 raise Error {
+) -> Int raise Error {
   let raw = self.stub.rpc("create_pair_atomic", args=[ToJson::to_json(first_title), ToJson::to_json(second_title), ToJson::to_json(fail_second)])
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })
 }
@@ -107,8 +107,8 @@ pub async fn NotesStub::create_note(
 ///|
 pub async fn NotesStub::list_notes(
   self : NotesStub,
-  limit? : Int32,
-  offset? : Int32,
+  limit? : Int,
+  offset? : Int,
 ) -> Array[Json] raise Error {
   let raw = self.stub.rpc("list_notes", args=[(match limit { Some(v) => ToJson::to_json(v); None => Json::null() }), (match offset { Some(v) => ToJson::to_json(v); None => Json::null() })])
   (@json.from_json(raw) : Array[Json])
@@ -117,7 +117,7 @@ pub async fn NotesStub::list_notes(
 ///|
 pub async fn NotesStub::toggle_note(
   self : NotesStub,
-  id : Int32,
+  id : Int,
 ) -> Json? raise Error {
   let raw = self.stub.rpc("toggle_note", args=[ToJson::to_json(id)])
   (match raw { Null => None; _ => Some(raw) })
@@ -126,7 +126,7 @@ pub async fn NotesStub::toggle_note(
 ///|
 pub async fn NotesStub::delete_note(
   self : NotesStub,
-  id : Int32,
+  id : Int,
 ) -> Bool raise Error {
   let raw = self.stub.rpc("delete_note", args=[ToJson::to_json(id)])
   (@json.from_json(raw) : Bool)
@@ -141,7 +141,7 @@ pub async fn NotesStub::stats(self : NotesStub) -> Json raise Error {
 ///|
 pub async fn NotesStub::find_note(
   self : NotesStub,
-  id : Int32,
+  id : Int,
 ) -> @notes.Note? raise Error {
   let raw = self.stub.rpc("find_note", args=[ToJson::to_json(id)])
   (match raw { Null => None; _ => Some((@json.from_json(raw) : @notes.Note)) })
@@ -150,8 +150,8 @@ pub async fn NotesStub::find_note(
 ///|
 pub async fn NotesStub::all_notes(
   self : NotesStub,
-  limit? : Int32,
-  offset? : Int32,
+  limit? : Int,
+  offset? : Int,
 ) -> Array[@notes.Note] raise Error {
   let raw = self.stub.rpc("all_notes", args=[(match limit { Some(v) => ToJson::to_json(v); None => Json::null() }), (match offset { Some(v) => ToJson::to_json(v); None => Json::null() })])
   (@json.from_json(raw) : Array[@notes.Note])
