@@ -84,14 +84,14 @@ pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
 /// Internal bridge helper (only active on `wasm-gc`).
 pub fn readable_stream_to_handle(
   _stream : ReadableStream,
-) -> Int32 raise CfError {
+) -> Int raise CfError {
   raise CfError("readable_stream_to_handle is only supported on wasm-gc")
 }
 
 ///|
 /// Internal bridge helper (only active on `wasm-gc`).
 pub fn readable_stream_from_handle(
-  _handle : Int32,
+  _handle : Int,
 ) -> ReadableStream raise CfError {
   raise CfError("readable_stream_from_handle is only supported on wasm-gc")
 }
@@ -830,20 +830,4 @@ pub async fn RpcStub::call(
     None => js_array_new()
   }
   await_promise(js_rpc_stub_call(self, method_name, js_args))
-}
-
-///|
-/// No-op on `--target js` (WasmGC uses this for `externref` promise resolution).
-pub fn resolve_promise(
-  _call_id : Int32,
-  _ok : Int32,
-  _val : JsValue,
-) -> Unit {
-  ()
-}
-
-///|
-/// No-op on `--target js` (WasmGC uses this for re-entrant `cf_sys` callbacks).
-pub fn invoke_callback(_cb_id : Int32, _arg : JsValue) -> JsValue {
-  js_undefined()
 }

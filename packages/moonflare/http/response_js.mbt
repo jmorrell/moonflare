@@ -342,7 +342,7 @@ pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
   // Null-body statuses (204/205/304) must never carry a body or stream.
   if is_null_body_status(self.status) {
     match self.stream_body {
-      Some(s) => cancel_js_stream(s)
+      Some(s) => @js_ffi.cancel_js_stream(s)
       None => ()
     }
     let js_h = js_headers_new()

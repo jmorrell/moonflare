@@ -2,7 +2,9 @@
 pub fn on_scheduled(
   handler : async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_scheduled(async fn(payload, env, ctx) {
+  @transport.register_raw_scheduled(async fn(payload, task_id, props) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let obj = decode_event_meta(payload.meta)
     let event : ScheduledEvent = {
       cron: obj_get_string_or(obj, "cron", ""),

@@ -1,4 +1,15 @@
 ///|
+async fn stream_host_call(
+  op : String,
+  meta : @json.Json,
+  body~ : Bytes = b"",
+) -> @transport.TransportResponse raise @runtime.HostError {
+  @transport.host_call(op, meta, body~) catch {
+    @transport.TransportError(msg) => raise @runtime.HostError(msg)
+  }
+}
+
+///|
 fn stream_meta_handle(handle : Int32) -> @json.Json {
   let m : Map[String, @json.Json] = Map([])
   m.set("handle", @json.Json::number(handle.to_double()))
@@ -106,7 +117,7 @@ pub async fn ReadableStream::read(
   self : ReadableStream,
 ) -> Bytes? raise @runtime.HostError {
   if self.handle != 0 {
-    let resp = @runtime.host_call(
+    let resp = stream_host_call(
       "stream.read",
       stream_meta_handle(self.handle),
     )
@@ -138,7 +149,7 @@ pub async fn ReadableStream::read_all(
   self : ReadableStream,
 ) -> Bytes raise @runtime.HostError {
   if self.handle != 0 {
-    let resp = @runtime.host_call(
+    let resp = stream_host_call(
       "stream.read_all",
       stream_meta_handle(self.handle),
     )
@@ -161,7 +172,7 @@ pub async fn ReadableStream::cancel(
   self : ReadableStream,
 ) -> Unit raise @runtime.HostError {
   if self.handle != 0 {
-    let _ = @runtime.host_call(
+    let _ = stream_host_call(
       "stream.cancel",
       stream_meta_handle(self.handle),
     )
@@ -185,7 +196,7 @@ pub async fn create_stream_pair() -> (
   StreamWriter,
 ) raise @runtime.HostError {
   let meta : Map[String, @json.Json] = Map([])
-  let resp = @runtime.host_call("stream.create", @json.Json::object(meta))
+  let resp = stream_host_call("stream.create", @json.Json::object(meta))
   let obj = stream_parse_meta_object(resp.meta)
   let readable_handle = stream_meta_int(obj, "readableHandle")
   let writer_handle = stream_meta_int(obj, "writerHandle")
@@ -207,7 +218,7 @@ pub async fn StreamWriter::write_bytes(
   if self.closed || self.handle == 0 {
     raise @runtime.HostError("StreamWriter is closed")
   }
-  let _ = @runtime.host_call(
+  let _ = stream_host_call(
     "stream.write",
     stream_meta_handle(self.handle),
     body=chunk,
@@ -234,7 +245,7 @@ pub async fn StreamWriter::close(
   }
   self.closed = true
   if self.handle != 0 {
-    let _ = @runtime.host_call(
+    let _ = stream_host_call(
       "stream.close",
       stream_meta_handle(self.handle),
     )
@@ -257,7 +268,7 @@ pub async fn StreamWriter::abort(
     let m : Map[String, @json.Json] = Map([])
     m.set("handle", @json.Json::number(self.handle.to_double()))
     m.set("reason", @json.Json::string(reason))
-    let _ = @runtime.host_call("stream.abort", @json.Json::object(m))
+    let _ = stream_host_call("stream.abort", @json.Json::object(m))
     self.handle = 0
   }
   ()

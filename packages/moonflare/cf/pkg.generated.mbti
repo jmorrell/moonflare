@@ -23,8 +23,6 @@ pub async fn fetch(String, init? : @cf_sys.RequestInit) -> @cf_sys.Response rais
 
 pub async fn fetch_request(@cf_sys.Request, init? : @cf_sys.RequestInit) -> @cf_sys.Response raise @cf_sys.CfError
 
-pub fn invoke_callback(Int32, @cf_sys.JsValue) -> @cf_sys.JsValue
-
 pub fn js_array_from_values(Array[@cf_sys.JsValue]) -> @cf_sys.JsValue
 
 pub fn js_as_bool(@cf_sys.JsValue) -> Bool
@@ -57,27 +55,13 @@ pub fn js_object_new() -> @cf_sys.JsValue
 
 pub fn js_object_set(@cf_sys.JsValue, String, @cf_sys.JsValue) -> Unit
 
-pub fn js_opt_to_js(@cf_sys.JsValue?) -> @cf_sys.JsValue
-
 pub fn js_to_json(@cf_sys.JsValue) -> @json.Json raise @cf_sys.CfError
 
 pub fn js_undefined() -> @cf_sys.JsValue
 
-pub fn json_opt_to_js(@json.Json?) -> @cf_sys.JsValue raise @cf_sys.CfError
-
 pub fn json_to_js(@json.Json) -> @cf_sys.JsValue raise @cf_sys.CfError
 
-pub fn readable_stream_from_handle(Int32) -> @cf_sys.ReadableStream raise @cf_sys.CfError
-
-pub fn readable_stream_to_handle(@cf_sys.ReadableStream) -> Int32 raise @cf_sys.CfError
-
-pub fn resolve_promise(Int32, Int32, @cf_sys.JsValue) -> Unit
-
 pub fn string_map_to_js(Map[String, String]) -> @cf_sys.JsValue
-
-pub fn string_opt_to_js(String?) -> @cf_sys.JsValue
-
-pub fn[T : @json.ToJson] to_json_opt_to_js(T?) -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub fn tracing() -> @cf_sys.Tracing raise @cf_sys.CfError
 

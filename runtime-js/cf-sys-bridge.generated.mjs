@@ -14,6 +14,8 @@ export function createCfSysImports({
   awaitPromise,
   resolvePromise,
   invokeCallback,
+  onRegisterResolve = null,
+  onRegisterInvokeCb = null,
   streamToHandle = null,
   handleToStream = null,
   retainHandleScope = null,
@@ -386,6 +388,12 @@ export function createCfSysImports({
         (val) => resolvePromise(callId, 1, val),
         (err) => resolvePromise(callId, 0, errorMessage(err)),
       );
+    },
+    register_resolve(fn) {
+      if (typeof onRegisterResolve === "function") onRegisterResolve(fn);
+    },
+    register_invoke_cb(fn) {
+      if (typeof onRegisterInvokeCb === "function") onRegisterInvokeCb(fn);
     },
     settle_async_cb(cbId, okFlag, errMsg) {
       const entry = asyncCbSettlers.get(cbId);

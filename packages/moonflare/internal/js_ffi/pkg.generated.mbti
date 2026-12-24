@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare/internal/js_ffi"
+
+import {
+  "jmorrell/moonflare/runtime",
+}
+
+// Values
+pub fn cancel_js_stream(@runtime.JsAny) -> Unit
+
+pub fn js_as_bool(@runtime.JsAny) -> Bool
+
+pub fn js_as_bytes(@runtime.JsAny) -> Bytes
+
+pub fn js_as_double(@runtime.JsAny) -> Double
+
+pub fn js_as_int(@runtime.JsAny) -> Int32
+
+pub fn js_as_string(@runtime.JsAny) -> String
+
+pub fn js_is_nullish(@runtime.JsAny) -> Bool
+
+pub fn js_undefined() -> @runtime.JsAny
+
+pub fn register_js_do_alarm(String, async (@runtime.JsAny, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_fetch(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_do_rpc(String, async (@runtime.JsAny, String, @runtime.JsAny, @runtime.Env) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_do_ws_close(String, async (@runtime.JsAny, @runtime.JsAny, Int32, String, Bool, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_ws_error(String, async (@runtime.JsAny, @runtime.JsAny, String, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_do_ws_message(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.JsAny, @runtime.Env) -> Unit) -> Unit
+
+pub fn register_js_email(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_fetch(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_pipeline_transform(String, async (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_queue(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_scheduled(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_service_fetch(String, async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_service_rpc(String, async (String, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+
+pub fn register_js_tail(async (@runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+
+pub fn register_js_workflow_run_raw(String, (@runtime.JsAny, @runtime.JsAny, @runtime.Env, @runtime.ExecutionContext) -> @runtime.JsAny) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

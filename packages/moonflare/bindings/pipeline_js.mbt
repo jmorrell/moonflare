@@ -9,7 +9,7 @@ pub fn on_pipeline_transform(
     PipelineBatchMetadata,
   ) -> Array[Json] raise Error,
 ) -> Unit {
-  @runtime.register_js_pipeline_transform(class_name, async fn(
+  @js_ffi.register_js_pipeline_transform(class_name, async fn(
     raw_records,
     raw_meta,
     env,

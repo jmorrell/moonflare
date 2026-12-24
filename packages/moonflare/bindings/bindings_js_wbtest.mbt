@@ -33,7 +33,7 @@ test "native JS TcpSocket stores socket state locally (no global map)" {
   assert_eq(js_has_mf_tcp_sockets(), false)
   let state = js_make_mock_tcp_socket()
   let sock : TcpSocket = { state, }
-  assert_eq(@runtime.js_is_nullish(sock.state), false)
+  assert_eq(@js_ffi.js_is_nullish(sock.state), false)
 }
 
 ///|
@@ -213,9 +213,9 @@ test "native JS fetch_stream returns metadata, streams body, and supports timeou
     }
     assert_eq(timed_out.val, true)
     js_restore_test_fetch(fetch_state)
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  assert_eq(@runtime.js_is_nullish(p), false)
+  assert_eq(@js_ffi.js_is_nullish(p), false)
 }
 
 ///|

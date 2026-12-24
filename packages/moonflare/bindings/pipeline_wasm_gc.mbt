@@ -9,11 +9,13 @@ pub fn on_pipeline_transform(
     PipelineBatchMetadata,
   ) -> Array[Json] raise Error,
 ) -> Unit {
-  @runtime.register_raw_pipeline_transform(class_name, async fn(
+  @transport.register_raw_pipeline_transform(class_name, async fn(
     payload,
-    env,
-    ctx,
+    task_id,
+    props,
   ) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let root = decode_event_meta(payload.meta)
     let records : Array[Json] = match root.get("records") {
       Some(Array(items)) => items

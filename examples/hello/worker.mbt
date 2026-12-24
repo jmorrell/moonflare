@@ -25,15 +25,3 @@ pub fn mf_init() -> Unit {
     }
   })
 }
-
-///|
-#export_name("mf_dispatch")
-pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
-  @runtime.dispatch(task_id, kind)
-}
-
-///|
-#export_name("mf_resolve")
-pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
-  @runtime.resolve(call_id, ok)
-}

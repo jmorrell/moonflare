@@ -1711,6 +1711,63 @@ function valueToJsValueExpr(expr, t) {
   }
 }
 
+function valueToJsValueExprCanRaise(t, raisingOptionStructs) {
+  switch (t.kind) {
+    case "string":
+    case "bool":
+    case "double":
+    case "int":
+    case "bytes":
+    case "js_value":
+    case "string_map":
+    case "handle":
+      return false;
+    case "json":
+    case "data":
+    case "enum":
+    case "trait":
+      return true;
+    case "option_struct":
+      return raisingOptionStructs.has(t.name);
+    case "array":
+      if (
+        t.inner.kind === "handle" ||
+        t.inner.kind === "js_value" ||
+        t.inner.kind === "double" ||
+        t.inner.kind === "string"
+      ) {
+        return false;
+      }
+      if (t.inner.kind === "option_struct") {
+        return raisingOptionStructs.has(t.inner.name);
+      }
+      if (t.inner.kind === "option") {
+        return valueToJsValueExprCanRaise(t.inner.inner, raisingOptionStructs);
+      }
+      return true;
+    case "option":
+      return valueToJsValueExprCanRaise(t.inner, raisingOptionStructs);
+    default:
+      return false;
+  }
+}
+
+function computeRaisingOptionStructs(optionStructs) {
+  const raising = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const st of optionStructs || []) {
+      if (raising.has(st.name)) continue;
+      if (st.fields.some((f) => valueToJsValueExprCanRaise(f.type, raising))) {
+        raising.add(st.name);
+        changed = true;
+      }
+    }
+  }
+  return raising;
+}
+
 function typeSupportsToJson(t) {
   switch (t.kind) {
     case "void":
@@ -2079,6 +2136,7 @@ function emitSharedTypes(ir) {
   }
 
   // Typed option structs with labelled-optional ::new(...) and ToJson
+  const raisingOptionStructs = computeRaisingOptionStructs(ir.optionStructs || []);
   for (const st of ir.optionStructs || []) {
     out.push(...emitDocLines(st.doc || `Cloudflare \`${st.name}\` options struct.`));
     out.push("pub(all) struct " + st.name + " {");
@@ -2131,8 +2189,9 @@ function emitSharedTypes(ir) {
       out.push("");
     }
 
+    const raisesClause = raisingOptionStructs.has(st.name) ? " raise CfError" : "";
     out.push(`///|`);
-    out.push(`pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue raise CfError {`);
+    out.push(`pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue${raisesClause} {`);
     out.push(`  let obj = js_object_new()`);
     for (const f of st.fields) {
       if (f.type.kind === "option") {
@@ -2619,6 +2678,8 @@ export function createCfSysImports({
   awaitPromise,
   resolvePromise,
   invokeCallback,
+  onRegisterResolve = null,
+  onRegisterInvokeCb = null,
   streamToHandle = null,
   handleToStream = null,
   retainHandleScope = null,
@@ -2992,6 +3053,12 @@ export function createCfSysImports({
         (err) => resolvePromise(callId, 0, errorMessage(err)),
       );
     },
+    register_resolve(fn) {
+      if (typeof onRegisterResolve === "function") onRegisterResolve(fn);
+    },
+    register_invoke_cb(fn) {
+      if (typeof onRegisterInvokeCb === "function") onRegisterInvokeCb(fn);
+    },
     settle_async_cb(cbId, okFlag, errMsg) {
       const entry = asyncCbSettlers.get(cbId);
       if (!entry) return;
@@ -3083,18 +3150,10 @@ function emitMoonflareCfReexport(ir) {
     "js_object_new",
     "js_object_set",
     "js_object_get",
-    "js_opt_to_js",
     "json_to_js",
     "js_to_json",
-    "json_opt_to_js",
     "string_map_to_js",
-    "string_opt_to_js",
-    "to_json_opt_to_js",
     "await_promise",
-    "resolve_promise",
-    "invoke_callback",
-    "readable_stream_to_handle",
-    "readable_stream_from_handle",
   ]);
 
   const items = [

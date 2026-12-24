@@ -8,61 +8,11 @@ import {
 }
 
 // Values
-pub const KIND_DO_ALARM : Int32 = 4
-
-pub const KIND_DO_FETCH : Int32 = 3
-
-pub const KIND_DO_RPC : Int32 = 5
-
-pub const KIND_DO_WS_CLOSE : Int32 = 7
-
-pub const KIND_DO_WS_ERROR : Int32 = 8
-
-pub const KIND_DO_WS_MESSAGE : Int32 = 6
-
-pub const KIND_EMAIL : Int32 = 10
-
-pub const KIND_FETCH : Int32 = 0
-
-pub const KIND_PIPELINE_TRANSFORM : Int32 = 15
-
-pub const KIND_QUEUE : Int32 = 2
-
-pub const KIND_SCHEDULED : Int32 = 1
-
-pub const KIND_SERVICE_FETCH : Int32 = 12
-
-pub const KIND_SERVICE_RPC : Int32 = 11
-
-pub const KIND_TAIL : Int32 = 9
-
-pub const KIND_WORKFLOW_RUN : Int32 = 13
-
-pub const KIND_WORKFLOW_STEP_CALLBACK : Int32 = 14
-
 pub async fn await_js(JsAny) -> JsAny raise HostError
 
 pub fn decode_utf8_lossy(Bytes) -> String
 
-pub fn dispatch(Int32, Int32) -> Unit
-
 pub fn encode_utf8(String) -> Bytes
-
-pub fn has_platform_transport() -> Bool
-
-pub fn js_as_bool(JsAny) -> Bool
-
-pub fn js_as_bytes(JsAny) -> Bytes
-
-pub fn js_as_double(JsAny) -> Double
-
-pub fn js_as_int(JsAny) -> Int32
-
-pub fn js_as_string(JsAny) -> String
-
-pub fn js_is_nullish(JsAny) -> Bool
-
-pub fn js_undefined() -> JsAny
 
 pub fn js_val_to_json(JsAny) -> @json.Json
 
@@ -79,38 +29,6 @@ pub fn now_ms() -> Int64
 pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError
-
-pub fn register_js_do_alarm(String, async (JsAny, Env) -> Unit) -> Unit
-
-pub fn register_js_do_fetch(String, async (JsAny, JsAny, Env) -> JsAny) -> Unit
-
-pub fn register_js_do_rpc(String, async (JsAny, String, JsAny, Env) -> JsAny) -> Unit
-
-pub fn register_js_do_ws_close(String, async (JsAny, JsAny, Int32, String, Bool, Env) -> Unit) -> Unit
-
-pub fn register_js_do_ws_error(String, async (JsAny, JsAny, String, Env) -> Unit) -> Unit
-
-pub fn register_js_do_ws_message(String, async (JsAny, JsAny, JsAny, Env) -> Unit) -> Unit
-
-pub fn register_js_email(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
-
-pub fn register_js_fetch(async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
-
-pub fn register_js_pipeline_transform(String, async (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
-
-pub fn register_js_queue(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
-
-pub fn register_js_scheduled(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
-
-pub fn register_js_service_fetch(String, async (JsAny, Env, ExecutionContext) -> JsAny) -> Unit
-
-pub fn register_js_service_rpc(String, async (String, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
-
-pub fn register_js_tail(async (JsAny, Env, ExecutionContext) -> Unit) -> Unit
-
-pub fn register_js_workflow_run_raw(String, (JsAny, JsAny, Env, ExecutionContext) -> JsAny) -> Unit
-
-pub fn resolve(Int32, Int32) -> Unit
 
 pub fn run_async_for_test(async () -> Unit noraise) -> Unit
 
@@ -161,27 +79,14 @@ pub struct ExecutionContext {
   // private fields
 }
 pub fn ExecutionContext::from_js(JsAny) -> Self
-pub fn ExecutionContext::new(Int32) -> Self
+pub fn ExecutionContext::new(Int32, props? : @json.Json) -> Self
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 pub fn ExecutionContext::props(Self) -> @json.Json
 pub fn ExecutionContext::raw_js(Self) -> JsAny
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
-pub(all) struct HostResponse {
-  meta : String
-  body : Bytes
-}
-
 #external
 pub type JsAny
-
-pub(all) struct PlatformTransport {
-  read_in_meta : () -> String
-  read_in_body : () -> Bytes
-  host_call : (Int32, String, String, Bytes) -> Unit
-  host_call_sync : (String, String, Bytes) -> Result[HostResponse, String]
-  task_done : (Int32, Int32, String, Bytes) -> Unit
-}
 
 // Type aliases
 

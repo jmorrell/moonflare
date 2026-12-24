@@ -1258,28 +1258,6 @@ extern "js" fn js_run_async_scope(
   #| })()
 
 ///|
-extern "js" fn js_globals_clean_raw() -> Bool =
-  #| () => {
-  #|   return !(globalThis.Promise && (globalThis.Promise.__mf_sync_mock || globalThis.Promise.__mf_scoped_mock)) &&
-  #|     !(globalThis.Promise && globalThis.Promise.prototype && globalThis.Promise.prototype.then && globalThis.Promise.prototype.then.__mf_scoped_then) &&
-  #|     !(globalThis.queueMicrotask && globalThis.queueMicrotask.__mf_scoped_qm) &&
-  #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
-  #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
-  #|     !("__mf_test" in globalThis) &&
-  #|     !("__mf_test_scope_lock" in globalThis) &&
-  #|     !("__mf_do_incarnations" in globalThis) &&
-  #|     !("__mf_do_next_incarnation" in globalThis);
-  #| }
-
-///|
-/// Returns `true` when the JS globals (`fetch` / `caches` / `Promise` and
-/// MoonFlare internal keys) are NOT currently replaced or left behind by a
-/// test run. JS target only.
-pub fn js_globals_clean() -> Bool {
-  js_globals_clean_raw()
-}
-
-///|
 /// Count unresolved `wait_until` entries still pending on the JS test context.
 extern "js" fn js_pending_unresolved(ctx : @runtime.JsAny) -> Int32 =
   #| (ctx) => {
@@ -1348,82 +1326,6 @@ extern "js" fn js_make_do_state(
   #|     },
   #|   };
   #| }
-
-///|
-extern "js" fn js_sync_promise_probe_raw(h : @runtime.JsAny) -> String =
-  #| (H) => {
-  #|   const SyncPromise = H.makeSyncPromise(null);
-  #|   const out = {};
-  #|   const chain = [];
-  #|   SyncPromise.resolve(1)
-  #|     .then((x) => x + 1)
-  #|     .then((x) => x * 10)
-  #|     .then((x) => chain.push(x));
-  #|   out.chain = chain;
-  #|   let thrown = null;
-  #|   SyncPromise.resolve(1).then(() => { throw new Error("boom"); }).then(
-  #|     () => {},
-  #|     (e) => { thrown = e && e.message ? String(e.message) : String(e); },
-  #|   );
-  #|   out.thrown = thrown;
-  #|   let caught = null;
-  #|   SyncPromise.reject(new Error("caught-err")).catch((e) => {
-  #|     caught = e && e.message ? String(e.message) : String(e);
-  #|   });
-  #|   out.caught = caught;
-  #|   let finallyRan = false;
-  #|   let finallyVal = null;
-  #|   SyncPromise.resolve(7)
-  #|     .finally(() => { finallyRan = true; })
-  #|     .then((v) => { finallyVal = v; });
-  #|   out.finallyRan = finallyRan;
-  #|   out.finallyVal = finallyVal;
-  #|   let allRejected = null;
-  #|   SyncPromise.all([SyncPromise.resolve(1), SyncPromise.reject(new Error("nope"))]).then(
-  #|     () => {},
-  #|     (e) => { allRejected = e && e.message ? String(e.message) : String(e); },
-  #|   );
-  #|   out.allRejected = allRejected;
-  #|   let nestedRejected = null;
-  #|   SyncPromise.all([
-  #|     new SyncPromise((r) => r(SyncPromise.reject(new Error("nested-rej")))),
-  #|   ]).catch((e) => {
-  #|     nestedRejected = e && e.message ? String(e.message) : String(e);
-  #|   });
-  #|   out.nestedRejected = nestedRejected;
-  #|   let setValues = null;
-  #|   SyncPromise.all(new Set([SyncPromise.resolve(4), 5])).then((vals) => {
-  #|     setValues = vals;
-  #|   });
-  #|   out.setValues = setValues;
-  #|   let adoptedThenable = null;
-  #|   const foreignThenable = { then(ok) { ok(99); } };
-  #|   SyncPromise.resolve(foreignThenable)
-  #|     .catch(() => -1)
-  #|     .then((v) => { adoptedThenable = v; });
-  #|   out.adoptedThenable = adoptedThenable;
-  #|   let allValues = null;
-  #|   SyncPromise.all([SyncPromise.resolve(2), SyncPromise.resolve(3)]).then(
-  #|     (vals) => { allValues = vals; },
-  #|     () => {},
-  #|   );
-  #|   out.allValues = allValues;
-  #|   let propagated = null;
-  #|   SyncPromise.reject(new Error("r")).then((x) => x).then(
-  #|     () => {},
-  #|     (e) => { propagated = e && e.message ? String(e.message) : String(e); },
-  #|   );
-  #|   out.propagated = propagated;
-  #|   return JSON.stringify(out);
-  #| }
-
-///|
-/// Exercise the synchronous `SyncPromise` shim and return a JSON summary of
-/// the chaining / throw / `catch` / `finally` / thenable-adoption / `all`
-/// behaviors. JS target only.
-pub fn js_sync_promise_probe() -> String {
-  js_sync_promise_probe_raw(js_helpers())
-}
 
 ///|
 fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
@@ -1710,7 +1612,7 @@ pub fn TestEnv::do_context(
   let _ = self
   let do_name_js = match do_name {
     Some(n) => @runtime.json_to_js_val(Json::string(n))
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let state = js_make_do_state(env.raw_js(), do_id, do_name_js)
   @bindings.DurableObjectContext::from_js_state(class_name, state)

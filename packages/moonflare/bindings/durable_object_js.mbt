@@ -615,10 +615,10 @@ pub async fn DurableObjectNamespace::new_unique_id(
   )
   let jurisdiction_arg = match jurisdiction {
     Some(j) => js_from_string(j)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let id = @runtime.await_js(js_do_new_unique_id(ns, jurisdiction_arg))
-  @runtime.js_as_string(id)
+  @js_ffi.js_as_string(id)
 }
 
 ///|
@@ -637,15 +637,15 @@ pub async fn DurableObjectStub::fetch(
   )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
     Some(i) => js_from_string(i)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
     Some(h) => js_from_string(h)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
     js_do_stub_fetch(
@@ -659,7 +659,7 @@ pub async fn DurableObjectStub::fetch(
       body,
     ),
   )
-  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
+  let bytes = @js_ffi.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
   {
     status: js_resp_status(resp),
     headers: js_headers_to_pairs(js_resp_headers(resp)),
@@ -697,15 +697,15 @@ pub async fn DurableObjectStub::fetch_http(
   )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
     Some(i) => js_from_string(i)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
     Some(h) => js_from_string(h)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
     js_do_stub_fetch(
@@ -732,7 +732,7 @@ pub async fn DurableObjectStub::fetch_http(
   let status = js_resp_status(resp)
   let raw_body = js_resp_body(resp)
   let null_body = status == 204 || status == 205 || status == 304
-  if !null_body && !@runtime.js_is_nullish(raw_body) {
+  if !null_body && !@js_ffi.js_is_nullish(raw_body) {
     // Preserve the streaming body directly (never buffer it away).
     return @http.Response::from_stream_js(raw_body, status=status, headers=out_headers)
   }
@@ -753,15 +753,15 @@ pub async fn DurableObjectStub::rpc(
   )
   let name_arg = match self.name {
     Some(n) => js_from_string(n)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let id_arg = match self.id {
     Some(i) => js_from_string(i)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let location_arg = match self.location_hint {
     Some(h) => js_from_string(h)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let js_args = js_array_new()
   for a in args {
@@ -793,7 +793,7 @@ pub fn SqlStorage::exec(
   let envelope = js_do_sql_exec_sync(self.raw_storage, query, js_params)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
   let res = js_obj_prop(envelope, "value")
@@ -807,7 +807,7 @@ pub fn SqlStorage::exec(
   let column_names : Array[String] = []
   let col_len = js_array_len(raw_cols)
   for i = 0; i < col_len; i = i + 1 {
-    column_names.push(@runtime.js_as_string(js_array_get(raw_cols, i)))
+    column_names.push(@js_ffi.js_as_string(js_array_get(raw_cols, i)))
   }
   {
     rows,
@@ -825,10 +825,10 @@ pub fn SqlStorage::database_size(
   let envelope = js_do_sql_database_size_sync(self.raw_storage)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
-  @runtime.js_as_double(js_obj_prop(envelope, "value")).to_int64()
+  @js_ffi.js_as_double(js_obj_prop(envelope, "value")).to_int64()
 }
 
 ///|
@@ -846,7 +846,7 @@ pub fn SyncKvStorage::get(
   let envelope = js_do_kv_get_sync(self.raw_storage, key)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
   if !js_prop_bool_or(envelope, "found", false) {
@@ -869,7 +869,7 @@ pub fn SyncKvStorage::put(
   )
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
 }
@@ -882,7 +882,7 @@ pub fn SyncKvStorage::delete(
   let envelope = js_do_kv_delete_sync(self.raw_storage, key)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
   js_prop_bool_or(envelope, "value", false)
@@ -896,16 +896,16 @@ pub fn SyncKvStorage::list(
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let prefix_arg = match prefix {
     Some(p) => js_from_string(p)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let limit_arg = match limit {
     Some(n) => js_from_int(n)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let envelope = js_do_kv_list_sync(self.raw_storage, prefix_arg, limit_arg)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
   let entries = js_obj_prop(envelope, "value")
@@ -913,7 +913,7 @@ pub fn SyncKvStorage::list(
   let len = js_array_len(entries)
   for i = 0; i < len; i = i + 1 {
     let pair = js_array_get(entries, i)
-    let k = @runtime.js_as_string(js_array_get(pair, 0))
+    let k = @js_ffi.js_as_string(js_array_get(pair, 0))
     let v = @runtime.js_val_to_json(js_array_get(pair, 1))
     out.push((k, v))
   }
@@ -934,7 +934,7 @@ pub async fn DurableObjectStorage::get(
   key : String,
 ) -> Json? raise @runtime.HostError {
   let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     None
   } else {
     Some(@runtime.js_val_to_json(v))
@@ -959,7 +959,7 @@ pub async fn DurableObjectStorage::delete(
   key : String,
 ) -> Bool raise @runtime.HostError {
   let v = @runtime.await_js(js_do_storage_delete(self.raw_storage, key))
-  @runtime.js_as_bool(v)
+  @js_ffi.js_as_bool(v)
 }
 
 ///|
@@ -982,7 +982,7 @@ pub async fn DurableObjectStorage::list(
   let len = js_array_len(entries)
   for i = 0; i < len; i = i + 1 {
     let pair = js_array_get(entries, i)
-    let k = @runtime.js_as_string(js_array_get(pair, 0))
+    let k = @js_ffi.js_as_string(js_array_get(pair, 0))
     let v = @runtime.js_val_to_json(js_array_get(pair, 1))
     out.push((k, v))
   }
@@ -1005,10 +1005,10 @@ pub async fn DurableObjectStorage::get_alarm(
   self : DurableObjectStorage,
 ) -> Int64? raise @runtime.HostError {
   let v = @runtime.await_js(js_do_storage_get_alarm(self.raw_storage))
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     None
   } else {
-    Some(@runtime.js_as_double(v).to_int64())
+    Some(@js_ffi.js_as_double(v).to_int64())
   }
 }
 
@@ -1041,7 +1041,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
   })
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
-      @runtime.js_as_string(js_obj_prop(envelope, "error")),
+      @js_ffi.js_as_string(js_obj_prop(envelope, "error")),
     )
   }
   match err.val {
@@ -1107,10 +1107,10 @@ fn do_context_from_js(
 ) -> DurableObjectContext {
   let do_id = js_do_state_id(state)
   let name_v = js_do_state_name(state)
-  let do_name = if @runtime.js_is_nullish(name_v) {
+  let do_name = if @js_ffi.js_is_nullish(name_v) {
     None
   } else {
-    Some(@runtime.js_as_string(name_v))
+    Some(@js_ffi.js_as_string(name_v))
   }
   let raw_storage = js_do_state_storage(state)
   let sql : SqlStorage = { do_id, raw_storage }
@@ -1150,7 +1150,7 @@ pub async fn DurableObjectContext::get_websockets(
   let state = do_state_for(self)
   let tag_arg = match tag {
     Some(t) => js_from_string(t)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let list = @runtime.await_js(js_do_state_get_websockets(state, tag_arg))
   let out : Array[WebSocket] = []
@@ -1171,7 +1171,7 @@ pub async fn DurableObjectContext::get_tags(
   let out : Array[String] = []
   let len = js_array_len(list)
   for i = 0; i < len; i = i + 1 {
-    out.push(@runtime.js_as_string(js_array_get(list, i)))
+    out.push(@js_ffi.js_as_string(js_array_get(list, i)))
   }
   out
 }
@@ -1211,7 +1211,7 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
         Ok(v) => result.val = Some(v)
         Err(_) => ()
       }
-      @runtime.js_undefined()
+      @js_ffi.js_undefined()
     })
   })
   let _ = @runtime.await_js(promise)
@@ -1243,7 +1243,7 @@ pub fn DurableObjectContext::wait_until(
   }
   let promise = @runtime.run_js_promise(async fn() {
     work()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   js_do_state_wait_until(state, promise)
 }
@@ -1294,7 +1294,7 @@ fn js_make_do_response_from(resp : DurableObjectResponse) -> @runtime.JsAny {
       match resp.stream_js {
         Some(stream) =>
           if is_null_status {
-            @http.cancel_js_stream(stream)
+            @js_ffi.cancel_js_stream(stream)
             js_make_do_response(
               resp.status,
               js_pairs_to_js_headers(resp.headers),
@@ -1322,9 +1322,9 @@ pub fn on_durable_object_fetch(
   class_name : String,
   handler : async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @runtime.register_js_do_fetch(class_name, async fn(state, req, _env) {
+  @js_ffi.register_js_do_fetch(class_name, async fn(state, req, _env) {
     let ctx = do_context_from_js(class_name, state)
-    let body = @runtime.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
+    let body = @js_ffi.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
     let do_req : DurableObjectRequest = {
       http_method: js_req_method_str(req),
       url: js_req_url_str(req),
@@ -1341,9 +1341,9 @@ pub fn on_durable_object_fetch_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @runtime.register_js_do_fetch(class_name, async fn(state, req, env) {
+  @js_ffi.register_js_do_fetch(class_name, async fn(state, req, env) {
     let ctx = do_context_from_js(class_name, state)
-    let body = @runtime.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
+    let body = @js_ffi.js_as_bytes(@runtime.await_js(js_req_body_bytes(req)))
     let do_req : DurableObjectRequest = {
       http_method: js_req_method_str(req),
       url: js_req_url_str(req),
@@ -1370,7 +1370,7 @@ pub fn on_durable_object_alarm_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_do_alarm(class_name, async fn(state, env) {
+  @js_ffi.register_js_do_alarm(class_name, async fn(state, env) {
     let ctx = do_context_from_js(class_name, state)
     handler(ctx, env)
   })
@@ -1381,7 +1381,7 @@ pub fn on_durable_object_rpc(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_js_do_rpc(class_name, async fn(
+  @js_ffi.register_js_do_rpc(class_name, async fn(
     state,
     method_name,
     raw_args,
@@ -1403,7 +1403,7 @@ pub fn on_durable_object_ws_message(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_do_ws_message(class_name, async fn(
+  @js_ffi.register_js_do_ws_message(class_name, async fn(
     state,
     raw_ws,
     raw_msg,
@@ -1412,9 +1412,9 @@ pub fn on_durable_object_ws_message(
     let ctx = do_context_from_js(class_name, state)
     let ws = WebSocket::from_js(raw_ws)
     let message = if js_ws_msg_is_string(raw_msg) {
-      WebSocketMessage::Text(@runtime.js_as_string(raw_msg))
+      WebSocketMessage::Text(@js_ffi.js_as_string(raw_msg))
     } else {
-      WebSocketMessage::Binary(@runtime.js_as_bytes(raw_msg))
+      WebSocketMessage::Binary(@js_ffi.js_as_bytes(raw_msg))
     }
     handler(ctx, env, ws, message)
   })
@@ -1425,7 +1425,7 @@ pub fn on_durable_object_ws_close(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int, String, Bool) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_do_ws_close(class_name, async fn(
+  @js_ffi.register_js_do_ws_close(class_name, async fn(
     state,
     raw_ws,
     code,
@@ -1444,7 +1444,7 @@ pub fn on_durable_object_ws_error(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_do_ws_error(class_name, async fn(
+  @js_ffi.register_js_do_ws_error(class_name, async fn(
     state,
     raw_ws,
     err_msg,

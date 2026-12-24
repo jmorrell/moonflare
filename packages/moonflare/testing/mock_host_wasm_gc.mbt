@@ -20,7 +20,7 @@ fn env_json_opt_json(obj : Map[String, Json], key : String) -> Json {
 
 ///|
 ///|
-fn wasm_ok(meta : Map[String, Json], body~ : Bytes = b"") -> Result[@runtime.HostResponse, String] {
+fn wasm_ok(meta : Map[String, Json], body~ : Bytes = b"") -> Result[@transport.TransportResponse, String] {
   Ok({
     meta: @runtime.stringify_json(Json::object(meta)),
     body,
@@ -72,7 +72,7 @@ fn TestEnv::handle_mock_op(
   body : Bytes,
   scope_id : Int32,
   pending_wait_until : Map[Int32, Int32],
-) -> Result[@runtime.HostResponse, String] {
+) -> Result[@transport.TransportResponse, String] {
   let obj = env_parse_object(meta)
   match op {
     "env.var" => {
@@ -333,7 +333,7 @@ fn TestEnv::handle_mock_op(
         _ => 0
       }
       let snapshot : Array[(String, Json)] = self.do_storage_list(do_id)
-      let rc = @runtime.run_sync_callback(cb_id)
+      let rc = @transport.run_sync_callback(cb_id)
       if rc == 0 {
         self.do_storage_delete_all(do_id)
         for pair in snapshot {
@@ -473,7 +473,7 @@ fn alloc_wasm_bg_token() -> Int32 {
 fn cancel_pending_wait_until(pending_wait_until : Map[Int32, Int32]) -> Unit {
   pending_wait_until.each(fn(_token, bg_id) {
     if bg_id != 0 {
-      @runtime.cancel_task(bg_id)
+      @transport.cancel_task(bg_id)
     }
   })
 }
@@ -483,7 +483,7 @@ fn cancel_pending_wait_until(pending_wait_until : Map[Int32, Int32]) -> Unit {
 ///
 /// Isolation contract on Wasm/WasmGC:
 /// - All suspended `@runtime.host_call` operations spawned inside `ctx.wait_until`
-///   / `do_ctx.wait_until` are cancelled via `@runtime.cancel_task(bg_id)` when
+///   / `do_ctx.wait_until` are cancelled via `@transport.cancel_task(bg_id)` when
 ///   the scope exits.
 /// - Stale `ExecutionContext` and `TestEnv::do_context` handles from exited
 ///   scopes are rejected at `ctx.wait_until_start` (returning immediately before
@@ -513,11 +513,11 @@ pub fn TestEnv::run(
   let handler = fn(op, meta, body) {
     self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
-  let prev_handler = @runtime.exchange_mock_host(Some(handler))
+  let prev_handler = @transport.exchange_mock_host(Some(handler))
   defer {
     wasm_active_scope_id.val = prev_scope_id
     cancel_pending_wait_until(pending_wait_until)
-    let _ = @runtime.exchange_mock_host(prev_handler)
+    let _ = @transport.exchange_mock_host(prev_handler)
   }
   let work_err : Ref[Error?] = { val: None }
   let completed : Ref[Bool] = { val: false }
@@ -574,11 +574,11 @@ pub async fn TestEnv::run_async(
   let handler = fn(op, meta, body) {
     self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
-  let prev_handler = @runtime.exchange_mock_host(Some(handler))
+  let prev_handler = @transport.exchange_mock_host(Some(handler))
   defer {
     wasm_active_scope_id.val = prev_scope_id
     cancel_pending_wait_until(pending_wait_until)
-    let _ = @runtime.exchange_mock_host(prev_handler)
+    let _ = @transport.exchange_mock_host(prev_handler)
   }
   let env = @runtime.Env::new()
   let ctx = @runtime.ExecutionContext::new(scope_id)

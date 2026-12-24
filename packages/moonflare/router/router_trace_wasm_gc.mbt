@@ -3,11 +3,11 @@ fn router_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|
 fn emit_trace_route(meta : Json) -> Unit {
-  if !@runtime.has_platform_transport() {
+  if !@transport.has_platform_transport() {
     return
   }
   router_run_async(async fn() noraise {
-    let _ = Some(@runtime.host_call("core.trace_route", meta)) catch {
+    let _ = Some(@transport.host_call("core.trace_route", meta)) catch {
       _ => None
     }
   })

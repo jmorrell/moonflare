@@ -1408,45 +1408,7 @@ export function createZeroBoilerplateWrapper({
 pub fn mf_init() -> Unit {
 ${initLines.join("\n")}
 }
-
-///|
-#export_name("mf_dispatch")
-pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
-  @runtime.dispatch(task_id, kind)
-}
-
-///|
-#export_name("mf_resolve")
-pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
-  @runtime.resolve(call_id, ok)
-}
-${
-  target === "js"
-    ? ""
-    : `
-///|
-#export_name("mf_run_sync_callback")
-pub fn mf_run_sync_callback(cb_id : Int32) -> Int32 {
-  @runtime.run_sync_callback(cb_id)
-}
-`
-}${
-  usesCfSys
-    ? `
-///|
-#export_name("mf_cf_sys_resolve")
-pub fn mf_cf_sys_resolve(call_id : Int32, ok : Int32, val : @mf_cf_sys.JsValue) -> Unit {
-  @mf_cf_sys.resolve_promise(call_id, ok, val)
-}
-
-///|
-#export_name("mf_cf_sys_invoke_cb")
-pub fn mf_cf_sys_invoke_cb(cb_id : Int32, arg : @mf_cf_sys.JsValue) -> @mf_cf_sys.JsValue {
-  @mf_cf_sys.invoke_callback(cb_id, arg)
-}
-`
-    : ""
-}`;
+`;
 
   const { imports, entryBody } = resolveWrapperImports(rawEntryBody, {
     userAlias,
@@ -1514,7 +1476,6 @@ const WRAPPER_KNOWN_IMPORTS = {
   host_ffi: "jmorrell/moonflare/host_ffi",
   http: "jmorrell/moonflare/http",
   bindings: "jmorrell/moonflare/bindings",
-  mf_cf_sys: "jmorrell/moonflare/cf",
 };
 
 /**
@@ -1732,6 +1693,11 @@ function resolveWrapperImports(
     list.push(alias);
   }
 
+  const knownByPath = new Map();
+  for (const [alias, pkgPath] of Object.entries(WRAPPER_KNOWN_IMPORTS)) {
+    if (!knownByPath.has(pkgPath)) knownByPath.set(pkgPath, alias);
+  }
+
   let resolvedEntryBody = entryText;
   const deduped = [];
   for (const [p, aliasList] of pathToAliases.entries()) {
@@ -1741,8 +1707,18 @@ function resolveWrapperImports(
       canonical = userAlias;
     } else {
       const knownMatch = aliasList.find((a) => WRAPPER_KNOWN_IMPORTS[a] === p);
-      if (knownMatch) canonical = knownMatch;
-      else if (aliasList.includes(defaultAlias)) canonical = defaultAlias;
+      const preferredKnown = knownByPath.get(p);
+      if (knownMatch) {
+        canonical = knownMatch;
+      } else if (
+        preferredKnown &&
+        !conflicts.has(preferredKnown) &&
+        (!aliasResolved.has(preferredKnown) || aliasResolved.get(preferredKnown) === p)
+      ) {
+        canonical = preferredKnown;
+      } else if (aliasList.includes(defaultAlias)) {
+        canonical = defaultAlias;
+      }
     }
     for (const alt of aliasList) {
       if (alt !== canonical) {

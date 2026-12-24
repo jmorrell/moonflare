@@ -30,7 +30,7 @@ extern "js" fn js_global_fetch(
 fn opt_timeout_js(v : Int?) -> @runtime.JsAny {
   match v {
     Some(ms) => js_from_int(ms)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
 }
 
@@ -38,7 +38,7 @@ fn opt_timeout_js(v : Int?) -> @runtime.JsAny {
 fn opt_redirect_js(v : String?) -> @runtime.JsAny {
   match v {
     Some(redirect) => js_from_string(redirect)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
 }
 
@@ -54,7 +54,7 @@ pub async fn fetch(
 ) -> FetchResponse raise @runtime.HostError {
   let cf_arg = match cf {
     Some(j) => @runtime.json_to_js_val(j)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
     js_global_fetch(
@@ -67,7 +67,7 @@ pub async fn fetch(
       opt_redirect_js(redirect),
     ),
   )
-  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
+  let bytes = @js_ffi.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
   {
     status: js_resp_status(resp),
     headers: js_headers_to_pairs(js_resp_headers(resp)),
@@ -87,7 +87,7 @@ pub async fn fetch_stream(
 ) -> StreamingFetchResponse raise @runtime.HostError {
   let cf_arg = match cf {
     Some(j) => @runtime.json_to_js_val(j)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let resp = @runtime.await_js(
     js_global_fetch(
@@ -101,7 +101,7 @@ pub async fn fetch_stream(
     ),
   )
   let raw_body = js_resp_body(resp)
-  let body = if @runtime.js_is_nullish(raw_body) {
+  let body = if @js_ffi.js_is_nullish(raw_body) {
     @http.ReadableStream::from_bytes(b"")
   } else {
     @http.ReadableStream::from_js(raw_body)

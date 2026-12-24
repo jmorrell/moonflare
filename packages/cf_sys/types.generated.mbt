@@ -4664,7 +4664,7 @@ pub impl ToJson for ImageTransformationResponseOptions with to_json(self) {
 }
 
 ///|
-pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformationResponseOptions) -> JsValue raise CfError {
+pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformationResponseOptions) -> JsValue {
   let obj = js_object_new()
   match self.headers {
     Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
@@ -4770,7 +4770,7 @@ pub impl ToJson for KVNamespaceListOptions with to_json(self) {
 }
 
 ///|
-pub fn KVNamespaceListOptions::to_js_value(self : KVNamespaceListOptions) -> JsValue raise CfError {
+pub fn KVNamespaceListOptions::to_js_value(self : KVNamespaceListOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -4827,7 +4827,7 @@ pub impl ToJson for CachePurgeOptions with to_json(self) {
 }
 
 ///|
-pub fn CachePurgeOptions::to_js_value(self : CachePurgeOptions) -> JsValue raise CfError {
+pub fn CachePurgeOptions::to_js_value(self : CachePurgeOptions) -> JsValue {
   let obj = js_object_new()
   match self.tags {
     Some(v) => js_object_set(obj, "tags", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
@@ -5086,7 +5086,7 @@ pub impl ToJson for CacheQueryOptions with to_json(self) {
 }
 
 ///|
-pub fn CacheQueryOptions::to_js_value(self : CacheQueryOptions) -> JsValue raise CfError {
+pub fn CacheQueryOptions::to_js_value(self : CacheQueryOptions) -> JsValue {
   let obj = js_object_new()
   match self.ignore_method {
     Some(v) => js_object_set(obj, "ignoreMethod", js_from_bool(v))
@@ -5260,7 +5260,7 @@ pub impl ToJson for AnalyticsEngineDataPoint with to_json(self) {
 }
 
 ///|
-pub fn AnalyticsEngineDataPoint::to_js_value(self : AnalyticsEngineDataPoint) -> JsValue raise CfError {
+pub fn AnalyticsEngineDataPoint::to_js_value(self : AnalyticsEngineDataPoint) -> JsValue {
   let obj = js_object_new()
   match self.indexes {
     Some(v) => js_object_set(obj, "indexes", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
@@ -5307,7 +5307,7 @@ pub impl ToJson for RateLimitOptions with to_json(self) {
 }
 
 ///|
-pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue raise CfError {
+pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "key", js_from_string(self.key))
   match self.delta {
@@ -5378,7 +5378,7 @@ pub impl ToJson for R2ListOptions with to_json(self) {
 }
 
 ///|
-pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue raise CfError {
+pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -5461,7 +5461,7 @@ pub impl ToJson for R2HTTPMetadata with to_json(self) {
 }
 
 ///|
-pub fn R2HTTPMetadata::to_js_value(self : R2HTTPMetadata) -> JsValue raise CfError {
+pub fn R2HTTPMetadata::to_js_value(self : R2HTTPMetadata) -> JsValue {
   let obj = js_object_new()
   match self.content_type {
     Some(v) => js_object_set(obj, "contentType", js_from_string(v))
@@ -5526,7 +5526,7 @@ pub impl ToJson for R2PutOptions with to_json(self) {
 }
 
 ///|
-pub fn R2PutOptions::to_js_value(self : R2PutOptions) -> JsValue raise CfError {
+pub fn R2PutOptions::to_js_value(self : R2PutOptions) -> JsValue {
   let obj = js_object_new()
   match self.http_metadata {
     Some(v) => js_object_set(obj, "httpMetadata", v.to_js_value())
@@ -5670,7 +5670,7 @@ pub impl ToJson for BrowserRunConnectOptions with to_json(self) {
 }
 
 ///|
-pub fn BrowserRunConnectOptions::to_js_value(self : BrowserRunConnectOptions) -> JsValue raise CfError {
+pub fn BrowserRunConnectOptions::to_js_value(self : BrowserRunConnectOptions) -> JsValue {
   let obj = js_object_new()
   match self.target_id {
     Some(v) => js_object_set(obj, "targetId", js_from_string(v))
@@ -5773,7 +5773,7 @@ pub impl ToJson for BrowserRunTargetOptions with to_json(self) {
 }
 
 ///|
-pub fn BrowserRunTargetOptions::to_js_value(self : BrowserRunTargetOptions) -> JsValue raise CfError {
+pub fn BrowserRunTargetOptions::to_js_value(self : BrowserRunTargetOptions) -> JsValue {
   let obj = js_object_new()
   match self.live_view_url_expires_in_ms {
     Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_double(v))
@@ -6052,7 +6052,7 @@ pub impl ToJson for AiSearchItemLogsParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchItemLogsParams::to_js_value(self : AiSearchItemLogsParams) -> JsValue raise CfError {
+pub fn AiSearchItemLogsParams::to_js_value(self : AiSearchItemLogsParams) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -6098,7 +6098,7 @@ pub impl ToJson for AiSearchItemChunksParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchItemChunksParams::to_js_value(self : AiSearchItemChunksParams) -> JsValue raise CfError {
+pub fn AiSearchItemChunksParams::to_js_value(self : AiSearchItemChunksParams) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -6144,7 +6144,7 @@ pub impl ToJson for AiSearchListJobsParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchListJobsParams::to_js_value(self : AiSearchListJobsParams) -> JsValue raise CfError {
+pub fn AiSearchListJobsParams::to_js_value(self : AiSearchListJobsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
     Some(v) => js_object_set(obj, "page", js_from_double(v))
@@ -6183,7 +6183,7 @@ pub impl ToJson for AiSearchCreateJobParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchCreateJobParams::to_js_value(self : AiSearchCreateJobParams) -> JsValue raise CfError {
+pub fn AiSearchCreateJobParams::to_js_value(self : AiSearchCreateJobParams) -> JsValue {
   let obj = js_object_new()
   match self.description {
     Some(v) => js_object_set(obj, "description", js_from_string(v))
@@ -6225,7 +6225,7 @@ pub impl ToJson for AiSearchJobLogsParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsValue raise CfError {
+pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
     Some(v) => js_object_set(obj, "page", js_from_double(v))
@@ -6313,7 +6313,7 @@ pub impl ToJson for AgentMemoryIncomingMemory with to_json(self) {
 }
 
 ///|
-pub fn AgentMemoryIncomingMemory::to_js_value(self : AgentMemoryIncomingMemory) -> JsValue raise CfError {
+pub fn AgentMemoryIncomingMemory::to_js_value(self : AgentMemoryIncomingMemory) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "content", js_from_string(self.content))
   match self.session_id {
@@ -6349,7 +6349,7 @@ pub impl ToJson for AgentMemoryIngestOptions with to_json(self) {
 }
 
 ///|
-pub fn AgentMemoryIngestOptions::to_js_value(self : AgentMemoryIngestOptions) -> JsValue raise CfError {
+pub fn AgentMemoryIngestOptions::to_js_value(self : AgentMemoryIngestOptions) -> JsValue {
   let obj = js_object_new()
   match self.session_id {
     Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
@@ -6384,7 +6384,7 @@ pub impl ToJson for AgentMemoryGetSummaryOptions with to_json(self) {
 }
 
 ///|
-pub fn AgentMemoryGetSummaryOptions::to_js_value(self : AgentMemoryGetSummaryOptions) -> JsValue raise CfError {
+pub fn AgentMemoryGetSummaryOptions::to_js_value(self : AgentMemoryGetSummaryOptions) -> JsValue {
   let obj = js_object_new()
   match self.session_id {
     Some(v) => js_object_set(obj, "sessionId", js_from_string(v))
@@ -6619,7 +6619,7 @@ pub impl ToJson for ArtifactsTreeLookup with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsTreeLookup::to_js_value(self : ArtifactsTreeLookup) -> JsValue raise CfError {
+pub fn ArtifactsTreeLookup::to_js_value(self : ArtifactsTreeLookup) -> JsValue {
   let obj = js_object_new()
   match self.ref_ {
     Some(v) => js_object_set(obj, "ref", js_from_string(v))
@@ -6688,7 +6688,7 @@ pub impl ToJson for ArtifactsListRefsOptions with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsListRefsOptions::to_js_value(self : ArtifactsListRefsOptions) -> JsValue raise CfError {
+pub fn ArtifactsListRefsOptions::to_js_value(self : ArtifactsListRefsOptions) -> JsValue {
   let obj = js_object_new()
   match self.prefix {
     Some(v) => js_object_set(obj, "prefix", js_from_string(v))
@@ -6885,7 +6885,7 @@ pub impl ToJson for RealtimeKitParticipantTokenValidity with to_json(self) {
 }
 
 ///|
-pub fn RealtimeKitParticipantTokenValidity::to_js_value(self : RealtimeKitParticipantTokenValidity) -> JsValue raise CfError {
+pub fn RealtimeKitParticipantTokenValidity::to_js_value(self : RealtimeKitParticipantTokenValidity) -> JsValue {
   let obj = js_object_new()
   match self.not_before {
     Some(v) => js_object_set(obj, "not_before", js_from_string(v))
@@ -7069,7 +7069,7 @@ pub impl ToJson for RealtimeKitAddParticipantOptions with to_json(self) {
 }
 
 ///|
-pub fn RealtimeKitAddParticipantOptions::to_js_value(self : RealtimeKitAddParticipantOptions) -> JsValue raise CfError {
+pub fn RealtimeKitAddParticipantOptions::to_js_value(self : RealtimeKitAddParticipantOptions) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "custom_participant_id", js_from_string(self.custom_participant_id))
   js_object_set(obj, "preset_name", js_from_string(self.preset_name))
@@ -7107,7 +7107,7 @@ pub fn K2Record::new(
 }
 
 ///|
-pub fn K2Record::to_js_value(self : K2Record) -> JsValue raise CfError {
+pub fn K2Record::to_js_value(self : K2Record) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "content", js_from_bytes(self.content))
   match self.headers {
@@ -7291,7 +7291,7 @@ pub impl ToJson for ArtifactsCreateRepoOptions with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsCreateRepoOptions::to_js_value(self : ArtifactsCreateRepoOptions) -> JsValue raise CfError {
+pub fn ArtifactsCreateRepoOptions::to_js_value(self : ArtifactsCreateRepoOptions) -> JsValue {
   let obj = js_object_new()
   match self.read_only {
     Some(v) => js_object_set(obj, "readOnly", js_from_bool(v))
@@ -7341,7 +7341,7 @@ pub impl ToJson for ArtifactsListReposOptions with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsListReposOptions::to_js_value(self : ArtifactsListReposOptions) -> JsValue raise CfError {
+pub fn ArtifactsListReposOptions::to_js_value(self : ArtifactsListReposOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -7381,7 +7381,7 @@ pub impl ToJson for ArtifactsReadFileArgs with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsReadFileArgs::to_js_value(self : ArtifactsReadFileArgs) -> JsValue raise CfError {
+pub fn ArtifactsReadFileArgs::to_js_value(self : ArtifactsReadFileArgs) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "ref", js_from_string(self.ref_))
   js_object_set(obj, "path", js_from_string(self.path))
@@ -7428,7 +7428,7 @@ pub impl ToJson for ArtifactsLogOptions with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsLogOptions::to_js_value(self : ArtifactsLogOptions) -> JsValue raise CfError {
+pub fn ArtifactsLogOptions::to_js_value(self : ArtifactsLogOptions) -> JsValue {
   let obj = js_object_new()
   match self.ref_ {
     Some(v) => js_object_set(obj, "ref", js_from_string(v))
@@ -7485,7 +7485,7 @@ pub impl ToJson for ArtifactsForkOptions with to_json(self) {
 }
 
 ///|
-pub fn ArtifactsForkOptions::to_js_value(self : ArtifactsForkOptions) -> JsValue raise CfError {
+pub fn ArtifactsForkOptions::to_js_value(self : ArtifactsForkOptions) -> JsValue {
   let obj = js_object_new()
   match self.description {
     Some(v) => js_object_set(obj, "description", js_from_string(v))

@@ -50,7 +50,7 @@ test "native JS await_js bridges resolved and rejected promises" {
     }
     v
   })
-  assert_eq(js_is_nullish(p), false)
+  assert_eq(js_is_nullish_raw(p), false)
 }
 
 ///|
@@ -61,7 +61,7 @@ test "now_ms returns positive Unix timestamp and sleep_ms resolves" {
   let _ = run_js_promise(async fn() {
     sleep_ms(1)
     done.val = true
-    js_undefined()
+    js_undef()
   })
   // `t1 >= t0` holds synchronously as well
   assert_true(now_ms() >= t0)

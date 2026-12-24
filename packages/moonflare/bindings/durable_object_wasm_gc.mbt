@@ -124,7 +124,7 @@ pub async fn DurableObjectNamespace::new_unique_id(
   let m = meta_map()
   set_do_namespace_meta(m, self.binding, self.export_name)
   m.set("jurisdiction", opt_string_json(jurisdiction))
-  let resp = @runtime.host_call("do.new_unique_id", Json::object(m))
+  let resp = host_call("do.new_unique_id", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   match obj.get("id") {
     Some(String(s)) => s
@@ -152,7 +152,7 @@ pub async fn DurableObjectStub::fetch(
   m.set("method", Json::string(http_method))
   m.set("url", Json::string(url))
   m.set("headers", pairs_to_json(headers))
-  let resp = @runtime.host_call("do.fetch", Json::object(m), body~)
+  let resp = host_call("do.fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)
@@ -184,7 +184,7 @@ pub async fn DurableObjectStub::fetch_http(
   m.set("url", Json::string(url))
   m.set("headers", pairs_to_json(headers))
   m.set("streamResponse", Json::boolean(true))
-  let resp = @runtime.host_call("do.fetch", Json::object(m), body~)
+  let resp = host_call("do.fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let out_headers = @http.Headers::new()
   match obj.get("headers") {
@@ -226,7 +226,7 @@ pub async fn DurableObjectStub::rpc(
   m.set("locationHint", opt_string_json(self.location_hint))
   m.set("method", Json::string(method_name))
   m.set("args", Json::array(args))
-  let resp = @runtime.host_call("do.rpc", Json::object(m))
+  let resp = host_call("do.rpc", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   match obj.get("result") {
     Some(v) => v
@@ -250,7 +250,7 @@ pub fn SqlStorage::exec(
   m.set("doId", Json::string(self.do_id))
   m.set("query", Json::string(query))
   m.set("params", Json::array(params))
-  let resp = @runtime.host_call_sync("do.storage.sql.exec", Json::object(m))
+  let resp = host_call_sync("do.storage.sql.exec", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   let rows = match obj.get("rows") {
     Some(Array(arr)) => arr
@@ -282,7 +282,7 @@ pub fn SqlStorage::database_size(
 ) -> Int64 raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
-  let resp = @runtime.host_call_sync(
+  let resp = host_call_sync(
     "do.storage.sql.database_size",
     Json::object(m),
   )
@@ -307,7 +307,7 @@ pub fn SyncKvStorage::get(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
-  let resp = @runtime.host_call_sync("do.storage.kv.get", Json::object(m))
+  let resp = host_call_sync("do.storage.kv.get", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   if !obj_get_bool_or(obj, "found", true) {
     None
@@ -326,7 +326,7 @@ pub fn SyncKvStorage::put(
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
   m.set("value", value)
-  let _ = @runtime.host_call_sync("do.storage.kv.put", Json::object(m))
+  let _ = host_call_sync("do.storage.kv.put", Json::object(m))
   ()
 }
 
@@ -338,7 +338,7 @@ pub fn SyncKvStorage::delete(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
-  let resp = @runtime.host_call_sync("do.storage.kv.delete", Json::object(m))
+  let resp = host_call_sync("do.storage.kv.delete", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   obj_get_bool_or(obj, "deleted", false)
 }
@@ -353,7 +353,7 @@ pub fn SyncKvStorage::list(
   m.set("doId", Json::string(self.do_id))
   m.set("prefix", opt_string_json(prefix))
   m.set("limit", opt_int_json(limit))
-  let resp = @runtime.host_call_sync("do.storage.kv.list", Json::object(m))
+  let resp = host_call_sync("do.storage.kv.list", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   let out : Array[(String, Json)] = []
   match obj.get("entries") {
@@ -390,7 +390,7 @@ pub async fn DurableObjectStorage::get(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
-  let resp = @runtime.host_call("do.storage.get", Json::object(m))
+  let resp = host_call("do.storage.get", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   if !obj_get_bool_or(obj, "found", true) {
     None
@@ -409,7 +409,7 @@ pub async fn DurableObjectStorage::put(
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
   m.set("value", value)
-  let _ = @runtime.host_call("do.storage.put", Json::object(m))
+  let _ = host_call("do.storage.put", Json::object(m))
   ()
 }
 
@@ -421,7 +421,7 @@ pub async fn DurableObjectStorage::delete(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("key", Json::string(key))
-  let resp = @runtime.host_call("do.storage.delete", Json::object(m))
+  let resp = host_call("do.storage.delete", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   obj_get_bool_or(obj, "deleted", false)
 }
@@ -436,7 +436,7 @@ pub async fn DurableObjectStorage::list(
   m.set("doId", Json::string(self.do_id))
   m.set("prefix", opt_string_json(prefix))
   m.set("limit", opt_int_json(limit))
-  let resp = @runtime.host_call("do.storage.list", Json::object(m))
+  let resp = host_call("do.storage.list", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   let out : Array[(String, Json)] = []
   match obj.get("entries") {
@@ -466,7 +466,7 @@ pub async fn DurableObjectStorage::set_alarm(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("scheduledTime", Json::number(scheduled_time_ms.to_double()))
-  let _ = @runtime.host_call("do.storage.set_alarm", Json::object(m))
+  let _ = host_call("do.storage.set_alarm", Json::object(m))
   ()
 }
 
@@ -476,7 +476,7 @@ pub async fn DurableObjectStorage::get_alarm(
 ) -> Int64? raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
-  let resp = @runtime.host_call("do.storage.get_alarm", Json::object(m))
+  let resp = host_call("do.storage.get_alarm", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   match obj.get("alarm") {
     Some(Number(n, ..)) => Some(n.to_int64())
@@ -490,7 +490,7 @@ pub async fn DurableObjectStorage::delete_alarm(
 ) -> Unit raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
-  let _ = @runtime.host_call("do.storage.delete_alarm", Json::object(m))
+  let _ = host_call("do.storage.delete_alarm", Json::object(m))
   ()
 }
 
@@ -503,7 +503,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
 ) -> T raise Error {
   let result : Ref[T?] = { val: None, }
   let err : Ref[Error?] = { val: None, }
-  @runtime.with_sync_callback(
+  @transport.with_sync_callback(
     fn() {
       let v = work() catch {
         e => {
@@ -518,7 +518,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
       let m = meta_map()
       m.set("doId", Json::string(self.do_id))
       m.set("cbId", Json::number(cb_id.to_double()))
-      let _ = @runtime.host_call_sync(
+      let _ = host_call_sync(
         "do.storage.transaction_sync",
         Json::object(m),
       )
@@ -592,7 +592,7 @@ pub async fn DurableObjectContext::accept_websocket(
   m.set("doId", Json::string(self.do_id))
   m.set("handle", Json::number(ws.handle_id().to_double()))
   m.set("tags", string_array_to_json(tags))
-  let _ = @runtime.host_call("do.accept_websocket", Json::object(m))
+  let _ = host_call("do.accept_websocket", Json::object(m))
   ()
 }
 
@@ -604,7 +604,7 @@ pub async fn DurableObjectContext::get_websockets(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("tag", opt_string_json(tag))
-  let resp = @runtime.host_call("do.get_websockets", Json::object(m))
+  let resp = host_call("do.get_websockets", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   let out : Array[WebSocket] = []
   match obj.get("handles") {
@@ -633,7 +633,7 @@ pub async fn DurableObjectContext::get_tags(
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
   m.set("handle", Json::number(ws.handle_id().to_double()))
-  let resp = @runtime.host_call("do.get_tags", Json::object(m))
+  let resp = host_call("do.get_tags", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   match obj.get("tags") {
     Some(j) => string_array_from_json(j)
@@ -651,7 +651,7 @@ pub async fn DurableObjectContext::set_websocket_auto_response(
   m.set("doId", Json::string(self.do_id))
   m.set("request", Json::string(request))
   m.set("response", Json::string(response))
-  let _ = @runtime.host_call(
+  let _ = host_call(
     "do.set_websocket_auto_response",
     Json::object(m),
   )
@@ -665,7 +665,7 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
 ) -> T raise Error {
   let begin_m = meta_map()
   begin_m.set("doId", Json::string(self.do_id))
-  let begin_resp = @runtime.host_call(
+  let begin_resp = host_call(
     "do.block_concurrency_while_begin",
     Json::object(begin_m),
   )
@@ -681,7 +681,7 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
   end_m.set("gateId", Json::number(gate_id.to_double()))
   let end_result = try {
     Ok(
-      @runtime.host_call("do.block_concurrency_while_end", Json::object(end_m)),
+      host_call("do.block_concurrency_while_end", Json::object(end_m)),
     )
   } catch {
     err => Err(err)
@@ -757,7 +757,7 @@ pub fn DurableObjectResponse::from_http(
 }
 
 ///|
-fn do_response_result(resp : DurableObjectResponse) -> @runtime.EventResult {
+fn do_response_result(resp : DurableObjectResponse) -> @transport.RawResult {
   let out = meta_map()
   out.set("status", Json::number(resp.status.to_double()))
   out.set("headers", pairs_to_json(resp.headers))
@@ -781,8 +781,7 @@ pub fn on_durable_object_fetch(
   class_name : String,
   handler : async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_fetch(class_name, async fn(payload, env) {
-    let _ = env
+  @transport.register_raw_do_fetch(class_name, async fn(payload) {
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let headers = match obj.get("headers") {
@@ -805,7 +804,8 @@ pub fn on_durable_object_fetch_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_fetch(class_name, async fn(payload, env) {
+  @transport.register_raw_do_fetch(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let headers = match obj.get("headers") {
@@ -838,7 +838,8 @@ pub fn on_durable_object_alarm_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_alarm(class_name, async fn(payload, env) {
+  @transport.register_raw_do_alarm(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     handler(ctx, env)
@@ -853,7 +854,8 @@ pub fn on_durable_object_rpc(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_rpc(class_name, async fn(payload, env) {
+  @transport.register_raw_do_rpc(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let method_name = obj_get_string_or(obj, "method", "")
@@ -869,7 +871,7 @@ pub fn on_durable_object_rpc(
 }
 
 ///|
-fn do_ws_ok_result() -> @runtime.EventResult {
+fn do_ws_ok_result() -> @transport.RawResult {
   let out = meta_map()
   out.set("ok", Json::boolean(true))
   { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
@@ -880,7 +882,8 @@ pub fn on_durable_object_ws_message(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_ws_message(class_name, async fn(payload, env) {
+  @transport.register_raw_do_ws_message(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let ws = WebSocket::from_handle(obj_get_int_or(obj, "wsHandle", 0))
@@ -900,7 +903,8 @@ pub fn on_durable_object_ws_close(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int, String, Bool) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_ws_close(class_name, async fn(payload, env) {
+  @transport.register_raw_do_ws_close(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let ws = WebSocket::from_handle(obj_get_int_or(obj, "wsHandle", 0))
@@ -917,7 +921,8 @@ pub fn on_durable_object_ws_error(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_do_ws_error(class_name, async fn(payload, env) {
+  @transport.register_raw_do_ws_error(class_name, async fn(payload) {
+    let env = @runtime.Env::new()
     let obj = decode_event_meta(payload.meta)
     let ctx = do_context_from_meta(obj)
     let ws = WebSocket::from_handle(obj_get_int_or(obj, "wsHandle", 0))

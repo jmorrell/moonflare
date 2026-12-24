@@ -1,0 +1,10 @@
+#cfg(target="wasm-gc")
+import {
+  "moonbitlang/core/json",
+}
+
+options(
+  targets: {
+    "transport_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

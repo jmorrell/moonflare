@@ -103,6 +103,12 @@ export function createWasmEngineWith(
   let activeContext = null;
   let activeTaskId = null;
 
+  let registeredDispatch = null;
+  let registeredResolve = null;
+  let registeredSyncCallback = null;
+  let registeredCfResolve = null;
+  let registeredCfInvokeCb = null;
+
   let inMetaStr = "";
   let inMeta = null;
   let inBody = EMPTY_BYTES;
@@ -147,6 +153,11 @@ export function createWasmEngineWith(
   function recoverFromTrap(err) {
     poisoned = true;
     initialized = false;
+    registeredDispatch = null;
+    registeredResolve = null;
+    registeredSyncCallback = null;
+    registeredCfResolve = null;
+    registeredCfInvokeCb = null;
     generation++;
     calls.clear();
     const pending = Array.from(tasks.values());
@@ -208,7 +219,8 @@ export function createWasmEngineWith(
     activeContext = callEntry.context;
     activeTaskId = callEntry.taskId;
     try {
-      exportsObj.mf_resolve(callId, isOk ? 1 : 0);
+      const resolveFn = registeredResolve || exportsObj.mf_resolve;
+      resolveFn(callId, isOk ? 1 : 0);
     } catch (err) {
       if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
         recoverFromTrap(err);
@@ -304,12 +316,13 @@ export function createWasmEngineWith(
     const callContext =
       baseContext && typeof baseContext === "object" ? { ...baseContext } : {};
     callContext.runSyncCallback = (cbId) => {
-      if (typeof exportsObj.mf_run_sync_callback !== "function") {
+      const syncCbFn = registeredSyncCallback || exportsObj.mf_run_sync_callback;
+      if (typeof syncCbFn !== "function") {
         throw new Error(
-          "[moonflare] Wasm module does not export mf_run_sync_callback",
+          "[moonflare] Wasm module does not register or export mf_run_sync_callback",
         );
       }
-      return exportsObj.mf_run_sync_callback(cbId);
+      return syncCbFn(cbId);
     };
     try {
       const syncFn =
@@ -436,6 +449,15 @@ export function createWasmEngineWith(
       task_done_str(taskId, ok, metaStr) {
         finishTask(taskId, ok, metaStr);
       },
+      register_dispatch(fn) {
+        registeredDispatch = fn;
+      },
+      register_resolve(fn) {
+        registeredResolve = fn;
+      },
+      register_sync_callback(fn) {
+        registeredSyncCallback = fn;
+      },
     },
   };
 
@@ -480,11 +502,18 @@ export function createWasmEngineWith(
         }
         return stream;
       },
+      onRegisterResolve: (fn) => {
+        registeredCfResolve = fn;
+      },
+      onRegisterInvokeCb: (fn) => {
+        registeredCfInvokeCb = fn;
+      },
       invokeCallback: (cbId, arg) => {
-        if (typeof exportsObj.mf_cf_sys_invoke_cb !== "function") {
-          return "mf_cf_sys_invoke_cb is not exported";
+        const invokeFn = registeredCfInvokeCb || exportsObj.mf_cf_sys_invoke_cb;
+        if (typeof invokeFn !== "function") {
+          return "cf_sys invoke callback is not registered";
         }
-        return exportsObj.mf_cf_sys_invoke_cb(cbId, arg);
+        return invokeFn(cbId, arg);
       },
       awaitPromise: (callId, promise) => {
         const callContext = activeContext;
@@ -492,13 +521,14 @@ export function createWasmEngineWith(
         const callGen = generation;
         const settle = (okFlag, val) => {
           if (generation !== callGen) return;
-          if (typeof exportsObj.mf_cf_sys_resolve !== "function") return;
+          const resolveFn = registeredCfResolve || exportsObj.mf_cf_sys_resolve;
+          if (typeof resolveFn !== "function") return;
           const prevContext = activeContext;
           const prevTaskId = activeTaskId;
           activeContext = callContext;
           activeTaskId = callTaskId;
           try {
-            exportsObj.mf_cf_sys_resolve(callId, okFlag ? 1 : 0, val);
+            resolveFn(callId, okFlag ? 1 : 0, val);
           } catch (err) {
             if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
               recoverFromTrap(err);
@@ -530,9 +560,10 @@ export function createWasmEngineWith(
       return Promise.reject(err);
     }
 
-    if (typeof exportsObj.mf_dispatch !== "function") {
+    const dispatchFn = registeredDispatch || exportsObj.mf_dispatch;
+    if (typeof dispatchFn !== "function") {
       return Promise.reject(
-        new Error("[moonflare] Wasm module does not export mf_dispatch"),
+        new Error("[moonflare] Wasm module does not register or export mf_dispatch"),
       );
     }
 
@@ -572,7 +603,7 @@ export function createWasmEngineWith(
     activeContext = taskContext;
     activeTaskId = taskId;
     try {
-      exportsObj.mf_dispatch(taskId, kind);
+      dispatchFn(taskId, kind);
     } catch (err) {
       if (err instanceof WebAssembly.RuntimeError || err instanceof RangeError) {
         recoverFromTrap(err);

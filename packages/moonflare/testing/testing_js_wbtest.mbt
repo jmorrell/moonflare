@@ -1,4 +1,96 @@
 ///|
+extern "js" fn js_globals_clean_raw() -> Bool =
+  #| () => {
+  #|   return !(globalThis.Promise && (globalThis.Promise.__mf_sync_mock || globalThis.Promise.__mf_scoped_mock)) &&
+  #|     !(globalThis.Promise && globalThis.Promise.prototype && globalThis.Promise.prototype.then && globalThis.Promise.prototype.then.__mf_scoped_then) &&
+  #|     !(globalThis.queueMicrotask && globalThis.queueMicrotask.__mf_scoped_qm) &&
+  #|     !(globalThis.caches && globalThis.caches.__mf_mock) &&
+  #|     !(globalThis.fetch && globalThis.fetch.__mf_mock) &&
+  #|     !("__mf_test" in globalThis) &&
+  #|     !("__mf_test_scope_lock" in globalThis) &&
+  #|     !("__mf_do_incarnations" in globalThis) &&
+  #|     !("__mf_do_next_incarnation" in globalThis);
+  #| }
+
+///|
+fn js_globals_clean() -> Bool {
+  js_globals_clean_raw()
+}
+
+///|
+extern "js" fn js_sync_promise_probe_raw(h : @runtime.JsAny) -> String =
+  #| (H) => {
+  #|   const SyncPromise = H.makeSyncPromise(null);
+  #|   const out = {};
+  #|   const chain = [];
+  #|   SyncPromise.resolve(1)
+  #|     .then((x) => x + 1)
+  #|     .then((x) => x * 10)
+  #|     .then((x) => chain.push(x));
+  #|   out.chain = chain;
+  #|   let thrown = null;
+  #|   SyncPromise.resolve(1).then(() => { throw new Error("boom"); }).then(
+  #|     () => {},
+  #|     (e) => { thrown = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.thrown = thrown;
+  #|   let caught = null;
+  #|   SyncPromise.reject(new Error("caught-err")).catch((e) => {
+  #|     caught = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   out.caught = caught;
+  #|   let finallyRan = false;
+  #|   let finallyVal = null;
+  #|   SyncPromise.resolve(7)
+  #|     .finally(() => { finallyRan = true; })
+  #|     .then((v) => { finallyVal = v; });
+  #|   out.finallyRan = finallyRan;
+  #|   out.finallyVal = finallyVal;
+  #|   let allRejected = null;
+  #|   SyncPromise.all([SyncPromise.resolve(1), SyncPromise.reject(new Error("nope"))]).then(
+  #|     () => {},
+  #|     (e) => { allRejected = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.allRejected = allRejected;
+  #|   let nestedRejected = null;
+  #|   SyncPromise.all([
+  #|     new SyncPromise((r) => r(SyncPromise.reject(new Error("nested-rej")))),
+  #|   ]).catch((e) => {
+  #|     nestedRejected = e && e.message ? String(e.message) : String(e);
+  #|   });
+  #|   out.nestedRejected = nestedRejected;
+  #|   let setValues = null;
+  #|   SyncPromise.all(new Set([SyncPromise.resolve(4), 5])).then((vals) => {
+  #|     setValues = vals;
+  #|   });
+  #|   out.setValues = setValues;
+  #|   let adoptedThenable = null;
+  #|   const foreignThenable = { then(ok) { ok(99); } };
+  #|   SyncPromise.resolve(foreignThenable)
+  #|     .catch(() => -1)
+  #|     .then((v) => { adoptedThenable = v; });
+  #|   out.adoptedThenable = adoptedThenable;
+  #|   let allValues = null;
+  #|   SyncPromise.all([SyncPromise.resolve(2), SyncPromise.resolve(3)]).then(
+  #|     (vals) => { allValues = vals; },
+  #|     () => {},
+  #|   );
+  #|   out.allValues = allValues;
+  #|   let propagated = null;
+  #|   SyncPromise.reject(new Error("r")).then((x) => x).then(
+  #|     () => {},
+  #|     (e) => { propagated = e && e.message ? String(e.message) : String(e); },
+  #|   );
+  #|   out.propagated = propagated;
+  #|   return JSON.stringify(out);
+  #| }
+
+///|
+fn js_sync_promise_probe() -> String {
+  js_sync_promise_probe_raw(js_helpers())
+}
+
+///|
 priv struct TestKv {
   storage : @bindings.DurableObjectStorage
 }
@@ -187,7 +279,7 @@ test "TestEnv sync run gates abandoned continuations and rejects nested run_asyn
   let leaked_after_abort : Ref[Bool] = { val: false }
   let unresolved_err : Ref[Bool] = { val: false }
   let _ = env.run(async fn(e, _ctx) {
-    let _ = @runtime.await_js(wb_js_delay_ms(1)) catch { _ => @runtime.js_undefined() }
+    let _ = @runtime.await_js(wb_js_delay_ms(1)) catch { _ => @js_ffi.js_undefined() }
     leaked_after_abort.val = true
     let ns = test_kv(env, e, "KV")
     ns.put("leaked", "bad") catch { _ => () }
@@ -270,7 +362,7 @@ async test "TestEnv do_context leaves globals clean and drains delayed DO wait_u
     let _ = env.var_opt("_") catch { _ => None }
     let do_ctx = test_env.do_context(env, "do-bg")
     do_ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @js_ffi.js_undefined() }
       do_ctx.storage.put("delayed", Json::string("from-do-wait-until")) catch { _ => () }
     })
   }) catch {
@@ -291,7 +383,7 @@ async test "TestEnv early wait_until rejection in run_async is caught cleanly (j
   let async_bg_failed : Ref[Bool] = { val: false }
   env2.run_async(async fn(env, _ctx) {
     wb_js_env_active_ctx_wait_until(env.raw_js(), wb_js_rejected_promise("early-async-bg-boom"))
-    let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+    let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @js_ffi.js_undefined() }
     let ns = test_kv(env2, env, "KV")
     ns.put("fg", "done") catch { _ => () }
   }) catch {
@@ -320,27 +412,27 @@ async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" 
   let clean2 : Ref[Bool] = { val: false }
   let p1 = @runtime.run_js_promise(async fn() {
     env1.run_async(async fn(_e, _c) {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @js_ffi.js_undefined() }
       let resp = @bindings.fetch("https://example.com/1") catch {
         _ => { status: 0, headers: [], body: b"" }
       }
       got1.val = resp.text()
     })
     clean1.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   let p2 = @runtime.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _c) {
-      let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @js_ffi.js_undefined() }
       let resp = @bindings.fetch("https://example.com/2") catch {
         _ => { status: 0, headers: [], body: b"" }
       }
       got2.val = resp.text()
     })
     clean2.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @js_ffi.js_undefined() }
   assert_eq(got1.val, "one")
   assert_eq(got2.val, "two")
   assert_eq(clean1.val, true)
@@ -556,17 +648,17 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
       let ns = test_kv(env1, e, "KV")
       ns.put("before", "saved1") catch { _ => () }
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @js_ffi.js_undefined() }
         wb_js_raw_throw("ctx-bg-post-await-boom")
       })
-      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @js_ffi.js_undefined() }
     }) catch {
       @runtime.HostError(msg) => err1.val = msg
       _ => ()
     }
     depth1.val = wb_js_async_depth(js_helpers())
     clean1.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   let p_sib1 = @runtime.run_js_promise(async fn() {
     env_sib1.run_async(async fn(e, _ctx) {
@@ -577,9 +669,9 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
       _ => ()
     }
     sib1_clean.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p_sib1)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p_sib1)) catch { _ => @js_ffi.js_undefined() }
   assert_true(err1.val.contains("ctx-bg-post-await-boom"))
   assert_eq(depth1.val, 0)
   assert_eq(clean1.val, true)
@@ -601,17 +693,17 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
       let do_ctx = env2.do_context(e, "do-panic")
       do_ctx.storage.put("k", Json::string("saved2")) catch { _ => () }
       do_ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @js_ffi.js_undefined() }
         wb_js_raw_throw("do-bg-post-await-boom")
       })
-      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @js_ffi.js_undefined() }
     }) catch {
       @runtime.HostError(msg) => err2.val = msg
       _ => ()
     }
     depth2.val = wb_js_async_depth(js_helpers())
     clean2.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   let p_sib2 = @runtime.run_js_promise(async fn() {
     env_sib2.run_async(async fn(e, _ctx) {
@@ -622,9 +714,9 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
       _ => ()
     }
     sib2_clean.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p2, p_sib2)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_promise_all_two(p2, p_sib2)) catch { _ => @js_ffi.js_undefined() }
   assert_true(err2.val.contains("do-bg-post-await-boom"))
   assert_eq(depth2.val, 0)
   assert_eq(clean2.val, true)
@@ -633,7 +725,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
   assert_eq(env2.do_storage_get("do-panic", "k"), Some(Json::string("saved2")))
   assert_eq(test_kv_get(env_sib2, "sib"), Some("ok2"))
   // Let abandoned 40ms foreground timers settle cleanly before test finishes.
-  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @js_ffi.js_undefined() }
 }
 
 ///|
@@ -665,12 +757,12 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
       let _ = e.var_opt("_") catch { _ => None }
       // Task 1 panics during draining at 5ms
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+        let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @js_ffi.js_undefined() }
         wb_js_raw_throw("task1-drain-boom")
       })
       // Task 2 sleeps 25ms then attempts to call global fetch (now Scope 2's mock!)
       ctx.wait_until(async fn() noraise {
-        let _ = @runtime.await_js(wb_js_delay_ms(25)) catch { _ => @runtime.js_undefined() }
+        let _ = @runtime.await_js(wb_js_delay_ms(25)) catch { _ => @js_ffi.js_undefined() }
         task2_resumed.val = true
         let _ = @bindings.fetch("https://example.com/leaked") catch {
           _ => { status: 0, headers: [], body: b"" }
@@ -681,11 +773,11 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
       _ => ()
     }
     scope1_clean.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   let p2 = @runtime.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _ctx) {
-      let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @js_ffi.js_undefined() }
       match scope1_kv.val {
         Some(old_kv) => {
           let _ = old_kv.get("k") catch {
@@ -705,9 +797,9 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
       _ => ()
     }
     scope2_clean.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @js_ffi.js_undefined() }
   assert_true(scope1_err.val.contains("task1-drain-boom"))
   assert_eq(scope1_clean.val, true)
   assert_eq(scope2_body.val, "scope2")
@@ -725,12 +817,12 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
   let clean2 : Ref[Bool] = { val: false }
   let p1 = @runtime.run_js_promise(async fn() {
     shared.run_async(async fn(e, _ctx) {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @js_ffi.js_undefined() }
       let ns = test_kv(shared, e, "KV")
       ns.put("a", "first") catch { _ => () }
     })
     clean1.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
   let p2 = @runtime.run_js_promise(async fn() {
     shared.run_async(async fn(e, _ctx) {
@@ -739,9 +831,9 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
       ns.put("b", "second") catch { _ => () }
     })
     clean2.val = js_globals_clean()
-    @runtime.js_undefined()
+    @js_ffi.js_undefined()
   })
-  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_promise_all_two(p1, p2)) catch { _ => @js_ffi.js_undefined() }
   assert_eq(call2_saw_a.val, Some("first"))
   assert_eq(test_kv_get(shared, "a"), Some("first"))
   assert_eq(test_kv_get(shared, "b"), Some("second"))
@@ -791,7 +883,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
                 ) catch {
                   @runtime.HostError(msg) => {
                     nested_err.val = msg
-                    @runtime.js_undefined()
+                    @js_ffi.js_undefined()
                   }
                 }
                 on_done(false)
@@ -800,15 +892,15 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
             fn(_) { () },
           ),
         ) catch {
-          _ => @runtime.js_undefined()
+          _ => @js_ffi.js_undefined()
         }
         depth_after.val = wb_js_async_depth(h2)
         clean_after.val = js_globals_clean()
-        @runtime.js_undefined()
+        @js_ffi.js_undefined()
       })
     }),
   ) catch {
-    _ => @runtime.js_undefined()
+    _ => @js_ffi.js_undefined()
   }
   assert_true(check_msg.val.contains("without AsyncLocalStorage"))
   assert_true(nested_err.val.contains("without AsyncLocalStorage"))
@@ -870,16 +962,16 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
             fn(extracted) { env.load_js_state_json(extracted) },
           ),
         ) catch {
-          _ => @runtime.js_undefined()
+          _ => @js_ffi.js_undefined()
         }
         after_async.val = wb_js_probe_check(probe)
         wb_js_probe_restore(probe)
         clean_after.val = js_globals_clean()
-        @runtime.js_undefined()
+        @js_ffi.js_undefined()
       })
     }),
   ) catch {
-    _ => @runtime.js_undefined()
+    _ => @js_ffi.js_undefined()
   }
   let parsed = @runtime.parse_json(after_async.val) catch { _ => Json::null() }
   match parsed {
@@ -971,7 +1063,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
         ) catch {
           @runtime.HostError(msg) => {
             async_err.val = msg
-            @runtime.js_undefined()
+            @js_ffi.js_undefined()
           }
         }
         fetch_ok.val = wb_js_rollback_fetch_intact(probe)
@@ -994,14 +1086,14 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
             fn(extracted) { env.load_js_state_json(extracted) },
           ),
         ) catch {
-          _ => @runtime.js_undefined()
+          _ => @js_ffi.js_undefined()
         }
         clean_after.val = js_globals_clean()
-        @runtime.js_undefined()
+        @js_ffi.js_undefined()
       })
     }),
   ) catch {
-    _ => @runtime.js_undefined()
+    _ => @js_ffi.js_undefined()
   }
   assert_true(async_err.val.contains("Cannot mock non-configurable global '__mf_do_incarnations'"))
   assert_eq(fetch_ok.val, true)
@@ -1019,7 +1111,7 @@ async test "TestEnv nested run_async inside delayed wait_until (during drain) re
   env1.run_async(async fn(e, ctx) {
     let _ = e.var_opt("_") catch { _ => None }
     ctx.wait_until(async fn() noraise {
-      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @runtime.js_undefined() }
+      let _ = @runtime.await_js(wb_js_delay_ms(10)) catch { _ => @js_ffi.js_undefined() }
       env2.run_async(async fn(e2, _c2) {
         let _ = e2.var_opt("_") catch { _ => None }
       }) catch {
@@ -1190,14 +1282,14 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
           ns.put("k", "saved") catch { _ => () }
           let shared = wb_js_delay_ms(5)
           ctx.wait_until(async fn() noraise {
-            let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
+            let _ = @runtime.await_js(shared) catch { _ => @js_ffi.js_undefined() }
             wb_js_raw_throw("multi-panic-one")
           })
           ctx.wait_until(async fn() noraise {
-            let _ = @runtime.await_js(shared) catch { _ => @runtime.js_undefined() }
+            let _ = @runtime.await_js(shared) catch { _ => @js_ffi.js_undefined() }
             wb_js_raw_throw("multi-panic-two")
           })
-          let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+          let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @js_ffi.js_undefined() }
           on_done(false)
         })
       }
@@ -1216,7 +1308,7 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
     }),
   )
   // Wait past the abandoned 40ms foreground timer to ensure clean silence.
-  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @runtime.js_undefined() }
+  let _ = @runtime.await_js(wb_js_delay_ms(50)) catch { _ => @js_ffi.js_undefined() }
   assert_true(err_msg.val.contains("multi-panic-"))
   assert_eq(clean.val, true)
   assert_eq(depth.val, 0)
@@ -1256,11 +1348,11 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
               let ctx = @runtime.ExecutionContext::from_js(ctx_js)
               stale_env_ref.val = Some(e)
               ctx.wait_until(async fn() noraise {
-                let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @runtime.js_undefined() }
+                let _ = @runtime.await_js(wb_js_delay_ms(5)) catch { _ => @js_ffi.js_undefined() }
                 wb_js_raw_throw("escape-panic-1")
               })
               ctx.wait_until(async fn() noraise {
-                let _ = @runtime.await_js(wb_js_delay_ms(20)) catch { _ => @runtime.js_undefined() }
+                let _ = @runtime.await_js(wb_js_delay_ms(20)) catch { _ => @js_ffi.js_undefined() }
                 task2_ran.val = true
                 let _ = @bindings.fetch("https://example.com/should-never-hit-real") catch {
                   _ => { status: 0, headers: [], body: b"" }
@@ -1274,7 +1366,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
         ) catch {
           @runtime.HostError(msg) => {
             scope_err.val = msg
-            @runtime.js_undefined()
+            @js_ffi.js_undefined()
           }
         }
         // Directly calling do_context on the stale env after teardown must throw
@@ -1287,16 +1379,16 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
           None => ()
         }
         // Wait past Task 2's 20ms timer to prove ScopedPromise dropped it.
-        let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @runtime.js_undefined() }
+        let _ = @runtime.await_js(wb_js_delay_ms(40)) catch { _ => @js_ffi.js_undefined() }
         sentinel_calls.val = wb_js_sentinel_calls(probe)
         has_do_inc.val = wb_js_sentinel_has_do_inc(probe)
         clean_after.val = js_globals_clean()
         wb_js_probe_restore(probe)
-        @runtime.js_undefined()
+        @js_ffi.js_undefined()
       })
     }),
   ) catch {
-    _ => @runtime.js_undefined()
+    _ => @js_ffi.js_undefined()
   }
   assert_true(scope_err.val.contains("escape-panic-1"))
   assert_eq(task2_ran.val, false)

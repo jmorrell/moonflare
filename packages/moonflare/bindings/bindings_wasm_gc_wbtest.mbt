@@ -1,21 +1,21 @@
 ///|
-fn mock_host_response(meta : String, body : Bytes) -> @runtime.HostResponse {
+fn mock_host_response(meta : String, body : Bytes) -> @transport.TransportResponse {
   { meta, body, }
 }
 
 ///|
 test "durable object client and storage operations" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let ops : Ref[Array[String]] = { val: [], }
   let metas : Ref[Array[String]] = { val: [], }
   let bodies : Ref[Array[Bytes]] = { val: [], }
   let alarm_present : Ref[Bool] = { val: false, }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, body) {
       ops.val.push(op)
       metas.val.push(meta)
       bodies.val.push(body)
-      let response : @runtime.HostResponse = match op {
+      let response : @transport.TransportResponse = match op {
         "do.fetch" =>
           {
             meta: "{\"status\":201,\"headers\":[[\"x-test\",\"yes\"],[\"content-type\",\"text/plain\"]]}",
@@ -144,13 +144,13 @@ test "durable object client and storage operations" {
   assert_eq(metas.val[6].contains("\"prefix\":\"a\""), true)
   assert_eq(metas.val[6].contains("\"limit\":10"), true)
   assert_eq(metas.val[8].contains("\"scheduledTime\":1700000000000"), true)
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "durable object server registration and dispatch" {
-  @runtime.reset_runtime_for_test()
-  @runtime.set_mock_host(
+  @transport.reset_for_test()
+  @transport.set_mock_host(
     Some(fn(_op, _meta, _body) {
       Ok(mock_host_response("{\"value\":null}", b""))
     }),
@@ -193,7 +193,7 @@ test "durable object server registration and dispatch" {
   let done_ok : Ref[Int32] = { val: -1, }
   let done_meta : Ref[String] = { val: "", }
   let done_body : Ref[Bytes] = { val: b"", }
-  @runtime.set_platform_transport({
+  @transport.set_platform_transport({
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
@@ -206,7 +206,7 @@ test "durable object server registration and dispatch" {
   })
   in_meta.val = "{\"className\":\"Counter\",\"doId\":\"do-1\",\"doName\":\"room-1\",\"method\":\"POST\",\"url\":\"https://do/hello\",\"headers\":[[\"x-h\",\"v\"]]}"
   in_body.val = @runtime.encode_utf8("hi")
-  @runtime.dispatch(1, @runtime.KIND_DO_FETCH)
+  @transport.dispatch(1, @transport.KIND_DO_FETCH)
   assert_eq(done_ok.val, 1)
   assert_eq(done_meta.val.contains("\"status\":200"), true)
   assert_eq(
@@ -227,19 +227,19 @@ test "durable object server registration and dispatch" {
   done_body.val = b""
   in_meta.val = "{\"className\":\"Counter\",\"doId\":\"do-1\",\"doName\":\"room-1\"}"
   in_body.val = b""
-  @runtime.dispatch(2, @runtime.KIND_DO_ALARM)
+  @transport.dispatch(2, @transport.KIND_DO_ALARM)
   assert_eq(done_ok.val, 1)
   assert_eq(done_meta.val.contains("\"ok\":true"), true)
   assert_eq(done_body.val.length(), 0)
   assert_eq(alarm_called.val, true)
   assert_eq(alarm_ctx_id.val, "do-1")
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "queue consumer dispatch ack retry and batch flags" {
-  @runtime.reset_runtime_for_test()
-  @runtime.set_mock_host(
+  @transport.reset_for_test()
+  @transport.set_mock_host(
     Some(fn(_op, _meta, _body) {
       Ok(mock_host_response("{\"value\":null}", b""))
     }),
@@ -273,7 +273,7 @@ test "queue consumer dispatch ack retry and batch flags" {
   let in_body : Ref[Bytes] = { val: b"", }
   let done_ok : Ref[Int32] = { val: -1, }
   let done_meta : Ref[String] = { val: "", }
-  @runtime.set_platform_transport({
+  @transport.set_platform_transport({
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
@@ -284,7 +284,7 @@ test "queue consumer dispatch ack retry and batch flags" {
     },
   })
   in_meta.val = "{\"queue\":\"my-queue\",\"messages\":[{\"id\":\"id1\",\"timestamp\":1700000000000,\"attempts\":1,\"body\":{\"x\":1}},{\"id\":\"id2\",\"timestamp\":1700000001000,\"attempts\":2,\"body\":\"hello\"}]}"
-  @runtime.dispatch(7, @runtime.KIND_QUEUE)
+  @transport.dispatch(7, @transport.KIND_QUEUE)
   assert_eq(done_ok.val, 1)
   assert_eq(queue_name.val, "my-queue")
   assert_eq(msg_count.val, 2)
@@ -326,7 +326,7 @@ test "queue consumer dispatch ack retry and batch flags" {
     batch.retry_all()
   })
   in_meta.val = "{\"queue\":\"my-queue\",\"messages\":[]}"
-  @runtime.dispatch(8, @runtime.KIND_QUEUE)
+  @transport.dispatch(8, @transport.KIND_QUEUE)
   assert_eq(done_ok.val, 1)
   let out2 = @runtime.parse_json(done_meta.val) catch { _ => Json::null() }
   match out2 {
@@ -336,13 +336,13 @@ test "queue consumer dispatch ack retry and batch flags" {
     }
     _ => assert_eq(false, true)
   }
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "cron scheduled trigger dispatch" {
-  @runtime.reset_runtime_for_test()
-  @runtime.set_mock_host(
+  @transport.reset_for_test()
+  @transport.set_mock_host(
     Some(fn(_op, _meta, _body) {
       Ok(mock_host_response("{\"value\":null}", b""))
     }),
@@ -360,7 +360,7 @@ test "cron scheduled trigger dispatch" {
   let in_body : Ref[Bytes] = { val: b"", }
   let done_ok : Ref[Int32] = { val: -1, }
   let done_meta : Ref[String] = { val: "", }
-  @runtime.set_platform_transport({
+  @transport.set_platform_transport({
     read_in_meta: fn() { in_meta.val },
     read_in_body: fn() { in_body.val },
     host_call: fn(_id, _op, _meta, _body) { () },
@@ -371,23 +371,23 @@ test "cron scheduled trigger dispatch" {
     },
   })
   in_meta.val = "{\"cron\":\"*/5 * * * *\",\"scheduledTime\":1700000000000}"
-  @runtime.dispatch(9, @runtime.KIND_SCHEDULED)
+  @transport.dispatch(9, @transport.KIND_SCHEDULED)
   assert_eq(done_ok.val, 1)
   assert_eq(seen_cron.val, "*/5 * * * *")
   assert_eq(seen_time.val, 1700000000000L)
   assert_eq(seen_task.val, 9)
   assert_eq(done_meta.val.contains("\"ok\":true"), true)
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "outbound fetch binding and error propagation" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let ops : Ref[Array[String]] = { val: [], }
   let metas : Ref[Array[String]] = { val: [], }
   let bodies : Ref[Array[Bytes]] = { val: [], }
   let fail_next : Ref[Bool] = { val: false, }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, body) {
       ops.val.push(op)
       metas.val.push(meta)
@@ -469,15 +469,15 @@ test "outbound fetch binding and error propagation" {
   assert_eq(metas.val[1].contains("\"authorization\",\"Bearer t\""), true)
   assert_eq(@runtime.decode_utf8_lossy(bodies.val[1]), "abc")
   assert_eq(error_msg.val, Some("network down"))
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "tcp socket connect metadata and read/write error propagation" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let ops : Ref[Array[String]] = { val: [], }
   let metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, _body) {
       ops.val.push(op)
       metas.val.push(meta)
@@ -523,14 +523,14 @@ test "tcp socket connect metadata and read/write error propagation" {
   assert_eq(read_err.val, true)
   assert_eq(close_err.val, true)
   assert_eq(ops.val[3], "sockets.close")
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "tcp socket close succeeds and is repeatable" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let close_calls : Ref[Int32] = { val: 0, }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, _meta, _body) {
       match op {
         "sockets.connect" => Ok(mock_host_response("{\"handle\":11}", b""))
@@ -557,15 +557,15 @@ test "tcp socket close succeeds and is repeatable" {
   })
   assert_eq(closed.val, true)
   assert_eq(close_calls.val, 2)
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "fetch_stream returns metadata and body handle on wasm" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let metas : Ref[Array[String]] = { val: [], }
   let stream_ops : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, _body) {
       match op {
         "fetch" => {
@@ -666,15 +666,15 @@ test "fetch_stream returns metadata and body handle on wasm" {
   assert_eq(stream_ops.val.length(), 2)
   assert_eq(stream_ops.val[0], "stream.read_all")
   assert_eq(stream_ops.val[1], "stream.cancel")
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 test "structured logging emits core.log with levels and optional data on wasm" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let ops : Ref[Array[String]] = { val: [], }
   let metas : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, _body) {
       ops.val.push(op)
       metas.val.push(meta)
@@ -702,9 +702,9 @@ test "structured logging emits core.log with levels and optional data on wasm" {
   assert_eq(metas.val[3].contains("\"level\":\"error\""), true)
   assert_eq(metas.val[3].contains("\"data\":\"boom\""), true)
   // Logging is infallible: a failing host transport must be swallowed.
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(_op, _meta, _body) { Err("log transport failed") }),
   )
   @runtime.log_error("still-safe")
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }

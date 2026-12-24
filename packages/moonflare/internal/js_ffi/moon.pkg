@@ -1,0 +1,11 @@
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/runtime",
+}
+
+options(
+  targets: {
+    "js_ffi_js.mbt": [ "js" ],
+    "stub_wasm_gc.mbt": [ "wasm-gc" ],
+  },
+)

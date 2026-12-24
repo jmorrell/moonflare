@@ -149,6 +149,16 @@ fn wasm_rpc_target_is_instance(v : JsValue) -> Int32 = "cf_sys" "rpc_target_is_i
 fn wasm_await_promise(call_id : Int32, p : JsPromise) -> Unit = "cf_sys" "await_promise"
 
 ///|
+fn wasm_register_resolve(
+  cb : FuncRef[(Int32, Int32, JsValue) -> Unit],
+) -> Unit = "cf_sys" "register_resolve"
+
+///|
+fn wasm_register_invoke_cb(
+  cb : FuncRef[(Int32, JsValue) -> JsValue],
+) -> Unit = "cf_sys" "register_invoke_cb"
+
+///|
 pub fn js_undefined() -> JsValue {
   wasm_js_undefined()
 }
@@ -238,7 +248,7 @@ pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
 /// Register a `cf_sys.ReadableStream` in the MoonFlare WasmGC handle table.
 pub fn readable_stream_to_handle(
   stream : ReadableStream,
-) -> Int32 raise CfError {
+) -> Int raise CfError {
   let id = wasm_stream_to_handle(stream)
   if wasm_has_error() != 0 {
     raise CfError(wasm_take_error())
@@ -249,7 +259,7 @@ pub fn readable_stream_to_handle(
 ///|
 /// Look up a `cf_sys.ReadableStream` by its MoonFlare WasmGC handle ID.
 pub fn readable_stream_from_handle(
-  handle : Int32,
+  handle : Int,
 ) -> ReadableStream raise CfError {
   let s = wasm_handle_to_stream(handle)
   if wasm_has_error() != 0 {
@@ -350,8 +360,22 @@ async fn[T, E : Error] cf_sys_suspend(
 ) -> T raise E = "%async.suspend"
 
 ///|
+let resolve_registered : Ref[Bool] = { val: false }
+
+///|
+fn ensure_resolve_registered() -> Unit {
+  if !resolve_registered.val {
+    resolve_registered.val = true
+    wasm_register_resolve(fn(call_id, ok, val) {
+      resolve_promise(call_id, ok, val)
+    })
+  }
+}
+
+///|
 /// Single generic Promise -> CPS trampoline shared by ALL async `cf_sys` methods on WasmGC.
 pub async fn await_promise(p : JsPromise) -> JsValue raise CfError {
+  ensure_resolve_registered()
   cf_sys_suspend(fn(on_ok, on_err) {
     let mut id = next_promise_id.val
     if id <= 0 {
@@ -423,15 +447,27 @@ fn alloc_callback_id() -> Int32 {
 }
 
 ///|
+let invoke_cb_registered : Ref[Bool] = { val: false }
+
+///|
+fn ensure_invoke_cb_registered() -> Unit {
+  if !invoke_cb_registered.val {
+    invoke_cb_registered.val = true
+    wasm_register_invoke_cb(fn(cb_id, arg) { invoke_callback(cb_id, arg) })
+  }
+}
+
+///|
 fn register_callback(cb : (JsValue) -> JsValue) -> Int32 {
+  ensure_invoke_cb_registered()
   let id = alloc_callback_id()
   pending_callbacks.set(id, cb)
   id
 }
 
 ///|
-/// Called by the JS host (`mf_cf_sys_invoke_cb`) to invoke a re-entrant callback on WasmGC.
-pub fn invoke_callback(cb_id : Int32, arg : JsValue) -> JsValue {
+/// Called by the JS host via registered FuncRef to invoke a re-entrant callback on WasmGC.
+fn invoke_callback(cb_id : Int32, arg : JsValue) -> JsValue {
   match pending_callbacks.get(cb_id) {
     Some(cb) => {
       pending_callbacks.remove(cb_id)
@@ -788,8 +824,8 @@ pub async fn RpcStub::call(
 }
 
 ///|
-/// Called by the JS host (`mf_cf_sys_resolve`) when a `JsPromise` settles on WasmGC.
-pub fn resolve_promise(call_id : Int32, ok : Int32, val : JsValue) -> Unit {
+/// Called by the JS host via registered FuncRef when a `JsPromise` settles on WasmGC.
+fn resolve_promise(call_id : Int32, ok : Int32, val : JsValue) -> Unit {
   match pending_promises.get(call_id) {
     Some(entry) => {
       pending_promises.remove(call_id)

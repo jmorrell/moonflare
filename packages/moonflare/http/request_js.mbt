@@ -169,7 +169,7 @@ async fn Request::read_raw_bytes(
   match self.raw_req {
     Some(raw) => {
       errdefer { self.body_state = Failed }
-      @runtime.js_as_bytes(@runtime.await_js(js_req_bytes_promise(raw)))
+      @js_ffi.js_as_bytes(@runtime.await_js(js_req_bytes_promise(raw)))
     }
     None => b""
   }
@@ -224,10 +224,10 @@ pub fn Request::header(self : Request, name : String) -> String? {
   match self.raw_req {
     Some(raw) => {
       let v = js_req_header(raw, name)
-      if @runtime.js_is_nullish(v) {
+      if @js_ffi.js_is_nullish(v) {
         None
       } else {
-        Some(@runtime.js_as_string(v))
+        Some(@js_ffi.js_as_string(v))
       }
     }
     None =>

@@ -24,26 +24,6 @@ pub impl Show for HostError with output(self, logger) {
 }
 
 ///|
-pub(all) struct HostResponse {
-  meta : String
-  body : Bytes
-}
-
-///|
-pub(all) struct PlatformTransport {
-  read_in_meta : () -> String
-  read_in_body : () -> Bytes
-  host_call : (Int32, String, String, Bytes) -> Unit
-  host_call_sync : (String, String, Bytes) -> Result[HostResponse, String]
-  task_done : (Int32, Int32, String, Bytes) -> Unit
-}
-
-///|
-async fn[T, E : Error] suspend(
-  f : ((T) -> Unit, (E) -> Unit) -> Unit,
-) -> T raise E = "%async.suspend"
-
-///|
 fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|

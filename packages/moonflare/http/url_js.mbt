@@ -108,7 +108,7 @@ pub fn Url::try_parse(raw : String) -> Url? {
     None => None
     Some(has_scheme) => {
       let js_parsed = js_try_parse_url(raw, has_scheme)
-      if @runtime.js_is_nullish(js_parsed) {
+      if @js_ffi.js_is_nullish(js_parsed) {
         None
       } else {
         Some(url_from_js_parsed(raw, js_parsed))
@@ -132,10 +132,10 @@ pub fn Url::parse(raw : String) -> Url {
 /// Look up a decoded query parameter via V8's `URLSearchParams.get`.
 pub fn Url::query_get(self : Url, key : String) -> String? {
   let v = js_url_query_get(self.js_parsed, key)
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     None
   } else {
-    Some(@runtime.js_as_string(v))
+    Some(@js_ffi.js_as_string(v))
   }
 }
 

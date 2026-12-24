@@ -4,23 +4,32 @@ import {
   "moonbitlang/core/json",
 }
 
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/internal/js_ffi",
+}
+
+#cfg(target="wasm-gc")
+import {
+  "jmorrell/moonflare/internal/transport",
+}
+
+#cfg(target="js")
 import {
   "moonbitlang/core/async",
 } for "wbtest"
 
-warnings = "-29-67-24"
-
 options(
   targets: {
     "url_js.mbt": [ "js" ],
-    "url_wasm.mbt": [ "wasm-gc" ],
+    "url_wasm_gc.mbt": [ "wasm-gc" ],
     "request_js.mbt": [ "js" ],
-    "request_wasm.mbt": [ "wasm-gc" ],
+    "request_wasm_gc.mbt": [ "wasm-gc" ],
     "response_js.mbt": [ "js" ],
-    "response_wasm.mbt": [ "wasm-gc" ],
-    "fetch_js.mbt": [ "js" ],
-    "fetch_wasm.mbt": [ "wasm-gc" ],
+    "response_wasm_gc.mbt": [ "wasm-gc" ],
+    "on_fetch_js.mbt": [ "js" ],
+    "on_fetch_wasm_gc.mbt": [ "wasm-gc" ],
     "stream_js.mbt": [ "js" ],
-    "stream_wasm.mbt": [ "wasm-gc" ],
+    "stream_wasm_gc.mbt": [ "wasm-gc" ],
   },
 )

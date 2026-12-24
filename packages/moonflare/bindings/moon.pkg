@@ -4,11 +4,19 @@ import {
   "moonbitlang/core/json",
 }
 
-warnings = "-29-67"
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/internal/js_ffi",
+}
+
+#cfg(target="wasm-gc")
+import {
+  "jmorrell/moonflare/internal/transport",
+}
 
 options(
   targets: {
-    "js_helpers.mbt": [ "js" ],
+    "helpers_js.mbt": [ "js" ],
     "durable_object_js.mbt": [ "js" ],
     "websocket_js.mbt": [ "js" ],
     "queue_js.mbt": [ "js" ],
@@ -20,17 +28,17 @@ options(
     "sockets_js.mbt": [ "js" ],
     "tail_email_js.mbt": [ "js" ],
     "bindings_js_wbtest.mbt": [ "js" ],
-    "internal.mbt": [ "wasm-gc" ],
-    "durable_object.mbt": [ "wasm-gc" ],
-    "websocket_wasm.mbt": [ "wasm-gc" ],
-    "queue.mbt": [ "wasm-gc" ],
-    "cron.mbt": [ "wasm-gc" ],
-    "fetch.mbt": [ "wasm-gc" ],
-    "service_wasm.mbt": [ "wasm-gc" ],
-    "workflow_wasm.mbt": [ "wasm-gc" ],
-    "pipeline_wasm.mbt": [ "wasm-gc" ],
-    "sockets_wasm.mbt": [ "wasm-gc" ],
-    "tail_email_wasm.mbt": [ "wasm-gc" ],
-    "bindings_wbtest.mbt": [ "wasm-gc" ],
+    "internal_wasm_gc.mbt": [ "wasm-gc" ],
+    "durable_object_wasm_gc.mbt": [ "wasm-gc" ],
+    "websocket_wasm_gc.mbt": [ "wasm-gc" ],
+    "queue_wasm_gc.mbt": [ "wasm-gc" ],
+    "cron_wasm_gc.mbt": [ "wasm-gc" ],
+    "fetch_wasm_gc.mbt": [ "wasm-gc" ],
+    "service_wasm_gc.mbt": [ "wasm-gc" ],
+    "workflow_wasm_gc.mbt": [ "wasm-gc" ],
+    "pipeline_wasm_gc.mbt": [ "wasm-gc" ],
+    "sockets_wasm_gc.mbt": [ "wasm-gc" ],
+    "tail_email_wasm_gc.mbt": [ "wasm-gc" ],
+    "bindings_wasm_gc_wbtest.mbt": [ "wasm-gc" ],
   },
 )

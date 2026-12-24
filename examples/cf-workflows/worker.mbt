@@ -57,7 +57,7 @@ pub async fn OrderWorkflow::run(
           retries_limit=3,
           retries_delay="10 milliseconds",
         ),
-        async fn(_step_ctx) {
+        (_step_ctx) => {
           let _ = bump_validate_attempts(event.instance_id)
           raise @bindings.NonRetryableError("invalid payment method")
         },
@@ -80,7 +80,7 @@ pub async fn OrderWorkflow::run(
       retries_limit=3,
       retries_delay="10 milliseconds",
     ),
-    async fn(step_ctx) {
+    (step_ctx) => {
       let recorded_attempts = bump_validate_attempts(event.instance_id)
       let payload_obj = match event.payload {
         Object(obj) => obj
@@ -128,7 +128,7 @@ pub async fn OrderWorkflow::run(
       retries_limit=2,
       retries_delay="1 second",
     ),
-    async fn(step_ctx) {
+    fn(step_ctx) {
       let out : Map[String, Json] = Map([])
       out.set("orderId", Json::string(order_id))
       out.set("approvedBy", Json::string(approved_by))

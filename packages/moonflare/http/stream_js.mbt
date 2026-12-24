@@ -63,25 +63,6 @@ extern "js" fn js_reader_release_lock(reader : @runtime.JsAny) -> Unit =
   #| }
 
 ///|
-/// Cancel a native JS ReadableStream immediately, first cancelling and
-/// unlocking any reader tracked for it so locked/partially-read streams
-/// still unblock their upstream producer.
-pub extern "js" fn cancel_js_stream(stream : @runtime.JsAny) -> Unit =
-  #| (stream) => {
-  #|   try {
-  #|     const map = globalThis.__mf_js_stream_readers;
-  #|     const reader = map && stream && typeof stream === "object" ? map.get(stream) : undefined;
-  #|     if (reader) {
-  #|       map.delete(stream);
-  #|       try { reader.cancel().catch(() => {}); } catch (_) {}
-  #|       try { reader.releaseLock(); } catch (_) {}
-  #|     } else if (stream && typeof stream.cancel === "function") {
-  #|       stream.cancel().catch(() => {});
-  #|     }
-  #|   } catch (_) {}
-  #| }
-
-///|
 extern "js" fn js_writer_write(
   writer : @runtime.JsAny,
   chunk : Bytes,
@@ -134,6 +115,7 @@ extern "js" fn js_any_to_cf_sys_stream(
 ///|
 /// Wrap a `@cf_sys.ReadableStream` (e.g. from `R2ObjectBody::body()` or
 /// `@cf_sys.Response::body()`) for zero-copy streaming into `@http.Response::stream`.
+#warnings("-24")
 pub fn ReadableStream::from_cf_sys(
   stream : @cf_sys.ReadableStream,
 ) -> ReadableStream raise @cf_sys.CfError {
@@ -143,6 +125,7 @@ pub fn ReadableStream::from_cf_sys(
 ///|
 /// Unwrap this stream as a `@cf_sys.ReadableStream` (e.g. to pass directly to
 /// `R2Bucket::put` or `@cf_sys.Response::new`).
+#warnings("-24")
 pub fn ReadableStream::to_cf_sys(
   self : ReadableStream,
 ) -> @cf_sys.ReadableStream raise @cf_sys.CfError {
@@ -180,7 +163,7 @@ pub async fn ReadableStream::read(
     self.reader = None
     None
   } else {
-    Some(@runtime.js_as_bytes(js_stream_read_value(res)))
+    Some(@js_ffi.js_as_bytes(js_stream_read_value(res)))
   }
 }
 
@@ -241,12 +224,13 @@ extern "js" fn js_stream_cancel_immediate(
 ///|
 /// Cancel the stream and release its reader immediately (without blocking on
 /// cloned/teed sibling branches whose cancel promises may remain pending).
+#warnings("-67-24")
 pub async fn ReadableStream::cancel(
   self : ReadableStream,
 ) -> Unit raise @runtime.HostError {
   let reader = match self.reader {
     Some(r) => r
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   self.reader = None
   js_stream_cancel_immediate(self.raw, reader)
@@ -262,6 +246,7 @@ pub struct StreamWriter {
 
 ///|
 /// Create a connected readable/writable stream pair.
+#warnings("-67-24")
 pub async fn create_stream_pair() -> (
   ReadableStream,
   StreamWriter,
@@ -360,7 +345,7 @@ pub fn Request::body_stream(
       match self.raw_req {
         Some(raw) => {
           let body = js_req_body(raw)
-          if @runtime.js_is_nullish(body) {
+          if @js_ffi.js_is_nullish(body) {
             None
           } else {
             self.body_state = Streaming

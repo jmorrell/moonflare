@@ -2,8 +2,6 @@ import {
   "moonbitlang/core/json",
 }
 
-warnings = "-29-67-24"
-
 options(
   targets: {
     "core_js.mbt": [ "js" ],

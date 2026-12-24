@@ -8,6 +8,11 @@ import {
   "jmorrell/cf_sys",
 }
 
+#cfg(target="wasm-gc")
+import {
+  "jmorrell/moonflare/internal/transport",
+}
+
 #cfg(target="js")
 import {
   "moonbitlang/core/json",
@@ -16,7 +21,7 @@ import {
 options(
   targets: {
     "router_trace_js.mbt": [ "js" ],
-    "router_trace_wasm.mbt": [ "wasm-gc" ],
+    "router_trace_wasm_gc.mbt": [ "wasm-gc" ],
     "router_js_wbtest.mbt": [ "js" ],
   },
 )

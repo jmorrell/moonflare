@@ -460,23 +460,23 @@ test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
 #cfg(target="wasm-gc")
 test "TestEnv run preserves external mock host (wasm)" {
   let env = TestEnv::new()
-  let external_handler = fn(op, meta, body) -> Result[@runtime.HostResponse, String] {
+  let external_handler = fn(op, meta, body) -> Result[@transport.TransportResponse, String] {
     let _ = (op, meta)
     Ok({ meta: "{\"ext\":true}", body, })
   }
-  @runtime.set_mock_host(Some(external_handler))
+  @transport.set_mock_host(Some(external_handler))
   env.run(async fn(env, _ctx) {
     let _ = env.var_opt("X") catch { _ => None }
   })
   let seen : Ref[String] = { val: "" }
   @runtime.run_async_for_test(async fn() noraise {
-    let resp = @runtime.host_call("probe.op", Json::object(Map([]))) catch {
+    let resp = @transport.host_call("probe.op", Json::object(Map([]))) catch {
       _ => { meta: "ERR", body: b"" }
     }
     seen.val = resp.meta
   })
   assert_eq(seen.val, "{\"ext\":true}")
-  @runtime.set_mock_host(None)
+  @transport.set_mock_host(None)
 }
 ///|
 #cfg(target="wasm-gc")
@@ -671,7 +671,7 @@ test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
   //    Scope 1 as well so Scope 1 and Scope 2 BOTH allocate bg_id = 0x40000000,
   //    proving per-task monotonic tokens prevent Scope 1's resumed continuation
   //    from clearing Scope 2's pending DO task.
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let saved_do_resume : Ref[((Unit) -> Unit)?] = { val: None }
   let env_d1 = TestEnv::new().with_do_storage("do-reuse")
   let _ = env_d1.run(async fn(e, _ctx) {
@@ -685,7 +685,7 @@ test "TestEnv tracks and cancels suspended do_ctx.wait_until on Wasm/WasmGC" {
   }) catch {
     _ => ()
   }
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let env_d2 = TestEnv::new().with_do_storage("do-reuse")
   let d2_still_pending : Ref[Bool] = { val: false }
   let _ = env_d2.run(async fn(e, _ctx) {
@@ -727,7 +727,7 @@ test "TestEnv wait_until tracking remains accurate after reset_runtime_for_test 
   assert_eq(raised1.val, true)
 
   // Reset runtime counters so the next wait_until reuses bg_id = 0x40000000.
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 
   // Scope 2: a fresh suspended wait_until reusing bg_id = 0x40000000 MUST still
   // be tracked and fail with unresolved wait_until.
@@ -747,7 +747,7 @@ test "TestEnv wait_until tracking remains accurate after reset_runtime_for_test 
 
   // Reset again and verify a fresh non-suspending wait_until + do_ctx.wait_until
   // both complete cleanly.
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let env3 = TestEnv::new().with_do_storage("do-reset")
   env3.run(async fn(e, ctx) {
     let _ = e.var_opt("_") catch { _ => None }

@@ -35,6 +35,15 @@ fn wasm_host_call_sync_str(op : String, meta : String) -> Int32 = "mf" "host_cal
 fn wasm_task_done_str(task_id : Int32, ok : Int32, meta : String) -> Unit = "mf" "task_done_str"
 
 ///|
+fn wasm_register_dispatch(cb : FuncRef[(Int32, Int32) -> Unit]) -> Unit = "mf" "register_dispatch"
+
+///|
+fn wasm_register_resolve(cb : FuncRef[(Int32, Int32) -> Unit]) -> Unit = "mf" "register_resolve"
+
+///|
+fn wasm_register_sync_callback(cb : FuncRef[(Int32) -> Int32]) -> Unit = "mf" "register_sync_callback"
+
+///|
 extern "wasm" fn mem_grow(pages : Int32) -> Int32 =
   #|(func (param $p i32) (result i32) (memory.grow (local.get $p)))
 
@@ -220,7 +229,7 @@ fn platform_host_call_sync(
   op : String,
   meta : String,
   body : Bytes,
-) -> Result[@runtime.HostResponse, String] {
+) -> Result[@transport.TransportResponse, String] {
   send_out_body(body)
   let ok = wasm_host_call_sync_str(op, meta)
   let res_meta = platform_read_in_meta()
@@ -244,13 +253,17 @@ fn platform_task_done(
 }
 
 ///|
-/// Install the WasmGC `wasm:js-string` + bulk binary `"mf"` host transport into `@runtime`.
+/// Install the WasmGC `wasm:js-string` + bulk binary `"mf"` host transport
+/// and register the internal dispatch/resolve/sync-callback trampolines.
 pub fn install() -> Unit {
-  @runtime.set_platform_transport({
+  @transport.set_platform_transport({
     read_in_meta: platform_read_in_meta,
     read_in_body: platform_read_in_body,
     host_call: platform_host_call,
     host_call_sync: platform_host_call_sync,
     task_done: platform_task_done,
   })
+  wasm_register_dispatch(fn(task_id, kind) { @transport.dispatch(task_id, kind) })
+  wasm_register_resolve(fn(call_id, ok) { @transport.resolve(call_id, ok) })
+  wasm_register_sync_callback(fn(cb_id) { @transport.run_sync_callback(cb_id) })
 }

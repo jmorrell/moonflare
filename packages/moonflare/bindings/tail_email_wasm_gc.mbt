@@ -102,7 +102,9 @@ pub fn on_tail(
     @runtime.ExecutionContext,
   ) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_tail(async fn(payload, env, ctx) {
+  @transport.register_raw_tail(async fn(payload, task_id, props) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let root = decode_event_meta(payload.meta)
     let events : Array[TailEvent] = []
     match root.get("events") {
@@ -127,7 +129,9 @@ pub fn on_email(
     @runtime.ExecutionContext,
   ) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_raw_email(async fn(payload, env, ctx) {
+  @transport.register_raw_email(async fn(payload, task_id, props) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let obj = decode_event_meta(payload.meta)
     let headers = match obj.get("headers") {
       Some(j) => pairs_from_json(j)

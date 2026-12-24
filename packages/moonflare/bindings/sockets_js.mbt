@@ -90,11 +90,11 @@ pub async fn TcpSocket::read(
   self : TcpSocket,
 ) -> Bytes? raise @runtime.HostError {
   let raw = @runtime.await_js(js_tcp_read(self.state))
-  if @runtime.js_is_nullish(raw) {
+  if @js_ffi.js_is_nullish(raw) {
     // Clean EOF: the remote peer closed the connection.
     None
   } else {
-    Some(@runtime.js_as_bytes(raw))
+    Some(@js_ffi.js_as_bytes(raw))
   }
 }
 

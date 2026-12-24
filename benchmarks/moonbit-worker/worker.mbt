@@ -98,25 +98,3 @@ pub fn mf_init() -> Unit {
   @host_ffi.install()
   @http.on_fetch(handle_fetch)
 }
-
-///|
-#export_name("mf_dispatch")
-pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
-  @runtime.dispatch(task_id, kind)
-}
-
-///|
-#export_name("mf_resolve")
-pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
-  @runtime.resolve(call_id, ok)
-}
-
-///|
-#export_name("mf_cf_sys_resolve")
-pub fn mf_cf_sys_resolve(
-  call_id : Int32,
-  ok : Int32,
-  val : @cf_sys.JsValue,
-) -> Unit {
-  @cf_sys.resolve_promise(call_id, ok, val)
-}

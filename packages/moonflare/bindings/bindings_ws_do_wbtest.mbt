@@ -154,9 +154,9 @@ impl DurableObject for CloseAckTestDo with init(_ctx, _env) {
 ///|
 #cfg(target="wasm-gc")
 test "bindings: default web_socket_close acknowledges close codes" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let closes : Ref[Array[String]] = { val: [], }
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, _body) {
       if op == "ws.close" {
         closes.val.push(meta)
@@ -178,5 +178,5 @@ test "bindings: default web_socket_close acknowledges close codes" {
   assert_eq(closes.val[0].contains("\"code\":1000"), true)
   assert_eq(closes.val[1].contains("\"code\":1001"), true)
   assert_eq(closes.val[1].contains("\"reason\":\"bye\""), true)
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }

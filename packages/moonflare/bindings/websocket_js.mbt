@@ -165,7 +165,7 @@ pub async fn WebSocket::deserialize_attachment(
   self : WebSocket,
 ) -> Json? raise @runtime.HostError {
   let value = @runtime.await_js(js_ws_deserialize_attachment(self.raw))
-  if @runtime.js_is_nullish(value) {
+  if @js_ffi.js_is_nullish(value) {
     None
   } else {
     Some(@runtime.js_val_to_json(value))

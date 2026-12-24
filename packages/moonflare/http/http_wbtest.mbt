@@ -523,12 +523,12 @@ async test "ReadableStream from_bytes read, read_all, and cancel on js" {
 ///|
 #cfg(target="wasm-gc")
 test "stream pair and SseWriter operate via host stream ops on wasm" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let next_id : Ref[Int32] = { val: 100, }
   let buffers : Map[Int32, Array[Bytes]] = Map([])
   let closed : Map[Int32, Bool] = Map([])
   let writer_to_reader : Map[Int32, Int32] = Map([])
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, body) {
       let parsed = @runtime.parse_json(meta) catch {
         _ => @json.Json::null()
@@ -605,7 +605,7 @@ test "stream pair and SseWriter operate via host stream ops on wasm" {
     @runtime.decode_utf8_lossy(all_out.val),
     "event: greeting\nid: 7\nretry: 5000\ndata: hello\n\ndata: line1\ndata: line2\n\n: ping\n\n",
   )
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
@@ -657,11 +657,11 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
 ///|
 #cfg(target="wasm-gc")
 test "Response::sse sets SSE headers and streams producer output on wasm" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let next_id : Ref[Int32] = { val: 200, }
   let buffers : Map[Int32, Array[Bytes]] = Map([])
   let writer_to_reader : Map[Int32, Int32] = Map([])
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, body) {
       let parsed = @runtime.parse_json(meta) catch {
         _ => @json.Json::null()
@@ -740,14 +740,14 @@ test "Response::sse sets SSE headers and streams producer output on wasm" {
     @runtime.decode_utf8_lossy(stream_out.val),
     "event: greeting\ndata: hello\n\ndata: world\n\n",
   )
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
 #cfg(target="wasm-gc")
 test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
-  @runtime.reset_runtime_for_test()
-  @runtime.set_mock_host(
+  @transport.reset_for_test()
+  @transport.set_mock_host(
     Some(fn(op, meta, _body) {
       let parsed = @runtime.parse_json(meta) catch {
         _ => @json.Json::null()
@@ -783,7 +783,7 @@ test "Request::body_stream and bytes drain bodyStreamHandle on wasm" {
     Some(s) => assert_eq(s.handle_id(), 88)
     None => assert_true(false)
   }
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|
@@ -855,11 +855,11 @@ async test "SseWriter normalizes CR/LF and rejects injection on js" {
 ///|
 #cfg(target="wasm-gc")
 test "SseWriter normalizes CR/LF and rejects injection on wasm" {
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
   let next_id : Ref[Int32] = { val: 400, }
   let buffers : Map[Int32, Array[Bytes]] = Map([])
   let writer_to_reader : Map[Int32, Int32] = Map([])
-  @runtime.set_mock_host(
+  @transport.set_mock_host(
     Some(fn(op, meta, body) {
       let parsed = @runtime.parse_json(meta) catch {
         _ => @json.Json::null()
@@ -954,7 +954,7 @@ test "SseWriter normalizes CR/LF and rejects injection on wasm" {
   )
   assert_true(nul_rejected.val)
   assert_true(neg_rejected.val)
-  @runtime.reset_runtime_for_test()
+  @transport.reset_for_test()
 }
 
 ///|

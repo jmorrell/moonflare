@@ -15,7 +15,7 @@ pub async fn fetch(
   m.set("cf", opt_json(cf))
   m.set("timeoutMs", opt_int_json(timeout_ms))
   m.set("redirect", opt_string_json(redirect))
-  let resp = @runtime.host_call("fetch", Json::object(m), body~)
+  let resp = host_call("fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)
@@ -46,7 +46,7 @@ pub async fn fetch_stream(
   m.set("timeoutMs", opt_int_json(timeout_ms))
   m.set("redirect", opt_string_json(redirect))
   m.set("streamResponse", Json::boolean(true))
-  let resp = @runtime.host_call("fetch", Json::object(m), body~)
+  let resp = host_call("fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)

@@ -1,8 +1,7 @@
+#cfg(target="wasm-gc")
 import {
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/internal/transport",
 }
-
-warnings = "-29"
 
 options(
   targets: {

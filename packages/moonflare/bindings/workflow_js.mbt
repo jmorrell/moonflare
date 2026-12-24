@@ -220,7 +220,7 @@ pub async fn WorkflowStep::do_step(
 ) -> Json raise Error {
   let config_js = match config {
     Some(cfg) => workflow_step_config_to_js(cfg)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let result = await_workflow_promise(
     js_workflow_step_do(self.raw, name, config_js, fn(js_ctx) {
@@ -287,7 +287,7 @@ pub async fn WorkflowStep::wait_for_event(
 ) -> WorkflowStepEvent raise @runtime.HostError {
   let timeout_js = match timeout {
     Some(t) => js_from_string(t)
-    None => @runtime.js_undefined()
+    None => @js_ffi.js_undefined()
   }
   let raw = @runtime.await_js(
     js_workflow_step_wait_for_event(self.raw, name, event_type, timeout_js),
@@ -311,7 +311,7 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_js_workflow_run_raw(class_name, fn(
+  @js_ffi.register_js_workflow_run_raw(class_name, fn(
     raw_event,
     raw_step,
     env,

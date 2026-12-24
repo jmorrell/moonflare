@@ -44,7 +44,7 @@ pub async fn ServiceFetcher::fetch(
   m.set("url", Json::string(url))
   m.set("method", Json::string(http_method))
   m.set("headers", pairs_to_json(headers))
-  let resp = @runtime.host_call("service.fetch", Json::object(m), body~)
+  let resp = host_call("service.fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)
@@ -67,7 +67,7 @@ pub async fn ServiceFetcher::rpc(
   set_service_target_meta(m, self)
   m.set("method", Json::string(method_name))
   m.set("args", Json::array(args))
-  let resp = @runtime.host_call("service.rpc", Json::object(m))
+  let resp = host_call("service.rpc", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   match obj.get("result") {
     Some(v) => v
@@ -84,10 +84,20 @@ pub fn on_service_fetch(
     @http.Request,
   ) -> @http.Response raise Error,
 ) -> Unit {
-  @runtime.register_raw_service_fetch(class_name, async fn(payload, env, ctx) {
-    let req = @http.Request::from_event(payload)
+  @transport.register_raw_service_fetch(class_name, async fn(
+    payload,
+    task_id,
+    props,
+  ) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
+    let req = @http.Request::from_event({
+      meta: payload.meta,
+      body: payload.body,
+    })
     let resp = handler(ctx, env, req)
-    resp.to_event_result()
+    let res = resp.to_event_result()
+    { meta: res.meta, body: res.body }
   })
 }
 
@@ -101,7 +111,13 @@ pub fn on_service_rpc(
     Array[Json],
   ) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_raw_service_rpc(class_name, async fn(payload, env, ctx) {
+  @transport.register_raw_service_rpc(class_name, async fn(
+    payload,
+    task_id,
+    props,
+  ) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let obj = decode_event_meta(payload.meta)
     let method_name = obj_get_string_or(obj, "method", "")
     let args : Array[Json] = match obj.get("args") {

@@ -4,6 +4,16 @@ import {
   "jmorrell/moonflare/bindings",
 }
 
+#cfg(target="js")
+import {
+  "jmorrell/moonflare/internal/js_ffi",
+}
+
+#cfg(target="wasm-gc")
+import {
+  "jmorrell/moonflare/internal/transport",
+}
+
 import {
   "jmorrell/moonflare/router",
   "moonbitlang/core/async",
@@ -12,7 +22,7 @@ import {
 options(
   targets: {
     "mock_host_js.mbt": [ "js" ],
-    "mock_host_wasm.mbt": [ "wasm-gc" ],
+    "mock_host_wasm_gc.mbt": [ "wasm-gc" ],
     "testing_js_wbtest.mbt": [ "js" ],
   },
 )

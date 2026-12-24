@@ -9,8 +9,6 @@ import {
 }
 
 // Values
-pub fn cancel_js_stream(@runtime.JsAny) -> Unit
-
 pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError
 
 pub fn on_fetch(async (Request, @runtime.Env, @runtime.ExecutionContext) -> Response) -> Unit

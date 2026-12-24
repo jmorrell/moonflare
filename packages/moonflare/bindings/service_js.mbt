@@ -87,7 +87,7 @@ fn ServiceFetcher::resolve_js(self : ServiceFetcher) -> @runtime.JsAny raise @ru
         Some(ctx) => {
           let props_js = match self.props {
             Some(p) => @runtime.json_to_js_val(p)
-            None => @runtime.js_undefined()
+            None => @js_ffi.js_undefined()
           }
           js_service_resolve_export(ctx.raw_js(), name, props_js)
         }
@@ -116,7 +116,7 @@ pub async fn ServiceFetcher::fetch(
       body,
     ),
   )
-  let bytes = @runtime.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
+  let bytes = @js_ffi.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
   {
     status: js_resp_status(resp),
     headers: js_headers_to_pairs(js_resp_headers(resp)),
@@ -148,7 +148,7 @@ pub fn on_service_fetch(
     @http.Request,
   ) -> @http.Response raise Error,
 ) -> Unit {
-  @runtime.register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
+  @js_ffi.register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
     let req = @http.Request::from_js(raw_req)
     let resp = handler(ctx, env, req)
     resp.to_js_response()
@@ -165,7 +165,7 @@ pub fn on_service_rpc(
     Array[Json],
   ) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_js_service_rpc(class_name, async fn(
+  @js_ffi.register_js_service_rpc(class_name, async fn(
     method_name,
     raw_args,
     env,

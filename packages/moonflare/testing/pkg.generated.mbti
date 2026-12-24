@@ -9,10 +9,6 @@ import {
 }
 
 // Values
-pub fn js_globals_clean() -> Bool
-
-pub fn js_sync_promise_probe() -> String
-
 pub fn test_json_request(String, @json.Json, http_method? : String, headers? : Array[(String, String)]) -> @http.Request
 
 pub fn test_request(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Request

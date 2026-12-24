@@ -1,4 +1,26 @@
 ///|
+async fn host_call(
+  op : String,
+  meta : Json,
+  body~ : Bytes = b"",
+) -> @transport.TransportResponse raise @runtime.HostError {
+  @transport.host_call(op, meta, body~) catch {
+    @transport.TransportError(msg) => raise @runtime.HostError(msg)
+  }
+}
+
+///|
+fn host_call_sync(
+  op : String,
+  meta : Json,
+  body~ : Bytes = b"",
+) -> @transport.TransportResponse raise @runtime.HostError {
+  @transport.host_call_sync(op, meta, body~) catch {
+    @transport.TransportError(msg) => raise @runtime.HostError(msg)
+  }
+}
+
+///|
 fn meta_map() -> Map[String, Json] {
   Map([])
 }

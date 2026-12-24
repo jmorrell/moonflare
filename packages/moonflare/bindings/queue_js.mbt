@@ -44,7 +44,7 @@ extern "js" fn js_queue_retry_id(
 pub fn on_queue(
   handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  @runtime.register_js_queue(async fn(raw_batch, env, ctx) {
+  @js_ffi.register_js_queue(async fn(raw_batch, env, ctx) {
     let queue_name = js_prop_str_or(raw_batch, "queue", "")
     let raw_msgs = js_obj_prop(raw_batch, "messages")
     let messages : Array[QueueMessage] = []
@@ -72,7 +72,7 @@ pub fn on_queue(
         let (id, delay_seconds) = r
         let delay_arg = match delay_seconds {
           Some(d) => js_from_int(d)
-          None => @runtime.js_undefined()
+          None => @js_ffi.js_undefined()
         }
         js_queue_retry_id(raw_batch, id, delay_arg)
       }

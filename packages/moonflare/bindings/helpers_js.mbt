@@ -74,10 +74,10 @@ fn js_prop_str_or(
   default : String,
 ) -> String {
   let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     default
   } else {
-    @runtime.js_as_string(v)
+    @js_ffi.js_as_string(v)
   }
 }
 
@@ -88,10 +88,10 @@ fn js_prop_int_or(
   default : Int32,
 ) -> Int32 {
   let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     default
   } else {
-    @runtime.js_as_int(v)
+    @js_ffi.js_as_int(v)
   }
 }
 
@@ -102,19 +102,19 @@ fn js_prop_int64_or(
   default : Int64,
 ) -> Int64 {
   let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     default
   } else {
-    @runtime.js_as_double(v).to_int64()
+    @js_ffi.js_as_double(v).to_int64()
   }
 }
 
 ///|
 fn js_prop_bool_or(obj : @runtime.JsAny, key : String, default : Bool) -> Bool {
   let v = js_obj_prop(obj, key)
-  if @runtime.js_is_nullish(v) {
+  if @js_ffi.js_is_nullish(v) {
     default
   } else {
-    @runtime.js_as_bool(v)
+    @js_ffi.js_as_bool(v)
   }
 }

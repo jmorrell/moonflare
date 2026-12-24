@@ -24,7 +24,7 @@ pub async fn connect_tcp(
   m.set("port", Json::number(port.to_double()))
   m.set("secureTransport", Json::string(secure_transport))
   m.set("allowHalfOpen", Json::boolean(allow_half_open))
-  let resp = @runtime.host_call("sockets.connect", Json::object(m))
+  let resp = host_call("sockets.connect", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   { handle: obj_get_int_or(obj, "handle", 0) }
 }
@@ -34,7 +34,7 @@ pub async fn TcpSocket::write(
   self : TcpSocket,
   data : Bytes,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.host_call("sockets.write", tcp_meta(self), body=data)
+  let _ = host_call("sockets.write", tcp_meta(self), body=data)
   ()
 }
 
@@ -42,7 +42,7 @@ pub async fn TcpSocket::write(
 pub async fn TcpSocket::read(
   self : TcpSocket,
 ) -> Bytes? raise @runtime.HostError {
-  let r = @runtime.host_call("sockets.read", tcp_meta(self))
+  let r = host_call("sockets.read", tcp_meta(self))
   let parsed = @runtime.parse_json(r.meta) catch { _ => Json::null() }
   let obj = match parsed {
     Object(m) => m
@@ -60,6 +60,6 @@ pub async fn TcpSocket::read(
 pub async fn TcpSocket::close(
   self : TcpSocket,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.host_call("sockets.close", tcp_meta(self))
+  let _ = host_call("sockets.close", tcp_meta(self))
   ()
 }

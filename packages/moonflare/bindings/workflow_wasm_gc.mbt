@@ -41,7 +41,7 @@ fn workflow_step_config_json(config : WorkflowStepConfig) -> Json {
 ///|
 fn encode_workflow_outcome(
   outcome : Result[Json, Error],
-) -> @runtime.EventResult raise Error {
+) -> @transport.RawResult raise Error {
   let out = meta_map()
   match outcome {
     Ok(val) => {
@@ -65,11 +65,11 @@ pub async fn WorkflowStep::do_step(
   callback : async (WorkflowStepContext) -> Json raise Error,
 ) -> Json raise Error {
   let _ = self
-  let callback_id = @runtime.register_workflow_step_callback(async fn(
+  let callback_id = @transport.register_workflow_step_callback(async fn(
     step_name,
     step_count,
     attempt,
-  ) -> @runtime.EventResult raise Error {
+  ) -> @transport.RawResult raise Error {
     let ctx : WorkflowStepContext = { step_name, step_count, attempt }
     let outcome : Result[Json, Error] = try {
       Ok(callback(ctx))
@@ -86,14 +86,14 @@ pub async fn WorkflowStep::do_step(
     None => ()
   }
   let outcome : Result[
-    @runtime.HostResponse,
+    @transport.TransportResponse,
     @runtime.HostError,
   ] = try {
-    Ok(@runtime.host_call("workflow.step_do", Json::object(m)))
+    Ok(host_call("workflow.step_do", Json::object(m)))
   } catch {
     e => Err(e)
   }
-  @runtime.unregister_workflow_step_callback(callback_id)
+  @transport.unregister_workflow_step_callback(callback_id)
   match outcome {
     Ok(resp) => {
       let obj = parse_meta_object(resp.meta)
@@ -136,7 +136,7 @@ pub async fn WorkflowStep::sleep(
   let m = meta_map()
   m.set("name", Json::string(name))
   m.set("duration", Json::string(duration))
-  let _ = @runtime.host_call("workflow.step_sleep", Json::object(m))
+  let _ = host_call("workflow.step_sleep", Json::object(m))
   ()
 }
 
@@ -151,7 +151,7 @@ pub async fn WorkflowStep::sleep_until(
   let m = meta_map()
   m.set("name", Json::string(name))
   m.set("timestamp", Json::string(timestamp_iso))
-  let _ = @runtime.host_call("workflow.step_sleep_until", Json::object(m))
+  let _ = host_call("workflow.step_sleep_until", Json::object(m))
   ()
 }
 
@@ -171,7 +171,7 @@ pub async fn WorkflowStep::wait_for_event(
     Some(t) => m.set("timeout", Json::string(t))
     None => ()
   }
-  let resp = @runtime.host_call("workflow.step_wait_for_event", Json::object(m))
+  let resp = host_call("workflow.step_wait_for_event", Json::object(m))
   let obj = parse_meta_object(resp.meta)
   {
     payload: match obj.get("payload") {
@@ -194,7 +194,13 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  @runtime.register_raw_workflow_run(class_name, async fn(payload, env, ctx) {
+  @transport.register_raw_workflow_run(class_name, async fn(
+    payload,
+    task_id,
+    props,
+  ) {
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(task_id, props~)
     let root = decode_event_meta(payload.meta)
     let event_obj = match root.get("event") {
       Some(Object(obj)) => obj

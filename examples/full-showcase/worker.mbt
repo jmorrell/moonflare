@@ -304,34 +304,3 @@ pub fn mf_init() -> Unit {
     kv.put_text("last_cron", event.cron)
   })
 }
-
-///|
-#export_name("mf_dispatch")
-pub fn mf_dispatch(task_id : Int32, kind : Int32) -> Unit {
-  @runtime.dispatch(task_id, kind)
-}
-
-///|
-#export_name("mf_resolve")
-pub fn mf_resolve(call_id : Int32, ok : Int32) -> Unit {
-  @runtime.resolve(call_id, ok)
-}
-
-///|
-#export_name("mf_cf_sys_resolve")
-pub fn mf_cf_sys_resolve(
-  call_id : Int32,
-  ok : Int32,
-  val : @cf.JsValue,
-) -> Unit {
-  @cf.resolve_promise(call_id, ok, val)
-}
-
-///|
-#export_name("mf_cf_sys_invoke_cb")
-pub fn mf_cf_sys_invoke_cb(
-  cb_id : Int32,
-  arg : @cf.JsValue,
-) -> @cf.JsValue {
-  @cf.invoke_callback(cb_id, arg)
-}
