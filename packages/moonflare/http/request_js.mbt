@@ -102,10 +102,7 @@ pub fn Request::from_event(
         Some(value) => @json.from_json(value) catch { _ => Headers::new() }
         None => Headers::new()
       }
-      let cf = match obj.get("cf") {
-        Some(value) => value
-        None => @json.Json::null()
-      }
+      let cf = obj.get("cf").unwrap_or(@json.Json::null())
       let req = Request::new(
         Method::parse(method_str),
         Url::parse(url_str),

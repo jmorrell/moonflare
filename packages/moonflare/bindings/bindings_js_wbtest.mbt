@@ -247,7 +247,7 @@ test "native JS structured logging forwards to console with and without data" {
   @runtime.log_info("hello")
   @runtime.log_info(
     "with-data",
-    data=Json::object(Map([("n", Json::number(3.0))])),
+    data={ "n": 3 },
   )
   @runtime.log_warn("warned")
   @runtime.log_warn("warn-data", data=Json::string("w"))

@@ -133,12 +133,12 @@ Read typed rows with `first_as` and `rows_as`:
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
 pub(all) struct User {
-  id : Int32
+  id : Int
   name : String
 }
 
 ///|
-pub async fn find_user(env : AppEnv, id : Int32) -> User? raise Error {
+pub async fn find_user(env : AppEnv, id : Int) -> User? raise Error {
   env
     .db()
     .prepare("SELECT id, name FROM users WHERE id = ?")
@@ -168,7 +168,7 @@ pub async fn create_users(env : AppEnv, first : String, second : String) -> Arra
 }
 ```
 
-`first_as` returns `None` when no row matches. Use `bind_one` for one value, `bind_values` for an array, `run` for writes, and `all` for rows. SQLite `INTEGER` values arrive as JSON numbers; pick a MoonBit type that fits the stored range (`users.id` uses `Int32` here). See [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for the full statement and result API.
+`first_as` returns `None` when no row matches. Use `bind_one` for one value, `bind_values` for an array, `run` for writes, and `all` for rows. SQLite `INTEGER` values arrive as JSON numbers; pick a MoonBit type that fits the stored range (`users.id` uses `Int` here). See [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for the full statement and result API.
 
 ## R2 Object Storage
 
@@ -207,7 +207,7 @@ pub async fn save_note(
     body,
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
-      custom_metadata=Map([("author", "ada")]),
+      custom_metadata={ "author": "ada" },
     ),
   )
   stored.etag()
@@ -261,10 +261,10 @@ pub async fn cached_product(
       let response = @cf.Response::new(
         body=@cf.js_from_string(payload),
         init=@cf.ResponseInit::new(
-          headers=Map([
-            ("content-type", "application/json"),
-            ("cache-control", "public, max-age=60"),
-          ]),
+          headers={
+            "content-type": "application/json",
+            "cache-control": "public, max-age=60",
+          },
         ),
       )
       cache.put_url(url, response)

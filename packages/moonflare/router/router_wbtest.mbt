@@ -54,30 +54,18 @@ test "Router named params and wildcard tail" {
   let router = Router::new()
     .get("/users/:id", async fn(req, _env, _ctx) {
       test_async_touch()
-      let id = match req.param("id") {
-        Some(v) => v
-        None => "none"
-      }
+      let id = req.param("id").unwrap_or("none")
       @http.Response::text("user:" + id)
     })
     .get("/api/v1/users/:user_id/posts/:post_id", async fn(req, _env, _ctx) {
       test_async_touch()
-      let uid = match req.param("user_id") {
-        Some(v) => v
-        None => ""
-      }
-      let pid = match req.param("post_id") {
-        Some(v) => v
-        None => ""
-      }
+      let uid = req.param("user_id").unwrap_or("")
+      let pid = req.param("post_id").unwrap_or("")
       @http.Response::text(uid + "/" + pid)
     })
     .get("/files/*path", async fn(req, _env, _ctx) {
       test_async_touch()
-      let p = match req.param("path") {
-        Some(v) => v
-        None => ""
-      }
+      let p = req.param("path").unwrap_or("")
       @http.Response::text("file:" + p)
     })
   let user_body : Ref[String] = { val: "", }
@@ -171,10 +159,7 @@ test "Router method registration and 405 handling" {
   })
   assert_eq(post_status.val, 201)
   assert_eq(get_status.val, 405)
-  let allow_val = match allow.val {
-    Some(v) => v
-    None => ""
-  }
+  let allow_val = allow.val.unwrap_or("")
   assert_true(allow_val.contains("POST"))
   assert_true(allow_val.contains("PUT"))
   assert_true(allow_val.contains("PATCH"))

@@ -16,11 +16,8 @@ pub fn on_queue(
               let id = obj_get_string_or(msg, "id", "")
               let timestamp_ms = obj_get_int64_or(msg, "timestamp", 0L)
               let attempts = obj_get_int_or(msg, "attempts", 0)
-              let body = match msg.get("body") {
-                Some(v) => v
-                None => Json::null()
-              }
-              messages.push({ id, timestamp_ms, attempts, body, })
+              let body = msg.get("body").unwrap_or(Json::null())
+              messages.push({ id, timestamp_ms, attempts, body })
             }
             _ => ()
           }
@@ -32,16 +29,16 @@ pub fn on_queue(
     let retries : Array[Json] = []
     for r in batch.retries {
       let (id, delay_seconds) = r
-      let rm = meta_map()
-      rm.set("id", Json::string(id))
-      rm.set("delaySeconds", opt_int_json(delay_seconds))
-      retries.push(Json::object(rm))
+      retries.push({ "id": id, "delaySeconds": opt_int_json(delay_seconds) })
     }
-    let out = meta_map()
-    out.set("ackAll", Json::boolean(batch.ack_all_flag))
-    out.set("retryAll", Json::boolean(batch.retry_all_flag))
-    out.set("acks", string_array_to_json(batch.acks))
-    out.set("retries", Json::array(retries))
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
+    {
+      meta: @runtime.stringify_json({
+        "ackAll": batch.ack_all_flag,
+        "retryAll": batch.retry_all_flag,
+        "acks": string_array_to_json(batch.acks),
+        "retries": Json::array(retries),
+      }),
+      body: b"",
+    }
   })
 }

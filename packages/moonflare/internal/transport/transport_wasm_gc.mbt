@@ -670,11 +670,7 @@ fn extract_class_name(meta : String) -> String {
 fn extract_props(meta : String) -> Json {
   let parsed = Some(@json.parse(meta)) catch { _ => None }
   match parsed {
-    Some(Object(obj)) =>
-      match obj.get("props") {
-        Some(v) => v
-        None => Json::null()
-      }
+    Some(Object(obj)) => obj.get("props").unwrap_or(Json::null())
     _ => Json::null()
   }
 }

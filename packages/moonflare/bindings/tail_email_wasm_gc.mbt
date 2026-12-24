@@ -115,9 +115,7 @@ pub fn on_tail(
       _ => ()
     }
     handler(events, env, ctx)
-    let out = meta_map()
-    out.set("ok", Json::boolean(true))
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    { meta: @runtime.stringify_json({ "ok": true }), body: b"" }
   })
 }
 
@@ -148,15 +146,12 @@ pub fn on_email(
       forward_to: None,
     }
     handler(msg, env, ctx)
-    let out = meta_map()
-    match msg.reject_reason {
-      Some(reason) => out.set("reject", Json::string(reason))
-      None => out.set("reject", Json::null())
+    {
+      meta: @runtime.stringify_json({
+        "reject": opt_string_json(msg.reject_reason),
+        "forward": opt_string_json(msg.forward_to),
+      }),
+      body: b"",
     }
-    match msg.forward_to {
-      Some(rcpt) => out.set("forward", Json::string(rcpt))
-      None => out.set("forward", Json::null())
-    }
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
   })
 }

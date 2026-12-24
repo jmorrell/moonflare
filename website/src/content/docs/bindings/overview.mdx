@@ -89,10 +89,10 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 
 ## Getting a binding handle
 
-The Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
+The Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `src/moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
 
 ```moonbit
-// With an AppEnv from moonflare.generated.mbt
+// With an AppEnv from src/moonflare.generated.mbt
 let generated = env.kv()
 let raw = @cf.KVNamespace::from_env(env.env(), "KV")
 ```
@@ -158,12 +158,12 @@ let format = @cf.ImageOutputFormat::Webp
 let output = @cf.ImageOutputOptions::new(format=format, quality=80.0)
 let r2_options = @cf.R2PutOptions::new(
   http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
-  custom_metadata=Map([("author", "ada")]),
+  custom_metadata={ "author": "ada" },
 )
 let level = @cf.VectorizeReturnMetadata::All
 let event = @cf.WorkflowSendEventOptions::new(type_="order-approved")
 let request_init = @cf.RequestInit::new(
-  headers=Map([("content-type", "application/json")]),
+  headers={ "content-type": "application/json" },
 )
 ```
 

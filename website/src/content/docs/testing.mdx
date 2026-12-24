@@ -204,14 +204,14 @@ it("invokes WorkerEntrypoint RPC and an HTTP route", async () => {
 
 ## Pure-MoonBit unit tests (`moon test` + `jmorrell/moonflare/testing`)
 
-`@testing.TestEnv` from `jmorrell/moonflare/testing` runs MoonBit unit tests without starting Miniflare or `workerd`. It provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms. Add `"jmorrell/moonflare/testing"` to `moon.pkg` and run:
+`@testing.TestEnv` from `jmorrell/moonflare/testing` runs MoonBit unit tests without starting Miniflare or `workerd`. It provides in-memory HTTP handlers, routers, `Env` vars, `fetch` mocks, and Durable Object storage, SQLite, and alarms. Add `"jmorrell/moonflare/testing"` to `src/moon.pkg` and run:
 
 ```bash
 moon test --target js
 moon test --target wasm-gc
 ```
 
-`moon test` uses the generated `moonflare.generated.mbt`; see [handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for generation options. `TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
+`moon test` uses the generated `src/moonflare.generated.mbt`; see [handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for generation options. `TestEnv` passes a raw `@runtime.Env`; to test a handler that expects `AppEnv`, wrap it with `AppEnv::from(env)`.
 
 ### Example
 
@@ -233,7 +233,7 @@ test "durable object storage and SQL mocks" {
     .with_do_storage("room-1")
     .with_sql_rows(
       "SELECT count",
-      [Json::object(Map([("n", Json::number(2.0))]))],
+      [{ "n": 2 }],
     )
   env.do_storage_put("room-1", "seed", Json::string("v"))
   env.do_alarm_set("room-1", 42L)
@@ -260,7 +260,7 @@ test "durable object storage and SQL mocks" {
 | --- | --- |
 | `TestEnv::new` | `() -> TestEnv` |
 | `TestEnv::with_var` | `(Self, String, String) -> TestEnv` |
-| `TestEnv::with_fetch_mock` | `(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> TestEnv` |
+| `TestEnv::with_fetch_mock` | `(Self, (String, String, Array[(String, String)], Bytes) -> (Int, Array[(String, String)], Bytes)) -> TestEnv` |
 | `TestEnv::with_do_storage` | `(Self, String) -> TestEnv` |
 | `TestEnv::with_sql_handler` | `(Self, (String, Array[@json.Json]) -> Array[@json.Json]) -> TestEnv` |
 | `TestEnv::with_sql_rows` | `(Self, String, Array[@json.Json]) -> TestEnv` |
@@ -276,7 +276,7 @@ Seed and inspect Durable Object state with `do_context`, the `do_storage_*` help
 | `TestEnv::do_context` | `(Self, @runtime.Env, String, class_name? : String, do_name? : String?) -> @bindings.DurableObjectContext` |
 | `TestEnv::do_storage_put` | `(Self, String, String, @json.Json) -> Unit` |
 | `TestEnv::do_storage_get` | `(Self, String, String) -> @json.Json?` |
-| `TestEnv::do_storage_list` | `(Self, String, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)]` |
+| `TestEnv::do_storage_list` | `(Self, String, prefix? : String, limit? : Int) -> Array[(String, @json.Json)]` |
 | `TestEnv::do_storage_delete` | `(Self, String, String) -> Bool` |
 | `TestEnv::do_storage_delete_all` | `(Self, String) -> Unit` |
 | `TestEnv::do_alarm_set` | `(Self, String, Int64) -> Unit` |
@@ -303,7 +303,7 @@ Teardown note: `TestEnv::run` and `run_async` reject stale `ctx.wait_until` work
 ### Troubleshooting
 
 :::note
-When `entrypoint` in `cloudflare.config.ts` points at `./worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... worker.mbt` warning. You can ignore it. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically. Configured Durable Object bindings can also work with `worker.mbt` directly; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+When `entrypoint` in `cloudflare.config.ts` points at `./src/worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... src/worker.mbt` warning. You can ignore it. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically. Configured Durable Object bindings can also work with `src/worker.mbt` directly; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 :::
 
 :::note

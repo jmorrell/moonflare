@@ -175,10 +175,8 @@ test "durable object server registration and dispatch" {
     seen_url.val = req.url
     seen_headers.val = req.headers.length()
     seen_body.val = @runtime.decode_utf8_lossy(req.body)
-    let out = meta_map()
-    out.set("ok", Json::boolean(true))
     DurableObjectResponse::new(
-      @runtime.encode_utf8(Json::object(out).stringify()),
+      @runtime.encode_utf8(({ "ok": true } : Json).stringify()),
       status=200,
       headers=[("content-type", "application/json")],
     )
@@ -692,7 +690,7 @@ test "structured logging emits core.log with levels and optional data on wasm" {
   @runtime.log_info("hello")
   @runtime.log_info(
     "with-data",
-    data=Json::object(Map([("n", Json::number(3.0))])),
+    data={ "n": 3 },
   )
   @runtime.log_warn("warned")
   @runtime.log_error("failed", data=Json::string("boom"))

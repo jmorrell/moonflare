@@ -466,10 +466,7 @@ async fn read_body_bounded(
 pub async fn Request::form_data(
   self : Request,
 ) -> FormData raise @runtime.HostError {
-  let content_type = match self.header("content-type") {
-    Some(v) => v
-    None => ""
-  }
+  let content_type = self.header("content-type").unwrap_or("")
   let lower = content_type.to_lower()
   if lower.has_prefix("multipart/form-data") {
     let boundary = match extract_multipart_boundary(content_type) {

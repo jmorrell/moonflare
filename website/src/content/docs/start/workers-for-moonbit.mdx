@@ -19,7 +19,7 @@ Your code runs in a V8 isolate, a lightweight sandbox with its own memory. Cloud
 
 ## Cloudflare calls your handlers
 
-| Event | MoonBit export in `worker.mbt` | Official Cloudflare docs |
+| Event | MoonBit export in `src/worker.mbt` | Official Cloudflare docs |
 | :--- | :--- | :--- |
 | HTTP request | `pub async fn fetch(req, env, ctx) -> @http.Response` | [Fetch Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) |
 | Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
@@ -41,7 +41,7 @@ import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "notes-api",
-    entrypoint: "./worker.mbt",
+    entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     env: {
       API_KEY: bindings.secret(),

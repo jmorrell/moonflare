@@ -46,7 +46,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
   ```
 - **Labelled and optional parameters.** Declare an optional parameter with `?` and a labelled parameter with `~`:
   ```moonbit
-  pub fn list(prefix? : String, limit~ : Int32 = 50) -> Array[String] { ... }
+  pub fn list(prefix? : String, limit~ : Int = 50) -> Array[String] { ... }
   ```
   Call them by name: `list(prefix="user:", limit=10)`. Optional and defaulted parameters can be omitted.
 - **Top-level items** are separated by `///|`. Structs, enums, and traits are public with `pub` or `pub(all)`.

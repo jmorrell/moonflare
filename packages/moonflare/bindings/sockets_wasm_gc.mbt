@@ -2,14 +2,12 @@
 /// A Cloudflare `connect()` TCP socket bridged to Wasm/WasmGC via the host
 /// handle table.
 pub struct TcpSocket {
-  priv handle : Int32
+  priv handle : Int
 }
 
 ///|
 fn tcp_meta(self : TcpSocket) -> Json {
-  let m = meta_map()
-  m.set("handle", Json::number(self.handle.to_double()))
-  Json::object(m)
+  { "handle": self.handle }
 }
 
 ///|
@@ -19,12 +17,12 @@ pub async fn connect_tcp(
   secure_transport~ : String = "off",
   allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @runtime.HostError {
-  let m = meta_map()
-  m.set("hostname", Json::string(hostname))
-  m.set("port", Json::number(port.to_double()))
-  m.set("secureTransport", Json::string(secure_transport))
-  m.set("allowHalfOpen", Json::boolean(allow_half_open))
-  let resp = host_call("sockets.connect", Json::object(m))
+  let resp = host_call("sockets.connect", {
+    "hostname": hostname,
+    "port": port,
+    "secureTransport": secure_transport,
+    "allowHalfOpen": allow_half_open,
+  })
   let obj = parse_meta_object(resp.meta)
   { handle: obj_get_int_or(obj, "handle", 0) }
 }

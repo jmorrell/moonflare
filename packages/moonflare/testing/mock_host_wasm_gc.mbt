@@ -12,19 +12,15 @@ fn env_json_string_or(
 
 ///|
 fn env_json_opt_json(obj : Map[String, Json], key : String) -> Json {
-  match obj.get(key) {
-    Some(v) => v
-    _ => Json::null()
-  }
+  obj.get(key).unwrap_or(Json::null())
 }
 
 ///|
-///|
-fn wasm_ok(meta : Map[String, Json], body~ : Bytes = b"") -> Result[@transport.TransportResponse, String] {
-  Ok({
-    meta: @runtime.stringify_json(Json::object(meta)),
-    body,
-  })
+fn wasm_ok(
+  meta : Json,
+  body~ : Bytes = b"",
+) -> Result[@transport.TransportResponse, String] {
+  Ok({ meta: @runtime.stringify_json(meta), body })
 }
 
 ///|
@@ -32,9 +28,6 @@ fn unconfigured_binding(kind : String, name : String) -> String {
   "No \{kind} binding '\{name}' configured in TestEnv (register it via TestEnv::with_do_storage first)"
 }
 
-///|
-/// Deterministic 32-bit FNV-1a content-hash ETag matching JS `H.r2Etag`:
-/// `"etag-<byte_length>-<8-char-hex>"`.
 ///|
 fn sql_column_names(rows : Array[Json]) -> Array[String] {
   let out : Array[String] = []
@@ -48,7 +41,7 @@ fn sql_column_names(rows : Array[Json]) -> Array[String] {
 }
 
 ///|
-fn wait_until_meta(obj : Map[String, Json]) -> (Int32, Int32, Int32) {
+fn wait_until_meta(obj : Map[String, Json]) -> (Int, Int, Int) {
   let task_id = match obj.get("taskId") {
     Some(Number(n, ..)) => n.to_int()
     _ => 0
@@ -70,49 +63,35 @@ fn TestEnv::handle_mock_op(
   op : String,
   meta : String,
   body : Bytes,
-  scope_id : Int32,
-  pending_wait_until : Map[Int32, Int32],
+  scope_id : Int,
+  pending_wait_until : Map[Int, Int],
 ) -> Result[@transport.TransportResponse, String] {
   let obj = env_parse_object(meta)
   match op {
     "env.var" => {
       let name = env_json_string_or(obj, "name", "")
-      let out : Map[String, Json] = Map([])
-      match self.vars.get(name) {
-        Some(v) => out.set("value", Json::string(v))
-        None => out.set("value", Json::null())
+      let value : Json = match self.vars.get(name) {
+        Some(v) => Json::string(v)
+        None => Json::null()
       }
-      wasm_ok(out)
+      wasm_ok({ "value": value })
     }
-    "core.now" => {
-      let out : Map[String, Json] = Map([])
-      out.set("now", Json::number(1700000000000.0))
-      wasm_ok(out)
-    }
-    "core.sleep" | "core.log" | "core.trace_route" => {
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
-    }
+    "core.now" => wasm_ok({ "now": 1700000000000.0 })
+    "core.sleep" | "core.log" | "core.trace_route" => wasm_ok({ "ok": true })
     "do.storage.get" => {
       let do_id = env_json_string_or(obj, "doId", "")
       let key = env_json_string_or(obj, "key", "")
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let out : Map[String, Json] = Map([])
       match self.do_storage.get(do_id) {
         Some(store) =>
           match store.get(key) {
-            Some(value) => {
-              out.set("found", Json::boolean(true))
-              out.set("value", value)
-            }
-            None => out.set("found", Json::boolean(false))
+            Some(value) => wasm_ok({ "found": true, "value": value })
+            None => wasm_ok({ "found": false })
           }
-        None => out.set("found", Json::boolean(false))
+        None => wasm_ok({ "found": false })
       }
-      wasm_ok(out)
     }
     "do.storage.put" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -124,9 +103,7 @@ fn TestEnv::handle_mock_op(
         Some(store) => store.set(key, env_json_opt_json(obj, "value"))
         None => ()
       }
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     "do.storage.delete" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -144,9 +121,7 @@ fn TestEnv::handle_mock_op(
           }
         None => false
       }
-      let out : Map[String, Json] = Map([])
-      out.set("deleted", Json::boolean(deleted))
-      wasm_ok(out)
+      wasm_ok({ "deleted": deleted })
     }
     "do.storage.list" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -179,9 +154,7 @@ fn TestEnv::handle_mock_op(
         }
         None => ()
       }
-      let out : Map[String, Json] = Map([])
-      out.set("entries", Json::array(entries))
-      wasm_ok(out)
+      wasm_ok({ "entries": Json::array(entries) })
     }
     "do.storage.set_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -192,21 +165,18 @@ fn TestEnv::handle_mock_op(
         Some(Number(n, ..)) => self.do_alarms.set(do_id, n.to_int64())
         _ => ()
       }
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     "do.storage.get_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let out : Map[String, Json] = Map([])
-      match self.do_alarms.get(do_id) {
-        Some(ms) => out.set("alarm", Json::number(ms.to_double()))
-        None => out.set("alarm", Json::null())
+      let alarm : Json = match self.do_alarms.get(do_id) {
+        Some(ms) => Json::number(ms.to_double())
+        None => Json::null()
       }
-      wasm_ok(out)
+      wasm_ok({ "alarm": alarm })
     }
     "do.storage.delete_alarm" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -214,9 +184,7 @@ fn TestEnv::handle_mock_op(
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
       self.do_alarms.remove(do_id)
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     "do.storage.sql.exec" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -234,12 +202,12 @@ fn TestEnv::handle_mock_op(
           for c in sql_column_names(rows) {
             cols.push(Json::string(c))
           }
-          let out : Map[String, Json] = Map([])
-          out.set("rows", Json::array(rows))
-          out.set("columnNames", Json::array(cols))
-          out.set("rowsRead", Json::number(rows.length().to_double()))
-          out.set("rowsWritten", Json::number(0.0))
-          wasm_ok(out)
+          wasm_ok({
+            "rows": Json::array(rows),
+            "columnNames": Json::array(cols),
+            "rowsRead": rows.length(),
+            "rowsWritten": 0,
+          })
         }
         None =>
           Err(
@@ -252,9 +220,7 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let out : Map[String, Json] = Map([])
-      out.set("databaseSize", Json::number(0.0))
-      wasm_ok(out)
+      wasm_ok({ "databaseSize": 0 })
     }
     "do.storage.kv.get" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -262,15 +228,10 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let out : Map[String, Json] = Map([])
       match self.do_storage_get(do_id, key) {
-        Some(v) => {
-          out.set("found", Json::boolean(true))
-          out.set("value", v)
-        }
-        None => out.set("found", Json::boolean(false))
+        Some(v) => wasm_ok({ "found": true, "value": v })
+        None => wasm_ok({ "found": false })
       }
-      wasm_ok(out)
     }
     "do.storage.kv.put" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -278,14 +239,9 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let value = match obj.get("value") {
-        Some(v) => v
-        None => Json::null()
-      }
+      let value = obj.get("value").unwrap_or(Json::null())
       self.do_storage_put(do_id, key, value)
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     "do.storage.kv.delete" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -293,9 +249,7 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let out : Map[String, Json] = Map([])
-      out.set("deleted", Json::boolean(self.do_storage_delete(do_id, key)))
-      wasm_ok(out)
+      wasm_ok({ "deleted": self.do_storage_delete(do_id, key) })
     }
     "do.storage.kv.list" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -306,7 +260,7 @@ fn TestEnv::handle_mock_op(
         Some(String(s)) => Some(s)
         _ => None
       }
-      let limit : Int32? = match obj.get("limit") {
+      let limit : Int? = match obj.get("limit") {
         Some(Number(n, ..)) => Some(n.to_int())
         _ => None
       }
@@ -319,9 +273,7 @@ fn TestEnv::handle_mock_op(
       for pair in pairs {
         entries.push(Json::array([Json::string(pair.0), pair.1]))
       }
-      let out : Map[String, Json] = Map([])
-      out.set("entries", Json::array(entries))
-      wasm_ok(out)
+      wasm_ok({ "entries": Json::array(entries) })
     }
     "do.storage.transaction_sync" => {
       let do_id = env_json_string_or(obj, "doId", "")
@@ -339,25 +291,13 @@ fn TestEnv::handle_mock_op(
         for pair in snapshot {
           self.do_storage_put(do_id, pair.0, pair.1)
         }
-        let out : Map[String, Json] = Map([])
-        out.set("committed", Json::boolean(false))
-        wasm_ok(out)
+        wasm_ok({ "committed": false })
       } else {
-        let out : Map[String, Json] = Map([])
-        out.set("committed", Json::boolean(true))
-        wasm_ok(out)
+        wasm_ok({ "committed": true })
       }
     }
-    "do.block_concurrency_while_begin" => {
-      let out : Map[String, Json] = Map([])
-      out.set("gateId", Json::number(0.0))
-      wasm_ok(out)
-    }
-    "do.block_concurrency_while_end" => {
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
-    }
+    "do.block_concurrency_while_begin" => wasm_ok({ "gateId": 0 })
+    "do.block_concurrency_while_end" => wasm_ok({ "ok": true })
     "fetch" => {
       let url = env_json_string_or(obj, "url", "")
       let http_method = env_json_string_or(obj, "method", "GET").to_upper()
@@ -376,10 +316,10 @@ fn TestEnv::handle_mock_op(
         headers,
         req_body,
       )
-      let out : Map[String, Json] = Map([])
-      out.set("status", Json::number(status.to_double()))
-      out.set("headers", env_pairs_json(resp_headers))
-      wasm_ok(out, body=resp_body)
+      wasm_ok(
+        { "status": status, "headers": env_pairs_json(resp_headers) },
+        body=resp_body,
+      )
     }
     "ctx.wait_until_start" => {
       let (task_id, bg_id, _token) = wait_until_meta(obj)
@@ -390,10 +330,7 @@ fn TestEnv::handle_mock_op(
       }
       let token = alloc_wasm_bg_token()
       pending_wait_until.set(token, bg_id)
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      out.set("token", Json::number(token.to_double()))
-      wasm_ok(out)
+      wasm_ok({ "ok": true, "token": token })
     }
     "ctx.wait_until_end" => {
       let (task_id, _bg_id, token) = wait_until_meta(obj)
@@ -408,9 +345,7 @@ fn TestEnv::handle_mock_op(
         )
       }
       pending_wait_until.remove(token)
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     "ctx.pass_through_on_exception" => {
       let (task_id, _bg_id, _token) = wait_until_meta(obj)
@@ -419,9 +354,7 @@ fn TestEnv::handle_mock_op(
           "Stale ctx.pass_through_on_exception from exited TestEnv scope (taskId=\{task_id}, active=\{scope_id})",
         )
       }
-      let out : Map[String, Json] = Map([])
-      out.set("ok", Json::boolean(true))
-      wasm_ok(out)
+      wasm_ok({ "ok": true })
     }
     _ => Err("Unsupported TestEnv mock host op: \{op}")
   }
@@ -430,26 +363,26 @@ fn TestEnv::handle_mock_op(
 ///|
 /// Active TestEnv scope depth (0 = none). Guards against overlapping /
 /// concurrent scopes that would clobber each other's mock host.
-let wasm_scope_depth : Ref[Int32] = { val: 0 }
+let wasm_scope_depth : Ref[Int] = { val: 0 }
 
 ///|
 /// Nonzero while a `run_async` scope is active. Async scopes must not overlap
 /// or nest (they interleave at `await` points and would clobber the host).
-let wasm_async_depth : Ref[Int32] = { val: 0 }
+let wasm_async_depth : Ref[Int] = { val: 0 }
 
 ///|
 /// Currently active TestEnv scope ID (0 when no scope is active), used to bind
 /// `TestEnv::do_context` handles to the scope that created them.
-let wasm_active_scope_id : Ref[Int32] = { val: 0 }
+let wasm_active_scope_id : Ref[Int] = { val: 0 }
 
 ///|
 /// Monotonic scope ID allocated for each `TestEnv::run` / `TestEnv::run_async`
 /// scope so stale `ExecutionContext` / `DurableObjectContext` handles from
 /// exited scopes cannot match a later scope's `taskId`.
-let wasm_next_scope_id : Ref[Int32] = { val: 1 }
+let wasm_next_scope_id : Ref[Int] = { val: 1 }
 
 ///|
-fn alloc_wasm_scope_id() -> Int32 {
+fn alloc_wasm_scope_id() -> Int {
   let id = wasm_next_scope_id.val
   wasm_next_scope_id.val = if id >= 2147483647 { 1 } else { id + 1 }
   id
@@ -460,17 +393,17 @@ fn alloc_wasm_scope_id() -> Int32 {
 /// `ctx.wait_until_start` and echoed by `ctx.wait_until_end`. Prevents reused
 /// `@runtime` `bg_id`s after `@runtime.reset_runtime_for_test()` from removing
 /// a later scope's pending DO or Worker background task entry.
-let wasm_next_bg_token : Ref[Int32] = { val: 1 }
+let wasm_next_bg_token : Ref[Int] = { val: 1 }
 
 ///|
-fn alloc_wasm_bg_token() -> Int32 {
+fn alloc_wasm_bg_token() -> Int {
   let id = wasm_next_bg_token.val
   wasm_next_bg_token.val = if id >= 2147483647 { 1 } else { id + 1 }
   id
 }
 
 ///|
-fn cancel_pending_wait_until(pending_wait_until : Map[Int32, Int32]) -> Unit {
+fn cancel_pending_wait_until(pending_wait_until : Map[Int, Int]) -> Unit {
   pending_wait_until.each(fn(_token, bg_id) {
     if bg_id != 0 {
       @transport.cancel_task(bg_id)
@@ -509,7 +442,7 @@ pub fn TestEnv::run(
   let scope_id = alloc_wasm_scope_id()
   let prev_scope_id = wasm_active_scope_id.val
   wasm_active_scope_id.val = scope_id
-  let pending_wait_until : Map[Int32, Int32] = Map([])
+  let pending_wait_until : Map[Int, Int] = Map([])
   let handler = fn(op, meta, body) {
     self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
@@ -570,7 +503,7 @@ pub async fn TestEnv::run_async(
   let scope_id = alloc_wasm_scope_id()
   let prev_scope_id = wasm_active_scope_id.val
   wasm_active_scope_id.val = scope_id
-  let pending_wait_until : Map[Int32, Int32] = Map([])
+  let pending_wait_until : Map[Int, Int] = Map([])
   let handler = fn(op, meta, body) {
     self.handle_mock_op(op, meta, body, scope_id, pending_wait_until)
   }
@@ -618,7 +551,7 @@ pub fn TestEnv::do_context(
   @bindings.DurableObjectContext::from_id(
     class_name,
     do_id,
-    do_name=do_name,
+    do_name~,
     task_id=bound_task_id,
   )
 }

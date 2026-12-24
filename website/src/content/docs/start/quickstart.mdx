@@ -123,7 +123,7 @@ Start the local dev server:
 npx cf dev
 ```
 
-Open the URL Vite prints (usually `http://localhost:5173/`). You should see `Hello from MoonBit!`. Save a change to `worker.mbt` to reload the Worker inside local `workerd`.
+Open the URL Vite prints (usually `http://localhost:5173/`). You should see `Hello from MoonBit!`. Save a change to `src/worker.mbt` to reload the Worker inside local `workerd`.
 
 ## 4. Add a KV binding
 
@@ -137,7 +137,7 @@ env: {
 },
 ```
 
-The next build regenerates `moonflare.generated.mbt`, and `AppEnv` gains `env.kv() -> @cf.KVNamespace raise @cf.CfError`.
+The next build regenerates `src/moonflare.generated.mbt`, and `AppEnv` gains `env.kv() -> @cf.KVNamespace raise @cf.CfError`.
 
 Add these arms to the `match` in `fetch`, before the `_` fallback:
 

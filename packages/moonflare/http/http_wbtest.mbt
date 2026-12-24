@@ -204,7 +204,7 @@ test "Response constructors and wire serialization" {
   let html = Response::html("<h1>hi</h1>")
   assert_eq(html.header("content-type"), Some("text/html; charset=utf-8"))
   let json_value = Response::json(
-    @json.Json::object(Map([("ok", @json.Json::boolean(true))])),
+    { "ok": true },
   )
   assert_eq(
     json_value.header("content-type"),

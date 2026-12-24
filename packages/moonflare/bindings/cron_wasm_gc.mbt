@@ -11,8 +11,6 @@ pub fn on_scheduled(
       scheduled_time_ms: obj_get_int64_or(obj, "scheduledTime", 0L),
     }
     handler(event, env, ctx)
-    let out = meta_map()
-    out.set("ok", Json::boolean(true))
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"", }
+    { meta: @runtime.stringify_json({ "ok": true }), body: b"" }
   })
 }

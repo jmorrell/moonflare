@@ -17,11 +17,6 @@ fn host_call_sync(
 }
 
 ///|
-fn meta_map() -> Map[String, Json] {
-  Map([])
-}
-
-///|
 fn opt_string_json(v : String?) -> Json {
   match v {
     Some(s) => Json::string(s)
@@ -39,10 +34,7 @@ fn opt_int_json(v : Int?) -> Json {
 
 ///|
 fn opt_json(v : Json?) -> Json {
-  match v {
-    Some(j) => j
-    None => Json::null()
-  }
+  v.unwrap_or(Json::null())
 }
 
 ///|

@@ -30,8 +30,9 @@ pub fn on_pipeline_transform(
       pipeline_name: obj_get_string_or(meta_obj, "pipelineName", ""),
     }
     let transformed = handler(ctx, env, records, metadata)
-    let out = meta_map()
-    out.set("records", Json::array(transformed))
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    {
+      meta: @runtime.stringify_json({ "records": Json::array(transformed) }),
+      body: b"",
+    }
   })
 }

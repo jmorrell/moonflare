@@ -63,6 +63,6 @@ export default defineConfig({
 });
 ```
 
-Configured Durable Object bindings can work with `worker.mbt` directly. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically, such as when you use loopback `ctx.exports`. See [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+Configured Durable Object bindings can work with `src/worker.mbt` directly. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically, such as when you use loopback `ctx.exports`. See [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 
 Official Cloudflare references: [Workers WebAssembly](https://developers.cloudflare.com/workers/runtime-apis/webassembly/), [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/), and [Worker limits](https://developers.cloudflare.com/workers/platform/limits/).

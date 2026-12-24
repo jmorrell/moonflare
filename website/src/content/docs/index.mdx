@@ -90,11 +90,8 @@ pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
   { ctx, }
 }
 
-pub async fn Counter::increment(self : Counter) -> Int32 raise Error {
-  let count : Int32 = match self.ctx.storage.get_as("count") {
-    Some(v) => v
-    None => 0
-  }
+pub async fn Counter::increment(self : Counter) -> Int raise Error {
+  let count : Int = self.ctx.storage.get_as("count").unwrap_or(0)
   let next = count + 1
   self.ctx.storage.put_value("count", next)
   next

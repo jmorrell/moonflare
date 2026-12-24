@@ -228,10 +228,7 @@ extern "js" fn js_stream_cancel_immediate(
 pub async fn ReadableStream::cancel(
   self : ReadableStream,
 ) -> Unit raise @runtime.HostError {
-  let reader = match self.reader {
-    Some(r) => r
-    None => @js_ffi.js_undefined()
-  }
+  let reader = self.reader.unwrap_or(@js_ffi.js_undefined())
   self.reader = None
   js_stream_cancel_immediate(self.raw, reader)
   ()

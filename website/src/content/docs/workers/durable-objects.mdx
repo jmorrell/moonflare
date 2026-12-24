@@ -21,7 +21,7 @@ pub(open) trait DurableObject {
   async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
   async fn alarm(Self) -> Unit = _
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
-  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
+  async fn web_socket_close(Self, WebSocket, Int, String, Bool) -> Unit = _
   async fn web_socket_error(Self, WebSocket, String) -> Unit = _
   fn retryable_methods(Self) -> Array[String] = _
 }
@@ -34,36 +34,30 @@ pub(open) trait DurableObject {
 pub struct Counter {
   ctx : @bindings.DurableObjectContext
   env : @runtime.Env
-  mut in_memory_calls : Int32
+  mut in_memory_calls : Int
 }
 
 pub impl @bindings.DurableObject for Counter with init(ctx, env) {
   { ctx, env, in_memory_calls: 0 }
 }
 
-pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {
+pub async fn Counter::increment(self : Counter, amount : Int) -> Int raise Error {
   self.in_memory_calls = self.in_memory_calls + 1
-  let current : Int32 = match self.ctx.storage.get_as("count") {
-    Some(v) => v
-    None => 0
-  }
+  let current : Int = self.ctx.storage.get_as("count").unwrap_or(0)
   let next = current + amount
   self.ctx.storage.put_value("count", next)
   next
 }
 
-pub async fn Counter::get_count(self : Counter) -> Int32 raise Error {
-  match self.ctx.storage.get_as("count") {
-    Some(v) => v
-    None => 0
-  }
+pub async fn Counter::get_count(self : Counter) -> Int raise Error {
+  self.ctx.storage.get_as("count").unwrap_or(0)
 }
 ```
 
-A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package, which is the MoonBit equivalent of JavaScript's `export { Counter } from "./counter"`. In the root `moon.pkg`, import `my/worker/counter` before using `pub using @counter { type Counter }`:
+A Durable Object can live in the Worker package or a subpackage. Re-export it from the entrypoint package, which is the MoonBit equivalent of JavaScript's `export { Counter } from "./counter"`. In `src/moon.pkg`, import `my/worker/counter` before using `pub using @counter { type Counter }`:
 
 ```moonbit
-// worker.mbt
+// src/worker.mbt
 pub using @counter { type Counter }
 ```
 
@@ -79,7 +73,7 @@ import { bindings, defineConfig, exports } from "cf/config";
 export default defineConfig({
   worker: {
     name: "my-counter-worker",
-    entrypoint: "./worker.mbt",
+    entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     env: {
       COUNTER: bindings.durableObject({
@@ -110,16 +104,11 @@ pub async fn fetch(
     return @http.Response::error("method not allowed", status=405)
       .with_header("allow", "POST")
   }
-  let name = match req.query("name") {
-    Some(v) => v
-    None => "default"
-  }
+  let name = req.query("name").unwrap_or("default")
   let count = env.counter().get_by_name(name).increment(1) catch {
     _ => return @http.Response::error("Counter RPC failed", status=500)
   }
-  @http.Response::json(
-    Json::object(Map([("count", Json::number(count.to_double()))])),
-  )
+  @http.Response::json({ "count": count })
 }
 ```
 
@@ -171,10 +160,10 @@ For relational data, define a SQLite-backed Durable Object such as `Notes` below
 ```moonbit
 #derive(ToJson, FromJson, Eq)
 pub(all) struct Note {
-  id : Int32
+  id : Int
   title : String
   body : String
-  done : Int32 // SQLite INTEGER column: 0/1, not a JSON boolean
+  done : Int // SQLite INTEGER column: 0/1, not a JSON boolean
 }
 
 pub struct Notes {
@@ -213,14 +202,14 @@ pub fn Notes::create_note(
   }
 }
 
-pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+pub fn Notes::find_note(self : Notes, id : Int) -> Note? raise Error {
   let query =
     #| SELECT id, title, body, done
     #| FROM notes
     #| WHERE id = ?
   let res = self.ctx.storage.sql.exec(
     query,
-    params=[Json::number(id.to_double())],
+    params=[ToJson::to_json(id)],
   )
   res.one_as()
 }
@@ -228,7 +217,7 @@ pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
 
 `SqlStorage::exec(query, params?=)` returns a `SqlStorageResult` with `rows : Array[Json]`, `column_names`, `rows_read`, and `rows_written`, plus `one()`, `one_as[T]()`, `rows_as[T]()`, and `to_array()` helpers.
 
-SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, so declare flag columns as `Int32` in `FromJson` structs and test `note.done != 0`. Use `SqlStorage::database_size()` to read the SQLite database size in bytes.
+SQLite has no native boolean type; `INTEGER` columns come back as JSON numbers, so declare flag columns as `Int` in `FromJson` structs and test `note.done != 0`. Use `SqlStorage::database_size()` to read the SQLite database size in bytes.
 
 ### Transactions and schema migration
 
@@ -246,7 +235,7 @@ pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise Error
 pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
 pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
 pub fn SyncKvStorage::delete(Self, String) -> Bool raise @runtime.HostError
-pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
+pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int) -> Array[(String, @json.Json)] raise @runtime.HostError
 ```
 
 Once the schema changes, wrap initialization in `transaction_sync` and track the schema version in `storage.kv`:
@@ -254,10 +243,7 @@ Once the schema changes, wrap initialization in `transaction_sync` and track the
 ```moonbit
 pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
   ctx.storage.transaction_sync(() => {
-    let version : Int32 = match ctx.storage.kv.get_as("schema_version") {
-      Some(v) => v
-      None => 0
-    }
+    let version : Int = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
       let schema =
         #| CREATE TABLE IF NOT EXISTS notes (
@@ -282,7 +268,7 @@ pub fn Notes::create_pair_atomic(
   first : String,
   second : String,
   fail_second : Bool,
-) -> Int32 raise Error {
+) -> Int raise Error {
   self.ctx.storage.transaction_sync(() => {
     let insert =
       #| INSERT INTO notes (title, body) VALUES (?, ?)
@@ -315,7 +301,7 @@ For simple JSON state, `DurableObjectStorage` also exposes async key-value metho
 | `DurableObjectStorage::put` | `async (Self, String, @json.Json) -> Unit raise @runtime.HostError` |
 | `DurableObjectStorage::put_value` | `async [T : @json.ToJson] (Self, String, T) -> Unit` |
 | `DurableObjectStorage::delete` | `async (Self, String) -> Bool raise @runtime.HostError` |
-| `DurableObjectStorage::list` | `async (Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError` |
+| `DurableObjectStorage::list` | `async (Self, prefix? : String, limit? : Int) -> Array[(String, @json.Json)] raise @runtime.HostError` |
 
 Because these methods are `async`, call them from `async` methods or callbacks. Use `ctx.storage.kv` when you need synchronous KV access inside a SQLite-backed Durable Object.
 
@@ -391,9 +377,7 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
   }
   let (client, server) = @bindings.WebSocketPair::new()
   self.ctx.accept_websocket(server, tags=["room"])
-  server.serialize_attachment(
-    Json::object(Map([("user", Json::string("alice"))])),
-  )
+  server.serialize_attachment({ "user": "alice" })
   @bindings.DurableObjectResponse::websocket_upgrade(client)
 }
 ```

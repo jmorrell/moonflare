@@ -42,13 +42,8 @@ Send a batch with a JSON array and JSON options:
 
 ```moonbit
 let job : Job = { id: "a", event: "created" }
-let messages = Json::array([
-  Json::object(Map([("body", ToJson::to_json(job))])),
-])
-let _ = env.jobs().send_batch(
-  messages,
-  options=Json::object(Map([("delaySeconds", Json::number(5.0))])),
-)
+let messages : Json = [{ "body": ToJson::to_json(job) }]
+let _ = env.jobs().send_batch(messages, options={ "delaySeconds": 5 })
 ```
 
 ## Static Assets
@@ -139,14 +134,7 @@ Configure `AI: bindings.ai()` and call `env.ai().run(...)`:
 pub async fn ask_ai(env : AppEnv, question : String) -> String raise Error {
   let result = env.ai().run(
     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    Json::object(Map([
-      ("messages", Json::array([
-        Json::object(Map([
-          ("role", Json::string("user")),
-          ("content", Json::string(question)),
-        ])),
-      ])),
-    ])),
+    { "messages": [{ "role": "user", "content": question }] },
   )
   match result {
     Json::Object(obj) =>
@@ -173,15 +161,9 @@ pub async fn upsert_doc(
   id : String,
   vector : Array[Double],
 ) -> String raise Error {
-  let mutation = env.vec().upsert(
-    Json::array([
-      Json::object(Map([
-        ("id", Json::string(id)),
-        ("values", ToJson::to_json(vector)),
-        ("metadata", Json::object(Map([("kind", Json::string("doc"))]))),
-      ])),
-    ]),
-  )
+  let mutation = env.vec().upsert([
+    { "id": id, "values": ToJson::to_json(vector), "metadata": { "kind": "doc" } },
+  ])
   mutation.mutation_id
 }
 ```
@@ -198,7 +180,7 @@ pub async fn search_docs(
     options=@cf.VectorizeQueryOptions::new(
       top_k=5.0,
       return_metadata=@cf.VectorizeReturnMetadata::All,
-      filter=Json::object(Map([("kind", Json::string("doc"))])),
+      filter={ "kind": "doc" },
     ),
   )
   results.matches
@@ -333,7 +315,7 @@ pub async fn page_markdown(env : AppEnv, url : String) -> String raise Error {
     .browser()
     .quick_action(
       @cf.BrowserRunQuickAction::Markdown,
-      Json::object(Map([("url", Json::string(url))])),
+      { "url": url },
     )
   resp.text()
 }

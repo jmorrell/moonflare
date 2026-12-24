@@ -8,14 +8,18 @@ pub async fn fetch(
   timeout_ms? : Int,
   redirect? : String,
 ) -> FetchResponse raise @runtime.HostError {
-  let m = meta_map()
-  m.set("url", Json::string(url))
-  m.set("method", Json::string(http_method))
-  m.set("headers", pairs_to_json(headers))
-  m.set("cf", opt_json(cf))
-  m.set("timeoutMs", opt_int_json(timeout_ms))
-  m.set("redirect", opt_string_json(redirect))
-  let resp = host_call("fetch", Json::object(m), body~)
+  let resp = host_call(
+    "fetch",
+    {
+      "url": url,
+      "method": http_method,
+      "headers": pairs_to_json(headers),
+      "cf": opt_json(cf),
+      "timeoutMs": opt_int_json(timeout_ms),
+      "redirect": opt_string_json(redirect),
+    },
+    body~,
+  )
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)
@@ -38,15 +42,19 @@ pub async fn fetch_stream(
   timeout_ms? : Int,
   redirect? : String,
 ) -> StreamingFetchResponse raise @runtime.HostError {
-  let m = meta_map()
-  m.set("url", Json::string(url))
-  m.set("method", Json::string(http_method))
-  m.set("headers", pairs_to_json(headers))
-  m.set("cf", opt_json(cf))
-  m.set("timeoutMs", opt_int_json(timeout_ms))
-  m.set("redirect", opt_string_json(redirect))
-  m.set("streamResponse", Json::boolean(true))
-  let resp = host_call("fetch", Json::object(m), body~)
+  let resp = host_call(
+    "fetch",
+    {
+      "url": url,
+      "method": http_method,
+      "headers": pairs_to_json(headers),
+      "cf": opt_json(cf),
+      "timeoutMs": opt_int_json(timeout_ms),
+      "redirect": opt_string_json(redirect),
+      "streamResponse": true,
+    },
+    body~,
+  )
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
     Some(j) => pairs_from_json(j)

@@ -39,11 +39,12 @@ pub async fn ServiceFetcher::fetch(
   body~ : Bytes = b"",
 ) -> FetchResponse raise @runtime.HostError {
   let _ = self.env
-  let m = meta_map()
+  let m : Map[String, Json] = {
+    "url": Json::string(url),
+    "method": Json::string(http_method),
+    "headers": pairs_to_json(headers),
+  }
   set_service_target_meta(m, self)
-  m.set("url", Json::string(url))
-  m.set("method", Json::string(http_method))
-  m.set("headers", pairs_to_json(headers))
   let resp = host_call("service.fetch", Json::object(m), body~)
   let obj = parse_meta_object(resp.meta)
   let response_headers = match obj.get("headers") {
@@ -63,16 +64,14 @@ pub async fn ServiceFetcher::rpc(
   method_name : String,
   args~ : Array[Json] = [],
 ) -> Json raise @runtime.HostError {
-  let m = meta_map()
+  let m : Map[String, Json] = {
+    "method": Json::string(method_name),
+    "args": Json::array(args),
+  }
   set_service_target_meta(m, self)
-  m.set("method", Json::string(method_name))
-  m.set("args", Json::array(args))
   let resp = host_call("service.rpc", Json::object(m))
   let obj = parse_meta_object(resp.meta)
-  match obj.get("result") {
-    Some(v) => v
-    None => Json::null()
-  }
+  obj.get("result").unwrap_or(Json::null())
 }
 
 ///|
@@ -125,8 +124,6 @@ pub fn on_service_rpc(
       _ => []
     }
     let result = handler(ctx, env, method_name, args)
-    let out = meta_map()
-    out.set("result", result)
-    { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
+    { meta: @runtime.stringify_json({ "result": result }), body: b"" }
   })
 }

@@ -83,11 +83,11 @@ pub async fn queue(
 | Method | Signature |
 | :--- | :--- |
 | `MessageBatch::ack` | `(Self, String) -> Unit` |
-| `MessageBatch::retry` | `(Self, String, delay_seconds? : Int32) -> Unit` |
+| `MessageBatch::retry` | `(Self, String, delay_seconds? : Int) -> Unit` |
 | `MessageBatch::ack_all` | `(Self) -> Unit` |
 | `MessageBatch::retry_all` | `(Self) -> Unit` |
 
-`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int32`, and `body : @json.Json`, plus `pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise`.
+`QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int`, and `body : @json.Json`, plus `pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError`.
 
 When a queue handler returns without error, Cloudflare implicitly acknowledges every message in the batch that was not explicitly retried. `batch.retry(msg.id, delay_seconds=30)` skips that implicit ack for the message and schedules a delayed retry. Ack malformed messages instead of retrying them, or route them to a dead-letter queue; use `msg.attempts` if you need a retry cap. See Cloudflare's [Queues batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 
@@ -130,7 +130,7 @@ pub fn email(
 }
 ```
 
-`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int32`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`.
+`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int`, plus `forward(Self, String) -> Unit` and `set_reject(Self, String) -> Unit`.
 
 Without Vite, wire handlers with `@bindings.on_scheduled`, `@bindings.on_queue`, `@bindings.on_tail`, `@bindings.on_email`, or `@http.on_fetch`.
 
@@ -151,18 +151,18 @@ Typed `<Name>Client` stubs are generated for local entrypoints in your package. 
 The `MathService` struct below matches `examples/cf-service-rpc`.
 
 ```moonbit
-// worker.mbt
+// src/worker.mbt
 #derive(ToJson, FromJson, Eq)
 pub(all) struct CalcInput {
   op : String
-  a : Int32
-  b : Int32
+  a : Int
+  b : Int
 }
 
 #derive(ToJson, FromJson, Eq)
 pub(all) struct CalcResult {
   op : String
-  value : Int32
+  value : Int
   label : String
 }
 
@@ -174,7 +174,7 @@ pub impl @bindings.WorkerEntrypoint for MathService with init(ctx, _env) {
   { ctx, }
 }
 
-pub fn MathService::add(_self : MathService, a : Int32, b : Int32) -> Int32 {
+pub fn MathService::add(_self : MathService, a : Int, b : Int) -> Int {
   a + b
 }
 
@@ -201,14 +201,14 @@ RPC rules enforced by the Vite codegen:
 **Allowed**
 
 - Positional parameters of types that implement `ToJson` / `FromJson` (primitives and `#derive` structs).
-- Optional-labelled parameters such as `page? : Int32` for non-nullable types. Omitted arguments decode as `None`.
+- Optional-labelled parameters such as `page? : Int` for non-nullable types. Omitted arguments decode as `None`.
 - Return values that implement `ToJson` / `FromJson`, including `Unit` for no return value.
 
 **Rejected at build time**
 
 - Required labelled parameters (`id~ : String`): use a positional parameter instead.
 - Defaulted parameters (`id~ : String = "x"`): defaults cannot be represented over JSON RPC; apply the default inside the method or use an optional-labelled parameter.
-- Optional-labelled nullable parameters (`page? : Int32?`, `page? : Json`, `page? : Option[T]`): JSON RPC cannot distinguish omission from an explicit `null`; use a positional nullable parameter instead.
+- Optional-labelled nullable parameters (`page? : Int?`, `page? : Json`, `page? : Option[T]`): JSON RPC cannot distinguish omission from an explicit `null`; use a positional nullable parameter instead.
 
 `init(ctx, env)` runs once per invocation, so each RPC call gets its own `ExecutionContext`.
 
@@ -253,13 +253,7 @@ pub async fn fetch(
       let sum = env.math().add(a, b) catch {
         _ => return @http.Response::error("MathService RPC failed", status=502)
       }
-      @http.Response::json(
-        Json::object(Map([
-          ("a", Json::number(a.to_double())),
-          ("b", Json::number(b.to_double())),
-          ("sum", Json::number(sum.to_double())),
-        ])),
-      )
+      @http.Response::json({ "a": a, "b": b, "sum": sum })
     }
     (@http.Method::Post, "/compute") => {
       let input : CalcInput = req.json_as() catch {
@@ -302,7 +296,7 @@ export default defineConfig({
 ```
 
 ```moonbit
-// worker.mbt
+// src/worker.mbt
 #derive(FromJson)
 pub(all) struct GreeterProps {
   prefix : String
@@ -341,7 +335,7 @@ pub async fn fetch(
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
   let app_exports = AppExports::from(ctx)
-  let props = Json::object(Map([("prefix", Json::string("Howdy"))]))
+  let props : Json = { "prefix": "Howdy" }
   let client = app_exports.greeter(props=props)
   let resp = client.fetch("http://internal/greeting") catch {
     _ => return @http.Response::error("Greeter fetch failed", status=502)
@@ -349,16 +343,11 @@ pub async fn fetch(
   let greeting = client.greet("Moon") catch {
     _ => return @http.Response::error("Greeter RPC failed", status=502)
   }
-  @http.Response::json(
-    Json::object(Map([
-      ("fetch_status", Json::number(resp.status.to_double())),
-      ("greeting", Json::string(greeting)),
-    ])),
-  )
+  @http.Response::json({ "fetch_status": resp.status, "greeting": greeting })
 }
 ```
 
-Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically (see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs)). Configured Durable Object bindings can also work with `worker.mbt` directly.
+Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically (see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs)). Configured Durable Object bindings can also work with `src/worker.mbt` directly.
 
 When the exported entrypoint defines `Greeter::fetch(self, req)`, the generated `GreeterClient::fetch(..., headers~=, body~=)` returns `@http.Response`; otherwise it returns `@bindings.FetchResponse`. RPC methods such as `client.greet("Moon")` are typed. Without codegen, call `@bindings.ServiceFetcher::from_exports(ctx, "Greeter", props?=Json)` or `@bindings.DurableObjectNamespace::from_exports(ctx, "MyDurableObject")`. Durable Object exports get a typed namespace accessor on `AppExports`; see [Durable Objects](/moonflare/workers/durable-objects/).
 
@@ -384,7 +373,7 @@ import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "my-worker",
-    entrypoint: "./worker.mbt",
+    entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     env: {
       GREETING: bindings.text("hello"),

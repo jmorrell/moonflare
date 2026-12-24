@@ -46,7 +46,7 @@ pub async fn load_product(
 
 ### Manual spans
 
-Use `start_span` when you need to control the span's lifetime, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int32`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
+Use `start_span` when you need to control the span's lifetime, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
 
 ```moonbit
 pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
@@ -105,10 +105,10 @@ pub fn log_request(
 ) -> @http.Response {
   @runtime.log_info(
     "request.received",
-    data=Json::object(Map([
-      ("method", Json::string(req.http_method.to_string())),
-      ("path", Json::string(req.url.pathname)),
-    ])),
+    data={
+      "method": req.http_method.to_string(),
+      "path": req.url.pathname,
+    },
   )
   @http.Response::text("ok")
 }
@@ -134,7 +134,7 @@ pub async fn timed_job() -> Int64 raise Error {
   let elapsed = @runtime.now_ms() - started
   @runtime.log_info(
     "job.timing",
-    data=Json::object(Map([("elapsed_ms", Json::number(elapsed.to_double()))])),
+    data={ "elapsed_ms": elapsed.to_double() },
   )
   elapsed
 }
@@ -151,13 +151,11 @@ Configure `CF_VERSION_METADATA: bindings.versionMetadata()` to expose the deploy
 ```moonbit
 pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
   let meta = env.cf_version_metadata()
-  @http.Response::json(
-    Json::object(Map([
-      ("id", Json::string(meta.id())),
-      ("tag", Json::string(meta.tag())),
-      ("timestamp", Json::string(meta.timestamp())),
-    ])),
-  )
+  @http.Response::json({
+    "id": meta.id(),
+    "tag": meta.tag(),
+    "timestamp": meta.timestamp(),
+  })
 }
 ```
 

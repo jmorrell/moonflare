@@ -32,7 +32,7 @@ pub(all) struct OrderInput {
 pub(all) struct ValidatedOrder {
   order_id : String
   amount : Double
-  attempt : Int32
+  attempt : Int
 }
 
 #derive(ToJson, FromJson)
@@ -45,7 +45,7 @@ pub(all) struct CompletedOrder {
   order_id : String
   approved_by : String
   status : String
-  attempt : Int32
+  attempt : Int
 }
 
 pub struct OrderWorkflow {
@@ -118,9 +118,9 @@ Use a consistent serialized field name such as `order_id` across the payload str
 | `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
 | `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int32`, and `attempt : Int32`. Configure retries and timeouts on `do_step` or `do_step_as` with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `retries_backoff` accepts `"constant"`, `"linear"`, or `"exponential"`; durations are strings such as `"2 seconds"` or `"30 seconds"`. See Cloudflare's [Sleeping and retrying](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/).
+`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts on `do_step` or `do_step_as` with `config=@bindings.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `retries_backoff` accepts `"constant"`, `"linear"`, or `"exponential"`; durations are strings such as `"2 seconds"` or `"30 seconds"`. See Cloudflare's [Sleeping and retrying](https://developers.cloudflare.com/workflows/build/sleeping-and-retrying/).
 
-`WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise`.
+`WorkflowStepEvent` returned by `wait_for_event` has `payload : @json.Json`, `timestamp : String`, `event_type : String`, and `pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise @json.JsonDecodeError`.
 
 ### Stopping retries with `NonRetryableError`
 
@@ -134,7 +134,7 @@ let validated = step.do_step(
     if !is_valid_card(order) {
       raise @bindings.NonRetryableError("invalid payment method")
     }
-    Json::object(Map([("ok", Json::boolean(true))]))
+    { "ok": true }
   },
 )
 ```
@@ -208,9 +208,7 @@ pub async fn fetch(
           params=ToJson::to_json(input),
         ),
       )
-      @http.Response::json(
-        Json::object(Map([("id", Json::string(instance.id()))])),
-      )
+      @http.Response::json({ "id": instance.id() })
     }
     (@http.Method::Post, "/orders/approve") => {
       let id = match req.query("id") {
@@ -222,12 +220,7 @@ pub async fn fetch(
       }
       let instance = workflow.get(id)
       instance.send_event_value(type_="order-approved", approval)
-      @http.Response::json(
-        Json::object(Map([
-          ("ok", Json::boolean(true)),
-          ("id", Json::string(id)),
-        ])),
-      )
+      @http.Response::json({ "ok": true, "id": id })
     }
     (@http.Method::Get, "/orders/status") => {
       let id = match req.query("id") {

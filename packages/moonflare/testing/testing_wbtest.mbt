@@ -18,11 +18,9 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
     ctx : @runtime.ExecutionContext,
   ) {
     let _ = ctx
-    let greeting = env.var_opt("GREETING") catch { _ => None }
-    let greeting_text = match greeting {
-      Some(v) => v
-      None => "missing"
-    }
+    let greeting_text = (env.var_opt("GREETING") catch { _ => None }).unwrap_or(
+      "missing",
+    )
     let do_ctx = test_env.do_context(env, "DO")
     let seeded = match (do_ctx.storage.get("seed") catch { _ => None }) {
       Some(String(s)) => s
@@ -49,18 +47,18 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
     ) catch {
       _ => { status: 0, headers: [], body: b"" }
     }
-    let out : Map[String, Json] = Map([])
-    out.set("greeting", Json::string(greeting_text))
-    out.set("seeded", Json::string(seeded))
-    out.set("last", Json::string(last))
-    out.set("upstream", Json::string(upstream.text()))
-    out.set("payload_name", Json::string(payload_name))
-    @http.Response::json(Json::object(out), status=201)
+    @http.Response::json(
+      {
+        "greeting": greeting_text,
+        "seeded": seeded,
+        "last": last,
+        "upstream": upstream.text(),
+        "payload_name": payload_name,
+      },
+      status=201,
+    )
   }
-  let req = test_json_request(
-    "https://example.com/run",
-    Json::object(Map([("name", Json::string("bob"))])),
-  )
+  let req = test_json_request("https://example.com/run", { "name": "bob" })
   let resp = test_env.dispatch_request(handler, req)
   assert_eq(resp.status, 201)
   assert_eq(resp.header("content-type"), Some("application/json; charset=utf-8"))
@@ -176,10 +174,7 @@ test "TestEnv DO storage + alarms via TestEnv helpers (all targets)" {
 ///|
 test "TestEnv SQL mock configured + unconfigured raises (all targets)" {
   let env = TestEnv::new()
-    .with_sql_rows(
-      "SELECT 1",
-      [Json::object(Map([("one", Json::number(1.0))]))],
-    )
+    .with_sql_rows("SELECT 1", [{ "one": 1 }])
   let rows = env.sql_exec("do-1", "SELECT 1", []) catch { _ => [] }
   assert_eq(rows.length(), 1)
   let raised : Ref[Bool] = { val: false }
@@ -280,11 +275,8 @@ test "TestEnv DO storage via do_context binding (all targets)" {
 test "TestEnv DO SQL via do_context binding (all targets)" {
   let test_env = TestEnv::new()
     .with_do_storage("do-1")
-    .with_sql_rows(
-      "SELECT 1",
-      [Json::object(Map([("one", Json::number(1.0))]))],
-    )
-  let rows_count : Ref[Int32] = { val: 0 }
+    .with_sql_rows("SELECT 1", [{ "one": 1 }])
+  let rows_count : Ref[Int] = { val: 0 }
   let raised : Ref[Bool] = { val: false }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
@@ -311,7 +303,7 @@ test "TestEnv DO sync KV and transaction_sync commit + rollback (both targets)" 
   let test_env = TestEnv::new().with_do_storage("do-sync")
   let committed_val : Ref[Json?] = { val: None }
   let rolled_back_val : Ref[Json?] = { val: Some(Json::string("stale")) }
-  let listed_count : Ref[Int32] = { val: 0 }
+  let listed_count : Ref[Int] = { val: 0 }
   let caught_err : Ref[Bool] = { val: false }
   test_env.run(async fn(env, _ctx) {
     let _ = env.var_opt("_") catch { _ => None }
@@ -343,7 +335,7 @@ test "TestEnv DO sync KV and transaction_sync commit + rollback (both targets)" 
 ///|
 test "TestEnv DO block_concurrency_while via do_context (all targets)" {
   let test_env = TestEnv::new().with_do_storage("do-1")
-  let result : Ref[Int32] = { val: 0 }
+  let result : Ref[Int] = { val: 0 }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
     let do_ctx = test_env.do_context(env, "do-1")
@@ -372,11 +364,8 @@ test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
 
 ///|
 test "TestEnv unconfigured DO storage, alarm, and SQL ops raise HostError (all targets)" {
-  let test_env = TestEnv::new().with_sql_rows(
-    "SELECT 1",
-    [Json::object(Map([("one", Json::number(1.0))]))],
-  )
-  let errs : Ref[Int32] = { val: 0 }
+  let test_env = TestEnv::new().with_sql_rows("SELECT 1", [{ "one": 1 }])
+  let errs : Ref[Int] = { val: 0 }
   test_env.run(async fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "unconfigured-do")
     let storage = do_ctx.storage
@@ -449,7 +438,7 @@ test "TestEnv negative DO storage list limit rejected (all targets)" {
 ///|
 test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
   let seen_methods : Array[String] = []
-  let seen_bodies : Array[Int32] = []
+  let seen_bodies : Array[Int] = []
   let env = TestEnv::new().with_fetch_mock(fn(_url, http_method, _headers, body) {
     seen_methods.push(http_method)
     seen_bodies.push(body.length())

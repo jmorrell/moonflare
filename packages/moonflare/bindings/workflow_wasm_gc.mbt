@@ -4,12 +4,12 @@ pub struct WorkflowStep {}
 
 ///|
 fn workflow_step_config_json(config : WorkflowStepConfig) -> Json {
-  let cm = meta_map()
-  let rm = meta_map()
+  let cm : Map[String, Json] = Map([])
+  let rm : Map[String, Json] = Map([])
   let mut has_retries = false
   match config.retries_limit {
     Some(limit) => {
-      rm.set("limit", Json::number(limit.to_double()))
+      rm.set("limit", ToJson::to_json(limit))
       has_retries = true
     }
     None => ()
@@ -42,16 +42,10 @@ fn workflow_step_config_json(config : WorkflowStepConfig) -> Json {
 fn encode_workflow_outcome(
   outcome : Result[Json, Error],
 ) -> @transport.RawResult raise Error {
-  let out = meta_map()
   match outcome {
-    Ok(val) => {
-      out.set("result", val)
-      { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
-    }
-    Err(NonRetryableError(msg)) => {
-      out.set("nonRetryableError", Json::string(msg))
-      { meta: @runtime.stringify_json(Json::object(out)), body: b"" }
-    }
+    Ok(val) => { meta: @runtime.stringify_json({ "result": val }), body: b"" }
+    Err(NonRetryableError(msg)) =>
+      { meta: @runtime.stringify_json({ "nonRetryableError": msg }), body: b"" }
     Err(err) => raise err
   }
 }
@@ -78,18 +72,20 @@ pub async fn WorkflowStep::do_step(
     }
     encode_workflow_outcome(outcome)
   })
-  let m = meta_map()
-  m.set("name", Json::string(name))
-  m.set("callbackId", Json::number(callback_id.to_double()))
-  match config {
-    Some(cfg) => m.set("config", workflow_step_config_json(cfg))
-    None => ()
+  let meta : Json = match config {
+    Some(cfg) =>
+      {
+        "name": name,
+        "callbackId": callback_id,
+        "config": workflow_step_config_json(cfg),
+      }
+    None => { "name": name, "callbackId": callback_id }
   }
   let outcome : Result[
     @transport.TransportResponse,
     @runtime.HostError,
   ] = try {
-    Ok(host_call("workflow.step_do", Json::object(m)))
+    Ok(host_call("workflow.step_do", meta))
   } catch {
     e => Err(e)
   }
@@ -101,10 +97,7 @@ pub async fn WorkflowStep::do_step(
         Some(String(msg)) => raise NonRetryableError(msg)
         _ => ()
       }
-      match obj.get("result") {
-        Some(v) => v
-        None => Json::null()
-      }
+      obj.get("result").unwrap_or(Json::null())
     }
     Err(err) => raise err
   }
@@ -133,10 +126,7 @@ pub async fn WorkflowStep::sleep(
   duration : String,
 ) -> Unit raise @runtime.HostError {
   let _ = self
-  let m = meta_map()
-  m.set("name", Json::string(name))
-  m.set("duration", Json::string(duration))
-  let _ = host_call("workflow.step_sleep", Json::object(m))
+  let _ = host_call("workflow.step_sleep", { "name": name, "duration": duration })
   ()
 }
 
@@ -148,10 +138,10 @@ pub async fn WorkflowStep::sleep_until(
   timestamp_iso : String,
 ) -> Unit raise @runtime.HostError {
   let _ = self
-  let m = meta_map()
-  m.set("name", Json::string(name))
-  m.set("timestamp", Json::string(timestamp_iso))
-  let _ = host_call("workflow.step_sleep_until", Json::object(m))
+  let _ = host_call("workflow.step_sleep_until", {
+    "name": name,
+    "timestamp": timestamp_iso,
+  })
   ()
 }
 
@@ -164,20 +154,14 @@ pub async fn WorkflowStep::wait_for_event(
   timeout? : String,
 ) -> WorkflowStepEvent raise @runtime.HostError {
   let _ = self
-  let m = meta_map()
-  m.set("name", Json::string(name))
-  m.set("eventType", Json::string(event_type))
-  match timeout {
-    Some(t) => m.set("timeout", Json::string(t))
-    None => ()
+  let meta : Json = match timeout {
+    Some(t) => { "name": name, "eventType": event_type, "timeout": t }
+    None => { "name": name, "eventType": event_type }
   }
-  let resp = host_call("workflow.step_wait_for_event", Json::object(m))
+  let resp = host_call("workflow.step_wait_for_event", meta)
   let obj = parse_meta_object(resp.meta)
   {
-    payload: match obj.get("payload") {
-      Some(v) => v
-      None => Json::null()
-    },
+    payload: obj.get("payload").unwrap_or(Json::null()),
     timestamp: obj_get_string_or(obj, "timestamp", ""),
     event_type: obj_get_string_or(obj, "type", event_type),
   }
@@ -207,15 +191,12 @@ pub fn on_workflow_run(
       _ => Map([])
     }
     let event : WorkflowEvent = {
-      payload: match event_obj.get("payload") {
-        Some(v) => v
-        None => Json::null()
-      },
+      payload: event_obj.get("payload").unwrap_or(Json::null()),
       timestamp: obj_get_string_or(event_obj, "timestamp", ""),
       instance_id: obj_get_string_or(event_obj, "instanceId", ""),
       workflow_name: obj_get_string_or(event_obj, "workflowName", ""),
     }
-    let step : WorkflowStep = WorkflowStep::{ }
+    let step : WorkflowStep = WorkflowStep::{}
     let outcome : Result[Json, Error] = try {
       Ok(handler(ctx, env, event, step))
     } catch {

@@ -86,7 +86,7 @@ pub async fn submit_form(
     "name": name,
     "file_name": file_name,
     "content_type": content_type,
-    "upload_bytes": upload_bytes.to_double(),
+    "upload_bytes": upload_bytes,
   })
 }
 ```
@@ -111,22 +111,22 @@ let cookie = @http.SetCookie::new(
 
 ## Response
 
-`Response` has one public field, `status : Int32`. Constructors and helpers return copy-on-write responses that chain:
+`Response` has one public field, `status : Int`. Constructors and helpers return copy-on-write responses that chain:
 
 | Function | Signature | Defaults |
 | :--- | :--- | :--- |
-| `Response::text` | `(String, status? : Int32) -> Response` | `status=200`, `text/plain; charset=utf-8` |
-| `Response::html` | `(String, status? : Int32) -> Response` | `status=200`, `text/html; charset=utf-8` |
-| `Response::json` | `(@json.Json, status? : Int32) -> Response` | `status=200`, `application/json; charset=utf-8` |
-| `Response::json_str` | `(String, status? : Int32) -> Response` | Sends a pre-serialized JSON string |
-| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int32) -> Response` | Serializes a `#derive(ToJson)` value |
-| `Response::bytes` | `(Bytes, status? : Int32, content_type? : String) -> Response` | `status=200`, `application/octet-stream` |
-| `Response::new` | `(Bytes, status? : Int32, headers? : Headers) -> Response` | `status=200` |
-| `Response::redirect` | `(String, status? : Int32) -> Response` | `status=302`, sets `location` |
+| `Response::text` | `(String, status? : Int) -> Response` | `status=200`, `text/plain; charset=utf-8` |
+| `Response::html` | `(String, status? : Int) -> Response` | `status=200`, `text/html; charset=utf-8` |
+| `Response::json` | `(@json.Json, status? : Int) -> Response` | `status=200`, `application/json; charset=utf-8` |
+| `Response::json_str` | `(String, status? : Int) -> Response` | Sends a pre-serialized JSON string |
+| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int) -> Response` | Serializes a `#derive(ToJson)` value |
+| `Response::bytes` | `(Bytes, status? : Int, content_type? : String) -> Response` | `status=200`, `application/octet-stream` |
+| `Response::new` | `(Bytes, status? : Int, headers? : Headers) -> Response` | `status=200` |
+| `Response::redirect` | `(String, status? : Int) -> Response` | `status=302`, sets `location` |
 | `Response::not_found` | `(msg? : String) -> Response` | `status=404`, default message `"Not Found"` |
-| `Response::error` | `(String, status? : Int32) -> Response` | `status=500` |
-| `Response::stream` | `(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Response` | Streaming body |
-| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
+| `Response::error` | `(String, status? : Int) -> Response` | `status=500` |
+| `Response::stream` | `(ReadableStream, status? : Int, headers? : Headers, content_type? : String) -> Response` | Streaming body |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : Headers) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
 | `Response::with_header` | `(Self, String, String) -> Self` | Sets or replaces a header |
 | `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends an additional header value |
 | `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
@@ -190,7 +190,7 @@ pub async fn SseWriter::send(
   String,
   event? : String,
   id? : String,
-  retry? : Int32,
+  retry? : Int,
 ) -> Unit raise @runtime.HostError
 pub async fn SseWriter::comment(Self, String) -> Unit raise @runtime.HostError
 pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
@@ -251,9 +251,7 @@ Cloudflare Workers has no built-in router. For a few routes, match on `req.http_
 Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, instantiate `@router.Router[AppEnv]` so route handlers receive typed `env : AppEnv` directly (or `@router.Router[@runtime.Env]` for raw env). Handlers have type `async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response` and may raise; omit `async` on synchronous route handlers to avoid warning `E0067`. Middleware has type `async (req, env, ctx, next) -> @http.Response`, where `next(req, env, ctx)` runs the remaining chain; a middleware can short-circuit by returning without calling `next`.
 
 ```moonbit
-let app : @router.Router[AppEnv] = {
-  let r : @router.Router[AppEnv] = @router.Router::new()
-  r
+let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
   .use_middleware(async fn(req, env, ctx, next) {
     let resp = next(req, env, ctx)
     resp.with_header("x-powered-by", "moonflare")
@@ -272,7 +270,6 @@ let app : @router.Router[AppEnv] = {
   .on_error(fn(_req, _env, _ctx, err) {
     @http.Response::text("custom error: \{err}", status=500)
   })
-}
 
 pub async fn fetch(
   req : @http.Request,

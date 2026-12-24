@@ -40,7 +40,7 @@ test "typed helpers body_as" {
     id: "m1",
     timestamp_ms: 0L,
     attempts: 1,
-    body: Json::object(Map([("event", Json::string("created"))])),
+    body: { "event": "created" },
   }
   let body : Json = msg.body_as() catch { _ => Json::null() }
   assert_eq(body.stringify(), "{\"event\":\"created\"}")
