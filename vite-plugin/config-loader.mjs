@@ -11,11 +11,71 @@
  */
 
 import fs from "node:fs";
-import {
-  ConfigValidationError,
-  loadAndParseConfig,
-  loadConfig,
-} from "@cloudflare/config";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const CLOUDFLARE_CONFIG_CACHE = new Map();
+
+/**
+ * Resolve an ESM/CJS package entry starting from `startDir`, walking up
+ * ancestor directories so consumer-installed `@cloudflare/config` (including
+ * ESM-only exports like `{"import": "./dist/index.mjs"}` without a `require`
+ * condition) resolves cleanly when `moonflare` is installed via a local
+ * `file:` symlink.
+ */
+export function resolvePackageFromRoot(pkgName, startDir) {
+  let dir = path.resolve(startDir);
+  while (true) {
+    const req = createRequire(path.join(dir, "package.json"));
+    try {
+      return pathToFileURL(req.resolve(pkgName)).href;
+    } catch (err) {
+      if (
+        err?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
+        err?.code === "MODULE_NOT_FOUND"
+      ) {
+        const pkgJsonPath = path.join(dir, "node_modules", pkgName, "package.json");
+        if (fs.existsSync(pkgJsonPath)) {
+          const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));
+          const exp = pkg.exports?.["."];
+          const entry =
+            (typeof exp === "string"
+              ? exp
+              : typeof exp?.import === "string"
+                ? exp.import
+                : exp?.import?.default || exp?.default) ||
+            pkg.module ||
+            pkg.main;
+          if (typeof entry === "string") {
+            return pathToFileURL(
+              path.resolve(path.dirname(pkgJsonPath), entry),
+            ).href;
+          }
+        }
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+async function importCloudflareConfig(projectRoot) {
+  const resolvedUrl = projectRoot
+    ? resolvePackageFromRoot("@cloudflare/config", projectRoot)
+    : null;
+  const cacheKey = resolvedUrl || "@cloudflare/config";
+  if (CLOUDFLARE_CONFIG_CACHE.has(cacheKey)) {
+    return CLOUDFLARE_CONFIG_CACHE.get(cacheKey);
+  }
+  const mod = resolvedUrl
+    ? await import(resolvedUrl)
+    : await import("@cloudflare/config");
+  CLOUDFLARE_CONFIG_CACHE.set(cacheKey, mod);
+  return mod;
+}
 
 const ENV_BINDING_KINDS = {
   kv: "kv",
@@ -140,8 +200,14 @@ export function normalizeWorkerConfig(config) {
 /**
  * Load and evaluate a `cloudflare.config.{ts,mts,js,mjs,cjs}` file.
  *
+ * Resolves `@cloudflare/config` from `options.projectRoot` (defaulting to
+ * `path.dirname(configPath)`) first so local `file:` symlink installs pick up
+ * the consumer project's `@cloudflare/config`, then falls back to MoonFlare's
+ * own dependency.
+ *
  * @param {string} configPath
  * @param {import("@cloudflare/config").ConfigContext} [ctx]
+ * @param {{ projectRoot?: string }} [options]
  * @returns {Promise<{
  *   configPath: string | null,
  *   config: any,
@@ -149,7 +215,11 @@ export function normalizeWorkerConfig(config) {
  *   dependencies: Set<string>,
  * }>}
  */
-export async function loadCloudflareWorkerConfig(configPath, ctx = {}) {
+export async function loadCloudflareWorkerConfig(
+  configPath,
+  ctx = {},
+  options = {},
+) {
   if (!configPath || !fs.existsSync(configPath)) {
     return {
       configPath: configPath || null,
@@ -158,6 +228,10 @@ export async function loadCloudflareWorkerConfig(configPath, ctx = {}) {
       dependencies: new Set(),
     };
   }
+
+  const projectRoot = options.projectRoot || path.dirname(path.resolve(configPath));
+  const { ConfigValidationError, loadAndParseConfig, loadConfig } =
+    await importCloudflareConfig(projectRoot);
 
   const resolvedCtx = { isPreview: false, ...ctx };
   let config;

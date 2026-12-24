@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { moonflareJs } from "../vite-plugin/js.mjs";
 import { moonflareWasm } from "../vite-plugin/wasm.mjs";
@@ -5492,5 +5492,100 @@ export default {
         pipelineEntrypoints: [{ name: "Shared" }],
       }),
     ).toThrow(/Duplicate entrypoint export name "Shared"/);
+  });
+});
+
+describe("@cloudflare/config resolution under local file: symlinks", () => {
+  it("resolves consumer-local ESM-only @cloudflare/config before fallback", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-symlink-cfg-"));
+    try {
+      const consumerDir = path.join(tmp, "consumer");
+      const linkedPkgDir = path.join(tmp, "moonflare-local", "vite-plugin");
+      const consumerCfCfgDir = path.join(
+        consumerDir,
+        "node_modules",
+        "@cloudflare",
+        "config",
+        "dist",
+      );
+      fs.mkdirSync(consumerCfCfgDir, { recursive: true });
+      fs.mkdirSync(linkedPkgDir, { recursive: true });
+
+      // Copy config-loader.mjs into a simulated local `file:` symlink package
+      // that has NO node_modules of its own.
+      fs.copyFileSync(
+        path.join(ROOT, "vite-plugin", "config-loader.mjs"),
+        path.join(linkedPkgDir, "config-loader.mjs"),
+      );
+      fs.writeFileSync(
+        path.join(tmp, "moonflare-local", "package.json"),
+        JSON.stringify({ name: "moonflare", type: "module" }),
+      );
+      fs.mkdirSync(path.join(consumerDir, "node_modules"), { recursive: true });
+      fs.symlinkSync(
+        path.join(tmp, "moonflare-local"),
+        path.join(consumerDir, "node_modules", "moonflare"),
+        "dir",
+      );
+
+      // Install a stub ESM-only `@cloudflare/config` ONLY in consumer/node_modules.
+      fs.writeFileSync(
+        path.join(consumerDir, "package.json"),
+        JSON.stringify({ name: "consumer", type: "module" }),
+      );
+      fs.writeFileSync(
+        path.join(consumerDir, "node_modules", "@cloudflare", "config", "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: {
+            ".": {
+              import: "./dist/index.mjs",
+            },
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(consumerCfCfgDir, "index.mjs"),
+        [
+          "export class ConfigValidationError extends Error {}",
+          "export async function loadAndParseConfig(configPath) {",
+          "  return {",
+          "    config: {",
+          "      worker: {",
+          "        name: 'resolved-from-consumer',",
+          "        env: { GREETING: { type: 'text', value: 'hi-from-stub' } },",
+          "      },",
+          "    },",
+          "    dependencies: new Set([configPath]),",
+          "  };",
+          "}",
+          "export async function loadConfig(configPath) {",
+          "  return loadAndParseConfig(configPath);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const cfgPath = path.join(consumerDir, "cloudflare.config.ts");
+      fs.writeFileSync(cfgPath, "export default {};\n");
+
+      const loaderUrl = pathToFileURL(
+        path.join(consumerDir, "node_modules", "moonflare", "vite-plugin", "config-loader.mjs"),
+      ).href;
+      const { loadCloudflareWorkerConfig: symlinkedLoader, resolvePackageFromRoot } =
+        await import(loaderUrl);
+
+      const resolved = resolvePackageFromRoot("@cloudflare/config", consumerDir);
+      expect(resolved).toBe(pathToFileURL(path.join(consumerCfCfgDir, "index.mjs")).href);
+
+      const loaded = await symlinkedLoader(cfgPath);
+      expect(loaded.worker?.name).toBe("resolved-from-consumer");
+      expect(loaded.worker?.env).toEqual([
+        { key: "GREETING", kind: "var", type: "text", value: "hi-from-stub" },
+      ]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
