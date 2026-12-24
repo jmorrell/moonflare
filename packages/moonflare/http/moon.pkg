@@ -33,5 +33,7 @@ options(
     "on_fetch_wasm_gc.mbt": [ "wasm-gc" ],
     "stream_js.mbt": [ "js" ],
     "stream_wasm_gc.mbt": [ "wasm-gc" ],
+    "http_js_wbtest.mbt": [ "js" ],
+    "http_wasm_gc_wbtest.mbt": [ "wasm-gc" ],
   },
 )

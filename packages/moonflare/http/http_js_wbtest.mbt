@@ -1,0 +1,157 @@
+///|
+async test "ReadableStream from_bytes read, read_all, and cancel on js" {
+  let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
+  let first = s1.read() catch { _ => None }
+  match first {
+    Some(bytes) => assert_eq(@runtime.decode_utf8_lossy(bytes), "chunk")
+    None => assert_true(false)
+  }
+  let eof = s1.read() catch { _ => None }
+  assert_true(eof is None)
+  let s2 = ReadableStream::from_bytes(@runtime.encode_utf8("streamed"))
+  let all = s2.read_all() catch { _ => b"" }
+  assert_eq(@runtime.decode_utf8_lossy(all), "streamed")
+  let s3 = ReadableStream::from_bytes(@runtime.encode_utf8("cancelled"))
+  s3.cancel() catch { _ => () }
+  let after_cancel = s3.read() catch { _ => None }
+  assert_true(after_cancel is None)
+}
+
+///|
+async test "stream pair and SseWriter stream SSE on js" {
+  let (stream, writer) = create_stream_pair()
+  @transport.run_async(async fn() noraise {
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("hello", event="greeting", id="7", retry=5000) catch {
+      _ => ()
+    }
+    let _ = sse.send("line1\nline2") catch { _ => () }
+    let _ = sse.comment("ping") catch { _ => () }
+    let _ = sse.close() catch { _ => () }
+  })
+  let all = stream.read_all() catch { _ => b"" }
+  assert_eq(
+    @runtime.decode_utf8_lossy(all),
+    "event: greeting\nid: 7\nretry: 5000\ndata: hello\n\ndata: line1\ndata: line2\n\n: ping\n\n",
+  )
+}
+
+///|
+async test "Response::sse sets SSE headers and streams producer output on js" {
+  let resp = Response::sse(async fn(sse) {
+    sse.send("hello", event="greeting")
+    sse.send("world")
+  })
+  assert_eq(resp.status, 200)
+  assert_eq(
+    resp.header("content-type"),
+    Some("text/event-stream; charset=utf-8"),
+  )
+  assert_eq(resp.header("cache-control"), Some("no-cache"))
+  match resp.stream_body {
+    Some(raw) => {
+      let stream = ReadableStream::from_js(raw)
+      let all = stream.read_all() catch { _ => b"" }
+      assert_eq(
+        @runtime.decode_utf8_lossy(all),
+        "event: greeting\ndata: hello\n\ndata: world\n\n",
+      )
+    }
+    None => assert_true(false)
+  }
+}
+
+///|
+async test "buffered Response::stream preserves bytes on js" {
+  let bytes = @runtime.encode_utf8("hello buffered")
+  let resp = Response::stream(ReadableStream::from_bytes(bytes))
+  match resp.stream_js() {
+    Some(raw) => {
+      let all = ReadableStream::from_js(raw).read_all() catch { _ => b"" }
+      assert_eq(all, bytes)
+    }
+    None => assert_true(false)
+  }
+}
+
+///|
+async test "SseWriter normalizes CR/LF and rejects injection on js" {
+  let (stream, writer) = create_stream_pair()
+  @transport.run_async(async fn() noraise {
+    let sse = SseWriter::new(writer)
+    let _ = sse.send("a\r\nb\rc", event="ev\rt", id="id\rx", retry=5) catch {
+      _ => ()
+    }
+    let _ = sse.comment("c1\r\nc2\rc3") catch { _ => () }
+    let _ = sse.close() catch { _ => () }
+  })
+  let all = stream.read_all() catch { _ => b"" }
+  assert_eq(
+    @runtime.decode_utf8_lossy(all),
+    "event: evt\nid: idx\nretry: 5\ndata: a\ndata: b\ndata: c\n\n: c1\n: c2\n: c3\n\n",
+  )
+
+  let pair2 = create_stream_pair()
+  let sse2 = SseWriter::new(pair2.1)
+  let nul_rejected = try {
+    sse2.send("x", id="a\u{0}b")
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(nul_rejected)
+
+  let pair3 = create_stream_pair()
+  let sse3 = SseWriter::new(pair3.1)
+  let neg_rejected = try {
+    sse3.send("x", retry=-1)
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(neg_rejected)
+}
+
+///|
+async test "Request bytes then body_stream replays buffered body on js" {
+  let req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/"),
+    body=@runtime.encode_utf8("replay me"),
+  )
+  let _ = req.bytes() catch { _ => b"" }
+  let stream_opt = req.body_stream() catch { _ => None }
+  match stream_opt {
+    Some(s) =>
+      assert_eq(
+        @runtime.decode_utf8_lossy(s.read_all() catch { _ => b"" }),
+        "replay me",
+      )
+    None => assert_true(false)
+  }
+}
+
+///|
+extern "js" fn js_mock_raw_request(bytes : Bytes) -> @runtime.JsAny =
+  #| (bytes) => ({
+  #|   method: "POST",
+  #|   url: "https://example.com/",
+  #|   headers: new Headers(),
+  #|   body: null,
+  #|   cf: null,
+  #|   arrayBuffer: () => Promise.resolve(
+  #|     bytes instanceof Uint8Array
+  #|       ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  #|       : new ArrayBuffer(0)
+  #|   ),
+  #| })
+
+///|
+async test "Request from_js preserves raw bytes when text() precedes bytes()" {
+  let raw_bytes = Bytes::from_array([b'a', b'\xFF', b'b'])
+  let req = Request::from_js(js_mock_raw_request(raw_bytes))
+  let text = req.text() catch { _ => "" }
+  let bytes = req.bytes() catch { _ => b"" }
+  assert_true(text.contains("\u{FFFD}"))
+  assert_eq(bytes, raw_bytes)
+}

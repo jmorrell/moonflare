@@ -15,10 +15,17 @@ import {
   "moonbitlang/core/async",
 } for "wbtest"
 
+import {
+  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/bindings",
+} for "test"
+
 options(
   targets: {
     "mock_host_js.mbt": [ "js" ],
     "mock_host_wasm_gc.mbt": [ "wasm-gc" ],
     "testing_js_wbtest.mbt": [ "js" ],
+    "testing_wasm_gc_wbtest.mbt": [ "wasm-gc" ],
   },
 )

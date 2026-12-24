@@ -29,6 +29,7 @@ options(
     "sockets_js.mbt": [ "js" ],
     "tail_email_js.mbt": [ "js" ],
     "bindings_js_wbtest.mbt": [ "js" ],
+    "bindings_ws_do_js_wbtest.mbt": [ "js" ],
     "internal_wasm_gc.mbt": [ "wasm-gc" ],
     "durable_object_wasm_gc.mbt": [ "wasm-gc" ],
     "websocket_wasm_gc.mbt": [ "wasm-gc" ],
@@ -41,5 +42,6 @@ options(
     "sockets_wasm_gc.mbt": [ "wasm-gc" ],
     "tail_email_wasm_gc.mbt": [ "wasm-gc" ],
     "bindings_wasm_gc_wbtest.mbt": [ "wasm-gc" ],
+    "bindings_ws_do_wasm_gc_wbtest.mbt": [ "wasm-gc" ],
   },
 )

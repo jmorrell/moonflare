@@ -1958,3 +1958,88 @@ async test "TestEnv stale JS Worker and DO contexts do not run wait_until or blo
   assert_eq(test_kv_get(env2, "ok"), Some("scope2"))
   assert_eq(js_globals_clean(), true)
 }
+
+
+///|
+test "TestEnv globals clean after normal and throwing runs (js)" {
+  let env = TestEnv::new().with_do_storage("DO")
+  env.do_storage_put("DO", "k", Json::string("v"))
+  env.run(async fn(e, ctx) {
+    let _ = ctx
+    let do_ctx = env.do_context(e, "DO")
+    let _ = do_ctx.storage.get("k") catch { _ => None }
+  })
+  assert_eq(js_globals_clean(), true)
+  let raised : Ref[Bool] = { val: false }
+  let _ = env.run(async fn(e, ctx) {
+    let _ = ctx
+    let do_ctx = env.do_context(e, "DO")
+    let _ = do_ctx.storage.get("k") catch { _ => None }
+    raise @runtime.HostError("boom")
+  }) catch {
+    _ => raised.val = true
+  }
+  assert_eq(raised.val, true)
+  assert_eq(js_globals_clean(), true)
+}
+
+///|
+async test "TestEnv run_async globals clean after throwing run (js)" {
+  let env = TestEnv::new().with_do_storage("DO")
+  let raised : Ref[Bool] = { val: false }
+  env.run_async(async fn(e, ctx) {
+    let _ = ctx
+    let do_ctx = env.do_context(e, "DO")
+    let _ = do_ctx.storage.get("k") catch { _ => None }
+    raise @runtime.HostError("boom")
+  }) catch {
+    _ => raised.val = true
+  }
+  assert_eq(raised.val, true)
+  assert_eq(js_globals_clean(), true)
+}
+
+///|
+test "TestEnv SyncPromise chaining, throw, and all (js)" {
+  let raw = js_sync_promise_probe()
+  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  match parsed {
+    Object(obj) => {
+      match obj.get("chain") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 1)
+          match arr[0] {
+            Number(n, ..) => assert_eq(n.to_int(), 20)
+            _ => assert_true(false)
+          }
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("thrown"), Some(Json::string("boom")))
+      assert_eq(obj.get("caught"), Some(Json::string("caught-err")))
+      assert_eq(obj.get("finallyRan"), Some(Json::boolean(true)))
+      assert_eq(obj.get("finallyVal"), Some(Json::number(7.0)))
+      assert_eq(obj.get("allRejected"), Some(Json::string("nope")))
+      assert_eq(obj.get("nestedRejected"), Some(Json::string("nested-rej")))
+      match obj.get("setValues") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 2)
+          assert_eq(arr[0], Json::number(4.0))
+          assert_eq(arr[1], Json::number(5.0))
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("adoptedThenable"), Some(Json::number(99.0)))
+      match obj.get("allValues") {
+        Some(Array(arr)) => {
+          assert_eq(arr.length(), 2)
+          assert_eq(arr[0], Json::number(2.0))
+          assert_eq(arr[1], Json::number(3.0))
+        }
+        _ => assert_true(false)
+      }
+      assert_eq(obj.get("propagated"), Some(Json::string("r")))
+    }
+    _ => assert_true(false)
+  }
+}
