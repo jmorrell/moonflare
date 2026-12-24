@@ -7,7 +7,7 @@ import {
 import { EmailMessage } from "cloudflare:email";
 import { RpcTarget } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import worker from "./worker.mbt";
+import worker from "./src/worker.mbt";
 
 async function fetchWithTestEnv(path: string, extraEnv: Record<string, unknown>) {
   const testEnv = { ...env, ...extraEnv };
