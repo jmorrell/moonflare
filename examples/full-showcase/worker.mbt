@@ -55,7 +55,7 @@ fn not_found_json(message : String) -> @http.Response {
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
   @host_ffi.install()
-  let router = @router.Router::new()
+  let router : @router.Router[@runtime.Env] = @router.Router::new()
   let _ = router.use_middleware(async fn(req, env, ctx, next) {
     let resp = next(req, env, ctx)
     resp.with_header("x-powered-by", "moonflare")

@@ -66,7 +66,7 @@ extern "js" fn js_tcp_close(state : @runtime.JsAny) -> @runtime.JsAny =
 ///|
 pub async fn connect_tcp(
   hostname : String,
-  port : Int32,
+  port : Int,
   secure_transport~ : String = "off",
   allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @runtime.HostError {

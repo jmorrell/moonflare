@@ -3,7 +3,7 @@
 pub async fn[T : @json.FromJson] KVNamespace::get_as(
   self : KVNamespace,
   key : String,
-) -> T? {
+) -> T? raise Error {
   match self.get_json(key) {
     Some(j) => Some(@json.from_json(j))
     None => None
@@ -80,7 +80,7 @@ pub async fn[T : @json.ToJson] WorkflowInstance::send_event_value(
 /// Fetch the first row of a query and decode it into a typed value.
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   self : D1PreparedStatement,
-) -> T? {
+) -> T? raise Error {
   match self.first() {
     Some(j) => Some(@json.from_json(j))
     None => None
@@ -91,7 +91,7 @@ pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
 /// Decode every row of a D1 result into a typed value.
 pub fn[T : @json.FromJson] D1Result::rows_as(
   self : D1Result,
-) -> Array[T] raise {
+) -> Array[T] raise @json.JsonDecodeError {
   let out : Array[T] = []
   for row in self.results {
     let item : T = @json.from_json(row)
@@ -238,7 +238,7 @@ pub async fn AiSearchInstance::search_query(
   self : AiSearchInstance,
   query : String,
 ) -> Json raise CfError {
-  self.search(Json::object(Map([("query", Json::string(query))])))
+  self.search({ "query": query })
 }
 
 ///|

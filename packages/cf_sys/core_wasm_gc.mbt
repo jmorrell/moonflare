@@ -179,7 +179,7 @@ pub fn js_as_double(v : JsValue) -> Double {
 }
 
 ///|
-pub fn js_as_int(v : JsValue) -> Int32 {
+pub fn js_as_int(v : JsValue) -> Int {
   wasm_as_int(v)
 }
 
@@ -194,7 +194,7 @@ pub fn js_from_bool(b : Bool) -> JsValue {
 }
 
 ///|
-pub fn js_from_int(i : Int32) -> JsValue {
+pub fn js_from_int(i : Int) -> JsValue {
   wasm_from_int(i)
 }
 

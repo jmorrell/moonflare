@@ -20,9 +20,7 @@ pub fn now_ms() -> Int64 {
 
 ///|
 /// Asynchronously sleep for `ms` milliseconds (`setTimeout`).
-pub async fn sleep_ms(ms : Int32) -> Unit raise HostError {
+pub async fn sleep_ms(ms : Int) -> Unit raise HostError {
   let clamped = if ms > 0 { ms } else { 0 }
-  let m : Map[String, Json] = Map([])
-  m.set("ms", Json::number(clamped.to_double()))
-  let _ = host_call("core.sleep", Json::object(m))
+  let _ = host_call("core.sleep", { "ms": clamped })
 }

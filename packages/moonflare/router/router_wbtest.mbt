@@ -268,9 +268,9 @@ test "Router custom not_found and on_error fallbacks" {
       test_async_touch()
       @http.Response::text("custom not found", status=418)
     })
-    .on_error(async fn(_req, _env, _ctx) {
+    .on_error(async fn(_req, _env, _ctx, err) {
       test_async_touch()
-      @http.Response::text("handled", status=503)
+      @http.Response::text("handled: \{err}", status=503)
     })
   let nf_status : Ref[Int32] = { val: 0, }
   let nf_body : Ref[String] = { val: "", }
@@ -295,7 +295,7 @@ test "Router custom not_found and on_error fallbacks" {
   assert_eq(nf_status.val, 418)
   assert_eq(nf_body.val, "custom not found")
   assert_eq(err_status.val, 503)
-  assert_eq(err_body.val, "handled")
+  assert_eq(err_body.val, "handled: boom")
 }
 
 ///|
@@ -422,4 +422,49 @@ test "Router use_cors handles preflight OPTIONS and adds CORS headers to respons
   assert_eq(preflight_origin.val, Some("https://app.example.com"))
   assert_eq(get_status.val, 200)
   assert_eq(get_origin.val, Some("https://app.example.com"))
+}
+
+///|
+priv struct TestAppEnv {
+  greeting : String
+}
+
+///|
+test "Router[E] supports custom typed env and Context[E]" {
+  let router : Router[TestAppEnv] = Router::new()
+  let _ = router
+    .get("/greet/:who", fn(req, env, _ctx) {
+      let who = req.param("who").unwrap_or("world")
+      @http.Response::text("\{env.greeting}, \{who}!")
+    })
+    .get("/fail", (_req, _env, _ctx) => {
+      raise @runtime.HostError("custom failure")
+    })
+    .on_error(fn(_req, env, _ctx, err) {
+      @http.Response::text("\{env.greeting} error: \{err}", status=502)
+    })
+  let env : TestAppEnv = { greeting: "Hello" }
+  let ok_body : Ref[String] = { val: "" }
+  let err_status : Ref[Int] = { val: 0 }
+  let err_body : Ref[String] = { val: "" }
+  @runtime.run_async_for_test(async fn() noraise {
+    let ok = router.handle_context(
+      Context::new(
+        make_request(@http.Method::Get, "/greet/moon"),
+        env,
+        @runtime.ExecutionContext::new(0),
+      ),
+    )
+    ok_body.val = response_text(ok)
+    let bad = router.handle(
+      make_request(@http.Method::Get, "/fail"),
+      env,
+      @runtime.ExecutionContext::new(0),
+    )
+    err_status.val = bad.status
+    err_body.val = response_text(bad)
+  })
+  assert_eq(ok_body.val, "Hello, moon!")
+  assert_eq(err_status.val, 502)
+  assert_eq(err_body.val, "Hello error: custom failure")
 }

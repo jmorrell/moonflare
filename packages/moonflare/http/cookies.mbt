@@ -60,7 +60,7 @@ pub(all) struct SetCookie {
   value : String
   path : String?
   domain : String?
-  max_age : Int32?
+  max_age : Int?
   expires : String?
   http_only : Bool
   secure : Bool
@@ -74,7 +74,7 @@ pub fn SetCookie::new(
   value : String,
   path? : String,
   domain? : String,
-  max_age? : Int32,
+  max_age? : Int,
   expires? : String,
   http_only~ : Bool = false,
   secure~ : Bool = false,

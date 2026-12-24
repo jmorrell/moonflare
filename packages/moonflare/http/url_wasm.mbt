@@ -1,5 +1,5 @@
 ///|
-fn hex_value(b : Int32) -> Int32 {
+fn hex_value(b : Int) -> Int {
   if b >= 48 && b <= 57 {
     b - 48
   } else if b >= 65 && b <= 70 {
@@ -54,44 +54,23 @@ pub(all) struct Url {
 }
 
 ///|
-fn is_valid_url_scheme(s : String) -> Bool {
-  if s.length() == 0 {
-    return false
+/// Strictly parse an absolute (e.g. `https://example.com/a?b=1`) or
+/// path-relative (e.g. `/a?b=1`) URL, returning `None` for malformed inputs.
+pub fn Url::try_parse(raw : String) -> Url? {
+  let has_scheme = match validate_url_syntax(raw) {
+    Some(v) => v
+    None => return None
   }
-  let mut idx = 0
-  for c in s {
-    let code = c.to_int()
-    let is_alpha = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
-    if idx == 0 {
-      if !is_alpha {
-        return false
-      }
-    } else {
-      let is_digit = code >= 48 && code <= 57
-      let is_sym = code == 43 || code == 45 || code == 46 // +, -, .
-      if !(is_alpha || is_digit || is_sym) {
-        return false
-      }
-    }
-    idx = idx + 1
-  }
-  true
-}
-
-///|
-/// Parse an absolute (or path-only) URL string.
-pub fn Url::parse(raw : String) -> Url {
   let mut scheme = ""
   let mut rest = raw
-  match raw.find("://") {
-    Some(idx) => {
-      let prefix = raw[:idx].to_owned()
-      if is_valid_url_scheme(prefix) {
-        scheme = prefix
+  if has_scheme {
+    match raw.find("://") {
+      Some(idx) => {
+        scheme = raw[:idx].to_owned().to_lower()
         rest = raw[idx + 3:].to_owned()
       }
+      None => return None
     }
-    None => ()
   }
   let without_fragment = match rest.find("#") {
     Some(idx) => rest[:idx].to_owned()
@@ -108,7 +87,7 @@ pub fn Url::parse(raw : String) -> Url {
   }
   let mut host = ""
   let mut pathname = "/"
-  if before_query.has_prefix("/") {
+  if !has_scheme {
     pathname = before_query
   } else {
     match before_query.find("/") {
@@ -147,7 +126,19 @@ pub fn Url::parse(raw : String) -> Url {
       }
     }
   }
-  { raw, scheme, host, pathname, search, query, }
+  Some({ raw, scheme, host, pathname, search, query })
+}
+
+///|
+/// Parse an absolute (or path-only) URL string, falling back to a safe root
+/// URL if `raw` is malformed. Prefer `Url::try_parse` when validating
+/// untrusted input.
+pub fn Url::parse(raw : String) -> Url {
+  match Url::try_parse(raw) {
+    Some(u) => u
+    None =>
+      { raw, scheme: "", host: "", pathname: "/", search: "", query: Map([]) }
+  }
 }
 
 ///|
@@ -158,13 +149,9 @@ pub fn Url::query_get(self : Url, key : String) -> String? {
 
 ///|
 /// Look up an integer query parameter, falling back to `default_val`.
-pub fn Url::query_int(self : Url, key : String, default_val : Int32) -> Int32 {
+pub fn Url::query_int(self : Url, key : String, default_val : Int) -> Int {
   match self.query.get(key) {
-    Some(raw) =>
-      match @runtime.parse_int(raw) {
-        Some(v) => v
-        None => default_val
-      }
+    Some(raw) => @runtime.parse_int(raw).unwrap_or(default_val)
     None => default_val
   }
 }

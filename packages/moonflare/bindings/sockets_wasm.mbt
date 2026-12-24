@@ -15,7 +15,7 @@ fn tcp_meta(self : TcpSocket) -> Json {
 ///|
 pub async fn connect_tcp(
   hostname : String,
-  port : Int32,
+  port : Int,
   secure_transport~ : String = "off",
   allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @runtime.HostError {

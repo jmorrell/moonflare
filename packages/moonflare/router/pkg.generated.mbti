@@ -11,37 +11,41 @@ import {
 // Errors
 
 // Types and methods
-pub struct Middleware {
-  call : async (@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response
+pub(all) struct Context[E] {
+  req : @http.Request
+  env : E
+  ctx : @runtime.ExecutionContext
+}
+pub fn[E] Context::new(@http.Request, E, @runtime.ExecutionContext) -> Self[E]
+
+pub struct Middleware[E] {
+  // private fields
 }
 
-pub struct Route {
-  http_method : @http.Method?
-  pattern : String
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+pub struct Route[E] {
+  // private fields
 }
 
-pub struct Router {
-  routes : Array[Route]
-  middlewares : Array[Middleware]
-  mut not_found_handler : (async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response)?
-  mut error_handler : (async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response)?
+pub struct Router[E] {
+  // private fields
 }
-pub fn Router::all(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::delete(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::get(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub async fn Router::handle(Self, @http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response noraise
-pub fn Router::new() -> Self
-pub fn Router::not_found(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::on_error(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::options(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::patch(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::post(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::put(Self, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::register(Self) -> Unit
-pub fn Router::route(Self, @http.Method, String, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> Self
-pub fn Router::use_cors(Self, @http.Cors) -> Self
-pub fn Router::use_middleware(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response) -> Self
+pub fn[E] Router::all(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::delete(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::get(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub async fn[E] Router::handle(Self[E], @http.Request, E, @runtime.ExecutionContext) -> @http.Response noraise
+pub async fn[E] Router::handle_context(Self[E], Context[E]) -> @http.Response noraise
+pub fn[E] Router::new() -> Self[E]
+pub fn[E] Router::not_found(Self[E], async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::on_error(Self[E], async (@http.Request, E, @runtime.ExecutionContext, Error) -> @http.Response) -> Self[E]
+pub fn[E] Router::options(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::patch(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::post(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::put(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn Router::register(Self[@runtime.Env]) -> Unit
+pub fn[E] Router::register_with(Self[E], (@runtime.Env) -> E) -> Unit
+pub fn[E] Router::route(Self[E], @http.Method, String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
+pub fn[E] Router::use_cors(Self[E], @http.Cors) -> Self[E]
+pub fn[E] Router::use_middleware(Self[E], async (@http.Request, E, @runtime.ExecutionContext, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> @http.Response) -> Self[E]
 
 // Type aliases
 

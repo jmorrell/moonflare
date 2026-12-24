@@ -142,7 +142,7 @@ pub async fn WebSocket::send_bytes(
 ///|
 pub async fn WebSocket::close(
   self : WebSocket,
-  code~ : Int32 = 1000,
+  code~ : Int = 1000,
   reason~ : String = "",
 ) -> Unit raise @runtime.HostError {
   let _ = @runtime.await_js(js_ws_close(self.raw, code, reason))

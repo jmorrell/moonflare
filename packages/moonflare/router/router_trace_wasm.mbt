@@ -15,27 +15,22 @@ fn emit_trace_route(meta : Json) -> Unit {
 
 ///|
 fn trace_matched_route(http_method : @http.Method, pattern : String) -> Unit {
-  let m : Map[String, Json] = Map([])
-  m.set("action", Json::string("route"))
-  m.set("method", Json::string(http_method.to_string()))
-  m.set("route", Json::string(pattern))
-  emit_trace_route(Json::object(m))
+  emit_trace_route({
+    "action": "route",
+    "method": http_method.to_string(),
+    "route": pattern,
+  })
 }
 
 ///|
 fn trace_route_error(err : Error) -> Unit {
-  let m : Map[String, Json] = Map([])
-  m.set("action", Json::string("error"))
-  m.set("message", Json::string("\{err}"))
-  emit_trace_route(Json::object(m))
+  emit_trace_route({ "action": "error", "message": "\{err}" })
 }
 
 ///|
-fn trace_5xx_status(status : Int32) -> Unit {
+fn trace_5xx_status(status : Int) -> Unit {
   if status < 500 {
     return
   }
-  let m : Map[String, Json] = Map([])
-  m.set("action", Json::string("status_error"))
-  emit_trace_route(Json::object(m))
+  emit_trace_route({ "action": "status_error" })
 }

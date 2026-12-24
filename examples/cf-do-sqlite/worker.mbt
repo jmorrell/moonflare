@@ -4,14 +4,11 @@ pub using @notes { type Notes }
 
 ///|
 fn board_of(req : @http.Request) -> String {
-  match req.param("board") {
-    Some(v) => v
-    None => "default"
-  }
+  req.param("board").unwrap_or("default")
 }
 
 ///|
-fn parse_id(req : @http.Request) -> Int32? {
+fn parse_id(req : @http.Request) -> Int? {
   match req.param("id") {
     Some(raw) => @runtime.parse_int(raw)
     None => None
@@ -19,18 +16,15 @@ fn parse_id(req : @http.Request) -> Int32? {
 }
 
 ///|
-fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
-  @http.Response::json(
-    Json::object(Map([("error", Json::string(message))])),
-    status~,
-  )
+fn json_error(message : String, status~ : Int = 400) -> @http.Response {
+  @http.Response::json({ "error": message }, status~)
 }
 
 ///|
 fn parse_pagination(
   req : @http.Request,
-) -> Result[(Int32?, Int32?), @http.Response] {
-  let limit : Int32? = match req.query("limit") {
+) -> Result[(Int?, Int?), @http.Response] {
+  let limit : Int? = match req.query("limit") {
     None => None
     Some(raw) =>
       match @runtime.parse_int(raw) {
@@ -41,7 +35,7 @@ fn parse_pagination(
           )
       }
   }
-  let offset : Int32? = match req.query("offset") {
+  let offset : Int? = match req.query("offset") {
     None => None
     Some(raw) =>
       match @runtime.parse_int(raw) {
@@ -53,8 +47,9 @@ fn parse_pagination(
 }
 
 ///|
-fn build_router() -> @router.Router {
-  @router.Router::new()
+fn build_router() -> @router.Router[AppEnv] {
+  let router : @router.Router[AppEnv] = @router.Router::new()
+  router
   .post("/boards/:board/notes", async fn(req, env, _ctx) {
     let board = board_of(req)
     let payload = req.json() catch {
@@ -77,7 +72,7 @@ fn build_router() -> @router.Router {
     if title.length() == 0 {
       return json_error("title is required")
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     let created = stub.create_note(title, body)
     @http.Response::json(created, status=201)
   })
@@ -87,12 +82,9 @@ fn build_router() -> @router.Router {
       Ok(pair) => pair
       Err(resp) => return resp
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     let notes = stub.list_notes(limit?, offset?)
-    let out : Map[String, Json] = Map([])
-    out.set("board", Json::string(board))
-    out.set("notes", Json::array(notes))
-    @http.Response::json(Json::object(out))
+    @http.Response::json({ "board": board, "notes": notes })
   })
   .get("/boards/:board/notes/:id", async fn(req, env, _ctx) {
     let board = board_of(req)
@@ -100,7 +92,7 @@ fn build_router() -> @router.Router {
       Some(n) => n
       None => return json_error("invalid id")
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     match stub.find_note(id) {
       Some(note) => @http.Response::json_value(note)
       None => @http.Response::not_found()
@@ -112,7 +104,7 @@ fn build_router() -> @router.Router {
       Ok(pair) => pair
       Err(resp) => return resp
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     let notes : Array[@notes.Note] = stub.all_notes(limit?, offset?)
     @http.Response::json_value(notes)
   })
@@ -122,7 +114,7 @@ fn build_router() -> @router.Router {
       Some(n) => n
       None => return json_error("invalid id")
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     match stub.toggle_note(id) {
       None => @http.Response::not_found()
       Some(updated) => @http.Response::json(updated)
@@ -134,21 +126,21 @@ fn build_router() -> @router.Router {
       Some(n) => n
       None => return json_error("invalid id")
     }
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     match stub.delete_note(id) {
-      true => @http.Response::json(Json::object(Map([("deleted", Json::boolean(true))])))
+      true => @http.Response::json({ "deleted": true })
       false => @http.Response::not_found()
     }
   })
   .get("/boards/:board/stats", async fn(req, env, _ctx) {
     let board = board_of(req)
-    let stub = AppEnv::from(env).notes().get_by_name(board)
+    let stub = env.notes().get_by_name(board)
     @http.Response::json(stub.stats())
   })
 }
 
 ///|
-let app : @router.Router = build_router()
+let app : @router.Router[AppEnv] = build_router()
 
 ///|
 /// `env` is the generated typed `AppEnv`; `moonflare/vite` wraps it with
@@ -158,5 +150,5 @@ pub async fn fetch(
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  app.handle(req, env.env(), ctx)
+  app.handle(req, env, ctx)
 }

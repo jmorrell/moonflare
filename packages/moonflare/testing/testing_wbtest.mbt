@@ -90,12 +90,9 @@ test "TestEnv run with fetch mock and router" {
         (404, [], b"")
       }
     })
-  let router = @router.Router::new().get("/ping", async fn(_req, env, _ctx) {
-    let route = env.var_opt("ROUTE") catch { _ => None }
-    let route_text = match route {
-      Some(v) => v
-      None => ""
-    }
+  let router : @router.Router[@runtime.Env] = @router.Router::new()
+  let _ = router.get("/ping", async fn(_req, env, _ctx) {
+    let route_text = (env.var_opt("ROUTE") catch { _ => None }).unwrap_or("")
     let upstream = @bindings.fetch(
       "https://example.com/upstream",
       http_method="POST",
@@ -103,11 +100,11 @@ test "TestEnv run with fetch mock and router" {
     ) catch {
       _ => { status: 0, headers: [], body: b"" }
     }
-    let out : Map[String, Json] = Map([])
-    out.set("route", Json::string(route_text))
-    out.set("upstream_status", Json::number(upstream.status.to_double()))
-    out.set("upstream_body", Json::string(upstream.text()))
-    @http.Response::json(Json::object(out))
+    @http.Response::json({
+      "route": route_text,
+      "upstream_status": upstream.status,
+      "upstream_body": upstream.text(),
+    })
   })
   let handler = async fn(
     req : @http.Request,

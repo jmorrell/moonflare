@@ -14,6 +14,17 @@ pub fn CfError::message(self : CfError) -> String {
 }
 
 ///|
+/// Return the error message as a `String`.
+pub fn CfError::to_string(self : CfError) -> String {
+  self.message()
+}
+
+///|
+pub impl Show for CfError with output(self, logger) {
+  logger.write_string(self.message())
+}
+
+///|
 /// Opaque JavaScript value handle (`any` on `--target js`, native Wasm `externref` on `--target wasm-gc`).
 #external
 pub type JsValue

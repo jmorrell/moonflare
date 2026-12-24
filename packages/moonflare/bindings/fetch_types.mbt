@@ -2,7 +2,7 @@
 /// Streaming outbound fetch response exposing status, final URL, redirect
 /// state, headers, and an unbuffered `ReadableStream` body.
 pub(all) struct StreamingFetchResponse {
-  status : Int32
+  status : Int
   url : String
   redirected : Bool
   headers : @http.Headers

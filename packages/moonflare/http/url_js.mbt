@@ -34,16 +34,19 @@ extern "js" fn js_percent_decode(input : String) -> String =
   #| }
 
 ///|
-extern "js" fn js_parse_url(raw : String) -> @runtime.JsAny =
-  #| (raw) => {
-  #|   const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw);
+extern "js" fn js_try_parse_url(raw : String, has_scheme : Bool) -> @runtime.JsAny =
+  #| (raw, hasScheme) => {
   #|   try {
   #|     const u = hasScheme ? new URL(raw) : new URL(raw, "http://mf.local");
   #|     return { u, hasScheme };
   #|   } catch (_) {
-  #|     return { u: new URL("http://mf.local/"), hasScheme: false };
+  #|     return null;
   #|   }
   #| }
+
+///|
+extern "js" fn js_fallback_url() -> @runtime.JsAny =
+  #| () => ({ u: new URL("http://mf.local/"), hasScheme: false })
 
 ///|
 extern "js" fn js_url_scheme(parsed : @runtime.JsAny) -> String =
@@ -86,9 +89,7 @@ pub struct Url {
 }
 
 ///|
-/// Parse an absolute (or path-only) URL string using V8's native `URL`.
-pub fn Url::parse(raw : String) -> Url {
-  let js_parsed = js_parse_url(raw)
+fn url_from_js_parsed(raw : String, js_parsed : @runtime.JsAny) -> Url {
   {
     raw,
     scheme: js_url_scheme(js_parsed),
@@ -96,6 +97,34 @@ pub fn Url::parse(raw : String) -> Url {
     pathname: js_url_pathname(js_parsed),
     search: js_url_search(js_parsed),
     js_parsed,
+  }
+}
+
+///|
+/// Strictly parse an absolute (e.g. `https://example.com/a?b=1`) or
+/// path-relative (e.g. `/a?b=1`) URL, returning `None` for malformed inputs.
+pub fn Url::try_parse(raw : String) -> Url? {
+  match validate_url_syntax(raw) {
+    None => None
+    Some(has_scheme) => {
+      let js_parsed = js_try_parse_url(raw, has_scheme)
+      if @runtime.js_is_nullish(js_parsed) {
+        None
+      } else {
+        Some(url_from_js_parsed(raw, js_parsed))
+      }
+    }
+  }
+}
+
+///|
+/// Parse an absolute (or path-only) URL string using V8's native `URL`,
+/// falling back to a safe root URL if `raw` is malformed. Prefer
+/// `Url::try_parse` when validating untrusted input.
+pub fn Url::parse(raw : String) -> Url {
+  match Url::try_parse(raw) {
+    Some(u) => u
+    None => url_from_js_parsed(raw, js_fallback_url())
   }
 }
 
@@ -112,13 +141,9 @@ pub fn Url::query_get(self : Url, key : String) -> String? {
 
 ///|
 /// Look up an integer query parameter, falling back to `default_val`.
-pub fn Url::query_int(self : Url, key : String, default_val : Int32) -> Int32 {
+pub fn Url::query_int(self : Url, key : String, default_val : Int) -> Int {
   match self.query_get(key) {
-    Some(raw) =>
-      match @runtime.parse_int(raw) {
-        Some(v) => v
-        None => default_val
-      }
+    Some(raw) => @runtime.parse_int(raw).unwrap_or(default_val)
     None => default_val
   }
 }

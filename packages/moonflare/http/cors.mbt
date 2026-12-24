@@ -8,7 +8,7 @@ pub(all) struct Cors {
   allowed_headers : Array[String]
   exposed_headers : Array[String]
   credentials : Bool
-  max_age : Int32?
+  max_age : Int?
 }
 
 ///|
@@ -23,7 +23,7 @@ pub fn Cors::new(
   allowed_headers~ : Array[String] = [],
   exposed_headers~ : Array[String] = [],
   credentials~ : Bool = false,
-  max_age? : Int32,
+  max_age? : Int,
 ) -> Cors {
   { origins, methods, allowed_headers, exposed_headers, credentials, max_age }
 }

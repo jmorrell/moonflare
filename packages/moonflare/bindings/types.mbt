@@ -1,6 +1,6 @@
 ///|
 pub(all) struct FetchResponse {
-  status : Int32
+  status : Int
   headers : Array[(String, String)]
   body : Bytes
 }
@@ -61,7 +61,7 @@ pub(open) trait DurableObject {
   async web_socket_close(
     Self,
     WebSocket,
-    Int32,
+    Int,
     String,
     Bool,
   ) -> Unit raise Error = _
@@ -120,8 +120,8 @@ impl DurableObject with retryable_methods(_self) {
 pub(all) struct SqlStorageResult {
   rows : Array[Json]
   column_names : Array[String]
-  rows_read : Int32
-  rows_written : Int32
+  rows_read : Int
+  rows_written : Int
 }
 
 ///|
@@ -142,7 +142,7 @@ pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
 /// Decode every row of a SQL result into a typed value.
 pub fn[T : FromJson] SqlStorageResult::rows_as(
   self : SqlStorageResult,
-) -> Array[T] raise Error {
+) -> Array[T] raise @json.JsonDecodeError {
   let out : Array[T] = []
   for row in self.rows {
     let item : T = @json.from_json(row)
@@ -155,7 +155,7 @@ pub fn[T : FromJson] SqlStorageResult::rows_as(
 /// Decode the first row of a SQL result into a typed value, if present.
 pub fn[T : FromJson] SqlStorageResult::one_as(
   self : SqlStorageResult,
-) -> T? raise Error {
+) -> T? raise @json.JsonDecodeError {
   match self.one() {
     Some(row) => {
       let item : T = @json.from_json(row)
@@ -186,7 +186,7 @@ pub async fn[T : ToJson] DurableObjectStorage::put_value(
   self : DurableObjectStorage,
   key : String,
   value : T,
-) -> Unit raise Error {
+) -> Unit raise @runtime.HostError {
   let encoded : Json = ToJson::to_json(value)
   self.put(key, encoded)
 }
@@ -221,7 +221,7 @@ pub fn[T : ToJson] SyncKvStorage::put_value(
 pub(all) struct QueueMessage {
   id : String
   timestamp_ms : Int64
-  attempts : Int32
+  attempts : Int
   body : Json
 }
 
@@ -232,7 +232,7 @@ pub(all) struct MessageBatch {
   priv mut ack_all_flag : Bool
   priv mut retry_all_flag : Bool
   priv acks : Array[String]
-  priv retries : Array[(String, Int32?)]
+  priv retries : Array[(String, Int?)]
 }
 
 ///|
@@ -259,7 +259,7 @@ pub fn MessageBatch::ack(self : MessageBatch, id : String) -> Unit {
 pub fn MessageBatch::retry(
   self : MessageBatch,
   id : String,
-  delay_seconds? : Int32,
+  delay_seconds? : Int,
 ) -> Unit {
   self.retries.push((id, delay_seconds))
 }

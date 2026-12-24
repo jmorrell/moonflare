@@ -56,7 +56,7 @@ pub(all) struct EmailMessage {
   to : String
   headers : Array[(String, String)]
   raw : Bytes
-  raw_size : Int32
+  raw_size : Int
   priv mut reject_reason : String?
   priv mut forward_to : String?
 }

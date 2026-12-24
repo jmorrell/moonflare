@@ -3,6 +3,7 @@ package "jmorrell/moonflare/runtime"
 
 import {
   "jmorrell/cf_sys",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -124,9 +125,12 @@ pub fn stringify_json(@json.Json) -> String
 pub fn wait_until(async () -> Unit noraise) -> Unit
 
 // Errors
+#derive(@debug.Debug)
 pub(all) suberror HostError {
   HostError(String)
 }
+pub fn HostError::message(Self) -> String
+pub fn HostError::to_string(Self) -> String
 pub impl Show for HostError
 
 // Types and methods

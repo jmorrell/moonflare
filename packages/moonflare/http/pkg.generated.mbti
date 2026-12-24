@@ -77,13 +77,13 @@ pub(all) struct Headers {
 pub fn Headers::append(Self, String, String) -> Unit
 pub fn Headers::delete(Self, String) -> Unit
 pub fn Headers::entries(Self) -> Array[(String, String)]
-pub fn Headers::from_json(@json.Json) -> Self
 pub fn Headers::get(Self, String) -> String?
 pub fn Headers::get_all(Self, String) -> Array[String]
 pub fn Headers::has(Self, String) -> Bool
 pub fn Headers::new() -> Self
 pub fn Headers::set(Self, String, String) -> Unit
-pub fn Headers::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Headers
+pub impl @json.ToJson for Headers
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Method {
@@ -98,6 +98,7 @@ pub(all) enum Method {
 }
 pub fn Method::parse(String) -> Self
 pub fn Method::to_string(Self) -> String
+pub impl Show for Method
 
 pub struct ReadableStream {
   // private fields
@@ -205,6 +206,7 @@ pub struct Url {
 pub fn Url::parse(String) -> Self
 pub fn Url::query_get(Self, String) -> String?
 pub fn Url::query_int(Self, String, Int32) -> Int32
+pub fn Url::try_parse(String) -> Self?
 
 // Type aliases
 

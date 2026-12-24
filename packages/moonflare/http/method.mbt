@@ -40,3 +40,8 @@ pub fn Method::to_string(self : Method) -> String {
     Method::Other(name) => name
   }
 }
+
+///|
+pub impl Show for Method with output(self, logger) {
+  logger.write_string(self.to_string())
+}

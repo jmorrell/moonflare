@@ -42,7 +42,7 @@ pub async fn SseWriter::send(
   data : String,
   event? : String,
   id? : String,
-  retry? : Int32,
+  retry? : Int,
 ) -> Unit raise @runtime.HostError {
   let buf = StringBuilder()
   match event {
@@ -121,7 +121,7 @@ fn copy_headers_for_stream(headers : Headers) -> Headers {
 /// is closed when it finishes, or aborted with the error reason if it raises.
 pub async fn Response::sse(
   producer : async (SseWriter) -> Unit raise Error,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response raise @runtime.HostError {
   let (stream, writer) = create_stream_pair()

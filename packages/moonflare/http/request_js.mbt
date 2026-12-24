@@ -99,7 +99,7 @@ pub fn Request::from_event(
         _ => "https://localhost/"
       }
       let headers = match obj.get("headers") {
-        Some(value) => Headers::from_json(value)
+        Some(value) => @json.from_json(value) catch { _ => Headers::new() }
         None => Headers::new()
       }
       let cf = match obj.get("cf") {

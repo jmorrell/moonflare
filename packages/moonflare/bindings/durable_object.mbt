@@ -1,6 +1,6 @@
 ///|
 pub struct DurableObjectResponse {
-  status : Int32
+  status : Int
   headers : Array[(String, String)]
   body : Bytes
   priv ws_upgrade : WebSocket?
@@ -11,7 +11,7 @@ pub struct DurableObjectResponse {
 /// Construct a plain (non-upgrade) Durable Object response.
 pub fn DurableObjectResponse::new(
   body : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Array[(String, String)] = [],
 ) -> DurableObjectResponse {
   { status, headers, body, ws_upgrade: None, stream_handle: 0 }
@@ -347,7 +347,7 @@ pub fn SyncKvStorage::delete(
 pub fn SyncKvStorage::list(
   self : SyncKvStorage,
   prefix? : String,
-  limit? : Int32,
+  limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
@@ -430,7 +430,7 @@ pub async fn DurableObjectStorage::delete(
 pub async fn DurableObjectStorage::list(
   self : DurableObjectStorage,
   prefix? : String,
-  limit? : Int32,
+  limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let m = meta_map()
   m.set("doId", Json::string(self.do_id))
@@ -544,8 +544,8 @@ pub struct DurableObjectContext {
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
-  incarnation : Int32
-  priv task_id : Int32
+  incarnation : Int
+  priv task_id : Int
 }
 
 ///|
@@ -553,7 +553,7 @@ pub fn DurableObjectContext::from_id(
   class_name : String,
   do_id : String,
   do_name~ : String? = None,
-  task_id~ : Int32 = 0,
+  task_id~ : Int = 0,
 ) -> DurableObjectContext {
   let sql : SqlStorage = { do_id, }
   let kv : SyncKvStorage = { do_id, }
@@ -898,7 +898,7 @@ pub fn on_durable_object_ws_message(
 ///|
 pub fn on_durable_object_ws_close(
   class_name : String,
-  handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int32, String, Bool) -> Unit raise Error,
+  handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int, String, Bool) -> Unit raise Error,
 ) -> Unit {
   @runtime.register_raw_do_ws_close(class_name, async fn(payload, env) {
     let obj = decode_event_meta(payload.meta)

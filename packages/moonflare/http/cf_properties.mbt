@@ -7,7 +7,7 @@ pub(all) struct CfProperties {
   region : String?
   continent : String?
   timezone : String?
-  asn : Int32?
+  asn : Int?
   as_organization : String?
   http_protocol : String?
   tls_version : String?

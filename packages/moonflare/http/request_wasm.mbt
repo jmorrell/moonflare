@@ -19,13 +19,12 @@ pub fn Request::new(
   headers~ : Headers = Headers::new(),
   body~ : Bytes = b"",
 ) -> Request {
-  let params : Map[String, String] = Map([])
   {
     http_method,
     url,
     headers,
     body,
-    params,
+    params: Map([]),
     cf_props: CfProperties::from_json(@json.Json::null()),
     body_stream_handle: 0,
     body_state: Unread,
@@ -49,7 +48,7 @@ pub fn Request::from_event(
         _ => "https://localhost/"
       }
       let headers = match obj.get("headers") {
-        Some(value) => Headers::from_json(value)
+        Some(value) => @json.from_json(value) catch { _ => Headers::new() }
         None => Headers::new()
       }
       let cf_props = match obj.get("cf") {
@@ -60,13 +59,12 @@ pub fn Request::from_event(
         Some(@json.Json::Number(n, ..)) => n.to_int()
         _ => 0
       }
-      let params : Map[String, String] = Map([])
       {
         http_method: Method::parse(method_str),
         url: Url::parse(url_str),
         headers,
         body: payload.body,
-        params,
+        params: Map([]),
         cf_props,
         body_stream_handle,
         body_state: Unread,

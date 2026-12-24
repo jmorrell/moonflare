@@ -16,6 +16,9 @@ test "Method parse and to_string" {
   assert_eq(Method::Head.to_string(), "HEAD")
   assert_eq(Method::Options.to_string(), "OPTIONS")
   assert_eq(Method::Other("CUSTOM").to_string(), "CUSTOM")
+  assert_eq("\{Method::Get}", "GET")
+  assert_eq("\{Method::Other("PURGE")}", "PURGE")
+  assert_eq(Show::to_string(Method::Post), "POST")
 }
 
 ///|
@@ -40,8 +43,8 @@ test "Headers case-insensitive get/set/append/delete" {
   headers.delete("CONTENT-TYPE")
   assert_false(headers.has("content-type"))
   assert_eq(headers.get("content-type"), None)
-  let json = headers.to_json()
-  let roundtrip = Headers::from_json(json)
+  let json = ToJson::to_json(headers)
+  let roundtrip : Headers = @json.from_json(json)
   assert_eq(roundtrip.get("x-tag"), Some("c"))
 }
 
@@ -51,7 +54,7 @@ test "Headers JSON roundtrip" {
   headers.set("content-type", "application/json")
   headers.append("set-cookie", "a=1")
   headers.append("set-cookie", "b=2")
-  let restored = Headers::from_json(headers.to_json())
+  let restored : Headers = @json.from_json(ToJson::to_json(headers))
   let cookies : Array[String] = ["a=1", "b=2"]
   assert_eq(restored.get_all("SET-COOKIE"), cookies)
   assert_eq(restored.get("Content-Type"), Some("application/json"))
@@ -93,6 +96,54 @@ test "Url parsing edge cases" {
   assert_eq(relative.host, "")
   assert_eq(relative.pathname, "/only/path")
   assert_eq(relative.query_get("a"), Some("b"))
+}
+
+///|
+test "Url::try_parse validates valid and malformed URLs" {
+  match Url::try_parse("https://example.com:8443/api/items?page=2#top") {
+    Some(u) => {
+      assert_eq(u.scheme, "https")
+      assert_eq(u.host, "example.com:8443")
+      assert_eq(u.pathname, "/api/items")
+      assert_eq(u.query_int("page", 0), 2)
+    }
+    None => fail("expected valid URL")
+  }
+  match Url::try_parse("/relative/path?ok=1") {
+    Some(u) => {
+      assert_eq(u.scheme, "")
+      assert_eq(u.host, "")
+      assert_eq(u.pathname, "/relative/path")
+      assert_eq(u.query_get("ok"), Some("1"))
+    }
+    None => fail("expected valid relative URL")
+  }
+  match Url::try_parse("http://[::1]:8080/ping") {
+    Some(u) => {
+      assert_eq(u.scheme, "http")
+      assert_eq(u.host, "[::1]:8080")
+      assert_eq(u.pathname, "/ping")
+    }
+    None => fail("expected valid IPv6 URL")
+  }
+  for bad in [
+    "",
+    "   ",
+    "not a url",
+    "example.com/no-scheme",
+    "://missing-scheme",
+    "123://bad-scheme",
+    "http://",
+    "https:///no-host",
+    "http://host:notaport/",
+    "http://host:99999/",
+    "http://[::1/bad",
+    "//protocol-relative.example/path",
+    "https://example.com/\r\ninjected",
+    "http://exa mple.com/",
+  ] {
+    assert_true(Url::try_parse(bad) is None)
+  }
 }
 
 ///|
@@ -197,7 +248,7 @@ test "Response constructors and wire serialization" {
       assert_eq(obj.get("status"), Some(@json.Json::number(200.0)))
       match obj.get("headers") {
         Some(headers_json) => {
-          let restored = Headers::from_json(headers_json)
+          let restored : Headers = @json.from_json(headers_json)
           assert_eq(restored.get("x-id"), Some("7"))
           assert_eq(
             restored.get("content-type"),
@@ -274,7 +325,7 @@ test "SetCookie serializes attributes and Response appends multiple cookies" {
     @json.Json::Object(obj) =>
       match obj.get("headers") {
         Some(headers_json) => {
-          let restored = Headers::from_json(headers_json)
+          let restored : Headers = @json.from_json(headers_json)
           let values : Array[String] = ["a=1; Path=/", "b=2; HttpOnly"]
           assert_eq(restored.get_all("set-cookie"), values)
         }

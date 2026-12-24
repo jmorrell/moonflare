@@ -456,7 +456,7 @@ extern "js" fn js_make_do_response_ws(
 /// upgrade (JS target). `stream_js` preserves the native `ReadableStream` so
 /// forwarded SSE/streaming bodies are not dropped to an empty buffer.
 pub struct DurableObjectResponse {
-  status : Int32
+  status : Int
   headers : Array[(String, String)]
   body : Bytes
   priv ws_upgrade : WebSocket?
@@ -467,7 +467,7 @@ pub struct DurableObjectResponse {
 /// Construct a plain (non-upgrade) Durable Object response.
 pub fn DurableObjectResponse::new(
   body : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Array[(String, String)] = [],
 ) -> DurableObjectResponse {
   { status, headers, body, ws_upgrade: None, stream_js: None }
@@ -892,7 +892,7 @@ pub fn SyncKvStorage::delete(
 pub fn SyncKvStorage::list(
   self : SyncKvStorage,
   prefix? : String,
-  limit? : Int32,
+  limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let prefix_arg = match prefix {
     Some(p) => js_from_string(p)
@@ -966,7 +966,7 @@ pub async fn DurableObjectStorage::delete(
 pub async fn DurableObjectStorage::list(
   self : DurableObjectStorage,
   prefix? : String,
-  limit? : Int32,
+  limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let opts = js_obj_new()
   match prefix {
@@ -1088,7 +1088,7 @@ pub struct DurableObjectContext {
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
-  incarnation : Int32
+  incarnation : Int
   priv raw_state : @runtime.JsAny
 }
 
@@ -1423,7 +1423,7 @@ pub fn on_durable_object_ws_message(
 ///|
 pub fn on_durable_object_ws_close(
   class_name : String,
-  handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int32, String, Bool) -> Unit raise Error,
+  handler : async (DurableObjectContext, @runtime.Env, WebSocket, Int, String, Bool) -> Unit raise Error,
 ) -> Unit {
   @runtime.register_js_do_ws_close(class_name, async fn(
     state,

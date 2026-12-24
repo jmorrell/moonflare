@@ -7,13 +7,11 @@
 pub using @counter { type Counter }
 
 ///|
-fn build_router() -> @router.Router {
-  @router.Router::new()
+fn build_router() -> @router.Router[AppEnv] {
+  let router : @router.Router[AppEnv] = @router.Router::new()
+  router
   .post("/rooms/:name/inc", async fn(req, env, _ctx) {
-    let name = match req.param("name") {
-      Some(v) => v
-      None => "default"
-    }
+    let name = req.param("name").unwrap_or("default")
     let delta = match req.query("by") {
       None => 1
       Some(raw) =>
@@ -21,9 +19,7 @@ fn build_router() -> @router.Router {
           Some(n) => n
           None =>
             return @http.Response::json(
-              Json::object(
-                Map([("error", Json::string("invalid integer parameter: by"))]),
-              ),
+              { "error": "invalid integer parameter: by" },
               status=400,
             )
         }
@@ -31,43 +27,27 @@ fn build_router() -> @router.Router {
     // Typed AppEnv: `env.counter()` resolves the `COUNTER` binding to a typed
     // `CounterNamespace`, whose `get_by_name` yields a `CounterStub` with
     // strongly-typed RPC methods (no raw `stub.rpc("increment", args=...)`).
-    let app = AppEnv::from(env)
-    let stub = app.counter().get_by_name(name)
+    let stub = env.counter().get_by_name(name)
     let next = stub.increment(delta)
-    let body : Map[String, Json] = Map([])
-    body.set("room", Json::string(name))
-    body.set("count", Json::number(next.to_double()))
-    @http.Response::json(Json::object(body))
+    @http.Response::json({ "room": name, "count": next })
   })
   .get("/rooms/:name/stats", async fn(req, env, _ctx) {
-    let name = match req.param("name") {
-      Some(v) => v
-      None => "default"
-    }
-    let label = match req.query("label") {
-      Some(v) => v
-      None => "summary"
-    }
-    let stub = AppEnv::from(env).counter().get_by_name(name)
+    let name = req.param("name").unwrap_or("default")
+    let label = req.query("label").unwrap_or("summary")
+    let stub = env.counter().get_by_name(name)
     let stats = stub.get_stats(label)
     @http.Response::json(stats)
   })
   .get("/rooms/:name", async fn(req, env, _ctx) {
-    let name = match req.param("name") {
-      Some(v) => v
-      None => "default"
-    }
-    let stub = AppEnv::from(env).counter().get_by_name(name)
+    let name = req.param("name").unwrap_or("default")
+    let stub = env.counter().get_by_name(name)
     let count = stub.get_count()
-    let body : Map[String, Json] = Map([])
-    body.set("room", Json::string(name))
-    body.set("count", Json::number(count.to_double()))
-    @http.Response::json(Json::object(body))
+    @http.Response::json({ "room": name, "count": count })
   })
 }
 
 ///|
-let app : @router.Router = build_router()
+let app : @router.Router[AppEnv] = build_router()
 
 ///|
 /// Equivalent to JS's `export default { async fetch(req, env, ctx) { ... } }`.
@@ -78,5 +58,5 @@ pub async fn fetch(
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  app.handle(req, env.env(), ctx)
+  app.handle(req, env, ctx)
 }

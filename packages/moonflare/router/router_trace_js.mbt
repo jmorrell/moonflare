@@ -36,7 +36,7 @@ fn trace_route_error(err : Error) -> Unit {
 }
 
 ///|
-fn trace_5xx_status(status : Int32) -> Unit {
+fn trace_5xx_status(status : Int) -> Unit {
   if status < 500 {
     return
   }

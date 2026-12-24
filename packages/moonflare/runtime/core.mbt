@@ -1,13 +1,26 @@
 ///|
+#derive(Debug)
 pub(all) suberror HostError {
   HostError(String)
 }
 
 ///|
-pub impl Show for HostError with output(self, logger) {
+/// Return the underlying error message.
+pub fn HostError::message(self : HostError) -> String {
   match self {
-    HostError(msg) => logger.write_string(msg)
+    HostError(msg) => msg
   }
+}
+
+///|
+/// Return the error message as a `String`.
+pub fn HostError::to_string(self : HostError) -> String {
+  self.message()
+}
+
+///|
+pub impl Show for HostError with output(self, logger) {
+  logger.write_string(self.message())
 }
 
 ///|
@@ -41,7 +54,7 @@ pub fn run_async_for_test(f : async () -> Unit noraise) -> Unit {
 
 ///|
 /// Lightweight ASCII base-10 signed integer parser (avoids pulling in strconv tables).
-pub fn parse_int(raw : String) -> Int32? {
+pub fn parse_int(raw : String) -> Int? {
   let s = raw.trim()
   let len = s.length()
   if len == 0 {

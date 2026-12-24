@@ -66,14 +66,14 @@ extern "js" fn js_response_websocket_headers(
 
 ///|
 /// Whether an HTTP status forbids a response body (and stream).
-fn is_null_body_status(status : Int32) -> Bool {
+fn is_null_body_status(status : Int) -> Bool {
   status == 204 || status == 205 || status == 304
 }
 
 ///|
 /// Outgoing HTTP response optimized for zero-overhead native JS `Response` construction.
 pub struct Response {
-  status : Int32
+  status : Int
   priv content_type : String?
   priv extra_headers : Headers?
   priv text_body : String?
@@ -85,7 +85,7 @@ pub struct Response {
 ///|
 pub fn Response::new(
   body : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
   {
@@ -102,7 +102,7 @@ pub fn Response::new(
 ///|
 pub fn Response::from_stream_js(
   stream : @runtime.JsAny,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
   {
@@ -133,7 +133,7 @@ pub fn Response::from_websocket_js(
 }
 
 ///|
-pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
+pub fn Response::text(text : String, status~ : Int = 200) -> Response {
   {
     status,
     content_type: Some("text/plain; charset=utf-8"),
@@ -146,7 +146,7 @@ pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
 }
 
 ///|
-pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
+pub fn Response::html(html : String, status~ : Int = 200) -> Response {
   {
     status,
     content_type: Some("text/html; charset=utf-8"),
@@ -159,12 +159,12 @@ pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
 }
 
 ///|
-pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
+pub fn Response::json(value : @json.Json, status~ : Int = 200) -> Response {
   Response::json_str(@runtime.stringify_json(value), status~)
 }
 
 ///|
-pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
+pub fn Response::json_str(raw : String, status~ : Int = 200) -> Response {
   {
     status,
     content_type: Some("application/json; charset=utf-8"),
@@ -179,7 +179,7 @@ pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
 ///|
 pub fn Response::bytes(
   value : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   content_type~ : String = "application/octet-stream",
 ) -> Response {
   {
@@ -194,7 +194,7 @@ pub fn Response::bytes(
 }
 
 ///|
-pub fn Response::redirect(location : String, status~ : Int32 = 302) -> Response {
+pub fn Response::redirect(location : String, status~ : Int = 302) -> Response {
   let headers = Headers::new()
   headers.set("location", location)
   Response::new(b"", status~, headers~)
@@ -206,7 +206,7 @@ pub fn Response::not_found(msg~ : String = "Not Found") -> Response {
 }
 
 ///|
-pub fn Response::error(msg : String, status~ : Int32 = 500) -> Response {
+pub fn Response::error(msg : String, status~ : Int = 500) -> Response {
   Response::text(msg, status~)
 }
 
@@ -406,11 +406,12 @@ pub fn Response::to_js_response(self : Response) -> @runtime.JsAny {
 /// Serialize this response into the runtime's event result wire format.
 pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
   let headers = self.materialize_headers()
-  let meta_obj : Map[String, @json.Json] = Map([])
-  meta_obj.set("status", @json.Json::number(self.status.to_double()))
-  meta_obj.set("headers", headers.to_json())
+  let meta_json : @json.Json = {
+    "status": self.status,
+    "headers": ToJson::to_json(headers),
+  }
   {
-    meta: @runtime.stringify_json(@json.Json::object(meta_obj)),
+    meta: @runtime.stringify_json(meta_json),
     body: if is_null_body_status(self.status) {
       b""
     } else {

@@ -1,7 +1,7 @@
 ///|
 /// Outgoing HTTP response.
 pub struct Response {
-  status : Int32
+  status : Int
   headers : Headers
   body : Bytes
   priv stream_handle_id : Int32
@@ -10,14 +10,14 @@ pub struct Response {
 
 ///|
 /// Whether an HTTP status forbids a response body (and stream).
-fn is_null_body_status(status : Int32) -> Bool {
+fn is_null_body_status(status : Int) -> Bool {
   status == 204 || status == 205 || status == 304
 }
 
 ///|
 pub fn Response::new(
   body : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
   { status, headers, body, stream_handle_id: 0, ws_handle_id: 0 }
@@ -26,7 +26,7 @@ pub fn Response::new(
 ///|
 pub fn Response::from_stream_handle(
   stream_handle : Int32,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
 ) -> Response {
   { status, headers, body: b"", stream_handle_id: stream_handle, ws_handle_id: 0 }
@@ -58,7 +58,7 @@ pub fn Response::websocket_handle(self : Response) -> Int32 {
 fn response_with_content_type(
   body : Bytes,
   content_type : String,
-  status : Int32,
+  status : Int,
 ) -> Response {
   let headers = Headers::new()
   headers.set("content-type", content_type)
@@ -66,7 +66,7 @@ fn response_with_content_type(
 }
 
 ///|
-pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
+pub fn Response::text(text : String, status~ : Int = 200) -> Response {
   response_with_content_type(
     @runtime.encode_utf8(text),
     "text/plain; charset=utf-8",
@@ -75,7 +75,7 @@ pub fn Response::text(text : String, status~ : Int32 = 200) -> Response {
 }
 
 ///|
-pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
+pub fn Response::html(html : String, status~ : Int = 200) -> Response {
   response_with_content_type(
     @runtime.encode_utf8(html),
     "text/html; charset=utf-8",
@@ -84,7 +84,7 @@ pub fn Response::html(html : String, status~ : Int32 = 200) -> Response {
 }
 
 ///|
-pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
+pub fn Response::json(value : @json.Json, status~ : Int = 200) -> Response {
   response_with_content_type(
     @runtime.encode_utf8(@runtime.stringify_json(value)),
     "application/json; charset=utf-8",
@@ -93,7 +93,7 @@ pub fn Response::json(value : @json.Json, status~ : Int32 = 200) -> Response {
 }
 
 ///|
-pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
+pub fn Response::json_str(raw : String, status~ : Int = 200) -> Response {
   response_with_content_type(
     @runtime.encode_utf8(raw),
     "application/json; charset=utf-8",
@@ -104,14 +104,14 @@ pub fn Response::json_str(raw : String, status~ : Int32 = 200) -> Response {
 ///|
 pub fn Response::bytes(
   value : Bytes,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   content_type~ : String = "application/octet-stream",
 ) -> Response {
   response_with_content_type(value, content_type, status)
 }
 
 ///|
-pub fn Response::redirect(location : String, status~ : Int32 = 302) -> Response {
+pub fn Response::redirect(location : String, status~ : Int = 302) -> Response {
   let headers = Headers::new()
   headers.set("location", location)
   Response::new(b"", status~, headers~)
@@ -123,7 +123,7 @@ pub fn Response::not_found(msg~ : String = "Not Found") -> Response {
 }
 
 ///|
-pub fn Response::error(msg : String, status~ : Int32 = 500) -> Response {
+pub fn Response::error(msg : String, status~ : Int = 500) -> Response {
   Response::text(msg, status~)
 }
 
@@ -197,9 +197,10 @@ pub fn Response::body_text(self : Response) -> String {
 ///|
 /// Serialize this response into the runtime's event result wire format.
 pub fn Response::to_event_result(self : Response) -> @runtime.EventResult {
-  let meta_obj : Map[String, @json.Json] = Map([])
-  meta_obj.set("status", @json.Json::number(self.status.to_double()))
-  meta_obj.set("headers", self.headers.to_json())
+  let meta_obj : Map[String, @json.Json] = {
+    "status": @json.Json::number(self.status.to_double()),
+    "headers": ToJson::to_json(self.headers),
+  }
   // Always forward `streamHandle` even for null-body statuses (204/205/304) so
   // the JS shim can cancel/unlock the stream and abort its paired writer cleanly
   // instead of stranding a background producer behind a retained handle scope.

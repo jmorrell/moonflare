@@ -27,7 +27,7 @@ extern "js" fn js_global_fetch(
   #| }
 
 ///|
-fn opt_timeout_js(v : Int32?) -> @runtime.JsAny {
+fn opt_timeout_js(v : Int?) -> @runtime.JsAny {
   match v {
     Some(ms) => js_from_int(ms)
     None => @runtime.js_undefined()
@@ -49,7 +49,7 @@ pub async fn fetch(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
   cf? : Json,
-  timeout_ms? : Int32,
+  timeout_ms? : Int,
   redirect? : String,
 ) -> FetchResponse raise @runtime.HostError {
   let cf_arg = match cf {
@@ -82,7 +82,7 @@ pub async fn fetch_stream(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
   cf? : Json,
-  timeout_ms? : Int32,
+  timeout_ms? : Int,
   redirect? : String,
 ) -> StreamingFetchResponse raise @runtime.HostError {
   let cf_arg = match cf {

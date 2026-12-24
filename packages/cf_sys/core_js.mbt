@@ -19,7 +19,7 @@ pub extern "js" fn js_as_bool(v : JsValue) -> Bool = #| (v) => Boolean(v)
 pub extern "js" fn js_as_double(v : JsValue) -> Double = #| (v) => Number(v)
 
 ///|
-pub extern "js" fn js_as_int(v : JsValue) -> Int32 = #| (v) => Number(v) | 0
+pub extern "js" fn js_as_int(v : JsValue) -> Int = #| (v) => Number(v) | 0
 
 ///|
 pub extern "js" fn js_from_string(s : String) -> JsValue = #| (s) => s
@@ -28,7 +28,7 @@ pub extern "js" fn js_from_string(s : String) -> JsValue = #| (s) => s
 pub extern "js" fn js_from_bool(b : Bool) -> JsValue = #| (b) => b
 
 ///|
-pub extern "js" fn js_from_int(i : Int32) -> JsValue = #| (i) => i
+pub extern "js" fn js_from_int(i : Int) -> JsValue = #| (i) => i
 
 ///|
 pub extern "js" fn js_from_double(d : Double) -> JsValue = #| (d) => d

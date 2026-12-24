@@ -5,7 +5,7 @@ pub struct TestEnv {
   priv do_storage : Map[String, Map[String, Json]]
   priv do_alarms : Map[String, Int64]
   priv mut fetch_mock : (
-    (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)
+    (String, String, Array[(String, String)], Bytes) -> (Int, Array[(String, String)], Bytes)
   )?
   priv mut sql_handler : ((String, Array[Json]) -> Array[Json])?
   priv sql_rows : Array[(String, Array[Json])]
@@ -86,7 +86,7 @@ pub fn TestEnv::do_storage_list(
   self : TestEnv,
   do_id : String,
   prefix~ : String = "",
-  limit~ : Int32 = 1000,
+  limit~ : Int = 1000,
 ) -> Array[(String, Json)] {
   let out : Array[(String, Json)] = []
   match self.do_storage.get(do_id) {
@@ -214,7 +214,7 @@ pub fn TestEnv::with_fetch_mock(
     String,
     Array[(String, String)],
     Bytes,
-  ) -> (Int32, Array[(String, String)], Bytes),
+  ) -> (Int, Array[(String, String)], Bytes),
 ) -> TestEnv {
   self.fetch_mock = Some(handler)
   self
@@ -325,7 +325,7 @@ fn TestEnv::call_fetch_mock(
   http_method : String,
   headers : Array[(String, String)],
   body : Bytes,
-) -> (Int32, Array[(String, String)], Bytes) {
+) -> (Int, Array[(String, String)], Bytes) {
   match self.fetch_mock {
     Some(handler) => handler(url, http_method, headers, body)
     None => (404, [], b"")

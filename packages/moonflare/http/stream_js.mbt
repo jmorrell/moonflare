@@ -386,7 +386,7 @@ pub fn Request::body_stream(
 /// Build a streaming response from a `ReadableStream`.
 pub fn Response::stream(
   stream : ReadableStream,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
   headers~ : Headers = Headers::new(),
   content_type? : String,
 ) -> Response {

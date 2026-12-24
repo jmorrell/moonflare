@@ -11,7 +11,7 @@ pub async fn[T : @json.FromJson] Request::json_as(
 /// Build a JSON response from any value implementing `ToJson`.
 pub fn[T : @json.ToJson] Response::json_value(
   value : T,
-  status~ : Int32 = 200,
+  status~ : Int = 200,
 ) -> Response {
   Response::json(@json.ToJson::to_json(value), status~)
 }

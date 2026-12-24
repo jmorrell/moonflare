@@ -16,10 +16,14 @@ pub fn NonRetryableError::message(self : NonRetryableError) -> String {
 }
 
 ///|
+/// Return the error message as a `String`.
+pub fn NonRetryableError::to_string(self : NonRetryableError) -> String {
+  self.message()
+}
+
+///|
 pub impl Show for NonRetryableError with output(self, logger) {
-  match self {
-    NonRetryableError(msg) => logger.write_string(msg)
-  }
+  logger.write_string(self.message())
 }
 
 ///|
@@ -50,7 +54,7 @@ pub(all) struct WorkflowEvent {
 /// Decode `payload` into a typed value implementing `@json.FromJson`.
 pub fn[T : @json.FromJson] WorkflowEvent::payload_as(
   self : WorkflowEvent,
-) -> T raise Error {
+) -> T raise @json.JsonDecodeError {
   @json.from_json(self.payload)
 }
 
@@ -58,14 +62,14 @@ pub fn[T : @json.FromJson] WorkflowEvent::payload_as(
 /// Metadata passed to a `step.do` callback for the current attempt.
 pub(all) struct WorkflowStepContext {
   step_name : String
-  step_count : Int32
-  attempt : Int32
+  step_count : Int
+  attempt : Int
 }
 
 ///|
 /// Retry and timeout configuration for `step.do`.
 pub(all) struct WorkflowStepConfig {
-  retries_limit : Int32?
+  retries_limit : Int?
   retries_delay : String?
   retries_backoff : String?
   timeout : String?
@@ -74,7 +78,7 @@ pub(all) struct WorkflowStepConfig {
 ///|
 /// Construct a `WorkflowStepConfig` using labelled optional arguments.
 pub fn WorkflowStepConfig::new(
-  retries_limit? : Int32,
+  retries_limit? : Int,
   retries_delay? : String,
   retries_backoff? : String,
   timeout? : String,
@@ -94,6 +98,6 @@ pub(all) struct WorkflowStepEvent {
 /// Decode `payload` into a typed value implementing `@json.FromJson`.
 pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(
   self : WorkflowStepEvent,
-) -> T raise Error {
+) -> T raise @json.JsonDecodeError {
   @json.from_json(self.payload)
 }

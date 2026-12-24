@@ -61,6 +61,7 @@ pub(all) suberror NonRetryableError {
   NonRetryableError(String)
 }
 pub fn NonRetryableError::message(Self) -> String
+pub fn NonRetryableError::to_string(Self) -> String
 pub impl Show for NonRetryableError
 
 // Types and methods
@@ -120,7 +121,7 @@ pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @runtime.Host
 pub async fn[T : @json.FromJson] DurableObjectStorage::get_as(Self, String) -> T?
 pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
-pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit
+pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 
@@ -177,7 +178,7 @@ pub(all) struct QueueMessage {
   attempts : Int32
   body : @json.Json
 }
-pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise
+pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError
 
 pub(all) struct ScheduledEvent {
   cron : String
@@ -206,8 +207,8 @@ pub(all) struct SqlStorageResult {
   rows_written : Int32
 }
 pub fn SqlStorageResult::one(Self) -> @json.Json?
-pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise
-pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise
+pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise @json.JsonDecodeError
+pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 
 pub(all) struct StreamingFetchResponse {
@@ -278,7 +279,7 @@ pub(all) struct WorkflowEvent {
   instance_id : String
   workflow_name : String
 }
-pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise
+pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 
 pub struct WorkflowStep {
   // private fields
@@ -308,7 +309,7 @@ pub(all) struct WorkflowStepEvent {
   timestamp : String
   event_type : String
 }
-pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise
+pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 
 // Type aliases
 

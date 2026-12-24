@@ -1,6 +1,6 @@
 ///|
 pub fn[T : @json.FromJson] QueueMessage::body_as(
   self : QueueMessage,
-) -> T raise Error {
+) -> T raise @json.JsonDecodeError {
   @json.from_json(self.body)
 }

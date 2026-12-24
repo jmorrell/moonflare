@@ -5,7 +5,7 @@ pub async fn fetch(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
   cf? : Json,
-  timeout_ms? : Int32,
+  timeout_ms? : Int,
   redirect? : String,
 ) -> FetchResponse raise @runtime.HostError {
   let m = meta_map()
@@ -35,7 +35,7 @@ pub async fn fetch_stream(
   headers~ : Array[(String, String)] = [],
   body~ : Bytes = b"",
   cf? : Json,
-  timeout_ms? : Int32,
+  timeout_ms? : Int,
   redirect? : String,
 ) -> StreamingFetchResponse raise @runtime.HostError {
   let m = meta_map()

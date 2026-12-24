@@ -1,135 +1,156 @@
 ///|
-pub struct Route {
-  http_method : @http.Method?
-  pattern : String
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error
+/// Request context bundling the incoming HTTP request, typed environment `E`,
+/// and Cloudflare `ExecutionContext`.
+pub(all) struct Context[E] {
+  req : @http.Request
+  env : E
+  ctx : @runtime.ExecutionContext
 }
 
 ///|
-pub struct Middleware {
-  call : async (
+pub fn[E] Context::new(
+  req : @http.Request,
+  env : E,
+  ctx : @runtime.ExecutionContext,
+) -> Context[E] {
+  { req, env, ctx }
+}
+
+///|
+pub struct Route[E] {
+  priv http_method : @http.Method?
+  priv pattern : String
+  priv handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error
+}
+
+///|
+pub struct Middleware[E] {
+  priv call : async (
     @http.Request,
-    @runtime.Env,
+    E,
     @runtime.ExecutionContext,
-    async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
+    async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
   ) -> @http.Response raise Error
 }
 
 ///|
-/// Async HTTP router supporting params, wildcards, middleware, and fallbacks.
-pub struct Router {
-  routes : Array[Route]
-  middlewares : Array[Middleware]
-  mut not_found_handler : (async (
+/// Generic async HTTP router supporting params, wildcards, middleware, and
+/// fallbacks over any environment type `E` (such as `@runtime.Env` or generated
+/// `AppEnv`).
+pub struct Router[E] {
+  priv routes : Array[Route[E]]
+  priv middlewares : Array[Middleware[E]]
+  priv mut not_found_handler : (async (
     @http.Request,
-    @runtime.Env,
+    E,
     @runtime.ExecutionContext,
   ) -> @http.Response raise Error)?
-  mut error_handler : (async (
+  priv mut error_handler : (async (
     @http.Request,
-    @runtime.Env,
+    E,
     @runtime.ExecutionContext,
+    Error,
   ) -> @http.Response raise Error)?
 }
 
 ///|
-pub fn Router::new() -> Router {
-  { routes: [], middlewares: [], not_found_handler: None, error_handler: None, }
+pub fn[E] Router::new() -> Router[E] {
+  { routes: [], middlewares: [], not_found_handler: None, error_handler: None }
 }
 
 ///|
-pub fn Router::route(
-  self : Router,
+pub fn[E] Router::route(
+  self : Router[E],
   http_method : @http.Method,
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
-  self.routes.push({ http_method: Some(http_method), pattern, handler, })
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
+  self.routes.push({ http_method: Some(http_method), pattern, handler })
   self
 }
 
 ///|
-pub fn Router::all(
-  self : Router,
+pub fn[E] Router::all(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
-  self.routes.push({ http_method: None, pattern, handler, })
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
+  self.routes.push({ http_method: None, pattern, handler })
   self
 }
 
 ///|
-pub fn Router::get(
-  self : Router,
+pub fn[E] Router::get(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Get, pattern, handler)
 }
 
 ///|
-pub fn Router::post(
-  self : Router,
+pub fn[E] Router::post(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Post, pattern, handler)
 }
 
 ///|
-pub fn Router::put(
-  self : Router,
+pub fn[E] Router::put(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Put, pattern, handler)
 }
 
 ///|
-pub fn Router::patch(
-  self : Router,
+pub fn[E] Router::patch(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Patch, pattern, handler)
 }
 
 ///|
-pub fn Router::delete(
-  self : Router,
+pub fn[E] Router::delete(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Delete, pattern, handler)
 }
 
 ///|
-pub fn Router::options(
-  self : Router,
+pub fn[E] Router::options(
+  self : Router[E],
   pattern : String,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.route(@http.Method::Options, pattern, handler)
 }
 
 ///|
-pub fn Router::use_middleware(
-  self : Router,
+pub fn[E] Router::use_middleware(
+  self : Router[E],
   mw : async (
     @http.Request,
-    @runtime.Env,
+    E,
     @runtime.ExecutionContext,
-    async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
+    async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
   ) -> @http.Response raise Error,
-) -> Router {
-  self.middlewares.push({ call: mw, })
+) -> Router[E] {
+  self.middlewares.push({ call: mw })
   self
 }
 
 ///|
 /// Install CORS middleware that answers preflight `OPTIONS` requests with 204
 /// and applies CORS headers to all downstream responses.
-pub fn Router::use_cors(self : Router, cors : @http.Cors) -> Router {
+pub fn[E] Router::use_cors(self : Router[E], cors : @http.Cors) -> Router[E] {
   self.use_middleware(async fn(req, env, ctx, next) {
     match cors.preflight(req) {
       Some(resp) => resp
@@ -139,19 +160,25 @@ pub fn Router::use_cors(self : Router, cors : @http.Cors) -> Router {
 }
 
 ///|
-pub fn Router::not_found(
-  self : Router,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+pub fn[E] Router::not_found(
+  self : Router[E],
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
   self.not_found_handler = Some(handler)
   self
 }
 
 ///|
-pub fn Router::on_error(
-  self : Router,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
-) -> Router {
+/// Register a custom error handler receiving the raised `Error`.
+pub fn[E] Router::on_error(
+  self : Router[E],
+  handler : async (
+    @http.Request,
+    E,
+    @runtime.ExecutionContext,
+    Error,
+  ) -> @http.Response raise Error,
+) -> Router[E] {
   self.error_handler = Some(handler)
   self
 }
@@ -169,7 +196,7 @@ fn path_segments(path : String) -> Array[String] {
 }
 
 ///|
-fn pattern_score(pattern : String) -> Int32 {
+fn pattern_score(pattern : String) -> Int {
   let mut score = 0
   for seg in path_segments(pattern) {
     if seg.has_prefix("*") {
@@ -229,10 +256,10 @@ fn match_pattern(pattern : String, pathname : String) -> Map[String, String]? {
 }
 
 ///|
-async fn Router::dispatch(
-  self : Router,
+async fn[E] Router::dispatch(
+  self : Router[E],
   req : @http.Request,
-  env : @runtime.Env,
+  env : E,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
   let mut best_index = -1
@@ -292,11 +319,11 @@ async fn Router::dispatch(
 }
 
 ///|
-async fn Router::run_middleware(
-  self : Router,
-  index : Int32,
+async fn[E] Router::run_middleware(
+  self : Router[E],
+  index : Int,
   req : @http.Request,
-  env : @runtime.Env,
+  env : E,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
   if index >= self.middlewares.length() {
@@ -312,10 +339,10 @@ async fn Router::run_middleware(
 
 ///|
 /// Execute the router's middleware chain and route handlers for a request.
-pub async fn Router::handle(
-  self : Router,
+pub async fn[E] Router::handle(
+  self : Router[E],
   req : @http.Request,
-  env : @runtime.Env,
+  env : E,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response noraise {
   let resp = self.run_middleware(0, req, env, ctx) catch {
@@ -323,7 +350,7 @@ pub async fn Router::handle(
       trace_route_error(err)
       return match self.error_handler {
         Some(handler) =>
-          handler(req, env, ctx) catch {
+          handler(req, env, ctx, err) catch {
             err2 => {
               trace_route_error(err2)
               @http.Response::error(
@@ -342,7 +369,28 @@ pub async fn Router::handle(
 }
 
 ///|
-/// Register this router as the runtime's fetch handler.
-pub fn Router::register(self : Router) -> Unit {
+/// Execute the router for a bundled `Context[E]`.
+pub async fn[E] Router::handle_context(
+  self : Router[E],
+  context : Context[E],
+) -> @http.Response noraise {
+  self.handle(context.req, context.env, context.ctx)
+}
+
+///|
+/// Register a `Router[@runtime.Env]` as the runtime's fetch handler.
+pub fn Router::register(self : Router[@runtime.Env]) -> Unit {
   @http.on_fetch(async fn(req, env, ctx) { self.handle(req, env, ctx) })
+}
+
+///|
+/// Register a generic `Router[E]` as the runtime's fetch handler using
+/// `map_env` (for example `AppEnv::from`) to wrap `@runtime.Env` into `E`.
+pub fn[E] Router::register_with(
+  self : Router[E],
+  map_env : (@runtime.Env) -> E,
+) -> Unit {
+  @http.on_fetch(async fn(req, raw_env, ctx) {
+    self.handle(req, map_env(raw_env), ctx)
+  })
 }

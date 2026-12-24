@@ -103,6 +103,8 @@ pub(all) suberror CfError {
   CfError(String)
 }
 pub fn CfError::message(Self) -> String
+pub fn CfError::to_string(Self) -> String
+pub impl Show for CfError
 
 // Types and methods
 pub(all) struct AgentMemoryGetSummaryOptions {
@@ -1122,7 +1124,7 @@ pub(all) struct D1Result {
   meta : D1Meta
   results : Array[@json.Json]
 }
-pub fn[T : @json.FromJson] D1Result::rows_as(Self) -> Array[T] raise
+pub fn[T : @json.FromJson] D1Result::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
 pub impl @json.FromJson for D1Result
 pub impl @json.ToJson for D1Result
 

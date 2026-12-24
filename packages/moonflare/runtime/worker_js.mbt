@@ -444,12 +444,12 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 ///|
 /// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
 pub struct ExecutionContext {
-  task_id : Int32
+  task_id : Int
   priv raw : JsAny
 }
 
 ///|
-pub fn ExecutionContext::new(task_id : Int32) -> ExecutionContext {
+pub fn ExecutionContext::new(task_id : Int) -> ExecutionContext {
   { task_id, raw: js_undef(), }
 }
 

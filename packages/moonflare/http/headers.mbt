@@ -85,40 +85,33 @@ pub fn Headers::entries(self : Headers) -> Array[(String, String)] {
 
 ///|
 /// Serialize headers to the wire protocol JSON array of `[name, value]` pairs.
-pub fn Headers::to_json(self : Headers) -> @json.Json {
+pub impl ToJson for Headers with to_json(self) {
   let out : Array[@json.Json] = []
   for pair in self.items {
-    let entry : Array[@json.Json] = []
-    entry.push(@json.Json::string(pair.0))
-    entry.push(@json.Json::string(pair.1))
-    out.push(@json.Json::array(entry))
+    out.push([pair.0, pair.1])
   }
   @json.Json::array(out)
 }
 
 ///|
 /// Deserialize headers from the wire protocol JSON array of `[name, value]` pairs.
-pub fn Headers::from_json(value : @json.Json) -> Headers {
+pub impl @json.FromJson for Headers with from_json(value, path) {
   let headers = Headers::new()
   match value {
     Array(entries) =>
       for entry in entries {
         match entry {
-          Array(pair) =>
-            if pair.length() >= 2 {
-              match pair[0] {
-                String(name) =>
-                  match pair[1] {
-                    String(v) => headers.append(name, v)
-                    _ => ()
-                  }
-                _ => ()
-              }
-            }
-          _ => ()
+          Array([String(name), String(v), ..]) => headers.append(name, v)
+          _ =>
+            raise @json.JsonDecodeError(
+              (path, "Expected [name, value] string pair for Headers entry"),
+            )
         }
       }
-    _ => ()
+    _ =>
+      raise @json.JsonDecodeError(
+        (path, "Expected JSON array of [name, value] pairs for Headers"),
+      )
   }
   headers
 }
