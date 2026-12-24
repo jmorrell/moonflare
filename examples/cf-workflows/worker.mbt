@@ -27,10 +27,7 @@ let validate_attempts : Map[String, Int32] = Map([])
 
 ///|
 fn bump_validate_attempts(instance_id : String) -> Int32 {
-  let next = match validate_attempts.get(instance_id) {
-    Some(n) => n + 1
-    None => 1
-  }
+  let next = validate_attempts.get(instance_id).unwrap_or(0) + 1
   validate_attempts.set(instance_id, next)
   next
 }
@@ -67,12 +64,7 @@ pub async fn OrderWorkflow::run(
       @bindings.NonRetryableError(msg) => msg
       err => "unexpected: \{err}"
     }
-    return Json::object(
-      Map([
-        ("caught", Json::boolean(true)),
-        ("reason", Json::string(caught_msg)),
-      ]),
-    )
+    return { "caught": true, "reason": caught_msg }
   }
   let validated : @json.Json = step.do_step(
     "validate-order",
@@ -101,11 +93,11 @@ pub async fn OrderWorkflow::run(
         Some(Number(n, ..)) => n
         _ => fail("order payload is missing amount")
       }
-      let out : Map[String, Json] = Map([])
-      out.set("orderId", Json::string(order_id))
-      out.set("amount", Json::number(amount))
-      out.set("attempt", Json::number(step_ctx.attempt.to_double()))
-      Json::object(out)
+      {
+        "orderId": order_id,
+        "amount": amount,
+        "attempt": step_ctx.attempt.to_double(),
+      }
     },
   )
   step.sleep("cooldown", "1 second")
@@ -129,22 +121,19 @@ pub async fn OrderWorkflow::run(
       retries_delay="1 second",
     ),
     fn(step_ctx) {
-      let out : Map[String, Json] = Map([])
-      out.set("orderId", Json::string(order_id))
-      out.set("approvedBy", Json::string(approved_by))
-      out.set("status", Json::string("completed"))
-      out.set("attempt", Json::number(step_ctx.attempt.to_double()))
-      Json::object(out)
+      {
+        "orderId": order_id,
+        "approvedBy": approved_by,
+        "status": "completed",
+        "attempt": step_ctx.attempt.to_double(),
+      }
     },
   )
 }
 
 ///|
 fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
-  @http.Response::json(
-    Json::object(Map([("error", Json::string(message))])),
-    status~,
-  )
+  @http.Response::json({ "error": message }, status~)
 }
 
 ///|
@@ -181,25 +170,15 @@ pub async fn fetch(
       let id = instance.id() catch {
         CfError(msg) => return json_error(msg, status=500)
       }
-      @http.Response::json(Json::object(Map([("id", Json::string(id))])))
+      @http.Response::json({ "id": id })
     }
     (@http.Method::Get, "/orders/attempts") => {
       let id = match req.query("id") {
         Some(v) => v
         None => return json_error("missing id query parameter")
       }
-      let count = match validate_attempts.get(id) {
-        Some(n) => n
-        None => 0
-      }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("id", Json::string(id)),
-            ("attempts", Json::number(count.to_double())),
-          ]),
-        ),
-      )
+      let count = validate_attempts.get(id).unwrap_or(0)
+      @http.Response::json({ "id": id, "attempts": count.to_double() })
     }
     (@http.Method::Get, "/orders/status") => {
       let id = match req.query("id") {
@@ -235,14 +214,7 @@ pub async fn fetch(
       instance.send_event_value(type_="order-approved", payload) catch {
         CfError(msg) => return json_error(msg, status=500)
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("ok", Json::boolean(true)),
-            ("id", Json::string(id)),
-          ]),
-        ),
-      )
+      @http.Response::json({ "ok": true, "id": id })
     }
     _ => @http.Response::not_found()
   }

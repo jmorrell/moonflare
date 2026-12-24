@@ -65,10 +65,7 @@ pub fn MathService::compute(
 
 ///|
 fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
-  @http.Response::json(
-    Json::object(Map([("error", Json::string(message))])),
-    status~,
-  )
+  @http.Response::json({ "error": message }, status~)
 }
 
 ///|
@@ -102,15 +99,11 @@ pub async fn fetch(
       let sum = env.math().add(a, b) catch {
         _ => return json_error("MathService RPC failed", status=502)
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("a", Json::number(a.to_double())),
-            ("b", Json::number(b.to_double())),
-            ("sum", Json::number(sum.to_double())),
-          ]),
-        ),
-      )
+      @http.Response::json({
+        "a": a.to_double(),
+        "b": b.to_double(),
+        "sum": sum.to_double(),
+      })
     }
     (@http.Method::Post, "/compute") => {
       let raw = req.json() catch {

@@ -1,3 +1,0 @@
-name = "moonflare-hello"
-main = "dist/worker.mjs"
-compatibility_date = "2026-03-01"

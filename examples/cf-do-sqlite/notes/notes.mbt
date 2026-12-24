@@ -185,25 +185,19 @@ pub fn Notes::stats(self : Notes) -> Json raise Error {
     #| FROM notes
   let res = self.ctx.storage.sql.exec(query)
   let db_bytes = self.ctx.storage.sql.database_size()
-  let out : Map[String, Json] = Map([])
-  match res.one() {
-    Some(Object(row)) => {
-      match row.get("total") {
-        Some(v) => out.set("total", v)
-        None => out.set("total", Json::number(0.0))
-      }
-      match row.get("completed") {
-        Some(v) => out.set("completed", v)
-        None => out.set("completed", Json::number(0.0))
-      }
-    }
-    _ => {
-      out.set("total", Json::number(0.0))
-      out.set("completed", Json::number(0.0))
-    }
+  let (total, completed) = match res.one() {
+    Some(Object(row)) =>
+      (
+        row.get("total").unwrap_or(Json::number(0.0)),
+        row.get("completed").unwrap_or(Json::number(0.0)),
+      )
+    _ => (Json::number(0.0), Json::number(0.0))
   }
-  out.set("database_bytes", Json::number(db_bytes.to_double()))
-  Json::object(out)
+  {
+    "total": total,
+    "completed": completed,
+    "database_bytes": db_bytes.to_double(),
+  }
 }
 
 ///|

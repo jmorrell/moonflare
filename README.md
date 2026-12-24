@@ -8,7 +8,7 @@ MoonFlare is a thin, SharpFlare-inspired library & two dedicated Vite plugins: y
 
 ## Quickstart (`cf` CLI + Vite — Zero Custom CLI)
 
-Write a single MoonBit file (`worker.mbt`):
+Write a single MoonBit file (`src/worker.mbt`):
 
 ```moonbit
 ///|
@@ -16,16 +16,13 @@ pub async fn fetch(
   req : @http.Request,
   _env : @runtime.Env,
   _ctx : @runtime.ExecutionContext,
-) -> @http.Response raise Error {
-  let name = match req.query("name") {
-    Some(n) => n
-    None => "World"
-  }
+) -> @http.Response {
+  let name = req.query("name").unwrap_or("World")
   @http.Response::text("Hello, \{name}!")
 }
 ```
 
-Point `cloudflare.config.ts` directly at `./worker.mbt` and register **`moonflare/vite/js`** alongside `@cloudflare/vite-plugin` v2:
+Point `cloudflare.config.ts` directly at `./src/worker.mbt` and register **`moonflare/vite/js`** alongside `@cloudflare/vite-plugin` v2:
 
 ```ts
 // cloudflare.config.ts
@@ -34,7 +31,7 @@ import { defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "my-worker",
-    entrypoint: "./worker.mbt",
+    entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     // Required when targeting WasmGC (--target wasm-gc):
     compatibilityFlags: ["wasm_esm_integration_builtins"],
@@ -88,7 +85,13 @@ cf deploy                             # build & deploy directly to Cloudflare Wo
 
 See the [runnable examples](#examples) below and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for all plugin options and `AppEnv` codegen.
 
-In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword. See the [Bindings guide](https://jmorrell.github.io/moonflare/bindings/overview/) for Cloudflare APIs and [JS vs. WasmGC](https://jmorrell.github.io/moonflare/start/targets/) for choosing a target.
+In MoonBit v1.0-rc2, calling an `async fn` from another `async fn` needs no `await` keyword. A few quick gotchas:
+
+- Add `"moonbitlang/core/json"` to `src/moon.pkg` when calling `@json.from_json`.
+- Mark `ctx.wait_until` closures `noraise` and catch errors inside them (`ctx.wait_until(async fn() noraise { ... catch { _ => () } })`).
+- Omit `async` on sync `@router.Router` route handlers (otherwise `E0067`), and omit `raise Error` on `fetch` when delegating to `router.handle(...)` (otherwise `E0024`, since `handle` is `noraise`).
+
+See the [Bindings guide](https://jmorrell.github.io/moonflare/bindings/overview/) for Cloudflare APIs and [JS vs. WasmGC](https://jmorrell.github.io/moonflare/start/targets/) for choosing a target.
 
 ---
 

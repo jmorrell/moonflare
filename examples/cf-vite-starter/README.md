@@ -4,8 +4,10 @@ This starter demonstrates using **MoonFlare strictly as a library + Vite plugin*
 
 ## Files
 
-- `worker.mbt` — Pure MoonBit Worker exporting `pub async fn fetch(...)`
-- `cloudflare.config.ts` — Standard `cf` config pointing `entrypoint` directly at `./worker.mbt`
+- `src/worker.mbt` — Pure MoonBit Worker using `@router.Router[AppEnv]` and generated `env.greeting()`
+- `src/moon.pkg` — MoonBit package imports
+- `src/moonflare.generated.mbt` — Auto-generated typed `AppEnv` wrapper from `cloudflare.config.ts`
+- `cloudflare.config.ts` — Standard `cf` config pointing `entrypoint` directly at `./src/worker.mbt`
 - `vite.config.ts` — Enables `moonflareJs()` (or `moonflareWasm()`) + `cloudflare()`
 
 ## Commands

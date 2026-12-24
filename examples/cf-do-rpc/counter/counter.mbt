@@ -46,16 +46,15 @@ pub async fn Counter::get_stats(
   label : String,
 ) -> Json raise Error {
   let count = self.get_count()
-  let tag = match (self.env.var_opt("ENV_TAG") catch { _ => None }) {
-    Some(v) => v
-    None => "default"
+  let tag = (self.env.var_opt("ENV_TAG") catch { _ => None }).unwrap_or(
+    "default",
+  )
+  {
+    "label": label,
+    "count": count.to_double(),
+    "in_memory_calls": self.in_memory_calls.to_double(),
+    "env_tag": tag,
   }
-  let out : Map[String, Json] = Map([])
-  out.set("label", Json::string(label))
-  out.set("count", Json::number(count.to_double()))
-  out.set("in_memory_calls", Json::number(self.in_memory_calls.to_double()))
-  out.set("env_tag", Json::string(tag))
-  Json::object(out)
 }
 
 ///|

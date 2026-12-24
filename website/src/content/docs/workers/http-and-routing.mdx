@@ -82,16 +82,12 @@ pub async fn submit_form(
     }
     _ => ("", "", 0)
   }
-  @http.Response::json(
-    Json::object(
-      Map([
-        ("name", Json::string(name)),
-        ("file_name", Json::string(file_name)),
-        ("content_type", Json::string(content_type)),
-        ("upload_bytes", Json::number(upload_bytes.to_double())),
-      ]),
-    ),
-  )
+  @http.Response::json({
+    "name": name,
+    "file_name": file_name,
+    "content_type": content_type,
+    "upload_bytes": upload_bytes.to_double(),
+  })
 }
 ```
 
@@ -252,45 +248,42 @@ Inside a router, `Router::use_cors(cors)` runs preflight and response-header log
 
 Cloudflare Workers has no built-in router. For a few routes, match on `req.http_method` and `req.url.pathname`. Use `@router.Router` when you need path parameters, middleware, or custom error handling.
 
-Router handlers have type `async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response` and may raise. They receive the raw `@runtime.Env`, not the generated `AppEnv`. When your top-level `fetch` accepts `AppEnv`, pass the raw environment with `env.env()`, and convert back with `AppEnv::from(env)` inside a handler if you want typed accessors. Middleware has type `async (req, env, ctx, next) -> @http.Response`, where `next(req, env, ctx)` runs the remaining chain; a middleware can short-circuit by returning without calling `next`.
+Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, instantiate `@router.Router[AppEnv]` so route handlers receive typed `env : AppEnv` directly (or `@router.Router[@runtime.Env]` for raw env). Handlers have type `async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response` and may raise; omit `async` on synchronous route handlers to avoid warning `E0067`. Middleware has type `async (req, env, ctx, next) -> @http.Response`, where `next(req, env, ctx)` runs the remaining chain; a middleware can short-circuit by returning without calling `next`.
 
 ```moonbit
-let app : @router.Router = @router.Router::new()
+let app : @router.Router[AppEnv] = {
+  let r : @router.Router[AppEnv] = @router.Router::new()
+  r
   .use_middleware(async fn(req, env, ctx, next) {
     let resp = next(req, env, ctx)
     resp.with_header("x-powered-by", "moonflare")
   })
   .get("/users/:id", fn(req, _env, _ctx) {
-    let id = match req.param("id") {
-      Some(v) => v
-      None => ""
-    }
-    @http.Response::json(
-      Json::object(Map([("id", Json::string(id))])),
-    )
+    let id = req.param("id").unwrap_or("")
+    @http.Response::json({ "id": id })
   })
   .get("/files/*path", fn(req, _env, _ctx) {
-    let path = match req.param("path") {
-      Some(v) => v
-      None => ""
-    }
+    let path = req.param("path").unwrap_or("")
     @http.Response::text("path: " + path)
   })
   .not_found(fn(_req, _env, _ctx) {
     @http.Response::text("custom 404", status=404)
   })
-  .on_error(fn(_req, _env, _ctx) {
-    @http.Response::text("custom error", status=500)
+  .on_error(fn(_req, _env, _ctx, err) {
+    @http.Response::text("custom error: \{err}", status=500)
   })
+}
 
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  app.handle(req, env.env(), ctx)
+  app.handle(req, env, ctx)
 }
 ```
+
+Note that `Router::handle` is `noraise` (it catches handler errors and routes them through `on_error`), so omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` to avoid warning `E0024`. When calling `ctx.wait_until(...)` from a handler, mark the closure `noraise` and catch errors inside it.
 
 Routing behavior:
 

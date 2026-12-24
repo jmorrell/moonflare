@@ -34,13 +34,14 @@ Add `moon.mod`:
 name = "my/worker"
 version = "0.1.0"
 preferred_target = "js"
+supported_targets = "js+wasm-gc"
 
 import {
   "jmorrell/moonflare@0.1.0",
 }
 ```
 
-Add `moon.pkg`:
+Add `src/moon.pkg`:
 
 ```moonbit
 import {
@@ -49,6 +50,8 @@ import {
   "jmorrell/moonflare/cf",
 }
 ```
+
+Add `"moonbitlang/core/json"` to `src/moon.pkg` whenever you call `@json.from_json`.
 
 Add `vite.config.mjs` using `moonflareJs()` alongside `@cloudflare/vite-plugin`:
 
@@ -62,7 +65,7 @@ export default defineConfig({
 });
 ```
 
-Add `cloudflare.config.ts` with `entrypoint` set to `./worker.mbt`:
+Add `cloudflare.config.ts` with `entrypoint` set to `./src/worker.mbt`:
 
 ```ts
 import { bindings, defineConfig } from "cf/config";
@@ -70,7 +73,7 @@ import { bindings, defineConfig } from "cf/config";
 export default defineConfig({
   worker: {
     name: "my-moonbit-worker",
-    entrypoint: "./worker.mbt",
+    entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
     env: {
       GREETING: bindings.text("Hello from MoonBit!"),
@@ -83,7 +86,7 @@ export default defineConfig({
 
 ## 2. Write your `fetch` handler
 
-Create `worker.mbt`:
+Create `src/worker.mbt`:
 
 ```moonbit
 pub async fn fetch(
@@ -102,9 +105,15 @@ pub async fn fetch(
 }
 ```
 
-The Vite plugin reads `cloudflare.config.ts` and writes `moonflare.generated.mbt` with `AppEnv` and one typed accessor per binding. Here the `GREETING` binding becomes `env.greeting()`. The file is created the first time Vite compiles `worker.mbt` during `cf dev` or `cf build`, so your editor may show an unresolved `AppEnv` until then.
+The Vite plugin reads `cloudflare.config.ts` and writes `src/moonflare.generated.mbt` with `AppEnv` and one typed accessor per binding. Here the `GREETING` binding becomes `env.greeting()`. The file is created the first time Vite compiles `src/worker.mbt` during `cf dev` or `cf build`, so your editor may show an unresolved `AppEnv` until then.
 
-Commit `moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
+:::tip[Common MoonBit v1.0-rc2 rules]
+- Add `"moonbitlang/core/json"` to `src/moon.pkg` when calling `@json.from_json`.
+- Mark `ctx.wait_until` closures `noraise` and catch errors inside them.
+- Omit `async` on synchronous `@router.Router` handlers (`E0067`), and omit `raise Error` on `fetch` when delegating directly to `router.handle(...)` (`E0024`).
+:::
+
+Commit `src/moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
 ## 3. Run locally on `workerd`
 
@@ -238,10 +247,11 @@ Official Cloudflare guide: [Deploy your first Worker](https://developers.cloudfl
 ```text
 my-moonbit-worker/
 ├── moon.mod
-├── moon.pkg
-├── worker.mbt
+├── src/
+│   ├── moon.pkg
+│   ├── worker.mbt
+│   └── moonflare.generated.mbt
 ├── worker.test.ts
-├── moonflare.generated.mbt
 ├── cloudflare.config.ts
 ├── vite.config.mjs
 ├── vitest.config.mjs

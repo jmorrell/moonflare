@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare_examples/cf-vite-starter"
+package "jmorrell/moonflare_examples/cf-vite-starter/src"
 
 import {
   "jmorrell/moonflare/http",
@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
 
 // Errors
 

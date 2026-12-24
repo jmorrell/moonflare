@@ -45,8 +45,9 @@ moonflare/                        # moon.work workspace root
 │   │   └── types.generated.mbt   # 69 interfaces, 34 literal-union enums, 53 typed option structs, 47 data structs
 │   └── moonflare/                # jmorrell/moonflare module (imports jmorrell/cf_sys@0.1.0)
 │       ├── moon.mod
-│       ├── runtime/              # CPS async runtime + JS native dispatch (worker_js.mbt) & Wasm dispatch (worker_wasm.mbt)
-│       ├── host_ffi/             # WasmGC (wasm:js-string externref) & Wasm (bulk linear memory) host FFI
+│       ├── runtime/              # CPS async runtime + JS native dispatch (worker_js.mbt) & WasmGC dispatch (worker_wasm_gc.mbt)
+│       ├── internal/             # Package-private transport & JS FFI glue
+│       ├── host_ffi/             # WasmGC (wasm:js-string externref) host FFI & trampoline registration
 │       ├── http/                 # Request, Response, Headers, Url, Method, Streams, FormData, Cookies, CfProperties
 │       ├── router/               # Async HTTP Router with :params, *wildcards, middleware, 404/405, error hooks
 │       ├── bindings/             # Typed CF bindings (KV, D1, R2, DO + SQLite + WebSocket Hibernation, Queues, Cron, fetch, Cache, AI, Vectorize, Hyperdrive, Sockets, Service/WorkerEntrypoint, Tail, Email)
@@ -106,28 +107,35 @@ moonflare/                        # moon.work workspace root
 - **Error types:** `pub(all) suberror HostError { HostError(String) }`.
 - **Error handling (`try?` was REMOVED in v1.0-rc2!):**
   Never write `try? expr`. Write `Some(expr) catch { _ => None }` or `expr catch { err => ... }`.
-- **Maps & StringBuilders:**
-  - `let m : Map[String, Json] = Map([])`
+- **Maps, Options & StringBuilders:**
+  - `let m : Map[String, Json] = Map([])` (empty `{}` triggers warning `E0082` in v1.0-rc2; use `Map([])` for empty maps and `Json::empty_object()` for empty JSON objects)
+  - Prefer `.unwrap_or(fallback)` over verbose `match opt { Some(v) => v; None => fallback }`
   - `let buf = StringBuilder()`
 - **Strings & StringViews:**
   - `s.trim().to_owned()` (NOT `trim_space()`).
   - `s.split(",")` yields `StringView`; convert with `seg.to_owned()`.
   - Multiline strings: bind `#|` lines to a `let` (`let sql = \n  #| SELECT ...`) to avoid warning 0027.
 - **JSON (`moonbitlang/core/json`):**
-  - `Json::null()`, `Json::boolean(b)`, `Json::number(d)`, `Json::string(s)`, `Json::array(arr)`, `Json::object(map)`.
+  - Prefer inline `Json` literals where the expected type is `Json`: `{ "key": val, "ok": true, "n": 1.0 }`
+  - Add `"moonbitlang/core/json"` to `moon.pkg` when calling `@json.from_json` (otherwise unresolved package alias `@json`)
+  - Constructors when needed: `Json::null()`, `Json::boolean(b)`, `Json::number(d)`, `Json::string(s)`, `Json::array(arr)`, `Json::object(map)`
   - Pattern-match on `Json`: `Null`, `True`, `False`, `Number(n, ..)`, `String(s)`, `Array(arr)`, `Object(map)`.
 - **UTF-8 (`moonbitlang/core/encoding/utf8`):**
   - `@utf8.encode(s)` -> `Bytes`
   - `@utf8.decode(bytes)` -> `String raise @utf8.Malformed`
 - **Internal types:** Mark package-private structs/enums as `priv struct` / `priv enum` to avoid `missing_priv` warnings.
 - **Bytes:** Use `b""` or `Bytes::make(len, b'\x00')` (NOT deprecated `Bytes::new`).
-- **Async:** Calling an `async fn` inside another `async fn` does NOT use `await` — just call it directly!
+- **Async & Errors in Workers:**
+  - Calling an `async fn` inside another `async fn` does NOT use `await` — just call it directly!
+  - Mark `ctx.wait_until` closures `noraise` and catch errors inside them: `ctx.wait_until(async fn() noraise { do_work() catch { _ => () } })`.
+  - Omit `async` on synchronous `@router.Router` route handlers (avoids warning `E0067`).
+  - Omit `raise Error` on `fetch` when delegating directly to `router.handle(...)` (avoids warning `E0024`, because `Router::handle` is `noraise`).
 - **Conditional compilation in `moon.pkg`:**
   ```moonbit
   options(
     targets: {
       "foo_js.mbt": ["js"],
-      "foo_wasm.mbt": ["wasm", "wasm-gc"],
+      "foo_wasm_gc.mbt": ["wasm-gc"],
     },
   )
   ```

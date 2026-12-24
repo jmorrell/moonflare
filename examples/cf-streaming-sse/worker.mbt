@@ -15,10 +15,7 @@ let latest_sse_run : Ref[SseRunState?] = Ref(None)
 
 ///|
 fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
-  @http.Response::json(
-    Json::object(Map([("error", Json::string(message))])),
-    status~,
-  )
+  @http.Response::json({ "error": message }, status~)
 }
 
 ///|
@@ -103,14 +100,7 @@ pub async fn fetch(
         Some(s) => (s.sent, s.aborted)
         None => (0, false)
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("sent", Json::number(sent.to_double())),
-            ("aborted", Json::boolean(aborted)),
-          ]),
-        ),
-      )
+      @http.Response::json({ "sent": sent.to_double(), "aborted": aborted })
     }
     (@http.Method::Post, "/echo-stream") =>
       // Stream the request body straight back out (native ReadableStream).
@@ -167,35 +157,20 @@ pub async fn fetch(
         let (field_name, field) = pair
         match field {
           @http.FormField::Text(text) =>
-            fields.push(
-              Json::object(
-                Map([
-                  ("name", Json::string(field_name)),
-                  ("value", Json::string(text)),
-                ]),
-              ),
-            )
+            fields.push({ "name": field_name, "value": text })
           @http.FormField::File(name~, content_type~, data~) =>
-            files.push(
-              Json::object(
-                Map([
-                  ("name", Json::string(field_name)),
-                  ("filename", Json::string(name)),
-                  ("content_type", Json::string(content_type)),
-                  ("size", Json::number(data.length().to_double())),
-                ]),
-              ),
-            )
+            files.push({
+              "name": field_name,
+              "filename": name,
+              "content_type": content_type,
+              "size": data.length().to_double(),
+            })
         }
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("fields", Json::array(fields)),
-            ("files", Json::array(files)),
-          ]),
-        ),
-      )
+      @http.Response::json({
+        "fields": Json::array(fields),
+        "files": Json::array(files),
+      })
     }
     (@http.Method::Get, "/cookies") => {
       let cookies = match req.header("cookie") {
@@ -203,18 +178,11 @@ pub async fn fetch(
         None => Map([])
       }
       let has_demo_session = cookies.contains("demo_session")
-      let demo_pref = match cookies.get("demo_pref") {
-        Some(v) => v
-        None => "none"
-      }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("has_demo_session", Json::boolean(has_demo_session)),
-            ("demo_pref", Json::string(demo_pref)),
-          ]),
-        ),
-      )
+      let demo_pref = cookies.get("demo_pref").unwrap_or("none")
+      @http.Response::json({
+        "has_demo_session": has_demo_session,
+        "demo_pref": demo_pref,
+      })
         .with_cookie(
           @http.SetCookie::new(
             "demo_token",

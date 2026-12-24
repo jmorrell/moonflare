@@ -93,11 +93,7 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
   let (client, server) = @bindings.WebSocketPair::new()
   try {
     self.ctx.accept_websocket(server, tags=[user])
-    server.serialize_attachment(
-      Json::object(
-        Map([("user", Json::string(user)), ("joined", Json::boolean(true))]),
-      ),
-    )
+    server.serialize_attachment({ "user": user, "joined": true })
   } catch {
     @runtime.HostError(msg) => {
       server.close(code=1011, reason="init failed") catch {
@@ -251,15 +247,11 @@ pub async fn fetch(
           for u in users {
             user_json.push(Json::string(u))
           }
-          @http.Response::json(
-            Json::object(
-              Map([
-                ("room", Json::string(name)),
-                ("connections", Json::number(count.to_double())),
-                ("users", Json::array(user_json)),
-              ]),
-            ),
-          )
+          @http.Response::json({
+            "room": name,
+            "connections": count.to_double(),
+            "users": Json::array(user_json),
+          })
         } else if rest.length() > 0 {
           if !(is_websocket_upgrade_http(req)) {
             return upgrade_required_response()

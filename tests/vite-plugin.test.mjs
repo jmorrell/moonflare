@@ -108,8 +108,8 @@ describe("moonflare/vite plugin with cf CLI + @cloudflare/vite-plugin v2", () =>
         const jsBuf = fs.readFileSync(entryPath);
         const jsGzipKb = zlib.gzipSync(jsBuf).byteLength / 1024;
         if (target === "js") {
-          // Minified native JS worker should stay tiny (well under 8 KB gzip).
-          expect(jsGzipKb).toBeLessThan(8);
+          // Minified native JS worker (incl. @router.Router) should stay tiny (under 14 KB gzip).
+          expect(jsGzipKb).toBeLessThan(14);
         } else {
           const assetsDir = path.join(bundleDir, "assets");
           const wasmFiles = fs.existsSync(assetsDir)

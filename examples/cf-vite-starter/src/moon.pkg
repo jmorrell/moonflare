@@ -1,4 +1,5 @@
 import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
 }

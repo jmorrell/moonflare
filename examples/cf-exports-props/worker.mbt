@@ -83,13 +83,10 @@ pub fn Greeter::fetch(
   _req : @http.Request,
 ) -> @http.Response {
   let props = self.ctx.props()
-  let out : Map[String, Json] = Map([])
-  out.set(
-    "message",
-    Json::string("\{props_prefix(props)} from Greeter fetch"),
-  )
-  out.set("props", props)
-  @http.Response::json(Json::object(out))
+  @http.Response::json({
+    "message": "\{props_prefix(props)} from Greeter fetch",
+    "props": props,
+  })
 }
 
 ///|
@@ -100,23 +97,17 @@ pub fn Greeter::greet(self : Greeter, name : String) -> String {
 
 ///|
 fn json_error(message : String, status~ : Int32 = 400) -> @http.Response {
-  @http.Response::json(
-    Json::object(Map([("error", Json::string(message))])),
-    status~,
-  )
+  @http.Response::json({ "error": message }, status~)
 }
 
 ///|
 fn query_or(req : @http.Request, key : String, fallback : String) -> String {
-  match req.query(key) {
-    Some(v) => v
-    None => fallback
-  }
+  req.query(key).unwrap_or(fallback)
 }
 
 ///|
 fn props_with_prefix(prefix : String) -> Json {
-  Json::object(Map([("prefix", Json::string(prefix))]))
+  { "prefix": prefix }
 }
 
 ///|
@@ -131,10 +122,7 @@ pub async fn fetch(
       let flags = env.feature_flags() catch {
         @runtime.HostError(msg) => return json_error(msg, status=500)
       }
-      @http.Response::json(match flags {
-        Some(j) => j
-        None => Json::null()
-      })
+      @http.Response::json(flags.unwrap_or(Json::null()))
     }
     (@http.Method::Get, "/counter/inc") => {
       let name = query_or(req, "name", "default")
@@ -146,14 +134,7 @@ pub async fn fetch(
       let value = stub.increment(delta) catch {
         err => return json_error("\{err}", status=500)
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("name", Json::string(name)),
-            ("value", Json::number(value.to_double())),
-          ]),
-        ),
-      )
+      @http.Response::json({ "name": name, "value": value.to_double() })
     }
     (@http.Method::Get, "/counter/get") => {
       let name = query_or(req, "name", "default")
@@ -161,14 +142,7 @@ pub async fn fetch(
       let value = stub.get() catch {
         err => return json_error("\{err}", status=500)
       }
-      @http.Response::json(
-        Json::object(
-          Map([
-            ("name", Json::string(name)),
-            ("value", Json::number(value.to_double())),
-          ]),
-        ),
-      )
+      @http.Response::json({ "name": name, "value": value.to_double() })
     }
     (@http.Method::Get, "/greeter/fetch") => {
       let prefix = query_or(req, "prefix", "Hello")
@@ -190,9 +164,7 @@ pub async fn fetch(
       let greeting = client.greet(name) catch {
         err => return json_error("\{err}", status=502)
       }
-      @http.Response::json(
-        Json::object(Map([("greeting", Json::string(greeting))])),
-      )
+      @http.Response::json({ "greeting": greeting })
     }
     (@http.Method::Get, "/greeter/greet-no-props") => {
       let name = query_or(req, "name", "MoonBit")
@@ -200,9 +172,7 @@ pub async fn fetch(
       let greeting = client.greet(name) catch {
         err => return json_error("\{err}", status=502)
       }
-      @http.Response::json(
-        Json::object(Map([("greeting", Json::string(greeting))])),
-      )
+      @http.Response::json({ "greeting": greeting })
     }
     _ => @http.Response::not_found()
   }
