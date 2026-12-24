@@ -18,48 +18,119 @@ import { pathToFileURL } from "node:url";
 const CLOUDFLARE_CONFIG_CACHE = new Map();
 
 /**
+ * Extract the best runnable entry target from a `package.json` `"exports"`
+ * field, handling:
+ *  - string shorthand (`"exports": "./dist/index.mjs"`)
+ *  - top-level conditional objects (`"exports": { "import": "...", "default": "..." }`)
+ *  - subpath maps (`"exports": { ".": ... }`)
+ *  - nested conditional objects and fallback arrays
+ */
+function resolveExportEntry(exp) {
+  if (typeof exp === "string") return exp;
+  if (Array.isArray(exp)) {
+    for (const item of exp) {
+      const resolved = resolveExportEntry(item);
+      if (resolved) return resolved;
+    }
+    return null;
+  }
+  if (!exp || typeof exp !== "object") return null;
+  if (Object.prototype.hasOwnProperty.call(exp, ".")) {
+    return resolveExportEntry(exp["."]);
+  }
+  const keys = Object.keys(exp);
+  if (keys.length === 0) return null;
+  // Subpath export map without a root "." entry: root is not exported.
+  if (keys.every((k) => k.startsWith("."))) return null;
+  for (const cond of ["import", "node", "default", "require"]) {
+    if (Object.prototype.hasOwnProperty.call(exp, cond)) {
+      const resolved = resolveExportEntry(exp[cond]);
+      if (resolved) return resolved;
+    }
+  }
+  return null;
+}
+
+function resolveFromPackageJson(pkgJsonPath) {
+  if (!fs.existsSync(pkgJsonPath)) return null;
+  const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));
+  const entry =
+    pkg.exports !== undefined
+      ? resolveExportEntry(pkg.exports)
+      : pkg.module || pkg.main;
+  if (typeof entry === "string") {
+    return pathToFileURL(path.resolve(path.dirname(pkgJsonPath), entry)).href;
+  }
+  return null;
+}
+
+/**
  * Resolve an ESM/CJS package entry starting from `startDir`, walking up
  * ancestor directories so consumer-installed `@cloudflare/config` (including
- * ESM-only exports like `{"import": "./dist/index.mjs"}` without a `require`
- * condition) resolves cleanly when `moonflare` is installed via a local
- * `file:` symlink.
+ * ESM-only string or top-level conditional `"exports"`, or unhoisted
+ * `node_modules/cf/node_modules/@cloudflare/config`) resolves cleanly when
+ * `moonflare` is installed via a local `file:` symlink.
  */
-export function resolvePackageFromRoot(pkgName, startDir) {
+export function resolvePackageFromRoot(pkgName, startDir, options = {}) {
+  const pkgParts = pkgName.split("/");
+  const viaPackages = Array.isArray(options.viaPackages)
+    ? options.viaPackages
+    : pkgName === "@cloudflare/config"
+      ? ["cf"]
+      : [];
+
   let dir = path.resolve(startDir);
   while (true) {
-    const req = createRequire(path.join(dir, "package.json"));
-    try {
-      return pathToFileURL(req.resolve(pkgName)).href;
-    } catch (err) {
-      if (
-        err?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
-        err?.code === "MODULE_NOT_FOUND"
-      ) {
-        const pkgJsonPath = path.join(dir, "node_modules", pkgName, "package.json");
-        if (fs.existsSync(pkgJsonPath)) {
-          const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));
-          const exp = pkg.exports?.["."];
-          const entry =
-            (typeof exp === "string"
-              ? exp
-              : typeof exp?.import === "string"
-                ? exp.import
-                : exp?.import?.default || exp?.default) ||
-            pkg.module ||
-            pkg.main;
-          if (typeof entry === "string") {
-            return pathToFileURL(
-              path.resolve(path.dirname(pkgJsonPath), entry),
-            ).href;
+    // 1. Direct `node_modules/<pkgName>/package.json` at this level.
+    const direct = resolveFromPackageJson(
+      path.join(dir, "node_modules", ...pkgParts, "package.json"),
+    );
+    if (direct) return direct;
+
+    // 2. Unhoisted nested `node_modules/<via>/node_modules/<pkgName>` (and
+    //    pnpm symlinked virtual-store sibling) at this level before walking up
+    //    to an ancestor `node_modules`.
+    for (const via of viaPackages) {
+      const viaDir = path.join(dir, "node_modules", ...via.split("/"));
+      if (!fs.existsSync(viaDir)) continue;
+      const nested = resolveFromPackageJson(
+        path.join(viaDir, "node_modules", ...pkgParts, "package.json"),
+      );
+      if (nested) return nested;
+      try {
+        const realViaDir = fs.realpathSync(viaDir);
+        if (realViaDir !== viaDir) {
+          const realNested = resolveFromPackageJson(
+            path.join(realViaDir, "node_modules", ...pkgParts, "package.json"),
+          );
+          if (realNested) return realNested;
+          const viaDepth = via.split("/").length;
+          let nmDir = realViaDir;
+          for (let i = 0; i < viaDepth; i++) nmDir = path.dirname(nmDir);
+          if (path.basename(nmDir) === "node_modules") {
+            const sibling = resolveFromPackageJson(
+              path.join(nmDir, ...pkgParts, "package.json"),
+            );
+            if (sibling) return sibling;
           }
         }
+      } catch {
+        // ignore broken symlinks
       }
     }
+
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return null;
+
+  // Final fallback for extensionless/CJS-only entries or NODE_PATH layouts.
+  try {
+    const req = createRequire(path.join(path.resolve(startDir), "package.json"));
+    return pathToFileURL(req.resolve(pkgName)).href;
+  } catch {
+    return null;
+  }
 }
 
 async function importCloudflareConfig(projectRoot) {

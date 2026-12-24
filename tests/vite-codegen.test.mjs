@@ -15,7 +15,10 @@ import {
   enrichType,
 } from "../vite-plugin/mbti.mjs";
 import { generateMoonflareTypes } from "../vite-plugin/codegen.mjs";
-import { loadCloudflareWorkerConfig } from "../vite-plugin/config-loader.mjs";
+import {
+  loadCloudflareWorkerConfig,
+  resolvePackageFromRoot,
+} from "../vite-plugin/config-loader.mjs";
 import {
   qualifyType,
   renderDurableObjectMoonbitCode,
@@ -31,6 +34,7 @@ import {
   compileMoonbitPackage,
   createZeroBoilerplateWrapper,
   findBuildRoot,
+  findCloudflareConfig,
   withModuleBuildLock,
   withMoonPath,
   maskMoonbitLiteralsAndComments,
@@ -5584,6 +5588,204 @@ describe("@cloudflare/config resolution under local file: symlinks", () => {
       expect(loaded.worker?.env).toEqual([
         { key: "GREETING", kind: "var", type: "text", value: "hi-from-stub" },
       ]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("handles string pkg.exports (e.g. \"exports\": \"./dist/index.mjs\")", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-str-exp-"));
+    try {
+      const pkgDir = path.join(tmp, "node_modules", "@cloudflare", "config");
+      const distDir = path.join(pkgDir, "dist");
+      fs.mkdirSync(distDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgDir, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: "./dist/index.mjs",
+        }),
+      );
+      fs.writeFileSync(path.join(distDir, "index.mjs"), "export default {};\n");
+
+      const resolved = resolvePackageFromRoot("@cloudflare/config", tmp);
+      expect(resolved).toBe(pathToFileURL(path.join(distDir, "index.mjs")).href);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("handles top-level conditional pkg.exports (import / default / nested)", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cond-exp-"));
+    try {
+      // Case 1: top-level { import, default }
+      const p1 = path.join(tmp, "case1");
+      const pkg1 = path.join(p1, "node_modules", "@cloudflare", "config");
+      fs.mkdirSync(path.join(pkg1, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg1, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: {
+            import: "./dist/esm.mjs",
+            default: "./dist/fallback.cjs",
+          },
+        }),
+      );
+      fs.writeFileSync(path.join(pkg1, "dist", "esm.mjs"), "export default {};\n");
+      expect(resolvePackageFromRoot("@cloudflare/config", p1)).toBe(
+        pathToFileURL(path.join(pkg1, "dist", "esm.mjs")).href,
+      );
+
+      // Case 2: top-level { default } only
+      const p2 = path.join(tmp, "case2");
+      const pkg2 = path.join(p2, "node_modules", "@cloudflare", "config");
+      fs.mkdirSync(path.join(pkg2, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg2, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: {
+            default: "./dist/only-default.mjs",
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(pkg2, "dist", "only-default.mjs"),
+        "export default {};\n",
+      );
+      expect(resolvePackageFromRoot("@cloudflare/config", p2)).toBe(
+        pathToFileURL(path.join(pkg2, "dist", "only-default.mjs")).href,
+      );
+
+      // Case 3: nested conditional { import: { types, default } }
+      const p3 = path.join(tmp, "case3");
+      const pkg3 = path.join(p3, "node_modules", "@cloudflare", "config");
+      fs.mkdirSync(path.join(pkg3, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg3, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: {
+            import: {
+              types: "./dist/index.d.mts",
+              default: "./dist/nested.mjs",
+            },
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(pkg3, "dist", "nested.mjs"),
+        "export default {};\n",
+      );
+      expect(resolvePackageFromRoot("@cloudflare/config", p3)).toBe(
+        pathToFileURL(path.join(pkg3, "dist", "nested.mjs")).href,
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("handles unhoisted nested node_modules/cf/node_modules/@cloudflare/config", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-nested-cf-"));
+    try {
+      // Create a parent hoisted package to prove the nearer unhoisted copy wins.
+      const parentPkg = path.join(tmp, "node_modules", "@cloudflare", "config");
+      fs.mkdirSync(path.join(parentPkg, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(parentPkg, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: "./dist/parent.mjs",
+        }),
+      );
+      fs.writeFileSync(
+        path.join(parentPkg, "dist", "parent.mjs"),
+        "export default {};\n",
+      );
+
+      const projectDir = path.join(tmp, "app");
+      const nestedCfgPkg = path.join(
+        projectDir,
+        "node_modules",
+        "cf",
+        "node_modules",
+        "@cloudflare",
+        "config",
+      );
+      fs.mkdirSync(path.join(nestedCfgPkg, "dist"), { recursive: true });
+      fs.writeFileSync(
+        path.join(projectDir, "package.json"),
+        JSON.stringify({ name: "app", type: "module" }),
+      );
+      fs.writeFileSync(
+        path.join(nestedCfgPkg, "package.json"),
+        JSON.stringify({
+          name: "@cloudflare/config",
+          type: "module",
+          exports: {
+            import: "./dist/nested-index.mjs",
+            default: "./dist/nested-default.cjs",
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(nestedCfgPkg, "dist", "nested-index.mjs"),
+        [
+          "export class ConfigValidationError extends Error {}",
+          "export async function loadAndParseConfig(configPath) {",
+          "  return {",
+          "    config: { worker: { name: 'from-nested-cf' } },",
+          "    dependencies: new Set([configPath]),",
+          "  };",
+          "}",
+          "export async function loadConfig(configPath) {",
+          "  return loadAndParseConfig(configPath);",
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const expectedUrl = pathToFileURL(
+        path.join(nestedCfgPkg, "dist", "nested-index.mjs"),
+      ).href;
+      expect(resolvePackageFromRoot("@cloudflare/config", projectDir)).toBe(
+        expectedUrl,
+      );
+
+      const cfgPath = path.join(projectDir, "cloudflare.config.ts");
+      fs.writeFileSync(cfgPath, "export default {};\n");
+      const loaded = await loadCloudflareWorkerConfig(cfgPath);
+      expect(loaded.worker?.name).toBe("from-nested-cf");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("findCloudflareConfig walks up from src/ to project root and stops at module boundaries", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-find-cfg-"));
+    try {
+      // Unrelated parent config outside the project boundary.
+      fs.writeFileSync(path.join(tmp, "cloudflare.config.ts"), "export default {};\n");
+
+      // Project A has cloudflare.config.ts at root and worker in src/.
+      const projA = path.join(tmp, "proj-a");
+      fs.mkdirSync(path.join(projA, "src"), { recursive: true });
+      fs.writeFileSync(path.join(projA, "moon.mod"), 'name = "proj_a"\n');
+      const cfgA = path.join(projA, "cloudflare.config.ts");
+      fs.writeFileSync(cfgA, "export default {};\n");
+      expect(findCloudflareConfig(path.join(projA, "src"))).toBe(cfgA);
+
+      // Project B has NO cloudflare.config.ts and a moon.mod boundary; must NOT leak parent config.
+      const projB = path.join(tmp, "proj-b");
+      fs.mkdirSync(path.join(projB, "src"), { recursive: true });
+      fs.writeFileSync(path.join(projB, "moon.mod"), 'name = "proj_b"\n');
+      expect(findCloudflareConfig(path.join(projB, "src"))).toBeNull();
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

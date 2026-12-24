@@ -94,7 +94,7 @@ Keep `cloudflare.config.ts` at the project root (or beside `worker.mbt`; the plu
 Point `entrypoint` at `./src/worker.mbt` for most Workers. Configured Durable Object bindings can also work with `src/worker.mbt` directly. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically, or for the cases below:
 
 - **Named exports on loopback.** If `cloudflare.config.ts` declares `exports.*` and your code calls them through `ctx.exports` or `AppExports`, Cloudflare and the Vitest pre-flight scanner need to see those named exports statically. The same applies to `WorkflowEntrypoint` classes.
-- **Quieter Vitest runs.** `@cloudflare/vitest-plugin` may log `[vpw:warn] Failed to statically analyze the exports of ... src/worker.mbt` because its scanner runs esbuild without Vite plugins. A thin `entry.mjs` avoids the warning.
+- **Quieter Vitest runs.** `@cloudflare/vitest-plugin` logs `[vpw:warn] Failed to statically analyze the exports of ... src/worker.mbt` because its `guessWorkerExports()` helper runs `esbuild` directly on `main` outside Vite's plugin pipeline (without a `.mbt` loader). Either point `entrypoint` at a thin `entry.mjs`, or keep `entrypoint: "./src/worker.mbt"` in `cloudflare.config.ts` and pass `main: "./entry.mjs"` to `cloudflareTest(...)` in `vitest.config.mjs`.
 
 ```js
 // entry.mjs

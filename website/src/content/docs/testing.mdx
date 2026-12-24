@@ -303,7 +303,7 @@ Teardown note: `TestEnv::run` and `run_async` reject stale `ctx.wait_until` work
 ### Troubleshooting
 
 :::note
-When `entrypoint` in `cloudflare.config.ts` points at `./src/worker.mbt`, `@cloudflare/vitest-plugin` may log a `[vpw:warn] Failed to statically analyze the exports of ... src/worker.mbt` warning. You can ignore it. Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically. Configured Durable Object bindings can also work with `src/worker.mbt` directly; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
+When `entrypoint` in `cloudflare.config.ts` points at `./src/worker.mbt`, `@cloudflare/vitest-plugin` logs `[vpw:warn] Failed to statically analyze the exports of ... src/worker.mbt` because its `guessWorkerExports()` scanner runs `esbuild` directly on the file outside Vite's plugin pipeline (with no `.mbt` loader). You can safely ignore it when you do not rely on loopback `ctx.exports` discovery, or silence it by using a thin `entry.mjs` either as `entrypoint` in `cloudflare.config.ts` or as `main: "./entry.mjs"` in `cloudflareTest(...)`. Configured Durable Object bindings work with `src/worker.mbt` directly; see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs).
 :::
 
 :::note

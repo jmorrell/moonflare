@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Write Cloudflare Workers in MoonBit — compile to JS or WasmGC from one codebase",
   "type": "module",
+  "license": "MIT",
+  "files": [
+    "packages/",
+    "runtime-js/",
+    "vite-plugin/",
+    "README.md",
+    "!packages/**/_build/**",
+    "!packages/**/target/**"
+  ],
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
     "./wasm": "./runtime-js/wasm-host.mjs",
