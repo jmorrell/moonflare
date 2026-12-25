@@ -6,6 +6,7 @@ pub struct Request {
   priv headers : Headers
   priv mut body : Bytes
   priv mut params : Map[String, String]
+  priv locals : Map[Int, TypedBox]
   priv cf_props : CfProperties
   priv mut body_stream_handle : Int
   priv mut body_state : BodyState
@@ -25,6 +26,7 @@ pub fn Request::new(
     headers,
     body,
     params: Map([]),
+    locals: Map([]),
     cf_props: CfProperties::from_json(@json.Json::null()),
     body_stream_handle: 0,
     body_state: Unread,
@@ -65,6 +67,7 @@ pub fn Request::from_event(
         headers,
         body: payload.body,
         params: Map([]),
+        locals: Map([]),
         cf_props,
         body_stream_handle,
         body_state: Unread,

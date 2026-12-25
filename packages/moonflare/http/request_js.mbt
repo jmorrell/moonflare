@@ -37,6 +37,7 @@ pub struct Request {
   http_method : Method
   url : Url
   priv mut params : Map[String, String]?
+  priv locals : Map[Int, TypedBox]
   priv raw_req : @runtime.JsAny?
   priv fallback_headers : Headers?
   priv mut cached_text : String?
@@ -57,6 +58,7 @@ pub fn Request::new(
     http_method,
     url,
     params: None,
+    locals: Map([]),
     raw_req: None,
     fallback_headers: Some(headers),
     cached_text: None,
@@ -73,6 +75,7 @@ pub fn Request::from_js(raw : @runtime.JsAny) -> Request {
     http_method: parse_upper_method(js_req_method(raw)),
     url: Url::parse(js_req_url(raw)),
     params: None,
+    locals: Map([]),
     raw_req: Some(raw),
     fallback_headers: None,
     cached_text: None,

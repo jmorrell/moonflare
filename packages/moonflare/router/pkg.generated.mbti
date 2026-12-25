@@ -26,6 +26,7 @@ pub fn[E] Router::delete(Self[E], String, async (@http.Request, E, @runtime.Exec
 pub fn[E] Router::get(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
 pub async fn[E] Router::handle(Self[E], @http.Request, E, @runtime.ExecutionContext) -> @http.Response noraise
 pub async fn[E] Router::handle_context(Self[E], Context[E]) -> @http.Response noraise
+pub fn[E] Router::mount(Self[E], String, Self[E]) -> Self[E]
 pub fn[E] Router::new() -> Self[E]
 pub fn[E] Router::not_found(Self[E], async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
 pub fn[E] Router::on_error(Self[E], async (@http.Request, E, @runtime.ExecutionContext, Error) -> @http.Response) -> Self[E]

@@ -113,14 +113,18 @@ pub fn Request::cookies(Self) -> Map[String, String]
 pub async fn Request::form_data(Self) -> FormData raise @runtime.HostError
 pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostError
 pub fn Request::from_js(@cf_sys.JsValue) -> Self
+pub fn[T] Request::get_local(Self, TypedKey[T]) -> T?
 pub fn Request::header(Self, String) -> String?
 pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
 pub fn Request::new(Method, Url, headers? : Headers, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
 pub fn Request::query(Self, String) -> String?
+pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
+pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
 pub async fn Request::text(Self) -> String raise @runtime.HostError
+pub fn Request::with_pathname(Self, String) -> Self
 
 pub struct Response {
   status : Int32
@@ -182,6 +186,15 @@ pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @runtime.
 pub async fn StreamWriter::close(Self) -> Unit raise @runtime.HostError
 pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @runtime.HostError
 pub async fn StreamWriter::write_text(Self, String) -> Unit raise @runtime.HostError
+
+pub extenum TypedBox {
+}
+
+pub struct TypedKey[T] {
+  // private fields
+}
+pub fn[T] TypedKey::name(Self[T]) -> String
+pub fn[T] TypedKey::new(name? : String, box~ : (T) -> TypedBox, unbox~ : (TypedBox) -> T?) -> Self[T]
 
 pub struct Url {
   raw : String

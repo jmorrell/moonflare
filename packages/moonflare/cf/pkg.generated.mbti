@@ -3,6 +3,7 @@ package "jmorrell/moonflare/cf"
 
 import {
   "jmorrell/cf_sys",
+  "jmorrell/moonflare/http",
   "moonbitlang/core/json",
 }
 
@@ -471,6 +472,10 @@ pub using @cf_sys {type TracingSpanContext}
 pub using @cf_sys {type TracingSpanStatus}
 
 pub using @cf_sys {type TracingSpanStatusCode}
+
+pub using @http {type TypedBox}
+
+pub using @http {type TypedKey}
 
 pub using @cf_sys {type Vectorize}
 

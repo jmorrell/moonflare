@@ -43,6 +43,8 @@ pub async fn fetch(
 | `header` | `(Self, String) -> String?` | Case-insensitive lookup into request [`Headers`](https://developers.cloudflare.com/workers/runtime-apis/headers/) |
 | `query` | `(Self, String) -> String?` | Decoded query parameter from `req.url` |
 | `param` | `(Self, String) -> String?` | Route parameter set by the Router |
+| `set_local` / `get_local` / `remove_local` | `(Self, TypedKey[T], T) -> Unit` / `(Self, TypedKey[T]) -> T?` / `(Self, TypedKey[T]) -> Unit` | Type-safe per-request locals shared across middleware and mounted sub-routers |
+| `with_pathname` | `(Self, String) -> Self` | Request view with replaced `url.pathname` and shared locals |
 | `text` | `async (Self) -> String raise @runtime.HostError` | UTF-8 decoded body (lossy on malformed bytes) |
 | `bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Raw body bytes |
 | `json` | `async (Self) -> @json.Json raise @runtime.HostError` | Parses the body as JSON |
@@ -290,3 +292,57 @@ Routing behavior:
 - **Fallbacks:** unmatched paths run `not_found` (default `Response::not_found()`, 404). Raised handler errors run `on_error` (default `Response::error(..., status=500)`). The default error handler interpolates exception text into the response; for public endpoints, install a non-raising `on_error` handler that returns a generic 500 response. `Router::handle` never raises (`noraise`).
 
 The router records matched route patterns and handler failures on the active trace. See [Observability](/moonflare/bindings/observability/#router-automatic-tracing).
+
+### Mounting Sub-Routers (`Router::mount`)
+
+Compose feature routers with `Router::mount(prefix, sub)`. The prefix is normalized (`"/api/v1/"` → `"/api/v1"`, `""` → `"/"`), matches both the exact prefix (where `sub` sees `"/"`) and nested paths (where `sub` sees the remaining suffix), and never matches partial segment names like `"/api/v10"`.
+
+```moonbit
+let api : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
+  .use_middleware(async fn(req, env, ctx, next) {
+    next(req, env, ctx).with_header("x-api", "v1")
+  })
+  .get("/users/:id", fn(req, _env, _ctx) {
+    let id = req.param("id").unwrap_or("")
+    @http.Response::json({ "id": id, "path": req.url.pathname })
+  })
+
+let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
+  .get("/health", fn(_req, _env, _ctx) { @http.Response::json({ "ok": true }) })
+  .mount("/api/v1", api)
+```
+
+Scoped middleware, `405 Method Not Allowed` + `allow` headers, and `not_found` run inside `sub`. If `sub` defines its own `on_error`, it handles errors raised under that prefix; otherwise the error propagates to the parent router's `on_error`.
+
+### Typed Per-Request Locals (`TypedBox` + `TypedKey[T]`)
+
+Pass typed state from middleware to route handlers and mounted sub-routers without unsafe casts by extending `@http.TypedBox` (also re-exported from `@cf`) and allocating a `TypedKey[T]`:
+
+```moonbit
+extenum @http.TypedBox += {
+  UserId(Int)
+}
+
+let user_id_key : @http.TypedKey[Int] = @http.TypedKey::new(
+  name="user_id",
+  box=id => UserId(id),
+  unbox=b => {
+    match b {
+      UserId(id) => Some(id)
+      _ => None
+    }
+  },
+)
+
+let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
+  .use_middleware(async fn(req, env, ctx, next) {
+    req.set_local(user_id_key, 42)
+    next(req, env, ctx)
+  })
+  .get("/me", fn(req, _env, _ctx) {
+    let id = req.get_local(user_id_key).unwrap_or(0)
+    @http.Response::json({ "user_id": id })
+  })
+```
+
+Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware are visible inside mounted sub-routers and values set in a sub-router remain visible to parent middleware after `next(...)` returns.

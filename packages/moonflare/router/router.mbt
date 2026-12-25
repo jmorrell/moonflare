@@ -17,10 +17,26 @@ pub fn[E] Context::new(
 }
 
 ///|
+priv enum Segment {
+  Static(String)
+  Param(String)
+  Wildcard(String)
+}
+
+///|
 priv struct Route[E] {
   http_method : @http.Method?
   pattern : String
+  segments : Array[Segment]
+  score : Int
   handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error
+}
+
+///|
+priv struct Mount[E] {
+  prefix_segs : Array[String]
+  score : Int
+  router : Router[E]
 }
 
 ///|
@@ -34,11 +50,12 @@ priv struct Middleware[E] {
 }
 
 ///|
-/// Generic async HTTP router supporting params, wildcards, middleware, and
-/// fallbacks over any environment type `E` (such as `@runtime.Env` or generated
-/// `AppEnv`).
+/// Generic async HTTP router supporting params, wildcards, middleware,
+/// sub-router mounting, and fallbacks over any environment type `E` (such as
+/// `@runtime.Env` or generated `AppEnv`).
 pub struct Router[E] {
   priv routes : Array[Route[E]]
+  priv mounts : Array[Mount[E]]
   priv middlewares : Array[Middleware[E]]
   priv mut not_found_handler : (async (
     @http.Request,
@@ -55,7 +72,25 @@ pub struct Router[E] {
 
 ///|
 pub fn[E] Router::new() -> Router[E] {
-  { routes: [], middlewares: [], not_found_handler: None, error_handler: None }
+  {
+    routes: [],
+    mounts: [],
+    middlewares: [],
+    not_found_handler: None,
+    error_handler: None,
+  }
+}
+
+///|
+fn[E] Router::add_route(
+  self : Router[E],
+  http_method : @http.Method?,
+  pattern : String,
+  handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
+) -> Router[E] {
+  let (segments, score) = parse_segments(pattern)
+  self.routes.push({ http_method, pattern, segments, score, handler })
+  self
 }
 
 ///|
@@ -65,8 +100,7 @@ pub fn[E] Router::route(
   pattern : String,
   handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
 ) -> Router[E] {
-  self.routes.push({ http_method: Some(http_method), pattern, handler })
-  self
+  self.add_route(Some(http_method), pattern, handler)
 }
 
 ///|
@@ -75,8 +109,7 @@ pub fn[E] Router::all(
   pattern : String,
   handler : async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response raise Error,
 ) -> Router[E] {
-  self.routes.push({ http_method: None, pattern, handler })
-  self
+  self.add_route(None, pattern, handler)
 }
 
 ///|
@@ -184,10 +217,35 @@ pub fn[E] Router::on_error(
 }
 
 ///|
-fn path_segments(path : String) -> Array[String] {
-  let out : Array[String] = []
-  for raw_seg in path.split("/") {
-    let seg = raw_seg.to_owned()
+/// Mount a sub-router at `prefix` (normalized so `"/api/v1/"` becomes
+/// `"/api/v1"` and `""` becomes `"/"`). Matches the exact prefix (sub-router
+/// sees `"/"`) and nested paths (sub-router sees the remaining path), never
+/// partial segment prefixes like `"/api/v10"`.
+///
+/// The sub-router's own middleware, `405` + `allow` handling, `not_found`, and
+/// `on_error` run for matched requests. If the sub-router has no `on_error`,
+/// raised errors propagate to the parent router's `on_error` handler.
+pub fn[E] Router::mount(
+  self : Router[E],
+  prefix : String,
+  sub : Router[E],
+) -> Router[E] {
+  let prefix_segs : Array[String] = []
+  for seg in collect_path_views(prefix) {
+    prefix_segs.push(seg.to_owned())
+  }
+  self.mounts.push({
+    prefix_segs,
+    score: prefix_segs.length() * 10,
+    router: sub,
+  })
+  self
+}
+
+///|
+fn collect_path_views(path : String) -> Array[StringView] {
+  let out : Array[StringView] = []
+  for seg in path.split("/") {
     if seg.length() > 0 {
       out.push(seg)
     }
@@ -196,63 +254,130 @@ fn path_segments(path : String) -> Array[String] {
 }
 
 ///|
-fn pattern_score(pattern : String) -> Int {
+fn parse_segments(pattern : String) -> (Array[Segment], Int) {
+  let segs : Array[Segment] = []
   let mut score = 0
-  for seg in path_segments(pattern) {
-    if seg.has_prefix("*") {
+  for raw_seg in pattern.split("/") {
+    if raw_seg.length() == 0 {
+      continue
+    }
+    if raw_seg.has_prefix("*") {
+      let raw_name = raw_seg[1:]
+      let name = if raw_name.length() > 0 {
+        raw_name.to_owned()
+      } else {
+        "wildcard"
+      }
+      segs.push(Wildcard(name))
       score = score + 1
-    } else if seg.has_prefix(":") {
+      break
+    } else if raw_seg.has_prefix(":") {
+      segs.push(Param(raw_seg[1:].to_owned()))
       score = score + 3
     } else {
+      segs.push(Static(raw_seg.to_owned()))
       score = score + 10
     }
   }
-  score
+  (segs, score)
 }
 
 ///|
-fn match_pattern(pattern : String, pathname : String) -> Map[String, String]? {
-  let p_segs = path_segments(pattern)
-  let r_segs = path_segments(pathname)
-  let params : Map[String, String] = Map([])
+fn match_segments(
+  p_segs : Array[Segment],
+  r_segs : Array[StringView],
+) -> Map[String, String]? {
+  let mut params : Map[String, String]? = None
   let mut i = 0
   while i < p_segs.length() {
-    let seg = p_segs[i]
-    if seg.has_prefix("*") {
-      let name = seg[1:].to_owned()
-      let param_name = if name.length() > 0 { name } else { "wildcard" }
-      let mut tail = ""
-      let mut j = i
-      let mut first = true
-      while j < r_segs.length() {
-        if !first {
-          tail = tail + "/"
+    match p_segs[i] {
+      Wildcard(name) => {
+        let buf = StringBuilder()
+        let mut j = i
+        while j < r_segs.length() {
+          if j > i {
+            buf.write_char('/')
+          }
+          buf.write_view(r_segs[j])
+          j = j + 1
         }
-        tail = tail + r_segs[j]
-        first = false
-        j = j + 1
+        let map = match params {
+          Some(m) => m
+          None => {
+            let m : Map[String, String] = Map([])
+            params = Some(m)
+            m
+          }
+        }
+        map.set(name, buf.to_string())
+        return Some(map)
       }
-      params.set(param_name, tail)
-      return Some(params)
-    } else if seg.has_prefix(":") {
-      if i >= r_segs.length() {
-        return None
+      Param(name) => {
+        if i >= r_segs.length() {
+          return None
+        }
+        let map = match params {
+          Some(m) => m
+          None => {
+            let m : Map[String, String] = Map([])
+            params = Some(m)
+            m
+          }
+        }
+        map.set(name, r_segs[i].to_owned())
+        i = i + 1
       }
-      let name = seg[1:].to_owned()
-      params.set(name, r_segs[i])
-      i = i + 1
-    } else {
-      if i >= r_segs.length() || r_segs[i] != seg {
-        return None
+      Static(lit) => {
+        if i >= r_segs.length() || r_segs[i] != lit[:] {
+          return None
+        }
+        i = i + 1
       }
-      i = i + 1
     }
   }
   if i == r_segs.length() {
-    Some(params)
+    Some(params.unwrap_or(Map([])))
   } else {
     None
   }
+}
+
+///|
+fn matches_mount_prefix(
+  prefix_segs : Array[String],
+  path_segs : Array[StringView],
+) -> Bool {
+  if path_segs.length() < prefix_segs.length() {
+    return false
+  }
+  for i, p_seg in prefix_segs {
+    if path_segs[i] != p_seg[:] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn strip_mount_prefix(
+  prefix_segs : Array[String],
+  pathname : String,
+  path_segs : Array[StringView],
+) -> String {
+  if prefix_segs.length() == 0 {
+    return if pathname.length() > 0 { pathname } else { "/" }
+  }
+  if path_segs.length() == prefix_segs.length() {
+    return "/"
+  }
+  let buf = StringBuilder()
+  let mut j = prefix_segs.length()
+  while j < path_segs.length() {
+    buf.write_char('/')
+    buf.write_view(path_segs[j])
+    j = j + 1
+  }
+  buf.to_string()
 }
 
 ///|
@@ -262,13 +387,14 @@ async fn[E] Router::dispatch(
   env : E,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
+  let path_segs = collect_path_views(req.url.pathname)
   let mut best_index = -1
   let mut best_score = -1
   let mut best_params : Map[String, String] = Map([])
   let mut path_matched = false
   let allowed : Array[String] = []
   for i, route in self.routes {
-    match match_pattern(route.pattern, req.url.pathname) {
+    match match_segments(route.segments, path_segs) {
       Some(params) => {
         path_matched = true
         let method_matches = match route.http_method {
@@ -276,10 +402,9 @@ async fn[E] Router::dispatch(
           Some(m) => m == req.http_method
         }
         if method_matches {
-          let score = pattern_score(route.pattern)
-          if score > best_score {
+          if route.score > best_score {
             best_index = i
-            best_score = score
+            best_score = route.score
             best_params = params
           }
         } else {
@@ -297,11 +422,29 @@ async fn[E] Router::dispatch(
       None => ()
     }
   }
-  if best_index >= 0 {
+  let mut best_mount_index = -1
+  let mut best_mount_score = -1
+  for i, m in self.mounts {
+    if matches_mount_prefix(m.prefix_segs, path_segs) &&
+      m.score > best_mount_score {
+      best_mount_index = i
+      best_mount_score = m.score
+    }
+  }
+  if best_index >= 0 && best_score >= best_mount_score {
     let matched = self.routes[best_index]
     trace_matched_route(req.http_method, matched.pattern)
     req.set_params(best_params)
     (matched.handler)(req, env, ctx)
+  } else if best_mount_index >= 0 {
+    let matched_mount = self.mounts[best_mount_index]
+    let stripped = strip_mount_prefix(
+      matched_mount.prefix_segs,
+      req.url.pathname,
+      path_segs,
+    )
+    let sub_req = req.with_pathname(stripped)
+    matched_mount.router.run(sub_req, env, ctx)
   } else if path_matched {
     let resp = @http.Response::text("Method Not Allowed", status=405)
     if allowed.length() > 0 {
@@ -338,6 +481,25 @@ async fn[E] Router::run_middleware(
 }
 
 ///|
+async fn[E] Router::run(
+  self : Router[E],
+  req : @http.Request,
+  env : E,
+  ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  self.run_middleware(0, req, env, ctx) catch {
+    err =>
+      match self.error_handler {
+        Some(handler) => {
+          trace_route_error(err)
+          handler(req, env, ctx, err)
+        }
+        None => raise err
+      }
+  }
+}
+
+///|
 /// Execute the router's middleware chain and route handlers for a request.
 pub async fn[E] Router::handle(
   self : Router[E],
@@ -345,23 +507,10 @@ pub async fn[E] Router::handle(
   env : E,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response noraise {
-  let resp = self.run_middleware(0, req, env, ctx) catch {
+  let resp = self.run(req, env, ctx) catch {
     err => {
       trace_route_error(err)
-      return match self.error_handler {
-        Some(handler) =>
-          handler(req, env, ctx, err) catch {
-            err2 => {
-              trace_route_error(err2)
-              @http.Response::error(
-                "Internal Server Error: \{err2}",
-                status=500,
-              )
-            }
-          }
-        None =>
-          @http.Response::error("Internal Server Error: \{err}", status=500)
-      }
+      return @http.Response::error("Internal Server Error: \{err}", status=500)
     }
   }
   trace_5xx_status(resp.status)
