@@ -109,8 +109,8 @@ pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
 
 ///|
 /// Native Cloudflare Workers `env` handle on the `js` target.
-pub struct Env {
-  priv raw : JsAny
+struct Env {
+  raw : JsAny
 }
 
 ///|
@@ -208,9 +208,9 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 
 ///|
 /// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
-pub struct ExecutionContext {
-  priv raw : JsAny
-  priv fallback_props : Json
+struct ExecutionContext {
+  raw : JsAny
+  fallback_props : Json
 }
 
 ///|

@@ -18,9 +18,7 @@ pub(all) struct Context[E] {
 }
 pub fn[E] Context::new(@http.Request, E, @runtime.ExecutionContext) -> Self[E]
 
-pub struct Router[E] {
-  // private fields
-}
+type Router[E]
 pub fn[E] Router::all(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
 pub fn[E] Router::delete(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]
 pub fn[E] Router::get(Self[E], String, async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response) -> Self[E]

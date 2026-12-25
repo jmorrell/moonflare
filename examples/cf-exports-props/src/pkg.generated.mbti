@@ -14,16 +14,12 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub async fn AppEnv::feature_flags(Self) -> @json.Json? raise @runtime.HostError
 pub fn AppEnv::from(@runtime.Env) -> Self
 
-pub struct AppExports {
-  // private fields
-}
+type AppExports
 pub fn AppExports::counter(Self) -> CounterNamespace
 pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 pub fn AppExports::greeter(Self, props? : @json.Json) -> GreeterClient
@@ -35,16 +31,12 @@ pub fn Counter::get(Self) -> Int32 raise
 pub fn Counter::increment(Self, Int32) -> Int32 raise
 pub impl @bindings.DurableObject for Counter
 
-pub struct CounterNamespace {
-  // private fields
-}
+type CounterNamespace
 pub fn CounterNamespace::get_by_id(Self, String, location_hint? : String) -> CounterStub
 pub fn CounterNamespace::get_by_name(Self, String, location_hint? : String) -> CounterStub
 pub async fn CounterNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
-pub struct CounterStub {
-  // private fields
-}
+type CounterStub
 pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
 pub async fn CounterStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn CounterStub::get(Self) -> Int32
@@ -57,9 +49,7 @@ pub fn Greeter::fetch(Self, @http.Request) -> @http.Response
 pub fn Greeter::greet(Self, String) -> String
 pub impl @bindings.WorkerEntrypoint for Greeter
 
-pub struct GreeterClient {
-  // private fields
-}
+type GreeterClient
 pub async fn GreeterClient::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn GreeterClient::greet(Self, String) -> String
 

@@ -60,9 +60,7 @@ pub(all) enum FormField {
   File(name~ : String, content_type~ : String, data~ : Bytes)
 }
 
-pub struct Headers {
-  // private fields
-}
+type Headers
 pub fn Headers::append(Self, String, String) -> Unit
 pub fn Headers::delete(Self, String) -> Unit
 pub fn Headers::entries(Self) -> Array[(String, String)]
@@ -89,9 +87,7 @@ pub fn Method::parse(String) -> Self
 pub fn Method::to_string(Self) -> String
 pub impl Show for Method
 
-pub struct ReadableStream {
-  // private fields
-}
+type ReadableStream
 pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_cf_sys(@cf_sys.ReadableStream) -> Self raise @cf_sys.CfError
@@ -172,16 +168,12 @@ pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age?
 pub fn SetCookie::to_header_value(Self) -> String
 pub fn SetCookie::to_header_value_checked(Self) -> String raise @runtime.HostError
 
-pub struct SseWriter {
-  // private fields
-}
+type SseWriter
 pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
 pub async fn SseWriter::comment(Self, String) -> Unit raise @runtime.HostError
 pub async fn SseWriter::send(Self, String, event? : String, id? : String, retry? : Int32) -> Unit raise @runtime.HostError
 
-pub struct StreamWriter {
-  // private fields
-}
+type StreamWriter
 pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @runtime.HostError
 pub async fn StreamWriter::close(Self) -> Unit raise @runtime.HostError
 pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @runtime.HostError
@@ -190,9 +182,7 @@ pub async fn StreamWriter::write_text(Self, String) -> Unit raise @runtime.HostE
 pub extenum TypedBox {
 }
 
-pub struct TypedKey[T] {
-  // private fields
-}
+type TypedKey[T]
 pub fn[T] TypedKey::name(Self[T]) -> String
 pub fn[T] TypedKey::new(name? : String, box~ : (T) -> TypedBox, unbox~ : (TypedBox) -> T?) -> Self[T]
 

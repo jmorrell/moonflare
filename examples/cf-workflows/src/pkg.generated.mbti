@@ -15,9 +15,7 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::order_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError

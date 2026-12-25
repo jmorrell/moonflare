@@ -15,11 +15,11 @@ let next_typed_key_id : Ref[Int] = Ref(0)
 
 ///|
 /// Typed key for reading and writing values in `@http.Request` locals.
-pub struct TypedKey[T] {
-  priv id : Int
-  priv name : String
-  priv box : (T) -> TypedBox
-  priv unbox : (TypedBox) -> T?
+struct TypedKey[T] {
+  id : Int
+  name : String
+  box : (T) -> TypedBox
+  unbox : (TypedBox) -> T?
 }
 
 ///|

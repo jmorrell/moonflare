@@ -53,16 +53,16 @@ priv struct Middleware[E] {
 /// Generic async HTTP router supporting params, wildcards, middleware,
 /// sub-router mounting, and fallbacks over any environment type `E` (such as
 /// `@runtime.Env` or generated `AppEnv`).
-pub struct Router[E] {
-  priv routes : Array[Route[E]]
-  priv mounts : Array[Mount[E]]
-  priv middlewares : Array[Middleware[E]]
-  priv mut not_found_handler : (async (
+struct Router[E] {
+  routes : Array[Route[E]]
+  mounts : Array[Mount[E]]
+  middlewares : Array[Middleware[E]]
+  mut not_found_handler : (async (
     @http.Request,
     E,
     @runtime.ExecutionContext,
   ) -> @http.Response raise Error)?
-  priv mut error_handler : (async (
+  mut error_handler : (async (
     @http.Request,
     E,
     @runtime.ExecutionContext,

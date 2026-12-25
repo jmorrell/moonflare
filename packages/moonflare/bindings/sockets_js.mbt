@@ -1,7 +1,7 @@
 ///|
 /// A Cloudflare `connect()` TCP socket backed directly by the native JS socket.
-pub struct TcpSocket {
-  priv state : @runtime.JsAny
+struct TcpSocket {
+  state : @runtime.JsAny
 }
 
 ///|

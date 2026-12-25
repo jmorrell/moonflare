@@ -15,29 +15,21 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::notes(Self) -> NotesNamespace
 
-pub struct AppExports {
-  // private fields
-}
+type AppExports
 pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 pub fn AppExports::notes(Self) -> NotesNamespace
 
-pub struct NotesNamespace {
-  // private fields
-}
+type NotesNamespace
 pub fn NotesNamespace::get_by_id(Self, String, location_hint? : String) -> NotesStub
 pub fn NotesNamespace::get_by_name(Self, String, location_hint? : String) -> NotesStub
 pub async fn NotesNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
-pub struct NotesStub {
-  // private fields
-}
+type NotesStub
 pub async fn NotesStub::all_notes(Self, limit? : Int32, offset? : Int32) -> Array[@notes.Note]
 pub async fn NotesStub::create_note(Self, String, String) -> @json.Json
 pub async fn NotesStub::create_pair_atomic(Self, String, String, Bool) -> Int32

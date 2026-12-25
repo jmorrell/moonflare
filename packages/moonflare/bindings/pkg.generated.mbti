@@ -246,16 +246,12 @@ pub(all) struct TailEvent {
   raw : @json.Json
 }
 
-pub struct TcpSocket {
-  // private fields
-}
+type TcpSocket
 pub async fn TcpSocket::close(Self) -> Unit raise @runtime.HostError
 pub async fn TcpSocket::read(Self) -> Bytes? raise @runtime.HostError
 pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @runtime.HostError
 
-pub struct WebSocket {
-  // private fields
-}
+type WebSocket
 pub async fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
 pub async fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
 pub async fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
@@ -280,9 +276,7 @@ pub(all) struct WorkflowEvent {
 }
 pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 
-pub struct WorkflowStep {
-  // private fields
-}
+type WorkflowStep
 pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json
 pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
 pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError

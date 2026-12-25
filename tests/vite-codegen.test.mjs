@@ -307,11 +307,11 @@ describe("generateMoonflareTypes", () => {
       expect(result.durableObjects.map((d) => d.name)).toEqual(["Notes"]);
 
       const content = result.content;
-      expect(content).toContain("pub struct AppEnv {");
+      expect(content).toContain("struct AppEnv {");
       expect(content).toContain("pub fn AppEnv::from(raw_env : @runtime.Env) -> AppEnv");
       expect(content).toContain("pub fn AppEnv::notes(self : AppEnv) -> NotesNamespace");
-      expect(content).toContain("pub struct NotesNamespace {");
-      expect(content).toContain("pub struct NotesStub {");
+      expect(content).toContain("struct NotesNamespace {");
+      expect(content).toContain("struct NotesStub {");
       expect(content).toContain("pub fn NotesNamespace::get_by_name(");
       expect(content).toContain("pub async fn NotesStub::create_note(");
       expect(content).toContain("title : String,");
@@ -368,7 +368,7 @@ describe("generateMoonflareTypes", () => {
       // Typed stubs are still generated for every discovered DO, so the
       // accessor fallback is the generic namespace even though `NotesStub`
       // exists independently.
-      expect(result.content).toContain("pub struct NotesStub {");
+      expect(result.content).toContain("struct NotesStub {");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4117,7 +4117,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         target: "js",
         write: false,
       });
-      expect(gen.content).toContain("pub struct AppExports {");
+      expect(gen.content).toContain("struct AppExports {");
       expect(gen.content).toContain(
         "pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports",
       );

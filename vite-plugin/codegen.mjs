@@ -221,8 +221,8 @@ function renderAppEnvAccessor({
 function renderNamespace(spec) {
   const name = spec.name;
   return [
-    `pub struct ${name}Namespace {
-  priv ns : @bindings.DurableObjectNamespace
+    `struct ${name}Namespace {
+  ns : @bindings.DurableObjectNamespace
 }`,
     `pub fn ${name}Namespace::get_by_name(
   self : ${name}Namespace,
@@ -313,8 +313,8 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
     importedAliases?.http === "jmorrell/moonflare/http";
   const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
   const items = [
-    `pub struct ${stubName} {
-  priv stub : @bindings.DurableObjectStub
+    `struct ${stubName} {
+  stub : @bindings.DurableObjectStub
 }`,
     `pub async fn ${stubName}::fetch(
   self : ${stubName},
@@ -388,8 +388,8 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   self.svc.fetch(url, http_method~, headers~, body~)
 }`;
   const items = [
-    `pub struct ${clientName} {
-  priv svc : @bindings.ServiceFetcher
+    `struct ${clientName} {
+  svc : @bindings.ServiceFetcher
 }`,
     fetchMethod,
   ];
@@ -419,8 +419,8 @@ function renderAppExports(configExports, doNames, svcNames) {
   if (liveExports.length === 0) return [];
 
   const items = [
-    `pub struct AppExports {
-  priv ctx : @runtime.ExecutionContext
+    `struct AppExports {
+  ctx : @runtime.ExecutionContext
 }`,
     `pub fn AppExports::from(ctx : @runtime.ExecutionContext) -> AppExports {
   { ctx, }
@@ -465,8 +465,8 @@ function assembleContent({
   const cfSysAlias = resolveCfSysAlias(importedAliases);
   const items = [];
 
-  items.push(`pub struct AppEnv {
-  priv env : @runtime.Env
+  items.push(`struct AppEnv {
+  env : @runtime.Env
 }`);
   items.push(`pub fn AppEnv::from(raw_env : @runtime.Env) -> AppEnv {
   { env: raw_env, }

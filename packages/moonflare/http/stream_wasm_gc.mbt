@@ -32,9 +32,9 @@ fn stream_meta_bool(obj : Map[String, @json.Json], key : String) -> Bool {
 
 ///|
 /// Streaming readable body backed by a host handle or an in-memory buffer.
-pub struct ReadableStream {
-  priv mut handle : Int
-  priv mut buffered : Bytes?
+struct ReadableStream {
+  mut handle : Int
+  mut buffered : Bytes?
 }
 
 ///|
@@ -147,9 +147,9 @@ pub async fn ReadableStream::cancel(
 
 ///|
 /// Streaming writable chunk sink backed by a host writer handle.
-pub struct StreamWriter {
-  priv mut handle : Int
-  priv mut closed : Bool
+struct StreamWriter {
+  mut handle : Int
+  mut closed : Bool
 }
 
 ///|

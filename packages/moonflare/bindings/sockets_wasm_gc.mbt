@@ -1,8 +1,8 @@
 ///|
 /// A Cloudflare `connect()` TCP socket bridged to Wasm/WasmGC via the host
 /// handle table.
-pub struct TcpSocket {
-  priv handle : Int
+struct TcpSocket {
+  handle : Int
 }
 
 ///|

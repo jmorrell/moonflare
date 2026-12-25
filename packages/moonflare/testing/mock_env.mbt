@@ -1,14 +1,14 @@
 ///|
 /// In-memory, target-agnostic test environment for MoonFlare Workers.
-pub struct TestEnv {
-  priv vars : Map[String, String]
-  priv do_storage : Map[String, Map[String, Json]]
-  priv do_alarms : Map[String, Int64]
-  priv mut fetch_mock : (
+struct TestEnv {
+  vars : Map[String, String]
+  do_storage : Map[String, Map[String, Json]]
+  do_alarms : Map[String, Int64]
+  mut fetch_mock : (
     (String, String, Array[(String, String)], Bytes) -> (Int, Array[(String, String)], Bytes)
   )?
-  priv mut sql_handler : ((String, Array[Json]) -> Array[Json])?
-  priv sql_rows : Array[(String, Array[Json])]
+  mut sql_handler : ((String, Array[Json]) -> Array[Json])?
+  sql_rows : Array[(String, Array[Json])]
 }
 
 ///|

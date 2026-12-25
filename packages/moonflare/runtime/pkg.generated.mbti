@@ -50,9 +50,7 @@ pub fn HostError::to_string(Self) -> String
 pub impl Show for HostError
 
 // Types and methods
-pub struct Env {
-  // private fields
-}
+type Env
 pub fn Env::from_js(@cf_sys.JsValue) -> Self
 pub fn Env::js_binding(Self, String) -> @cf_sys.JsValue raise HostError
 pub fn Env::new() -> Self
@@ -72,9 +70,7 @@ pub(all) struct EventResult {
   body : Bytes
 }
 
-pub struct ExecutionContext {
-  // private fields
-}
+type ExecutionContext
 pub fn ExecutionContext::from_js(@cf_sys.JsValue) -> Self
 pub fn ExecutionContext::new(Int32, props? : @json.Json) -> Self
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit

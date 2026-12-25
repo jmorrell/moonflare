@@ -16,9 +16,7 @@ pub fn test_request(String, http_method? : String, headers? : Array[(String, Str
 // Errors
 
 // Types and methods
-pub struct TestEnv {
-  // private fields
-}
+type TestEnv
 pub fn TestEnv::dispatch_request(Self, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response, @http.Request) -> @http.Response raise
 pub fn TestEnv::do_alarm_delete(Self, String) -> Unit
 pub fn TestEnv::do_alarm_get(Self, String) -> Int64?

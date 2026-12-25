@@ -1,7 +1,7 @@
 ///|
 /// Server-Sent Events writer backed by a streaming `StreamWriter`.
-pub struct SseWriter {
-  priv writer : StreamWriter
+struct SseWriter {
+  writer : StreamWriter
 }
 
 ///|

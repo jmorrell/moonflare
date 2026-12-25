@@ -13,16 +13,12 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
 pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
 
-pub struct AppExports {
-  // private fields
-}
+type AppExports
 pub fn AppExports::chat_room(Self) -> ChatRoomNamespace
 pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 
@@ -33,16 +29,12 @@ pub async fn ChatRoom::get_connection_count(Self) -> Int32
 pub async fn ChatRoom::get_users(Self) -> Array[String]
 pub impl @bindings.DurableObject for ChatRoom
 
-pub struct ChatRoomNamespace {
-  // private fields
-}
+type ChatRoomNamespace
 pub fn ChatRoomNamespace::get_by_id(Self, String, location_hint? : String) -> ChatRoomStub
 pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> ChatRoomStub
 pub async fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
-pub struct ChatRoomStub {
-  // private fields
-}
+type ChatRoomStub
 pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
 pub async fn ChatRoomStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32

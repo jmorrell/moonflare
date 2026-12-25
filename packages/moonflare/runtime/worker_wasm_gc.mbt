@@ -87,9 +87,9 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 }
 
 ///|
-pub struct ExecutionContext {
-  priv task_id : Int
-  priv props : Json
+struct ExecutionContext {
+  task_id : Int
+  props : Json
 }
 
 ///|

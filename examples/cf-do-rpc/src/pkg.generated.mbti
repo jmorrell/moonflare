@@ -15,30 +15,22 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 // Errors
 
 // Types and methods
-pub struct AppEnv {
-  // private fields
-}
+type AppEnv
 pub fn AppEnv::counter(Self) -> CounterNamespace
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub async fn AppEnv::env_tag(Self) -> String raise @runtime.HostError
 pub fn AppEnv::from(@runtime.Env) -> Self
 
-pub struct AppExports {
-  // private fields
-}
+type AppExports
 pub fn AppExports::counter(Self) -> CounterNamespace
 pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 
-pub struct CounterNamespace {
-  // private fields
-}
+type CounterNamespace
 pub fn CounterNamespace::get_by_id(Self, String, location_hint? : String) -> CounterStub
 pub fn CounterNamespace::get_by_name(Self, String, location_hint? : String) -> CounterStub
 pub async fn CounterNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
-pub struct CounterStub {
-  // private fields
-}
+type CounterStub
 pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
 pub async fn CounterStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn CounterStub::get_count(Self) -> Int32

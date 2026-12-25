@@ -1,7 +1,7 @@
 ///|
 /// Handle to Cloudflare's `WorkflowStep` object (JS target).
-pub struct WorkflowStep {
-  priv raw : @runtime.JsAny
+struct WorkflowStep {
+  raw : @runtime.JsAny
 }
 
 ///|

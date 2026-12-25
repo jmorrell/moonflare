@@ -1,7 +1,7 @@
 ///|
 /// A WebSocket reference bridged to Wasm/WasmGC via the host handle table.
-pub struct WebSocket {
-  priv handle : Int
+struct WebSocket {
+  handle : Int
 }
 
 ///|

@@ -89,8 +89,8 @@ extern "js" fn js_ws_msg_is_string(msg : @runtime.JsAny) -> Bool =
 
 ///|
 /// A Cloudflare Workers WebSocket backed directly by the native JS object.
-pub struct WebSocket {
-  priv raw : @runtime.JsAny
+struct WebSocket {
+  raw : @runtime.JsAny
 }
 
 ///|

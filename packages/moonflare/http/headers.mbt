@@ -1,7 +1,7 @@
 ///|
 /// Case-insensitive HTTP header collection preserving insertion order.
-pub struct Headers {
-  priv mut items : Array[(String, String)]
+struct Headers {
+  mut items : Array[(String, String)]
 }
 
 ///|

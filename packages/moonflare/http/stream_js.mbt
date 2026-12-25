@@ -85,9 +85,9 @@ extern "js" fn js_writer_abort(
 
 ///|
 /// Streaming readable body wrapping a native V8 `ReadableStream`.
-pub struct ReadableStream {
-  priv raw : @runtime.JsAny
-  priv mut reader : @runtime.JsAny?
+struct ReadableStream {
+  raw : @runtime.JsAny
+  mut reader : @runtime.JsAny?
 }
 
 ///|
@@ -236,9 +236,9 @@ pub async fn ReadableStream::cancel(
 
 ///|
 /// Streaming writable chunk sink wrapping a V8 `TransformStream` writer.
-pub struct StreamWriter {
-  priv raw : @runtime.JsAny
-  priv mut closed : Bool
+struct StreamWriter {
+  raw : @runtime.JsAny
+  mut closed : Bool
 }
 
 ///|
