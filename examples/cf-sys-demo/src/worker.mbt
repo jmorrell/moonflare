@@ -338,14 +338,14 @@ pub async fn fetch(
           "INSERT INTO demo_blobs (id, n, ts, d, s, b, flag, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind_typed([
-          @cf_sys.D1BindValue::Int(1),
-          @cf_sys.D1BindValue::Int(42),
-          @cf_sys.D1BindValue::Int64(1700000000000L),
-          @cf_sys.D1BindValue::Double(3.5),
-          @cf_sys.D1BindValue::Text("typed"),
-          @cf_sys.D1BindValue::Blob(b"\x00\x01\x7f\x80\xff"),
-          @cf_sys.D1BindValue::Bool(true),
-          @cf_sys.D1BindValue::Null,
+          @cf_sys.SqlValue::from_int(1),
+          @cf_sys.SqlValue::from_int(42),
+          @cf_sys.SqlValue::Int(1700000000000L),
+          @cf_sys.SqlValue::Real(3.5),
+          @cf_sys.SqlValue::Text("typed"),
+          @cf_sys.SqlValue::Blob(b"\x00\x01\x7f\x80\xff"),
+          @cf_sys.SqlValue::from_bool(true),
+          @cf_sys.SqlValue::Null,
         ])
         .run()
       let _ = db

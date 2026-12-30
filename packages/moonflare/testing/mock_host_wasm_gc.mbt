@@ -30,7 +30,7 @@ fn unconfigured_binding(kind : String, name : String) -> String {
 
 ///|
 fn mock_b64_decode_to_json_array(raw : String) -> Json {
-  let bytes = mock_b64_decode(raw)
+  let bytes = @base64.decode_lossy(raw)
   let out : Array[Json] = Array(capacity=bytes.length())
   for i = 0; i < bytes.length(); i = i + 1 {
     out.push(Json::number(bytes[i].to_int().to_double()))
@@ -46,11 +46,10 @@ fn mock_unwrap_sql_wire_param(param : Json) -> Json {
       match m.get("$t") {
         Some(String("i")) =>
           match m.get("v") {
-            Some(String(s)) =>
-              match mock_parse_i64(s) {
-                Some(i) => Json::number(i.to_double())
-                None => Json::number(0.0)
-              }
+            Some(String(s)) => {
+              let i = @string.parse_int64(s, radix=10) catch { _ => 0L }
+              Json::number(i.to_double())
+            }
             Some(Number(n, ..)) => Json::number(n)
             _ => Json::number(0.0)
           }
@@ -149,7 +148,7 @@ fn mock_structured_kind_name(v : @bindings.StructuredValue) -> String {
   match v {
     @bindings.StructuredValue::Null => "null"
     @bindings.StructuredValue::Bool(_) => "boolean"
-    @bindings.StructuredValue::Int64(_) => "bigint"
+    @bindings.StructuredValue::BigInt(_) => "bigint"
     @bindings.StructuredValue::Number(_) => "number"
     @bindings.StructuredValue::String(_) => "string"
     @bindings.StructuredValue::Bytes(_) => "Uint8Array"

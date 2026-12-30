@@ -160,12 +160,16 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     all_bytes_arr[i] = i.to_byte()
   }
   let all_bytes = Bytes::from_array(all_bytes_arr[:])
+  let huge_pos = 1234567890123456789012345678901234567890N
+  let huge_neg = -999999999999999999999999999999999999N
   let structured = @bindings.StructuredValue::Object({
     "null": @bindings.StructuredValue::Null,
     "bool": @bindings.StructuredValue::Bool(true),
-    "big": @bindings.StructuredValue::Int64(9007199254740993L),
-    "max": @bindings.StructuredValue::Int64(9223372036854775807L),
-    "min": @bindings.StructuredValue::Int64(-9223372036854775808L),
+    "big": @bindings.StructuredValue::BigInt(9007199254740993N),
+    "max": @bindings.StructuredValue::BigInt(9223372036854775807N),
+    "min": @bindings.StructuredValue::BigInt(-9223372036854775808N),
+    "huge_pos": @bindings.StructuredValue::BigInt(huge_pos),
+    "huge_neg": @bindings.StructuredValue::BigInt(huge_neg),
     "num": @bindings.StructuredValue::Number(3.14),
     "inf": @bindings.StructuredValue::Number(1.0 / 0.0),
     "ninf": @bindings.StructuredValue::Number(-1.0 / 0.0),
@@ -174,12 +178,14 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     "date": @bindings.StructuredValue::Date(1735689600123L),
     "pre1970": @bindings.StructuredValue::Date(-86400000L),
     "map": @bindings.StructuredValue::Map([
-      (@bindings.StructuredValue::Int64(7L), @bindings.StructuredValue::String("seven")),
+      (@bindings.StructuredValue::BigInt(7N), @bindings.StructuredValue::String("seven")),
+      (@bindings.StructuredValue::BigInt(huge_pos), @bindings.StructuredValue::BigInt(huge_neg)),
       (@bindings.StructuredValue::Date(0L), @bindings.StructuredValue::Bytes(b"\xca\xfe")),
     ]),
     "set": @bindings.StructuredValue::Set([
       @bindings.StructuredValue::String("x"),
-      @bindings.StructuredValue::Int64(9007199254740993L),
+      @bindings.StructuredValue::BigInt(9007199254740993N),
+      @bindings.StructuredValue::BigInt(huge_neg),
     ]),
     "literal_mf": @bindings.StructuredValue::Object({
       "$mf": @bindings.StructuredValue::String("date"),
@@ -218,7 +224,7 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     kv.put_structured("sv:date", @bindings.StructuredValue::Date(1735689600123L))
     kv.put_structured("sv:nan", @bindings.StructuredValue::Number(0.0 / 0.0))
     kv.put_structured("sv:inf", @bindings.StructuredValue::Number(1.0 / 0.0))
-    kv.put_structured("sv:big", @bindings.StructuredValue::Int64(9007199254740993L))
+    kv.put_structured("sv:big", @bindings.StructuredValue::BigInt(9007199254740993N))
     kv.put_structured("sv:map", @bindings.StructuredValue::Map([]))
     kv.put_structured("sv:set", @bindings.StructuredValue::Set([]))
     kv.put("k_str", Json::string("plain"))
@@ -301,7 +307,7 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     let mut rolled_back = false
     let _ = storage.transaction_sync(() => {
       kv.put_bytes("tx:bin", b"\x01\x02")
-      kv.put_structured("tx:sv", @bindings.StructuredValue::Int64(42L))
+      kv.put_structured("tx:sv", @bindings.StructuredValue::BigInt(42N))
       fail("rollback")
     }) catch {
       _ => rolled_back = true
@@ -322,4 +328,26 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
       _ => fail("expected NaN preserved across TestEnv scopes")
     }
   })
+}
+
+///|
+test "testing black-box: unified SqlValue is shared identically across @cf and @bindings" {
+  let vals : Array[@bindings.SqlValue] = [
+    @cf.SqlValue::Null,
+    @cf.SqlValue::from_int(7),
+    @cf.SqlValue::from_bool(true),
+    @bindings.SqlValue::Real(2.5),
+    @cf.SqlValue::Text("unified"),
+    @bindings.SqlValue::Blob(b"\xde\xad"),
+  ]
+  let cf_vals : Array[@cf.SqlValue] = vals
+  assert_eq(cf_vals[0], @bindings.SqlValue::Null)
+  assert_eq(cf_vals[1], @bindings.SqlValue::Int(7L))
+  assert_eq(cf_vals[2], @bindings.SqlValue::Int(1L))
+  assert_eq(cf_vals[4], @bindings.SqlValue::Text("unified"))
+  assert_eq(cf_vals[5], @cf.SqlValue::Blob(b"\xde\xad"))
+  match cf_vals[4] {
+    @bindings.SqlValue::Text(s) => assert_eq(s, "unified")
+    _ => fail("expected unified SqlValue::Text match")
+  }
 }

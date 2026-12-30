@@ -275,95 +275,6 @@ pub fn SqlStorage::exec(
 }
 
 ///|
-let sql_b64_chars : FixedArray[Char] = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
-  'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
-  'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's',
-  't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7',
-  '8', '9', '+', '/',
-]
-
-///|
-fn sql_base64_encode(bytes : Bytes) -> String {
-  let len = bytes.length()
-  if len == 0 {
-    return ""
-  }
-  let buf = StringBuilder()
-  let mut i = 0
-  while i + 3 <= len {
-    let b0 = bytes[i].to_int()
-    let b1 = bytes[i + 1].to_int()
-    let b2 = bytes[i + 2].to_int()
-    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(sql_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
-    buf.write_char(sql_b64_chars[((b1 & 0x0F) << 2) | ((b2 >> 6) & 0x03)])
-    buf.write_char(sql_b64_chars[b2 & 0x3F])
-    i = i + 3
-  }
-  let rem = len - i
-  if rem == 1 {
-    let b0 = bytes[i].to_int()
-    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(sql_b64_chars[(b0 & 0x03) << 4])
-    buf.write_char('=')
-    buf.write_char('=')
-  } else if rem == 2 {
-    let b0 = bytes[i].to_int()
-    let b1 = bytes[i + 1].to_int()
-    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(sql_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
-    buf.write_char(sql_b64_chars[(b1 & 0x0F) << 2])
-    buf.write_char('=')
-  }
-  buf.to_string()
-}
-
-///|
-fn sql_base64_val(code : Int) -> Int {
-  if code >= 65 && code <= 90 {
-    code - 65
-  } else if code >= 97 && code <= 122 {
-    code - 97 + 26
-  } else if code >= 48 && code <= 57 {
-    code - 48 + 52
-  } else if code == 43 {
-    62
-  } else if code == 47 {
-    63
-  } else {
-    -1
-  }
-}
-
-///|
-fn sql_base64_decode(raw : String) -> Bytes {
-  let len = raw.length()
-  if len == 0 {
-    return b""
-  }
-  let out : Array[Byte] = Array(capacity=(len / 4) * 3)
-  let mut acc = 0
-  let mut bits = 0
-  for i = 0; i < len; i = i + 1 {
-    let code = raw[i].to_int()
-    if code == 61 {
-      break
-    }
-    let v = sql_base64_val(code)
-    if v >= 0 {
-      acc = ((acc & 0xFF) << 6) | v
-      bits = bits + 6
-      if bits >= 8 {
-        bits = bits - 8
-        out.push(((acc >> bits) & 0xFF).to_byte())
-      }
-    }
-  }
-  Bytes::from_array(out[:])
-}
-
-///|
 fn sql_value_to_wire_json(value : SqlValue) -> Json {
   match value {
     Null => Json::null()
@@ -380,7 +291,7 @@ fn sql_value_to_wire_json(value : SqlValue) -> Json {
         { "$t": Json::string("r"), "v": Json::number(r) }
       }
     Text(s) => { "$t": Json::string("s"), "v": Json::string(s) }
-    Blob(b) => { "$t": Json::string("b"), "v": Json::string(sql_base64_encode(b)) }
+    Blob(b) => { "$t": Json::string("b"), "v": Json::string(@base64.encode(b)) }
   }
 }
 
@@ -392,11 +303,10 @@ fn sql_value_from_wire_json(value : Json) -> SqlValue {
       match m.get("$t") {
         Some(String("i")) =>
           match m.get("v") {
-            Some(String(s)) =>
-              match parse_sql_int64(s) {
-                Some(i) => SqlValue::Int(i)
-                None => SqlValue::Int(0L)
-              }
+            Some(String(s)) => {
+              let i = @string.parse_int64(s, radix=10) catch { _ => 0L }
+              SqlValue::Int(i)
+            }
             Some(Number(n, ..)) => SqlValue::Int(n.to_int64())
             _ => SqlValue::Int(0L)
           }
@@ -415,7 +325,7 @@ fn sql_value_from_wire_json(value : Json) -> SqlValue {
           }
         Some(String("b")) =>
           match m.get("v") {
-            Some(String(b64)) => SqlValue::Blob(sql_base64_decode(b64))
+            Some(String(b64)) => SqlValue::Blob(@base64.decode_lossy(b64))
             _ => SqlValue::Blob(b"")
           }
         Some(String("n")) => SqlValue::Null
@@ -503,8 +413,8 @@ fn structured_value_to_wire_json(
   match value {
     Null => Json::null()
     Bool(b) => Json::boolean(b)
-    Int64(i) =>
-      { "$mf": Json::string("bigint"), "v": Json::string(i.to_string()) }
+    BigInt(n) =>
+      { "$mf": Json::string("bigint"), "v": Json::string(n.to_string()) }
     Number(d) =>
       if d.is_nan() {
         { "$mf": Json::string("num"), "v": Json::string("NaN") }
@@ -518,7 +428,7 @@ fn structured_value_to_wire_json(
       }
     String(s) => Json::string(s)
     Bytes(b) =>
-      { "$mf": Json::string("bytes"), "v": Json::string(sql_base64_encode(b)) }
+      { "$mf": Json::string("bytes"), "v": Json::string(@base64.encode(b)) }
     Date(ms) => {
       if ms < -8_640_000_000_000_000L || ms > 8_640_000_000_000_000L {
         raise @runtime.HostError("Out-of-range Date timestamp: \{ms}")
@@ -591,15 +501,29 @@ fn structured_value_from_wire_json(
       match m.get("$mf") {
         Some(String("bigint")) =>
           match m.get("v") {
-            Some(String(s)) =>
-              match parse_sql_int64(s) {
-                Some(i) => StructuredValue::Int64(i)
-                None =>
+            Some(String(s)) => {
+              let bi = @string.parse_bigint(s) catch {
+                _ =>
                   raise @runtime.HostError(
-                    "Invalid Int64 in structured value: \{s}",
+                    "Invalid BigInt in structured value: \{s}",
                   )
               }
-            Some(Number(n, ..)) => StructuredValue::Int64(n.to_int64())
+              StructuredValue::BigInt(bi)
+            }
+            Some(Number(n, repr~)) => {
+              let parsed : BigInt? = match repr {
+                Some(raw) =>
+                  Some(@string.parse_bigint(raw)) catch {
+                    _ => None
+                  }
+                None => None
+              }
+              match parsed {
+                Some(bi) => StructuredValue::BigInt(bi)
+                None =>
+                  StructuredValue::BigInt(BigInt::from_int64(n.to_int64()))
+              }
+            }
             _ =>
               raise @runtime.HostError(
                 "Invalid bigint payload in structured value",
@@ -607,7 +531,15 @@ fn structured_value_from_wire_json(
           }
         Some(String("bytes")) =>
           match m.get("v") {
-            Some(String(b64)) => StructuredValue::Bytes(sql_base64_decode(b64))
+            Some(String(b64)) => {
+              let bytes = @base64.decode(b64) catch {
+                _ =>
+                  raise @runtime.HostError(
+                    "Invalid base64 bytes payload in structured value",
+                  )
+              }
+              StructuredValue::Bytes(bytes)
+            }
             _ =>
               raise @runtime.HostError(
                 "Invalid bytes payload in structured value",
@@ -616,14 +548,15 @@ fn structured_value_from_wire_json(
         Some(String("date")) =>
           match m.get("v") {
             Some(Number(n, ..)) => StructuredValue::Date(n.to_int64())
-            Some(String(s)) =>
-              match parse_sql_int64(s) {
-                Some(ms) => StructuredValue::Date(ms)
-                None =>
+            Some(String(s)) => {
+              let ms = @string.parse_int64(s, radix=10) catch {
+                _ =>
                   raise @runtime.HostError(
                     "Invalid date timestamp in structured value: \{s}",
                   )
               }
+              StructuredValue::Date(ms)
+            }
             _ =>
               raise @runtime.HostError(
                 "Invalid date payload in structured value",

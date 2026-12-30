@@ -43,23 +43,47 @@ test "bindings: default web_socket_close acknowledges close codes" {
 }
 
 ///|
-test "bindings: sql base64 round-trips empty, unaligned, and all 0x00..0xFF bytes on wasm-gc" {
-  assert_eq(sql_base64_encode(b""), "")
-  assert_eq(sql_base64_decode(""), b"")
-  assert_eq(sql_base64_encode(b"\x00"), "AA==")
-  assert_eq(sql_base64_decode("AA=="), b"\x00")
-  assert_eq(sql_base64_encode(b"\x01\x02"), "AQI=")
-  assert_eq(sql_base64_decode("AQI="), b"\x01\x02")
-  assert_eq(sql_base64_encode(b"\xde\xbe\xef\xff"), "3r7v/w==")
-  assert_eq(sql_base64_decode("3r7v/w=="), b"\xde\xbe\xef\xff")
+test "bindings: sql wire blob base64 round-trips empty, unaligned, and all 0x00..0xFF bytes on wasm-gc" {
+  assert_eq(
+    sql_value_to_wire_json(SqlValue::Blob(b"")),
+    { "$t": Json::string("b"), "v": Json::string("") },
+  )
+  assert_eq(
+    sql_value_from_wire_json({ "$t": Json::string("b"), "v": Json::string("") }),
+    SqlValue::Blob(b""),
+  )
+  assert_eq(
+    sql_value_to_wire_json(SqlValue::Blob(b"\x00")),
+    { "$t": Json::string("b"), "v": Json::string("AA==") },
+  )
+  assert_eq(
+    sql_value_from_wire_json({ "$t": Json::string("b"), "v": Json::string("AA==") }),
+    SqlValue::Blob(b"\x00"),
+  )
+  assert_eq(
+    sql_value_to_wire_json(SqlValue::Blob(b"\x01\x02")),
+    { "$t": Json::string("b"), "v": Json::string("AQI=") },
+  )
+  assert_eq(
+    sql_value_from_wire_json({ "$t": Json::string("b"), "v": Json::string("AQI=") }),
+    SqlValue::Blob(b"\x01\x02"),
+  )
+  assert_eq(
+    sql_value_to_wire_json(SqlValue::Blob(b"\xde\xbe\xef\xff")),
+    { "$t": Json::string("b"), "v": Json::string("3r7v/w==") },
+  )
+  assert_eq(
+    sql_value_from_wire_json({ "$t": Json::string("b"), "v": Json::string("3r7v/w==") }),
+    SqlValue::Blob(b"\xde\xbe\xef\xff"),
+  )
 
   let all_bytes = FixedArray::make(256, b'\x00')
   for i = 0; i < 256; i = i + 1 {
     all_bytes[i] = i.to_byte()
   }
   let raw = Bytes::from_array(all_bytes[:])
-  let encoded = sql_base64_encode(raw)
-  assert_eq(sql_base64_decode(encoded), raw)
+  let wire = sql_value_to_wire_json(SqlValue::Blob(raw))
+  assert_eq(sql_value_from_wire_json(wire), SqlValue::Blob(raw))
 }
 
 ///|
@@ -204,10 +228,14 @@ test "bindings: StructuredValue light $mf wire codec on wasm-gc" {
     all_bytes_arr[i] = i.to_byte()
   }
   let all_bytes = Bytes::from_array(all_bytes_arr[:])
+  let huge_pos = 1234567890123456789012345678901234567890N
+  let huge_neg = -999999999999999999999999999999999999N
   let rich = StructuredValue::Object({
-    "big": StructuredValue::Int64(9007199254740993L),
-    "max": StructuredValue::Int64(9223372036854775807L),
-    "min": StructuredValue::Int64(-9223372036854775808L),
+    "big": StructuredValue::BigInt(9007199254740993N),
+    "max": StructuredValue::BigInt(9223372036854775807N),
+    "min": StructuredValue::BigInt(-9223372036854775808N),
+    "huge_pos": StructuredValue::BigInt(huge_pos),
+    "huge_neg": StructuredValue::BigInt(huge_neg),
     "bytes": StructuredValue::Bytes(all_bytes),
     "empty_bytes": StructuredValue::Bytes(b""),
     "date": StructuredValue::Date(1735689600123L),
@@ -215,12 +243,14 @@ test "bindings: StructuredValue light $mf wire codec on wasm-gc" {
     "inf": StructuredValue::Number(1.0 / 0.0),
     "ninf": StructuredValue::Number(-1.0 / 0.0),
     "map": StructuredValue::Map([
-      (StructuredValue::Int64(1L), StructuredValue::String("one")),
+      (StructuredValue::BigInt(1N), StructuredValue::String("one")),
+      (StructuredValue::BigInt(huge_pos), StructuredValue::BigInt(huge_neg)),
       (StructuredValue::Date(0L), StructuredValue::Bytes(b"\xde\xad")),
     ]),
     "set": StructuredValue::Set([
       StructuredValue::String("a"),
-      StructuredValue::Int64(9007199254740993L),
+      StructuredValue::BigInt(9007199254740993N),
+      StructuredValue::BigInt(huge_neg),
     ]),
     "escaped": StructuredValue::Object({
       "$mf": StructuredValue::String("bigint"),
@@ -230,6 +260,8 @@ test "bindings: StructuredValue light $mf wire codec on wasm-gc" {
   let rich_wire = structured_value_to_wire_json(rich)
   let rich_str = @runtime.stringify_json(rich_wire)
   assert_true(rich_str.contains("\"$mf\":\"bigint\""))
+  assert_true(rich_str.contains("\"1234567890123456789012345678901234567890\""))
+  assert_true(rich_str.contains("\"-999999999999999999999999999999999999\""))
   assert_true(rich_str.contains("\"$mf\":\"bytes\""))
   assert_true(rich_str.contains("\"$mf\":\"date\""))
   assert_true(rich_str.contains("\"$mf\":\"map\""))
@@ -324,7 +356,14 @@ test "bindings: DO storage & SyncKvStorage bytes, structured, null parity, list 
   assert_eq(ctx.storage.kv.get_bytes("missing"), None)
 
   let kv_sv = StructuredValue::Map([
-    (StructuredValue::Int64(9007199254740993L), StructuredValue::Date(1735689600000L)),
+    (
+      StructuredValue::BigInt(9007199254740993N),
+      StructuredValue::Date(1735689600000L),
+    ),
+    (
+      StructuredValue::BigInt(1234567890123456789012345678901234567890N),
+      StructuredValue::BigInt(-999999999999999999999999999999999999N),
+    ),
   ])
   ctx.storage.kv.put_structured("sk", kv_sv)
   assert_eq(ctx.storage.kv.get_structured("sk"), Some(kv_sv))

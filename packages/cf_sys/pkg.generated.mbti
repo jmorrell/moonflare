@@ -1064,17 +1064,6 @@ pub fn Crypto::from_js_value(JsValue) -> Self
 pub fn Crypto::random_uuid(Self) -> String raise CfError
 pub fn Crypto::subtle(Self) -> SubtleCrypto raise CfError
 
-#derive(Eq, @debug.Debug)
-pub(all) enum D1BindValue {
-  Null
-  Int(Int32)
-  Int64(Int64)
-  Double(Double)
-  Text(String)
-  Blob(Bytes)
-  Bool(Bool)
-}
-
 #external
 pub type D1Database
 pub fn D1Database::as_js_value(Self) -> JsValue
@@ -1115,7 +1104,7 @@ pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
 pub fn D1PreparedStatement::bind(Self, @json.Json) -> Self raise CfError
 pub fn D1PreparedStatement::bind_js(Self, Array[JsValue]) -> Self raise CfError
 pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(Self, T) -> Self raise CfError
-pub fn D1PreparedStatement::bind_typed(Self, Array[D1BindValue]) -> Self raise CfError
+pub fn D1PreparedStatement::bind_typed(Self, Array[SqlValue]) -> Self raise CfError
 pub fn D1PreparedStatement::bind_values(Self, Array[@json.Json]) -> Self raise CfError
 pub async fn D1PreparedStatement::first(Self) -> @json.Json? raise CfError
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(Self) -> T?
@@ -1936,6 +1925,24 @@ pub fn Span::set_attributes(Self, @json.Json) -> Self raise CfError
 pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
 pub fn Span::span_context(Self) -> TracingSpanContext raise CfError
 pub fn Span::update_name(Self, String) -> Self raise CfError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SqlValue {
+  Null
+  Int(Int64)
+  Real(Double)
+  Text(String)
+  Blob(Bytes)
+}
+pub fn SqlValue::as_blob(Self) -> Bytes?
+pub fn SqlValue::as_int(Self) -> Int64?
+pub fn SqlValue::as_real(Self) -> Double?
+pub fn SqlValue::as_text(Self) -> String?
+pub fn SqlValue::from_bool(Bool) -> Self
+pub fn SqlValue::from_int(Int32) -> Self
+pub fn SqlValue::from_json(@json.Json) -> Self
+pub fn SqlValue::is_null(Self) -> Bool
+pub fn SqlValue::to_json(Self) -> @json.Json
 
 #external
 pub type StreamBinding

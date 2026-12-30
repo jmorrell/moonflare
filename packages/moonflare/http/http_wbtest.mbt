@@ -757,6 +757,9 @@ test "SetCookie checked rejects empty name, non-ASCII value, and comma value" {
 ///|
 test "Url percent_decode is lossy and duplicate query params are first-wins" {
   assert_eq(percent_decode("a%FFb"), "a\u{FFFD}b")
+  assert_eq(percent_decode("hello+world%2B1"), "hello world+1")
+  assert_eq(percent_decode("%E2%9C%93"), "\u{2713}")
+  assert_eq(percent_decode("%2%41"), "%2A")
   let url = Url::parse("https://example.com/?a=1&a=2&b=3")
   assert_eq(url.query_get("a"), Some("1"))
   assert_eq(url.query_get("b"), Some("3"))

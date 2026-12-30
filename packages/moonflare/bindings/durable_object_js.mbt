@@ -388,8 +388,8 @@ extern "js" fn js_do_kv_list_sync(
   #| }
 
 ///|
-extern "js" fn js_bigint_from_i64_parts(hi : Int, lo : Int) -> @runtime.JsAny =
-  #| (hi, lo) => (BigInt(hi) << 32n) | BigInt(lo >>> 0)
+extern "js" fn js_bigint_from_string(s : String) -> @runtime.JsAny =
+  #| (s) => BigInt(s)
 
 ///|
 extern "js" fn js_date_from_ms(ms : Double) -> @runtime.JsAny =
@@ -434,7 +434,7 @@ extern "js" fn js_conv_to_structured_value(
   root : @runtime.JsAny,
   mk_null : () -> StructuredValue,
   mk_bool : (Bool) -> StructuredValue,
-  mk_i64 : (Int, Int) -> StructuredValue,
+  mk_bigint : (String) -> StructuredValue,
   mk_num : (Double) -> StructuredValue,
   mk_str : (String) -> StructuredValue,
   mk_bytes : (Bytes) -> StructuredValue,
@@ -455,9 +455,7 @@ extern "js" fn js_conv_to_structured_value(
   set_done : (Array[StructuredValue]) -> StructuredValue,
   set_err : (String) -> Unit,
 ) -> StructuredValue =
-  #| (root, mkNull, mkBool, mkI64, mkNum, mkStr, mkBytes, mkDate, arrNew, arrPush, arrDone, objNew, objSet, objDone, mapNew, mapPush, mapDone, setDone, setErr) => {
-  #|   const I64_MIN = -9223372036854775808n;
-  #|   const I64_MAX = 9223372036854775807n;
+  #| (root, mkNull, mkBool, mkBigInt, mkNum, mkStr, mkBytes, mkDate, arrNew, arrPush, arrDone, objNew, objSet, objDone, mapNew, mapPush, mapDone, setDone, setErr) => {
   #|   let failed = false;
   #|   const visiting = new Set();
   #|   const fail = (msg) => {
@@ -482,12 +480,7 @@ extern "js" fn js_conv_to_structured_value(
   #|     if (t === "number") return mkNum(v);
   #|     if (t === "string") return mkStr(v);
   #|     if (t === "bigint") {
-  #|       if (v < I64_MIN || v > I64_MAX) {
-  #|         return fail(`BigInt value ${v.toString()} is out of Int64 range for StructuredValue::Int64`);
-  #|       }
-  #|       const hi = Number((v >> 32n) & 0xffffffffn) | 0;
-  #|       const lo = Number(v & 0xffffffffn) | 0;
-  #|       return mkI64(hi, lo);
+  #|       return mkBigInt(v.toString());
   #|     }
   #|     if (t !== "object") {
   #|       return fail(`Unsupported JS type "${t}" for StructuredValue`);
@@ -1245,11 +1238,7 @@ fn structured_value_to_js(
   match value {
     Null => @js_ffi.js_null()
     Bool(b) => @js_ffi.js_bool(b)
-    Int64(i) => {
-      let hi = (i >> 32).to_int()
-      let lo = (i & 0xFFFFFFFFL).to_int()
-      js_bigint_from_i64_parts(hi, lo)
-    }
+    BigInt(n) => js_bigint_from_string(n.to_string())
     Number(d) => @js_ffi.js_num(d)
     String(s) => @js_ffi.js_str(s)
     Bytes(b) => js_sql_bytes_val(b)
@@ -1300,10 +1289,14 @@ fn js_val_to_structured_value(
     value,
     fn() { StructuredValue::Null },
     fn(b) { StructuredValue::Bool(b) },
-    fn(hi, lo) {
-      let high = hi.to_int64() << 32
-      let low = lo.reinterpret_as_uint().to_int64()
-      StructuredValue::Int64(high | low)
+    fn(s) {
+      let bi = @string.parse_bigint(s) catch {
+        _ => {
+          err_msg.val = Some("Invalid BigInt value: \{s}")
+          return StructuredValue::Null
+        }
+      }
+      StructuredValue::BigInt(bi)
     },
     fn(d) { StructuredValue::Number(d) },
     fn(s) { StructuredValue::String(s) },

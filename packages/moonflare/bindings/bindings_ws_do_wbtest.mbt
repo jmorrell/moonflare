@@ -116,6 +116,9 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
   assert_eq(v_real.is_null(), false)
   assert_eq(v_text.is_null(), false)
   assert_eq(v_blob.is_null(), false)
+  assert_eq(SqlValue::from_int(42), SqlValue::Int(42L))
+  assert_eq(SqlValue::from_bool(true), SqlValue::Int(1L))
+  assert_eq(SqlValue::from_bool(false), SqlValue::Int(0L))
 
   assert_eq(v_int.as_int(), Some(42L))
   assert_eq(v_real.as_int(), None)
@@ -248,8 +251,18 @@ test "bindings: StructuredValue variants and from_json" {
     }),
   )
   let rich = StructuredValue::Map([
-    (StructuredValue::Int64(9007199254740993L), StructuredValue::Bytes(b"\x00\xff")),
-    (StructuredValue::Date(1735689600000L), StructuredValue::Set([StructuredValue::String("a")])),
+    (
+      StructuredValue::BigInt(9007199254740993N),
+      StructuredValue::Bytes(b"\x00\xff"),
+    ),
+    (
+      StructuredValue::BigInt(1234567890123456789012345678901234567890N),
+      StructuredValue::BigInt(-999999999999999999999999999999999999N),
+    ),
+    (
+      StructuredValue::Date(1735689600000L),
+      StructuredValue::Set([StructuredValue::String("a")]),
+    ),
   ])
   assert_eq(rich, rich)
 }

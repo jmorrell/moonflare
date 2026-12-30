@@ -254,13 +254,13 @@ pub async fn fetch(
         let _ = db
           .prepare("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?)")
           .bind_typed([
-            @cf.D1BindValue::Null,
-            @cf.D1BindValue::Int(42),
-            @cf.D1BindValue::Int64(1700000000000L),
-            @cf.D1BindValue::Double(3.25),
-            @cf.D1BindValue::Text("hello"),
-            @cf.D1BindValue::Blob(b"\\x00\\x01\\x7f\\x80\\xff"),
-            @cf.D1BindValue::Bool(true),
+            @cf.SqlValue::Null,
+            @cf.SqlValue::from_int(42),
+            @cf.SqlValue::Int(1700000000000L),
+            @cf.SqlValue::Real(3.25),
+            @bindings.SqlValue::Text("hello"),
+            @cf.SqlValue::Blob(b"\\x00\\x01\\x7f\\x80\\xff"),
+            @cf.SqlValue::from_bool(true),
           ])
           .run()
         let _ = db
@@ -514,7 +514,7 @@ describe("Compiled MoonBit JS vs WasmGC parity across all 5 areas", () => {
       expect(typed[4]).toBe("hello");
       expect(typed[5]).toBeInstanceOf(Uint8Array);
       expect(Array.from(typed[5])).toEqual([0, 1, 127, 128, 255]);
-      expect(typed[6]).toBe(true);
+      expect(typed[6]).toBe(1);
 
       const raw = boundCalls[1].vals;
       expect(raw[0]).toBeInstanceOf(Uint8Array);

@@ -46,18 +46,142 @@ pub async fn KVNamespace::put_bytes(
 }
 
 ///|
-/// Typed parameter value for `D1PreparedStatement::bind_typed`, enabling
-/// lossless SQLite `BLOB` binding (`Bytes` -> `Uint8Array`) alongside SQL
-/// primitives on both JS and WasmGC.
+/// A dynamically typed SQLite cell or bind parameter value shared by
+/// `D1PreparedStatement::bind_typed` and Durable Object `SqlStorage::exec_raw`,
+/// mapping 1-to-1 to SQLite's five storage classes (`NULL`, `INTEGER`, `REAL`,
+/// `TEXT`, `BLOB`).
 #derive(Eq, Debug)
-pub(all) enum D1BindValue {
+pub(all) enum SqlValue {
   Null
-  Int(Int)
-  Int64(Int64)
-  Double(Double)
+  Int(Int64)
+  Real(Double)
   Text(String)
   Blob(Bytes)
-  Bool(Bool)
+}
+
+///|
+/// Construct a `SqlValue::Int` from a 32-bit `Int`.
+pub fn SqlValue::from_int(value : Int) -> SqlValue {
+  SqlValue::Int(value.to_int64())
+}
+
+///|
+/// Construct a SQLite integer (`1L` / `0L`) `SqlValue` from a `Bool`.
+pub fn SqlValue::from_bool(value : Bool) -> SqlValue {
+  SqlValue::Int(if value { 1L } else { 0L })
+}
+
+///|
+/// Return `true` if this SQL value is `SqlValue::Null`.
+pub fn SqlValue::is_null(self : SqlValue) -> Bool {
+  self is Null
+}
+
+///|
+/// Extract an `Int64` if this value is `SqlValue::Int`.
+pub fn SqlValue::as_int(self : SqlValue) -> Int64? {
+  match self {
+    Int(i) => Some(i)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `Double` if this value is `SqlValue::Real`.
+///
+/// Preserves strict SQLite storage-class separation: returns `None` for
+/// `SqlValue::Int` (use `as_int()` for integer columns). Note that on
+/// Cloudflare's JS SQLite bridge (`workerd`), integral `REAL` values such as
+/// `3.0` arrive as JS safe-integer numbers and decode as `SqlValue::Int(3L)`.
+pub fn SqlValue::as_real(self : SqlValue) -> Double? {
+  match self {
+    Real(r) => Some(r)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `String` if this value is `SqlValue::Text`.
+pub fn SqlValue::as_text(self : SqlValue) -> String? {
+  match self {
+    Text(s) => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Extract raw `Bytes` if this value is `SqlValue::Blob`.
+pub fn SqlValue::as_blob(self : SqlValue) -> Bytes? {
+  match self {
+    Blob(b) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Project a `SqlValue` into a `Json` value:
+/// - `Null` -> `Json::null()`
+/// - `Int(i)` -> `Json::number(i.to_double())`
+/// - `Real(r)` -> `Json::number(r)`
+/// - `Text(s)` -> `Json::string(s)`
+/// - `Blob(b)` -> `Json::array` of unsigned byte integers (`0..255`), keeping
+///   binary blobs distinct from `Text` strings in JSON output.
+pub fn SqlValue::to_json(self : SqlValue) -> Json {
+  match self {
+    Null => Json::null()
+    Int(i) => Json::number(i.to_double())
+    Real(r) => Json::number(r)
+    Text(s) => Json::string(s)
+    Blob(b) => {
+      let arr : Array[Json] = Array(capacity=b.length())
+      for i = 0; i < b.length(); i = i + 1 {
+        arr.push(Json::number(b[i].to_int().to_double()))
+      }
+      Json::array(arr)
+    }
+  }
+}
+
+///|
+/// Convert a `Json` value into a `SqlValue` for migrating JSON parameters or
+/// values into typed SQL calls:
+/// - `Null` -> `SqlValue::Null`
+/// - `True` / `False` -> `SqlValue::Int(1L)` / `SqlValue::Int(0L)`
+/// - `Number` -> `SqlValue::Int` when exact `Int64` (via `repr`) or within the
+///   IEEE-754 safe-integer range (`±(2^53 - 1)`), otherwise `SqlValue::Real`
+/// - `String(s)` -> `SqlValue::Text(s)`
+/// - `Array` / `Object` -> `SqlValue::Text` containing serialized JSON
+pub fn SqlValue::from_json(value : Json) -> SqlValue {
+  match value {
+    Null => SqlValue::Null
+    True => SqlValue::Int(1L)
+    False => SqlValue::Int(0L)
+    Number(n, repr~) => {
+      match repr {
+        Some(raw) => {
+          let parsed : Int64? = Some(@string.parse_int64(raw, radix=10)) catch {
+            _ => None
+          }
+          match parsed {
+            Some(i) => return SqlValue::Int(i)
+            None => ()
+          }
+        }
+        None => ()
+      }
+      if !n.is_nan() &&
+        !n.is_inf() &&
+        n.trunc() == n &&
+        n >= -9007199254740991.0 &&
+        n <= 9007199254740991.0 {
+        SqlValue::Int(n.to_int64())
+      } else {
+        SqlValue::Real(n)
+      }
+    }
+    String(s) => SqlValue::Text(s)
+    Array(_) | Object(_) => SqlValue::Text(value.stringify())
+  }
 }
 
 ///|
@@ -71,23 +195,21 @@ pub fn D1PreparedStatement::bind_js(
 }
 
 ///|
-/// Bind an array of strongly-typed `D1BindValue` parameters to a prepared
+/// Bind an array of strongly-typed `SqlValue` parameters to a prepared
 /// statement, converting `Blob(Bytes)` directly to a native `Uint8Array` so
 /// SQLite `BLOB` columns are bound losslessly.
 pub fn D1PreparedStatement::bind_typed(
   self : D1PreparedStatement,
-  values : Array[D1BindValue],
+  values : Array[SqlValue],
 ) -> D1PreparedStatement raise CfError {
   let js_vals : Array[JsValue] = []
   for v in values {
     let jv = match v {
       Null => js_null()
-      Int(n) => js_from_int(n)
-      Int64(n) => js_from_double(n.to_double())
-      Double(d) => js_from_double(d)
+      Int(n) => js_from_double(n.to_double())
+      Real(d) => js_from_double(d)
       Text(s) => js_from_string(s)
       Blob(b) => js_from_bytes(b)
-      Bool(b) => js_from_bool(b)
     }
     js_vals.push(jv)
   }

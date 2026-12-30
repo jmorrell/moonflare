@@ -3,6 +3,8 @@ import {
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/internal/transport",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/string",
 }
 
 #cfg(target="js")
@@ -19,6 +21,7 @@ import {
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/cf",
 } for "test"
 
 options(

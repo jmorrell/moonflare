@@ -398,134 +398,6 @@ fn env_json_array(json : Json) -> Array[Json] {
 }
 
 ///|
-let mock_b64_chars : FixedArray[Char] = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
-  'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
-  'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's',
-  't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7',
-  '8', '9', '+', '/',
-]
-
-///|
-fn mock_b64_encode(bytes : Bytes) -> String {
-  let len = bytes.length()
-  if len == 0 {
-    return ""
-  }
-  let buf = StringBuilder()
-  let mut i = 0
-  while i + 3 <= len {
-    let b0 = bytes[i].to_int()
-    let b1 = bytes[i + 1].to_int()
-    let b2 = bytes[i + 2].to_int()
-    buf.write_char(mock_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(mock_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
-    buf.write_char(mock_b64_chars[((b1 & 0x0F) << 2) | ((b2 >> 6) & 0x03)])
-    buf.write_char(mock_b64_chars[b2 & 0x3F])
-    i = i + 3
-  }
-  let rem = len - i
-  if rem == 1 {
-    let b0 = bytes[i].to_int()
-    buf.write_char(mock_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(mock_b64_chars[(b0 & 0x03) << 4])
-    buf.write_char('=')
-    buf.write_char('=')
-  } else if rem == 2 {
-    let b0 = bytes[i].to_int()
-    let b1 = bytes[i + 1].to_int()
-    buf.write_char(mock_b64_chars[(b0 >> 2) & 0x3F])
-    buf.write_char(mock_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
-    buf.write_char(mock_b64_chars[(b1 & 0x0F) << 2])
-    buf.write_char('=')
-  }
-  buf.to_string()
-}
-
-///|
-fn mock_b64_val(code : Int) -> Int {
-  if code >= 65 && code <= 90 {
-    code - 65
-  } else if code >= 97 && code <= 122 {
-    code - 97 + 26
-  } else if code >= 48 && code <= 57 {
-    code - 48 + 52
-  } else if code == 43 {
-    62
-  } else if code == 47 {
-    63
-  } else {
-    -1
-  }
-}
-
-///|
-fn mock_b64_decode(raw : String) -> Bytes {
-  let len = raw.length()
-  if len == 0 {
-    return b""
-  }
-  let out : Array[Byte] = Array(capacity=(len / 4) * 3)
-  let mut acc = 0
-  let mut bits = 0
-  for i = 0; i < len; i = i + 1 {
-    let code = raw[i].to_int()
-    if code == 61 {
-      break
-    }
-    let v = mock_b64_val(code)
-    if v >= 0 {
-      acc = ((acc & 0xFF) << 6) | v
-      bits = bits + 6
-      if bits >= 8 {
-        bits = bits - 8
-        out.push(((acc >> bits) & 0xFF).to_byte())
-      }
-    }
-  }
-  Bytes::from_array(out[:])
-}
-
-///|
-fn mock_parse_i64(raw : String) -> Int64? {
-  let len = raw.length()
-  if len == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut neg = false
-  if raw[0] == '-' {
-    neg = true
-    idx = 1
-  } else if raw[0] == '+' {
-    idx = 1
-  }
-  if idx >= len {
-    return None
-  }
-  let min_div10 : Int64 = -922337203685477580L
-  let max_last_digit : Int64 = if neg { 8L } else { 7L }
-  let mut acc : Int64 = 0L
-  while idx < len {
-    let ch = raw[idx]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let digit = (ch.to_int() - 48).to_int64()
-    if acc < min_div10 || (acc == min_div10 && digit > max_last_digit) {
-      return None
-    }
-    acc = acc * 10L - digit
-    idx = idx + 1
-  }
-  if neg {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
-}
-
-///|
 fn mock_pad_digits(n : Int64, width : Int) -> String {
   let s = n.to_string()
   if s.length() >= width {
@@ -590,7 +462,7 @@ fn mock_structured_to_strict_json(
     @bindings.StructuredValue::String(s) => Ok(Json::string(s))
     @bindings.StructuredValue::Date(ms) =>
       Ok(Json::string(mock_epoch_ms_to_iso8601(ms)))
-    @bindings.StructuredValue::Int64(_) =>
+    @bindings.StructuredValue::BigInt(_) =>
       Err(
         "Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead",
       )
@@ -630,8 +502,8 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
   match v {
     @bindings.StructuredValue::Null => Json::null()
     @bindings.StructuredValue::Bool(b) => Json::boolean(b)
-    @bindings.StructuredValue::Int64(i) =>
-      { "$mf": Json::string("bigint"), "v": Json::string(i.to_string()) }
+    @bindings.StructuredValue::BigInt(n) =>
+      { "$mf": Json::string("bigint"), "v": Json::string(n.to_string()) }
     @bindings.StructuredValue::Number(d) =>
       if d.is_nan() {
         { "$mf": Json::string("num"), "v": Json::string("NaN") }
@@ -645,7 +517,7 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
       }
     @bindings.StructuredValue::String(s) => Json::string(s)
     @bindings.StructuredValue::Bytes(b) =>
-      { "$mf": Json::string("bytes"), "v": Json::string(mock_b64_encode(b)) }
+      { "$mf": Json::string("bytes"), "v": Json::string(@base64.encode(b)) }
     @bindings.StructuredValue::Date(ms) =>
       { "$mf": Json::string("date"), "v": Json::number(ms.to_double()) }
     @bindings.StructuredValue::Array(items) => {
@@ -718,30 +590,63 @@ fn mock_structured_from_wire_json(
       match m.get("$mf") {
         Some(String("bigint")) =>
           match m.get("v") {
-            Some(String(s)) =>
-              match mock_parse_i64(s) {
-                Some(i) => Ok(@bindings.StructuredValue::Int64(i))
-                None => Err("Invalid Int64 in structured value: \{s}")
+            Some(String(s)) => {
+              let parsed : Result[BigInt, String] = Ok(@string.parse_bigint(s)) catch {
+                _ => Err("Invalid BigInt in structured value: \{s}")
               }
-            Some(Number(n, ..)) =>
-              Ok(@bindings.StructuredValue::Int64(n.to_int64()))
+              match parsed {
+                Ok(bi) => Ok(@bindings.StructuredValue::BigInt(bi))
+                Err(e) => Err(e)
+              }
+            }
+            Some(Number(n, repr~)) => {
+              let parsed : BigInt? = match repr {
+                Some(raw) =>
+                  Some(@string.parse_bigint(raw)) catch {
+                    _ => None
+                  }
+                None => None
+              }
+              match parsed {
+                Some(bi) => Ok(@bindings.StructuredValue::BigInt(bi))
+                None =>
+                  Ok(
+                    @bindings.StructuredValue::BigInt(
+                      BigInt::from_int64(n.to_int64()),
+                    ),
+                  )
+              }
+            }
             _ => Err("Invalid bigint payload in structured value")
           }
         Some(String("bytes")) =>
           match m.get("v") {
-            Some(String(b64)) =>
-              Ok(@bindings.StructuredValue::Bytes(mock_b64_decode(b64)))
+            Some(String(b64)) => {
+              let decoded : Result[Bytes, String] = Ok(@base64.decode(b64)) catch {
+                _ => Err("Invalid base64 bytes payload in structured value")
+              }
+              match decoded {
+                Ok(bytes) => Ok(@bindings.StructuredValue::Bytes(bytes))
+                Err(e) => Err(e)
+              }
+            }
             _ => Err("Invalid bytes payload in structured value")
           }
         Some(String("date")) =>
           match m.get("v") {
             Some(Number(n, ..)) =>
               Ok(@bindings.StructuredValue::Date(n.to_int64()))
-            Some(String(s)) =>
-              match mock_parse_i64(s) {
-                Some(ms) => Ok(@bindings.StructuredValue::Date(ms))
-                None => Err("Invalid date timestamp in structured value: \{s}")
+            Some(String(s)) => {
+              let parsed : Result[Int64, String] = Ok(
+                @string.parse_int64(s, radix=10),
+              ) catch {
+                _ => Err("Invalid date timestamp in structured value: \{s}")
               }
+              match parsed {
+                Ok(ms) => Ok(@bindings.StructuredValue::Date(ms))
+                Err(e) => Err(e)
+              }
+            }
             _ => Err("Invalid date payload in structured value")
           }
         Some(String("num")) =>

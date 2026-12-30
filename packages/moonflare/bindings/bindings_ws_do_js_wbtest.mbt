@@ -300,6 +300,8 @@ extern "js" fn js_rich_state_seed_raw(
   #|   state.map.set("raw_inf", Infinity);
   #|   state.map.set("raw_ninf", -Infinity);
   #|   state.map.set("raw_big_overflow", 9223372036854775808n);
+  #|   state.map.set("raw_huge_pos", 1234567890123456789012345678901234567890n);
+  #|   state.map.set("raw_huge_neg", -999999999999999999999999999999999999n);
   #|   state.map.set("raw_bad_date", new Date(NaN));
   #| }
 
@@ -369,13 +371,17 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   }
   assert_true(bin_on_null_err.val.unwrap_or("").contains("expected binary"))
 
-  // 4. get_structured / put_structured lossless roundtrip (real V8 BigInt, Date, Map, Set, Bytes, literal $mf)
+  // 4. get_structured / put_structured lossless roundtrip (real V8 BigInt incl. >64-bit, Date, Map, Set, Bytes, literal $mf)
+  let huge_pos = 1234567890123456789012345678901234567890N
+  let huge_neg = -999999999999999999999999999999999999N
   let complex = StructuredValue::Object({
     "null": StructuredValue::Null,
     "bool": StructuredValue::Bool(true),
-    "big": StructuredValue::Int64(9007199254740993L),
-    "max": StructuredValue::Int64(9223372036854775807L),
-    "min": StructuredValue::Int64(-9223372036854775808L),
+    "big": StructuredValue::BigInt(9007199254740993N),
+    "max": StructuredValue::BigInt(9223372036854775807N),
+    "min": StructuredValue::BigInt(-9223372036854775808N),
+    "huge_pos": StructuredValue::BigInt(huge_pos),
+    "huge_neg": StructuredValue::BigInt(huge_neg),
     "num": StructuredValue::Number(3.14),
     "inf": StructuredValue::Number(1.0 / 0.0),
     "ninf": StructuredValue::Number(-1.0 / 0.0),
@@ -384,12 +390,14 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
     "date": StructuredValue::Date(1735689600123L),
     "pre1970": StructuredValue::Date(-86400000L),
     "map": StructuredValue::Map([
-      (StructuredValue::Int64(1L), StructuredValue::String("one")),
+      (StructuredValue::BigInt(1N), StructuredValue::String("one")),
+      (StructuredValue::BigInt(huge_pos), StructuredValue::BigInt(huge_neg)),
       (StructuredValue::Date(0L), StructuredValue::Bytes(b"\xde\xad")),
     ]),
     "set": StructuredValue::Set([
       StructuredValue::String("a"),
-      StructuredValue::Int64(9007199254740993L),
+      StructuredValue::BigInt(9007199254740993N),
+      StructuredValue::BigInt(huge_neg),
     ]),
     "literal_mf": StructuredValue::Object({
       "$mf": StructuredValue::String("bigint"),
@@ -399,8 +407,11 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   kv.put_structured("s:complex", complex)
   assert_eq(kv.get_structured("s:complex"), Some(complex))
 
-  kv.put_structured("s:big", StructuredValue::Int64(9007199254740993L))
+  kv.put_structured("s:big", StructuredValue::BigInt(9007199254740993N))
   assert_eq(js_rich_state_get_type(state, "s:big"), "bigint")
+  kv.put_structured("s:huge", StructuredValue::BigInt(huge_pos))
+  assert_eq(js_rich_state_get_type(state, "s:huge"), "bigint")
+  assert_eq(kv.get_structured("s:huge"), Some(StructuredValue::BigInt(huge_pos)))
   kv.put_structured("s:date", StructuredValue::Date(1735689600000L))
   assert_eq(js_rich_state_get_type(state, "s:date"), "Date")
   kv.put_structured("s:map", StructuredValue::Map([]))
@@ -414,7 +425,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   }
 
   // Non-JSON structured values fail loudly when read via JSON get()
-  for k in ["s:big", "s:map", "s:set"] {
+  for k in ["s:big", "s:huge", "s:map", "s:set"] {
     let err : Ref[String?] = { val: None }
     let _ = Some(kv.get(k)) catch {
       @runtime.HostError(msg) => {
@@ -425,15 +436,19 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
     assert_true(err.val.unwrap_or("").contains("get_structured"))
   }
 
-  // Out-of-range BigInt and Invalid Date raise HostError on get_structured
-  let overflow_err : Ref[Bool] = { val: false }
-  let _ = Some(kv.get_structured("raw_big_overflow")) catch {
-    @runtime.HostError(msg) => {
-      overflow_err.val = msg.contains("Int64 range")
-      None
-    }
-  }
-  assert_eq(overflow_err.val, true)
+  // Arbitrary-precision (>64-bit) JS BigInts decode losslessly on get_structured
+  assert_eq(
+    kv.get_structured("raw_big_overflow"),
+    Some(StructuredValue::BigInt(9223372036854775808N)),
+  )
+  assert_eq(
+    kv.get_structured("raw_huge_pos"),
+    Some(StructuredValue::BigInt(huge_pos)),
+  )
+  assert_eq(
+    kv.get_structured("raw_huge_neg"),
+    Some(StructuredValue::BigInt(huge_neg)),
+  )
 
   let bad_date_err : Ref[Bool] = { val: false }
   let _ = Some(kv.get_structured("raw_bad_date")) catch {

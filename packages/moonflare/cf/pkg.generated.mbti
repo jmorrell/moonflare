@@ -291,8 +291,6 @@ pub using @cf_sys {type Container}
 
 pub using @cf_sys {type Crypto}
 
-pub using @cf_sys {type D1BindValue}
-
 pub using @cf_sys {type D1Database}
 
 pub using @cf_sys {type D1ExecResult}
@@ -462,6 +460,8 @@ pub using @cf_sys {type SecretsStoreSecret}
 pub using @cf_sys {type SendEmail}
 
 pub using @cf_sys {type Span}
+
+pub using @cf_sys {type SqlValue}
 
 pub using @cf_sys {type StreamBinding}
 

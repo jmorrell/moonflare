@@ -1,8 +1,10 @@
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/internal/host",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
 
 #cfg(target="js")
@@ -13,6 +15,7 @@ import {
 #cfg(target="wasm-gc")
 import {
   "jmorrell/moonflare/internal/transport",
+  "moonbitlang/core/encoding/base64",
 }
 
 #cfg(target="js")

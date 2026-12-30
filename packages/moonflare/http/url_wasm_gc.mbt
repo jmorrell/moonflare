@@ -1,45 +1,7 @@
 ///|
-fn hex_value(b : Int) -> Int {
-  if b >= 48 && b <= 57 {
-    b - 48
-  } else if b >= 65 && b <= 70 {
-    b - 55
-  } else if b >= 97 && b <= 102 {
-    b - 87
-  } else {
-    -1
-  }
-}
-
-///|
-/// Percent-decode a URL component into a UTF-8 string.
+/// Percent-decode a URL query/form component (`+` as space) into a UTF-8 string.
 pub fn percent_decode(input : String) -> String {
-  let bytes = @runtime.encode_utf8(input)
-  let out : Array[Byte] = []
-  let mut i = 0
-  let len = bytes.length()
-  while i < len {
-    let b = bytes[i].to_int()
-    if b == 37 && i + 2 < len {
-      let hi = hex_value(bytes[i + 1].to_int())
-      let lo = hex_value(bytes[i + 2].to_int())
-      if hi >= 0 && lo >= 0 {
-        out.push((hi * 16 + lo).to_byte())
-        i = i + 3
-      } else {
-        out.push(bytes[i])
-        i = i + 1
-      }
-    } else if b == 43 {
-      out.push((32).to_byte())
-      i = i + 1
-    } else {
-      out.push(bytes[i])
-      i = i + 1
-    }
-  }
-  let decoded = Bytes::from_array(out[:])
-  @runtime.decode_utf8_lossy(decoded)
+  @percent.decode_lossy(input.replace_all(old="+", new=" "))
 }
 
 ///|

@@ -13,6 +13,7 @@ import {
 #cfg(target="wasm-gc")
 import {
   "jmorrell/moonflare/internal/transport",
+  "moonbitlang/core/encoding/percent",
 }
 
 #cfg(target="js")

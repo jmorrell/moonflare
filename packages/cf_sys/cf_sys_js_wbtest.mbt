@@ -145,13 +145,13 @@ test "D1PreparedStatement::bind_typed and bind_js preserve native Uint8Array BLO
   let cap = wb_make_d1_stmt_capture()
   let stmt = D1PreparedStatement::from_js_value(js_object_get(cap, "stmt"))
   let _ = stmt.bind_typed([
-    D1BindValue::Null,
-    D1BindValue::Int(42),
-    D1BindValue::Int64(1700000000000L),
-    D1BindValue::Double(3.25),
-    D1BindValue::Text("hello"),
-    D1BindValue::Blob(b"\x00\x01\x7f\x80\xff"),
-    D1BindValue::Bool(true),
+    SqlValue::Null,
+    SqlValue::from_int(42),
+    SqlValue::Int(1700000000000L),
+    SqlValue::Real(3.25),
+    SqlValue::Text("hello"),
+    SqlValue::Blob(b"\x00\x01\x7f\x80\xff"),
+    SqlValue::from_bool(true),
   ])
   let _ = stmt.bind_js([
     js_from_bytes(b"\xde\xad\xbe\xef"),
@@ -160,7 +160,7 @@ test "D1PreparedStatement::bind_typed and bind_js preserve native Uint8Array BLO
   let summary = wb_inspect_d1_bound(cap)
   assert_eq(
     summary,
-    "[[{\"type\":\"null\",\"value\":null},{\"type\":\"number\",\"value\":42},{\"type\":\"number\",\"value\":1700000000000},{\"type\":\"number\",\"value\":3.25},{\"type\":\"string\",\"value\":\"hello\"},{\"type\":\"Uint8Array\",\"bytes\":[0,1,127,128,255]},{\"type\":\"boolean\",\"value\":true}],[{\"type\":\"Uint8Array\",\"bytes\":[222,173,190,239]},{\"type\":\"string\",\"value\":\"raw\"}]]",
+    "[[{\"type\":\"null\",\"value\":null},{\"type\":\"number\",\"value\":42},{\"type\":\"number\",\"value\":1700000000000},{\"type\":\"number\",\"value\":3.25},{\"type\":\"string\",\"value\":\"hello\"},{\"type\":\"Uint8Array\",\"bytes\":[0,1,127,128,255]},{\"type\":\"number\",\"value\":1}],[{\"type\":\"Uint8Array\",\"bytes\":[222,173,190,239]},{\"type\":\"string\",\"value\":\"raw\"}]]",
   )
 }
 

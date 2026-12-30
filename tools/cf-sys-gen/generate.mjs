@@ -3117,7 +3117,7 @@ function emitMoonflareCfReexport(ir) {
     "JsValue",
     "JsPromise",
     "CfError",
-    "D1BindValue",
+    "SqlValue",
     "RpcTarget",
     "RpcStub",
     ...ir.interfaces.map((i) => i.name),

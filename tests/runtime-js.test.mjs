@@ -935,9 +935,14 @@ describe("cf-dispatch executeHostOp", () => {
       value: structuredWire,
     });
 
-    expect(() => encodeStructuredValue(9223372036854775808n)).toThrow(
-      /Int64 range/,
-    );
+    const hugePos = 1234567890123456789012345678901234567890n;
+    const hugeNeg = -999999999999999999999999999999999999n;
+    expect(encodeStructuredValue(9223372036854775808n)).toEqual({
+      $mf: "bigint",
+      v: "9223372036854775808",
+    });
+    expect(decodeStructuredValue(encodeStructuredValue(hugePos))).toBe(hugePos);
+    expect(decodeStructuredValue(encodeStructuredValue(hugeNeg))).toBe(hugeNeg);
     expect(() => encodeStructuredValue(new Date(NaN))).toThrow(/Invalid Date/);
 
     // 4. list & kv.list pagination options forwarding

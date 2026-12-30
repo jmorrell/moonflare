@@ -149,9 +149,6 @@ function encodeSqlCell(v) {
   return { $t: "s", v: typeof v === "object" ? JSON.stringify(v) : String(v) };
 }
 
-const I64_MIN = -9223372036854775808n;
-const I64_MAX = 9223372036854775807n;
-
 function extractStrictBinary(value, label) {
   if (value instanceof Uint8Array) return value;
   if (isArrayBufferValue(value)) return new Uint8Array(value);
@@ -188,11 +185,6 @@ export function encodeStructuredValue(root) {
       return { $mf: "num", v: v < 0 ? "-Infinity" : "Infinity" };
     }
     if (t === "bigint") {
-      if (v < I64_MIN || v > I64_MAX) {
-        throw new Error(
-          `[moonflare] BigInt value ${v.toString()} is out of Int64 range for StructuredValue::Int64`,
-        );
-      }
       return { $mf: "bigint", v: v.toString() };
     }
     if (t !== "object") {
