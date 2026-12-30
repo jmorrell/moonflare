@@ -3435,7 +3435,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string_map"
+              "kind": "headers_init"
             }
           }
         }
@@ -3637,7 +3637,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string_map"
+              "kind": "headers_init"
             }
           }
         },
@@ -3767,7 +3767,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string_map"
+              "kind": "headers_init"
             }
           }
         },
@@ -5292,7 +5292,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string_map"
+              "kind": "headers_init"
             }
           }
         }
@@ -5379,7 +5379,7 @@
           "mbtName": "headers",
           "required": true,
           "type": {
-            "kind": "string_map"
+            "kind": "headers_init"
           }
         },
         {
@@ -8137,7 +8137,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "string_map"
+                  "kind": "headers_init"
                 }
               },
               "jsIndex": 0

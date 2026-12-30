@@ -427,13 +427,13 @@
       "returnMetadata": "VectorizeReturnMetadata?"
     },
     "RequestInit": {
-      "headers": "string_map?"
+      "headers": "headers_init?"
     },
     "ResponseInit": {
-      "headers": "string_map?"
+      "headers": "headers_init?"
     },
     "ImageTransformationResponseOptions": {
-      "headers": "string_map?"
+      "headers": "headers_init?"
     },
     "R2HTTPMetadata": {
       "contentType": "string?",
@@ -473,11 +473,11 @@
     },
     "K2Record": {
       "content": "bytes",
-      "headers": "string_map?"
+      "headers": "headers_init?"
     },
     "AwsCredentialBindingRequest": {
       "query": "json?",
-      "headers": "string_map",
+      "headers": "headers_init",
       "body": "js_value?"
     }
   },
@@ -910,7 +910,7 @@
       "constructors": [
         {
           "name": "new",
-          "params": [{ "name": "init", "type": "string_map?", "optional": true }],
+          "params": [{ "name": "init", "type": "headers_init?", "optional": true }],
           "doc": "Construct a new `Headers` object (`new Headers(init)`)."
         }
       ],

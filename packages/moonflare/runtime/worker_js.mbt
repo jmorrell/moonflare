@@ -8,7 +8,11 @@ extern "js" fn js_env_var_raw(env : JsAny, name : String) -> JsAny =
   #| (env, name) => {
   #|   if (!env || typeof env !== "object") return null;
   #|   const v = env[name];
-  #|   return typeof v === "string" ? v : null;
+  #|   if (v === undefined || v === null) return null;
+  #|   const t = typeof v;
+  #|   if (t === "string") return v;
+  #|   if (t === "number" || t === "boolean") return String(v);
+  #|   return null;
   #| }
 
 ///|

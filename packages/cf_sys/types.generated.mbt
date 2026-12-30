@@ -4641,12 +4641,12 @@ pub fn ImageInputOptions::to_js_value(self : ImageInputOptions) -> JsValue raise
 ///|
 /// Cloudflare `ImageTransformationResponseOptions` options struct.
 pub(all) struct ImageTransformationResponseOptions {
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
 }
 
 ///|
 pub fn ImageTransformationResponseOptions::new(
-  headers? : Map[String, String],
+  headers? : Array[(String, String)],
 ) -> ImageTransformationResponseOptions {
   {
     headers,
@@ -4667,7 +4667,7 @@ pub impl ToJson for ImageTransformationResponseOptions with to_json(self) {
 pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformationResponseOptions) -> JsValue {
   let obj = js_object_new()
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
+    Some(v) => js_object_set(obj, "headers", headers_init_to_js(v))
     None => ()
   }
   obj
@@ -4916,7 +4916,7 @@ pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateO
 /// Cloudflare `RequestInit` options struct.
 pub(all) struct RequestInit {
   method_ : String?
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
   body : Json?
   redirect : String?
   fetcher : Fetcher?
@@ -4930,7 +4930,7 @@ pub(all) struct RequestInit {
 ///|
 pub fn RequestInit::new(
   method_? : String,
-  headers? : Map[String, String],
+  headers? : Array[(String, String)],
   body? : Json,
   redirect? : String,
   fetcher? : Fetcher,
@@ -4962,7 +4962,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
     None => ()
   }
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
+    Some(v) => js_object_set(obj, "headers", headers_init_to_js(v))
     None => ()
   }
   match self.body {
@@ -5005,7 +5005,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
 pub(all) struct ResponseInit {
   status : Double?
   status_text : String?
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
   cf : Json?
   web_socket : WebSocket?
   encode_body : ResponseInitEncodeBody?
@@ -5015,7 +5015,7 @@ pub(all) struct ResponseInit {
 pub fn ResponseInit::new(
   status? : Double,
   status_text? : String,
-  headers? : Map[String, String],
+  headers? : Array[(String, String)],
   cf? : Json,
   web_socket? : WebSocket,
   encode_body? : ResponseInitEncodeBody,
@@ -5042,7 +5042,7 @@ pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue raise CfError {
     None => ()
   }
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
+    Some(v) => js_object_set(obj, "headers", headers_init_to_js(v))
     None => ()
   }
   match self.cf {
@@ -7092,13 +7092,13 @@ pub fn RealtimeKitAddParticipantOptions::to_js_value(self : RealtimeKitAddPartic
 /// An opaque K2 record with optional application headers.
 pub(all) struct K2Record {
   content : Bytes
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
 }
 
 ///|
 pub fn K2Record::new(
   content~ : Bytes,
-  headers? : Map[String, String],
+  headers? : Array[(String, String)],
 ) -> K2Record {
   {
     content,
@@ -7111,7 +7111,7 @@ pub fn K2Record::to_js_value(self : K2Record) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "content", js_from_bytes(self.content))
   match self.headers {
-    Some(v) => js_object_set(obj, "headers", string_map_to_js(v))
+    Some(v) => js_object_set(obj, "headers", headers_init_to_js(v))
     None => ()
   }
   obj
@@ -7161,7 +7161,7 @@ pub(all) struct AwsCredentialBindingRequest {
   port : Double?
   path : String
   query : Json?
-  headers : Map[String, String]
+  headers : Array[(String, String)]
   body : JsValue?
 }
 
@@ -7173,7 +7173,7 @@ pub fn AwsCredentialBindingRequest::new(
   port? : Double,
   path~ : String,
   query? : Json,
-  headers~ : Map[String, String],
+  headers~ : Array[(String, String)],
   body? : JsValue,
 ) -> AwsCredentialBindingRequest {
   {
@@ -7203,7 +7203,7 @@ pub fn AwsCredentialBindingRequest::to_js_value(self : AwsCredentialBindingReque
     Some(v) => js_object_set(obj, "query", json_to_js(v))
     None => ()
   }
-  js_object_set(obj, "headers", string_map_to_js(self.headers))
+  js_object_set(obj, "headers", headers_init_to_js(self.headers))
   match self.body {
     Some(v) => js_object_set(obj, "body", v)
     None => ()

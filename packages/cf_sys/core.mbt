@@ -133,6 +133,21 @@ pub fn string_map_to_js(m : Map[String, String]) -> JsValue {
 }
 
 ///|
+/// Convert an `Array[(String, String)]` of header pairs into a JavaScript
+/// `Array<[string, string]>` (`HeadersInit` tuple sequence), preserving
+/// duplicate header names such as multiple `Set-Cookie` headers.
+pub fn headers_init_to_js(headers : Array[(String, String)]) -> JsValue {
+  let arr = js_array_new()
+  for pair in headers {
+    let entry = js_array_new()
+    js_array_push(entry, js_from_string(pair.0))
+    js_array_push(entry, js_from_string(pair.1))
+    js_array_push(arr, entry)
+  }
+  arr
+}
+
+///|
 /// Conversion trait for native attribute values accepted by `Span::set_attribute`.
 pub(open) trait SpanAttrValue {
   fn to_js_attr(Self) -> JsValue raise CfError

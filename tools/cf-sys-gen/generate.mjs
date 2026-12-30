@@ -342,6 +342,7 @@ function parseOverrideType(spec, handleSet, dataStructSet, optionStructSet, enum
     case "json":
     case "js_value":
     case "string_map":
+    case "headers_init":
       return { kind: spec };
     default:
       if (enumMap && enumMap.has(spec)) return { kind: "enum", name: spec };
@@ -1594,6 +1595,8 @@ function mbtType(t) {
       return "JsValue";
     case "string_map":
       return "Map[String, String]";
+    case "headers_init":
+      return "Array[(String, String)]";
     case "handle":
       return t.name;
     case "data":
@@ -1673,6 +1676,8 @@ function valueToJsValueExpr(expr, t) {
       return expr;
     case "string_map":
       return `string_map_to_js(${expr})`;
+    case "headers_init":
+      return `headers_init_to_js(${expr})`;
     case "handle":
       return `${t.name}::as_js_value(${expr})`;
     case "data":
@@ -1720,6 +1725,7 @@ function valueToJsValueExprCanRaise(t, raisingOptionStructs) {
     case "bytes":
     case "js_value":
     case "string_map":
+    case "headers_init":
     case "handle":
       return false;
     case "json":
@@ -1777,6 +1783,7 @@ function typeSupportsToJson(t) {
     case "int":
     case "json":
     case "string_map":
+    case "headers_init":
     case "data":
     case "enum":
     case "option_struct":
@@ -1806,6 +1813,8 @@ function marshalArgToJsValue(expr, t) {
       return `js_from_bytes(${expr})`;
     case "string_map":
       return `string_map_to_js(${expr})`;
+    case "headers_init":
+      return `headers_init_to_js(${expr})`;
     case "data":
     case "enum":
       return `json_to_js(ToJson::to_json(${expr}))`;
@@ -1845,6 +1854,9 @@ function marshalArgToJsValue(expr, t) {
       if (inner.kind === "js_value") return `js_opt_to_js(${expr})`;
       if (inner.kind === "string_map") {
         return `match ${expr} { Some(v) => string_map_to_js(v); None => js_undefined() }`;
+      }
+      if (inner.kind === "headers_init") {
+        return `match ${expr} { Some(v) => headers_init_to_js(v); None => js_undefined() }`;
       }
       if (inner.kind === "option_struct") {
         return `match ${expr} { Some(v) => v.to_js_value(); None => js_undefined() }`;
@@ -3105,6 +3117,7 @@ function emitMoonflareCfReexport(ir) {
     "JsValue",
     "JsPromise",
     "CfError",
+    "D1BindValue",
     "RpcTarget",
     "RpcStub",
     ...ir.interfaces.map((i) => i.name),
@@ -3153,6 +3166,7 @@ function emitMoonflareCfReexport(ir) {
     "json_to_js",
     "js_to_json",
     "string_map_to_js",
+    "headers_init_to_js",
     "await_promise",
   ]);
 

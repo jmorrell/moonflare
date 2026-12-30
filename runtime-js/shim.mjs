@@ -274,19 +274,64 @@ export function createWorker({
     async queue(batch, env, ctx) {
       const scope = beginHandleScope();
       try {
+        const binaryChunks = [];
+        let binaryOffset = 0;
         const messages = (batch && Array.isArray(batch.messages) ? batch.messages : []).map(
-          (msg) => ({
-            id: msg.id,
-            timestamp:
-              msg.timestamp instanceof Date
-                ? msg.timestamp.getTime()
-                : msg.timestamp !== undefined
-                  ? msg.timestamp
-                  : Date.now(),
-            attempts: msg.attempts !== undefined ? msg.attempts : 1,
-            body: msg.body !== undefined ? msg.body : null,
-          }),
+          (msg) => {
+            const base = {
+              id: msg.id,
+              timestamp:
+                msg.timestamp instanceof Date
+                  ? msg.timestamp.getTime()
+                  : msg.timestamp !== undefined
+                    ? msg.timestamp
+                    : Date.now(),
+              attempts: msg.attempts !== undefined ? msg.attempts : 1,
+            };
+            const rawBody = msg.body;
+            let bin = null;
+            if (rawBody instanceof Uint8Array) {
+              bin = rawBody;
+            } else if (rawBody instanceof ArrayBuffer) {
+              bin = new Uint8Array(rawBody);
+            } else if (ArrayBuffer.isView(rawBody)) {
+              bin = new Uint8Array(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength);
+            }
+            if (bin !== null) {
+              const bodyOffset = binaryOffset;
+              const bodyLength = bin.byteLength;
+              binaryChunks.push(bin);
+              binaryOffset += bodyLength;
+              return {
+                ...base,
+                body: null,
+                bodyOffset,
+                bodyLength,
+              };
+            }
+            return {
+              ...base,
+              body: rawBody !== undefined ? rawBody : null,
+            };
+          },
         );
+        let dispatchBody;
+        if (binaryOffset === 0) {
+          dispatchBody = new Uint8Array(0);
+        } else if (binaryChunks.length === 1) {
+          const single = binaryChunks[0];
+          dispatchBody =
+            single.byteOffset === 0 && single.byteLength === single.buffer.byteLength
+              ? single
+              : new Uint8Array(single);
+        } else {
+          dispatchBody = new Uint8Array(binaryOffset);
+          let pos = 0;
+          for (const chunk of binaryChunks) {
+            dispatchBody.set(chunk, pos);
+            pos += chunk.byteLength;
+          }
+        }
         const meta = JSON.stringify({
           queue: batch && batch.queue !== undefined ? batch.queue : "",
           messages,
@@ -294,7 +339,7 @@ export function createWorker({
         const result = await engine.dispatch(
           2,
           meta,
-          new Uint8Array(0),
+          dispatchBody,
           makeContext(engine, env, ctx, { handleScope: scope }),
         );
         const parsed = parseResultMeta(result);
@@ -302,9 +347,11 @@ export function createWorker({
         const msgById = new Map();
         const rawMessages = batch && Array.isArray(batch.messages) ? batch.messages : [];
         for (const m of rawMessages) {
-          if (m && m.id !== undefined) msgById.set(m.id, m);
+          if (m && m.id !== undefined) msgById.set(String(m.id), m);
         }
 
+        // Execute batch-level and per-message actions sequentially in identical
+        // order to `queue_js.mbt` (`ackAll`, `retryAll`, `acks`, `retries`).
         if (parsed.ackAll && typeof batch.ackAll === "function") {
           batch.ackAll();
         }
@@ -313,7 +360,7 @@ export function createWorker({
         }
         if (Array.isArray(parsed.acks)) {
           for (const id of parsed.acks) {
-            const message = msgById.get(id);
+            const message = msgById.get(String(id));
             if (message && typeof message.ack === "function") {
               message.ack();
             } else if (typeof batch.ack === "function") {
@@ -325,7 +372,7 @@ export function createWorker({
           for (const entry of parsed.retries) {
             if (!entry) continue;
             const id = typeof entry === "string" ? entry : entry.id;
-            const message = msgById.get(id);
+            const message = msgById.get(String(id));
             const hasDelay =
               entry &&
               typeof entry === "object" &&

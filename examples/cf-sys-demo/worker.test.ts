@@ -412,6 +412,46 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     });
   });
 
+  it("exercises duplicate Set-Cookie HeadersInit, real workerd D1 BLOB bind_typed/bind_js, and R2 list_raw checksums", async () => {
+    const res = await SELF.fetch("http://example.com/parity-extensions");
+    expect(res.status).toBe(200);
+    const data = await res.json<{
+      h_cookies: string[];
+      resp_cookies: string[];
+      req_dup: string;
+      blob_rows: Array<Record<string, unknown>>;
+      md5_len: number;
+    }>();
+    expect(data.h_cookies).toEqual(["s1=a; Path=/", "s2=b; HttpOnly"]);
+    expect(data.resp_cookies).toEqual(["s1=a; Path=/", "s2=b; HttpOnly"]);
+    expect(data.req_dup).toBe("one, two");
+    expect(data.blob_rows).toEqual([
+      {
+        id: 1,
+        n: 42,
+        ts: 1700000000000,
+        d: 3.5,
+        s: "typed",
+        tb: "blob",
+        hb: "00017F80FF",
+        flag: 1,
+        tz: "null",
+      },
+      {
+        id: 2,
+        n: null,
+        ts: null,
+        d: null,
+        s: "raw",
+        tb: "blob",
+        hb: "DEADBEEF",
+        flag: null,
+        tz: "null",
+      },
+    ]);
+    expect(data.md5_len).toBe(16);
+  });
+
   it("exercises ergonomic KV extensions (bytes, typed values, typed list)", async () => {
     const res = await SELF.fetch("http://example.com/kv-ergonomic");
     expect(res.status).toBe(200);
@@ -1175,7 +1215,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
         timestamp: "2026-12-19T00:00:00Z",
       },
       DEMO_K2: {
-        async send(records: Array<{ content: Uint8Array; headers?: Record<string, string> }>) {
+        async send(records: Array<{ content: Uint8Array; headers?: Array<[string, string]> }>) {
           k2Bytes = records[0]?.content ?? null;
           return { success: true };
         },

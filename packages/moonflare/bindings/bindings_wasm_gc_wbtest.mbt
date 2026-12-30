@@ -714,3 +714,83 @@ test "structured logging emits core.log with levels and optional data on wasm" {
   @runtime.log_error("still-safe")
   @transport.reset_for_test()
 }
+
+///|
+test "queue consumer decodes binary body_bytes slices without corrupting JSON" {
+  @transport.reset_for_test()
+  let seen : Ref[Array[(String, String, Bytes?)]] = { val: [] }
+  on_queue(fn(batch, _env, _ctx) {
+    for m in batch.messages {
+      seen.val.push((m.id, m.body.stringify(), m.body_bytes))
+    }
+    batch.ack("bin1")
+    batch.retry_all()
+  })
+  let in_meta : Ref[String] = { val: "" }
+  let in_body : Ref[Bytes] = { val: b"" }
+  let done_ok : Ref[Int32] = { val: -1 }
+  let done_meta : Ref[String] = { val: "" }
+  @transport.set_platform_transport({
+    read_in_meta: fn() { in_meta.val },
+    read_in_body: fn() { in_body.val },
+    host_call: fn(_id, _op, _meta, _body) { () },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
+    task_done: fn(_task_id, ok, meta, _body) {
+      done_ok.val = ok
+      done_meta.val = meta
+    },
+  })
+  in_meta.val = "{\"queue\":\"q-bin\",\"messages\":[{\"id\":\"bin1\",\"timestamp\":1700000000000,\"attempts\":1,\"body\":null,\"bodyOffset\":0,\"bodyLength\":3},{\"id\":\"empty-bin\",\"timestamp\":1700000000001,\"attempts\":1,\"body\":null,\"bodyOffset\":3,\"bodyLength\":0},{\"id\":\"json1\",\"timestamp\":1700000000002,\"attempts\":2,\"body\":{\"k\":\"v\"}},{\"id\":\"bin2\",\"timestamp\":1700000000003,\"attempts\":1,\"body\":null,\"bodyOffset\":3,\"bodyLength\":2}]}"
+  in_body.val = b"\x00\x01\xff\xde\xad"
+  @transport.dispatch(21, @transport.KIND_QUEUE)
+  assert_eq(done_ok.val, 1)
+  assert_eq(seen.val.length(), 4)
+  assert_eq(seen.val[0], ("bin1", "null", Some(b"\x00\x01\xff")))
+  assert_eq(seen.val[1], ("empty-bin", "null", Some(b"")))
+  assert_eq(seen.val[2], ("json1", "{\"k\":\"v\"}", None))
+  assert_eq(seen.val[3], ("bin2", "null", Some(b"\xde\xad")))
+  assert_eq(done_meta.val.contains("\"retryAll\":true"), true)
+  assert_eq(done_meta.val.contains("\"acks\":[\"bin1\"]"), true)
+  @transport.reset_for_test()
+}
+
+///|
+test "on_tail supports timestamp aliases and decimal/scientific numeric strings on wasm-gc" {
+  @transport.reset_for_test()
+  let timestamps : Ref[Array[Int64]] = { val: [] }
+  on_tail(fn(events, _env, _ctx) {
+    for ev in events {
+      timestamps.val.push(ev.event_timestamp)
+    }
+  })
+  let in_meta : Ref[String] = { val: "" }
+  let done_ok : Ref[Int32] = { val: -1 }
+  @transport.set_platform_transport({
+    read_in_meta: fn() { in_meta.val },
+    read_in_body: fn() { b"" },
+    host_call: fn(_id, _op, _meta, _body) { () },
+    host_call_sync: fn(_op, _meta, _body) { Err("sync not mocked") },
+    task_done: fn(_task_id, ok, _meta, _body) { done_ok.val = ok },
+  })
+  in_meta.val = "{\"events\":[{\"eventTimestamp\":1700000000000},{\"event_timestamp\":1700000000001},{\"timestamp\":1700000000002},{\"eventTimestamp\":null,\"event_timestamp\":null,\"timestamp\":\"1700000000003.75\"},{\"eventTimestamp\":\"1.7e12\"},{\"event_timestamp\":\"1.7E+12\"},{\"timestamp\":\"-2.5e3\"},{\"eventTimestamp\":\".5e2\"},{\"eventTimestamp\":\"+42.\"},{\"eventTimestamp\":\"001.5e2\"},{\"eventTimestamp\":\"not-a-num\"},{\"eventTimestamp\":\"1e999\"}]}"
+  @transport.dispatch(22, @transport.KIND_TAIL)
+  assert_eq(done_ok.val, 1)
+  assert_eq(
+    timestamps.val,
+    [
+      1700000000000L,
+      1700000000001L,
+      1700000000002L,
+      1700000000003L,
+      1700000000000L,
+      1700000000000L,
+      -2500L,
+      50L,
+      42L,
+      150L,
+      0L,
+      0L,
+    ],
+  )
+  @transport.reset_for_test()
+}

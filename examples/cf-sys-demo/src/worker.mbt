@@ -306,6 +306,81 @@ pub async fn fetch(
         "success": all.success,
       })
     }
+    "/parity-extensions" => {
+      // 1. HeadersInit preserving duplicate Set-Cookie and repeated headers
+      let dup_headers : Array[(String, String)] = [
+        ("set-cookie", "s1=a; Path=/"),
+        ("set-cookie", "s2=b; HttpOnly"),
+        ("x-dup", "one"),
+        ("x-dup", "two"),
+      ]
+      let h = @cf_sys.Headers::new(init=dup_headers)
+      let h_cookies = h.get_set_cookie()
+      let resp = @cf_sys.Response::new(
+        body=@cf_sys.js_from_string("ok"),
+        init=@cf_sys.ResponseInit::new(status=200.0, headers=dup_headers),
+      )
+      let resp_cookies = resp.headers().get_set_cookie()
+      let req = @cf_sys.Request::new(
+        "https://demo.test/dup",
+        init=@cf_sys.RequestInit::new(method_="GET", headers=dup_headers),
+      )
+      let req_dup = req.headers().get("x-dup").unwrap_or("")
+
+      // 2. Real workerd D1 BLOB binding via bind_typed and bind_js
+      let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
+      let _ = db.exec("DROP TABLE IF EXISTS demo_blobs")
+      let _ = db.exec(
+        "CREATE TABLE demo_blobs (id INTEGER PRIMARY KEY, n INTEGER, ts INTEGER, d REAL, s TEXT, b BLOB, flag INTEGER, z TEXT)",
+      )
+      let _ = db
+        .prepare(
+          "INSERT INTO demo_blobs (id, n, ts, d, s, b, flag, z) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind_typed([
+          @cf_sys.D1BindValue::Int(1),
+          @cf_sys.D1BindValue::Int(42),
+          @cf_sys.D1BindValue::Int64(1700000000000L),
+          @cf_sys.D1BindValue::Double(3.5),
+          @cf_sys.D1BindValue::Text("typed"),
+          @cf_sys.D1BindValue::Blob(b"\x00\x01\x7f\x80\xff"),
+          @cf_sys.D1BindValue::Bool(true),
+          @cf_sys.D1BindValue::Null,
+        ])
+        .run()
+      let _ = db
+        .prepare("INSERT INTO demo_blobs (id, s, b) VALUES (?, ?, ?)")
+        .bind_js([
+          @cf_sys.js_from_int(2),
+          @cf_sys.js_from_string("raw"),
+          @cf_sys.js_from_bytes(b"\xde\xad\xbe\xef"),
+        ])
+        .run()
+      let blob_rows = db
+        .prepare(
+          "SELECT id, n, ts, d, s, typeof(b) AS tb, hex(b) AS hb, flag, typeof(z) AS tz FROM demo_blobs ORDER BY id",
+        )
+        .all()
+
+      // 3. Real workerd R2Bucket::list_raw preserving ArrayBuffer MD5 checksum
+      let bucket = @cf_sys.R2Bucket::from_env(env, "DEMO_R2")
+      let _ = bucket.put_bytes("checksum-probe.bin", b"\x00\x01\x02\x03")
+      let listed_raw = bucket.list_raw(
+        options=@cf_sys.R2ListOptions::new(prefix="checksum-probe"),
+      )
+      let raw_objs = @cf_sys.js_object_get(listed_raw, "objects")
+      let first_obj = @cf_sys.js_object_get(raw_objs, "0")
+      let checksums = @cf_sys.js_object_get(first_obj, "checksums")
+      let md5_bytes = @cf_sys.js_as_bytes(@cf_sys.js_object_get(checksums, "md5"))
+
+      @http.Response::json({
+        "h_cookies": Json::array(h_cookies.map(fn(v) { Json::string(v) })),
+        "resp_cookies": Json::array(resp_cookies.map(fn(v) { Json::string(v) })),
+        "req_dup": req_dup,
+        "blob_rows": Json::array(blob_rows.results),
+        "md5_len": md5_bytes.length(),
+      })
+    }
     "/d1" => {
       let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
       let prepared = db.prepare("SELECT id FROM users WHERE name = ?")
@@ -335,7 +410,7 @@ pub async fn fetch(
       @http.Response::json({ "fetched": ok })
     }
     "/web" => {
-      let headers = @cf_sys.Headers::new(init={ "x-init": "v1" })
+      let headers = @cf_sys.Headers::new(init=[("x-init", "v1")])
       let init_value = headers.get("x-init").unwrap_or("")
       headers.set("x-alpha", "one")
       headers.append("x-alpha", "two")
@@ -350,7 +425,7 @@ pub async fn fetch(
         "https://demo.test/api",
         init=@cf_sys.RequestInit::new(
           method_="POST",
-          headers={ "x-req": "yes" },
+          headers=[("x-req", "yes")],
           body=Json::string("hi-body"),
         ),
       )
@@ -366,7 +441,7 @@ pub async fn fetch(
         { "hello": "world" },
         init=@cf_sys.ResponseInit::new(
           status=201.0,
-          headers={ "x-resp": "ok" },
+          headers=[("x-resp", "ok")],
         ),
       )
       let resp_clone = resp.clone()
@@ -381,7 +456,7 @@ pub async fn fetch(
         init=@cf_sys.ResponseInit::new(
           status=200.0,
           status_text="OK",
-          headers={ "content-type": "text/plain" },
+          headers=[("content-type", "text/plain")],
         ),
       )
       let rnew_text = rnew.text()
@@ -456,7 +531,7 @@ pub async fn fetch(
       let resp = @cf_sys.Response::from_json(
         { "cached": true },
         init=@cf_sys.ResponseInit::new(
-          headers={ "cache-control": "public, max-age=60" },
+          headers=[("cache-control", "public, max-age=60")],
         ),
       )
       cache.put(req.as_js_value(), resp)
@@ -479,7 +554,7 @@ pub async fn fetch(
       let response = @cf_sys.Response::from_json(
         { "cached": "via-url" },
         init=@cf_sys.ResponseInit::new(
-          headers={ "cache-control": "public, max-age=60" },
+          headers=[("cache-control", "public, max-age=60")],
         ),
       )
       cache.put_url(url, response)
@@ -774,7 +849,7 @@ pub async fn fetch(
       // 10. K2Producer
       let k2 = @cf_sys.K2Producer::from_env(env, "DEMO_K2")
       let k2_res = k2.send([
-        @cf_sys.K2Record::new(content=b"hello-k2", headers={ "x-key": "v1" }),
+        @cf_sys.K2Record::new(content=b"hello-k2", headers=[("x-key", "v1")]),
       ])
 
       // 11. OtlpIngester
@@ -798,7 +873,7 @@ pub async fn fetch(
           protocol="https:",
           hostname="s3.us-east-1.amazonaws.com",
           path="/bucket/key",
-          headers={ "host": "s3.us-east-1.amazonaws.com" },
+          headers=[("host", "s3.us-east-1.amazonaws.com")],
         ),
       )
       let aws_status = aws_resp.status_code()

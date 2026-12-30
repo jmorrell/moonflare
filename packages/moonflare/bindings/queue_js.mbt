@@ -7,6 +7,18 @@ extern "js" fn js_queue_timestamp_ms(msg : @runtime.JsAny) -> Double =
   #| }
 
 ///|
+extern "js" fn js_queue_body_bytes(msg : @runtime.JsAny) -> @runtime.JsAny =
+  #| (m) => {
+  #|   const b = m && m.body;
+  #|   if (b instanceof Uint8Array) return b;
+  #|   if (b instanceof ArrayBuffer) return new Uint8Array(b);
+  #|   if (ArrayBuffer.isView(b)) {
+  #|     return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+  #|   }
+  #|   return null;
+  #| }
+
+///|
 extern "js" fn js_queue_ack_all(batch : @runtime.JsAny) -> Unit =
   #| (b) => { if (typeof b.ackAll === "function") b.ackAll(); }
 
@@ -18,8 +30,14 @@ extern "js" fn js_queue_retry_all(batch : @runtime.JsAny) -> Unit =
 extern "js" fn js_queue_ack_id(batch : @runtime.JsAny, id : String) -> Unit =
   #| (b, id) => {
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
+  #|   let found = null;
   #|   for (const m of msgs) {
-  #|     if (String(m.id) === id && typeof m.ack === "function") { m.ack(); return; }
+  #|     if (m && String(m.id) === id) { found = m; break; }
+  #|   }
+  #|   if (found && typeof found.ack === "function") {
+  #|     found.ack();
+  #|   } else if (typeof b.ack === "function") {
+  #|     b.ack(found || id);
   #|   }
   #| }
 
@@ -31,12 +49,17 @@ extern "js" fn js_queue_retry_id(
 ) -> Unit =
   #| (b, id, delay) => {
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
+  #|   let found = null;
   #|   for (const m of msgs) {
-  #|     if (String(m.id) === id && typeof m.retry === "function") {
-  #|       if (delay != null) m.retry({ delaySeconds: delay });
-  #|       else m.retry();
-  #|       return;
-  #|     }
+  #|     if (m && String(m.id) === id) { found = m; break; }
+  #|   }
+  #|   const opts = delay != null ? { delaySeconds: delay } : undefined;
+  #|   if (found && typeof found.retry === "function") {
+  #|     if (opts) found.retry(opts);
+  #|     else found.retry();
+  #|   } else if (typeof b.retry === "function") {
+  #|     if (opts) b.retry(found || id, opts);
+  #|     else b.retry(found || id);
   #|   }
   #| }
 
@@ -51,31 +74,44 @@ pub fn on_queue(
     let len = @js_ffi.js_array_len(raw_msgs)
     for i = 0; i < len; i = i + 1 {
       let item = @js_ffi.js_array_get(raw_msgs, i)
+      let raw_body_bytes = js_queue_body_bytes(item)
+      let (body, body_bytes) : (Json, Bytes?) = if @js_ffi.js_is_nullish(
+          raw_body_bytes,
+        ) {
+        (@runtime.js_val_to_json(@js_ffi.js_obj_prop(item, "body")), None)
+      } else {
+        (Json::null(), Some(@js_ffi.js_as_bytes(raw_body_bytes)))
+      }
       messages.push({
         id: js_prop_str_or(item, "id", ""),
         timestamp_ms: js_queue_timestamp_ms(item).to_int64(),
         attempts: js_prop_int_or(item, "attempts", 0),
-        body: @runtime.js_val_to_json(@js_ffi.js_obj_prop(item, "body")),
+        body,
+        body_bytes,
       })
     }
     let batch = MessageBatch::new(queue_name, messages)
     handler(batch, env, ctx)
+    // Match WasmGC (`runtime-js/shim.mjs`) sequential execution: execute
+    // batch-level and per-message actions independently in identical order so
+    // combining `ack`/`retry` with `ack_all`/`retry_all` behaves identically
+    // across JS and WasmGC.
     if batch.ack_all_flag {
       js_queue_ack_all(raw_batch)
-    } else if batch.retry_all_flag {
+    }
+    if batch.retry_all_flag {
       js_queue_retry_all(raw_batch)
-    } else {
-      for id in batch.acks {
-        js_queue_ack_id(raw_batch, id)
+    }
+    for id in batch.acks {
+      js_queue_ack_id(raw_batch, id)
+    }
+    for r in batch.retries {
+      let (id, delay_seconds) = r
+      let delay_arg = match delay_seconds {
+        Some(d) => @js_ffi.js_int(d)
+        None => @js_ffi.js_undefined()
       }
-      for r in batch.retries {
-        let (id, delay_seconds) = r
-        let delay_arg = match delay_seconds {
-          Some(d) => @js_ffi.js_int(d)
-          None => @js_ffi.js_undefined()
-        }
-        js_queue_retry_id(raw_batch, id, delay_arg)
-      }
+      js_queue_retry_id(raw_batch, id, delay_arg)
     }
   })
 }
