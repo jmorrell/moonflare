@@ -126,9 +126,28 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
 }
 
 ///|
-/// Look up a request header by name (case-insensitive).
+/// Look up a request header by name (case-insensitive, RFC Fetch semantics:
+/// repeated values are joined with `", "`, or `"; "` for `cookie`).
 pub fn Request::header(self : Request, name : String) -> String? {
-  self.headers.get(name)
+  combine_header_values(name, self.headers.get_all(name))
+}
+
+///|
+/// Return all values for a request header by name (case-insensitive) in
+/// insertion order.
+pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
+  self.headers.get_all(name)
+}
+
+///|
+/// Return a copy of all request headers preserving insertion order and
+/// repeated header entries.
+pub fn Request::headers(self : Request) -> Headers {
+  let out = Headers::new()
+  for pair in self.headers.items {
+    out.append(pair.0, pair.1)
+  }
+  out
 }
 
 ///|

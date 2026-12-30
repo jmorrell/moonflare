@@ -761,3 +761,90 @@ test "Url percent_decode is lossy and duplicate query params are first-wins" {
   assert_eq(url.query_get("a"), Some("1"))
   assert_eq(url.query_get("b"), Some("3"))
 }
+
+///|
+test "Url query_get_all, query_entries, and Request::query_all preserve duplicates" {
+  let url = Url::parse(
+    "https://example.com/search?tag=a&tag=b&tag=c&k%201=v%201&k+1=v+2&empty=&flag",
+  )
+  assert_eq(url.query_get("tag"), Some("a"))
+  assert_eq(url.query_get_all("tag"), ["a", "b", "c"])
+  assert_eq(url.query_get_all("k 1"), ["v 1", "v 2"])
+  assert_eq(url.query_get_all("empty"), [""])
+  assert_eq(url.query_get_all("flag"), [""])
+  assert_eq(url.query_get_all("missing"), [])
+  assert_eq(url.query_entries(), [
+    ("tag", "a"),
+    ("tag", "b"),
+    ("tag", "c"),
+    ("k 1", "v 1"),
+    ("k 1", "v 2"),
+    ("empty", ""),
+    ("flag", ""),
+  ])
+  let entries_copy = url.query_entries()
+  entries_copy.push(("mutated", "x"))
+  assert_eq(url.query_get_all("mutated"), [])
+
+  let empty_url = Url::parse("https://example.com/no-query")
+  assert_eq(empty_url.query_get_all("tag"), [])
+  assert_eq(empty_url.query_entries(), [])
+
+  let req = Request::new(Method::Get, url)
+  assert_eq(req.query("tag"), Some("a"))
+  assert_eq(req.query_all("tag"), ["a", "b", "c"])
+  assert_eq(req.query_all("k 1"), ["v 1", "v 2"])
+  assert_eq(req.query_all("missing"), [])
+}
+
+///|
+test "Request header, headers_all, headers, and cookies handle repeated headers" {
+  let headers = Headers::new()
+  headers.append("X-Foo", "a")
+  headers.append("x-foo", "b")
+  headers.append("Cookie", "a=1")
+  headers.append("cookie", "b=2")
+  headers.append("Set-Cookie", "s1=1; Path=/")
+  headers.append("set-cookie", "s2=2; HttpOnly")
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://example.com/"),
+    headers~,
+  )
+  assert_eq(req.header("x-foo"), Some("a, b"))
+  assert_eq(req.header("X-FOO"), Some("a, b"))
+  assert_eq(req.headers_all("x-foo"), ["a", "b"])
+  assert_eq(req.header("cookie"), Some("a=1; b=2"))
+  assert_eq(req.headers_all("cookie"), ["a=1", "b=2"])
+  assert_eq(req.cookie("a"), Some("1"))
+  assert_eq(req.cookie("b"), Some("2"))
+  assert_eq(req.header("set-cookie"), Some("s1=1; Path=/, s2=2; HttpOnly"))
+  assert_eq(req.headers_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(req.header("missing"), None)
+  assert_eq(req.headers_all("missing"), [])
+
+  let copy = req.headers()
+  assert_eq(copy.get_all("x-foo"), ["a", "b"])
+  assert_eq(copy.get_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(copy.entries().length(), 6)
+  copy.set("x-foo", "mutated")
+  assert_eq(req.header("x-foo"), Some("a, b"))
+}
+
+///|
+test "Request::from_event preserves repeated headers with Fetch join semantics" {
+  let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/?tag=a&tag=b\",\"headers\":[[\"X-Foo\",\"a\"],[\"X-Foo\",\"b\"],[\"Cookie\",\"a=1\"],[\"Cookie\",\"b=2\"],[\"Set-Cookie\",\"s1=1\"],[\"Set-Cookie\",\"s2=2\"]]}"
+  let payload : @runtime.EventPayload = { meta, body: b"" }
+  let req = Request::from_event(payload)
+  assert_eq(req.header("x-foo"), Some("a, b"))
+  assert_eq(req.headers_all("x-foo"), ["a", "b"])
+  assert_eq(req.header("cookie"), Some("a=1; b=2"))
+  assert_eq(req.headers_all("cookie"), ["a=1", "b=2"])
+  assert_eq(req.cookie("a"), Some("1"))
+  assert_eq(req.cookie("b"), Some("2"))
+  assert_eq(req.header("set-cookie"), Some("s1=1, s2=2"))
+  assert_eq(req.headers_all("set-cookie"), ["s1=1", "s2=2"])
+  assert_eq(req.headers().get_all("set-cookie"), ["s1=1", "s2=2"])
+  assert_eq(req.query("tag"), Some("a"))
+  assert_eq(req.query_all("tag"), ["a", "b"])
+}

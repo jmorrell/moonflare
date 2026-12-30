@@ -111,11 +111,14 @@ pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostErr
 pub fn Request::from_js(@cf_sys.JsValue) -> Self
 pub fn[T] Request::get_local(Self, TypedKey[T]) -> T?
 pub fn Request::header(Self, String) -> String?
+pub fn Request::headers(Self) -> Headers
+pub fn Request::headers_all(Self, String) -> Array[String]
 pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
 pub fn Request::new(Method, Url, headers? : Headers, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
 pub fn Request::query(Self, String) -> String?
+pub fn Request::query_all(Self, String) -> Array[String]
 pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
 pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
@@ -195,7 +198,9 @@ pub struct Url {
   // private fields
 }
 pub fn Url::parse(String) -> Self
+pub fn Url::query_entries(Self) -> Array[(String, String)]
 pub fn Url::query_get(Self, String) -> String?
+pub fn Url::query_get_all(Self, String) -> Array[String]
 pub fn Url::query_int(Self, String, Int32) -> Int32
 pub fn Url::try_parse(String) -> Self?
 

@@ -50,7 +50,7 @@ pub struct Url {
   host : String
   pathname : String
   search : String
-  priv query : Map[String, String]
+  priv query : Array[(String, String)]
 }
 
 ///|
@@ -104,24 +104,17 @@ pub fn Url::try_parse(raw : String) -> Url? {
   if pathname.length() == 0 {
     pathname = "/"
   }
-  let query : Map[String, String] = Map([])
+  let query : Array[(String, String)] = []
   if query_raw.length() > 0 {
     for raw_seg in query_raw.split("&") {
       let seg = raw_seg.to_owned()
       if seg.length() > 0 {
         match seg.split_once("=") {
-          Some((k, v)) => {
-            let key = percent_decode(k.to_owned())
-            if !(query.contains(key)) {
-              query.set(key, percent_decode(v.to_owned()))
-            }
-          }
-          None => {
-            let key = percent_decode(seg)
-            if !(query.contains(key)) {
-              query.set(key, "")
-            }
-          }
+          Some((k, v)) =>
+            query.push(
+              (percent_decode(k.to_owned()), percent_decode(v.to_owned())),
+            )
+          None => query.push((percent_decode(seg), ""))
         }
       }
     }
@@ -137,20 +130,43 @@ pub fn Url::parse(raw : String) -> Url {
   match Url::try_parse(raw) {
     Some(u) => u
     None =>
-      { raw, scheme: "", host: "", pathname: "/", search: "", query: Map([]) }
+      { raw, scheme: "", host: "", pathname: "/", search: "", query: [] }
   }
 }
 
 ///|
-/// Look up a decoded query parameter.
+/// Look up the first decoded value for a query parameter.
 pub fn Url::query_get(self : Url, key : String) -> String? {
-  self.query.get(key)
+  for pair in self.query {
+    if pair.0 == key {
+      return Some(pair.1)
+    }
+  }
+  None
+}
+
+///|
+/// Look up all decoded values for a query parameter in order.
+pub fn Url::query_get_all(self : Url, key : String) -> Array[String] {
+  let out : Array[String] = []
+  for pair in self.query {
+    if pair.0 == key {
+      out.push(pair.1)
+    }
+  }
+  out
+}
+
+///|
+/// Return a copy of all decoded query parameter `(key, value)` pairs in order.
+pub fn Url::query_entries(self : Url) -> Array[(String, String)] {
+  self.query.copy()
 }
 
 ///|
 /// Look up an integer query parameter, falling back to `default_val`.
 pub fn Url::query_int(self : Url, key : String, default_val : Int) -> Int {
-  match self.query.get(key) {
+  match self.query_get(key) {
     Some(raw) => @runtime.parse_int(raw).unwrap_or(default_val)
     None => default_val
   }

@@ -155,3 +155,87 @@ async test "Request from_js preserves raw bytes when text() precedes bytes()" {
   assert_true(text.contains("\u{FFFD}"))
   assert_eq(bytes, raw_bytes)
 }
+
+///|
+extern "js" fn js_mock_request_with_repeated_headers() -> @runtime.JsAny =
+  #| () => {
+  #|   const headers = new Headers();
+  #|   headers.append("X-Foo", "a");
+  #|   headers.append("X-Foo", "b");
+  #|   headers.append("Cookie", "a=1");
+  #|   headers.append("Cookie", "b=2");
+  #|   headers.append("Set-Cookie", "s1=1; Path=/");
+  #|   headers.append("Set-Cookie", "s2=2; HttpOnly");
+  #|   headers.set("Date", "Wed, 21 Oct 2015 07:28:00 GMT");
+  #|   return {
+  #|     method: "GET",
+  #|     url: "https://example.com/?tag=a&tag=b&tag=c",
+  #|     headers,
+  #|     body: null,
+  #|     cf: null,
+  #|   };
+  #| }
+
+///|
+extern "js" fn js_mock_request_no_get_set_cookie() -> @runtime.JsAny =
+  #| () => ({
+  #|   method: "GET",
+  #|   url: "https://example.com/",
+  #|   headers: {
+  #|     entries: () => [
+  #|       ["X-Multi", "one"],
+  #|       ["x-multi", "two"],
+  #|       ["Set-Cookie", "c1=1"],
+  #|       ["set-cookie", "c2=2"],
+  #|     ][Symbol.iterator](),
+  #|     get: (name) => {
+  #|       const k = name.toLowerCase();
+  #|       if (k === "x-multi") return "one, two";
+  #|       if (k === "set-cookie") return "c1=1, c2=2";
+  #|       return null;
+  #|     },
+  #|   },
+  #|   body: null,
+  #|   cf: null,
+  #| })
+
+///|
+extern "js" fn js_mock_request_null_headers() -> @runtime.JsAny =
+  #| () => ({
+  #|   method: "GET",
+  #|   url: "https://example.com/",
+  #|   headers: null,
+  #|   body: null,
+  #|   cf: null,
+  #| })
+
+///|
+test "Request from_js handles repeated headers, getSetCookie, and query_all" {
+  let req = Request::from_js(js_mock_request_with_repeated_headers())
+  assert_eq(req.header("x-foo"), Some("a, b"))
+  assert_eq(req.header("cookie"), Some("a=1; b=2"))
+  assert_eq(req.cookie("a"), Some("1"))
+  assert_eq(req.cookie("b"), Some("2"))
+  assert_eq(req.header("set-cookie"), Some("s1=1; Path=/, s2=2; HttpOnly"))
+  assert_eq(req.headers_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(req.headers_all("date"), ["Wed, 21 Oct 2015 07:28:00 GMT"])
+  assert_eq(req.headers_all("missing"), [])
+  let h = req.headers()
+  assert_eq(h.get_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(h.get("x-foo"), Some("a, b"))
+  assert_eq(h.get("cookie"), Some("a=1; b=2"))
+  assert_eq(h.get("date"), Some("Wed, 21 Oct 2015 07:28:00 GMT"))
+  assert_eq(req.query("tag"), Some("a"))
+  assert_eq(req.query_all("tag"), ["a", "b", "c"])
+  assert_eq(req.url.query_entries(), [("tag", "a"), ("tag", "b"), ("tag", "c")])
+
+  let fallback_req = Request::from_js(js_mock_request_no_get_set_cookie())
+  assert_eq(fallback_req.headers_all("x-multi"), ["one", "two"])
+  assert_eq(fallback_req.headers_all("set-cookie"), ["c1=1", "c2=2"])
+  assert_eq(fallback_req.headers().get_all("set-cookie"), ["c1=1", "c2=2"])
+
+  let null_req = Request::from_js(js_mock_request_null_headers())
+  assert_eq(null_req.header("x-foo"), None)
+  assert_eq(null_req.headers_all("x-foo"), [])
+  assert_eq(null_req.headers().entries(), [])
+}
