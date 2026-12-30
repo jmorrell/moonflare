@@ -2,10 +2,16 @@ import {
   "moonbitlang/core/json",
 }
 
+#cfg(target="js")
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
 options(
   targets: {
     "core_js.mbt": [ "js" ],
     "bindings_js.generated.mbt": [ "js" ],
+    "cf_sys_js_wbtest.mbt": [ "js" ],
     "core_wasm_gc.mbt": [ "wasm-gc" ],
     "bindings_wasm_gc.generated.mbt": [ "wasm-gc" ],
   },

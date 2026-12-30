@@ -1711,8 +1711,8 @@ extern "js" fn js_headers_ctor_new(init : JsValue) -> JsValue =
 
 ///|
 /// Construct a new `Headers` object (`new Headers(init)`).
-pub fn Headers::new(init? : Map[String, String]) -> Headers raise CfError {
-  let raw = unwrap_sync_envelope(js_headers_ctor_new(match init { Some(v) => string_map_to_js(v); None => js_undefined() }))
+pub fn Headers::new(init? : Array[(String, String)]) -> Headers raise CfError {
+  let raw = unwrap_sync_envelope(js_headers_ctor_new(match init { Some(v) => headers_init_to_js(v); None => js_undefined() }))
   Headers::from_js_value(raw)
 }
 

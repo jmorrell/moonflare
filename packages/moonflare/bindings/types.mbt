@@ -474,9 +474,17 @@ pub(all) struct QueueMessage {
   timestamp_ms : Int64
   attempts : Int
   body : Json
+  body_bytes : Bytes?
 }
 
 ///|
+/// Batch of messages delivered to an `on_queue` consumer.
+///
+/// After the handler completes, recorded batch-level (`ack_all`, `retry_all`)
+/// and per-message (`ack`, `retry`) actions are executed sequentially in
+/// identical order on both JS and WasmGC: `ack_all`, `retry_all`, per-message
+/// `ack`s, then per-message `retry`s (so per-message calls are never silently
+/// dropped when combined with `ack_all` or `retry_all`).
 pub(all) struct MessageBatch {
   queue_name : String
   messages : Array[QueueMessage]

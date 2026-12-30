@@ -182,6 +182,7 @@ pub(all) struct QueueMessage {
   timestamp_ms : Int64
   attempts : Int32
   body : @json.Json
+  body_bytes : Bytes?
 }
 pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError
 

@@ -1,4 +1,16 @@
 ///|
+fn slice_queue_bytes(src : Bytes, offset : Int, length : Int) -> Bytes {
+  if length <= 0 || offset < 0 || offset + length > src.length() {
+    return b""
+  }
+  let buf : FixedArray[Byte] = FixedArray::make(length, b'\x00')
+  for i = 0; i < length; i = i + 1 {
+    buf[i] = src[offset + i]
+  }
+  Bytes::from_array(buf[:])
+}
+
+///|
 pub fn on_queue(
   handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
@@ -16,8 +28,19 @@ pub fn on_queue(
               let id = obj_get_string_or(msg, "id", "")
               let timestamp_ms = obj_get_int64_or(msg, "timestamp", 0L)
               let attempts = obj_get_int_or(msg, "attempts", 0)
-              let body = msg.get("body").unwrap_or(Json::null())
-              messages.push({ id, timestamp_ms, attempts, body })
+              let (body, body_bytes) : (Json, Bytes?) = match
+                (msg.get("bodyOffset"), msg.get("bodyLength")) {
+                (Some(Number(off, ..)), Some(Number(len, ..))) => {
+                  let offset = off.to_int()
+                  let length = len.to_int()
+                  (
+                    Json::null(),
+                    Some(slice_queue_bytes(payload.body, offset, length)),
+                  )
+                }
+                _ => (msg.get("body").unwrap_or(Json::null()), None)
+              }
+              messages.push({ id, timestamp_ms, attempts, body, body_bytes })
             }
             _ => ()
           }

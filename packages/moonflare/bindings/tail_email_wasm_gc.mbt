@@ -13,28 +13,133 @@ fn parse_i64_string(raw : String) -> Int64 {
   } else if s[0] == '+' {
     idx = 1
   }
+  if idx >= len {
+    return 0L
+  }
+  // Fast path for pure integer digits (preserves full 64-bit precision).
+  let mut all_digits = true
   let mut acc : Int64 = 0L
-  while idx < len {
-    let ch = s[idx]
+  let mut i = idx
+  while i < len {
+    let ch = s[i]
     if ch < '0' || ch > '9' {
-      return 0L
+      all_digits = false
+      break
     }
     acc = acc * 10L + (ch.to_int() - 48).to_int64()
-    idx = idx + 1
+    i = i + 1
   }
+  if all_digits {
+    return if neg { -acc } else { acc }
+  }
+  // Decimal and/or scientific numeric string (e.g. "1700000000000.5", "1.7e12").
+  let int_start = idx
+  let mut pos = idx
+  while pos < len && s[pos] >= '0' && s[pos] <= '9' {
+    pos = pos + 1
+  }
+  let int_end = pos
+  let mut frac_start = pos
+  let mut frac_end = pos
+  if pos < len && s[pos] == '.' {
+    pos = pos + 1
+    frac_start = pos
+    while pos < len && s[pos] >= '0' && s[pos] <= '9' {
+      pos = pos + 1
+    }
+    frac_end = pos
+  }
+  if int_end == int_start && frac_end == frac_start {
+    return 0L
+  }
+  let exp_start = pos
+  if pos < len && (s[pos] == 'e' || s[pos] == 'E') {
+    pos = pos + 1
+    if pos < len && (s[pos] == '+' || s[pos] == '-') {
+      pos = pos + 1
+    }
+    let exp_digits_start = pos
+    while pos < len && s[pos] >= '0' && s[pos] <= '9' {
+      pos = pos + 1
+    }
+    if pos == exp_digits_start {
+      return 0L
+    }
+  }
+  if pos != len {
+    return 0L
+  }
+  // Normalize into strict JSON number syntax (strip leading '+' and redundant leading zeros).
+  let buf = StringBuilder()
   if neg {
-    -acc
+    buf.write_char('-')
+  }
+  if int_end == int_start {
+    buf.write_char('0')
   } else {
-    acc
+    let mut nz = int_start
+    while nz + 1 < int_end && s[nz] == '0' {
+      nz = nz + 1
+    }
+    for p = nz; p < int_end; p = p + 1 {
+      buf.write_char(Int::unsafe_to_char(s[p].to_int()))
+    }
+  }
+  if frac_end > frac_start {
+    buf.write_char('.')
+    for p = frac_start; p < frac_end; p = p + 1 {
+      buf.write_char(Int::unsafe_to_char(s[p].to_int()))
+    }
+  }
+  if pos > exp_start {
+    for p = exp_start; p < pos; p = p + 1 {
+      buf.write_char(Int::unsafe_to_char(s[p].to_int()))
+    }
+  }
+  let parsed : Json? = Some(@json.parse(buf.to_string())) catch { _ => None }
+  match parsed {
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() {
+        0L
+      } else {
+        n.to_int64()
+      }
+    _ => 0L
   }
 }
 
 ///|
 fn json_i64_or_zero(j : Json?) -> Int64 {
   match j {
-    Some(Number(n, ..)) => n.to_int64()
+    Some(Number(n, ..)) =>
+      if n.is_nan() || n.is_inf() {
+        0L
+      } else {
+        n.to_int64()
+      }
     Some(String(s)) => parse_i64_string(s)
     _ => 0L
+  }
+}
+
+///|
+fn obj_json_first_non_null(
+  obj : Map[String, Json],
+  k1 : String,
+  k2 : String,
+  k3 : String,
+) -> Json? {
+  match obj.get(k1) {
+    Some(Null) | None =>
+      match obj.get(k2) {
+        Some(Null) | None =>
+          match obj.get(k3) {
+            Some(Null) | None => None
+            other => other
+          }
+        other => other
+      }
+    other => other
   }
 }
 
@@ -71,7 +176,11 @@ fn tail_event_from_json(j : Json) -> TailEvent {
     Object(obj) => {
       let script_name = obj_string_alias(obj, "scriptName", "script_name")
       let outcome = obj_get_string_or(obj, "outcome", "")
-      let event_timestamp = json_i64_or_zero(obj.get("eventTimestamp"))
+      let event_timestamp = json_i64_or_zero(
+        obj_json_first_non_null(
+          obj, "eventTimestamp", "event_timestamp", "timestamp",
+        ),
+      )
       let logs = obj_json_array_or_empty(obj, "logs")
       let exceptions = obj_json_array_or_empty(obj, "exceptions")
       {

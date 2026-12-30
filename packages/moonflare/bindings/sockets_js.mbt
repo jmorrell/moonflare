@@ -44,7 +44,10 @@ extern "js" fn js_tcp_read(state : @runtime.JsAny) -> @runtime.JsAny =
   #|   if (!state.reader) state.reader = state.socket.readable.getReader();
   #|   const res = await state.reader.read();
   #|   if (res.done || res.value === null || res.value === undefined) return null;
-  #|   return res.value instanceof Uint8Array ? res.value : new Uint8Array(res.value);
+  #|   const v = res.value;
+  #|   return ArrayBuffer.isView(v)
+  #|     ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+  #|     : new Uint8Array(v);
   #| })();
 
 ///|

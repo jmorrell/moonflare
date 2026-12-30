@@ -15,6 +15,11 @@ import {
   "jmorrell/moonflare/internal/transport",
 }
 
+#cfg(target="js")
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
 options(
   targets: {
     "internal_js.mbt": [ "js" ],

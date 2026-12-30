@@ -23,6 +23,8 @@ pub async fn fetch(String, init? : RequestInit) -> Response raise CfError
 
 pub async fn fetch_request(Request, init? : RequestInit) -> Response raise CfError
 
+pub fn headers_init_to_js(Array[(String, String)]) -> JsValue
+
 pub fn js_array_from_values(Array[JsValue]) -> JsValue
 
 pub fn js_as_bool(JsValue) -> Bool
@@ -265,6 +267,8 @@ pub fn Ai::from_js_value(JsValue) -> Self
 pub fn Ai::gateway(Self, String) -> JsValue raise CfError
 pub async fn Ai::models(Self, params? : @json.Json) -> @json.Json raise CfError
 pub async fn Ai::run(Self, String, @json.Json, options? : @json.Json) -> @json.Json raise CfError
+pub async fn Ai::run_bytes(Self, String, inputs? : @json.Json, options? : @json.Json) -> Bytes raise CfError
+pub async fn Ai::run_raw(Self, String, inputs? : @json.Json, options? : @json.Json) -> JsValue raise CfError
 pub async fn Ai::to_markdown(Self, @json.Json, options? : @json.Json) -> @json.Json raise CfError
 
 pub(all) struct AiSearchCreateJobParams {
@@ -814,10 +818,10 @@ pub(all) struct AwsCredentialBindingRequest {
   port : Double?
   path : String
   query : @json.Json?
-  headers : Map[String, String]
+  headers : Array[(String, String)]
   body : JsValue?
 }
-pub fn AwsCredentialBindingRequest::new(method_~ : String, protocol~ : String, hostname~ : String, port? : Double, path~ : String, query? : @json.Json, headers~ : Map[String, String], body? : JsValue) -> Self
+pub fn AwsCredentialBindingRequest::new(method_~ : String, protocol~ : String, hostname~ : String, port? : Double, path~ : String, query? : @json.Json, headers~ : Array[(String, String)], body? : JsValue) -> Self
 pub fn AwsCredentialBindingRequest::to_js_value(Self) -> JsValue raise CfError
 
 #external
@@ -1060,6 +1064,17 @@ pub fn Crypto::from_js_value(JsValue) -> Self
 pub fn Crypto::random_uuid(Self) -> String raise CfError
 pub fn Crypto::subtle(Self) -> SubtleCrypto raise CfError
 
+#derive(Eq, @debug.Debug)
+pub(all) enum D1BindValue {
+  Null
+  Int(Int32)
+  Int64(Int64)
+  Double(Double)
+  Text(String)
+  Blob(Bytes)
+  Bool(Bool)
+}
+
 #external
 pub type D1Database
 pub fn D1Database::as_js_value(Self) -> JsValue
@@ -1098,7 +1113,9 @@ pub type D1PreparedStatement
 pub async fn D1PreparedStatement::all(Self) -> D1Result raise CfError
 pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
 pub fn D1PreparedStatement::bind(Self, @json.Json) -> Self raise CfError
+pub fn D1PreparedStatement::bind_js(Self, Array[JsValue]) -> Self raise CfError
 pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(Self, T) -> Self raise CfError
+pub fn D1PreparedStatement::bind_typed(Self, Array[D1BindValue]) -> Self raise CfError
 pub fn D1PreparedStatement::bind_values(Self, Array[@json.Json]) -> Self raise CfError
 pub async fn D1PreparedStatement::first(Self) -> @json.Json? raise CfError
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(Self) -> T?
@@ -1193,7 +1210,7 @@ pub fn Headers::get(Self, String) -> String? raise CfError
 pub fn Headers::get_all(Self, String) -> Array[String] raise CfError
 pub fn Headers::get_set_cookie(Self) -> Array[String] raise CfError
 pub fn Headers::has(Self, String) -> Bool raise CfError
-pub fn Headers::new(init? : Map[String, String]) -> Self raise CfError
+pub fn Headers::new(init? : Array[(String, String)]) -> Self raise CfError
 pub fn Headers::set(Self, String, String) -> Unit raise CfError
 
 #external
@@ -1308,9 +1325,9 @@ pub fn ImageTransform::to_js_value(Self) -> JsValue raise CfError
 pub impl @json.ToJson for ImageTransform
 
 pub(all) struct ImageTransformationResponseOptions {
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
 }
-pub fn ImageTransformationResponseOptions::new(headers? : Map[String, String]) -> Self
+pub fn ImageTransformationResponseOptions::new(headers? : Array[(String, String)]) -> Self
 pub fn ImageTransformationResponseOptions::to_js_value(Self) -> JsValue
 pub impl @json.ToJson for ImageTransformationResponseOptions
 
@@ -1378,9 +1395,9 @@ pub async fn K2Producer::send(Self, Array[K2Record]) -> K2ProduceResult raise Cf
 
 pub(all) struct K2Record {
   content : Bytes
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
 }
-pub fn K2Record::new(content~ : Bytes, headers? : Map[String, String]) -> Self
+pub fn K2Record::new(content~ : Bytes, headers? : Array[(String, String)]) -> Self
 pub fn K2Record::to_js_value(Self) -> JsValue
 
 #external
@@ -1560,6 +1577,8 @@ pub fn[E : EnvLike] Queue::from_env(E, String) -> Self raise CfError
 pub fn Queue::from_js_value(JsValue) -> Self
 pub async fn Queue::send(Self, @json.Json, options? : QueueSendOptions) -> @json.Json raise CfError
 pub async fn Queue::send_batch(Self, @json.Json, options? : @json.Json) -> @json.Json raise CfError
+pub async fn Queue::send_bytes(Self, Bytes, options? : QueueSendOptions) -> @json.Json raise CfError
+pub async fn Queue::send_js(Self, JsValue, options? : QueueSendOptions) -> @json.Json raise CfError
 pub async fn[T : @json.ToJson] Queue::send_value(Self, T, options? : QueueSendOptions) -> Unit raise CfError
 
 #derive(Eq, @debug.Debug)
@@ -1592,6 +1611,7 @@ pub async fn R2Bucket::get_bytes(Self, String) -> Bytes? raise CfError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise CfError
 pub async fn R2Bucket::head(Self, String) -> R2Object? raise CfError
 pub async fn R2Bucket::list(Self, options? : R2ListOptions) -> @json.Json raise CfError
+pub async fn R2Bucket::list_raw(Self, options? : R2ListOptions) -> JsValue raise CfError
 pub async fn R2Bucket::put(Self, String, JsValue, options? : R2PutOptions) -> R2Object raise CfError
 pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : R2PutOptions) -> R2Object raise CfError
 pub async fn R2Bucket::put_text(Self, String, String, options? : R2PutOptions) -> R2Object raise CfError
@@ -1800,7 +1820,7 @@ pub fn Request::url(Self) -> String raise CfError
 
 pub(all) struct RequestInit {
   method_ : String?
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
   body : @json.Json?
   redirect : String?
   fetcher : Fetcher?
@@ -1810,7 +1830,7 @@ pub(all) struct RequestInit {
   signal : @json.Json?
   encode_response_body : RequestInitEncodeResponseBody?
 }
-pub fn RequestInit::new(method_? : String, headers? : Map[String, String], body? : @json.Json, redirect? : String, fetcher? : Fetcher, cf? : @json.Json, cache? : RequestInitCache, integrity? : String, signal? : @json.Json, encode_response_body? : RequestInitEncodeResponseBody) -> Self
+pub fn RequestInit::new(method_? : String, headers? : Array[(String, String)], body? : @json.Json, redirect? : String, fetcher? : Fetcher, cf? : @json.Json, cache? : RequestInitCache, integrity? : String, signal? : @json.Json, encode_response_body? : RequestInitEncodeResponseBody) -> Self
 pub fn RequestInit::to_js_value(Self) -> JsValue raise CfError
 
 #derive(Eq, @debug.Debug)
@@ -1856,12 +1876,12 @@ pub fn Response::web_socket(Self) -> WebSocket? raise CfError
 pub(all) struct ResponseInit {
   status : Double?
   status_text : String?
-  headers : Map[String, String]?
+  headers : Array[(String, String)]?
   cf : @json.Json?
   web_socket : WebSocket?
   encode_body : ResponseInitEncodeBody?
 }
-pub fn ResponseInit::new(status? : Double, status_text? : String, headers? : Map[String, String], cf? : @json.Json, web_socket? : WebSocket, encode_body? : ResponseInitEncodeBody) -> Self
+pub fn ResponseInit::new(status? : Double, status_text? : String, headers? : Array[(String, String)], cf? : @json.Json, web_socket? : WebSocket, encode_body? : ResponseInitEncodeBody) -> Self
 pub fn ResponseInit::to_js_value(Self) -> JsValue raise CfError
 
 #derive(Eq, @debug.Debug)

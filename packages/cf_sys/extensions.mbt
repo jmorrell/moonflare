@@ -46,6 +46,55 @@ pub async fn KVNamespace::put_bytes(
 }
 
 ///|
+/// Typed parameter value for `D1PreparedStatement::bind_typed`, enabling
+/// lossless SQLite `BLOB` binding (`Bytes` -> `Uint8Array`) alongside SQL
+/// primitives on both JS and WasmGC.
+#derive(Eq, Debug)
+pub(all) enum D1BindValue {
+  Null
+  Int(Int)
+  Int64(Int64)
+  Double(Double)
+  Text(String)
+  Blob(Bytes)
+  Bool(Bool)
+}
+
+///|
+/// Bind an array of raw `JsValue` parameters (including `Uint8Array` blobs) to
+/// a prepared statement without JSON round-tripping.
+pub fn D1PreparedStatement::bind_js(
+  self : D1PreparedStatement,
+  values : Array[JsValue],
+) -> D1PreparedStatement raise CfError {
+  d1_bind_raw(self, js_array_from_values(values))
+}
+
+///|
+/// Bind an array of strongly-typed `D1BindValue` parameters to a prepared
+/// statement, converting `Blob(Bytes)` directly to a native `Uint8Array` so
+/// SQLite `BLOB` columns are bound losslessly.
+pub fn D1PreparedStatement::bind_typed(
+  self : D1PreparedStatement,
+  values : Array[D1BindValue],
+) -> D1PreparedStatement raise CfError {
+  let js_vals : Array[JsValue] = []
+  for v in values {
+    let jv = match v {
+      Null => js_null()
+      Int(n) => js_from_int(n)
+      Int64(n) => js_from_double(n.to_double())
+      Double(d) => js_from_double(d)
+      Text(s) => js_from_string(s)
+      Blob(b) => js_from_bytes(b)
+      Bool(b) => js_from_bool(b)
+    }
+    js_vals.push(jv)
+  }
+  self.bind_js(js_vals)
+}
+
+///|
 /// Bind an array of JSON values to a prepared statement.
 pub fn D1PreparedStatement::bind_values(
   self : D1PreparedStatement,
@@ -147,11 +196,65 @@ pub async fn R2Bucket::get_bytes(
 }
 
 ///|
+/// List objects in an R2 bucket and return the raw JavaScript `R2Objects`
+/// result without JSON serialization, preserving binary `checksums.*`
+/// (`ArrayBuffer`) fields instead of turning them into `{}`.
+pub async fn R2Bucket::list_raw(
+  self : R2Bucket,
+  options? : R2ListOptions,
+) -> JsValue raise CfError {
+  let opts_js = match options {
+    Some(v) => v.to_js_value()
+    None => js_undefined()
+  }
+  r2_bucket_list_raw(self, opts_js)
+}
+
+///|
 /// Read an `R2ObjectBody` as raw `Bytes`.
 pub async fn R2ObjectBody::read_bytes(
   self : R2ObjectBody,
 ) -> Bytes raise CfError {
   js_as_bytes(self.bytes())
+}
+
+///|
+/// Send a raw `JsValue` message (such as a `Uint8Array`, `ArrayBuffer`, or
+/// structured-cloneable value) to a queue without JSON round-tripping.
+pub async fn Queue::send_js(
+  self : Queue,
+  message : JsValue,
+  options? : QueueSendOptions,
+) -> Json raise CfError {
+  let opts_js = match options {
+    Some(v) => v.to_js_value()
+    None => js_undefined()
+  }
+  let raw = queue_send_raw(self, message, opts_js)
+  js_to_json(raw)
+}
+
+///|
+/// Send raw `Bytes` to a queue as a `Uint8Array`, defaulting
+/// `options.content_type` to `QueueContentType::Bytes` unless explicitly set.
+pub async fn Queue::send_bytes(
+  self : Queue,
+  body : Bytes,
+  options? : QueueSendOptions,
+) -> Json raise CfError {
+  let effective_options = match options {
+    Some(opts) =>
+      match opts.content_type {
+        Some(_) => opts
+        None =>
+          {
+            content_type: Some(QueueContentType::Bytes),
+            delay_seconds: opts.delay_seconds,
+          }
+      }
+    None => QueueSendOptions::new(content_type=QueueContentType::Bytes)
+  }
+  self.send_js(js_from_bytes(body), options=effective_options)
 }
 
 ///|
@@ -164,6 +267,50 @@ pub async fn[T : @json.ToJson] Queue::send_value(
   let encoded : Json = ToJson::to_json(value)
   let _ = self.send(encoded, options?)
   ()
+}
+
+///|
+/// Run a Workers AI model and return the raw JavaScript `JsValue` without JSON
+/// conversion, preserving binary (`Uint8Array` / `ArrayBuffer`) and streaming
+/// (`ReadableStream`) outputs.
+pub async fn Ai::run_raw(
+  self : Ai,
+  model : String,
+  inputs? : Json,
+  options? : Json,
+) -> JsValue raise CfError {
+  ai_run_raw(self, model, json_opt_to_js(inputs), json_opt_to_js(options))
+}
+
+///|
+/// Run a Workers AI model and return its binary output as `Bytes`.
+///
+/// Accepts `Uint8Array`, `ArrayBuffer`, any `ArrayBufferView`, a
+/// `ReadableStream`, or a `Response` (e.g. `returnRawResponse: true`). Raises
+/// `CfError` if the model returns a non-binary value.
+pub async fn Ai::run_bytes(
+  self : Ai,
+  model : String,
+  inputs? : Json,
+  options? : Json,
+) -> Bytes raise CfError {
+  let raw = self.run_raw(model, inputs?, options?)
+  let direct : Bytes? = Some(js_as_bytes(raw)) catch { _ => None }
+  match direct {
+    Some(bytes) => bytes
+    None =>
+      if !js_is_nullish(js_object_get(raw, "getReader")) {
+        let resp = Response::new(body=raw)
+        js_as_bytes(resp.array_buffer())
+      } else if !js_is_nullish(js_object_get(raw, "arrayBuffer")) {
+        let resp = Response::from_js_value(raw)
+        js_as_bytes(resp.array_buffer())
+      } else {
+        raise CfError(
+          "[cf_sys] Ai::run_bytes received non-binary value (expected Uint8Array, ArrayBuffer, ArrayBufferView, ReadableStream, or Response)",
+        )
+      }
+  }
 }
 
 ///|

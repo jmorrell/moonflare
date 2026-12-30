@@ -260,3 +260,147 @@ test "native JS structured logging forwards to console with and without data" {
     "[[\"log\",\"hello\"],[\"log\",\"with-data\",{\"n\":3}],[\"warn\",\"warned\"],[\"warn\",\"warn-data\",\"w\"],[\"error\",\"failed\"],[\"error\",\"failed-data\",[\"boom\"]]]",
   )
 }
+
+///|
+extern "js" fn js_make_mock_tcp_reader_socket() -> @runtime.JsAny =
+  #| () => {
+  #|   const backing = new Uint8Array([99, 10, 20, 30, 40, 88]).buffer;
+  #|   const u8Slice = new Uint8Array(backing, 1, 3); // [10, 20, 30]
+  #|   const dataView = new DataView(backing, 2, 3); // [20, 30, 40]
+  #|   const i16Backing = new Uint8Array([0, 0, 0x01, 0x02, 0x03, 0x04, 0, 0]).buffer;
+  #|   const i16View = new Int16Array(i16Backing, 2, 2); // bytes [1, 2, 3, 4]
+  #|   const ab = new Uint8Array([0xfe, 0xff]).buffer;
+  #|   const chunks = [u8Slice, dataView, i16View, ab];
+  #|   let idx = 0;
+  #|   return {
+  #|     socket: {
+  #|       readable: {
+  #|         getReader() {
+  #|           return {
+  #|             async read() {
+  #|               if (idx >= chunks.length) return { done: true, value: undefined };
+  #|               return { done: false, value: chunks[idx++] };
+  #|             },
+  #|             cancel() { return Promise.resolve(); },
+  #|           };
+  #|         },
+  #|       },
+  #|       writable: {},
+  #|       closed: Promise.resolve(),
+  #|       close: () => Promise.resolve(),
+  #|     },
+  #|     reader: null,
+  #|     writer: null,
+  #|     closed: false,
+  #|   };
+  #| }
+
+///|
+async test "native JS TcpSocket::read preserves sliced Uint8Array, DataView, TypedArray, and ArrayBuffer" {
+  let sock : TcpSocket = { state: js_make_mock_tcp_reader_socket() }
+  assert_eq(sock.read(), Some(b"\x0a\x14\x1e"))
+  assert_eq(sock.read(), Some(b"\x14\x1e\x28"))
+  assert_eq(sock.read(), Some(b"\x01\x02\x03\x04"))
+  assert_eq(sock.read(), Some(b"\xfe\xff"))
+  assert_eq(sock.read(), None)
+}
+
+///|
+extern "js" fn js_make_queue_parity_batch() -> @runtime.JsAny =
+  #| () => {
+  #|   const events = [];
+  #|   const backing = new Uint8Array([0xff, 0x10, 0x20, 0x30, 0xee]).buffer;
+  #|   const makeMsg = (id, body, attempts) => ({
+  #|     id,
+  #|     timestamp: new Date(1700000000000),
+  #|     attempts,
+  #|     body,
+  #|     ack() { events.push(["ack", id]); },
+  #|     retry(opts) { events.push(["retry", id, opts || null]); },
+  #|   });
+  #|   const batch = {
+  #|     queue: "bin-queue",
+  #|     messages: [
+  #|       makeMsg("m-u8", new Uint8Array([0, 1, 255]), 1),
+  #|       makeMsg("m-ab", new Uint8Array([0xde, 0xad]).buffer, 2),
+  #|       makeMsg("m-view", new DataView(backing, 1, 3), 1),
+  #|       makeMsg("m-empty", new Uint8Array(0), 1),
+  #|       makeMsg("m-json", { hello: "world" }, 3),
+  #|     ],
+  #|     ackAll() { events.push(["ackAll"]); },
+  #|     retryAll() { events.push(["retryAll"]); },
+  #|   };
+  #|   return { batch, events };
+  #| }
+
+///|
+extern "js" fn js_install_queue_sink() -> @runtime.JsAny =
+  #| () => {
+  #|   const prev = globalThis.__mf_js_sink;
+  #|   const sink = {};
+  #|   globalThis.__mf_js_sink = sink;
+  #|   return { prev, sink };
+  #| }
+
+///|
+extern "js" fn js_restore_queue_sink(state : @runtime.JsAny) -> Unit =
+  #| (state) => {
+  #|   if (state.prev === undefined) delete globalThis.__mf_js_sink;
+  #|   else globalThis.__mf_js_sink = state.prev;
+  #| }
+
+///|
+extern "js" fn js_invoke_registered_queue(
+  state : @runtime.JsAny,
+  batch : @runtime.JsAny,
+  env : @runtime.JsAny,
+  ctx : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (state, batch, env, ctx) => {
+  #|   const entry = state.sink && state.sink.queue;
+  #|   if (typeof entry !== "function") throw new Error("No JS queue handler registered");
+  #|   return entry(batch, env, ctx);
+  #| }
+
+///|
+extern "js" fn js_events_json(holder : @runtime.JsAny) -> String =
+  #| (h) => JSON.stringify(h.events)
+
+///|
+async test "native JS on_queue handles binary bodies and executes ack_all/retry_all/ack/retry sequentially" {
+  let sink_state = js_install_queue_sink()
+  let seen_bodies : Ref[Array[(String, String, Bytes?)]] = { val: [] }
+  on_queue((batch, _env, _ctx) => {
+    assert_eq(batch.queue_name, "bin-queue")
+    for m in batch.messages {
+      seen_bodies.val.push((m.id, m.body.stringify(), m.body_bytes))
+    }
+    batch.ack_all()
+    batch.retry_all()
+    batch.ack("m-u8")
+    batch.retry("m-json", delay_seconds=30)
+  })
+  let holder = js_make_queue_parity_batch()
+  let _ = @runtime.await_js(
+    js_invoke_registered_queue(
+      sink_state,
+      @js_ffi.js_obj_prop(holder, "batch"),
+      js_make_mock_env(),
+      @js_ffi.js_obj_new(),
+    ),
+  )
+  js_restore_queue_sink(sink_state)
+  assert_eq(seen_bodies.val.length(), 5)
+  assert_eq(seen_bodies.val[0], ("m-u8", "null", Some(b"\x00\x01\xff")))
+  assert_eq(seen_bodies.val[1], ("m-ab", "null", Some(b"\xde\xad")))
+  assert_eq(seen_bodies.val[2], ("m-view", "null", Some(b"\x10\x20\x30")))
+  assert_eq(seen_bodies.val[3], ("m-empty", "null", Some(b"")))
+  assert_eq(
+    seen_bodies.val[4],
+    ("m-json", "{\"hello\":\"world\"}", None),
+  )
+  assert_eq(
+    js_events_json(holder),
+    "[[\"ackAll\"],[\"retryAll\"],[\"ack\",\"m-u8\"],[\"retry\",\"m-json\",{\"delaySeconds\":30}]]",
+  )
+}
