@@ -41,3 +41,24 @@ pub fn[T] Request::remove_local(self : Request, key : TypedKey[T]) -> Unit {
 pub fn Request::with_pathname(self : Request, pathname : String) -> Request {
   { ..self, url: { ..self.url, pathname } }
 }
+
+///|
+/// Combine repeated header values according to RFC Fetch `Headers.get`
+/// semantics: `cookie` joins with `"; "`, all other headers join with `", "`.
+fn combine_header_values(name : String, values : Array[String]) -> String? {
+  if values.length() == 0 {
+    None
+  } else if values.length() == 1 {
+    Some(values[0])
+  } else if name.equal_ignore_ascii_case("cookie") {
+    Some(values.join("; "))
+  } else {
+    Some(values.join(", "))
+  }
+}
+
+///|
+/// Look up all decoded values for a query parameter from the request URL.
+pub fn Request::query_all(self : Request, name : String) -> Array[String] {
+  self.url.query_get_all(name)
+}

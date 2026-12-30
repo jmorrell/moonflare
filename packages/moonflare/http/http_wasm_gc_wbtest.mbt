@@ -371,3 +371,28 @@ test "Request bytes then body_stream replays buffered body on wasm" {
   })
   assert_eq(replayed.val, "replay me")
 }
+
+///|
+test "Request from_event and Url preserve repeated headers and query params on wasm" {
+  let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/?tag=a&tag=b&tag=c&k%201=v%201&k+1=v+2\",\"headers\":[[\"X-Foo\",\"a\"],[\"x-foo\",\"b\"],[\"Cookie\",\"a=1\"],[\"cookie\",\"b=2\"],[\"Set-Cookie\",\"s1=1; Path=/\"],[\"set-cookie\",\"s2=2; HttpOnly\"]]}"
+  let payload : @runtime.EventPayload = { meta, body: b"" }
+  let req = Request::from_event(payload)
+  assert_eq(req.header("x-foo"), Some("a, b"))
+  assert_eq(req.headers_all("x-foo"), ["a", "b"])
+  assert_eq(req.header("cookie"), Some("a=1; b=2"))
+  assert_eq(req.headers_all("cookie"), ["a=1", "b=2"])
+  assert_eq(req.cookie("a"), Some("1"))
+  assert_eq(req.cookie("b"), Some("2"))
+  assert_eq(req.header("set-cookie"), Some("s1=1; Path=/, s2=2; HttpOnly"))
+  assert_eq(req.headers_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(req.headers().get_all("set-cookie"), ["s1=1; Path=/", "s2=2; HttpOnly"])
+  assert_eq(req.query("tag"), Some("a"))
+  assert_eq(req.query_all("tag"), ["a", "b", "c"])
+  assert_eq(req.url.query_entries(), [
+    ("tag", "a"),
+    ("tag", "b"),
+    ("tag", "c"),
+    ("k 1", "v 1"),
+    ("k 1", "v 2"),
+  ])
+}

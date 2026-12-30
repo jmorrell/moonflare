@@ -14,6 +14,73 @@ extern "js" fn js_req_header(
   #| (r, name) => r.headers ? r.headers.get(name) : null
 
 ///|
+extern "js" fn js_req_headers_all(
+  raw : @runtime.JsAny,
+  name : String,
+  push : (String) -> Unit,
+) -> Unit =
+  #| (r, name, push) => {
+  #|   const h = r && r.headers;
+  #|   if (!h) return;
+  #|   const target = name.toLowerCase();
+  #|   if (target === "set-cookie" && typeof h.getSetCookie === "function") {
+  #|     for (const v of h.getSetCookie()) push(String(v));
+  #|     return;
+  #|   }
+  #|   let found = false;
+  #|   if (typeof h.entries === "function") {
+  #|     for (const [k, v] of h.entries()) {
+  #|       if (String(k).toLowerCase() === target) {
+  #|         push(String(v));
+  #|         found = true;
+  #|       }
+  #|     }
+  #|     if (found) return;
+  #|   } else if (typeof h.forEach === "function") {
+  #|     h.forEach((v, k) => {
+  #|       if (String(k).toLowerCase() === target) {
+  #|         push(String(v));
+  #|         found = true;
+  #|       }
+  #|     });
+  #|     if (found) return;
+  #|   }
+  #|   if (typeof h.get === "function") {
+  #|     const v = h.get(name);
+  #|     if (v !== null && v !== undefined) push(String(v));
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_req_headers_for_each(
+  raw : @runtime.JsAny,
+  push : (String, String) -> Unit,
+) -> Unit =
+  #| (r, push) => {
+  #|   const h = r && r.headers;
+  #|   if (!h) return;
+  #|   const hasGetSetCookie = typeof h.getSetCookie === "function";
+  #|   if (typeof h.entries === "function") {
+  #|     for (const [k, v] of h.entries()) {
+  #|       const key = String(k);
+  #|       if (hasGetSetCookie && key.toLowerCase() === "set-cookie") continue;
+  #|       push(key, String(v));
+  #|     }
+  #|   } else if (typeof h.forEach === "function") {
+  #|     h.forEach((v, k) => {
+  #|       const key = String(k);
+  #|       if (hasGetSetCookie && key.toLowerCase() === "set-cookie") return;
+  #|       push(key, String(v));
+  #|     });
+  #|   }
+  #|   if (hasGetSetCookie) {
+  #|     for (const v of h.getSetCookie()) {
+  #|       push("set-cookie", String(v));
+  #|     }
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_req_bytes_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
   #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
 
@@ -219,7 +286,8 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
 }
 
 ///|
-/// Look up a request header by name (case-insensitive, native V8 `Headers.get`).
+/// Look up a request header by name (case-insensitive, RFC Fetch semantics:
+/// repeated values are joined with `", "`, or `"; "` for `cookie`).
 pub fn Request::header(self : Request, name : String) -> String? {
   match self.raw_req {
     Some(raw) => {
@@ -232,10 +300,51 @@ pub fn Request::header(self : Request, name : String) -> String? {
     }
     None =>
       match self.fallback_headers {
-        Some(h) => h.get(name)
+        Some(h) => combine_header_values(name, h.get_all(name))
         None => None
       }
   }
+}
+
+///|
+/// Return all values for a request header by name (case-insensitive).
+///
+/// For native JS `Request::from_js`, `set-cookie` values are read individually
+/// via `Headers.getSetCookie()`; other repeated headers reflect the entries
+/// exposed by the underlying `Headers` object (note that Web Fetch `Headers`
+/// combines non-`set-cookie` duplicates on insertion).
+pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
+  match self.raw_req {
+    Some(raw) => {
+      let out : Array[String] = []
+      js_req_headers_all(raw, name, fn(v) { out.push(v) })
+      out
+    }
+    None =>
+      match self.fallback_headers {
+        Some(h) => h.get_all(name)
+        None => []
+      }
+  }
+}
+
+///|
+/// Return a copy of all request headers preserving insertion order and
+/// individual `set-cookie` entries.
+pub fn Request::headers(self : Request) -> Headers {
+  let out = Headers::new()
+  match self.raw_req {
+    Some(raw) => js_req_headers_for_each(raw, fn(k, v) { out.append(k, v) })
+    None =>
+      match self.fallback_headers {
+        Some(h) =>
+          for pair in h.items {
+            out.append(pair.0, pair.1)
+          }
+        None => ()
+      }
+  }
+  out
 }
 
 ///|

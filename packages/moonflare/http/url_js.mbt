@@ -72,6 +72,25 @@ extern "js" fn js_url_query_get(
   #| (p, key) => p.u.searchParams.get(key)
 
 ///|
+extern "js" fn js_url_query_get_all(
+  parsed : @runtime.JsAny,
+  key : String,
+  push : (String) -> Unit,
+) -> Unit =
+  #| (p, key, push) => {
+  #|   for (const v of p.u.searchParams.getAll(key)) push(v);
+  #| }
+
+///|
+extern "js" fn js_url_query_entries(
+  parsed : @runtime.JsAny,
+  push : (String, String) -> Unit,
+) -> Unit =
+  #| (p, push) => {
+  #|   for (const [k, v] of p.u.searchParams.entries()) push(k, v);
+  #| }
+
+///|
 /// Percent-decode a URL component into a UTF-8 string using V8's `decodeURIComponent`.
 pub fn percent_decode(input : String) -> String {
   js_percent_decode(input)
@@ -129,7 +148,8 @@ pub fn Url::parse(raw : String) -> Url {
 }
 
 ///|
-/// Look up a decoded query parameter via V8's `URLSearchParams.get`.
+/// Look up the first decoded value for a query parameter via V8's
+/// `URLSearchParams.get`.
 pub fn Url::query_get(self : Url, key : String) -> String? {
   let v = js_url_query_get(self.js_parsed, key)
   if @js_ffi.js_is_nullish(v) {
@@ -137,6 +157,24 @@ pub fn Url::query_get(self : Url, key : String) -> String? {
   } else {
     Some(@js_ffi.js_as_string(v))
   }
+}
+
+///|
+/// Look up all decoded values for a query parameter via V8's
+/// `URLSearchParams.getAll`.
+pub fn Url::query_get_all(self : Url, key : String) -> Array[String] {
+  let out : Array[String] = []
+  js_url_query_get_all(self.js_parsed, key, fn(v) { out.push(v) })
+  out
+}
+
+///|
+/// Return all decoded query parameter `(key, value)` pairs via V8's
+/// `URLSearchParams.entries`.
+pub fn Url::query_entries(self : Url) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  js_url_query_entries(self.js_parsed, fn(k, v) { out.push((k, v)) })
+  out
 }
 
 ///|
