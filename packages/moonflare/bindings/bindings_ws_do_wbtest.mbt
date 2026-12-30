@@ -104,37 +104,110 @@ test "bindings: SqlStorageResult typed row helpers" {
 }
 
 ///|
-test "bindings: SqlStorageRawResult one, to_array, and duplicate columns" {
-  let rows : Array[Array[Json]] = [
-    [Json::string("Ann"), Json::string("Waltz House")],
-    [Json::string("Bob"), Json::null()],
+test "bindings: SqlValue helpers, to_json, and from_json" {
+  let v_null = SqlValue::Null
+  let v_int = SqlValue::Int(42L)
+  let v_real = SqlValue::Real(3.14)
+  let v_text = SqlValue::Text("hello")
+  let v_blob = SqlValue::Blob(b"\xde\xbe\xef\xff")
+
+  assert_eq(v_null.is_null(), true)
+  assert_eq(v_int.is_null(), false)
+  assert_eq(v_real.is_null(), false)
+  assert_eq(v_text.is_null(), false)
+  assert_eq(v_blob.is_null(), false)
+
+  assert_eq(v_int.as_int(), Some(42L))
+  assert_eq(v_real.as_int(), None)
+  assert_eq(v_null.as_int(), None)
+
+  // as_real keeps strict SQLite storage-class separation (Real only)
+  assert_eq(v_real.as_real(), Some(3.14))
+  assert_eq(v_int.as_real(), None)
+  assert_eq(v_null.as_real(), None)
+
+  assert_eq(v_text.as_text(), Some("hello"))
+  assert_eq(v_int.as_text(), None)
+
+  assert_eq(v_blob.as_blob(), Some(b"\xde\xbe\xef\xff"))
+  assert_eq(v_text.as_blob(), None)
+
+  // to_json
+  assert_eq(v_null.to_json(), Json::null())
+  assert_eq(v_int.to_json(), Json::number(42.0))
+  assert_eq(v_real.to_json(), Json::number(3.14))
+  assert_eq(v_text.to_json(), Json::string("hello"))
+  assert_eq(
+    v_blob.to_json(),
+    Json::array([
+      Json::number(222.0),
+      Json::number(190.0),
+      Json::number(239.0),
+      Json::number(255.0),
+    ]),
+  )
+  assert_eq(SqlValue::Blob(b"").to_json(), Json::array([]))
+
+  // from_json
+  assert_eq(SqlValue::from_json(Json::null()), SqlValue::Null)
+  assert_eq(SqlValue::from_json(Json::boolean(true)), SqlValue::Int(1L))
+  assert_eq(SqlValue::from_json(Json::boolean(false)), SqlValue::Int(0L))
+  assert_eq(SqlValue::from_json(Json::number(42.0)), SqlValue::Int(42L))
+  assert_eq(SqlValue::from_json(Json::number(-7.0)), SqlValue::Int(-7L))
+  assert_eq(SqlValue::from_json(Json::number(3.14)), SqlValue::Real(3.14))
+  assert_eq(SqlValue::from_json(Json::number(1.0e20)), SqlValue::Real(1.0e20))
+  assert_eq(SqlValue::from_json(Json::string("hi")), SqlValue::Text("hi"))
+  assert_eq(
+    SqlValue::from_json({ "k": 1 }),
+    SqlValue::Text("{\"k\":1}"),
+  )
+  assert_eq(
+    SqlValue::from_json(Json::number(9223372036854775807.0, repr="9223372036854775807")),
+    SqlValue::Int(9223372036854775807L),
+  )
+  assert_eq(
+    SqlValue::from_json(Json::number(-9223372036854775808.0, repr="-9223372036854775808")),
+    SqlValue::Int(-9223372036854775808L),
+  )
+}
+
+///|
+test "bindings: SqlStorageRawResult one, to_array, rows_json, and duplicate columns" {
+  let rows : Array[Array[SqlValue]] = [
+    [SqlValue::Text("Ann"), SqlValue::Text("Waltz House")],
+    [SqlValue::Text("Bob"), SqlValue::Null],
   ]
   let result : SqlStorageRawResult = {
     rows,
     column_names: ["name", "name"],
-    rows_read: 2,
-    rows_written: 0,
+    rows_read: 5_000_000_000L,
+    rows_written: 0L,
   }
   assert_eq(result.column_names, ["name", "name"])
-  assert_eq(result.rows_read, 2)
-  assert_eq(result.rows_written, 0)
+  assert_eq(result.rows_read, 5_000_000_000L)
+  assert_eq(result.rows_written, 0L)
   let arr = result.to_array()
   assert_eq(arr.length(), 2)
-  assert_eq(arr[0], [Json::string("Ann"), Json::string("Waltz House")])
-  assert_eq(arr[1], [Json::string("Bob"), Json::null()])
+  assert_eq(arr[0], [SqlValue::Text("Ann"), SqlValue::Text("Waltz House")])
+  assert_eq(arr[1], [SqlValue::Text("Bob"), SqlValue::Null])
   assert_eq(
     result.one(),
-    Some([Json::string("Ann"), Json::string("Waltz House")]),
+    Some([SqlValue::Text("Ann"), SqlValue::Text("Waltz House")]),
   )
+  assert_eq(result.rows_json(), [
+    [Json::string("Ann"), Json::string("Waltz House")],
+    [Json::string("Bob"), Json::null()],
+  ])
   let empty : SqlStorageRawResult = {
     rows: [],
     column_names: ["name", "name"],
-    rows_read: 0,
-    rows_written: 1,
+    rows_read: 0L,
+    rows_written: 1L,
   }
   assert_eq(empty.one(), None)
   assert_eq(empty.to_array().length(), 0)
-  assert_eq(empty.rows_written, 1)
+  assert_eq(empty.rows_json().length(), 0)
+  assert_eq(empty.rows_written, 1L)
 }
 
 ///|

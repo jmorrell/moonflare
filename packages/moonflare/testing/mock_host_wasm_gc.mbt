@@ -29,6 +29,138 @@ fn unconfigured_binding(kind : String, name : String) -> String {
 }
 
 ///|
+fn mock_b64_val(code : Int) -> Int {
+  if code >= 65 && code <= 90 {
+    code - 65
+  } else if code >= 97 && code <= 122 {
+    code - 97 + 26
+  } else if code >= 48 && code <= 57 {
+    code - 48 + 52
+  } else if code == 43 {
+    62
+  } else if code == 47 {
+    63
+  } else {
+    -1
+  }
+}
+
+///|
+fn mock_b64_decode_to_json_array(raw : String) -> Json {
+  let len = raw.length()
+  let out : Array[Json] = []
+  let mut acc = 0
+  let mut bits = 0
+  for i = 0; i < len; i = i + 1 {
+    let code = raw[i].to_int()
+    if code == 61 {
+      break
+    }
+    let v = mock_b64_val(code)
+    if v >= 0 {
+      acc = ((acc & 0xFF) << 6) | v
+      bits = bits + 6
+      if bits >= 8 {
+        bits = bits - 8
+        out.push(Json::number(((acc >> bits) & 0xFF).to_double()))
+      }
+    }
+  }
+  Json::array(out)
+}
+
+///|
+fn mock_parse_i64(raw : String) -> Int64? {
+  let len = raw.length()
+  if len == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if raw[0] == '-' {
+    neg = true
+    idx = 1
+  } else if raw[0] == '+' {
+    idx = 1
+  }
+  if idx >= len {
+    return None
+  }
+  let min_div10 : Int64 = -922337203685477580L
+  let max_last_digit : Int64 = if neg { 8L } else { 7L }
+  let mut acc : Int64 = 0L
+  while idx < len {
+    let ch = raw[idx]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    let digit = (ch.to_int() - 48).to_int64()
+    if acc < min_div10 || (acc == min_div10 && digit > max_last_digit) {
+      return None
+    }
+    acc = acc * 10L - digit
+    idx = idx + 1
+  }
+  if neg {
+    Some(acc)
+  } else {
+    Some(-acc)
+  }
+}
+
+///|
+fn mock_unwrap_sql_wire_param(param : Json) -> Json {
+  match param {
+    Null => Json::null()
+    Object(m) =>
+      match m.get("$t") {
+        Some(String("i")) =>
+          match m.get("v") {
+            Some(String(s)) =>
+              match mock_parse_i64(s) {
+                Some(i) => Json::number(i.to_double())
+                None => Json::number(0.0)
+              }
+            Some(Number(n, ..)) => Json::number(n)
+            _ => Json::number(0.0)
+          }
+        Some(String("r")) =>
+          match m.get("v") {
+            Some(Number(n, ..)) => Json::number(n)
+            _ => Json::number(0.0)
+          }
+        Some(String("s")) =>
+          match m.get("v") {
+            Some(String(s)) => Json::string(s)
+            _ => Json::string("")
+          }
+        Some(String("b")) =>
+          match m.get("v") {
+            Some(String(b64)) => mock_b64_decode_to_json_array(b64)
+            _ => Json::array([])
+          }
+        Some(String("n")) => Json::null()
+        _ => param
+      }
+    other => other
+  }
+}
+
+///|
+fn mock_encode_sql_wire_cell(cell : Json) -> Json {
+  match @bindings.SqlValue::from_json(cell) {
+    @bindings.SqlValue::Null => Json::null()
+    @bindings.SqlValue::Int(i) =>
+      { "$t": Json::string("i"), "v": Json::string(i.to_string()) }
+    @bindings.SqlValue::Real(r) =>
+      { "$t": Json::string("r"), "v": Json::number(r) }
+    @bindings.SqlValue::Text(s) =>
+      { "$t": Json::string("s"), "v": Json::string(s) }
+    @bindings.SqlValue::Blob(_) => Json::null()
+  }
+}
+
+///|
 fn sql_column_names(rows : Array[Json]) -> Array[String] {
   let out : Array[String] = []
   if rows.length() > 0 {
@@ -221,9 +353,13 @@ fn TestEnv::handle_mock_op(
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
       let query = env_json_string_or(obj, "query", "")
-      let params = match obj.get("params") {
+      let raw_params = match obj.get("params") {
         Some(j) => env_json_array(j)
         None => []
+      }
+      let params : Array[Json] = []
+      for p in raw_params {
+        params.push(mock_unwrap_sql_wire_param(p))
       }
       match self.call_sql_mock(query, params) {
         Some(rows) => {
@@ -235,15 +371,24 @@ fn TestEnv::handle_mock_op(
           let raw_rows : Array[Json] = []
           for row in rows {
             match row {
-              Array(cells) => raw_rows.push(Json::array(cells))
-              Object(m) => {
-                let cells : Array[Json] = []
-                for c in col_names {
-                  cells.push(m.get(c).unwrap_or(Json::null()))
+              Array(cells) => {
+                let encoded : Array[Json] = []
+                for c in cells {
+                  encoded.push(mock_encode_sql_wire_cell(c))
                 }
-                raw_rows.push(Json::array(cells))
+                raw_rows.push(Json::array(encoded))
               }
-              other => raw_rows.push(Json::array([other]))
+              Object(m) => {
+                let encoded : Array[Json] = []
+                for c in col_names {
+                  encoded.push(
+                    mock_encode_sql_wire_cell(m.get(c).unwrap_or(Json::null())),
+                  )
+                }
+                raw_rows.push(Json::array(encoded))
+              }
+              other =>
+                raw_rows.push(Json::array([mock_encode_sql_wire_cell(other)]))
             }
           }
           wasm_ok({

@@ -503,8 +503,11 @@ describe("cf-dispatch executeHostOp", () => {
     ).rejects.toThrow(/No Durable Object state registered/);
   });
 
-  it("do.storage.sql.exec_raw materializes iterable cursor rows with duplicate column names", async () => {
+  it("do.storage.sql.exec_raw encodes/decodes tagged SqlValue params, blobs, BigInt, and Int64 counts", async () => {
     const sqlCalls = [];
+    const blobBytes = new Uint8Array([0x00, 0xde, 0xbe, 0xef, 0xff]);
+    const backing = new Uint8Array([9, 1, 2, 3, 9]);
+    const subView = backing.subarray(1, 4);
     const state = {
       id: { name: "sql-room", toString: () => "do-sql-1" },
       storage: {
@@ -513,8 +516,17 @@ describe("cf-dispatch executeHostOp", () => {
             sqlCalls.push({ query, params });
             let drained = false;
             const rawRows = [
-              ["Ann", "Waltz House"],
-              ["Bob", null],
+              [
+                "Ann",
+                "Waltz House",
+                null,
+                42,
+                3.14,
+                1e20,
+                9223372036854775807n,
+                blobBytes.buffer.slice(0),
+              ],
+              ["Bob", null, -7, 0, -0.5, 0.25, -9223372036854775808n, subView],
             ];
             return {
               toArray() {
@@ -537,11 +549,11 @@ describe("cf-dispatch executeHostOp", () => {
                   },
                 };
               },
-              columnNames: ["name", "name"],
+              columnNames: ["name", "name", "n", "i", "r", "big", "bi", "b"],
               get rowsRead() {
-                return drained ? 2 : 0;
+                return drained ? 5000000000 : 0;
               },
-              rowsWritten: 0,
+              rowsWritten: 3000000000,
             };
           },
         },
@@ -552,8 +564,42 @@ describe("cf-dispatch executeHostOp", () => {
       doId: "do-sql-1",
       query:
         "SELECT people.name, studios.name FROM people JOIN studios ON studios.id = people.studio_id WHERE people.id >= ?",
-      params: [1],
+      params: [
+        null,
+        { $t: "i", v: "42" },
+        { $t: "r", v: 3.14 },
+        { $t: "s", v: "Ann" },
+        { $t: "b", v: "3r7v/w==" },
+      ],
     });
+
+    const expectedMeta = {
+      rows: [
+        [
+          { $t: "s", v: "Ann" },
+          { $t: "s", v: "Waltz House" },
+          null,
+          { $t: "i", v: "42" },
+          { $t: "r", v: 3.14 },
+          { $t: "r", v: 1e20 },
+          { $t: "i", v: "9223372036854775807" },
+          { $t: "b", v: "AN6+7/8=" },
+        ],
+        [
+          { $t: "s", v: "Bob" },
+          null,
+          { $t: "i", v: "-7" },
+          { $t: "i", v: "0" },
+          { $t: "r", v: -0.5 },
+          { $t: "r", v: 0.25 },
+          { $t: "i", v: "-9223372036854775808" },
+          { $t: "b", v: "AQID" },
+        ],
+      ],
+      columnNames: ["name", "name", "n", "i", "r", "big", "bi", "b"],
+      rowsRead: 5000000000,
+      rowsWritten: 3000000000,
+    };
 
     const syncRes = executeHostOp.sync(
       "do.storage.sql.exec_raw",
@@ -561,15 +607,7 @@ describe("cf-dispatch executeHostOp", () => {
       new Uint8Array(0),
       context,
     );
-    expect(parseMeta(syncRes)).toEqual({
-      rows: [
-        ["Ann", "Waltz House"],
-        ["Bob", null],
-      ],
-      columnNames: ["name", "name"],
-      rowsRead: 2,
-      rowsWritten: 0,
-    });
+    expect(parseMeta(syncRes)).toEqual(expectedMeta);
 
     const asyncRes = await executeHostOp(
       "do.storage.sql.exec_raw",
@@ -577,17 +615,14 @@ describe("cf-dispatch executeHostOp", () => {
       new Uint8Array(0),
       context,
     );
-    expect(parseMeta(asyncRes)).toEqual({
-      rows: [
-        ["Ann", "Waltz House"],
-        ["Bob", null],
-      ],
-      columnNames: ["name", "name"],
-      rowsRead: 2,
-      rowsWritten: 0,
-    });
+    expect(parseMeta(asyncRes)).toEqual(expectedMeta);
     expect(sqlCalls).toHaveLength(2);
-    expect(sqlCalls[0].params).toEqual([1]);
+    expect(sqlCalls[0].params[0]).toBeNull();
+    expect(sqlCalls[0].params[1]).toBe(42);
+    expect(sqlCalls[0].params[2]).toBe(3.14);
+    expect(sqlCalls[0].params[3]).toBe("Ann");
+    expect(sqlCalls[0].params[4]).toBeInstanceOf(Uint8Array);
+    expect(Array.from(sqlCalls[0].params[4])).toEqual([0xde, 0xbe, 0xef, 0xff]);
 
     const plainState = {
       id: { name: "plain", toString: () => "do-plain" },

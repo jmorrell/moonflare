@@ -72,6 +72,73 @@ function getStub(ns, id, meta) {
 
 const TX_ROLLBACK_SENTINEL = "__mf_tx_sync_rollback__";
 
+function bytesToBase64(bytes) {
+  if (bytes.length === 0) return "";
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode.apply(null, slice);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  if (!b64) return new Uint8Array(0);
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function decodeSqlParam(param) {
+  if (param === null || param === undefined) return null;
+  if (typeof param === "object" && !Array.isArray(param) && typeof param.$t === "string") {
+    switch (param.$t) {
+      case "i":
+        // Cloudflare workerd storage.sql.exec rejects BigInt bind params
+        // ("Cannot convert a BigInt value to a number"), so decode as Number.
+        return Number(param.v);
+      case "r":
+        return typeof param.v === "number" ? param.v : Number(param.v);
+      case "s":
+        return String(param.v ?? "");
+      case "b":
+        return base64ToBytes(String(param.v ?? ""));
+      case "n":
+        return null;
+      default:
+        return param.v ?? null;
+    }
+  }
+  return param;
+}
+
+function encodeSqlCell(v) {
+  if (v === null || v === undefined) return null;
+  const t = typeof v;
+  if (t === "string") return { $t: "s", v };
+  if (t === "bigint") return { $t: "i", v: v.toString() };
+  if (t === "number") {
+    if (Number.isSafeInteger(v)) return { $t: "i", v: String(v) };
+    if (Number.isFinite(v)) return { $t: "r", v };
+    return { $t: "r", v: String(v) };
+  }
+  if (t === "boolean") return { $t: "i", v: v ? "1" : "0" };
+  if (v instanceof ArrayBuffer) {
+    return { $t: "b", v: bytesToBase64(new Uint8Array(v)) };
+  }
+  if (ArrayBuffer.isView(v)) {
+    return {
+      $t: "b",
+      v: bytesToBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)),
+    };
+  }
+  return { $t: "s", v: typeof v === "object" ? JSON.stringify(v) : String(v) };
+}
+
 export function dispatchDoSyncOp(op, meta, _body, context) {
   switch (op) {
     case "do.storage.sql.exec": {
@@ -99,14 +166,16 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
         );
       }
       const query = String(meta.query || "");
-      const params = Array.isArray(meta.params) ? meta.params : [];
+      const params = Array.isArray(meta.params) ? meta.params.map(decodeSqlParam) : [];
       const cur = state.storage.sql.exec(query, ...params);
-      const rows = Array.from(cur.raw());
+      const rows = Array.from(cur.raw(), (row) =>
+        Array.isArray(row) ? row.map(encodeSqlCell) : Array.from(row, encodeSqlCell),
+      );
       return ok({
         rows,
         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-        rowsRead: Number(cur.rowsRead || 0) | 0,
-        rowsWritten: Number(cur.rowsWritten || 0) | 0,
+        rowsRead: Number(cur.rowsRead || 0),
+        rowsWritten: Number(cur.rowsWritten || 0),
       });
     }
     case "do.storage.sql.database_size": {

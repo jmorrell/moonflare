@@ -275,26 +275,188 @@ pub fn SqlStorage::exec(
 }
 
 ///|
+let sql_b64_chars : FixedArray[Char] = [
+  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O',
+  'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'a', 'b', 'c', 'd',
+  'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's',
+  't', 'u', 'v', 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7',
+  '8', '9', '+', '/',
+]
+
+///|
+fn sql_base64_encode(bytes : Bytes) -> String {
+  let len = bytes.length()
+  if len == 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  let mut i = 0
+  while i + 3 <= len {
+    let b0 = bytes[i].to_int()
+    let b1 = bytes[i + 1].to_int()
+    let b2 = bytes[i + 2].to_int()
+    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
+    buf.write_char(sql_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
+    buf.write_char(sql_b64_chars[((b1 & 0x0F) << 2) | ((b2 >> 6) & 0x03)])
+    buf.write_char(sql_b64_chars[b2 & 0x3F])
+    i = i + 3
+  }
+  let rem = len - i
+  if rem == 1 {
+    let b0 = bytes[i].to_int()
+    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
+    buf.write_char(sql_b64_chars[(b0 & 0x03) << 4])
+    buf.write_char('=')
+    buf.write_char('=')
+  } else if rem == 2 {
+    let b0 = bytes[i].to_int()
+    let b1 = bytes[i + 1].to_int()
+    buf.write_char(sql_b64_chars[(b0 >> 2) & 0x3F])
+    buf.write_char(sql_b64_chars[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
+    buf.write_char(sql_b64_chars[(b1 & 0x0F) << 2])
+    buf.write_char('=')
+  }
+  buf.to_string()
+}
+
+///|
+fn sql_base64_val(code : Int) -> Int {
+  if code >= 65 && code <= 90 {
+    code - 65
+  } else if code >= 97 && code <= 122 {
+    code - 97 + 26
+  } else if code >= 48 && code <= 57 {
+    code - 48 + 52
+  } else if code == 43 {
+    62
+  } else if code == 47 {
+    63
+  } else {
+    -1
+  }
+}
+
+///|
+fn sql_base64_decode(raw : String) -> Bytes {
+  let len = raw.length()
+  if len == 0 {
+    return b""
+  }
+  let out : Array[Byte] = Array(capacity=(len / 4) * 3)
+  let mut acc = 0
+  let mut bits = 0
+  for i = 0; i < len; i = i + 1 {
+    let code = raw[i].to_int()
+    if code == 61 {
+      break
+    }
+    let v = sql_base64_val(code)
+    if v >= 0 {
+      acc = ((acc & 0xFF) << 6) | v
+      bits = bits + 6
+      if bits >= 8 {
+        bits = bits - 8
+        out.push(((acc >> bits) & 0xFF).to_byte())
+      }
+    }
+  }
+  Bytes::from_array(out[:])
+}
+
+///|
+fn sql_value_to_wire_json(value : SqlValue) -> Json {
+  match value {
+    Null => Json::null()
+    Int(i) => { "$t": Json::string("i"), "v": Json::string(i.to_string()) }
+    Real(r) =>
+      if r.is_nan() {
+        { "$t": Json::string("r"), "v": Json::string("NaN") }
+      } else if r.is_inf() {
+        {
+          "$t": Json::string("r"),
+          "v": Json::string(if r < 0.0 { "-Infinity" } else { "Infinity" }),
+        }
+      } else {
+        { "$t": Json::string("r"), "v": Json::number(r) }
+      }
+    Text(s) => { "$t": Json::string("s"), "v": Json::string(s) }
+    Blob(b) => { "$t": Json::string("b"), "v": Json::string(sql_base64_encode(b)) }
+  }
+}
+
+///|
+fn sql_value_from_wire_json(value : Json) -> SqlValue {
+  match value {
+    Null => SqlValue::Null
+    Object(m) =>
+      match m.get("$t") {
+        Some(String("i")) =>
+          match m.get("v") {
+            Some(String(s)) =>
+              match parse_sql_int64(s) {
+                Some(i) => SqlValue::Int(i)
+                None => SqlValue::Int(0L)
+              }
+            Some(Number(n, ..)) => SqlValue::Int(n.to_int64())
+            _ => SqlValue::Int(0L)
+          }
+        Some(String("r")) =>
+          match m.get("v") {
+            Some(Number(n, ..)) => SqlValue::Real(n)
+            Some(String("Infinity")) => SqlValue::Real(1.0 / 0.0)
+            Some(String("-Infinity")) => SqlValue::Real(-1.0 / 0.0)
+            Some(String("NaN")) => SqlValue::Real(0.0 / 0.0)
+            _ => SqlValue::Real(0.0)
+          }
+        Some(String("s")) =>
+          match m.get("v") {
+            Some(String(s)) => SqlValue::Text(s)
+            _ => SqlValue::Text("")
+          }
+        Some(String("b")) =>
+          match m.get("v") {
+            Some(String(b64)) => SqlValue::Blob(sql_base64_decode(b64))
+            _ => SqlValue::Blob(b"")
+          }
+        Some(String("n")) => SqlValue::Null
+        _ => SqlValue::from_json(value)
+      }
+    other => SqlValue::from_json(other)
+  }
+}
+
+///|
 /// Execute a synchronous SQLite query inside a SQLite-backed Durable Object
-/// and return positional row arrays (`cursor.raw()`), preserving duplicate
-/// column names from JOINs without object-key collisions.
+/// and return typed positional row arrays (`cursor.raw()`), preserving
+/// duplicate column names from JOINs and lossless SQLite `BLOB` / `Int64`
+/// values.
 pub fn SqlStorage::exec_raw(
   self : SqlStorage,
   query : String,
-  params~ : Array[Json] = [],
+  params~ : Array[SqlValue] = [],
 ) -> SqlStorageRawResult raise @runtime.HostError {
+  let wire_params : Array[Json] = Array(capacity=params.length())
+  for p in params {
+    wire_params.push(sql_value_to_wire_json(p))
+  }
   let resp = host_call_sync("do.storage.sql.exec_raw", {
     "doId": self.do_id,
     "query": query,
-    "params": Json::array(params),
+    "params": Json::array(wire_params),
   })
   let obj = parse_meta_object(resp.meta)
-  let rows : Array[Array[Json]] = []
+  let rows : Array[Array[SqlValue]] = []
   match obj.get("rows") {
     Some(Array(arr)) =>
       for item in arr {
         match item {
-          Array(cells) => rows.push(cells)
+          Array(cells) => {
+            let row : Array[SqlValue] = Array(capacity=cells.length())
+            for cell in cells {
+              row.push(sql_value_from_wire_json(cell))
+            }
+            rows.push(row)
+          }
           _ => ()
         }
       }
@@ -314,8 +476,8 @@ pub fn SqlStorage::exec_raw(
   {
     rows,
     column_names,
-    rows_read: obj_get_int_or(obj, "rowsRead", 0),
-    rows_written: obj_get_int_or(obj, "rowsWritten", 0),
+    rows_read: obj_get_int64_or(obj, "rowsRead", 0L),
+    rows_written: obj_get_int64_or(obj, "rowsWritten", 0L),
   }
 }
 

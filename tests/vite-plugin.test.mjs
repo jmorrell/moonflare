@@ -621,7 +621,7 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
 describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
   for (const target of ["js", "wasm-gc"]) {
     it(
-      `executes duplicate-column JOIN, params, null/blob parity, empty rows, and errors via exec_raw in real workerd on ${target}`,
+      `executes duplicate-column JOIN, SqlValue types, lossless BLOB round-trip, empty rows, and errors via exec_raw in real workerd on ${target}`,
       async () => {
         const workDir = fs.mkdtempSync(
           path.join(os.tmpdir(), `moonflare-sql-exec-raw-${target}-`),
@@ -709,9 +709,15 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
               "    #|   name TEXT NOT NULL,",
               "    #|   studio_id INTEGER NOT NULL,",
               "    #|   note TEXT,",
-              "    #|   raw_blob BLOB",
+              "    #|   score REAL",
               "    #| )",
               "  let _ = ctx.storage.sql.exec_raw(create_people)",
+              "  let create_blobs =",
+              "    #| CREATE TABLE IF NOT EXISTS blobs (",
+              "    #|   id INTEGER PRIMARY KEY,",
+              "    #|   data BLOB",
+              "    #| )",
+              "  let _ = ctx.storage.sql.exec_raw(create_blobs)",
               "  { ctx, }",
               "}",
               "",
@@ -735,58 +741,80 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
               "",
               "///|",
               "pub fn RawSqlDo::seed_and_join(self : RawSqlDo) -> Json raise Error {",
-              '  let ins1 = self.ctx.storage.sql.exec_raw("INSERT INTO studios (id, name) VALUES (?, ?)", params=[Json::number(1.0), Json::string("Waltz House")])',
-              '  let ins2 = self.ctx.storage.sql.exec_raw("INSERT INTO people (id, name, studio_id, note, raw_blob) VALUES (?, ?, ?, ?, X\'010203\')", params=[Json::number(1.0), Json::string("Ann"), Json::number(1.0), Json::null()])',
+              '  let ins1 = self.ctx.storage.sql.exec_raw("INSERT INTO studios (id, name) VALUES (?, ?)", params=[@bindings.SqlValue::Int(1L), @bindings.SqlValue::Text("Waltz House")])',
+              '  let ins2 = self.ctx.storage.sql.exec_raw("INSERT INTO people (id, name, studio_id, note, score) VALUES (?, ?, ?, ?, ?)", params=[@bindings.SqlValue::Int(1L), @bindings.SqlValue::Text("Ann"), @bindings.SqlValue::Int(1L), @bindings.SqlValue::Null, @bindings.SqlValue::Real(9.75)])',
               "  let join_sql =",
               "    #| SELECT people.name, studios.name",
               "    #| FROM people",
               "    #| JOIN studios ON studios.id = people.studio_id",
               "  let res = self.ctx.storage.sql.exec_raw(join_sql)",
+              '  let exact_match = res.rows == [[@bindings.SqlValue::Text("Ann"), @bindings.SqlValue::Text("Waltz House")]]',
               "  let first_json : Json = match res.one() {",
-              "    Some(row) => Json::array(row)",
+              "    Some(row) => Json::array(row.map(fn(v) { v.to_json() }))",
               "    None => Json::null()",
               "  }",
               "  {",
-              '    "insert_rows_written": ins1.rows_written + ins2.rows_written,',
+              '    "insert_rows_written": Json::number((ins1.rows_written + ins2.rows_written).to_double()),',
               '    "insert_rows_len": ins1.rows.length() + ins2.rows.length(),',
               '    "column_names": strings_to_json(res.column_names),',
-              '    "rows": raw_rows_to_json(res.rows),',
-              '    "to_array": raw_rows_to_json(res.to_array()),',
+              '    "exact_match": exact_match,',
+              '    "rows_json": raw_rows_to_json(res.rows_json()),',
               '    "one": first_json,',
-              '    "rows_read": res.rows_read,',
-              '    "rows_written": res.rows_written,',
+              '    "rows_read": Json::number(res.rows_read.to_double()),',
+              '    "rows_written": Json::number(res.rows_written.to_double()),',
               "  }",
               "}",
               "",
               "///|",
               "pub fn RawSqlDo::param_and_empty(self : RawSqlDo, target_name : String) -> Json raise Error {",
               "  let sql =",
-              "    #| SELECT people.name, studios.name, people.note",
+              "    #| SELECT people.id, people.name, studios.name, people.note, people.score",
               "    #| FROM people",
               "    #| JOIN studios ON studios.id = people.studio_id",
               "    #| WHERE people.name = ?",
-              "  let res = self.ctx.storage.sql.exec_raw(sql, params=[Json::string(target_name)])",
+              "  let res = self.ctx.storage.sql.exec_raw(sql, params=[@bindings.SqlValue::from_json(Json::string(target_name))])",
+              "  let helpers_ok = match res.one() {",
+              "    Some(row) =>",
+              '      row[0].as_int() == Some(1L) && row[1].as_text() == Some("Ann") && row[2].as_text() == Some("Waltz House") && row[3].is_null() && row[4].as_real() == Some(9.75) && row[0].as_real() == None',
+              "    None => true",
+              "  }",
               "  let first_json : Json = match res.one() {",
-              "    Some(row) => Json::array(row)",
+              "    Some(row) => Json::array(row.map(fn(v) { v.to_json() }))",
               "    None => Json::null()",
               "  }",
               "  {",
               '    "column_names": strings_to_json(res.column_names),',
-              '    "rows": raw_rows_to_json(res.rows),',
+              '    "rows_json": raw_rows_to_json(res.rows_json()),',
               '    "one": first_json,',
-              '    "rows_read": res.rows_read,',
-              '    "rows_written": res.rows_written,',
+              '    "helpers_ok": helpers_ok,',
+              '    "rows_read": Json::number(res.rows_read.to_double()),',
+              '    "rows_written": Json::number(res.rows_written.to_double()),',
               "  }",
               "}",
               "",
               "///|",
-              "pub fn RawSqlDo::blob_parity(self : RawSqlDo) -> Json raise Error {",
-              '  let sql = "SELECT note, raw_blob FROM people WHERE id = 1"',
-              "  let obj_res = self.ctx.storage.sql.exec(sql)",
-              "  let raw_res = self.ctx.storage.sql.exec_raw(sql)",
+              "pub fn RawSqlDo::blob_roundtrip(self : RawSqlDo) -> Json raise Error {",
+              '  let payload1 : Bytes = b"\\xde\\xbe\\xef\\xff"',
+              '  let payload2 : Bytes = b"\\x00\\x01\\x7f\\x80\\xfe\\xff"',
+              '  let payload3 : Bytes = b""',
+              '  let _ = self.ctx.storage.sql.exec_raw("INSERT INTO blobs (id, data) VALUES (?, ?)", params=[@bindings.SqlValue::Int(1L), @bindings.SqlValue::Blob(payload1)])',
+              '  let _ = self.ctx.storage.sql.exec_raw("INSERT INTO blobs (id, data) VALUES (?, ?)", params=[@bindings.SqlValue::Int(2L), @bindings.SqlValue::Blob(payload2)])',
+              '  let _ = self.ctx.storage.sql.exec_raw("INSERT INTO blobs (id, data) VALUES (?, ?)", params=[@bindings.SqlValue::Int(3L), @bindings.SqlValue::Blob(payload3)])',
+              '  let _ = self.ctx.storage.sql.exec_raw("INSERT INTO blobs (id, data) VALUES (?, ?)", params=[@bindings.SqlValue::Int(4L), @bindings.SqlValue::Null])',
+              '  let res = self.ctx.storage.sql.exec_raw("SELECT id, data FROM blobs ORDER BY id")',
+              "  let exact_match =",
+              "    res.rows.length() == 4 &&",
+              "    res.rows[0] == [@bindings.SqlValue::Int(1L), @bindings.SqlValue::Blob(payload1)] &&",
+              "    res.rows[1] == [@bindings.SqlValue::Int(2L), @bindings.SqlValue::Blob(payload2)] &&",
+              "    res.rows[2] == [@bindings.SqlValue::Int(3L), @bindings.SqlValue::Blob(payload3)] &&",
+              "    res.rows[3] == [@bindings.SqlValue::Int(4L), @bindings.SqlValue::Null] &&",
+              "    res.rows[0][1].as_blob() == Some(payload1) &&",
+              "    res.rows[1][1].as_blob() == Some(payload2) &&",
+              "    res.rows[2][1].as_blob() == Some(payload3) &&",
+              "    res.rows[3][1].is_null()",
               "  {",
-              '    "exec_one": obj_res.one().unwrap_or(Json::null()),',
-              '    "raw_one": match raw_res.one() { Some(r) => Json::array(r); None => Json::null() },',
+              '    "exact_match": exact_match,',
+              '    "rows_json": raw_rows_to_json(res.rows_json()),',
               "  }",
               "}",
               "",
@@ -808,7 +836,7 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
               "  match req.url.pathname {",
               '    "/seed-and-join" => @http.Response::json(stub.seed_and_join())',
               '    "/param" => @http.Response::json(stub.param_and_empty(req.query("name").unwrap_or("")))',
-              '    "/blob-parity" => @http.Response::json(stub.blob_parity())',
+              '    "/blob-roundtrip" => @http.Response::json(stub.blob_roundtrip())',
               '    "/bad-sql" => @http.Response::text(stub.bad_sql())',
               "    _ => @http.Response::not_found()",
               "  }",
@@ -893,7 +921,7 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
           });
 
           try {
-            // 1. Seed tables and execute Sam Ruby's exact duplicate-column JOIN via exec_raw
+            // 1. Seed tables and execute duplicate-column JOIN via exec_raw
             const joinResp = await mf.dispatchFetch(
               "https://example.com/seed-and-join",
             );
@@ -902,21 +930,36 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
             expect(joinData.insert_rows_written).toBeGreaterThanOrEqual(2);
             expect(joinData.insert_rows_len).toBe(0);
             expect(joinData.column_names).toEqual(["name", "name"]);
-            expect(joinData.rows).toEqual([["Ann", "Waltz House"]]);
-            expect(joinData.to_array).toEqual([["Ann", "Waltz House"]]);
+            expect(joinData.exact_match).toBe(true);
+            expect(joinData.rows_json).toEqual([["Ann", "Waltz House"]]);
             expect(joinData.one).toEqual(["Ann", "Waltz House"]);
             expect(joinData.rows_read).toBeGreaterThan(0);
             expect(joinData.rows_written).toBe(0);
 
-            // 2. Parameterized query with NULL cell
+            // 2. Parameterized query with Int, Text, Null, Real + SqlValue helpers
             const paramHit = await mf.dispatchFetch(
               "https://example.com/param?name=Ann",
             );
             expect(paramHit.status).toBe(200);
             const paramHitData = await paramHit.json();
-            expect(paramHitData.column_names).toEqual(["name", "name", "note"]);
-            expect(paramHitData.rows).toEqual([["Ann", "Waltz House", null]]);
-            expect(paramHitData.one).toEqual(["Ann", "Waltz House", null]);
+            expect(paramHitData.column_names).toEqual([
+              "id",
+              "name",
+              "name",
+              "note",
+              "score",
+            ]);
+            expect(paramHitData.helpers_ok).toBe(true);
+            expect(paramHitData.rows_json).toEqual([
+              [1, "Ann", "Waltz House", null, 9.75],
+            ]);
+            expect(paramHitData.one).toEqual([
+              1,
+              "Ann",
+              "Waltz House",
+              null,
+              9.75,
+            ]);
             expect(paramHitData.rows_read).toBeGreaterThan(0);
             expect(paramHitData.rows_written).toBe(0);
 
@@ -926,22 +969,30 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
             );
             expect(paramMiss.status).toBe(200);
             const paramMissData = await paramMiss.json();
-            expect(paramMissData.column_names).toEqual(["name", "name", "note"]);
-            expect(paramMissData.rows).toEqual([]);
+            expect(paramMissData.column_names).toEqual([
+              "id",
+              "name",
+              "name",
+              "note",
+              "score",
+            ]);
+            expect(paramMissData.rows_json).toEqual([]);
             expect(paramMissData.one).toBeNull();
             expect(paramMissData.rows_written).toBe(0);
 
-            // 4. NULL and BLOB (ArrayBuffer) round-trip identically to exec()
-            const parityResp = await mf.dispatchFetch(
-              "https://example.com/blob-parity",
+            // 4. Lossless SQLite BLOB round-trip (0x00..0xFF + empty + NULL)
+            const blobResp = await mf.dispatchFetch(
+              "https://example.com/blob-roundtrip",
             );
-            expect(parityResp.status).toBe(200);
-            const parity = await parityResp.json();
-            expect(parity.raw_one).toEqual([
-              parity.exec_one.note,
-              parity.exec_one.raw_blob,
+            expect(blobResp.status).toBe(200);
+            const blobData = await blobResp.json();
+            expect(blobData.exact_match).toBe(true);
+            expect(blobData.rows_json).toEqual([
+              [1, [0xde, 0xbe, 0xef, 0xff]],
+              [2, [0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff]],
+              [3, []],
+              [4, null],
             ]);
-            expect(parity.raw_one[0]).toBeNull();
 
             // 5. SQLite error propagates cleanly as @runtime.HostError
             const badResp = await mf.dispatchFetch(

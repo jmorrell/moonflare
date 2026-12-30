@@ -19,7 +19,14 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       let seeded = do_ctx.storage.get("seed").unwrap_or(Json::null())
       do_ctx.storage.put("seen", Json::string(greeting))
       let sql_res = do_ctx.storage.sql.exec("SELECT count")
-      let sql_raw = do_ctx.storage.sql.exec_raw("SELECT count")
+      let sql_raw = do_ctx.storage.sql.exec_raw(
+        "SELECT count",
+        params=[
+          @bindings.SqlValue::Int(1L),
+          @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
+        ],
+      )
+      assert_eq(sql_raw.one(), Some([@bindings.SqlValue::Int(3L)]))
       let upstream = @bindings.fetch(
         "https://api.example.com/echo",
         http_method="POST",
@@ -30,7 +37,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
           "greeting": greeting,
           "seeded": seeded,
           "rows": sql_res.rows.length(),
-          "raw_first": sql_raw.one().unwrap_or([]),
+          "raw_first": sql_raw.rows_json()[0],
           "echo": upstream.text(),
         },
         status=201,
@@ -77,4 +84,70 @@ test "testing black-box: test_request, DO storage helpers, and alarms" {
   assert_eq(env.do_alarm_get("do-a"), None)
   env.do_storage_delete_all("do-a")
   assert_eq(env.do_storage_list("do-a").length(), 0)
+}
+
+///|
+test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes rows across targets" {
+  let seen_params : Ref[Array[Json]] = { val: [] }
+  let env = @testing.TestEnv::new()
+    .with_do_storage("sql-do")
+    .with_sql_handler(fn(_query, params) {
+      seen_params.val = params
+      [
+        Json::array([
+          Json::string("Ann"),
+          Json::string("Waltz House"),
+          Json::null(),
+          Json::number(42.0),
+          Json::number(3.14),
+        ]),
+      ]
+    })
+  env.run(async fn(raw_env, _ctx) {
+    let _ = raw_env.var_opt("_") catch { _ => None }
+    let do_ctx = env.do_context(raw_env, "sql-do")
+    let res = do_ctx.storage.sql.exec_raw(
+      "SELECT people.name, studios.name, people.note, people.id, people.score FROM people",
+      params=[
+        @bindings.SqlValue::Null,
+        @bindings.SqlValue::Int(42L),
+        @bindings.SqlValue::Real(3.14),
+        @bindings.SqlValue::Text("Ann"),
+        @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
+      ],
+    )
+    assert_eq(res.rows_read, 1L)
+    assert_eq(res.rows_written, 0L)
+    assert_eq(
+      res.one(),
+      Some([
+        @bindings.SqlValue::Text("Ann"),
+        @bindings.SqlValue::Text("Waltz House"),
+        @bindings.SqlValue::Null,
+        @bindings.SqlValue::Int(42L),
+        @bindings.SqlValue::Real(3.14),
+      ]),
+    )
+    assert_eq(res.rows_json(), [
+      [
+        Json::string("Ann"),
+        Json::string("Waltz House"),
+        Json::null(),
+        Json::number(42.0),
+        Json::number(3.14),
+      ],
+    ])
+  })
+  assert_eq(seen_params.val, [
+    Json::null(),
+    Json::number(42.0),
+    Json::number(3.14),
+    Json::string("Ann"),
+    Json::array([
+      Json::number(222.0),
+      Json::number(190.0),
+      Json::number(239.0),
+      Json::number(255.0),
+    ]),
+  ])
 }

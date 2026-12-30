@@ -752,7 +752,15 @@ extern "js" fn js_create_test_helpers_with(
   #|       sql: {
   #|         exec(query, ...params) {
   #|           checkSync();
-  #|           const rows = sqlCb(String(query), JSON.stringify(params));
+  #|           const normParams = params.map((p) => {
+  #|             if (p instanceof ArrayBuffer) return Array.from(new Uint8Array(p));
+  #|             if (ArrayBuffer.isView(p)) {
+  #|               return Array.from(new Uint8Array(p.buffer, p.byteOffset, p.byteLength));
+  #|             }
+  #|             if (typeof p === "bigint") return Number(p);
+  #|             return p;
+  #|           });
+  #|           const rows = sqlCb(String(query), JSON.stringify(normParams));
   #|           if (rows == null) {
   #|             throw new Error(
   #|               "No SQL mock configured for query: " + query +

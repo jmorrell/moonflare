@@ -167,19 +167,54 @@ extern "js" fn js_do_sql_exec_raw_sync(
   #|       return { ok: false, error: "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")" };
   #|     }
   #|     const cur = s.sql.exec(query, ...params);
-  #|     const rows = Array.from(cur.raw());
+  #|     const rows = Array.from(cur.raw(), (row) => (Array.isArray(row) ? row : Array.from(row)));
   #|     return {
   #|       ok: true,
   #|       value: {
   #|         rows,
   #|         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-  #|         rowsRead: Number(cur.rowsRead || 0) | 0,
-  #|         rowsWritten: Number(cur.rowsWritten || 0) | 0,
+  #|         rowsRead: Number(cur.rowsRead || 0),
+  #|         rowsWritten: Number(cur.rowsWritten || 0),
   #|       },
   #|     };
   #|   } catch (err) {
   #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
   #|   }
+  #| }
+
+///|
+extern "js" fn js_sql_bytes_val(b : Bytes) -> @runtime.JsAny =
+  #| (b) => (b instanceof Uint8Array ? b : new Uint8Array(b))
+
+///|
+extern "js" fn js_sql_decode_cell(
+  v : @runtime.JsAny,
+  mk_null : () -> SqlValue,
+  mk_int_f64 : (Double) -> SqlValue,
+  mk_int_hi_lo : (Int, Int) -> SqlValue,
+  mk_real : (Double) -> SqlValue,
+  mk_text : (String) -> SqlValue,
+  mk_blob : (Bytes) -> SqlValue,
+) -> SqlValue =
+  #| (v, mkNull, mkIntF64, mkIntHiLo, mkReal, mkText, mkBlob) => {
+  #|   if (v === null || v === undefined) return mkNull();
+  #|   const t = typeof v;
+  #|   if (t === "string") return mkText(v);
+  #|   if (t === "bigint") {
+  #|     const i64 = BigInt.asIntN(64, v);
+  #|     const hi = Number((i64 >> 32n) & 0xffffffffn) | 0;
+  #|     const lo = Number(i64 & 0xffffffffn) | 0;
+  #|     return mkIntHiLo(hi, lo);
+  #|   }
+  #|   if (t === "number") {
+  #|     return Number.isSafeInteger(v) ? mkIntF64(v) : mkReal(v);
+  #|   }
+  #|   if (t === "boolean") return mkIntF64(v ? 1 : 0);
+  #|   if (v instanceof ArrayBuffer) return mkBlob(new Uint8Array(v).slice());
+  #|   if (ArrayBuffer.isView(v)) {
+  #|     return mkBlob(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+  #|   }
+  #|   return mkText(typeof v === "object" ? JSON.stringify(v) : String(v));
   #| }
 
 ///|
@@ -845,17 +880,48 @@ pub fn SqlStorage::exec(
 }
 
 ///|
+fn sql_value_to_js(value : SqlValue) -> @runtime.JsAny {
+  match value {
+    Null => @js_ffi.js_null()
+    // Cloudflare workerd's storage.sql.exec rejects JS BigInt parameters
+    // ("Cannot convert a BigInt value to a number"), so bind as JS Number.
+    Int(i) => @js_ffi.js_num(i.to_double())
+    Real(r) => @js_ffi.js_num(r)
+    Text(s) => @js_ffi.js_str(s)
+    Blob(b) => js_sql_bytes_val(b)
+  }
+}
+
+///|
+fn js_val_to_sql_value(value : @runtime.JsAny) -> SqlValue {
+  js_sql_decode_cell(
+    value,
+    fn() { SqlValue::Null },
+    fn(n) { SqlValue::Int(n.to_int64()) },
+    fn(hi, lo) {
+      let high = hi.to_int64() << 32
+      let low = lo.reinterpret_as_uint().to_int64()
+      SqlValue::Int(high | low)
+    },
+    fn(r) { SqlValue::Real(r) },
+    fn(s) { SqlValue::Text(s) },
+    fn(b) { SqlValue::Blob(b) },
+  )
+}
+
+///|
 /// Execute a synchronous SQLite query inside a SQLite-backed Durable Object
-/// and return positional row arrays (`cursor.raw()`), preserving duplicate
-/// column names from JOINs without object-key collisions.
+/// and return typed positional row arrays (`cursor.raw()`), preserving
+/// duplicate column names from JOINs and lossless SQLite `BLOB` / `Int64`
+/// values.
 pub fn SqlStorage::exec_raw(
   self : SqlStorage,
   query : String,
-  params~ : Array[Json] = [],
+  params~ : Array[SqlValue] = [],
 ) -> SqlStorageRawResult raise @runtime.HostError {
   let js_params = @js_ffi.js_array_new()
   for p in params {
-    @js_ffi.js_array_push(js_params, @runtime.json_to_js_val(p))
+    @js_ffi.js_array_push(js_params, sql_value_to_js(p))
   }
   let envelope = js_do_sql_exec_raw_sync(self.raw_storage, query, js_params)
   if !js_prop_bool_or(envelope, "ok", false) {
@@ -865,14 +931,14 @@ pub fn SqlStorage::exec_raw(
   }
   let res = @js_ffi.js_obj_prop(envelope, "value")
   let raw_rows = @js_ffi.js_obj_prop(res, "rows")
-  let rows : Array[Array[Json]] = []
+  let rows : Array[Array[SqlValue]] = []
   let row_len = @js_ffi.js_array_len(raw_rows)
   for i = 0; i < row_len; i = i + 1 {
     let raw_row = @js_ffi.js_array_get(raw_rows, i)
-    let row : Array[Json] = []
+    let row : Array[SqlValue] = []
     let cell_len = @js_ffi.js_array_len(raw_row)
     for j = 0; j < cell_len; j = j + 1 {
-      row.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_row, j)))
+      row.push(js_val_to_sql_value(@js_ffi.js_array_get(raw_row, j)))
     }
     rows.push(row)
   }
@@ -885,8 +951,8 @@ pub fn SqlStorage::exec_raw(
   {
     rows,
     column_names,
-    rows_read: js_prop_int_or(res, "rowsRead", 0),
-    rows_written: js_prop_int_or(res, "rowsWritten", 0),
+    rows_read: js_prop_int64_or(res, "rowsRead", 0L),
+    rows_written: js_prop_int64_or(res, "rowsWritten", 0L),
   }
 }
 

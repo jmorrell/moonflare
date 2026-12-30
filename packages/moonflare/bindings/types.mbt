@@ -139,15 +139,182 @@ pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
 }
 
 ///|
-pub(all) struct SqlStorageRawResult {
-  rows : Array[Array[Json]]
-  column_names : Array[String]
-  rows_read : Int
-  rows_written : Int
+/// Parse an exact signed 64-bit decimal integer (supporting the full
+/// `Int64` range `[-9223372036854775808, 9223372036854775807]`) without
+/// overflowing on `Int64::min_value`.
+fn parse_sql_int64(raw : String) -> Int64? {
+  let len = raw.length()
+  if len == 0 {
+    return None
+  }
+  let mut idx = 0
+  let mut neg = false
+  if raw[0] == '-' {
+    neg = true
+    idx = 1
+  } else if raw[0] == '+' {
+    idx = 1
+  }
+  if idx >= len {
+    return None
+  }
+  // Accumulate negatively so Int64::MIN (-9223372036854775808) never overflows.
+  let min_div10 : Int64 = -922337203685477580L
+  let max_last_digit : Int64 = if neg { 8L } else { 7L }
+  let mut acc : Int64 = 0L
+  while idx < len {
+    let ch = raw[idx]
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    let digit = (ch.to_int() - 48).to_int64()
+    if acc < min_div10 || (acc == min_div10 && digit > max_last_digit) {
+      return None
+    }
+    acc = acc * 10L - digit
+    idx = idx + 1
+  }
+  if neg {
+    Some(acc)
+  } else {
+    Some(-acc)
+  }
 }
 
 ///|
-pub fn SqlStorageRawResult::one(self : SqlStorageRawResult) -> Array[Json]? {
+/// A dynamically typed SQLite cell or bind parameter value for
+/// `SqlStorage::exec_raw`, mapping 1-to-1 to SQLite's five storage classes
+/// (`NULL`, `INTEGER`, `REAL`, `TEXT`, `BLOB`).
+#derive(Eq, Debug)
+pub(all) enum SqlValue {
+  Null
+  Int(Int64)
+  Real(Double)
+  Text(String)
+  Blob(Bytes)
+}
+
+///|
+/// Return `true` if this SQL value is `SqlValue::Null`.
+pub fn SqlValue::is_null(self : SqlValue) -> Bool {
+  self is Null
+}
+
+///|
+/// Extract an `Int64` if this value is `SqlValue::Int`.
+pub fn SqlValue::as_int(self : SqlValue) -> Int64? {
+  match self {
+    Int(i) => Some(i)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `Double` if this value is `SqlValue::Real`.
+///
+/// Preserves strict SQLite storage-class separation: returns `None` for
+/// `SqlValue::Int` (use `as_int()` for integer columns). Note that on
+/// Cloudflare's JS SQLite bridge (`workerd`), integral `REAL` values such as
+/// `3.0` arrive as JS safe-integer numbers and decode as `SqlValue::Int(3L)`.
+pub fn SqlValue::as_real(self : SqlValue) -> Double? {
+  match self {
+    Real(r) => Some(r)
+    _ => None
+  }
+}
+
+///|
+/// Extract a `String` if this value is `SqlValue::Text`.
+pub fn SqlValue::as_text(self : SqlValue) -> String? {
+  match self {
+    Text(s) => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Extract raw `Bytes` if this value is `SqlValue::Blob`.
+pub fn SqlValue::as_blob(self : SqlValue) -> Bytes? {
+  match self {
+    Blob(b) => Some(b)
+    _ => None
+  }
+}
+
+///|
+/// Project a `SqlValue` into a `Json` value:
+/// - `Null` -> `Json::null()`
+/// - `Int(i)` -> `Json::number(i.to_double())`
+/// - `Real(r)` -> `Json::number(r)`
+/// - `Text(s)` -> `Json::string(s)`
+/// - `Blob(b)` -> `Json::array` of unsigned byte integers (`0..255`), keeping
+///   binary blobs distinct from `Text` strings in JSON output.
+pub fn SqlValue::to_json(self : SqlValue) -> Json {
+  match self {
+    Null => Json::null()
+    Int(i) => Json::number(i.to_double())
+    Real(r) => Json::number(r)
+    Text(s) => Json::string(s)
+    Blob(b) => {
+      let arr : Array[Json] = Array(capacity=b.length())
+      for i = 0; i < b.length(); i = i + 1 {
+        arr.push(Json::number(b[i].to_int().to_double()))
+      }
+      Json::array(arr)
+    }
+  }
+}
+
+///|
+/// Convert a `Json` value into a `SqlValue` for migrating JSON parameters or
+/// values into `exec_raw`:
+/// - `Null` -> `SqlValue::Null`
+/// - `True` / `False` -> `SqlValue::Int(1L)` / `SqlValue::Int(0L)`
+/// - `Number` -> `SqlValue::Int` when exact `Int64` (via `repr`) or within the
+///   IEEE-754 safe-integer range (`±(2^53 - 1)`), otherwise `SqlValue::Real`
+/// - `String(s)` -> `SqlValue::Text(s)`
+/// - `Array` / `Object` -> `SqlValue::Text` containing serialized JSON
+pub fn SqlValue::from_json(value : Json) -> SqlValue {
+  match value {
+    Null => SqlValue::Null
+    True => SqlValue::Int(1L)
+    False => SqlValue::Int(0L)
+    Number(n, repr~) => {
+      match repr {
+        Some(raw) =>
+          match parse_sql_int64(raw) {
+            Some(i) => return SqlValue::Int(i)
+            None => ()
+          }
+        None => ()
+      }
+      if !n.is_nan() &&
+        !n.is_inf() &&
+        n.trunc() == n &&
+        n >= -9007199254740991.0 &&
+        n <= 9007199254740991.0 {
+        SqlValue::Int(n.to_int64())
+      } else {
+        SqlValue::Real(n)
+      }
+    }
+    String(s) => SqlValue::Text(s)
+    Array(_) | Object(_) => SqlValue::Text(@runtime.stringify_json(value))
+  }
+}
+
+///|
+pub(all) struct SqlStorageRawResult {
+  rows : Array[Array[SqlValue]]
+  column_names : Array[String]
+  rows_read : Int64
+  rows_written : Int64
+}
+
+///|
+pub fn SqlStorageRawResult::one(
+  self : SqlStorageRawResult,
+) -> Array[SqlValue]? {
   if self.rows.length() > 0 {
     Some(self.rows[0])
   } else {
@@ -158,8 +325,24 @@ pub fn SqlStorageRawResult::one(self : SqlStorageRawResult) -> Array[Json]? {
 ///|
 pub fn SqlStorageRawResult::to_array(
   self : SqlStorageRawResult,
-) -> Array[Array[Json]] {
+) -> Array[Array[SqlValue]] {
   self.rows
+}
+
+///|
+/// Convert every positional row into `Array[Json]` via `SqlValue::to_json`.
+pub fn SqlStorageRawResult::rows_json(
+  self : SqlStorageRawResult,
+) -> Array[Array[Json]] {
+  let out : Array[Array[Json]] = Array(capacity=self.rows.length())
+  for row in self.rows {
+    let json_row : Array[Json] = Array(capacity=row.length())
+    for cell in row {
+      json_row.push(cell.to_json())
+    }
+    out.push(json_row)
+  }
+  out
 }
 
 ///|

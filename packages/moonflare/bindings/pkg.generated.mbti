@@ -200,16 +200,17 @@ pub struct SqlStorage {
 }
 pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
 pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
-pub fn SqlStorage::exec_raw(Self, String, params? : Array[@json.Json]) -> SqlStorageRawResult raise @runtime.HostError
+pub fn SqlStorage::exec_raw(Self, String, params? : Array[SqlValue]) -> SqlStorageRawResult raise @runtime.HostError
 
 pub(all) struct SqlStorageRawResult {
-  rows : Array[Array[@json.Json]]
+  rows : Array[Array[SqlValue]]
   column_names : Array[String]
-  rows_read : Int32
-  rows_written : Int32
+  rows_read : Int64
+  rows_written : Int64
 }
-pub fn SqlStorageRawResult::one(Self) -> Array[@json.Json]?
-pub fn SqlStorageRawResult::to_array(Self) -> Array[Array[@json.Json]]
+pub fn SqlStorageRawResult::one(Self) -> Array[SqlValue]?
+pub fn SqlStorageRawResult::rows_json(Self) -> Array[Array[@json.Json]]
+pub fn SqlStorageRawResult::to_array(Self) -> Array[Array[SqlValue]]
 
 pub(all) struct SqlStorageResult {
   rows : Array[@json.Json]
@@ -221,6 +222,22 @@ pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise @json.JsonDecodeError
 pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SqlValue {
+  Null
+  Int(Int64)
+  Real(Double)
+  Text(String)
+  Blob(Bytes)
+}
+pub fn SqlValue::as_blob(Self) -> Bytes?
+pub fn SqlValue::as_int(Self) -> Int64?
+pub fn SqlValue::as_real(Self) -> Double?
+pub fn SqlValue::as_text(Self) -> String?
+pub fn SqlValue::from_json(@json.Json) -> Self
+pub fn SqlValue::is_null(Self) -> Bool
+pub fn SqlValue::to_json(Self) -> @json.Json
 
 pub(all) struct StreamingFetchResponse {
   status : Int32
