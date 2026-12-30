@@ -200,6 +200,16 @@ pub struct SqlStorage {
 }
 pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
 pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
+pub fn SqlStorage::exec_raw(Self, String, params? : Array[@json.Json]) -> SqlStorageRawResult raise @runtime.HostError
+
+pub(all) struct SqlStorageRawResult {
+  rows : Array[Array[@json.Json]]
+  column_names : Array[String]
+  rows_read : Int32
+  rows_written : Int32
+}
+pub fn SqlStorageRawResult::one(Self) -> Array[@json.Json]?
+pub fn SqlStorageRawResult::to_array(Self) -> Array[Array[@json.Json]]
 
 pub(all) struct SqlStorageResult {
   rows : Array[@json.Json]

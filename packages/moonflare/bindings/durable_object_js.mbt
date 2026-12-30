@@ -156,6 +156,33 @@ extern "js" fn js_do_sql_exec_sync(
   #| }
 
 ///|
+extern "js" fn js_do_sql_exec_raw_sync(
+  storage : @runtime.JsAny,
+  query : String,
+  params : @runtime.JsAny,
+) -> @runtime.JsAny =
+  #| (s, query, params) => {
+  #|   try {
+  #|     if (!s || !s.sql || typeof s.sql.exec !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")" };
+  #|     }
+  #|     const cur = s.sql.exec(query, ...params);
+  #|     const rows = Array.from(cur.raw());
+  #|     return {
+  #|       ok: true,
+  #|       value: {
+  #|         rows,
+  #|         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+  #|         rowsRead: Number(cur.rowsRead || 0) | 0,
+  #|         rowsWritten: Number(cur.rowsWritten || 0) | 0,
+  #|       },
+  #|     };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_do_sql_database_size_sync(
   storage : @runtime.JsAny,
 ) -> @runtime.JsAny =
@@ -802,6 +829,52 @@ pub fn SqlStorage::exec(
   let row_len = @js_ffi.js_array_len(raw_rows)
   for i = 0; i < row_len; i = i + 1 {
     rows.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_rows, i)))
+  }
+  let raw_cols = @js_ffi.js_obj_prop(res, "columnNames")
+  let column_names : Array[String] = []
+  let col_len = @js_ffi.js_array_len(raw_cols)
+  for i = 0; i < col_len; i = i + 1 {
+    column_names.push(@js_ffi.js_as_string(@js_ffi.js_array_get(raw_cols, i)))
+  }
+  {
+    rows,
+    column_names,
+    rows_read: js_prop_int_or(res, "rowsRead", 0),
+    rows_written: js_prop_int_or(res, "rowsWritten", 0),
+  }
+}
+
+///|
+/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object
+/// and return positional row arrays (`cursor.raw()`), preserving duplicate
+/// column names from JOINs without object-key collisions.
+pub fn SqlStorage::exec_raw(
+  self : SqlStorage,
+  query : String,
+  params~ : Array[Json] = [],
+) -> SqlStorageRawResult raise @runtime.HostError {
+  let js_params = @js_ffi.js_array_new()
+  for p in params {
+    @js_ffi.js_array_push(js_params, @runtime.json_to_js_val(p))
+  }
+  let envelope = js_do_sql_exec_raw_sync(self.raw_storage, query, js_params)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
+    )
+  }
+  let res = @js_ffi.js_obj_prop(envelope, "value")
+  let raw_rows = @js_ffi.js_obj_prop(res, "rows")
+  let rows : Array[Array[Json]] = []
+  let row_len = @js_ffi.js_array_len(raw_rows)
+  for i = 0; i < row_len; i = i + 1 {
+    let raw_row = @js_ffi.js_array_get(raw_rows, i)
+    let row : Array[Json] = []
+    let cell_len = @js_ffi.js_array_len(raw_row)
+    for j = 0; j < cell_len; j = j + 1 {
+      row.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_row, j)))
+    }
+    rows.push(row)
   }
   let raw_cols = @js_ffi.js_obj_prop(res, "columnNames")
   let column_names : Array[String] = []

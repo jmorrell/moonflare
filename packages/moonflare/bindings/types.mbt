@@ -139,6 +139,30 @@ pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
 }
 
 ///|
+pub(all) struct SqlStorageRawResult {
+  rows : Array[Array[Json]]
+  column_names : Array[String]
+  rows_read : Int
+  rows_written : Int
+}
+
+///|
+pub fn SqlStorageRawResult::one(self : SqlStorageRawResult) -> Array[Json]? {
+  if self.rows.length() > 0 {
+    Some(self.rows[0])
+  } else {
+    None
+  }
+}
+
+///|
+pub fn SqlStorageRawResult::to_array(
+  self : SqlStorageRawResult,
+) -> Array[Array[Json]] {
+  self.rows
+}
+
+///|
 /// Decode every row of a SQL result into a typed value.
 pub fn[T : FromJson] SqlStorageResult::rows_as(
   self : SqlStorageResult,

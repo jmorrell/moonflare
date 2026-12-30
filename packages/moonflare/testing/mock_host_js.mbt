@@ -770,6 +770,19 @@ extern "js" fn js_create_test_helpers_with(
   #|             toArray() {
   #|               return rows;
   #|             },
+  #|             raw() {
+  #|               return rows
+  #|                 .map((row) => {
+  #|                   if (Array.isArray(row)) return row;
+  #|                   if (row && typeof row === "object") {
+  #|                     return columnNames.map((col) =>
+  #|                       row[col] === undefined ? null : row[col],
+  #|                     );
+  #|                   }
+  #|                   return [row];
+  #|                 })
+  #|                 [Symbol.iterator]();
+  #|             },
   #|             columnNames,
   #|             rowsRead: rows.length,
   #|             rowsWritten: 0,

@@ -104,6 +104,40 @@ test "bindings: SqlStorageResult typed row helpers" {
 }
 
 ///|
+test "bindings: SqlStorageRawResult one, to_array, and duplicate columns" {
+  let rows : Array[Array[Json]] = [
+    [Json::string("Ann"), Json::string("Waltz House")],
+    [Json::string("Bob"), Json::null()],
+  ]
+  let result : SqlStorageRawResult = {
+    rows,
+    column_names: ["name", "name"],
+    rows_read: 2,
+    rows_written: 0,
+  }
+  assert_eq(result.column_names, ["name", "name"])
+  assert_eq(result.rows_read, 2)
+  assert_eq(result.rows_written, 0)
+  let arr = result.to_array()
+  assert_eq(arr.length(), 2)
+  assert_eq(arr[0], [Json::string("Ann"), Json::string("Waltz House")])
+  assert_eq(arr[1], [Json::string("Bob"), Json::null()])
+  assert_eq(
+    result.one(),
+    Some([Json::string("Ann"), Json::string("Waltz House")]),
+  )
+  let empty : SqlStorageRawResult = {
+    rows: [],
+    column_names: ["name", "name"],
+    rows_read: 0,
+    rows_written: 1,
+  }
+  assert_eq(empty.one(), None)
+  assert_eq(empty.to_array().length(), 0)
+  assert_eq(empty.rows_written, 1)
+}
+
+///|
 test "bindings: WebSocketMessage variants carry payloads" {
   let text = WebSocketMessage::Text("hello")
   match text {

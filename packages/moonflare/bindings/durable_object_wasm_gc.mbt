@@ -275,6 +275,51 @@ pub fn SqlStorage::exec(
 }
 
 ///|
+/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object
+/// and return positional row arrays (`cursor.raw()`), preserving duplicate
+/// column names from JOINs without object-key collisions.
+pub fn SqlStorage::exec_raw(
+  self : SqlStorage,
+  query : String,
+  params~ : Array[Json] = [],
+) -> SqlStorageRawResult raise @runtime.HostError {
+  let resp = host_call_sync("do.storage.sql.exec_raw", {
+    "doId": self.do_id,
+    "query": query,
+    "params": Json::array(params),
+  })
+  let obj = parse_meta_object(resp.meta)
+  let rows : Array[Array[Json]] = []
+  match obj.get("rows") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          Array(cells) => rows.push(cells)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  let column_names : Array[String] = []
+  match obj.get("columnNames") {
+    Some(Array(arr)) =>
+      for item in arr {
+        match item {
+          String(s) => column_names.push(s)
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  {
+    rows,
+    column_names,
+    rows_read: obj_get_int_or(obj, "rowsRead", 0),
+    rows_written: obj_get_int_or(obj, "rowsWritten", 0),
+  }
+}
+
+///|
 /// Return the synchronous SQLite database size in bytes.
 pub fn SqlStorage::database_size(
   self : SqlStorage,

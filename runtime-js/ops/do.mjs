@@ -91,6 +91,24 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
         rowsWritten: Number(cur.rowsWritten || 0) | 0,
       });
     }
+    case "do.storage.sql.exec_raw": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.sql || typeof state.storage.sql.exec !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object SQLite storage is not enabled for this class (configure storage: \"sqlite\")",
+        );
+      }
+      const query = String(meta.query || "");
+      const params = Array.isArray(meta.params) ? meta.params : [];
+      const cur = state.storage.sql.exec(query, ...params);
+      const rows = Array.from(cur.raw());
+      return ok({
+        rows,
+        columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
+        rowsRead: Number(cur.rowsRead || 0) | 0,
+        rowsWritten: Number(cur.rowsWritten || 0) | 0,
+      });
+    }
     case "do.storage.sql.database_size": {
       const state = getDoState(context, meta, op);
       if (!state.storage || !state.storage.sql) {
@@ -409,6 +427,7 @@ export async function dispatchDoOp(op, meta, body, context) {
       return ok({ ok: true });
     }
     case "do.storage.sql.exec":
+    case "do.storage.sql.exec_raw":
     case "do.storage.sql.database_size":
     case "do.storage.kv.get":
     case "do.storage.kv.put":

@@ -1,9 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
 import { bindings } from "cf/config";
+import { build as esbuild } from "esbuild";
 import { validateCloudflareDurableObjectExports } from "../vite-plugin/durable-objects.mjs";
+import { moonflareJs } from "../vite-plugin/js.mjs";
+import { moonflareWasm } from "../vite-plugin/wasm.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
@@ -612,4 +616,347 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
       }),
     ).resolves.toBeUndefined();
   });
+});
+
+describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
+  for (const target of ["js", "wasm-gc"]) {
+    it(
+      `executes duplicate-column JOIN, params, null/blob parity, empty rows, and errors via exec_raw in real workerd on ${target}`,
+      async () => {
+        const workDir = fs.mkdtempSync(
+          path.join(os.tmpdir(), `moonflare-sql-exec-raw-${target}-`),
+        );
+        try {
+          fs.symlinkSync(
+            path.join(ROOT, "node_modules"),
+            path.join(workDir, "node_modules"),
+            "dir",
+          );
+          const appDir = path.join(workDir, "app");
+          fs.mkdirSync(appDir, { recursive: true });
+          fs.writeFileSync(
+            path.join(workDir, "moon.work"),
+            [
+              "members = [",
+              `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+              `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+              '  "./app",',
+              "]",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "moon.mod"),
+            [
+              'name = "sql_exec_raw_worker"',
+              'version = "0.1.0"',
+              "import {",
+              '  "jmorrell/moonflare@0.1.0",',
+              "}",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "moon.pkg"),
+            [
+              "import {",
+              '  "jmorrell/moonflare/bindings",',
+              '  "jmorrell/moonflare/http",',
+              '  "jmorrell/moonflare/runtime",',
+              '  "moonbitlang/core/json",',
+              "}",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "cloudflare.config.ts"),
+            [
+              'import { bindings, defineConfig, exports } from "cf/config";',
+              "export default defineConfig({",
+              "  worker: {",
+              `    name: "sql-exec-raw-${target}",`,
+              '    compatibilityDate: "2026-03-01",',
+              "    env: {",
+              '      RAW_SQL: bindings.durableObject({ exportName: "RawSqlDo" }),',
+              "    },",
+              "    exports: {",
+              '      RawSqlDo: exports.durableObject({ storage: "sqlite" }),',
+              "    },",
+              "  },",
+              "});",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "worker.mbt"),
+            [
+              "///|",
+              "pub struct RawSqlDo {",
+              "  ctx : @bindings.DurableObjectContext",
+              "}",
+              "",
+              "///|",
+              "pub impl @bindings.DurableObject for RawSqlDo with init(ctx, _env) {",
+              "  let create_studios =",
+              "    #| CREATE TABLE IF NOT EXISTS studios (",
+              "    #|   id INTEGER PRIMARY KEY,",
+              "    #|   name TEXT NOT NULL",
+              "    #| )",
+              "  let _ = ctx.storage.sql.exec_raw(create_studios)",
+              "  let create_people =",
+              "    #| CREATE TABLE IF NOT EXISTS people (",
+              "    #|   id INTEGER PRIMARY KEY,",
+              "    #|   name TEXT NOT NULL,",
+              "    #|   studio_id INTEGER NOT NULL,",
+              "    #|   note TEXT,",
+              "    #|   raw_blob BLOB",
+              "    #| )",
+              "  let _ = ctx.storage.sql.exec_raw(create_people)",
+              "  { ctx, }",
+              "}",
+              "",
+              "///|",
+              "fn raw_rows_to_json(rows : Array[Array[Json]]) -> Json {",
+              "  let out : Array[Json] = []",
+              "  for row in rows {",
+              "    out.push(Json::array(row))",
+              "  }",
+              "  Json::array(out)",
+              "}",
+              "",
+              "///|",
+              "fn strings_to_json(items : Array[String]) -> Json {",
+              "  let out : Array[Json] = []",
+              "  for s in items {",
+              "    out.push(Json::string(s))",
+              "  }",
+              "  Json::array(out)",
+              "}",
+              "",
+              "///|",
+              "pub fn RawSqlDo::seed_and_join(self : RawSqlDo) -> Json raise Error {",
+              '  let ins1 = self.ctx.storage.sql.exec_raw("INSERT INTO studios (id, name) VALUES (?, ?)", params=[Json::number(1.0), Json::string("Waltz House")])',
+              '  let ins2 = self.ctx.storage.sql.exec_raw("INSERT INTO people (id, name, studio_id, note, raw_blob) VALUES (?, ?, ?, ?, X\'010203\')", params=[Json::number(1.0), Json::string("Ann"), Json::number(1.0), Json::null()])',
+              "  let join_sql =",
+              "    #| SELECT people.name, studios.name",
+              "    #| FROM people",
+              "    #| JOIN studios ON studios.id = people.studio_id",
+              "  let res = self.ctx.storage.sql.exec_raw(join_sql)",
+              "  let first_json : Json = match res.one() {",
+              "    Some(row) => Json::array(row)",
+              "    None => Json::null()",
+              "  }",
+              "  {",
+              '    "insert_rows_written": ins1.rows_written + ins2.rows_written,',
+              '    "insert_rows_len": ins1.rows.length() + ins2.rows.length(),',
+              '    "column_names": strings_to_json(res.column_names),',
+              '    "rows": raw_rows_to_json(res.rows),',
+              '    "to_array": raw_rows_to_json(res.to_array()),',
+              '    "one": first_json,',
+              '    "rows_read": res.rows_read,',
+              '    "rows_written": res.rows_written,',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub fn RawSqlDo::param_and_empty(self : RawSqlDo, target_name : String) -> Json raise Error {",
+              "  let sql =",
+              "    #| SELECT people.name, studios.name, people.note",
+              "    #| FROM people",
+              "    #| JOIN studios ON studios.id = people.studio_id",
+              "    #| WHERE people.name = ?",
+              "  let res = self.ctx.storage.sql.exec_raw(sql, params=[Json::string(target_name)])",
+              "  let first_json : Json = match res.one() {",
+              "    Some(row) => Json::array(row)",
+              "    None => Json::null()",
+              "  }",
+              "  {",
+              '    "column_names": strings_to_json(res.column_names),',
+              '    "rows": raw_rows_to_json(res.rows),',
+              '    "one": first_json,',
+              '    "rows_read": res.rows_read,',
+              '    "rows_written": res.rows_written,',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub fn RawSqlDo::blob_parity(self : RawSqlDo) -> Json raise Error {",
+              '  let sql = "SELECT note, raw_blob FROM people WHERE id = 1"',
+              "  let obj_res = self.ctx.storage.sql.exec(sql)",
+              "  let raw_res = self.ctx.storage.sql.exec_raw(sql)",
+              "  {",
+              '    "exec_one": obj_res.one().unwrap_or(Json::null()),',
+              '    "raw_one": match raw_res.one() { Some(r) => Json::array(r); None => Json::null() },',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub fn RawSqlDo::bad_sql(self : RawSqlDo) -> String {",
+              '  let _ = self.ctx.storage.sql.exec_raw("SELECT * FROM missing_table") catch {',
+              "    @runtime.HostError(msg) => return msg",
+              "  }",
+              '  "unexpected-ok"',
+              "}",
+              "",
+              "///|",
+              "pub async fn fetch(",
+              "  req : @http.Request,",
+              "  env : AppEnv,",
+              "  _ctx : @runtime.ExecutionContext,",
+              ") -> @http.Response raise Error {",
+              '  let stub = env.raw_sql().get_by_name("room-1")',
+              "  match req.url.pathname {",
+              '    "/seed-and-join" => @http.Response::json(stub.seed_and_join())',
+              '    "/param" => @http.Response::json(stub.param_and_empty(req.query("name").unwrap_or("")))',
+              '    "/blob-parity" => @http.Response::json(stub.blob_parity())',
+              '    "/bad-sql" => @http.Response::text(stub.bad_sql())',
+              "    _ => @http.Response::not_found()",
+              "  }",
+              "}",
+              "",
+            ].join("\n"),
+          );
+
+          const workerMbt = path.join(appDir, "worker.mbt");
+          const plugin =
+            target === "wasm-gc"
+              ? moonflareWasm({ release: false, wasmOpt: false })
+              : moonflareJs({ release: false });
+          const pluginCtx = { addWatchFile() {} };
+          let entrySource = await plugin.load.call(pluginCtx, workerMbt);
+          expect(entrySource).toBeTruthy();
+
+          const manifestModules = {};
+          if (target === "wasm-gc") {
+            const match = entrySource.match(/from\s+"([^"]+\.wasm)\?module"/);
+            expect(match).toBeTruthy();
+            const wasmPath = match[1];
+            manifestModules["worker.wasm"] = {
+              type: "wasm",
+              contents: new Uint8Array(fs.readFileSync(wasmPath)),
+            };
+            entrySource = entrySource.replace(
+              `"${wasmPath}?module"`,
+              '"./worker.wasm"',
+            );
+          }
+
+          const bundled = await esbuild({
+            stdin: {
+              contents: entrySource,
+              resolveDir: appDir,
+              sourcefile: "worker-entry.mjs",
+            },
+            bundle: true,
+            format: "esm",
+            target: "es2022",
+            platform: "neutral",
+            write: false,
+            external: ["cloudflare:workers", "./worker.wasm"],
+          });
+          manifestModules["index.js"] = {
+            type: "esm",
+            contents: bundled.outputFiles[0].text,
+          };
+
+          const workerName = `sql-exec-raw-${target}`;
+          const mf = new Miniflare({
+            workers: [
+              {
+                config: {
+                  name: workerName,
+                  compatibilityDate: "2026-03-01",
+                  compatibilityFlags:
+                    target === "wasm-gc"
+                      ? ["wasm_esm_integration_builtins"]
+                      : [],
+                  env: {
+                    RAW_SQL: {
+                      type: "durable-object",
+                      worker: workerName,
+                      exportName: "RawSqlDo",
+                    },
+                  },
+                  exports: {
+                    RawSqlDo: {
+                      type: "durable-object",
+                      storage: "sqlite",
+                    },
+                  },
+                  manifest: {
+                    mainModule: "index.js",
+                    modules: manifestModules,
+                  },
+                },
+              },
+            ],
+          });
+
+          try {
+            // 1. Seed tables and execute Sam Ruby's exact duplicate-column JOIN via exec_raw
+            const joinResp = await mf.dispatchFetch(
+              "https://example.com/seed-and-join",
+            );
+            expect(joinResp.status).toBe(200);
+            const joinData = await joinResp.json();
+            expect(joinData.insert_rows_written).toBeGreaterThanOrEqual(2);
+            expect(joinData.insert_rows_len).toBe(0);
+            expect(joinData.column_names).toEqual(["name", "name"]);
+            expect(joinData.rows).toEqual([["Ann", "Waltz House"]]);
+            expect(joinData.to_array).toEqual([["Ann", "Waltz House"]]);
+            expect(joinData.one).toEqual(["Ann", "Waltz House"]);
+            expect(joinData.rows_read).toBeGreaterThan(0);
+            expect(joinData.rows_written).toBe(0);
+
+            // 2. Parameterized query with NULL cell
+            const paramHit = await mf.dispatchFetch(
+              "https://example.com/param?name=Ann",
+            );
+            expect(paramHit.status).toBe(200);
+            const paramHitData = await paramHit.json();
+            expect(paramHitData.column_names).toEqual(["name", "name", "note"]);
+            expect(paramHitData.rows).toEqual([["Ann", "Waltz House", null]]);
+            expect(paramHitData.one).toEqual(["Ann", "Waltz House", null]);
+            expect(paramHitData.rows_read).toBeGreaterThan(0);
+            expect(paramHitData.rows_written).toBe(0);
+
+            // 3. Empty result set preserves column_names and returns one() == None
+            const paramMiss = await mf.dispatchFetch(
+              "https://example.com/param?name=Nobody",
+            );
+            expect(paramMiss.status).toBe(200);
+            const paramMissData = await paramMiss.json();
+            expect(paramMissData.column_names).toEqual(["name", "name", "note"]);
+            expect(paramMissData.rows).toEqual([]);
+            expect(paramMissData.one).toBeNull();
+            expect(paramMissData.rows_written).toBe(0);
+
+            // 4. NULL and BLOB (ArrayBuffer) round-trip identically to exec()
+            const parityResp = await mf.dispatchFetch(
+              "https://example.com/blob-parity",
+            );
+            expect(parityResp.status).toBe(200);
+            const parity = await parityResp.json();
+            expect(parity.raw_one).toEqual([
+              parity.exec_one.note,
+              parity.exec_one.raw_blob,
+            ]);
+            expect(parity.raw_one[0]).toBeNull();
+
+            // 5. SQLite error propagates cleanly as @runtime.HostError
+            const badResp = await mf.dispatchFetch(
+              "https://example.com/bad-sql",
+            );
+            expect(badResp.status).toBe(200);
+            expect(await badResp.text()).toMatch(/no such table: missing_table/i);
+          } finally {
+            await mf.dispose();
+          }
+        } finally {
+          fs.rmSync(workDir, { recursive: true, force: true });
+        }
+      },
+      60_000,
+    );
+  }
 });

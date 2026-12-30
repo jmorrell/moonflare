@@ -19,6 +19,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       let seeded = do_ctx.storage.get("seed").unwrap_or(Json::null())
       do_ctx.storage.put("seen", Json::string(greeting))
       let sql_res = do_ctx.storage.sql.exec("SELECT count")
+      let sql_raw = do_ctx.storage.sql.exec_raw("SELECT count")
       let upstream = @bindings.fetch(
         "https://api.example.com/echo",
         http_method="POST",
@@ -29,6 +30,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
           "greeting": greeting,
           "seeded": seeded,
           "rows": sql_res.rows.length(),
+          "raw_first": sql_raw.one().unwrap_or([]),
           "echo": upstream.text(),
         },
         status=201,
@@ -44,6 +46,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       assert_eq(obj.get("greeting"), Some(Json::string("hi")))
       assert_eq(obj.get("seeded"), Some(Json::string("init")))
       assert_eq(obj.get("rows"), Some(Json::number(1.0)))
+      assert_eq(obj.get("raw_first"), Some(Json::array([Json::number(3.0)])))
       assert_eq(obj.get("echo"), Some(Json::string("{\"ok\":true}")))
     }
     _ => fail("expected JSON object response")

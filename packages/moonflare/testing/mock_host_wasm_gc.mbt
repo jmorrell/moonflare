@@ -215,6 +215,50 @@ fn TestEnv::handle_mock_op(
           )
       }
     }
+    "do.storage.sql.exec_raw" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let query = env_json_string_or(obj, "query", "")
+      let params = match obj.get("params") {
+        Some(j) => env_json_array(j)
+        None => []
+      }
+      match self.call_sql_mock(query, params) {
+        Some(rows) => {
+          let col_names = sql_column_names(rows)
+          let cols : Array[Json] = []
+          for c in col_names {
+            cols.push(Json::string(c))
+          }
+          let raw_rows : Array[Json] = []
+          for row in rows {
+            match row {
+              Array(cells) => raw_rows.push(Json::array(cells))
+              Object(m) => {
+                let cells : Array[Json] = []
+                for c in col_names {
+                  cells.push(m.get(c).unwrap_or(Json::null()))
+                }
+                raw_rows.push(Json::array(cells))
+              }
+              other => raw_rows.push(Json::array([other]))
+            }
+          }
+          wasm_ok({
+            "rows": Json::array(raw_rows),
+            "columnNames": Json::array(cols),
+            "rowsRead": rows.length(),
+            "rowsWritten": 0,
+          })
+        }
+        None =>
+          Err(
+            "No SQL mock configured for query: \{query} (call TestEnv::with_sql_rows / with_sql_handler)",
+          )
+      }
+    }
     "do.storage.sql.database_size" => {
       let do_id = env_json_string_or(obj, "doId", "")
       if !self.do_storage.contains(do_id) {

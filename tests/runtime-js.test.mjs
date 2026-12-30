@@ -503,6 +503,106 @@ describe("cf-dispatch executeHostOp", () => {
     ).rejects.toThrow(/No Durable Object state registered/);
   });
 
+  it("do.storage.sql.exec_raw materializes iterable cursor rows with duplicate column names", async () => {
+    const sqlCalls = [];
+    const state = {
+      id: { name: "sql-room", toString: () => "do-sql-1" },
+      storage: {
+        sql: {
+          exec(query, ...params) {
+            sqlCalls.push({ query, params });
+            let drained = false;
+            const rawRows = [
+              ["Ann", "Waltz House"],
+              ["Bob", null],
+            ];
+            return {
+              toArray() {
+                drained = true;
+                return [{ name: "Waltz House" }, { name: null }];
+              },
+              raw() {
+                // Plain custom iterable (no Array, no ES2025 Iterator.prototype.toArray)
+                let idx = 0;
+                return {
+                  [Symbol.iterator]() {
+                    return this;
+                  },
+                  next() {
+                    if (idx >= rawRows.length) {
+                      drained = true;
+                      return { done: true, value: undefined };
+                    }
+                    return { done: false, value: rawRows[idx++] };
+                  },
+                };
+              },
+              columnNames: ["name", "name"],
+              get rowsRead() {
+                return drained ? 2 : 0;
+              },
+              rowsWritten: 0,
+            };
+          },
+        },
+      },
+    };
+    const context = { env: {}, doStates: new Map([["do-sql-1", state]]) };
+    const meta = JSON.stringify({
+      doId: "do-sql-1",
+      query:
+        "SELECT people.name, studios.name FROM people JOIN studios ON studios.id = people.studio_id WHERE people.id >= ?",
+      params: [1],
+    });
+
+    const syncRes = executeHostOp.sync(
+      "do.storage.sql.exec_raw",
+      meta,
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(syncRes)).toEqual({
+      rows: [
+        ["Ann", "Waltz House"],
+        ["Bob", null],
+      ],
+      columnNames: ["name", "name"],
+      rowsRead: 2,
+      rowsWritten: 0,
+    });
+
+    const asyncRes = await executeHostOp(
+      "do.storage.sql.exec_raw",
+      meta,
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(asyncRes)).toEqual({
+      rows: [
+        ["Ann", "Waltz House"],
+        ["Bob", null],
+      ],
+      columnNames: ["name", "name"],
+      rowsRead: 2,
+      rowsWritten: 0,
+    });
+    expect(sqlCalls).toHaveLength(2);
+    expect(sqlCalls[0].params).toEqual([1]);
+
+    const plainState = {
+      id: { name: "plain", toString: () => "do-plain" },
+      storage: {},
+    };
+    expect(() =>
+      executeHostOp.sync(
+        "do.storage.sql.exec_raw",
+        JSON.stringify({ doId: "do-plain", query: "SELECT 1", params: [] }),
+        new Uint8Array(0),
+        { env: {}, doStates: new Map([["do-plain", plainState]]) },
+      ),
+    ).toThrow(/SQLite storage is not enabled/);
+  });
+
   it("throws descriptive errors for missing bindings and operation failures", async () => {
     await expect(
       executeHostOp(

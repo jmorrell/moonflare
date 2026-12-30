@@ -86,7 +86,7 @@ export function detectUsedBindings(artifactPath, { durableObjects = [] } = {}) {
   const checks = [
     ["stream", ["stream.create", "stream.write", "stream.close", "stream.abort", "stream.read", "stream.read_all", "stream.cancel"]],
     ["websocket", ["ws.pair", "ws.accept", "ws.send_text", "ws.send_bytes", "ws.close", "ws.serialize_attachment", "ws.deserialize_attachment"]],
-    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.database_size", "do.storage.kv.get", "do.storage.kv.put", "do.storage.kv.delete", "do.storage.kv.list", "do.storage.transaction_sync", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
+    ["do", ["do.fetch", "do.rpc", "do.new_unique_id", "do.accept_websocket", "do.get_websockets", "do.get_tags", "do.set_websocket_auto_response", "do.storage.get", "do.storage.put", "do.storage.delete", "do.storage.list", "do.storage.set_alarm", "do.storage.sql.exec", "do.storage.sql.exec_raw", "do.storage.sql.database_size", "do.storage.kv.get", "do.storage.kv.put", "do.storage.kv.delete", "do.storage.kv.list", "do.storage.transaction_sync", "do.block_concurrency_while_begin", "do.block_concurrency_while_end"]],
     ["service", ["service.fetch", "service.rpc"]],
     ["sockets", ["sockets.connect", "sockets.read", "sockets.write", "sockets.close"]],
     ["workflow", ["workflow.step_do", "workflow.step_sleep", "workflow.step_sleep_until", "workflow.step_wait_for_event"]],
