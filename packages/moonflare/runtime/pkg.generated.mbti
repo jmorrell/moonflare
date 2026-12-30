@@ -16,6 +16,8 @@ pub fn encode_utf8(String) -> Bytes
 
 pub fn js_val_to_json(@cf_sys.JsValue) -> @json.Json
 
+pub fn js_val_to_json_checked(@cf_sys.JsValue) -> @json.Json raise HostError
+
 pub fn json_to_js_val(@json.Json) -> @cf_sys.JsValue
 
 pub fn log_error(String, data? : @json.Json) -> Unit

@@ -1,8 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { bindings, exports as cfExports } from "cf/config";
 import { executeHostOp } from "../runtime-js/cf-dispatch.mjs";
+import { ok, stringifyStrictJson } from "../runtime-js/ops/common.mjs";
+import {
+  encodeStructuredValue,
+  decodeStructuredValue,
+} from "../runtime-js/ops/do.mjs";
+import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
 import { createWasmEngine } from "../runtime-js/wasm-host.mjs";
 import { createWasmEngineWith } from "../runtime-js/wasm-engine.mjs";
 import { settleAllWaitUntil } from "../runtime-js/ops/core.mjs";
@@ -636,6 +645,400 @@ describe("cf-dispatch executeHostOp", () => {
         { env: {}, doStates: new Map([["do-plain", plainState]]) },
       ),
     ).toThrow(/SQLite storage is not enabled/);
+  });
+
+  it("strict JSON bridge aligns Date/NaN/Infinity and rejects binary, BigInt, Map, and Set", async () => {
+    const json = stringifyStrictJson({
+      d: new Date("2025-01-02T03:04:05.678Z"),
+      badDate: new Date(NaN),
+      nan: Number.NaN,
+      inf: Number.POSITIVE_INFINITY,
+      ninf: Number.NEGATIVE_INFINITY,
+      ok: [1, "a", true, null],
+    });
+    expect(JSON.parse(json)).toEqual({
+      d: "2025-01-02T03:04:05.678Z",
+      badDate: null,
+      nan: null,
+      inf: null,
+      ninf: null,
+      ok: [1, "a", true, null],
+    });
+
+    const rejected = [
+      [new Uint8Array([1, 2]), /get_bytes/],
+      [new Uint8Array([1, 2]).buffer, /get_bytes/],
+      [new Int32Array([1, 2]), /get_bytes/],
+      [new DataView(new ArrayBuffer(4)), /get_bytes/],
+      [Buffer.from([1, 2, 3]), /get_bytes/],
+      [new Map([["a", 1]]), /get_structured/],
+      [new Set([1, 2]), /get_structured/],
+      [9007199254740993n, /get_structured/],
+      [{ nested: [1, new Uint8Array([9])] }, /get_bytes/],
+      [{ nested: 5n }, /exec_raw/],
+    ];
+    for (const [val, pattern] of rejected) {
+      expect(() => ok({ value: val })).toThrow(pattern);
+    }
+  });
+
+  it("do.storage.* handles null parity, delete(undefined) parity, bytes, structured values, pagination, and sql.exec Int64/blobs", async () => {
+    const map = new Map();
+    const listCalls = [];
+    const kvListCalls = [];
+    const filterKeys = (opts = {}) => {
+      const prefix = opts.prefix || "";
+      let keys = Array.from(map.keys())
+        .filter((k) => {
+          if (prefix && !k.startsWith(prefix)) return false;
+          if (opts.start != null && k < opts.start) return false;
+          if (opts.startAfter != null && k <= opts.startAfter) return false;
+          if (opts.end != null && k >= opts.end) return false;
+          return true;
+        })
+        .sort();
+      if (opts.reverse) keys.reverse();
+      if (opts.limit != null) keys = keys.slice(0, opts.limit);
+      return keys;
+    };
+    let deleteReturnsUndefined = false;
+    const state = {
+      id: { name: "rich", toString: () => "do-rich" },
+      storage: {
+        async get(k) {
+          return map.get(k);
+        },
+        async put(k, v) {
+          map.set(k, v);
+        },
+        async delete(k) {
+          if (deleteReturnsUndefined) return undefined;
+          return map.delete(k);
+        },
+        async list(opts = {}) {
+          listCalls.push({ ...opts });
+          const out = new Map();
+          for (const k of filterKeys(opts)) out.set(k, map.get(k));
+          return out;
+        },
+        kv: {
+          get(k) {
+            return map.get(k);
+          },
+          put(k, v) {
+            map.set(k, v);
+          },
+          delete(k) {
+            return map.delete(k);
+          },
+          list(opts = {}) {
+            kvListCalls.push({ ...opts });
+            return filterKeys(opts).map((k) => [k, map.get(k)]);
+          },
+        },
+        sql: {
+          exec(query) {
+            if (query.includes("BLOB")) {
+              return {
+                toArray: () => [{ data: new Uint8Array([1, 2]).buffer }],
+                columnNames: ["data"],
+                rowsRead: 1,
+                rowsWritten: 0,
+              };
+            }
+            return {
+              toArray: () => [{ id: 1 }],
+              columnNames: ["id"],
+              rowsRead: 5_000_000_000,
+              rowsWritten: 3_000_000_000,
+            };
+          },
+        },
+      },
+    };
+    const context = { env: {}, doStates: new Map([["do-rich", state]]) };
+
+    // 1. null parity & delete(undefined) -> false parity
+    await executeHostOp(
+      "do.storage.put",
+      JSON.stringify({ doId: "do-rich", key: "k_null", value: null }),
+      new Uint8Array(0),
+      context,
+    );
+    const gotNull = await executeHostOp(
+      "do.storage.get",
+      JSON.stringify({ doId: "do-rich", key: "k_null" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(gotNull)).toEqual({ found: true, value: null });
+    deleteReturnsUndefined = true;
+    const delUndef = await executeHostOp(
+      "do.storage.delete",
+      JSON.stringify({ doId: "do-rich", key: "absent" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(delUndef)).toEqual({ deleted: false });
+    deleteReturnsUndefined = false;
+
+    // 2. get_bytes / put_bytes via raw body channel (both async and sync kv)
+    const allBytes = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) allBytes[i] = i;
+    await executeHostOp(
+      "do.storage.put_bytes",
+      JSON.stringify({ doId: "do-rich", key: "bin:a" }),
+      allBytes,
+      context,
+    );
+    expect(map.get("bin:a")).toBeInstanceOf(Uint8Array);
+    const gotBytes = await executeHostOp(
+      "do.storage.get_bytes",
+      JSON.stringify({ doId: "do-rich", key: "bin:a" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(gotBytes)).toEqual({ found: true });
+    expect(Array.from(gotBytes.body)).toEqual(Array.from(allBytes));
+
+    executeHostOp.sync(
+      "do.storage.kv.put_bytes",
+      JSON.stringify({ doId: "do-rich", key: "bin:empty" }),
+      new Uint8Array(0),
+      context,
+    );
+    const gotEmpty = executeHostOp.sync(
+      "do.storage.kv.get_bytes",
+      JSON.stringify({ doId: "do-rich", key: "bin:empty" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(gotEmpty)).toEqual({ found: true });
+    expect(gotEmpty.body.length).toBe(0);
+
+    const missingBytes = await executeHostOp(
+      "do.storage.get_bytes",
+      JSON.stringify({ doId: "do-rich", key: "bin:missing" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(missingBytes)).toEqual({ found: false });
+
+    // Type mismatch: JSON get on binary fails; get_bytes on string/null fails
+    await expect(
+      executeHostOp(
+        "do.storage.get",
+        JSON.stringify({ doId: "do-rich", key: "bin:a" }),
+        new Uint8Array(0),
+        context,
+      ),
+    ).rejects.toThrow(/get_bytes/);
+    await executeHostOp(
+      "do.storage.put",
+      JSON.stringify({ doId: "do-rich", key: "txt", value: "hello" }),
+      new Uint8Array(0),
+      context,
+    );
+    await expect(
+      executeHostOp(
+        "do.storage.get_bytes",
+        JSON.stringify({ doId: "do-rich", key: "txt" }),
+        new Uint8Array(0),
+        context,
+      ),
+    ).rejects.toThrow(/expected binary value/);
+    expect(() =>
+      executeHostOp.sync(
+        "do.storage.kv.get_bytes",
+        JSON.stringify({ doId: "do-rich", key: "k_null" }),
+        new Uint8Array(0),
+        context,
+      ),
+    ).toThrow(/expected binary value/);
+
+    // 3. get_structured / put_structured (light $mf wire format + real V8 types)
+    const plainWire = encodeStructuredValue({ a: 1, b: ["x", true, null] });
+    expect(JSON.stringify(plainWire)).not.toContain("$mf");
+    expect(decodeStructuredValue(plainWire)).toEqual({
+      a: 1,
+      b: ["x", true, null],
+    });
+
+    const structuredWire = {
+      big: { $mf: "bigint", v: "9007199254740993" },
+      min: { $mf: "bigint", v: "-9223372036854775808" },
+      bytes: { $mf: "bytes", v: "3r7v/w==" },
+      date: { $mf: "date", v: 1735689600123 },
+      nan: { $mf: "num", v: "NaN" },
+      inf: { $mf: "num", v: "Infinity" },
+      ninf: { $mf: "num", v: "-Infinity" },
+      map: {
+        $mf: "map",
+        v: [[{ $mf: "bigint", v: "1" }, "one"]],
+      },
+      set: {
+        $mf: "set",
+        v: ["a", { $mf: "bigint", v: "2" }],
+      },
+      escaped: {
+        $mf: "obj",
+        v: { $mf: "bigint", v: "not-a-bigint" },
+      },
+    };
+    await executeHostOp(
+      "do.storage.put_structured",
+      JSON.stringify({ doId: "do-rich", key: "sv:1", value: structuredWire }),
+      new Uint8Array(0),
+      context,
+    );
+    const storedRaw = map.get("sv:1");
+    expect(storedRaw.big).toBe(9007199254740993n);
+    expect(storedRaw.min).toBe(-9223372036854775808n);
+    expect(storedRaw.bytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(storedRaw.bytes)).toEqual([0xde, 0xbe, 0xef, 0xff]);
+    expect(storedRaw.date).toBeInstanceOf(Date);
+    expect(storedRaw.date.getTime()).toBe(1735689600123);
+    expect(Number.isNaN(storedRaw.nan)).toBe(true);
+    expect(storedRaw.inf).toBe(Number.POSITIVE_INFINITY);
+    expect(storedRaw.ninf).toBe(Number.NEGATIVE_INFINITY);
+    expect(storedRaw.map).toBeInstanceOf(Map);
+    expect(storedRaw.map.get(1n)).toBe("one");
+    expect(storedRaw.set).toBeInstanceOf(Set);
+    expect(storedRaw.set.has(2n)).toBe(true);
+    expect(storedRaw.escaped).toEqual({ $mf: "bigint", v: "not-a-bigint" });
+
+    const gotStructured = await executeHostOp(
+      "do.storage.get_structured",
+      JSON.stringify({ doId: "do-rich", key: "sv:1" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(gotStructured)).toEqual({
+      found: true,
+      value: structuredWire,
+    });
+
+    executeHostOp.sync(
+      "do.storage.kv.put_structured",
+      JSON.stringify({ doId: "do-rich", key: "sv:kv", value: structuredWire }),
+      new Uint8Array(0),
+      context,
+    );
+    const gotKvStructured = executeHostOp.sync(
+      "do.storage.kv.get_structured",
+      JSON.stringify({ doId: "do-rich", key: "sv:kv" }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(gotKvStructured)).toEqual({
+      found: true,
+      value: structuredWire,
+    });
+
+    expect(() => encodeStructuredValue(9223372036854775808n)).toThrow(
+      /Int64 range/,
+    );
+    expect(() => encodeStructuredValue(new Date(NaN))).toThrow(/Invalid Date/);
+
+    // 4. list & kv.list pagination options forwarding
+    map.set("p:1", 1);
+    map.set("p:2", 2);
+    map.set("p:3", 3);
+    map.set("p:4", 4);
+    const listed = await executeHostOp(
+      "do.storage.list",
+      JSON.stringify({
+        doId: "do-rich",
+        prefix: "p:",
+        startAfter: "p:1",
+        end: "p:4",
+        reverse: true,
+        limit: 2,
+        allowConcurrency: true,
+        noCache: true,
+      }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(listed)).toEqual({ entries: [["p:3", 3], ["p:2", 2]] });
+    expect(listCalls[0]).toEqual({
+      prefix: "p:",
+      startAfter: "p:1",
+      end: "p:4",
+      reverse: true,
+      limit: 2,
+      allowConcurrency: true,
+      noCache: true,
+    });
+
+    const kvListed = executeHostOp.sync(
+      "do.storage.kv.list",
+      JSON.stringify({
+        doId: "do-rich",
+        prefix: "p:",
+        start: "p:2",
+        end: "p:4",
+        reverse: false,
+        limit: 5,
+      }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(kvListed)).toEqual({ entries: [["p:2", 2], ["p:3", 3]] });
+    expect(kvListCalls[0]).toEqual({
+      prefix: "p:",
+      start: "p:2",
+      end: "p:4",
+      reverse: false,
+      limit: 5,
+    });
+
+    // 5. sql.exec Int64 counts & BLOB error
+    const sqlRes = executeHostOp.sync(
+      "do.storage.sql.exec",
+      JSON.stringify({ doId: "do-rich", query: "SELECT 1", params: [] }),
+      new Uint8Array(0),
+      context,
+    );
+    expect(parseMeta(sqlRes)).toEqual({
+      rows: [{ id: 1 }],
+      columnNames: ["id"],
+      rowsRead: 5_000_000_000,
+      rowsWritten: 3_000_000_000,
+    });
+    expect(() =>
+      executeHostOp.sync(
+        "do.storage.sql.exec",
+        JSON.stringify({ doId: "do-rich", query: "SELECT BLOB", params: [] }),
+        new Uint8Array(0),
+        context,
+      ),
+    ).toThrow(/exec_raw/);
+  });
+
+  it("detectUsedBindings detects new DO bytes and structured storage opcodes", () => {
+    const ops = [
+      "do.storage.get_bytes",
+      "do.storage.put_bytes",
+      "do.storage.get_structured",
+      "do.storage.put_structured",
+      "do.storage.kv.get_bytes",
+      "do.storage.kv.put_bytes",
+      "do.storage.kv.get_structured",
+      "do.storage.kv.put_structured",
+    ];
+    for (const op of ops) {
+      const tmp = path.join(
+        os.tmpdir(),
+        `mf-opt-do-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`,
+      );
+      fs.writeFileSync(tmp, Buffer.from(`dummy ${op} payload`, "utf8"));
+      try {
+        expect(detectUsedBindings(tmp)).toContain("do");
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
+    }
   });
 
   it("throws descriptive errors for missing bindings and operation failures", async () => {

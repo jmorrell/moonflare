@@ -33,6 +33,14 @@ fn opt_int_json(v : Int?) -> Json {
 }
 
 ///|
+fn opt_bool_json(v : Bool?) -> Json {
+  match v {
+    Some(b) => Json::boolean(b)
+    None => Json::null()
+  }
+}
+
+///|
 fn opt_json(v : Json?) -> Json {
   v.unwrap_or(Json::null())
 }

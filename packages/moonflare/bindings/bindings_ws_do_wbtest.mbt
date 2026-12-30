@@ -76,8 +76,8 @@ test "bindings: SqlStorageResult typed row helpers" {
   let result : SqlStorageResult = {
     rows,
     column_names: ["id", "name"],
-    rows_read: 2,
-    rows_written: 0,
+    rows_read: 2L,
+    rows_written: 0L,
   }
   let parsed : Array[WsDoTestRow] = result.rows_as() catch { _ => [] }
   assert_eq(parsed.length(), 2)
@@ -96,8 +96,8 @@ test "bindings: SqlStorageResult typed row helpers" {
   let empty : SqlStorageResult = {
     rows: [],
     column_names: [],
-    rows_read: 0,
-    rows_written: 0,
+    rows_read: 0L,
+    rows_written: 0L,
   }
   let none : WsDoTestRow? = empty.one_as() catch { _ => None }
   assert_eq(none is None, true)
@@ -208,6 +208,50 @@ test "bindings: SqlStorageRawResult one, to_array, rows_json, and duplicate colu
   assert_eq(empty.to_array().length(), 0)
   assert_eq(empty.rows_json().length(), 0)
   assert_eq(empty.rows_written, 1L)
+}
+
+///|
+test "bindings: SqlStorageResult holds Int64 row counts" {
+  let big : SqlStorageResult = {
+    rows: [],
+    column_names: ["id"],
+    rows_read: 5_000_000_000L,
+    rows_written: 3_000_000_000L,
+  }
+  assert_eq(big.rows_read, 5_000_000_000L)
+  assert_eq(big.rows_written, 3_000_000_000L)
+}
+
+///|
+test "bindings: StructuredValue variants and from_json" {
+  let j : Json = {
+    "n": null,
+    "b": true,
+    "f": false,
+    "x": 3.5,
+    "s": "ok",
+    "arr": [1, "two"],
+  }
+  let sv = StructuredValue::from_json(j)
+  assert_eq(
+    sv,
+    StructuredValue::Object({
+      "n": StructuredValue::Null,
+      "b": StructuredValue::Bool(true),
+      "f": StructuredValue::Bool(false),
+      "x": StructuredValue::Number(3.5),
+      "s": StructuredValue::String("ok"),
+      "arr": StructuredValue::Array([
+        StructuredValue::Number(1.0),
+        StructuredValue::String("two"),
+      ]),
+    }),
+  )
+  let rich = StructuredValue::Map([
+    (StructuredValue::Int64(9007199254740993L), StructuredValue::Bytes(b"\x00\xff")),
+    (StructuredValue::Date(1735689600000L), StructuredValue::Set([StructuredValue::String("a")])),
+  ])
+  assert_eq(rich, rich)
 }
 
 ///|

@@ -120,8 +120,12 @@ pub async fn DurableObjectStorage::delete_alarm(Self) -> Unit raise @runtime.Hos
 pub async fn DurableObjectStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
 pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @runtime.HostError
 pub async fn[T : @json.FromJson] DurableObjectStorage::get_as(Self, String) -> T?
-pub async fn DurableObjectStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
+pub async fn DurableObjectStorage::get_bytes(Self, String) -> Bytes? raise @runtime.HostError
+pub async fn DurableObjectStorage::get_structured(Self, String) -> StructuredValue? raise @runtime.HostError
+pub async fn DurableObjectStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32, allow_concurrency? : Bool, no_cache? : Bool) -> Array[(String, @json.Json)] raise @runtime.HostError
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
+pub async fn DurableObjectStorage::put_bytes(Self, String, Bytes) -> Unit raise @runtime.HostError
+pub async fn DurableObjectStorage::put_structured(Self, String, StructuredValue) -> Unit raise @runtime.HostError
 pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
@@ -215,8 +219,8 @@ pub fn SqlStorageRawResult::to_array(Self) -> Array[Array[SqlValue]]
 pub(all) struct SqlStorageResult {
   rows : Array[@json.Json]
   column_names : Array[String]
-  rows_read : Int32
-  rows_written : Int32
+  rows_read : Int64
+  rows_written : Int64
 }
 pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise @json.JsonDecodeError
@@ -253,6 +257,22 @@ pub async fn StreamingFetchResponse::json(Self) -> @json.Json raise @runtime.Hos
 pub fn StreamingFetchResponse::ok(Self) -> Bool
 pub async fn StreamingFetchResponse::text(Self) -> String raise @runtime.HostError
 
+#derive(Eq, @debug.Debug)
+pub(all) enum StructuredValue {
+  Null
+  Bool(Bool)
+  Int64(Int64)
+  Number(Double)
+  String(String)
+  Bytes(Bytes)
+  Date(Int64)
+  Array(Array[StructuredValue])
+  Object(Map[String, StructuredValue])
+  Map(Array[(StructuredValue, StructuredValue)])
+  Set(Array[StructuredValue])
+}
+pub fn StructuredValue::from_json(@json.Json) -> Self
+
 pub struct SyncKvStorage {
   do_id : String
   // private fields
@@ -260,8 +280,12 @@ pub struct SyncKvStorage {
 pub fn SyncKvStorage::delete(Self, String) -> Bool raise @runtime.HostError
 pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
 pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
-pub fn SyncKvStorage::list(Self, prefix? : String, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
+pub fn SyncKvStorage::get_bytes(Self, String) -> Bytes? raise @runtime.HostError
+pub fn SyncKvStorage::get_structured(Self, String) -> StructuredValue? raise @runtime.HostError
+pub fn SyncKvStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
 pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
+pub fn SyncKvStorage::put_bytes(Self, String, Bytes) -> Unit raise @runtime.HostError
+pub fn SyncKvStorage::put_structured(Self, String, StructuredValue) -> Unit raise @runtime.HostError
 pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
 
 pub(all) struct TailEvent {

@@ -120,8 +120,8 @@ impl DurableObject with retryable_methods(_self) {
 pub(all) struct SqlStorageResult {
   rows : Array[Json]
   column_names : Array[String]
-  rows_read : Int
-  rows_written : Int
+  rows_read : Int64
+  rows_written : Int64
 }
 
 ///|
@@ -369,6 +369,50 @@ pub fn[T : FromJson] SqlStorageResult::one_as(
       Some(item)
     }
     None => None
+  }
+}
+
+///|
+/// Lossless representation of V8 Structured Clone values for Durable Object
+/// storage (`get_structured` / `put_structured`).
+#derive(Eq, Debug)
+pub(all) enum StructuredValue {
+  Null
+  Bool(Bool)
+  Int64(Int64)
+  Number(Double)
+  String(String)
+  Bytes(Bytes)
+  Date(Int64)
+  Array(Array[StructuredValue])
+  Object(Map[String, StructuredValue])
+  Map(Array[(StructuredValue, StructuredValue)])
+  Set(Array[StructuredValue])
+}
+
+///|
+/// Convert a `Json` value into a `StructuredValue`.
+pub fn StructuredValue::from_json(value : Json) -> StructuredValue {
+  match value {
+    Null => StructuredValue::Null
+    True => StructuredValue::Bool(true)
+    False => StructuredValue::Bool(false)
+    Number(n, ..) => StructuredValue::Number(n)
+    String(s) => StructuredValue::String(s)
+    Array(arr) => {
+      let out : Array[StructuredValue] = Array(capacity=arr.length())
+      for item in arr {
+        out.push(StructuredValue::from_json(item))
+      }
+      StructuredValue::Array(out)
+    }
+    Object(map) => {
+      let out : Map[String, StructuredValue] = Map([])
+      for k, v in map {
+        out.set(k, StructuredValue::from_json(v))
+      }
+      StructuredValue::Object(out)
+    }
   }
 }
 

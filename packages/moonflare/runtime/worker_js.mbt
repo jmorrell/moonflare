@@ -192,7 +192,7 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
   if @js_ffi.js_is_nullish(v) {
     None
   } else {
-    let converted = js_val_to_json(v)
+    let converted = js_val_to_json_checked(v)
     match converted {
       String(s) => {
         let parsed_s : Json? = Some(parse_json(s)) catch { _ => None }

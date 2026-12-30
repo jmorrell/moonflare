@@ -33,9 +33,143 @@ export function parseMeta(metaJson, op) {
   }
 }
 
+function getObjectTag(v) {
+  try {
+    return Object.prototype.toString.call(v);
+  } catch {
+    return "";
+  }
+}
+
+export function describeValueType(v) {
+  if (v === null) return "null";
+  if (v === undefined) return "undefined";
+  if (typeof v !== "object") return typeof v;
+  try {
+    if (
+      v.constructor &&
+      typeof v.constructor.name === "string" &&
+      v.constructor.name.length > 0
+    ) {
+      return v.constructor.name;
+    }
+  } catch {
+    // ignore
+  }
+  const tag = getObjectTag(v);
+  if (tag.startsWith("[object ") && tag.endsWith("]")) {
+    return tag.slice(8, -1);
+  }
+  return "Object";
+}
+
+export function isArrayBufferValue(v) {
+  if (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) return true;
+  if (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer) {
+    return true;
+  }
+  const tag = getObjectTag(v);
+  return tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]";
+}
+
+export function isDateValue(v) {
+  if (v instanceof Date) return true;
+  return (
+    getObjectTag(v) === "[object Date]" &&
+    typeof v.getTime === "function" &&
+    typeof v.toISOString === "function"
+  );
+}
+
+export function isMapValue(v) {
+  if (v instanceof Map) return true;
+  return getObjectTag(v) === "[object Map]";
+}
+
+export function isSetValue(v) {
+  if (v instanceof Set) return true;
+  return getObjectTag(v) === "[object Set]";
+}
+
+export function assertStrictJsonValue(v) {
+  if (v === null || v === undefined) return;
+  const t = typeof v;
+  if (t === "boolean" || t === "number" || t === "string") return;
+  if (t === "bigint") {
+    throw new Error(
+      "[moonflare] Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead",
+    );
+  }
+  if (t !== "object") return;
+  if (Array.isArray(v)) return;
+  if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+    throw new Error(
+      `[moonflare] Cannot convert binary value (${describeValueType(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`,
+    );
+  }
+  if (v instanceof Date) return;
+  if (
+    (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) ||
+    (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer)
+  ) {
+    throw new Error(
+      `[moonflare] Cannot convert binary value (${describeValueType(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`,
+    );
+  }
+  if (v instanceof Map) {
+    throw new Error(
+      "[moonflare] Cannot convert Map value to Json; use get_structured() instead",
+    );
+  }
+  if (v instanceof Set) {
+    throw new Error(
+      "[moonflare] Cannot convert Set value to Json; use get_structured() instead",
+    );
+  }
+  let isPlain = false;
+  try {
+    isPlain = v.constructor === Object || Object.getPrototypeOf(v) === null;
+  } catch {
+    // ignore
+  }
+  if (isPlain) return;
+  const tag = getObjectTag(v);
+  if (tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]") {
+    throw new Error(
+      `[moonflare] Cannot convert binary value (${describeValueType(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`,
+    );
+  }
+  if (tag === "[object Map]") {
+    throw new Error(
+      "[moonflare] Cannot convert Map value to Json; use get_structured() instead",
+    );
+  }
+  if (tag === "[object Set]") {
+    throw new Error(
+      "[moonflare] Cannot convert Set value to Json; use get_structured() instead",
+    );
+  }
+  if (tag === "[object BigInt]") {
+    throw new Error(
+      "[moonflare] Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead",
+    );
+  }
+}
+
+export function stringifyStrictJson(value) {
+  return JSON.stringify(value, function (key, val) {
+    const raw = this[key];
+    assertStrictJsonValue(raw);
+    if (val !== raw) {
+      assertStrictJsonValue(val);
+    }
+    return val;
+  });
+}
+
 export function ok(meta, body = emptyBody()) {
   return {
-    meta: JSON.stringify(meta),
+    meta: stringifyStrictJson(meta),
     body: normalizeBody(body),
   };
 }

@@ -1011,3 +1011,426 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
     );
   }
 });
+
+describe("DurableObjectStorage & JSON/Structured bridge Miniflare 5 E2E (JS + WasmGC)", () => {
+  for (const target of ["js", "wasm-gc"]) {
+    it(
+      `round-trips null parity, bytes, StructuredValue, strict JSON, and list pagination inside real workerd (${target})`,
+      async () => {
+        const workDir = fs.mkdtempSync(
+          path.join(os.tmpdir(), `mf-do-codecs-${target}-`),
+        );
+        try {
+          fs.symlinkSync(
+            path.join(ROOT, "node_modules"),
+            path.join(workDir, "node_modules"),
+            "dir",
+          );
+          const appDir = path.join(workDir, "app");
+          fs.mkdirSync(appDir, { recursive: true });
+          fs.writeFileSync(
+            path.join(workDir, "moon.work"),
+            [
+              "members = [",
+              `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+              `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+              '  "./app",',
+              "]",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "moon.mod"),
+            [
+              'name = "do_codecs_e2e_worker"',
+              'version = "0.1.0"',
+              "import {",
+              '  "jmorrell/moonflare@0.1.0",',
+              "}",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "moon.pkg"),
+            [
+              "import {",
+              '  "jmorrell/moonflare/bindings",',
+              '  "jmorrell/moonflare/http",',
+              '  "jmorrell/moonflare/runtime",',
+              '  "moonbitlang/core/json",',
+              "}",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "cloudflare.config.ts"),
+            [
+              'import { bindings, defineConfig, exports } from "cf/config";',
+              "export default defineConfig({",
+              "  worker: {",
+              `    name: "do-codecs-${target}",`,
+              '    compatibilityDate: "2026-03-01",',
+              "    env: {",
+              '      BRIDGE_DO: bindings.durableObject({ exportName: "BridgeDo" }),',
+              "    },",
+              "    exports: {",
+              '      BridgeDo: exports.durableObject({ storage: "sqlite" }),',
+              "    },",
+              "  },",
+              "});",
+              "",
+            ].join("\n"),
+          );
+          fs.writeFileSync(
+            path.join(appDir, "worker.mbt"),
+            [
+              "///|",
+              "pub struct BridgeDo {",
+              "  ctx : @bindings.DurableObjectContext",
+              "}",
+              "",
+              "///|",
+              "pub impl @bindings.DurableObject for BridgeDo with init(ctx, _env) {",
+              '  let _ = ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS b (id INTEGER PRIMARY KEY, raw BLOB)")',
+              "  { ctx, }",
+              "}",
+              "",
+              "///|",
+              "fn make_all_256_bytes() -> Bytes {",
+              "  let arr = FixedArray::make(256, b'\\x00')",
+              "  for i = 0; i < 256; i = i + 1 {",
+              "    arr[i] = i.to_byte()",
+              "  }",
+              "  Bytes::from_array(arr[:])",
+              "}",
+              "",
+              "///|",
+              "pub async fn BridgeDo::test_null_and_delete(self : BridgeDo) -> Json raise Error {",
+              "  let s = self.ctx.storage",
+              "  let kv = s.kv",
+              '  let missing_async = s.get("absent") == None',
+              '  let missing_kv = kv.get("absent") == None',
+              '  s.put("k_null", Json::null())',
+              '  let async_null = s.get("k_null") == Some(Json::null())',
+              '  let kv_null = kv.get("k_null") == Some(Json::null())',
+              '  let del_present = s.delete("k_null")',
+              '  let del_missing = s.delete("k_null")',
+              '  let after_del = s.get("k_null") == None',
+              "  {",
+              '    "missing_async": missing_async,',
+              '    "missing_kv": missing_kv,',
+              '    "async_null": async_null,',
+              '    "kv_null": kv_null,',
+              '    "del_present": del_present,',
+              '    "del_missing": del_missing,',
+              '    "after_del": after_del,',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub async fn BridgeDo::test_bytes(self : BridgeDo) -> Json raise Error {",
+              "  let s = self.ctx.storage",
+              "  let kv = s.kv",
+              "  let all256 = make_all_256_bytes()",
+              '  s.put_bytes("bin:async", all256)',
+              '  kv.put_bytes("bin:sync", all256)',
+              '  s.put_bytes("bin:empty", b"")',
+              '  kv.put_bytes("bin:kv_empty", b"")',
+              '  let async_ok = s.get_bytes("bin:async") == Some(all256)',
+              '  let sync_ok = kv.get_bytes("bin:sync") == Some(all256)',
+              '  let cross_ok = kv.get_bytes("bin:async") == Some(all256) && s.get_bytes("bin:sync") == Some(all256)',
+              '  let empty_ok = s.get_bytes("bin:empty") == Some(b"") && kv.get_bytes("bin:kv_empty") == Some(b"")',
+              '  let missing_ok = s.get_bytes("bin:missing") == None && kv.get_bytes("bin:missing") == None',
+              '  let json_on_bin_err : String = match (Some(s.get("bin:async")) catch { @runtime.HostError(m) => { let _ = m; None } }) {',
+              '    Some(_) => "unexpected-ok"',
+              '    None => "err"',
+              "  }",
+              '  let mut json_on_bin_msg = ""',
+              '  let _ = Some(s.get("bin:async")) catch { @runtime.HostError(m) => { json_on_bin_msg = m; None } }',
+              '  let mut kv_json_on_bin_msg = ""',
+              '  let _ = Some(kv.get("bin:sync")) catch { @runtime.HostError(m) => { kv_json_on_bin_msg = m; None } }',
+              '  s.put("plain:str", Json::string("hello"))',
+              '  s.put("plain:null", Json::null())',
+              '  let mut bytes_on_str_msg = ""',
+              '  let _ = Some(s.get_bytes("plain:str")) catch { @runtime.HostError(m) => { bytes_on_str_msg = m; None } }',
+              '  let mut kv_bytes_on_null_msg = ""',
+              '  let _ = Some(kv.get_bytes("plain:null")) catch { @runtime.HostError(m) => { kv_bytes_on_null_msg = m; None } }',
+              "  {",
+              '    "async_ok": async_ok,',
+              '    "sync_ok": sync_ok,',
+              '    "cross_ok": cross_ok,',
+              '    "empty_ok": empty_ok,',
+              '    "missing_ok": missing_ok,',
+              '    "json_on_bin_err": json_on_bin_err,',
+              '    "json_on_bin_msg": json_on_bin_msg,',
+              '    "kv_json_on_bin_msg": kv_json_on_bin_msg,',
+              '    "bytes_on_str_msg": bytes_on_str_msg,',
+              '    "kv_bytes_on_null_msg": kv_bytes_on_null_msg,',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub async fn BridgeDo::test_structured_and_json_bridge(self : BridgeDo) -> Json raise Error {",
+              "  let s = self.ctx.storage",
+              "  let kv = s.kv",
+              "  let all256 = make_all_256_bytes()",
+              "  let payload = @bindings.StructuredValue::Object({",
+              '    "null": @bindings.StructuredValue::Null,',
+              '    "bool": @bindings.StructuredValue::Bool(true),',
+              '    "big": @bindings.StructuredValue::Int64(9007199254740993L),',
+              '    "max": @bindings.StructuredValue::Int64(9223372036854775807L),',
+              '    "min": @bindings.StructuredValue::Int64(-9223372036854775808L),',
+              '    "num": @bindings.StructuredValue::Number(3.14),',
+              '    "inf": @bindings.StructuredValue::Number(1.0 / 0.0),',
+              '    "ninf": @bindings.StructuredValue::Number(-1.0 / 0.0),',
+              '    "str": @bindings.StructuredValue::String("structured"),',
+              '    "bytes": @bindings.StructuredValue::Bytes(all256),',
+              '    "date": @bindings.StructuredValue::Date(1735689600123L),',
+              '    "pre1970": @bindings.StructuredValue::Date(-86400000L),',
+              '    "arr": @bindings.StructuredValue::Array([@bindings.StructuredValue::Number(1.0), @bindings.StructuredValue::String("two")]),',
+              '    "map": @bindings.StructuredValue::Map([',
+              '      (@bindings.StructuredValue::Int64(9007199254740993L), @bindings.StructuredValue::String("big-key")),',
+              '      (@bindings.StructuredValue::Date(0L), @bindings.StructuredValue::Bytes(b"\\xde\\xad")),',
+              "    ]),",
+              '    "set": @bindings.StructuredValue::Set([',
+              '      @bindings.StructuredValue::String("alpha"),',
+              '      @bindings.StructuredValue::Int64(42L),',
+              "    ]),",
+              '    "literal_mf": @bindings.StructuredValue::Object({',
+              '      "$mf": @bindings.StructuredValue::String("bigint"),',
+              '      "v": @bindings.StructuredValue::String("literal"),',
+              "    }),",
+              "  })",
+              '  s.put_structured("sv:async", payload)',
+              '  kv.put_structured("sv:sync", payload)',
+              '  let async_match = s.get_structured("sv:async") == Some(payload)',
+              '  let sync_match = kv.get_structured("sv:sync") == Some(payload)',
+              '  s.put_structured("sv:nan", @bindings.StructuredValue::Number(0.0 / 0.0))',
+              "  let nan_structured_ok = match s.get_structured(\"sv:nan\") {",
+              "    Some(@bindings.StructuredValue::Number(d)) => d.is_nan()",
+              "    _ => false",
+              "  }",
+              '  s.put_structured("sv:date", @bindings.StructuredValue::Date(1735689600123L))',
+              '  s.put_structured("sv:inf", @bindings.StructuredValue::Number(1.0 / 0.0))',
+              '  s.put_structured("sv:ninf", @bindings.StructuredValue::Number(-1.0 / 0.0))',
+              '  s.put_structured("sv:big", @bindings.StructuredValue::Int64(9007199254740993L))',
+              '  s.put_structured("sv:map", @bindings.StructuredValue::Map([(@bindings.StructuredValue::String("a"), @bindings.StructuredValue::Number(1.0))]))',
+              '  s.put_structured("sv:set", @bindings.StructuredValue::Set([@bindings.StructuredValue::String("a")]))',
+              '  let date_as_json = s.get("sv:date").unwrap_or(Json::null())',
+              '  let nan_as_json = s.get("sv:nan") == Some(Json::null())',
+              '  let inf_as_json = s.get("sv:inf") == Some(Json::null())',
+              '  let ninf_as_json = s.get("sv:ninf") == Some(Json::null())',
+              '  let mut big_json_err = ""',
+              '  let _ = Some(s.get("sv:big")) catch { @runtime.HostError(m) => { big_json_err = m; None } }',
+              '  let mut map_json_err = ""',
+              '  let _ = Some(s.get("sv:map")) catch { @runtime.HostError(m) => { map_json_err = m; None } }',
+              '  let mut set_json_err = ""',
+              '  let _ = Some(s.get("sv:set")) catch { @runtime.HostError(m) => { set_json_err = m; None } }',
+              '  let _ = s.sql.exec_raw("INSERT OR REPLACE INTO b (id, raw) VALUES (?, ?)", params=[@bindings.SqlValue::Int(1L), @bindings.SqlValue::Blob(b"\\x01\\x02\\x03")])',
+              '  let mut sql_blob_err = ""',
+              '  let _ = Some(s.sql.exec("SELECT raw FROM b WHERE id = 1")) catch { @runtime.HostError(m) => { sql_blob_err = m; None } }',
+              '  let sql_ok = s.sql.exec("SELECT id FROM b WHERE id = 1")',
+              "  {",
+              '    "async_match": async_match,',
+              '    "sync_match": sync_match,',
+              '    "nan_structured_ok": nan_structured_ok,',
+              '    "date_as_json": date_as_json,',
+              '    "nan_as_json": nan_as_json,',
+              '    "inf_as_json": inf_as_json,',
+              '    "ninf_as_json": ninf_as_json,',
+              '    "big_json_err": big_json_err,',
+              '    "map_json_err": map_json_err,',
+              '    "set_json_err": set_json_err,',
+              '    "sql_blob_err": sql_blob_err,',
+              '    "sql_rows_read": Json::number(sql_ok.rows_read.to_double()),',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "fn keys_json(entries : Array[(String, Json)]) -> Json {",
+              "  Json::array(entries.map(fn(e) { Json::string(e.0) }))",
+              "}",
+              "",
+              "///|",
+              "pub async fn BridgeDo::test_list_pagination(self : BridgeDo) -> Json raise Error {",
+              "  let s = self.ctx.storage",
+              "  let kv = s.kv",
+              '  s.put("page:1", Json::number(1.0))',
+              '  s.put("page:2", Json::number(2.0))',
+              '  s.put("page:3", Json::number(3.0))',
+              '  s.put("page:4", Json::number(4.0))',
+              '  s.put("page:5", Json::number(5.0))',
+              '  let async_range = s.list(prefix="page:", start="page:2", end="page:5", allow_concurrency=true, no_cache=true)',
+              '  let async_after_rev = s.list(prefix="page:", start_after="page:1", end="page:5", reverse=true, limit=2)',
+              '  let kv_range = kv.list(prefix="page:", start="page:2", end="page:4")',
+              '  let kv_after_rev = kv.list(prefix="page:", start_after="page:1", end="page:5", reverse=true, limit=3)',
+              "  {",
+              '    "async_range": keys_json(async_range),',
+              '    "async_after_rev": keys_json(async_after_rev),',
+              '    "kv_range": keys_json(kv_range),',
+              '    "kv_after_rev": keys_json(kv_after_rev),',
+              "  }",
+              "}",
+              "",
+              "///|",
+              "pub async fn fetch(",
+              "  req : @http.Request,",
+              "  env : AppEnv,",
+              "  _ctx : @runtime.ExecutionContext,",
+              ") -> @http.Response raise Error {",
+              '  let stub = env.bridge_do().get_by_name("bridge-1")',
+              "  match req.url.pathname {",
+              '    "/null-delete" => @http.Response::json(stub.test_null_and_delete())',
+              '    "/bytes" => @http.Response::json(stub.test_bytes())',
+              '    "/structured" => @http.Response::json(stub.test_structured_and_json_bridge())',
+              '    "/list" => @http.Response::json(stub.test_list_pagination())',
+              "    _ => @http.Response::not_found()",
+              "  }",
+              "}",
+              "",
+            ].join("\n"),
+          );
+
+          const workerMbt = path.join(appDir, "worker.mbt");
+          const plugin =
+            target === "wasm-gc"
+              ? moonflareWasm({ release: false, wasmOpt: false })
+              : moonflareJs({ release: false });
+          const pluginCtx = { addWatchFile() {} };
+          let entrySource = await plugin.load.call(pluginCtx, workerMbt);
+          expect(entrySource).toBeTruthy();
+
+          const manifestModules = {};
+          if (target === "wasm-gc") {
+            const match = entrySource.match(/from\s+"([^"]+\.wasm)\?module"/);
+            expect(match).toBeTruthy();
+            const wasmPath = match[1];
+            manifestModules["worker.wasm"] = {
+              type: "wasm",
+              contents: new Uint8Array(fs.readFileSync(wasmPath)),
+            };
+            entrySource = entrySource.replace(
+              `"${wasmPath}?module"`,
+              '"./worker.wasm"',
+            );
+          }
+
+          const bundled = await esbuild({
+            stdin: {
+              contents: entrySource,
+              resolveDir: appDir,
+              sourcefile: "worker-entry.mjs",
+            },
+            bundle: true,
+            format: "esm",
+            target: "es2022",
+            platform: "neutral",
+            write: false,
+            external: ["cloudflare:workers", "./worker.wasm"],
+          });
+          manifestModules["index.js"] = {
+            type: "esm",
+            contents: bundled.outputFiles[0].text,
+          };
+
+          const workerName = `do-codecs-${target}`;
+          const mf = new Miniflare({
+            workers: [
+              {
+                config: {
+                  name: workerName,
+                  compatibilityDate: "2026-03-01",
+                  compatibilityFlags:
+                    target === "wasm-gc"
+                      ? ["wasm_esm_integration_builtins"]
+                      : [],
+                  env: {
+                    BRIDGE_DO: {
+                      type: "durable-object",
+                      worker: workerName,
+                      exportName: "BridgeDo",
+                    },
+                  },
+                  exports: {
+                    BridgeDo: {
+                      type: "durable-object",
+                      storage: "sqlite",
+                    },
+                  },
+                  manifest: {
+                    mainModule: "index.js",
+                    modules: manifestModules,
+                  },
+                },
+              },
+            ],
+          });
+
+          try {
+            const nullResp = await mf.dispatchFetch(
+              "https://example.com/null-delete",
+            );
+            expect(nullResp.status).toBe(200);
+            expect(await nullResp.json()).toEqual({
+              missing_async: true,
+              missing_kv: true,
+              async_null: true,
+              kv_null: true,
+              del_present: true,
+              del_missing: false,
+              after_del: true,
+            });
+
+            const bytesResp = await mf.dispatchFetch(
+              "https://example.com/bytes",
+            );
+            expect(bytesResp.status).toBe(200);
+            const bytesData = await bytesResp.json();
+            expect(bytesData.async_ok).toBe(true);
+            expect(bytesData.sync_ok).toBe(true);
+            expect(bytesData.cross_ok).toBe(true);
+            expect(bytesData.empty_ok).toBe(true);
+            expect(bytesData.missing_ok).toBe(true);
+            expect(bytesData.json_on_bin_err).toBe("err");
+            expect(bytesData.json_on_bin_msg).toMatch(/get_bytes/);
+            expect(bytesData.kv_json_on_bin_msg).toMatch(/get_bytes/);
+            expect(bytesData.bytes_on_str_msg).toMatch(/expected binary/);
+            expect(bytesData.kv_bytes_on_null_msg).toMatch(/expected binary/);
+
+            const structResp = await mf.dispatchFetch(
+              "https://example.com/structured",
+            );
+            expect(structResp.status).toBe(200);
+            const structData = await structResp.json();
+            expect(structData.async_match).toBe(true);
+            expect(structData.sync_match).toBe(true);
+            expect(structData.nan_structured_ok).toBe(true);
+            expect(structData.date_as_json).toBe("2025-01-01T00:00:00.123Z");
+            expect(structData.nan_as_json).toBe(true);
+            expect(structData.inf_as_json).toBe(true);
+            expect(structData.ninf_as_json).toBe(true);
+            expect(structData.big_json_err).toMatch(/get_structured/);
+            expect(structData.map_json_err).toMatch(/get_structured/);
+            expect(structData.set_json_err).toMatch(/get_structured/);
+            expect(structData.sql_blob_err).toMatch(/exec_raw/);
+            expect(structData.sql_rows_read).toBeGreaterThan(0);
+
+            const listResp = await mf.dispatchFetch("https://example.com/list");
+            expect(listResp.status).toBe(200);
+            expect(await listResp.json()).toEqual({
+              async_range: ["page:2", "page:3", "page:4"],
+              async_after_rev: ["page:4", "page:3"],
+              kv_range: ["page:2", "page:3"],
+              kv_after_rev: ["page:4", "page:3", "page:2"],
+            });
+          } finally {
+            await mf.dispose();
+          }
+        } finally {
+          fs.rmSync(workDir, { recursive: true, force: true });
+        }
+      },
+      60_000,
+    );
+  }
+});

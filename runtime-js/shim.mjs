@@ -23,6 +23,7 @@ import { cancelAndUnlockStream } from "./ops/stream.mjs";
 import {
   applyRetryableMethods,
   resolveEntrypointBaseClass,
+  stringifyStrictJson,
 } from "./ops/common.mjs";
 import { makeNonRetryableError } from "./ops/workflow.mjs";
 
@@ -455,7 +456,7 @@ export function createWorkerEntrypointClass(
       try {
         const props =
           this.ctx && this.ctx.props !== undefined ? this.ctx.props : undefined;
-        const meta = JSON.stringify({
+        const meta = stringifyStrictJson({
           className,
           method: methodName,
           args,
@@ -519,7 +520,7 @@ export function createWorkflowEntrypointClass(
           ev.workflowName !== undefined && ev.workflowName !== null
             ? String(ev.workflowName)
             : "";
-        const meta = JSON.stringify({
+        const meta = stringifyStrictJson({
           className,
           event: { payload, timestamp, instanceId, workflowName },
         });
@@ -575,7 +576,7 @@ export function createPipelineTransformationEntrypointClass(
       const scope = beginHandleScope();
       try {
         const md = metadata || {};
-        const meta = JSON.stringify({
+        const meta = stringifyStrictJson({
           className,
           records: Array.isArray(records) ? records : [],
           metadata: {
@@ -728,7 +729,7 @@ export function createDurableObjectClass(
       const doName = this.__moonflareDoName;
       const scope = beginHandleScope();
       try {
-        const meta = JSON.stringify({
+        const meta = stringifyStrictJson({
           className,
           doId,
           doName,

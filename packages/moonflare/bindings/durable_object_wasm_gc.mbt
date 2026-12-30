@@ -269,8 +269,8 @@ pub fn SqlStorage::exec(
   {
     rows,
     column_names,
-    rows_read: obj_get_int_or(obj, "rowsRead", 0),
-    rows_written: obj_get_int_or(obj, "rowsWritten", 0),
+    rows_read: obj_get_int64_or(obj, "rowsRead", 0L),
+    rows_written: obj_get_int64_or(obj, "rowsWritten", 0L),
   }
 }
 
@@ -497,6 +497,220 @@ pub fn SqlStorage::database_size(
 }
 
 ///|
+fn structured_value_to_wire_json(
+  value : StructuredValue,
+) -> Json raise @runtime.HostError {
+  match value {
+    Null => Json::null()
+    Bool(b) => Json::boolean(b)
+    Int64(i) =>
+      { "$mf": Json::string("bigint"), "v": Json::string(i.to_string()) }
+    Number(d) =>
+      if d.is_nan() {
+        { "$mf": Json::string("num"), "v": Json::string("NaN") }
+      } else if d.is_inf() {
+        {
+          "$mf": Json::string("num"),
+          "v": Json::string(if d < 0.0 { "-Infinity" } else { "Infinity" }),
+        }
+      } else {
+        Json::number(d)
+      }
+    String(s) => Json::string(s)
+    Bytes(b) =>
+      { "$mf": Json::string("bytes"), "v": Json::string(sql_base64_encode(b)) }
+    Date(ms) => {
+      if ms < -8_640_000_000_000_000L || ms > 8_640_000_000_000_000L {
+        raise @runtime.HostError("Out-of-range Date timestamp: \{ms}")
+      }
+      { "$mf": Json::string("date"), "v": Json::number(ms.to_double()) }
+    }
+    Array(items) => {
+      let out : Array[Json] = Array(capacity=items.length())
+      for item in items {
+        out.push(structured_value_to_wire_json(item))
+      }
+      Json::array(out)
+    }
+    Object(map) => {
+      let out : Map[String, Json] = Map([])
+      let mut has_sentinel = false
+      for k, v in map {
+        if k == "$mf" {
+          has_sentinel = true
+        }
+        out.set(k, structured_value_to_wire_json(v))
+      }
+      if has_sentinel {
+        { "$mf": Json::string("obj"), "v": Json::object(out) }
+      } else {
+        Json::object(out)
+      }
+    }
+    Map(entries) => {
+      let out : Array[Json] = Array(capacity=entries.length())
+      for pair in entries {
+        let (k, v) = pair
+        out.push(
+          Json::array([
+            structured_value_to_wire_json(k),
+            structured_value_to_wire_json(v),
+          ]),
+        )
+      }
+      { "$mf": Json::string("map"), "v": Json::array(out) }
+    }
+    Set(items) => {
+      let out : Array[Json] = Array(capacity=items.length())
+      for item in items {
+        out.push(structured_value_to_wire_json(item))
+      }
+      { "$mf": Json::string("set"), "v": Json::array(out) }
+    }
+  }
+}
+
+///|
+fn structured_value_from_wire_json(
+  value : Json,
+) -> StructuredValue raise @runtime.HostError {
+  match value {
+    Null => StructuredValue::Null
+    True => StructuredValue::Bool(true)
+    False => StructuredValue::Bool(false)
+    Number(n, ..) => StructuredValue::Number(n)
+    String(s) => StructuredValue::String(s)
+    Array(items) => {
+      let out : Array[StructuredValue] = Array(capacity=items.length())
+      for item in items {
+        out.push(structured_value_from_wire_json(item))
+      }
+      StructuredValue::Array(out)
+    }
+    Object(m) =>
+      match m.get("$mf") {
+        Some(String("bigint")) =>
+          match m.get("v") {
+            Some(String(s)) =>
+              match parse_sql_int64(s) {
+                Some(i) => StructuredValue::Int64(i)
+                None =>
+                  raise @runtime.HostError(
+                    "Invalid Int64 in structured value: \{s}",
+                  )
+              }
+            Some(Number(n, ..)) => StructuredValue::Int64(n.to_int64())
+            _ =>
+              raise @runtime.HostError(
+                "Invalid bigint payload in structured value",
+              )
+          }
+        Some(String("bytes")) =>
+          match m.get("v") {
+            Some(String(b64)) => StructuredValue::Bytes(sql_base64_decode(b64))
+            _ =>
+              raise @runtime.HostError(
+                "Invalid bytes payload in structured value",
+              )
+          }
+        Some(String("date")) =>
+          match m.get("v") {
+            Some(Number(n, ..)) => StructuredValue::Date(n.to_int64())
+            Some(String(s)) =>
+              match parse_sql_int64(s) {
+                Some(ms) => StructuredValue::Date(ms)
+                None =>
+                  raise @runtime.HostError(
+                    "Invalid date timestamp in structured value: \{s}",
+                  )
+              }
+            _ =>
+              raise @runtime.HostError(
+                "Invalid date payload in structured value",
+              )
+          }
+        Some(String("num")) =>
+          match m.get("v") {
+            Some(String("NaN")) => StructuredValue::Number(0.0 / 0.0)
+            Some(String("Infinity")) => StructuredValue::Number(1.0 / 0.0)
+            Some(String("-Infinity")) => StructuredValue::Number(-1.0 / 0.0)
+            Some(Number(n, ..)) => StructuredValue::Number(n)
+            _ =>
+              raise @runtime.HostError(
+                "Invalid num payload in structured value",
+              )
+          }
+        Some(String("map")) =>
+          match m.get("v") {
+            Some(Array(entries)) => {
+              let out : Array[(StructuredValue, StructuredValue)] = Array(
+                capacity=entries.length(),
+              )
+              for entry in entries {
+                match entry {
+                  Array(pair) =>
+                    if pair.length() >= 2 {
+                      out.push(
+                        (
+                          structured_value_from_wire_json(pair[0]),
+                          structured_value_from_wire_json(pair[1]),
+                        ),
+                      )
+                    }
+                  _ => ()
+                }
+              }
+              StructuredValue::Map(out)
+            }
+            _ =>
+              raise @runtime.HostError(
+                "Invalid map payload in structured value",
+              )
+          }
+        Some(String("set")) =>
+          match m.get("v") {
+            Some(Array(items)) => {
+              let out : Array[StructuredValue] = Array(capacity=items.length())
+              for item in items {
+                out.push(structured_value_from_wire_json(item))
+              }
+              StructuredValue::Set(out)
+            }
+            _ =>
+              raise @runtime.HostError(
+                "Invalid set payload in structured value",
+              )
+          }
+        Some(String("obj")) =>
+          match m.get("v") {
+            Some(Object(inner)) => {
+              let out : Map[String, StructuredValue] = Map([])
+              for k, v in inner {
+                out.set(k, structured_value_from_wire_json(v))
+              }
+              StructuredValue::Object(out)
+            }
+            _ =>
+              raise @runtime.HostError(
+                "Invalid escaped object payload in structured value",
+              )
+          }
+        Some(other) =>
+          raise @runtime.HostError(
+            "Unknown $mf structured value tag: \{other.stringify()}",
+          )
+        None => {
+          let out : Map[String, StructuredValue] = Map([])
+          for k, v in m {
+            out.set(k, structured_value_from_wire_json(v))
+          }
+          StructuredValue::Object(out)
+        }
+      }
+  }
+}
+
+///|
 /// Synchronous KV API (`state.storage.kv`) available on SQLite-backed Durable Objects.
 pub struct SyncKvStorage {
   do_id : String
@@ -534,6 +748,79 @@ pub fn SyncKvStorage::put(
 }
 
 ///|
+/// Synchronously read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from
+/// SQLite DO `storage.kv` via the binary host channel. Raises `HostError` if
+/// the stored value is non-binary.
+pub fn SyncKvStorage::get_bytes(
+  self : SyncKvStorage,
+  key : String,
+) -> Bytes? raise @runtime.HostError {
+  let resp = host_call_sync("do.storage.kv.get_bytes", {
+    "doId": self.do_id,
+    "key": key,
+  })
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", false) {
+    None
+  } else {
+    Some(resp.body)
+  }
+}
+
+///|
+/// Synchronously store raw binary `Bytes` directly as a V8 `Uint8Array` in
+/// SQLite DO `storage.kv` via the binary host channel.
+pub fn SyncKvStorage::put_bytes(
+  self : SyncKvStorage,
+  key : String,
+  value : Bytes,
+) -> Unit raise @runtime.HostError {
+  let _ = host_call_sync(
+    "do.storage.kv.put_bytes",
+    { "doId": self.do_id, "key": key },
+    body=value,
+  )
+  ()
+}
+
+///|
+/// Synchronously read a lossless V8 Structured Clone value from SQLite DO `storage.kv`.
+pub fn SyncKvStorage::get_structured(
+  self : SyncKvStorage,
+  key : String,
+) -> StructuredValue? raise @runtime.HostError {
+  let resp = host_call_sync("do.storage.kv.get_structured", {
+    "doId": self.do_id,
+    "key": key,
+  })
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", false) {
+    None
+  } else {
+    match obj.get("value") {
+      Some(v) => Some(structured_value_from_wire_json(v))
+      None => Some(StructuredValue::Null)
+    }
+  }
+}
+
+///|
+/// Synchronously store a lossless V8 Structured Clone value in SQLite DO `storage.kv`.
+pub fn SyncKvStorage::put_structured(
+  self : SyncKvStorage,
+  key : String,
+  value : StructuredValue,
+) -> Unit raise @runtime.HostError {
+  let wire = structured_value_to_wire_json(value)
+  let _ = host_call_sync("do.storage.kv.put_structured", {
+    "doId": self.do_id,
+    "key": key,
+    "value": wire,
+  })
+  ()
+}
+
+///|
 pub fn SyncKvStorage::delete(
   self : SyncKvStorage,
   key : String,
@@ -550,11 +837,19 @@ pub fn SyncKvStorage::delete(
 pub fn SyncKvStorage::list(
   self : SyncKvStorage,
   prefix? : String,
+  start? : String,
+  start_after? : String,
+  end? : String,
+  reverse? : Bool,
   limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let resp = host_call_sync("do.storage.kv.list", {
     "doId": self.do_id,
     "prefix": opt_string_json(prefix),
+    "start": opt_string_json(start),
+    "startAfter": opt_string_json(start_after),
+    "end": opt_string_json(end),
+    "reverse": opt_bool_json(reverse),
     "limit": opt_int_json(limit),
   })
   let obj = parse_meta_object(resp.meta)
@@ -614,6 +909,79 @@ pub async fn DurableObjectStorage::put(
 }
 
 ///|
+/// Read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from Durable Object
+/// storage via the binary host channel. Raises `HostError` if the stored value
+/// is non-binary.
+pub async fn DurableObjectStorage::get_bytes(
+  self : DurableObjectStorage,
+  key : String,
+) -> Bytes? raise @runtime.HostError {
+  let resp = host_call("do.storage.get_bytes", {
+    "doId": self.do_id,
+    "key": key,
+  })
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", false) {
+    None
+  } else {
+    Some(resp.body)
+  }
+}
+
+///|
+/// Store raw binary `Bytes` directly as a V8 `Uint8Array` in Durable Object
+/// storage via the binary host channel.
+pub async fn DurableObjectStorage::put_bytes(
+  self : DurableObjectStorage,
+  key : String,
+  value : Bytes,
+) -> Unit raise @runtime.HostError {
+  let _ = host_call(
+    "do.storage.put_bytes",
+    { "doId": self.do_id, "key": key },
+    body=value,
+  )
+  ()
+}
+
+///|
+/// Read a lossless V8 Structured Clone value from Durable Object storage.
+pub async fn DurableObjectStorage::get_structured(
+  self : DurableObjectStorage,
+  key : String,
+) -> StructuredValue? raise @runtime.HostError {
+  let resp = host_call("do.storage.get_structured", {
+    "doId": self.do_id,
+    "key": key,
+  })
+  let obj = parse_meta_object(resp.meta)
+  if !obj_get_bool_or(obj, "found", false) {
+    None
+  } else {
+    match obj.get("value") {
+      Some(v) => Some(structured_value_from_wire_json(v))
+      None => Some(StructuredValue::Null)
+    }
+  }
+}
+
+///|
+/// Store a lossless V8 Structured Clone value in Durable Object storage.
+pub async fn DurableObjectStorage::put_structured(
+  self : DurableObjectStorage,
+  key : String,
+  value : StructuredValue,
+) -> Unit raise @runtime.HostError {
+  let wire = structured_value_to_wire_json(value)
+  let _ = host_call("do.storage.put_structured", {
+    "doId": self.do_id,
+    "key": key,
+    "value": wire,
+  })
+  ()
+}
+
+///|
 pub async fn DurableObjectStorage::delete(
   self : DurableObjectStorage,
   key : String,
@@ -627,12 +995,24 @@ pub async fn DurableObjectStorage::delete(
 pub async fn DurableObjectStorage::list(
   self : DurableObjectStorage,
   prefix? : String,
+  start? : String,
+  start_after? : String,
+  end? : String,
+  reverse? : Bool,
   limit? : Int,
+  allow_concurrency? : Bool,
+  no_cache? : Bool,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let resp = host_call("do.storage.list", {
     "doId": self.do_id,
     "prefix": opt_string_json(prefix),
+    "start": opt_string_json(start),
+    "startAfter": opt_string_json(start_after),
+    "end": opt_string_json(end),
+    "reverse": opt_bool_json(reverse),
     "limit": opt_int_json(limit),
+    "allowConcurrency": opt_bool_json(allow_concurrency),
+    "noCache": opt_bool_json(no_cache),
   })
   let obj = parse_meta_object(resp.meta)
   let out : Array[(String, Json)] = []

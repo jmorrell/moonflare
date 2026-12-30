@@ -168,7 +168,7 @@ pub async fn WebSocket::deserialize_attachment(
   if @js_ffi.js_is_nullish(value) {
     None
   } else {
-    Some(@runtime.js_val_to_json(value))
+    Some(@runtime.js_val_to_json_checked(value))
   }
 }
 

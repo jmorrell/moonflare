@@ -1,4 +1,14 @@
-import { getBinding, headersToArray, ok, toHeaders } from "./common.mjs";
+import {
+  describeValueType,
+  getBinding,
+  headersToArray,
+  isArrayBufferValue,
+  isDateValue,
+  isMapValue,
+  isSetValue,
+  ok,
+  toHeaders,
+} from "./common.mjs";
 import {
   allocHandle,
   getHandle,
@@ -139,7 +149,222 @@ function encodeSqlCell(v) {
   return { $t: "s", v: typeof v === "object" ? JSON.stringify(v) : String(v) };
 }
 
-export function dispatchDoSyncOp(op, meta, _body, context) {
+const I64_MIN = -9223372036854775808n;
+const I64_MAX = 9223372036854775807n;
+
+function extractStrictBinary(value, label) {
+  if (value instanceof Uint8Array) return value;
+  if (isArrayBufferValue(value)) return new Uint8Array(value);
+  if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  throw new Error(
+    `[moonflare] ${label} expected binary value (Uint8Array/ArrayBuffer), got ${describeValueType(value)}`,
+  );
+}
+
+function setPlainProperty(obj, key, val) {
+  if (key === "__proto__") {
+    Object.defineProperty(obj, key, {
+      value: val,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  } else {
+    obj[key] = val;
+  }
+}
+
+export function encodeStructuredValue(root) {
+  const visiting = new Set();
+  const enc = (v) => {
+    if (v === null || v === undefined) return null;
+    const t = typeof v;
+    if (t === "boolean" || t === "string") return v;
+    if (t === "number") {
+      if (Number.isFinite(v)) return v;
+      if (Number.isNaN(v)) return { $mf: "num", v: "NaN" };
+      return { $mf: "num", v: v < 0 ? "-Infinity" : "Infinity" };
+    }
+    if (t === "bigint") {
+      if (v < I64_MIN || v > I64_MAX) {
+        throw new Error(
+          `[moonflare] BigInt value ${v.toString()} is out of Int64 range for StructuredValue::Int64`,
+        );
+      }
+      return { $mf: "bigint", v: v.toString() };
+    }
+    if (t !== "object") {
+      throw new Error(
+        `[moonflare] Unsupported JS type "${t}" for StructuredValue`,
+      );
+    }
+    if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+      const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+      return { $mf: "bytes", v: bytesToBase64(bytes) };
+    }
+    if (isArrayBufferValue(v)) {
+      return { $mf: "bytes", v: bytesToBase64(new Uint8Array(v)) };
+    }
+    if (isDateValue(v)) {
+      const ms = v.getTime();
+      if (!Number.isFinite(ms)) {
+        throw new Error(
+          "[moonflare] Invalid Date cannot be converted to StructuredValue::Date",
+        );
+      }
+      return { $mf: "date", v: ms };
+    }
+    if (visiting.has(v)) {
+      throw new Error(
+        "[moonflare] Circular reference cannot be converted to StructuredValue",
+      );
+    }
+    visiting.add(v);
+    try {
+      if (isMapValue(v)) {
+        const entries = [];
+        for (const [k, val] of v.entries()) {
+          entries.push([enc(k), enc(val)]);
+        }
+        return { $mf: "map", v: entries };
+      }
+      if (isSetValue(v)) {
+        const items = [];
+        for (const item of v.values()) {
+          items.push(enc(item));
+        }
+        return { $mf: "set", v: items };
+      }
+      if (Array.isArray(v)) {
+        const out = new Array(v.length);
+        for (let i = 0; i < v.length; i++) out[i] = enc(v[i]);
+        return out;
+      }
+      const out = {};
+      const keys = Object.keys(v);
+      let hasSentinel = false;
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k === "$mf") hasSentinel = true;
+        setPlainProperty(out, k, enc(v[k]));
+      }
+      return hasSentinel ? { $mf: "obj", v: out } : out;
+    } finally {
+      visiting.delete(v);
+    }
+  };
+  return enc(root);
+}
+
+export function decodeStructuredValue(root) {
+  const dec = (v) => {
+    if (v === null || v === undefined) return null;
+    const t = typeof v;
+    if (t === "boolean" || t === "number" || t === "string") return v;
+    if (Array.isArray(v)) {
+      const out = new Array(v.length);
+      for (let i = 0; i < v.length; i++) out[i] = dec(v[i]);
+      return out;
+    }
+    if (t === "object") {
+      if (Object.prototype.hasOwnProperty.call(v, "$mf")) {
+        const tag = v.$mf;
+        switch (tag) {
+          case "bigint":
+            return BigInt(String(v.v));
+          case "bytes":
+            return base64ToBytes(String(v.v ?? ""));
+          case "date": {
+            const ms = typeof v.v === "number" ? v.v : Number(v.v);
+            if (!Number.isFinite(ms)) {
+              throw new Error(
+                `[moonflare] Invalid date timestamp "${String(v.v)}" in StructuredValue`,
+              );
+            }
+            const d = new Date(ms);
+            if (!Number.isFinite(d.getTime())) {
+              throw new Error(
+                `[moonflare] Out-of-range Date timestamp "${String(v.v)}" in StructuredValue`,
+              );
+            }
+            return d;
+          }
+          case "num": {
+            if (v.v === "NaN") return Number.NaN;
+            if (v.v === "Infinity") return Number.POSITIVE_INFINITY;
+            if (v.v === "-Infinity") return Number.NEGATIVE_INFINITY;
+            return Number(v.v);
+          }
+          case "map": {
+            const m = new Map();
+            const entries = Array.isArray(v.v) ? v.v : [];
+            for (let i = 0; i < entries.length; i++) {
+              const pair = entries[i];
+              if (Array.isArray(pair) && pair.length >= 2) {
+                m.set(dec(pair[0]), dec(pair[1]));
+              }
+            }
+            return m;
+          }
+          case "set": {
+            const s = new Set();
+            const items = Array.isArray(v.v) ? v.v : [];
+            for (let i = 0; i < items.length; i++) {
+              s.add(dec(items[i]));
+            }
+            return s;
+          }
+          case "obj": {
+            const rawObj = v.v && typeof v.v === "object" ? v.v : {};
+            const out = {};
+            for (const k of Object.keys(rawObj)) {
+              setPlainProperty(out, k, dec(rawObj[k]));
+            }
+            return out;
+          }
+          default:
+            throw new Error(
+              `[moonflare] Unknown $mf structured value tag "${String(tag)}"`,
+            );
+        }
+      }
+      const out = {};
+      for (const k of Object.keys(v)) {
+        setPlainProperty(out, k, dec(v[k]));
+      }
+      return out;
+    }
+    return v;
+  };
+  return dec(root);
+}
+
+function buildListOptions(meta, includeAsyncOpts) {
+  const options = {};
+  if (meta.prefix !== undefined && meta.prefix !== null) options.prefix = meta.prefix;
+  if (meta.start !== undefined && meta.start !== null) options.start = meta.start;
+  if (meta.startAfter !== undefined && meta.startAfter !== null) {
+    options.startAfter = meta.startAfter;
+  }
+  if (meta.end !== undefined && meta.end !== null) options.end = meta.end;
+  if (meta.reverse !== undefined && meta.reverse !== null) {
+    options.reverse = Boolean(meta.reverse);
+  }
+  if (meta.limit !== undefined && meta.limit !== null) options.limit = meta.limit;
+  if (includeAsyncOpts) {
+    if (meta.allowConcurrency !== undefined && meta.allowConcurrency !== null) {
+      options.allowConcurrency = Boolean(meta.allowConcurrency);
+    }
+    if (meta.noCache !== undefined && meta.noCache !== null) {
+      options.noCache = Boolean(meta.noCache);
+    }
+  }
+  return options;
+}
+
+export function dispatchDoSyncOp(op, meta, body, context) {
   switch (op) {
     case "do.storage.sql.exec": {
       const state = getDoState(context, meta, op);
@@ -154,8 +379,8 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
       return ok({
         rows: cur.toArray(),
         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-        rowsRead: Number(cur.rowsRead || 0) | 0,
-        rowsWritten: Number(cur.rowsWritten || 0) | 0,
+        rowsRead: Number(cur.rowsRead || 0),
+        rowsWritten: Number(cur.rowsWritten || 0),
       });
     }
     case "do.storage.sql.exec_raw": {
@@ -208,6 +433,51 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
       state.storage.kv.put(String(meta.key), meta.value);
       return ok({ ok: true });
     }
+    case "do.storage.kv.get_bytes": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.get !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const key = String(meta.key);
+      const value = state.storage.kv.get(key);
+      if (value === undefined) return ok({ found: false });
+      const bytes = extractStrictBinary(value, `SyncKvStorage::get_bytes("${key}")`);
+      return ok({ found: true }, bytes);
+    }
+    case "do.storage.kv.put_bytes": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.put !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const bytes = body instanceof Uint8Array ? body.slice() : new Uint8Array(body);
+      state.storage.kv.put(String(meta.key), bytes);
+      return ok({ ok: true });
+    }
+    case "do.storage.kv.get_structured": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.get !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      const value = state.storage.kv.get(String(meta.key));
+      if (value === undefined) return ok({ found: false });
+      return ok({ found: true, value: encodeStructuredValue(value) });
+    }
+    case "do.storage.kv.put_structured": {
+      const state = getDoState(context, meta, op);
+      if (!state.storage || !state.storage.kv || typeof state.storage.kv.put !== "function") {
+        throw new Error(
+          "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
+        );
+      }
+      state.storage.kv.put(String(meta.key), decodeStructuredValue(meta.value));
+      return ok({ ok: true });
+    }
     case "do.storage.kv.delete": {
       const state = getDoState(context, meta, op);
       if (!state.storage || !state.storage.kv || typeof state.storage.kv.delete !== "function") {
@@ -225,9 +495,7 @@ export function dispatchDoSyncOp(op, meta, _body, context) {
           "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
         );
       }
-      const options = {};
-      if (meta.prefix !== undefined && meta.prefix !== null) options.prefix = meta.prefix;
-      if (meta.limit !== undefined && meta.limit !== null) options.limit = meta.limit;
+      const options = buildListOptions(meta, false);
       const res = state.storage.kv.list(options);
       let entries;
       if (res && typeof res[Symbol.iterator] === "function") {
@@ -459,16 +727,39 @@ export async function dispatchDoOp(op, meta, body, context) {
       await state.storage.put(String(meta.key), meta.value);
       return ok({ ok: true });
     }
+    case "do.storage.get_bytes": {
+      const state = getDoState(context, meta, op);
+      const key = String(meta.key);
+      const value = await state.storage.get(key);
+      if (value === undefined) return ok({ found: false });
+      const bytes = extractStrictBinary(value, `DurableObjectStorage::get_bytes("${key}")`);
+      return ok({ found: true }, bytes);
+    }
+    case "do.storage.put_bytes": {
+      const state = getDoState(context, meta, op);
+      const bytes = body instanceof Uint8Array ? body.slice() : new Uint8Array(body);
+      await state.storage.put(String(meta.key), bytes);
+      return ok({ ok: true });
+    }
+    case "do.storage.get_structured": {
+      const state = getDoState(context, meta, op);
+      const value = await state.storage.get(String(meta.key));
+      if (value === undefined) return ok({ found: false });
+      return ok({ found: true, value: encodeStructuredValue(value) });
+    }
+    case "do.storage.put_structured": {
+      const state = getDoState(context, meta, op);
+      await state.storage.put(String(meta.key), decodeStructuredValue(meta.value));
+      return ok({ ok: true });
+    }
     case "do.storage.delete": {
       const state = getDoState(context, meta, op);
       const deleted = await state.storage.delete(String(meta.key));
-      return ok({ deleted: deleted === undefined ? true : Boolean(deleted) });
+      return ok({ deleted: Boolean(deleted) });
     }
     case "do.storage.list": {
       const state = getDoState(context, meta, op);
-      const options = {};
-      if (meta.prefix !== undefined && meta.prefix !== null) options.prefix = meta.prefix;
-      if (meta.limit !== undefined && meta.limit !== null) options.limit = meta.limit;
+      const options = buildListOptions(meta, true);
       const res = await state.storage.list(options);
       let entries;
       if (res instanceof Map || (res && typeof res.entries === "function")) {
@@ -500,6 +791,10 @@ export async function dispatchDoOp(op, meta, body, context) {
     case "do.storage.sql.database_size":
     case "do.storage.kv.get":
     case "do.storage.kv.put":
+    case "do.storage.kv.get_bytes":
+    case "do.storage.kv.put_bytes":
+    case "do.storage.kv.get_structured":
+    case "do.storage.kv.put_structured":
     case "do.storage.kv.delete":
     case "do.storage.kv.list":
     case "do.storage.transaction_sync": {

@@ -21,27 +21,7 @@ extern "js" fn js_service_rpc(
   method_name : String,
   args : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (svc, methodName, args) => {
-  #|   return Promise.resolve().then(async () => {
-  #|     const result = await svc[methodName](...args);
-  #|     if (result == null) return null;
-  #|     let snapshot;
-  #|     try {
-  #|       // Snapshot BEFORE disposing so the RPC value's contents survive.
-  #|       const json = JSON.stringify(result);
-  #|       snapshot = json === undefined ? null : JSON.parse(json);
-  #|     } finally {
-  #|       if (typeof result[Symbol.dispose] === "function") {
-  #|         try {
-  #|           result[Symbol.dispose]();
-  #|         } catch {
-  #|           // ignore dispose errors
-  #|         }
-  #|       }
-  #|     }
-  #|     return snapshot;
-  #|   });
-  #| }
+  #| (svc, methodName, args) => Promise.resolve().then(() => svc[methodName](...args))
 
 ///|
 extern "js" fn js_service_resolve_export(
@@ -136,7 +116,8 @@ pub async fn ServiceFetcher::rpc(
     @js_ffi.js_array_push(js_args, @runtime.json_to_js_val(arg))
   }
   let res = @runtime.await_js(js_service_rpc(svc, method_name, js_args))
-  @runtime.js_val_to_json(res)
+  defer js_dispose_rpc_value(res)
+  @runtime.js_val_to_json_checked(res)
 }
 
 ///|
@@ -174,7 +155,9 @@ pub fn on_service_rpc(
     let args : Array[Json] = []
     let len = @js_ffi.js_array_len(raw_args)
     for i = 0; i < len; i = i + 1 {
-      args.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_args, i)))
+      args.push(
+        @runtime.js_val_to_json_checked(@js_ffi.js_array_get(raw_args, i)),
+      )
     }
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)

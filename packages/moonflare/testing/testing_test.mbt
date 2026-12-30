@@ -151,3 +151,175 @@ test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes r
     ]),
   ])
 }
+
+///|
+test "testing black-box: TestEnv DO storage null parity, bytes, structured values, strict JSON, pagination, and rollback across targets" {
+  let env = @testing.TestEnv::new().with_do_storage("rich-do")
+  let all_bytes_arr = FixedArray::make(256, b'\x00')
+  for i = 0; i < 256; i = i + 1 {
+    all_bytes_arr[i] = i.to_byte()
+  }
+  let all_bytes = Bytes::from_array(all_bytes_arr[:])
+  let structured = @bindings.StructuredValue::Object({
+    "null": @bindings.StructuredValue::Null,
+    "bool": @bindings.StructuredValue::Bool(true),
+    "big": @bindings.StructuredValue::Int64(9007199254740993L),
+    "max": @bindings.StructuredValue::Int64(9223372036854775807L),
+    "min": @bindings.StructuredValue::Int64(-9223372036854775808L),
+    "num": @bindings.StructuredValue::Number(3.14),
+    "inf": @bindings.StructuredValue::Number(1.0 / 0.0),
+    "ninf": @bindings.StructuredValue::Number(-1.0 / 0.0),
+    "str": @bindings.StructuredValue::String("hello"),
+    "bytes": @bindings.StructuredValue::Bytes(all_bytes),
+    "date": @bindings.StructuredValue::Date(1735689600123L),
+    "pre1970": @bindings.StructuredValue::Date(-86400000L),
+    "map": @bindings.StructuredValue::Map([
+      (@bindings.StructuredValue::Int64(7L), @bindings.StructuredValue::String("seven")),
+      (@bindings.StructuredValue::Date(0L), @bindings.StructuredValue::Bytes(b"\xca\xfe")),
+    ]),
+    "set": @bindings.StructuredValue::Set([
+      @bindings.StructuredValue::String("x"),
+      @bindings.StructuredValue::Int64(9007199254740993L),
+    ]),
+    "literal_mf": @bindings.StructuredValue::Object({
+      "$mf": @bindings.StructuredValue::String("date"),
+      "v": @bindings.StructuredValue::Number(0.0),
+    }),
+  })
+
+  // Scope 1: write via both async DurableObjectStorage and SyncKvStorage
+  env.run(async fn(raw_env, _ctx) {
+    let do_ctx = env.do_context(raw_env, "rich-do")
+    let storage = do_ctx.storage
+    let kv = storage.kv
+
+    // null parity
+    assert_eq(storage.get("missing"), None)
+    storage.put("k_null", Json::null())
+    assert_eq(storage.get("k_null"), Some(Json::null()))
+    assert_eq(kv.get("k_null"), Some(Json::null()))
+    assert_eq(storage.delete("missing"), false)
+
+    // bytes roundtrip
+    storage.put_bytes("bin:async", all_bytes)
+    assert_eq(storage.get_bytes("bin:async"), Some(all_bytes))
+    assert_eq(kv.get_bytes("bin:async"), Some(all_bytes))
+    kv.put_bytes("bin:sync", b"\x00\xde\xbe\xef\xff")
+    assert_eq(storage.get_bytes("bin:sync"), Some(b"\x00\xde\xbe\xef\xff"))
+    kv.put_bytes("bin:empty", b"")
+    assert_eq(kv.get_bytes("bin:empty"), Some(b""))
+    assert_eq(storage.get_bytes("bin:missing"), None)
+
+    // structured roundtrip
+    storage.put_structured("sv:async", structured)
+    assert_eq(storage.get_structured("sv:async"), Some(structured))
+    kv.put_structured("sv:sync", structured)
+    assert_eq(kv.get_structured("sv:sync"), Some(structured))
+    kv.put_structured("sv:date", @bindings.StructuredValue::Date(1735689600123L))
+    kv.put_structured("sv:nan", @bindings.StructuredValue::Number(0.0 / 0.0))
+    kv.put_structured("sv:inf", @bindings.StructuredValue::Number(1.0 / 0.0))
+    kv.put_structured("sv:big", @bindings.StructuredValue::Int64(9007199254740993L))
+    kv.put_structured("sv:map", @bindings.StructuredValue::Map([]))
+    kv.put_structured("sv:set", @bindings.StructuredValue::Set([]))
+    kv.put("k_str", Json::string("plain"))
+
+    // Date -> ISO-8601 & NaN/Infinity -> null on JSON get
+    assert_eq(storage.get("sv:date"), Some(Json::string("2025-01-01T00:00:00.123Z")))
+    assert_eq(storage.get("sv:nan"), Some(Json::null()))
+    assert_eq(storage.get("sv:inf"), Some(Json::null()))
+
+    // Type mismatches fail loudly
+    let mut mismatch_count = 0
+    let _ = Some(storage.get("bin:async")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(kv.get("bin:sync")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(storage.get("sv:big")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(storage.get("sv:map")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(storage.get("sv:set")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(storage.get_bytes("k_str")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    let _ = Some(kv.get_bytes("k_null")) catch {
+      @runtime.HostError(_) => {
+        mismatch_count += 1
+        None
+      }
+    }
+    assert_eq(mismatch_count, 7)
+
+    // Pagination options on both storage.list and kv.list
+    storage.put("item:1", Json::number(1.0))
+    storage.put("item:2", Json::number(2.0))
+    storage.put("item:3", Json::number(3.0))
+    storage.put("item:4", Json::number(4.0))
+    storage.put("item:5", Json::number(5.0))
+    assert_eq(
+      storage.list(prefix="item:", start="item:2", end="item:5").map(fn(e) { e.0 }),
+      ["item:2", "item:3", "item:4"],
+    )
+    assert_eq(
+      storage.list(prefix="item:", start_after="item:2", end="item:5", reverse=true, limit=2, allow_concurrency=true, no_cache=true).map(fn(e) { e.0 }),
+      ["item:4", "item:3"],
+    )
+    assert_eq(
+      kv.list(prefix="item:", start_after="item:1", end="item:4").map(fn(e) { e.0 }),
+      ["item:2", "item:3"],
+    )
+    assert_eq(
+      kv.list(prefix="item:", reverse=true, limit=2).map(fn(e) { e.0 }),
+      ["item:5", "item:4"],
+    )
+
+    // transaction_sync rollback preserves bytes + structured storage
+    let mut rolled_back = false
+    let _ = storage.transaction_sync(() => {
+      kv.put_bytes("tx:bin", b"\x01\x02")
+      kv.put_structured("tx:sv", @bindings.StructuredValue::Int64(42L))
+      fail("rollback")
+    }) catch {
+      _ => rolled_back = true
+    }
+    assert_eq(rolled_back, true)
+    assert_eq(kv.get_bytes("tx:bin"), None)
+    assert_eq(kv.get_structured("tx:sv"), None)
+  })
+
+  // Scope 2: verify bytes, structured values, and null survive across TestEnv::run scopes on BOTH targets!
+  env.run(async fn(raw_env, _ctx) {
+    let do_ctx = env.do_context(raw_env, "rich-do")
+    assert_eq(do_ctx.storage.get("k_null"), Some(Json::null()))
+    assert_eq(do_ctx.storage.get_bytes("bin:async"), Some(all_bytes))
+    assert_eq(do_ctx.storage.get_structured("sv:async"), Some(structured))
+    match do_ctx.storage.get_structured("sv:nan") {
+      Some(@bindings.StructuredValue::Number(d)) => assert_true(d.is_nan())
+      _ => fail("expected NaN preserved across TestEnv scopes")
+    }
+  })
+}

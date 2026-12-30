@@ -30,28 +30,23 @@ extern "js" fn js_do_stub_rpc(
   method_name : String,
   args : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (ns, name, id, locationHint, methodName, args) => {
+  #| (ns, name, id, locationHint, methodName, args) => Promise.resolve().then(() => {
   #|   const doId = id != null ? ns.idFromString(id) : ns.idFromName(name ?? "default");
   #|   const opts = locationHint != null ? { locationHint: String(locationHint) } : undefined;
   #|   const stub = opts ? ns.get(doId, opts) : ns.get(doId);
-  #|   return Promise.resolve(stub[methodName](...args)).then((result) => {
-  #|     if (result == null) return null;
-  #|     let snapshot;
+  #|   return stub[methodName](...args);
+  #| })
+
+///|
+extern "js" fn js_dispose_rpc_value(v : @runtime.JsAny) -> Unit =
+  #| (v) => {
+  #|   if (v != null && typeof Symbol !== "undefined" && typeof v[Symbol.dispose] === "function") {
   #|     try {
-  #|       // Snapshot BEFORE disposing so the RPC value's contents survive.
-  #|       const json = JSON.stringify(result);
-  #|       snapshot = json === undefined ? null : JSON.parse(json);
-  #|     } finally {
-  #|       if (typeof result[Symbol.dispose] === "function") {
-  #|         try {
-  #|           result[Symbol.dispose]();
-  #|         } catch {
-  #|           // ignore dispose errors
-  #|         }
-  #|       }
+  #|       v[Symbol.dispose]();
+  #|     } catch {
+  #|       // ignore dispose errors
   #|     }
-  #|     return snapshot;
-  #|   });
+  #|   }
   #| }
 
 ///|
@@ -86,7 +81,32 @@ extern "js" fn js_do_storage_get(
   storage : @runtime.JsAny,
   key : String,
 ) -> @runtime.JsAny =
-  #| (s, k) => s.get(k)
+  #| (s, k) => Promise.resolve(s.get(k)).then((v) =>
+  #|   v === undefined ? { found: false } : { found: true, value: v }
+  #| )
+
+///|
+extern "js" fn js_do_storage_get_bytes(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, k) => Promise.resolve(s.get(k)).then((v) => {
+  #|   if (v === undefined) return { found: false };
+  #|   if (v instanceof Uint8Array) return { found: true, value: v.slice() };
+  #|   if (
+  #|     (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) ||
+  #|     (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer) ||
+  #|     Object.prototype.toString.call(v) === "[object ArrayBuffer]" ||
+  #|     Object.prototype.toString.call(v) === "[object SharedArrayBuffer]"
+  #|   ) {
+  #|     return { found: true, value: new Uint8Array(v).slice() };
+  #|   }
+  #|   if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+  #|     return { found: true, value: new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() };
+  #|   }
+  #|   const kind = v === null ? "null" : (v && v.constructor && v.constructor.name) || typeof v;
+  #|   throw new Error(`DurableObjectStorage::get_bytes("${k}") expected binary value (Uint8Array/ArrayBuffer), got ${kind}`);
+  #| })
 
 ///|
 extern "js" fn js_do_storage_put(
@@ -95,6 +115,14 @@ extern "js" fn js_do_storage_put(
   value : @runtime.JsAny,
 ) -> @runtime.JsAny =
   #| (s, k, v) => s.put(k, v)
+
+///|
+extern "js" fn js_do_storage_put_bytes(
+  storage : @runtime.JsAny,
+  key : String,
+  value : Bytes,
+) -> @runtime.JsAny =
+  #| (s, k, v) => s.put(k, v instanceof Uint8Array ? v : new Uint8Array(v))
 
 ///|
 extern "js" fn js_do_storage_delete(
@@ -146,8 +174,8 @@ extern "js" fn js_do_sql_exec_sync(
   #|       value: {
   #|         rows: cur.toArray(),
   #|         columnNames: Array.isArray(cur.columnNames) ? cur.columnNames : [],
-  #|         rowsRead: Number(cur.rowsRead || 0) | 0,
-  #|         rowsWritten: Number(cur.rowsWritten || 0) | 0,
+  #|         rowsRead: Number(cur.rowsRead || 0),
+  #|         rowsWritten: Number(cur.rowsWritten || 0),
   #|       },
   #|     };
   #|   } catch (err) {
@@ -284,19 +312,64 @@ extern "js" fn js_do_kv_delete_sync(
   #| }
 
 ///|
+extern "js" fn js_do_kv_get_bytes_sync(
+  storage : @runtime.JsAny,
+  key : String,
+) -> @runtime.JsAny =
+  #| (s, key) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.get !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     const v = s.kv.get(key);
+  #|     if (v === undefined) return { ok: true, found: false };
+  #|     if (v instanceof Uint8Array) return { ok: true, found: true, value: v.slice() };
+  #|     if (
+  #|       (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) ||
+  #|       (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer) ||
+  #|       Object.prototype.toString.call(v) === "[object ArrayBuffer]" ||
+  #|       Object.prototype.toString.call(v) === "[object SharedArrayBuffer]"
+  #|     ) {
+  #|       return { ok: true, found: true, value: new Uint8Array(v).slice() };
+  #|     }
+  #|     if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+  #|       return { ok: true, found: true, value: new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() };
+  #|     }
+  #|     const kind = v === null ? "null" : (v && v.constructor && v.constructor.name) || typeof v;
+  #|     return { ok: false, error: `SyncKvStorage::get_bytes("${key}") expected binary value (Uint8Array/ArrayBuffer), got ${kind}` };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_do_kv_put_bytes_sync(
+  storage : @runtime.JsAny,
+  key : String,
+  value : Bytes,
+) -> @runtime.JsAny =
+  #| (s, key, value) => {
+  #|   try {
+  #|     if (!s || !s.kv || typeof s.kv.put !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
+  #|     }
+  #|     s.kv.put(key, value instanceof Uint8Array ? value : new Uint8Array(value));
+  #|     return { ok: true };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
 extern "js" fn js_do_kv_list_sync(
   storage : @runtime.JsAny,
-  prefix : @runtime.JsAny,
-  limit : @runtime.JsAny,
+  opts : @runtime.JsAny,
 ) -> @runtime.JsAny =
-  #| (s, prefix, limit) => {
+  #| (s, opts) => {
   #|   try {
   #|     if (!s || !s.kv || typeof s.kv.list !== "function") {
   #|       return { ok: false, error: "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object" };
   #|     }
-  #|     const opts = {};
-  #|     if (prefix !== undefined && prefix !== null) opts.prefix = prefix;
-  #|     if (limit !== undefined && limit !== null) opts.limit = limit;
   #|     const res = s.kv.list(opts);
   #|     let entries;
   #|     if (res && typeof res[Symbol.iterator] === "function") {
@@ -312,6 +385,198 @@ extern "js" fn js_do_kv_list_sync(
   #|   } catch (err) {
   #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
   #|   }
+  #| }
+
+///|
+extern "js" fn js_bigint_from_i64_parts(hi : Int, lo : Int) -> @runtime.JsAny =
+  #| (hi, lo) => (BigInt(hi) << 32n) | BigInt(lo >>> 0)
+
+///|
+extern "js" fn js_date_from_ms(ms : Double) -> @runtime.JsAny =
+  #| (ms) => new Date(ms)
+
+///|
+extern "js" fn js_plain_obj_set(
+  obj : @runtime.JsAny,
+  key : String,
+  val : @runtime.JsAny,
+) -> Unit =
+  #| (o, k, v) => {
+  #|   if (k === "__proto__") {
+  #|     Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  #|   } else {
+  #|     o[k] = v;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_map_new() -> @runtime.JsAny =
+  #| () => new Map()
+
+///|
+extern "js" fn js_map_set(
+  m : @runtime.JsAny,
+  k : @runtime.JsAny,
+  v : @runtime.JsAny,
+) -> Unit =
+  #| (m, k, v) => { m.set(k, v); }
+
+///|
+extern "js" fn js_set_new() -> @runtime.JsAny =
+  #| () => new Set()
+
+///|
+extern "js" fn js_set_add(s : @runtime.JsAny, v : @runtime.JsAny) -> Unit =
+  #| (s, v) => { s.add(v); }
+
+///|
+extern "js" fn js_conv_to_structured_value(
+  root : @runtime.JsAny,
+  mk_null : () -> StructuredValue,
+  mk_bool : (Bool) -> StructuredValue,
+  mk_i64 : (Int, Int) -> StructuredValue,
+  mk_num : (Double) -> StructuredValue,
+  mk_str : (String) -> StructuredValue,
+  mk_bytes : (Bytes) -> StructuredValue,
+  mk_date : (Double) -> StructuredValue,
+  arr_new : () -> Array[StructuredValue],
+  arr_push : (Array[StructuredValue], StructuredValue) -> Unit,
+  arr_done : (Array[StructuredValue]) -> StructuredValue,
+  obj_new : () -> Map[String, StructuredValue],
+  obj_set : (Map[String, StructuredValue], String, StructuredValue) -> Unit,
+  obj_done : (Map[String, StructuredValue]) -> StructuredValue,
+  map_new : () -> Array[(StructuredValue, StructuredValue)],
+  map_push : (
+    Array[(StructuredValue, StructuredValue)],
+    StructuredValue,
+    StructuredValue,
+  ) -> Unit,
+  map_done : (Array[(StructuredValue, StructuredValue)]) -> StructuredValue,
+  set_done : (Array[StructuredValue]) -> StructuredValue,
+  set_err : (String) -> Unit,
+) -> StructuredValue =
+  #| (root, mkNull, mkBool, mkI64, mkNum, mkStr, mkBytes, mkDate, arrNew, arrPush, arrDone, objNew, objSet, objDone, mapNew, mapPush, mapDone, setDone, setErr) => {
+  #|   const I64_MIN = -9223372036854775808n;
+  #|   const I64_MAX = 9223372036854775807n;
+  #|   let failed = false;
+  #|   const visiting = new Set();
+  #|   const fail = (msg) => {
+  #|     if (!failed) {
+  #|       failed = true;
+  #|       setErr(msg);
+  #|     }
+  #|     return mkNull();
+  #|   };
+  #|   const getTag = (x) => {
+  #|     try {
+  #|       return Object.prototype.toString.call(x);
+  #|     } catch {
+  #|       return "";
+  #|     }
+  #|   };
+  #|   const conv = (v) => {
+  #|     if (failed) return mkNull();
+  #|     if (v === null || v === undefined) return mkNull();
+  #|     const t = typeof v;
+  #|     if (t === "boolean") return mkBool(v);
+  #|     if (t === "number") return mkNum(v);
+  #|     if (t === "string") return mkStr(v);
+  #|     if (t === "bigint") {
+  #|       if (v < I64_MIN || v > I64_MAX) {
+  #|         return fail(`BigInt value ${v.toString()} is out of Int64 range for StructuredValue::Int64`);
+  #|       }
+  #|       const hi = Number((v >> 32n) & 0xffffffffn) | 0;
+  #|       const lo = Number(v & 0xffffffffn) | 0;
+  #|       return mkI64(hi, lo);
+  #|     }
+  #|     if (t !== "object") {
+  #|       return fail(`Unsupported JS type "${t}" for StructuredValue`);
+  #|     }
+  #|     if (v instanceof Uint8Array) return mkBytes(v.slice());
+  #|     if (typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+  #|       return mkBytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+  #|     }
+  #|     if (
+  #|       (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) ||
+  #|       (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer)
+  #|     ) {
+  #|       return mkBytes(new Uint8Array(v).slice());
+  #|     }
+  #|     if (v instanceof Date) {
+  #|       const ms = v.getTime();
+  #|       if (!Number.isFinite(ms)) {
+  #|         return fail("Invalid Date cannot be converted to StructuredValue::Date");
+  #|       }
+  #|       return mkDate(ms);
+  #|     }
+  #|     let isMap = v instanceof Map;
+  #|     let isSet = v instanceof Set;
+  #|     if (!isMap && !isSet && !Array.isArray(v)) {
+  #|       let isPlain = false;
+  #|       try {
+  #|         isPlain = v.constructor === Object || Object.getPrototypeOf(v) === null;
+  #|       } catch {}
+  #|       if (!isPlain) {
+  #|         const tag = getTag(v);
+  #|         if (tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]") {
+  #|           return mkBytes(new Uint8Array(v).slice());
+  #|         }
+  #|         if (tag === "[object Date]" && typeof v.getTime === "function") {
+  #|           const ms = v.getTime();
+  #|           if (!Number.isFinite(ms)) {
+  #|             return fail("Invalid Date cannot be converted to StructuredValue::Date");
+  #|           }
+  #|           return mkDate(ms);
+  #|         }
+  #|         if (tag === "[object Map]") isMap = true;
+  #|         else if (tag === "[object Set]") isSet = true;
+  #|       }
+  #|     }
+  #|     if (visiting.has(v)) {
+  #|       return fail("Circular reference cannot be converted to StructuredValue");
+  #|     }
+  #|     visiting.add(v);
+  #|     try {
+  #|       if (isMap) {
+  #|         const entries = mapNew();
+  #|         for (const [k, val] of v.entries()) {
+  #|           const ck = conv(k);
+  #|           if (failed) return mkNull();
+  #|           const cv = conv(val);
+  #|           if (failed) return mkNull();
+  #|           mapPush(entries, ck, cv);
+  #|         }
+  #|         return mapDone(entries);
+  #|       }
+  #|       if (isSet) {
+  #|         const items = arrNew();
+  #|         for (const item of v.values()) {
+  #|           arrPush(items, conv(item));
+  #|           if (failed) return mkNull();
+  #|         }
+  #|         return setDone(items);
+  #|       }
+  #|       if (Array.isArray(v)) {
+  #|         const a = arrNew();
+  #|         for (let i = 0; i < v.length; i++) {
+  #|           arrPush(a, conv(v[i]));
+  #|           if (failed) return mkNull();
+  #|         }
+  #|         return arrDone(a);
+  #|       }
+  #|       const m = objNew();
+  #|       const keys = Object.keys(v);
+  #|       for (let i = 0; i < keys.length; i++) {
+  #|         const k = keys[i];
+  #|         objSet(m, k, conv(v[k]));
+  #|         if (failed) return mkNull();
+  #|       }
+  #|       return objDone(m);
+  #|     } finally {
+  #|       visiting.delete(v);
+  #|     }
+  #|   };
+  #|   return conv(root);
   #| }
 
 ///|
@@ -832,7 +1097,8 @@ pub async fn DurableObjectStub::rpc(
   let res = @runtime.await_js(
     js_do_stub_rpc(ns, name_arg, id_arg, location_arg, method_name, js_args),
   )
-  @runtime.js_val_to_json(res)
+  defer js_dispose_rpc_value(res)
+  @runtime.js_val_to_json_checked(res)
 }
 
 ///|
@@ -863,7 +1129,9 @@ pub fn SqlStorage::exec(
   let rows : Array[Json] = []
   let row_len = @js_ffi.js_array_len(raw_rows)
   for i = 0; i < row_len; i = i + 1 {
-    rows.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_rows, i)))
+    rows.push(
+      @runtime.js_val_to_json_checked(@js_ffi.js_array_get(raw_rows, i)),
+    )
   }
   let raw_cols = @js_ffi.js_obj_prop(res, "columnNames")
   let column_names : Array[String] = []
@@ -874,8 +1142,8 @@ pub fn SqlStorage::exec(
   {
     rows,
     column_names,
-    rows_read: js_prop_int_or(res, "rowsRead", 0),
-    rows_written: js_prop_int_or(res, "rowsWritten", 0),
+    rows_read: js_prop_int64_or(res, "rowsRead", 0L),
+    rows_written: js_prop_int64_or(res, "rowsWritten", 0L),
   }
 }
 
@@ -971,6 +1239,95 @@ pub fn SqlStorage::database_size(
 }
 
 ///|
+fn structured_value_to_js(
+  value : StructuredValue,
+) -> @runtime.JsAny raise @runtime.HostError {
+  match value {
+    Null => @js_ffi.js_null()
+    Bool(b) => @js_ffi.js_bool(b)
+    Int64(i) => {
+      let hi = (i >> 32).to_int()
+      let lo = (i & 0xFFFFFFFFL).to_int()
+      js_bigint_from_i64_parts(hi, lo)
+    }
+    Number(d) => @js_ffi.js_num(d)
+    String(s) => @js_ffi.js_str(s)
+    Bytes(b) => js_sql_bytes_val(b)
+    Date(ms) => {
+      if ms < -8_640_000_000_000_000L || ms > 8_640_000_000_000_000L {
+        raise @runtime.HostError("Out-of-range Date timestamp: \{ms}")
+      }
+      js_date_from_ms(ms.to_double())
+    }
+    Array(items) => {
+      let out = @js_ffi.js_array_with_len(items.length())
+      for i = 0; i < items.length(); i = i + 1 {
+        @js_ffi.js_array_set(out, i, structured_value_to_js(items[i]))
+      }
+      out
+    }
+    Object(map) => {
+      let out = @js_ffi.js_obj_new()
+      for k, v in map {
+        js_plain_obj_set(out, k, structured_value_to_js(v))
+      }
+      out
+    }
+    Map(entries) => {
+      let out = js_map_new()
+      for pair in entries {
+        let (k, v) = pair
+        js_map_set(out, structured_value_to_js(k), structured_value_to_js(v))
+      }
+      out
+    }
+    Set(items) => {
+      let out = js_set_new()
+      for item in items {
+        js_set_add(out, structured_value_to_js(item))
+      }
+      out
+    }
+  }
+}
+
+///|
+fn js_val_to_structured_value(
+  value : @runtime.JsAny,
+) -> StructuredValue raise @runtime.HostError {
+  let err_msg : Ref[String?] = { val: None, }
+  let out = js_conv_to_structured_value(
+    value,
+    fn() { StructuredValue::Null },
+    fn(b) { StructuredValue::Bool(b) },
+    fn(hi, lo) {
+      let high = hi.to_int64() << 32
+      let low = lo.reinterpret_as_uint().to_int64()
+      StructuredValue::Int64(high | low)
+    },
+    fn(d) { StructuredValue::Number(d) },
+    fn(s) { StructuredValue::String(s) },
+    fn(b) { StructuredValue::Bytes(b) },
+    fn(ms) { StructuredValue::Date(ms.to_int64()) },
+    fn() { [] },
+    fn(a, v) { a.push(v) },
+    fn(a) { StructuredValue::Array(a) },
+    fn() { Map([]) },
+    fn(m, k, v) { m.set(k, v) },
+    fn(m) { StructuredValue::Object(m) },
+    fn() { [] },
+    fn(a, k, v) { a.push((k, v)) },
+    fn(a) { StructuredValue::Map(a) },
+    fn(a) { StructuredValue::Set(a) },
+    fn(msg) { err_msg.val = Some(msg) },
+  )
+  match err_msg.val {
+    Some(msg) => raise @runtime.HostError(msg)
+    None => out
+  }
+}
+
+///|
 /// Synchronous KV API (`state.storage.kv`) available on SQLite-backed Durable Objects.
 pub struct SyncKvStorage {
   do_id : String
@@ -991,7 +1348,9 @@ pub fn SyncKvStorage::get(
   if !js_prop_bool_or(envelope, "found", false) {
     None
   } else {
-    Some(@runtime.js_val_to_json(@js_ffi.js_obj_prop(envelope, "value")))
+    Some(
+      @runtime.js_val_to_json_checked(@js_ffi.js_obj_prop(envelope, "value")),
+    )
   }
 }
 
@@ -1006,6 +1365,77 @@ pub fn SyncKvStorage::put(
     key,
     @runtime.json_to_js_val(value),
   )
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
+    )
+  }
+}
+
+///|
+/// Synchronously read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from
+/// SQLite DO `storage.kv`. Raises `HostError` if the stored value is non-binary.
+pub fn SyncKvStorage::get_bytes(
+  self : SyncKvStorage,
+  key : String,
+) -> Bytes? raise @runtime.HostError {
+  let envelope = js_do_kv_get_bytes_sync(self.raw_storage, key)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
+    )
+  }
+  if !js_prop_bool_or(envelope, "found", false) {
+    None
+  } else {
+    Some(@js_ffi.js_as_bytes(@js_ffi.js_obj_prop(envelope, "value")))
+  }
+}
+
+///|
+/// Synchronously store raw binary `Bytes` directly as a V8 `Uint8Array` in
+/// SQLite DO `storage.kv`.
+pub fn SyncKvStorage::put_bytes(
+  self : SyncKvStorage,
+  key : String,
+  value : Bytes,
+) -> Unit raise @runtime.HostError {
+  let envelope = js_do_kv_put_bytes_sync(self.raw_storage, key, value)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
+    )
+  }
+}
+
+///|
+/// Synchronously read a lossless V8 Structured Clone value from SQLite DO `storage.kv`.
+pub fn SyncKvStorage::get_structured(
+  self : SyncKvStorage,
+  key : String,
+) -> StructuredValue? raise @runtime.HostError {
+  let envelope = js_do_kv_get_sync(self.raw_storage, key)
+  if !js_prop_bool_or(envelope, "ok", false) {
+    raise @runtime.HostError(
+      @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
+    )
+  }
+  if !js_prop_bool_or(envelope, "found", false) {
+    None
+  } else {
+    Some(js_val_to_structured_value(@js_ffi.js_obj_prop(envelope, "value")))
+  }
+}
+
+///|
+/// Synchronously store a lossless V8 Structured Clone value in SQLite DO `storage.kv`.
+pub fn SyncKvStorage::put_structured(
+  self : SyncKvStorage,
+  key : String,
+  value : StructuredValue,
+) -> Unit raise @runtime.HostError {
+  let js_val = structured_value_to_js(value)
+  let envelope = js_do_kv_put_sync(self.raw_storage, key, js_val)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
       @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
@@ -1031,17 +1461,38 @@ pub fn SyncKvStorage::delete(
 pub fn SyncKvStorage::list(
   self : SyncKvStorage,
   prefix? : String,
+  start? : String,
+  start_after? : String,
+  end? : String,
+  reverse? : Bool,
   limit? : Int,
 ) -> Array[(String, Json)] raise @runtime.HostError {
-  let prefix_arg = match prefix {
-    Some(p) => @js_ffi.js_str(p)
-    None => @js_ffi.js_undefined()
+  let opts = @js_ffi.js_obj_new()
+  match prefix {
+    Some(p) => @js_ffi.js_obj_set(opts, "prefix", @js_ffi.js_str(p))
+    None => ()
   }
-  let limit_arg = match limit {
-    Some(n) => @js_ffi.js_int(n)
-    None => @js_ffi.js_undefined()
+  match start {
+    Some(s) => @js_ffi.js_obj_set(opts, "start", @js_ffi.js_str(s))
+    None => ()
   }
-  let envelope = js_do_kv_list_sync(self.raw_storage, prefix_arg, limit_arg)
+  match start_after {
+    Some(sa) => @js_ffi.js_obj_set(opts, "startAfter", @js_ffi.js_str(sa))
+    None => ()
+  }
+  match end {
+    Some(e) => @js_ffi.js_obj_set(opts, "end", @js_ffi.js_str(e))
+    None => ()
+  }
+  match reverse {
+    Some(r) => @js_ffi.js_obj_set(opts, "reverse", @js_ffi.js_bool(r))
+    None => ()
+  }
+  match limit {
+    Some(n) => @js_ffi.js_obj_set(opts, "limit", @js_ffi.js_int(n))
+    None => ()
+  }
+  let envelope = js_do_kv_list_sync(self.raw_storage, opts)
   if !js_prop_bool_or(envelope, "ok", false) {
     raise @runtime.HostError(
       @js_ffi.js_as_string(@js_ffi.js_obj_prop(envelope, "error")),
@@ -1053,7 +1504,7 @@ pub fn SyncKvStorage::list(
   for i = 0; i < len; i = i + 1 {
     let pair = @js_ffi.js_array_get(entries, i)
     let k = @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0))
-    let v = @runtime.js_val_to_json(@js_ffi.js_array_get(pair, 1))
+    let v = @runtime.js_val_to_json_checked(@js_ffi.js_array_get(pair, 1))
     out.push((k, v))
   }
   out
@@ -1072,11 +1523,13 @@ pub async fn DurableObjectStorage::get(
   self : DurableObjectStorage,
   key : String,
 ) -> Json? raise @runtime.HostError {
-  let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
-  if @js_ffi.js_is_nullish(v) {
+  let envelope = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
+  if !js_prop_bool_or(envelope, "found", false) {
     None
   } else {
-    Some(@runtime.js_val_to_json(v))
+    Some(
+      @runtime.js_val_to_json_checked(@js_ffi.js_obj_prop(envelope, "value")),
+    )
   }
 }
 
@@ -1093,6 +1546,62 @@ pub async fn DurableObjectStorage::put(
 }
 
 ///|
+/// Read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from Durable Object
+/// storage. Raises `HostError` if the stored value is non-binary.
+pub async fn DurableObjectStorage::get_bytes(
+  self : DurableObjectStorage,
+  key : String,
+) -> Bytes? raise @runtime.HostError {
+  let envelope = @runtime.await_js(
+    js_do_storage_get_bytes(self.raw_storage, key),
+  )
+  if !js_prop_bool_or(envelope, "found", false) {
+    None
+  } else {
+    Some(@js_ffi.js_as_bytes(@js_ffi.js_obj_prop(envelope, "value")))
+  }
+}
+
+///|
+/// Store raw binary `Bytes` directly as a V8 `Uint8Array` in Durable Object storage.
+pub async fn DurableObjectStorage::put_bytes(
+  self : DurableObjectStorage,
+  key : String,
+  value : Bytes,
+) -> Unit raise @runtime.HostError {
+  let _ = @runtime.await_js(
+    js_do_storage_put_bytes(self.raw_storage, key, value),
+  )
+  ()
+}
+
+///|
+/// Read a lossless V8 Structured Clone value from Durable Object storage.
+pub async fn DurableObjectStorage::get_structured(
+  self : DurableObjectStorage,
+  key : String,
+) -> StructuredValue? raise @runtime.HostError {
+  let envelope = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
+  if !js_prop_bool_or(envelope, "found", false) {
+    None
+  } else {
+    Some(js_val_to_structured_value(@js_ffi.js_obj_prop(envelope, "value")))
+  }
+}
+
+///|
+/// Store a lossless V8 Structured Clone value in Durable Object storage.
+pub async fn DurableObjectStorage::put_structured(
+  self : DurableObjectStorage,
+  key : String,
+  value : StructuredValue,
+) -> Unit raise @runtime.HostError {
+  let js_val = structured_value_to_js(value)
+  let _ = @runtime.await_js(js_do_storage_put(self.raw_storage, key, js_val))
+  ()
+}
+
+///|
 pub async fn DurableObjectStorage::delete(
   self : DurableObjectStorage,
   key : String,
@@ -1105,15 +1614,46 @@ pub async fn DurableObjectStorage::delete(
 pub async fn DurableObjectStorage::list(
   self : DurableObjectStorage,
   prefix? : String,
+  start? : String,
+  start_after? : String,
+  end? : String,
+  reverse? : Bool,
   limit? : Int,
+  allow_concurrency? : Bool,
+  no_cache? : Bool,
 ) -> Array[(String, Json)] raise @runtime.HostError {
   let opts = @js_ffi.js_obj_new()
   match prefix {
     Some(p) => @js_ffi.js_obj_set(opts, "prefix", @js_ffi.js_str(p))
     None => ()
   }
+  match start {
+    Some(s) => @js_ffi.js_obj_set(opts, "start", @js_ffi.js_str(s))
+    None => ()
+  }
+  match start_after {
+    Some(sa) => @js_ffi.js_obj_set(opts, "startAfter", @js_ffi.js_str(sa))
+    None => ()
+  }
+  match end {
+    Some(e) => @js_ffi.js_obj_set(opts, "end", @js_ffi.js_str(e))
+    None => ()
+  }
+  match reverse {
+    Some(r) => @js_ffi.js_obj_set(opts, "reverse", @js_ffi.js_bool(r))
+    None => ()
+  }
   match limit {
     Some(l) => @js_ffi.js_obj_set(opts, "limit", @js_ffi.js_int(l))
+    None => ()
+  }
+  match allow_concurrency {
+    Some(ac) =>
+      @js_ffi.js_obj_set(opts, "allowConcurrency", @js_ffi.js_bool(ac))
+    None => ()
+  }
+  match no_cache {
+    Some(nc) => @js_ffi.js_obj_set(opts, "noCache", @js_ffi.js_bool(nc))
     None => ()
   }
   let entries = @runtime.await_js(js_do_storage_list(self.raw_storage, opts))
@@ -1122,7 +1662,7 @@ pub async fn DurableObjectStorage::list(
   for i = 0; i < len; i = i + 1 {
     let pair = @js_ffi.js_array_get(entries, i)
     let k = @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0))
-    let v = @runtime.js_val_to_json(@js_ffi.js_array_get(pair, 1))
+    let v = @runtime.js_val_to_json_checked(@js_ffi.js_array_get(pair, 1))
     out.push((k, v))
   }
   out
@@ -1530,7 +2070,9 @@ pub fn on_durable_object_rpc(
     let args : Array[Json] = []
     let len = @js_ffi.js_array_len(raw_args)
     for i = 0; i < len; i = i + 1 {
-      args.push(@runtime.js_val_to_json(@js_ffi.js_array_get(raw_args, i)))
+      args.push(
+        @runtime.js_val_to_json_checked(@js_ffi.js_array_get(raw_args, i)),
+      )
     }
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)

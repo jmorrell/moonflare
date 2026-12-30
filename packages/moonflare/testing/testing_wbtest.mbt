@@ -284,13 +284,13 @@ test "TestEnv DO SQL via do_context binding (all targets)" {
     let do_ctx = test_env.do_context(env, "do-1")
     let sql = do_ctx.storage.sql
     let res = sql.exec("SELECT 1") catch {
-      _ => { rows: [], column_names: [], rows_read: 0, rows_written: 0 }
+      _ => { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
     }
     rows_count.val = res.rows.length()
     let _ = sql.exec("SELECT nope") catch {
       @runtime.HostError(_) => {
         raised.val = true
-        { rows: [], column_names: [], rows_read: 0, rows_written: 0 }
+        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
       }
     }
   })
@@ -379,7 +379,7 @@ test "TestEnv unconfigured DO storage, alarm, and SQL ops raise HostError (all t
     let _ = storage.sql.exec("SELECT 1") catch {
       @runtime.HostError(_) => {
         errs.val += 1
-        { rows: [], column_names: [], rows_read: 0, rows_written: 0 }
+        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
       }
     }
     let _ = storage.sql.database_size() catch { @runtime.HostError(_) => { errs.val += 1; 0L } }
@@ -517,7 +517,7 @@ test "TestEnv DO SQL column_names empty for non-object array rows (all targets)"
     let _ = e.var_opt("_") catch { _ => None }
     let do_ctx = env.do_context(e, "do-arr")
     let res = do_ctx.storage.sql.exec("SELECT ARR") catch {
-      _ => { rows: [], column_names: ["err"], rows_read: 0, rows_written: 0 }
+      _ => { rows: [], column_names: ["err"], rows_read: 0L, rows_written: 0L }
     }
     cols.val = res.column_names
   })

@@ -82,8 +82,10 @@ extern "js" fn js_workflow_step_wait_for_event(
   #| }
 
 ///|
-fn workflow_event_from_js(raw_event : @runtime.JsAny) -> WorkflowEvent {
-  let payload = @runtime.js_val_to_json(
+fn workflow_event_from_js(
+  raw_event : @runtime.JsAny,
+) -> WorkflowEvent raise @runtime.HostError {
+  let payload = @runtime.js_val_to_json_checked(
     @js_ffi.js_obj_prop(raw_event, "payload"),
   )
   {
@@ -237,7 +239,7 @@ pub async fn WorkflowStep::do_step(
       })
     }),
   )
-  @runtime.js_val_to_json(result)
+  @runtime.js_val_to_json_checked(result)
 }
 
 ///|
@@ -296,7 +298,9 @@ pub async fn WorkflowStep::wait_for_event(
   )
   let event_type_value = js_prop_str_or(raw, "type", event_type)
   {
-    payload: @runtime.js_val_to_json(@js_ffi.js_obj_prop(raw, "payload")),
+    payload: @runtime.js_val_to_json_checked(
+      @js_ffi.js_obj_prop(raw, "payload"),
+    ),
     timestamp: js_prop_str_or(raw, "timestamp", ""),
     event_type: event_type_value,
   }

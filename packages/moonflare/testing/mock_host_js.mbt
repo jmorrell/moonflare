@@ -687,6 +687,31 @@ extern "js" fn js_create_test_helpers_with(
   #|       }
   #|       return state.do_storage.get(doId);
   #|     };
+  #|     const filterKeys = (m, opts) => {
+  #|       const options = opts || {};
+  #|       const prefix = options.prefix != null ? String(options.prefix) : "";
+  #|       const start = options.start != null ? String(options.start) : null;
+  #|       const startAfter = options.startAfter != null ? String(options.startAfter) : null;
+  #|       const end = options.end != null ? String(options.end) : null;
+  #|       const reverse = Boolean(options.reverse);
+  #|       const limit = options.limit != null ? Number(options.limit) : null;
+  #|       if (start != null && startAfter != null) {
+  #|         throw new Error("Cannot specify both start and startAfter");
+  #|       }
+  #|       if (limit != null && limit < 0) {
+  #|         throw new Error("Invalid DO storage list limit: " + limit);
+  #|       }
+  #|       let keys = Array.from(m.keys()).filter((k) => {
+  #|         if (prefix && !k.startsWith(prefix)) return false;
+  #|         if (start != null && k < start) return false;
+  #|         if (startAfter != null && k <= startAfter) return false;
+  #|         if (end != null && k >= end) return false;
+  #|         return true;
+  #|       }).sort();
+  #|       if (reverse) keys.reverse();
+  #|       if (limit != null) keys = keys.slice(0, limit);
+  #|       return keys;
+  #|     };
   #|     return {
   #|       get(key) {
   #|         const rej = checkAsync();
@@ -698,7 +723,7 @@ extern "js" fn js_create_test_helpers_with(
   #|       put(key, value) {
   #|         const rej = checkAsync();
   #|         if (rej) return rej;
-  #|         state.do_storage.get(doId).set(String(key), value);
+  #|         state.do_storage.get(doId).set(String(key), value instanceof Uint8Array ? value.slice() : value);
   #|         return Promise.resolve();
   #|       },
   #|       delete(key) {
@@ -709,20 +734,15 @@ extern "js" fn js_create_test_helpers_with(
   #|       list(opts) {
   #|         const rej = checkAsync();
   #|         if (rej) return rej;
-  #|         const options = opts || {};
-  #|         const prefix = options.prefix || "";
-  #|         const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|         if (limit < 0) {
-  #|           return Promise.reject(new Error("Invalid DO storage list limit: " + limit));
+  #|         try {
+  #|           const m = state.do_storage.get(doId);
+  #|           const keys = filterKeys(m, opts);
+  #|           const out = new Map();
+  #|           for (const k of keys) out.set(k, m.get(k));
+  #|           return Promise.resolve(out);
+  #|         } catch (err) {
+  #|           return Promise.reject(err);
   #|         }
-  #|         const m = state.do_storage.get(doId);
-  #|         const keys = Array.from(m.keys())
-  #|           .filter((k) => k.startsWith(prefix))
-  #|           .sort()
-  #|           .slice(0, limit);
-  #|         const out = new Map();
-  #|         for (const k of keys) out.set(k, m.get(k));
-  #|         return Promise.resolve(out);
   #|       },
   #|       deleteAll() {
   #|         const rej = checkAsync();
@@ -809,7 +829,7 @@ extern "js" fn js_create_test_helpers_with(
   #|         },
   #|         put(key, value) {
   #|           const m = checkSync();
-  #|           m.set(String(key), value);
+  #|           m.set(String(key), value instanceof Uint8Array ? value.slice() : value);
   #|         },
   #|         delete(key) {
   #|           const m = checkSync();
@@ -817,16 +837,7 @@ extern "js" fn js_create_test_helpers_with(
   #|         },
   #|         list(opts) {
   #|           const m = checkSync();
-  #|           const options = opts || {};
-  #|           const prefix = options.prefix || "";
-  #|           const limit = options.limit != null ? Number(options.limit) : 1000;
-  #|           if (limit < 0) {
-  #|             throw new Error("Invalid DO storage list limit: " + limit);
-  #|           }
-  #|           const keys = Array.from(m.keys())
-  #|             .filter((k) => k.startsWith(prefix))
-  #|             .sort()
-  #|             .slice(0, limit);
+  #|           const keys = filterKeys(m, opts);
   #|           return keys.map((k) => [k, m.get(k)]);
   #|         },
   #|       },
@@ -896,12 +907,121 @@ extern "js" fn js_create_test_helpers_with(
   #|     }
   #|     if (firstErr != null) throw new Error(firstErr);
   #|   };
+  #|   H.bytesToBase64 = (bytes) => {
+  #|     if (bytes.length === 0) return "";
+  #|     let binary = "";
+  #|     const chunkSize = 0x8000;
+  #|     for (let i = 0; i < bytes.length; i += chunkSize) {
+  #|       const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+  #|       binary += String.fromCharCode.apply(null, slice);
+  #|     }
+  #|     return btoa(binary);
+  #|   };
+  #|   H.base64ToBytes = (b64) => {
+  #|     if (!b64) return new Uint8Array(0);
+  #|     const binary = atob(b64);
+  #|     const out = new Uint8Array(binary.length);
+  #|     for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  #|     return out;
+  #|   };
+  #|   H.encodeStructured = (v) => {
+  #|     if (v === null || v === undefined) return null;
+  #|     const t = typeof v;
+  #|     if (t === "boolean" || t === "string") return v;
+  #|     if (t === "number") {
+  #|       if (Number.isFinite(v)) return v;
+  #|       if (Number.isNaN(v)) return { $mf: "num", v: "NaN" };
+  #|       return { $mf: "num", v: v < 0 ? "-Infinity" : "Infinity" };
+  #|     }
+  #|     if (t === "bigint") return { $mf: "bigint", v: v.toString() };
+  #|     if (v instanceof Uint8Array) return { $mf: "bytes", v: H.bytesToBase64(v) };
+  #|     if (ArrayBuffer.isView(v)) {
+  #|       return { $mf: "bytes", v: H.bytesToBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+  #|     }
+  #|     if (v instanceof ArrayBuffer) return { $mf: "bytes", v: H.bytesToBase64(new Uint8Array(v)) };
+  #|     if (v instanceof Date) return { $mf: "date", v: v.getTime() };
+  #|     if (v instanceof Map) {
+  #|       const entries = [];
+  #|       for (const [k, val] of v.entries()) entries.push([H.encodeStructured(k), H.encodeStructured(val)]);
+  #|       return { $mf: "map", v: entries };
+  #|     }
+  #|     if (v instanceof Set) {
+  #|       const items = [];
+  #|       for (const item of v.values()) items.push(H.encodeStructured(item));
+  #|       return { $mf: "set", v: items };
+  #|     }
+  #|     if (Array.isArray(v)) return v.map((item) => H.encodeStructured(item));
+  #|     const out = {};
+  #|     let hasSentinel = false;
+  #|     for (const k of Object.keys(v)) {
+  #|       if (k === "$mf") hasSentinel = true;
+  #|       if (k === "__proto__") {
+  #|         Object.defineProperty(out, k, { value: H.encodeStructured(v[k]), enumerable: true, writable: true, configurable: true });
+  #|       } else {
+  #|         out[k] = H.encodeStructured(v[k]);
+  #|       }
+  #|     }
+  #|     return hasSentinel ? { $mf: "obj", v: out } : out;
+  #|   };
+  #|   H.decodeStructured = (v) => {
+  #|     if (v === null || v === undefined) return null;
+  #|     const t = typeof v;
+  #|     if (t === "boolean" || t === "number" || t === "string") return v;
+  #|     if (Array.isArray(v)) return v.map((item) => H.decodeStructured(item));
+  #|     if (t === "object") {
+  #|       if (Object.prototype.hasOwnProperty.call(v, "$mf")) {
+  #|         switch (v.$mf) {
+  #|           case "bigint": return BigInt(String(v.v));
+  #|           case "bytes": return H.base64ToBytes(String(v.v ?? ""));
+  #|           case "date": return new Date(Number(v.v));
+  #|           case "num":
+  #|             if (v.v === "NaN") return Number.NaN;
+  #|             if (v.v === "Infinity") return Number.POSITIVE_INFINITY;
+  #|             if (v.v === "-Infinity") return Number.NEGATIVE_INFINITY;
+  #|             return Number(v.v);
+  #|           case "map": {
+  #|             const m = new Map();
+  #|             for (const pair of v.v || []) m.set(H.decodeStructured(pair[0]), H.decodeStructured(pair[1]));
+  #|             return m;
+  #|           }
+  #|           case "set": {
+  #|             const s = new Set();
+  #|             for (const item of v.v || []) s.add(H.decodeStructured(item));
+  #|             return s;
+  #|           }
+  #|           case "obj": {
+  #|             const out = {};
+  #|             const inner = v.v || {};
+  #|             for (const k of Object.keys(inner)) {
+  #|               if (k === "__proto__") {
+  #|                 Object.defineProperty(out, k, { value: H.decodeStructured(inner[k]), enumerable: true, writable: true, configurable: true });
+  #|               } else {
+  #|                 out[k] = H.decodeStructured(inner[k]);
+  #|               }
+  #|             }
+  #|             return out;
+  #|           }
+  #|           default: break;
+  #|         }
+  #|       }
+  #|       const out = {};
+  #|       for (const k of Object.keys(v)) {
+  #|         if (k === "__proto__") {
+  #|           Object.defineProperty(out, k, { value: H.decodeStructured(v[k]), enumerable: true, writable: true, configurable: true });
+  #|         } else {
+  #|           out[k] = H.decodeStructured(v[k]);
+  #|         }
+  #|       }
+  #|       return out;
+  #|     }
+  #|     return v;
+  #|   };
   #|   H.extractEnvState = (env) => {
   #|     const state = env.__mf_test_state;
   #|     const doStorage = {};
   #|     for (const [doId, map] of state.do_storage) {
   #|       const store = {};
-  #|       for (const [key, value] of map) store[key] = value;
+  #|       for (const [key, value] of map) store[key] = H.encodeStructured(value);
   #|       doStorage[doId] = store;
   #|     }
   #|     const doAlarms = {};
@@ -921,7 +1041,7 @@ extern "js" fn js_create_test_helpers_with(
   #|     }
   #|     for (const [doId, entries] of Object.entries(spec.doStorage || {})) {
   #|       const map = new Map();
-  #|       for (const [key, value] of Object.entries(entries)) map.set(key, value);
+  #|       for (const [key, value] of Object.entries(entries)) map.set(key, H.decodeStructured(value));
   #|       state.do_storage.set(doId, map);
   #|     }
   #|     for (const [doId, ms] of Object.entries(spec.doAlarms || {})) {
@@ -1357,7 +1477,7 @@ fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
   let do_storage_obj : Map[String, Json] = Map([])
   self.do_storage.each(fn(do_id, store) {
     let store_obj : Map[String, Json] = Map([])
-    store.each(fn(k, v) { store_obj.set(k, v) })
+    store.each(fn(k, v) { store_obj.set(k, mock_structured_to_wire_json(v)) })
     do_storage_obj.set(do_id, Json::object(store_obj))
   })
   root.set("doStorage", Json::object(do_storage_obj))
@@ -1377,8 +1497,13 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
       do_storage_obj.each(fn(do_id, val) {
         match val {
           Object(store_obj) => {
-            let store : Map[String, Json] = Map([])
-            store_obj.each(fn(k, v) { store.set(k, v) })
+            let store : Map[String, @bindings.StructuredValue] = Map([])
+            store_obj.each(fn(k, v) {
+              match mock_structured_from_wire_json(v) {
+                Ok(sv) => store.set(k, sv)
+                Err(_) => ()
+              }
+            })
             self.do_storage.set(do_id, store)
           }
           _ => ()

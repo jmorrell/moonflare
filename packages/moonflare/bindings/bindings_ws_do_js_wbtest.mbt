@@ -202,3 +202,258 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
   }
   assert_eq(missing_err.val, true)
 }
+
+///|
+test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on js" {
+  let state = js_make_mock_sql_state()
+  let ctx = DurableObjectContext::from_js_state("PeopleDo", state)
+  let ok_res = ctx.storage.sql.exec("SELECT name FROM people")
+  assert_eq(ok_res.rows_read, 2L)
+  assert_eq(ok_res.rows_written, 0L)
+  // Row containing Uint8Array / ArrayBuffer must fail loudly and point to exec_raw.
+  let blob_err : Ref[String?] = { val: None }
+  let _ = Some(ctx.storage.sql.exec("SELECT TYPES")) catch {
+    @runtime.HostError(msg) => {
+      blob_err.val = Some(msg)
+      None
+    }
+  }
+  match blob_err.val {
+    Some(msg) => assert_true(msg.contains("exec_raw"))
+    None => fail("expected SqlStorage::exec to fail loudly on binary column")
+  }
+}
+
+///|
+extern "js" fn js_make_rich_do_storage_state() -> @runtime.JsAny =
+  #| () => {
+  #|   const map = new Map();
+  #|   const listCalls = [];
+  #|   const kvListCalls = [];
+  #|   const filterKeys = (opts = {}) => {
+  #|     const prefix = opts.prefix || "";
+  #|     let keys = Array.from(map.keys()).filter((k) => {
+  #|       if (prefix && !k.startsWith(prefix)) return false;
+  #|       if (opts.start != null && k < opts.start) return false;
+  #|       if (opts.startAfter != null && k <= opts.startAfter) return false;
+  #|       if (opts.end != null && k >= opts.end) return false;
+  #|       return true;
+  #|     }).sort();
+  #|     if (opts.reverse) keys.reverse();
+  #|     if (opts.limit != null) keys = keys.slice(0, opts.limit);
+  #|     return keys;
+  #|   };
+  #|   return {
+  #|     id: { toString: () => "rich-do-1", name: "rich" },
+  #|     map,
+  #|     listCalls,
+  #|     kvListCalls,
+  #|     storage: {
+  #|       async get(k) { return map.get(k); },
+  #|       async put(k, v) { map.set(k, v); },
+  #|       async delete(k) { return map.delete(k); },
+  #|       async list(opts = {}) {
+  #|         listCalls.push({ ...opts });
+  #|         const out = new Map();
+  #|         for (const k of filterKeys(opts)) out.set(k, map.get(k));
+  #|         return out;
+  #|       },
+  #|       kv: {
+  #|         get(k) { return map.get(k); },
+  #|         put(k, v) { map.set(k, v); },
+  #|         delete(k) { return map.delete(k); },
+  #|         list(opts = {}) {
+  #|           kvListCalls.push({ ...opts });
+  #|           return filterKeys(opts).map((k) => [k, map.get(k)]);
+  #|         },
+  #|       },
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn js_rich_state_get_type(
+  state : @runtime.JsAny,
+  key : String,
+) -> String =
+  #| (state, key) => {
+  #|   if (!state.map.has(key)) return "missing";
+  #|   const v = state.map.get(key);
+  #|   if (v === null) return "null";
+  #|   if (v instanceof Uint8Array) return "Uint8Array";
+  #|   if (v instanceof Date) return "Date";
+  #|   if (v instanceof Map) return "Map";
+  #|   if (v instanceof Set) return "Set";
+  #|   return typeof v;
+  #| }
+
+///|
+extern "js" fn js_rich_state_seed_raw(
+  state : @runtime.JsAny,
+) -> Unit =
+  #| (state) => {
+  #|   state.map.set("raw_ab", new Uint8Array([0xaa, 0xbb, 0xcc]).buffer);
+  #|   const backing = new Uint8Array([9, 1, 2, 3, 9]);
+  #|   state.map.set("raw_sub", backing.subarray(1, 4));
+  #|   state.map.set("raw_date", new Date("2025-06-07T08:09:10.111Z"));
+  #|   state.map.set("raw_nan", NaN);
+  #|   state.map.set("raw_inf", Infinity);
+  #|   state.map.set("raw_ninf", -Infinity);
+  #|   state.map.set("raw_big_overflow", 9223372036854775808n);
+  #|   state.map.set("raw_bad_date", new Date(NaN));
+  #| }
+
+///|
+extern "js" fn js_rich_state_calls_json(state : @runtime.JsAny) -> String =
+  #| (state) => JSON.stringify({ list: state.listCalls, kvList: state.kvListCalls })
+
+///|
+test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON, and list options on js" {
+  let state = js_make_rich_do_storage_state()
+  js_rich_state_seed_raw(state)
+  let ctx = DurableObjectContext::from_js_state("RichDo", state)
+  let kv = ctx.storage.kv
+
+  // 1. null parity vs missing
+  assert_eq(kv.get("absent"), None)
+  kv.put("is_null", Json::null())
+  assert_eq(kv.get("is_null"), Some(Json::null()))
+
+  // 2. Date -> ISO-8601 & NaN/Infinity -> null on JSON path
+  assert_eq(kv.get("raw_date"), Some(Json::string("2025-06-07T08:09:10.111Z")))
+  assert_eq(kv.get("raw_nan"), Some(Json::null()))
+  assert_eq(kv.get("raw_inf"), Some(Json::null()))
+  assert_eq(kv.get("raw_ninf"), Some(Json::null()))
+
+  // 3. get_bytes / put_bytes with all 0x00..0xFF bytes, empty, ArrayBuffer, subarray
+  let all_bytes_arr = FixedArray::make(256, b'\x00')
+  for i = 0; i < 256; i = i + 1 {
+    all_bytes_arr[i] = i.to_byte()
+  }
+  let all_bytes = Bytes::from_array(all_bytes_arr[:])
+  kv.put_bytes("bin:all", all_bytes)
+  assert_eq(js_rich_state_get_type(state, "bin:all"), "Uint8Array")
+  assert_eq(kv.get_bytes("bin:all"), Some(all_bytes))
+  kv.put_bytes("bin:empty", b"")
+  assert_eq(kv.get_bytes("bin:empty"), Some(b""))
+  assert_eq(kv.get_bytes("bin:missing"), None)
+  assert_eq(kv.get_bytes("raw_ab"), Some(b"\xaa\xbb\xcc"))
+  assert_eq(kv.get_bytes("raw_sub"), Some(b"\x01\x02\x03"))
+
+  // Type mismatch: get() on binary fails loudly; get_bytes() on string/null fails loudly
+  let json_on_bin_err : Ref[String?] = { val: None }
+  let _ = Some(kv.get("bin:all")) catch {
+    @runtime.HostError(msg) => {
+      json_on_bin_err.val = Some(msg)
+      None
+    }
+  }
+  assert_true(json_on_bin_err.val.unwrap_or("").contains("get_bytes"))
+
+  kv.put("txt", Json::string("hello"))
+  let bin_on_txt_err : Ref[String?] = { val: None }
+  let _ = Some(kv.get_bytes("txt")) catch {
+    @runtime.HostError(msg) => {
+      bin_on_txt_err.val = Some(msg)
+      None
+    }
+  }
+  assert_true(bin_on_txt_err.val.unwrap_or("").contains("expected binary"))
+
+  let bin_on_null_err : Ref[String?] = { val: None }
+  let _ = Some(kv.get_bytes("is_null")) catch {
+    @runtime.HostError(msg) => {
+      bin_on_null_err.val = Some(msg)
+      None
+    }
+  }
+  assert_true(bin_on_null_err.val.unwrap_or("").contains("expected binary"))
+
+  // 4. get_structured / put_structured lossless roundtrip (real V8 BigInt, Date, Map, Set, Bytes, literal $mf)
+  let complex = StructuredValue::Object({
+    "null": StructuredValue::Null,
+    "bool": StructuredValue::Bool(true),
+    "big": StructuredValue::Int64(9007199254740993L),
+    "max": StructuredValue::Int64(9223372036854775807L),
+    "min": StructuredValue::Int64(-9223372036854775808L),
+    "num": StructuredValue::Number(3.14),
+    "inf": StructuredValue::Number(1.0 / 0.0),
+    "ninf": StructuredValue::Number(-1.0 / 0.0),
+    "str": StructuredValue::String("hi"),
+    "bytes": StructuredValue::Bytes(all_bytes),
+    "date": StructuredValue::Date(1735689600123L),
+    "pre1970": StructuredValue::Date(-86400000L),
+    "map": StructuredValue::Map([
+      (StructuredValue::Int64(1L), StructuredValue::String("one")),
+      (StructuredValue::Date(0L), StructuredValue::Bytes(b"\xde\xad")),
+    ]),
+    "set": StructuredValue::Set([
+      StructuredValue::String("a"),
+      StructuredValue::Int64(9007199254740993L),
+    ]),
+    "literal_mf": StructuredValue::Object({
+      "$mf": StructuredValue::String("bigint"),
+      "v": StructuredValue::String("999"),
+    }),
+  })
+  kv.put_structured("s:complex", complex)
+  assert_eq(kv.get_structured("s:complex"), Some(complex))
+
+  kv.put_structured("s:big", StructuredValue::Int64(9007199254740993L))
+  assert_eq(js_rich_state_get_type(state, "s:big"), "bigint")
+  kv.put_structured("s:date", StructuredValue::Date(1735689600000L))
+  assert_eq(js_rich_state_get_type(state, "s:date"), "Date")
+  kv.put_structured("s:map", StructuredValue::Map([]))
+  assert_eq(js_rich_state_get_type(state, "s:map"), "Map")
+  kv.put_structured("s:set", StructuredValue::Set([]))
+  assert_eq(js_rich_state_get_type(state, "s:set"), "Set")
+  kv.put_structured("s:nan", StructuredValue::Number(0.0 / 0.0))
+  match kv.get_structured("s:nan") {
+    Some(StructuredValue::Number(d)) => assert_true(d.is_nan())
+    _ => fail("expected NaN Number")
+  }
+
+  // Non-JSON structured values fail loudly when read via JSON get()
+  for k in ["s:big", "s:map", "s:set"] {
+    let err : Ref[String?] = { val: None }
+    let _ = Some(kv.get(k)) catch {
+      @runtime.HostError(msg) => {
+        err.val = Some(msg)
+        None
+      }
+    }
+    assert_true(err.val.unwrap_or("").contains("get_structured"))
+  }
+
+  // Out-of-range BigInt and Invalid Date raise HostError on get_structured
+  let overflow_err : Ref[Bool] = { val: false }
+  let _ = Some(kv.get_structured("raw_big_overflow")) catch {
+    @runtime.HostError(msg) => {
+      overflow_err.val = msg.contains("Int64 range")
+      None
+    }
+  }
+  assert_eq(overflow_err.val, true)
+
+  let bad_date_err : Ref[Bool] = { val: false }
+  let _ = Some(kv.get_structured("raw_bad_date")) catch {
+    @runtime.HostError(msg) => {
+      bad_date_err.val = msg.contains("Invalid Date")
+      None
+    }
+  }
+  assert_eq(bad_date_err.val, true)
+
+  // 5. SyncKvStorage::list pagination options
+  kv.put("p:1", Json::number(1.0))
+  kv.put("p:2", Json::number(2.0))
+  kv.put("p:3", Json::number(3.0))
+  kv.put("p:4", Json::number(4.0))
+  let page1 = kv.list(prefix="p:", start="p:2", end="p:4")
+  assert_eq(page1.map(fn(e) { e.0 }), ["p:2", "p:3"])
+  let page2 = kv.list(prefix="p:", start_after="p:1", end="p:4", reverse=true, limit=2)
+  assert_eq(page2.map(fn(e) { e.0 }), ["p:3", "p:2"])
+  let calls_json = js_rich_state_calls_json(state)
+  assert_true(calls_json.contains("\"startAfter\":\"p:1\""))
+  assert_true(calls_json.contains("\"reverse\":true"))
+}

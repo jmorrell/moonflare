@@ -29,83 +29,13 @@ fn unconfigured_binding(kind : String, name : String) -> String {
 }
 
 ///|
-fn mock_b64_val(code : Int) -> Int {
-  if code >= 65 && code <= 90 {
-    code - 65
-  } else if code >= 97 && code <= 122 {
-    code - 97 + 26
-  } else if code >= 48 && code <= 57 {
-    code - 48 + 52
-  } else if code == 43 {
-    62
-  } else if code == 47 {
-    63
-  } else {
-    -1
-  }
-}
-
-///|
 fn mock_b64_decode_to_json_array(raw : String) -> Json {
-  let len = raw.length()
-  let out : Array[Json] = []
-  let mut acc = 0
-  let mut bits = 0
-  for i = 0; i < len; i = i + 1 {
-    let code = raw[i].to_int()
-    if code == 61 {
-      break
-    }
-    let v = mock_b64_val(code)
-    if v >= 0 {
-      acc = ((acc & 0xFF) << 6) | v
-      bits = bits + 6
-      if bits >= 8 {
-        bits = bits - 8
-        out.push(Json::number(((acc >> bits) & 0xFF).to_double()))
-      }
-    }
+  let bytes = mock_b64_decode(raw)
+  let out : Array[Json] = Array(capacity=bytes.length())
+  for i = 0; i < bytes.length(); i = i + 1 {
+    out.push(Json::number(bytes[i].to_int().to_double()))
   }
   Json::array(out)
-}
-
-///|
-fn mock_parse_i64(raw : String) -> Int64? {
-  let len = raw.length()
-  if len == 0 {
-    return None
-  }
-  let mut idx = 0
-  let mut neg = false
-  if raw[0] == '-' {
-    neg = true
-    idx = 1
-  } else if raw[0] == '+' {
-    idx = 1
-  }
-  if idx >= len {
-    return None
-  }
-  let min_div10 : Int64 = -922337203685477580L
-  let max_last_digit : Int64 = if neg { 8L } else { 7L }
-  let mut acc : Int64 = 0L
-  while idx < len {
-    let ch = raw[idx]
-    if ch < '0' || ch > '9' {
-      return None
-    }
-    let digit = (ch.to_int() - 48).to_int64()
-    if acc < min_div10 || (acc == min_div10 && digit > max_last_digit) {
-      return None
-    }
-    acc = acc * 10L - digit
-    idx = idx + 1
-  }
-  if neg {
-    Some(acc)
-  } else {
-    Some(-acc)
-  }
 }
 
 ///|
@@ -190,6 +120,48 @@ fn wait_until_meta(obj : Map[String, Json]) -> (Int, Int, Int) {
 }
 
 ///|
+fn mock_opt_string(obj : Map[String, Json], key : String) -> String? {
+  match obj.get(key) {
+    Some(String(s)) => Some(s)
+    _ => None
+  }
+}
+
+///|
+fn mock_opt_bool(obj : Map[String, Json], key : String) -> Bool? {
+  match obj.get(key) {
+    Some(True) => Some(true)
+    Some(False) => Some(false)
+    _ => None
+  }
+}
+
+///|
+fn mock_opt_int(obj : Map[String, Json], key : String) -> Int? {
+  match obj.get(key) {
+    Some(Number(n, ..)) => Some(n.to_int())
+    _ => None
+  }
+}
+
+///|
+fn mock_structured_kind_name(v : @bindings.StructuredValue) -> String {
+  match v {
+    @bindings.StructuredValue::Null => "null"
+    @bindings.StructuredValue::Bool(_) => "boolean"
+    @bindings.StructuredValue::Int64(_) => "bigint"
+    @bindings.StructuredValue::Number(_) => "number"
+    @bindings.StructuredValue::String(_) => "string"
+    @bindings.StructuredValue::Bytes(_) => "Uint8Array"
+    @bindings.StructuredValue::Date(_) => "Date"
+    @bindings.StructuredValue::Array(_) => "Array"
+    @bindings.StructuredValue::Object(_) => "Object"
+    @bindings.StructuredValue::Map(_) => "Map"
+    @bindings.StructuredValue::Set(_) => "Set"
+  }
+}
+
+///|
 fn TestEnv::handle_mock_op(
   self : TestEnv,
   op : String,
@@ -219,7 +191,11 @@ fn TestEnv::handle_mock_op(
       match self.do_storage.get(do_id) {
         Some(store) =>
           match store.get(key) {
-            Some(value) => wasm_ok({ "found": true, "value": value })
+            Some(sv) =>
+              match mock_structured_to_strict_json(sv) {
+                Ok(value) => wasm_ok({ "found": true, "value": value })
+                Err(e) => Err(e)
+              }
             None => wasm_ok({ "found": false })
           }
         None => wasm_ok({ "found": false })
@@ -232,7 +208,81 @@ fn TestEnv::handle_mock_op(
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
       match self.do_storage.get(do_id) {
-        Some(store) => store.set(key, env_json_opt_json(obj, "value"))
+        Some(store) =>
+          store.set(
+            key,
+            @bindings.StructuredValue::from_json(
+              env_json_opt_json(obj, "value"),
+            ),
+          )
+        None => ()
+      }
+      wasm_ok({ "ok": true })
+    }
+    "do.storage.get_bytes" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) =>
+          match store.get(key) {
+            Some(@bindings.StructuredValue::Bytes(b)) =>
+              wasm_ok({ "found": true }, body=b)
+            Some(other) =>
+              Err(
+                "DurableObjectStorage::get_bytes(\"\{key}\") expected binary value (Uint8Array/ArrayBuffer), got \{mock_structured_kind_name(other)}",
+              )
+            None => wasm_ok({ "found": false })
+          }
+        None => wasm_ok({ "found": false })
+      }
+    }
+    "do.storage.put_bytes" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) => store.set(key, @bindings.StructuredValue::Bytes(body))
+        None => ()
+      }
+      wasm_ok({ "ok": true })
+    }
+    "do.storage.get_structured" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) =>
+          match store.get(key) {
+            Some(sv) =>
+              wasm_ok({
+                "found": true,
+                "value": mock_structured_to_wire_json(sv),
+              })
+            None => wasm_ok({ "found": false })
+          }
+        None => wasm_ok({ "found": false })
+      }
+    }
+    "do.storage.put_structured" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let sv = match
+        mock_structured_from_wire_json(env_json_opt_json(obj, "value")) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) => store.set(key, sv)
         None => ()
       }
       wasm_ok({ "ok": true })
@@ -257,34 +307,28 @@ fn TestEnv::handle_mock_op(
     }
     "do.storage.list" => {
       let do_id = env_json_string_or(obj, "doId", "")
-      let prefix = env_json_string_or(obj, "prefix", "")
-      let limit = match obj.get("limit") {
-        Some(Number(n, ..)) => n.to_int()
-        _ => 1000
-      }
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      if limit < 0 {
-        return Err("Invalid DO storage list limit: \{limit}")
+      let pairs = match
+        self.do_storage_list_structured(
+          do_id,
+          prefix?=mock_opt_string(obj, "prefix"),
+          start?=mock_opt_string(obj, "start"),
+          start_after?=mock_opt_string(obj, "startAfter"),
+          end?=mock_opt_string(obj, "end"),
+          reverse?=mock_opt_bool(obj, "reverse"),
+          limit?=mock_opt_int(obj, "limit"),
+        ) {
+        Ok(p) => p
+        Err(e) => return Err(e)
       }
       let entries : Array[Json] = []
-      match self.do_storage.get(do_id) {
-        Some(store) => {
-          let keys = sorted_keys(store)
-          for k in keys {
-            if entries.length() >= limit {
-              break
-            }
-            if k.has_prefix(prefix) {
-              match store.get(k) {
-                Some(v) => entries.push(Json::array([Json::string(k), v]))
-                None => ()
-              }
-            }
-          }
+      for pair in pairs {
+        match mock_structured_to_strict_json(pair.1) {
+          Ok(j) => entries.push(Json::array([Json::string(pair.0), j]))
+          Err(e) => return Err(e)
         }
-        None => ()
       }
       wasm_ok({ "entries": Json::array(entries) })
     }
@@ -417,8 +461,16 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      match self.do_storage_get(do_id, key) {
-        Some(v) => wasm_ok({ "found": true, "value": v })
+      match self.do_storage.get(do_id) {
+        Some(store) =>
+          match store.get(key) {
+            Some(sv) =>
+              match mock_structured_to_strict_json(sv) {
+                Ok(v) => wasm_ok({ "found": true, "value": v })
+                Err(e) => Err(e)
+              }
+            None => wasm_ok({ "found": false })
+          }
         None => wasm_ok({ "found": false })
       }
     }
@@ -430,6 +482,74 @@ fn TestEnv::handle_mock_op(
       }
       let value = obj.get("value").unwrap_or(Json::null())
       self.do_storage_put(do_id, key, value)
+      wasm_ok({ "ok": true })
+    }
+    "do.storage.kv.get_bytes" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) =>
+          match store.get(key) {
+            Some(@bindings.StructuredValue::Bytes(b)) =>
+              wasm_ok({ "found": true }, body=b)
+            Some(other) =>
+              Err(
+                "SyncKvStorage::get_bytes(\"\{key}\") expected binary value (Uint8Array/ArrayBuffer), got \{mock_structured_kind_name(other)}",
+              )
+            None => wasm_ok({ "found": false })
+          }
+        None => wasm_ok({ "found": false })
+      }
+    }
+    "do.storage.kv.put_bytes" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) => store.set(key, @bindings.StructuredValue::Bytes(body))
+        None => ()
+      }
+      wasm_ok({ "ok": true })
+    }
+    "do.storage.kv.get_structured" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) =>
+          match store.get(key) {
+            Some(sv) =>
+              wasm_ok({
+                "found": true,
+                "value": mock_structured_to_wire_json(sv),
+              })
+            None => wasm_ok({ "found": false })
+          }
+        None => wasm_ok({ "found": false })
+      }
+    }
+    "do.storage.kv.put_structured" => {
+      let do_id = env_json_string_or(obj, "doId", "")
+      let key = env_json_string_or(obj, "key", "")
+      if !self.do_storage.contains(do_id) {
+        return Err(unconfigured_binding("Durable Object storage", do_id))
+      }
+      let sv = match
+        mock_structured_from_wire_json(env_json_opt_json(obj, "value")) {
+        Ok(v) => v
+        Err(e) => return Err(e)
+      }
+      match self.do_storage.get(do_id) {
+        Some(store) => store.set(key, sv)
+        None => ()
+      }
       wasm_ok({ "ok": true })
     }
     "do.storage.kv.delete" => {
@@ -445,22 +565,25 @@ fn TestEnv::handle_mock_op(
       if !self.do_storage.contains(do_id) {
         return Err(unconfigured_binding("Durable Object storage", do_id))
       }
-      let prefix : String? = match obj.get("prefix") {
-        Some(String(s)) => Some(s)
-        _ => None
+      let pairs = match
+        self.do_storage_list_structured(
+          do_id,
+          prefix?=mock_opt_string(obj, "prefix"),
+          start?=mock_opt_string(obj, "start"),
+          start_after?=mock_opt_string(obj, "startAfter"),
+          end?=mock_opt_string(obj, "end"),
+          reverse?=mock_opt_bool(obj, "reverse"),
+          limit?=mock_opt_int(obj, "limit"),
+        ) {
+        Ok(p) => p
+        Err(e) => return Err(e)
       }
-      let limit : Int? = match obj.get("limit") {
-        Some(Number(n, ..)) => Some(n.to_int())
-        _ => None
-      }
-      match limit {
-        Some(n) if n < 0 => return Err("Invalid DO storage list limit: \{n}")
-        _ => ()
-      }
-      let pairs = self.do_storage_list(do_id, prefix?, limit?)
       let entries : Array[Json] = []
       for pair in pairs {
-        entries.push(Json::array([Json::string(pair.0), pair.1]))
+        match mock_structured_to_strict_json(pair.1) {
+          Ok(j) => entries.push(Json::array([Json::string(pair.0), j]))
+          Err(e) => return Err(e)
+        }
       }
       wasm_ok({ "entries": Json::array(entries) })
     }
@@ -473,12 +596,20 @@ fn TestEnv::handle_mock_op(
         Some(Number(n, ..)) => n.to_int()
         _ => 0
       }
-      let snapshot : Array[(String, Json)] = self.do_storage_list(do_id)
+      let snapshot : Array[(String, @bindings.StructuredValue)] = match
+        self.do_storage_list_structured(do_id) {
+        Ok(p) => p
+        Err(_) => []
+      }
       let rc = @transport.run_sync_callback(cb_id)
       if rc == 0 {
         self.do_storage_delete_all(do_id)
-        for pair in snapshot {
-          self.do_storage_put(do_id, pair.0, pair.1)
+        match self.do_storage.get(do_id) {
+          Some(store) =>
+            for pair in snapshot {
+              store.set(pair.0, pair.1)
+            }
+          None => ()
         }
         wasm_ok({ "committed": false })
       } else {
