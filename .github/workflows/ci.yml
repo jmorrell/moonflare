@@ -15,18 +15,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install MoonBit
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-
-      - name: Install Binaryen (wasm-opt)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y binaryen
 
       - name: Install dependencies
         run: npm ci
@@ -37,15 +32,14 @@ jobs:
       - name: Ensure esbuild and workerd native binaries
         run: npm rebuild esbuild workerd --foreground-scripts
 
-      - name: MoonBit check (js, wasm-gc)
-        run: |
-          moon check --target js
-          moon check --target wasm-gc
+      - name: Check cf_sys codegen
+        run: npm run check:cf-sys-gen
 
-      - name: MoonBit test (js, wasm-gc)
-        run: |
-          moon test --target js
-          moon test --target wasm-gc
+      - name: MoonBit check (js)
+        run: moon check --deny-warn --target js
+
+      - name: MoonBit test (js)
+        run: moon test --target js --deny-warn
 
       - name: CLI and Miniflare tests
         run: npx vitest run
