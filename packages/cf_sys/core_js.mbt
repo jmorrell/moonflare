@@ -831,39 +831,3 @@ pub async fn RpcStub::call(
   }
   await_promise(js_rpc_stub_call(self, method_name, js_args))
 }
-
-///|
-fn d1_bind_raw(
-  self : D1PreparedStatement,
-  values : JsValue,
-) -> D1PreparedStatement raise CfError {
-  let raw = unwrap_sync_envelope(js_d1_prepared_statement_bind(self, values))
-  D1PreparedStatement::from_js_value(raw)
-}
-
-///|
-async fn queue_send_raw(
-  self : Queue,
-  message : JsValue,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(js_queue_send(self, message, options))
-}
-
-///|
-async fn r2_bucket_list_raw(
-  self : R2Bucket,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(js_r2_bucket_list(self, options))
-}
-
-///|
-async fn ai_run_raw(
-  self : Ai,
-  model : String,
-  inputs : JsValue,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(js_ai_run(self, model, inputs, options))
-}

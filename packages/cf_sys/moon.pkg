@@ -3,11 +3,6 @@ import {
   "moonbitlang/core/string",
 }
 
-#cfg(target="js")
-import {
-  "moonbitlang/core/async",
-} for "wbtest"
-
 options(
   targets: {
     "core_js.mbt": [ "js" ],

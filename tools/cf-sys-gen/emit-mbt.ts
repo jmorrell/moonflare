@@ -136,6 +136,15 @@ function valueToJsValueExpr(expr: string, t: IrType): string {
       if (t.inner.kind === "double") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
       }
+      if (t.inner.kind === "int") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_int(__v) }))`;
+      }
+      if (t.inner.kind === "bool") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_bool(__v) }))`;
+      }
+      if (t.inner.kind === "bytes") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_bytes(__v) }))`;
+      }
       if (t.inner.kind === "string") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_string(__v) }))`;
       }
@@ -178,6 +187,9 @@ function valueToJsValueExprCanRaise(t: IrType, raisingOptionStructs: ReadonlySet
         t.inner.kind === "handle" ||
         t.inner.kind === "js_value" ||
         t.inner.kind === "double" ||
+        t.inner.kind === "int" ||
+        t.inner.kind === "bool" ||
+        t.inner.kind === "bytes" ||
         t.inner.kind === "string"
       ) {
         return false;
@@ -271,6 +283,15 @@ function marshalArgToJsValue(expr: string, t: IrType): string {
       if (t.inner.kind === "double") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_double(__v) }))`;
       }
+      if (t.inner.kind === "int") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_int(__v) }))`;
+      }
+      if (t.inner.kind === "bool") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_bool(__v) }))`;
+      }
+      if (t.inner.kind === "bytes") {
+        return `js_array_from_values(${expr}.map(fn(__v) { js_from_bytes(__v) }))`;
+      }
       if (t.inner.kind === "string") {
         return `js_array_from_values(${expr}.map(fn(__v) { js_from_string(__v) }))`;
       }
@@ -348,6 +369,7 @@ function unmarshalJsValue(expr: string, t: IrType): string {
       return `${t.name}::from_js_value(${expr})`;
     case "data":
     case "enum":
+    case "string_map":
       return `decode_data_struct(js_to_json(${expr}))`;
     case "option_struct":
       return `js_to_json(${expr})`;

@@ -14,47 +14,9 @@ test "cf_sys JSON conversion helpers" {
 }
 
 ///|
-test "cf_sys HeadersInit option structs preserve duplicate header pairs" {
-  let dup_headers : Array[(String, String)] = [
-    ("set-cookie", "a=1; Path=/"),
-    ("set-cookie", "b=2; Path=/"),
-    ("x-multi", "one"),
-    ("x-multi", "two"),
-  ]
-  let req_init = @cf_sys.RequestInit::new(
-    method_="POST",
-    headers=dup_headers,
-  )
-  assert_eq(req_init.headers, Some(dup_headers))
-
-  let resp_init = @cf_sys.ResponseInit::new(
-    status=200.0,
-    headers=dup_headers,
-  )
-  assert_eq(resp_init.headers, Some(dup_headers))
-
-  let img_opts = @cf_sys.ImageTransformationResponseOptions::new(
-    headers=dup_headers,
-  )
-  assert_eq(img_opts.headers, Some(dup_headers))
-  let img_json : Json = ToJson::to_json(img_opts)
-  assert_eq(
-    img_json.stringify(),
-    "{\"headers\":[[\"set-cookie\",\"a=1; Path=/\"],[\"set-cookie\",\"b=2; Path=/\"],[\"x-multi\",\"one\"],[\"x-multi\",\"two\"]]}",
-  )
-
-  let k2 = @cf_sys.K2Record::new(content=b"\x01\x02", headers=dup_headers)
-  assert_eq(k2.headers, Some(dup_headers))
-
-  let aws_req = @cf_sys.AwsCredentialBindingRequest::new(
-    method_="GET",
-    protocol="https:",
-    hostname="s3.us-east-1.amazonaws.com",
-    path="/k",
-    headers=dup_headers,
-  )
-  assert_eq(aws_req.headers, dup_headers)
-}
+// NOTE (Stage-1 zero-config prototype): HeadersInit option-struct test removed
+// because `optionStructOverrides` (`headers_init`) are not present in the
+// allowlist-only manifest.
 
 ///|
 test "cf_sys SqlValue enum variants, constructors, helpers, and JSON codecs" {

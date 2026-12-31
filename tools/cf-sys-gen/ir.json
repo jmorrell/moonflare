@@ -300,83 +300,6 @@
   ],
   "enums": [
     {
-      "name": "VectorizeReturnMetadata",
-      "base": "string",
-      "doc": "Metadata retrieval level for Vectorize queries.",
-      "members": [
-        {
-          "name": "None_",
-          "value": "none"
-        },
-        {
-          "name": "Indexed",
-          "value": "indexed"
-        },
-        {
-          "name": "All",
-          "value": "all"
-        }
-      ]
-    },
-    {
-      "name": "BrowserRunQuickAction",
-      "base": "string",
-      "doc": "Quick action names accepted by `BrowserRun::quick_action`.",
-      "members": [
-        {
-          "name": "Screenshot",
-          "value": "screenshot"
-        },
-        {
-          "name": "Pdf",
-          "value": "pdf"
-        },
-        {
-          "name": "Content",
-          "value": "content"
-        },
-        {
-          "name": "Scrape",
-          "value": "scrape"
-        },
-        {
-          "name": "Links",
-          "value": "links"
-        },
-        {
-          "name": "Snapshot",
-          "value": "snapshot"
-        },
-        {
-          "name": "Json",
-          "value": "json"
-        },
-        {
-          "name": "Markdown",
-          "value": "markdown"
-        },
-        {
-          "name": "AccessibilityTree",
-          "value": "accessibilityTree"
-        }
-      ]
-    },
-    {
-      "name": "RealtimeKitMeetingStatus",
-      "base": "string",
-      "doc": "Status of a RealtimeKit meeting.",
-      "members": [
-        {
-          "name": "Active",
-          "value": "ACTIVE"
-        },
-        {
-          "name": "Inactive",
-          "value": "INACTIVE"
-        }
-      ]
-    },
-    {
       "name": "TracingSpanStatusCode",
       "base": "string",
       "doc": "TypeScript literal union `TracingSpanStatusCode`.",
@@ -392,6 +315,53 @@
         {
           "name": "Error",
           "value": "error"
+        }
+      ]
+    },
+    {
+      "name": "InstanceStatusStatus",
+      "base": "string",
+      "doc": "TypeScript literal union `InstanceStatusStatus`.",
+      "members": [
+        {
+          "name": "Queued",
+          "value": "queued"
+        },
+        {
+          "name": "Running",
+          "value": "running"
+        },
+        {
+          "name": "Paused",
+          "value": "paused"
+        },
+        {
+          "name": "Errored",
+          "value": "errored"
+        },
+        {
+          "name": "Terminated",
+          "value": "terminated"
+        },
+        {
+          "name": "Complete",
+          "value": "complete"
+        },
+        {
+          "name": "Waiting",
+          "value": "waiting"
+        },
+        {
+          "name": "WaitingForPause",
+          "value": "waitingForPause"
+        },
+        {
+          "name": "RollingBack",
+          "value": "rollingBack"
+        },
+        {
+          "name": "Unknown",
+          "value": "unknown"
         }
       ]
     },
@@ -1083,8 +1053,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "size_after",
@@ -1092,8 +1061,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "rows_read",
@@ -1101,8 +1069,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "rows_written",
@@ -1110,8 +1077,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "last_row_id",
@@ -1119,8 +1085,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "changed_db",
@@ -1128,8 +1093,7 @@
           "optional": false,
           "type": {
             "kind": "bool"
-          },
-          "default": "false"
+          }
         },
         {
           "jsName": "changes",
@@ -1137,8 +1101,7 @@
           "optional": false,
           "type": {
             "kind": "double"
-          },
-          "default": "0.0"
+          }
         },
         {
           "jsName": "served_by_region",
@@ -1214,8 +1177,18 @@
           "mbtName": "meta",
           "optional": false,
           "type": {
-            "kind": "data",
-            "name": "D1Meta"
+            "kind": "json"
+          }
+        },
+        {
+          "jsName": "error",
+          "mbtName": "error",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "json"
+            }
           }
         },
         {
@@ -1227,8 +1200,7 @@
             "inner": {
               "kind": "json"
             }
-          },
-          "default": "[]"
+          }
         }
       ]
     },
@@ -1363,10 +1335,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "array",
-              "inner": {
-                "kind": "double"
-              }
+              "kind": "json"
             }
           }
         },
@@ -1445,7 +1414,8 @@
           "mbtName": "status",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "enum",
+            "name": "InstanceStatusStatus"
           }
         },
         {
@@ -1925,7 +1895,7 @@
           "mbtName": "created_at",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "json"
           }
         },
         {
@@ -1933,7 +1903,7 @@
           "mbtName": "updated_at",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "json"
           }
         }
       ]
@@ -1983,7 +1953,7 @@
           "mbtName": "created_at",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "json"
           }
         },
         {
@@ -1991,7 +1961,7 @@
           "mbtName": "updated_at",
           "optional": false,
           "type": {
-            "kind": "string"
+            "kind": "json"
           }
         }
       ]
@@ -2157,8 +2127,7 @@
             "inner": {
               "kind": "json"
             }
-          },
-          "default": "[]"
+          }
         },
         {
           "jsName": "rows",
@@ -2342,8 +2311,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "data",
-              "name": "ArtifactsRepoListEntry"
+              "kind": "json"
             }
           }
         },
@@ -2686,8 +2654,7 @@
           "mbtName": "author",
           "optional": false,
           "type": {
-            "kind": "data",
-            "name": "ArtifactsGitIdentity"
+            "kind": "json"
           }
         },
         {
@@ -2695,8 +2662,7 @@
           "mbtName": "committer",
           "optional": false,
           "type": {
-            "kind": "data",
-            "name": "ArtifactsGitIdentity"
+            "kind": "json"
           }
         },
         {
@@ -3024,148 +2990,8 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "data",
-              "name": "K2ProduceError"
+              "kind": "json"
             }
-          }
-        }
-      ]
-    },
-    {
-      "name": "K2ProduceError",
-      "doc": "Error details returned in a failed `K2ProduceResult`.",
-      "fields": [
-        {
-          "jsName": "code",
-          "mbtName": "code",
-          "optional": false,
-          "type": {
-            "kind": "double"
-          }
-        },
-        {
-          "jsName": "message",
-          "mbtName": "message",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "retryable",
-          "mbtName": "retryable",
-          "optional": false,
-          "type": {
-            "kind": "bool"
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsGitIdentity",
-      "doc": "Git commit author or committer identity.",
-      "fields": [
-        {
-          "jsName": "name",
-          "mbtName": "name",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "email",
-          "mbtName": "email",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsRepoListEntry",
-      "doc": "Repository entry returned by `Artifacts::list` (all `ArtifactsRepoInfo` fields except `remote`).",
-      "fields": [
-        {
-          "jsName": "id",
-          "mbtName": "id",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "name",
-          "mbtName": "name",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "description",
-          "mbtName": "description",
-          "optional": true,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "defaultBranch",
-          "mbtName": "default_branch",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "createdAt",
-          "mbtName": "created_at",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "updatedAt",
-          "mbtName": "updated_at",
-          "optional": false,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "lastPushAt",
-          "mbtName": "last_push_at",
-          "optional": true,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "source",
-          "mbtName": "source",
-          "optional": true,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "readOnly",
-          "mbtName": "read_only",
-          "optional": false,
-          "type": {
-            "kind": "bool"
           }
         }
       ]
@@ -3227,7 +3053,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3307,7 +3133,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3352,7 +3178,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -3435,7 +3261,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "headers_init"
+              "kind": "js_value"
             }
           }
         }
@@ -3474,7 +3300,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -3586,7 +3412,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3597,7 +3423,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3637,7 +3463,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "headers_init"
+              "kind": "js_value"
             }
           }
         },
@@ -3648,7 +3474,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3682,7 +3508,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3716,7 +3542,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3767,7 +3593,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "headers_init"
+              "kind": "js_value"
             }
           }
         },
@@ -3778,7 +3604,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3869,8 +3695,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "enum",
-              "name": "VectorizeReturnMetadata"
+              "kind": "js_value"
             }
           }
         },
@@ -3881,7 +3706,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -3929,7 +3754,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "string"
+                "kind": "js_value"
               }
             }
           }
@@ -3957,7 +3782,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "string"
+                "kind": "js_value"
               }
             }
           }
@@ -4057,7 +3882,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "string"
+                "kind": "js_value"
               }
             }
           }
@@ -4122,6 +3947,17 @@
               "kind": "string"
             }
           }
+        },
+        {
+          "jsName": "cacheExpiry",
+          "mbtName": "cache_expiry",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
         }
       ]
     },
@@ -4130,14 +3966,24 @@
       "doc": "",
       "fields": [
         {
+          "jsName": "onlyIf",
+          "mbtName": "only_if",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
           "jsName": "httpMetadata",
           "mbtName": "http_metadata",
           "required": false,
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "option_struct",
-              "name": "R2HTTPMetadata"
+              "kind": "js_value"
             }
           }
         },
@@ -4153,6 +3999,61 @@
           }
         },
         {
+          "jsName": "md5",
+          "mbtName": "md5",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "sha1",
+          "mbtName": "sha1",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "sha256",
+          "mbtName": "sha256",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "sha384",
+          "mbtName": "sha384",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "sha512",
+          "mbtName": "sha512",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
           "jsName": "storageClass",
           "mbtName": "storage_class",
           "required": false,
@@ -4160,6 +4061,17 @@
             "kind": "option",
             "inner": {
               "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "ssecKey",
+          "mbtName": "ssec_key",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
             }
           }
         }
@@ -4209,7 +4121,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -4220,7 +4132,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -4310,7 +4222,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -4514,7 +4426,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -4677,7 +4589,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "js_value"
             }
           }
         }
@@ -4777,7 +4689,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "string"
+              "kind": "js_value"
             }
           }
         }
@@ -4853,7 +4765,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -5156,7 +5068,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -5167,7 +5079,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -5282,7 +5194,7 @@
           "mbtName": "content",
           "required": true,
           "type": {
-            "kind": "bytes"
+            "kind": "js_value"
           }
         },
         {
@@ -5292,7 +5204,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "headers_init"
+              "kind": "string_map"
             }
           }
         }
@@ -5370,7 +5282,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -5379,7 +5291,7 @@
           "mbtName": "headers",
           "required": true,
           "type": {
-            "kind": "headers_init"
+            "kind": "string_map"
           }
         },
         {
@@ -5394,206 +5306,109 @@
           }
         }
       ]
-    },
-    {
-      "name": "WorkflowSendEventOptions",
-      "doc": "Cloudflare `WorkflowInstance::send_event` options struct. Maps `type_` to the JS `\"type\"` field.",
-      "fields": [
-        {
-          "jsName": "type",
-          "mbtName": "type_",
-          "required": true,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "payload",
-          "mbtName": "payload",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsCreateRepoOptions",
-      "doc": "Options for `Artifacts::create`.",
-      "fields": [
-        {
-          "jsName": "readOnly",
-          "mbtName": "read_only",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
-          }
-        },
-        {
-          "jsName": "description",
-          "mbtName": "description",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "setDefaultBranch",
-          "mbtName": "set_default_branch",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsListReposOptions",
-      "doc": "Options for `Artifacts::list`.",
-      "fields": [
-        {
-          "jsName": "limit",
-          "mbtName": "limit",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "double"
-            }
-          }
-        },
-        {
-          "jsName": "cursor",
-          "mbtName": "cursor",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsReadFileArgs",
-      "doc": "Arguments for `ArtifactsRepo::read_file`.",
-      "fields": [
-        {
-          "jsName": "ref",
-          "mbtName": "ref_",
-          "required": true,
-          "type": {
-            "kind": "string"
-          }
-        },
-        {
-          "jsName": "path",
-          "mbtName": "path",
-          "required": true,
-          "type": {
-            "kind": "string"
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsLogOptions",
-      "doc": "Options for `ArtifactsRepo::log`.",
-      "fields": [
-        {
-          "jsName": "ref",
-          "mbtName": "ref_",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "limit",
-          "mbtName": "limit",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "double"
-            }
-          }
-        },
-        {
-          "jsName": "offset",
-          "mbtName": "offset",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "double"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "ArtifactsForkOptions",
-      "doc": "Options for `ArtifactsRepo::fork`.",
-      "fields": [
-        {
-          "jsName": "description",
-          "mbtName": "description",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
-          }
-        },
-        {
-          "jsName": "readOnly",
-          "mbtName": "read_only",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
-          }
-        },
-        {
-          "jsName": "defaultBranchOnly",
-          "mbtName": "default_branch_only",
-          "required": false,
-          "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
-          }
-        }
-      ]
     }
   ],
   "interfaces": [
     {
       "name": "Tracing",
       "doc": "",
-      "properties": [],
+      "properties": [
+        {
+          "jsName": "Span",
+          "mbtName": "span",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        }
+      ],
       "methods": [
+        {
+          "jsName": "enterSpan",
+          "mbtName": "enter_span_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "args",
+              "mbtName": "args",
+              "optional": false,
+              "rest": true,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "startActiveSpan",
+          "mbtName": "start_active_span_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "args",
+              "mbtName": "args",
+              "optional": false,
+              "rest": true,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
         {
           "jsName": "startSpan",
           "mbtName": "start_span",
@@ -5633,6 +5448,50 @@
               "name": "Span"
             }
           }
+        },
+        {
+          "jsName": "withActiveSpan",
+          "mbtName": "with_active_span_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "span",
+              "mbtName": "span",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Span"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "args",
+              "mbtName": "args",
+              "optional": false,
+              "rest": true,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "js_value"
+          }
         }
       ],
       "constructors": [],
@@ -5667,7 +5526,7 @@
         },
         {
           "jsName": "setAttribute",
-          "mbtName": "set_attribute",
+          "mbtName": "set_attribute_raw",
           "doc": "",
           "params": [
             {
@@ -5686,20 +5545,12 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "SpanAttrValue",
-                "method": "to_js_attr",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 1
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "SpanAttrValue"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
@@ -5709,7 +5560,7 @@
         },
         {
           "jsName": "setAttributes",
-          "mbtName": "set_attributes",
+          "mbtName": "set_attributes_raw",
           "doc": "",
           "params": [
             {
@@ -5718,7 +5569,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -5733,7 +5584,7 @@
         },
         {
           "jsName": "recordException",
-          "mbtName": "record_exception",
+          "mbtName": "record_exception_raw",
           "doc": "",
           "params": [
             {
@@ -5742,7 +5593,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -5817,7 +5668,7 @@
         },
         {
           "jsName": "addLink",
-          "mbtName": "add_link",
+          "mbtName": "add_link_raw",
           "doc": "",
           "params": [
             {
@@ -5826,7 +5677,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -5841,7 +5692,7 @@
         },
         {
           "jsName": "addLinks",
-          "mbtName": "add_links",
+          "mbtName": "add_links_raw",
           "doc": "",
           "params": [
             {
@@ -5850,7 +5701,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -5870,11 +5721,20 @@
     {
       "name": "ImagesBinding",
       "doc": "",
-      "properties": [],
+      "properties": [
+        {
+          "jsName": "hosted",
+          "mbtName": "hosted",
+          "doc": "Access hosted images CRUD operations",
+          "type": {
+            "kind": "js_value"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "info",
-          "mbtName": "info",
+          "mbtName": "info_raw",
           "doc": "Get image metadata (type, width and height)",
           "params": [
             {
@@ -5883,7 +5743,8 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "js_value"
+                "kind": "handle",
+                "name": "ReadableStream"
               },
               "jsIndex": 0
             },
@@ -5908,7 +5769,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -5923,7 +5784,8 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "js_value"
+                "kind": "handle",
+                "name": "ReadableStream"
               },
               "jsIndex": 0
             },
@@ -5952,7 +5814,7 @@
         },
         {
           "jsName": "text",
-          "mbtName": "text",
+          "mbtName": "text_raw",
           "doc": "Begin applying a series of transformations to text",
           "params": [
             {
@@ -5971,7 +5833,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             }
@@ -6020,7 +5882,7 @@
         },
         {
           "jsName": "draw",
-          "mbtName": "draw",
+          "mbtName": "draw_raw",
           "doc": "Draw an image on this transformer, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.",
           "params": [
             {
@@ -6041,7 +5903,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -6116,7 +5978,8 @@
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
-            "kind": "js_value"
+            "kind": "handle",
+            "name": "Response"
           }
         },
         {
@@ -6133,7 +5996,7 @@
         },
         {
           "jsName": "image",
-          "mbtName": "image",
+          "mbtName": "image_raw",
           "doc": "The bytes of the response",
           "params": [
             {
@@ -6144,7 +6007,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -6154,7 +6017,8 @@
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
-            "kind": "js_value"
+            "kind": "handle",
+            "name": "ReadableStream"
           }
         }
       ],
@@ -6168,7 +6032,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get_text",
+          "mbtName": "get_raw",
           "doc": "",
           "params": [
             {
@@ -6177,116 +6041,31 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {
-            "1": "\"text\""
-          },
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "string"
-              }
-            }
-          }
-        },
-        {
-          "jsName": "get",
-          "mbtName": "get_json",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "key",
-              "mbtName": "key",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {
-            "1": "\"json\""
-          },
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "json"
-              }
-            }
-          }
-        },
-        {
-          "jsName": "get",
-          "mbtName": "get_array_buffer",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "key",
-              "mbtName": "key",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {
-            "1": "\"arrayBuffer\""
-          },
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "option",
-              "inner": {
                 "kind": "js_value"
-              }
-            }
-          }
-        },
-        {
-          "jsName": "get",
-          "mbtName": "get_stream",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "key",
-              "mbtName": "key",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
               },
               "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 1
             }
           ],
           "typeParams": [],
-          "fixedArgs": {
-            "1": "\"stream\""
-          },
+          "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "js_value"
-              }
+              "kind": "js_value"
             }
           }
         },
@@ -6323,57 +6102,7 @@
         },
         {
           "jsName": "put",
-          "mbtName": "put_text",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "key",
-              "mbtName": "key",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "value",
-              "mbtName": "value",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 1
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "KVNamespacePutOptions"
-                }
-              },
-              "jsIndex": 2
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 3,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "void"
-            }
-          }
-        },
-        {
-          "jsName": "put",
-          "mbtName": "put_js",
+          "mbtName": "put_raw",
           "doc": "",
           "params": [
             {
@@ -6423,7 +6152,7 @@
         },
         {
           "jsName": "getWithMetadata",
-          "mbtName": "get_with_metadata_text",
+          "mbtName": "get_with_metadata_raw",
           "doc": "",
           "params": [
             {
@@ -6432,48 +6161,31 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {
-            "1": "\"text\""
-          },
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
-            }
-          }
-        },
-        {
-          "jsName": "getWithMetadata",
-          "mbtName": "get_with_metadata_json",
-          "doc": "",
-          "params": [
+            },
             {
-              "jsName": "key",
-              "mbtName": "key",
-              "optional": false,
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
               },
-              "jsIndex": 0
+              "jsIndex": 1
             }
           ],
           "typeParams": [],
-          "fixedArgs": {
-            "1": "\"json\""
-          },
+          "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -6514,7 +6226,7 @@
       "methods": [
         {
           "jsName": "purge",
-          "mbtName": "purge",
+          "mbtName": "purge_raw",
           "doc": "",
           "params": [
             {
@@ -6535,13 +6247,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "invalidate",
-          "mbtName": "invalidate",
+          "mbtName": "invalidate_raw",
           "doc": "",
           "params": [
             {
@@ -6562,7 +6274,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -6635,7 +6347,7 @@
         },
         {
           "jsName": "createBatch",
-          "mbtName": "create_batch",
+          "mbtName": "create_batch_raw",
           "doc": "Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.",
           "params": [
             {
@@ -6644,7 +6356,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -6655,13 +6367,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "deleteBatch",
-          "mbtName": "delete_batch",
+          "mbtName": "delete_batch_raw",
           "doc": "Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.",
           "params": [
             {
@@ -6684,7 +6396,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -6738,7 +6450,7 @@
         },
         {
           "jsName": "terminate",
-          "mbtName": "terminate",
+          "mbtName": "terminate_raw",
           "doc": "Terminate the instance. If it is errored, terminated or complete, an error will be thrown.",
           "params": [
             {
@@ -6749,7 +6461,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -6767,7 +6479,7 @@
         },
         {
           "jsName": "restart",
-          "mbtName": "restart",
+          "mbtName": "restart_raw",
           "doc": "Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.",
           "params": [
             {
@@ -6778,7 +6490,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -6827,17 +6539,16 @@
         },
         {
           "jsName": "sendEvent",
-          "mbtName": "send_event",
+          "mbtName": "send_event_raw",
           "doc": "Send an event to this instance.",
           "params": [
             {
               "jsName": "arg0",
-              "mbtName": "options",
+              "mbtName": "arg0",
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "option_struct",
-                "name": "WorkflowSendEventOptions"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -6849,6 +6560,35 @@
             "kind": "async",
             "inner": {
               "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "subscribe",
+          "mbtName": "subscribe_raw",
+          "doc": "Subscribe to events emitted by this instance.",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
             }
           }
         }
@@ -6887,7 +6627,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send",
+          "mbtName": "send_raw",
           "doc": "The Pipeline interface represents the type of a binding to a Pipeline",
           "params": [
             {
@@ -6896,7 +6636,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -6919,6 +6659,22 @@
       "name": "StreamBinding",
       "doc": "Binding entrypoint for Cloudflare Stream. Usage: - Binding-level operations: `await env.STREAM.upload` `await env.STREAM.createDirectUpload` `await env.STREAM.clip` `await env.STREAM.videos.*` `await env.STREAM.watermarks.*` `await env.STREAM.liveInputs.*` - Per-video operations: `await env.STREAM.video(id).downloads.*` `await env.STREAM.video(id).captions.*` - Per-live-input operations: `await env.STREAM.liveInput(id).outputs.*` `await env.STREAM.liveInput(id).videos.*` Example usage: ```ts await env.STREAM.video(id).downloads.generate(); const video = env.STREAM.video(id); const captions = await video.captions.list(); const videoDetails = await video.details(); ```",
       "properties": [
+        {
+          "jsName": "videos",
+          "mbtName": "videos",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "watermarks",
+          "mbtName": "watermarks",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
         {
           "jsName": "liveInputs",
           "mbtName": "live_inputs",
@@ -6955,7 +6711,7 @@
         },
         {
           "jsName": "upload",
-          "mbtName": "upload",
+          "mbtName": "upload_raw",
           "doc": "Uploads a new video from a provided URL.",
           "params": [
             {
@@ -6976,7 +6732,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -6988,13 +6744,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "createDirectUpload",
-          "mbtName": "create_direct_upload",
+          "mbtName": "create_direct_upload_raw",
           "doc": "Creates a direct upload that allows video uploads without an API key.",
           "params": [
             {
@@ -7003,7 +6759,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -7014,13 +6770,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "clip",
-          "mbtName": "clip",
+          "mbtName": "clip_raw",
           "doc": "Creates a new video by clipping a time range from an existing video.",
           "params": [
             {
@@ -7039,7 +6795,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             }
@@ -7050,13 +6806,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "liveInput",
-          "mbtName": "live_input",
+          "mbtName": "live_input_raw",
           "doc": "Returns a handle scoped to a single live input for per-input operations.",
           "params": [
             {
@@ -7092,12 +6848,28 @@
           "type": {
             "kind": "string"
           }
+        },
+        {
+          "jsName": "downloads",
+          "mbtName": "downloads",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "captions",
+          "mbtName": "captions",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
         }
       ],
       "methods": [
         {
           "jsName": "details",
-          "mbtName": "details",
+          "mbtName": "details_raw",
           "doc": "Get a full videos details",
           "params": [],
           "typeParams": [],
@@ -7106,13 +6878,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "update",
-          "mbtName": "update",
+          "mbtName": "update_raw",
           "doc": "Update details for a single video.",
           "params": [
             {
@@ -7121,7 +6893,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -7132,7 +6904,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -7153,7 +6925,7 @@
         },
         {
           "jsName": "generateToken",
-          "mbtName": "generate_token",
+          "mbtName": "generate_token_raw",
           "doc": "Creates a signed URL token for a video.",
           "params": [
             {
@@ -7164,7 +6936,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -7221,7 +6993,7 @@
         },
         {
           "jsName": "get",
-          "mbtName": "get",
+          "mbtName": "get_raw",
           "doc": "",
           "params": [
             {
@@ -7242,7 +7014,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -7254,17 +7026,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "handle",
-                "name": "R2ObjectBody"
-              }
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "put",
-          "mbtName": "put",
+          "mbtName": "put_raw",
           "doc": "",
           "params": [
             {
@@ -7295,8 +7063,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "R2PutOptions"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -7308,40 +7075,85 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "handle",
-              "name": "R2Object"
+              "kind": "js_value"
             }
           }
         },
         {
-          "jsName": "delete",
-          "mbtName": "delete",
+          "jsName": "createMultipartUpload",
+          "mbtName": "create_multipart_upload_raw",
           "doc": "",
           "params": [
             {
-              "jsName": "keys",
-              "mbtName": "keys",
+              "jsName": "key",
+              "mbtName": "key",
               "optional": false,
               "rest": false,
               "type": {
                 "kind": "string"
               },
               "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 1
             }
           ],
           "typeParams": [],
           "fixedArgs": {},
-          "totalJsArity": 1,
+          "totalJsArity": 2,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "void"
+              "kind": "js_value"
             }
           }
         },
         {
+          "jsName": "resumeMultipartUpload",
+          "mbtName": "resume_multipart_upload_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "uploadId",
+              "mbtName": "upload_id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
           "jsName": "delete",
-          "mbtName": "delete_many",
+          "mbtName": "delete_raw",
           "doc": "",
           "params": [
             {
@@ -7350,10 +7162,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "array",
-                "inner": {
-                  "kind": "string"
-                }
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -7370,7 +7179,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list",
+          "mbtName": "list_raw",
           "doc": "",
           "params": [
             {
@@ -7394,7 +7203,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -7447,14 +7256,27 @@
           }
         },
         {
+          "jsName": "checksums",
+          "mbtName": "checksums",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "uploaded",
+          "mbtName": "uploaded",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
           "jsName": "httpMetadata",
           "mbtName": "http_metadata",
           "doc": "",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
           }
         },
         {
@@ -7462,10 +7284,15 @@
           "mbtName": "custom_metadata",
           "doc": "",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "string_map"
+          }
+        },
+        {
+          "jsName": "range",
+          "mbtName": "range",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
           }
         },
         {
@@ -7475,9 +7302,42 @@
           "type": {
             "kind": "string"
           }
+        },
+        {
+          "jsName": "ssecKeyMd5",
+          "mbtName": "ssec_key_md5",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
         }
       ],
-      "methods": [],
+      "methods": [
+        {
+          "jsName": "writeHttpMetadata",
+          "mbtName": "write_http_metadata",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "headers",
+              "mbtName": "headers",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Headers"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        }
+      ],
       "constructors": [],
       "staticMethods": []
     },
@@ -7526,14 +7386,27 @@
           }
         },
         {
+          "jsName": "checksums",
+          "mbtName": "checksums",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "uploaded",
+          "mbtName": "uploaded",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
           "jsName": "httpMetadata",
           "mbtName": "http_metadata",
           "doc": "",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
           }
         },
         {
@@ -7541,15 +7414,28 @@
           "mbtName": "custom_metadata",
           "doc": "",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "string_map"
+          }
+        },
+        {
+          "jsName": "range",
+          "mbtName": "range",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
           }
         },
         {
           "jsName": "storageClass",
           "mbtName": "storage_class",
+          "doc": "",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "ssecKeyMd5",
+          "mbtName": "ssec_key_md5",
           "doc": "",
           "type": {
             "kind": "string"
@@ -7575,6 +7461,30 @@
       ],
       "methods": [
         {
+          "jsName": "writeHttpMetadata",
+          "mbtName": "write_http_metadata",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "headers",
+              "mbtName": "headers",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Headers"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
           "jsName": "arrayBuffer",
           "mbtName": "array_buffer",
           "doc": "",
@@ -7585,7 +7495,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -7600,7 +7510,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -7621,7 +7531,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json",
+          "mbtName": "json_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
@@ -7630,13 +7540,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "blob",
-          "mbtName": "blob",
+          "mbtName": "blob_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
@@ -7742,6 +7652,47 @@
               "name": "D1ExecResult"
             }
           }
+        },
+        {
+          "jsName": "withSession",
+          "mbtName": "with_session_raw",
+          "doc": "Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads.",
+          "params": [
+            {
+              "jsName": "constraintOrBookmark",
+              "mbtName": "constraint_or_bookmark",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "dump",
+          "mbtName": "dump",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "bytes"
+            }
+          }
         }
       ],
       "constructors": [],
@@ -7754,7 +7705,7 @@
       "methods": [
         {
           "jsName": "bind",
-          "mbtName": "bind",
+          "mbtName": "bind_raw",
           "doc": "",
           "params": [
             {
@@ -7763,7 +7714,10 @@
               "optional": false,
               "rest": true,
               "type": {
-                "kind": "json"
+                "kind": "array",
+                "inner": {
+                  "kind": "js_value"
+                }
               },
               "jsIndex": 0
             }
@@ -7778,16 +7732,19 @@
         },
         {
           "jsName": "first",
-          "mbtName": "first_col",
+          "mbtName": "first_raw",
           "doc": "",
           "params": [
             {
               "jsName": "colName",
               "mbtName": "col_name",
-              "optional": false,
+              "optional": true,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
               },
               "jsIndex": 0
             }
@@ -7798,28 +7755,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "json"
-              }
-            }
-          }
-        },
-        {
-          "jsName": "first",
-          "mbtName": "first",
-          "doc": "",
-          "params": [],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 0,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "json"
-              }
+              "kind": "js_value"
             }
           }
         },
@@ -7868,7 +7804,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -7880,7 +7816,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -7895,7 +7831,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch",
+          "mbtName": "fetch_raw",
           "doc": "",
           "params": [
             {
@@ -7916,7 +7852,8 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "option_struct",
+                  "name": "RequestInit"
                 }
               },
               "jsIndex": 1
@@ -7928,8 +7865,45 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "handle",
+              "name": "Response"
             }
+          }
+        },
+        {
+          "jsName": "connect",
+          "mbtName": "connect_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "address",
+              "mbtName": "address",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "js_value"
           }
         }
       ],
@@ -8119,39 +8093,81 @@
           "returnType": {
             "kind": "void"
           }
-        }
-      ],
-      "constructors": [
+        },
         {
-          "jsName": "constructor",
-          "mbtName": "new",
-          "doc": "Construct a new `Headers` object (`new Headers(init)`).",
-          "module": null,
-          "exportName": "Headers",
+          "jsName": "forEach",
+          "mbtName": "for_each_raw",
+          "doc": "",
           "params": [
             {
-              "jsName": "init",
-              "mbtName": "init",
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "thisArg",
+              "mbtName": "this_arg",
               "optional": true,
               "rest": false,
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "headers_init"
+                  "kind": "js_value"
                 }
               },
-              "jsIndex": 0
+              "jsIndex": 1
             }
           ],
           "typeParams": [],
           "fixedArgs": {},
-          "totalJsArity": 1,
+          "totalJsArity": 2,
           "returnType": {
-            "kind": "handle",
-            "name": "Headers"
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "entries",
+          "mbtName": "entries_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "keys",
+          "mbtName": "keys_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "values",
+          "mbtName": "values_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
           }
         }
       ],
+      "constructors": [],
       "staticMethods": []
     },
     {
@@ -8180,7 +8196,7 @@
         },
         {
           "jsName": "method",
-          "mbtName": "http_method",
+          "mbtName": "method_",
           "doc": "The **`method`** read-only property of the Request interface contains the request's method (GET, POST, etc.) [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)",
           "type": {
             "kind": "string"
@@ -8212,14 +8228,55 @@
           }
         },
         {
-          "jsName": "cf",
-          "mbtName": "cf",
+          "jsName": "fetcher",
+          "mbtName": "fetcher",
           "doc": "",
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "handle",
+              "name": "Fetcher"
             }
+          }
+        },
+        {
+          "jsName": "signal",
+          "mbtName": "signal",
+          "doc": "The read-only **`signal`** property of the Request interface returns the AbortSignal associated with the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/signal)",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "integrity",
+          "mbtName": "integrity",
+          "doc": "The **`integrity`** read-only property of the Request interface contains the subresource integrity value of the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/integrity)",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "keepalive",
+          "mbtName": "keepalive",
+          "doc": "The **`keepalive`** read-only property of the Request interface contains the request's keepalive setting (true or false), which indicates whether the browser will keep the associated request alive if the page that initiated it is unloaded before the request is complete. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/keepalive)",
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "cache",
+          "mbtName": "cache",
+          "doc": "The **`cache`** read-only property of the Request interface contains the cache mode of the request. It controls how the request will interact with the browser's HTTP cache. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/cache)",
+          "type": {
+            "kind": "js_value"
           }
         }
       ],
@@ -8235,7 +8292,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -8250,7 +8307,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -8271,7 +8328,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json",
+          "mbtName": "json_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
@@ -8280,7 +8337,37 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "formData",
+          "mbtName": "form_data_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "blob",
+          "mbtName": "blob_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
             }
           }
         },
@@ -8298,48 +8385,7 @@
           }
         }
       ],
-      "constructors": [
-        {
-          "jsName": "constructor",
-          "mbtName": "new",
-          "doc": "Construct a new `Request` (`new Request(input, init?)`).",
-          "module": null,
-          "exportName": "Request",
-          "params": [
-            {
-              "jsName": "input",
-              "mbtName": "input",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "RequestInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "handle",
-            "name": "Request"
-          }
-        }
-      ],
+      "constructors": [],
       "staticMethods": []
     },
     {
@@ -8432,10 +8478,15 @@
           "mbtName": "cf",
           "doc": "",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "type",
+          "mbtName": "type_",
+          "doc": "The **`type`** read-only property of the Response interface contains the type of the response. The type determines whether scripts are able to access the response body and headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/type)",
+          "type": {
+            "kind": "js_value"
           }
         }
       ],
@@ -8451,7 +8502,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -8466,7 +8517,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
@@ -8487,7 +8538,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json",
+          "mbtName": "json_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
@@ -8496,7 +8547,37 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "formData",
+          "mbtName": "form_data_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "blob",
+          "mbtName": "blob_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
             }
           }
         },
@@ -8514,128 +8595,8 @@
           }
         }
       ],
-      "constructors": [
-        {
-          "jsName": "constructor",
-          "mbtName": "new",
-          "doc": "Construct a new `Response` (`new Response(body?, init?)`).",
-          "module": null,
-          "exportName": "Response",
-          "params": [
-            {
-              "jsName": "body",
-              "mbtName": "body",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "ResponseInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "handle",
-            "name": "Response"
-          }
-        }
-      ],
-      "staticMethods": [
-        {
-          "jsName": "json",
-          "mbtName": "from_json",
-          "doc": "Create a JSON `Response` (`Response.json(data, init?)`). Named `from_json` because MoonBit forbids a static method and an instance method (`Response::json(self)`) sharing one associated-function name.",
-          "params": [
-            {
-              "jsName": "data",
-              "mbtName": "data",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "json"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "ResponseInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "handle",
-            "name": "Response"
-          }
-        },
-        {
-          "jsName": "redirect",
-          "mbtName": "redirect",
-          "doc": "Create a redirect `Response` (`Response.redirect(url, status?)`).",
-          "params": [
-            {
-              "jsName": "url",
-              "mbtName": "url",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "status",
-              "mbtName": "status",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "double"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "handle",
-            "name": "Response"
-          }
-        }
-      ]
+      "constructors": [],
+      "staticMethods": []
     },
     {
       "name": "WebSocket",
@@ -8645,6 +8606,14 @@
           "jsName": "readyState",
           "mbtName": "ready_state",
           "doc": "The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "bufferedAmount",
+          "mbtName": "buffered_amount",
+          "doc": "The **`WebSocket.bufferedAmount`** read-only property returns the number of bytes of data that have been queued using calls to send() but not yet transmitted to the network. This value resets to zero once all queued data has been sent. This value does not reset to zero when the connection is closed; if you keep calling send(), this will continue to climb. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/bufferedAmount)",
           "type": {
             "kind": "double"
           }
@@ -8670,12 +8639,178 @@
               "kind": "string"
             }
           }
+        },
+        {
+          "jsName": "extensions",
+          "mbtName": "extensions",
+          "doc": "The **`WebSocket.extensions`** read-only property returns the extensions selected by the server. This is currently only the empty string or a list of extensions as negotiated by the connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)",
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "binaryType",
+          "mbtName": "binary_type",
+          "doc": "The **`WebSocket.binaryType`** property controls the type of binary data being received over the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/binaryType)",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "onopen",
+          "mbtName": "onopen",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "onmessage",
+          "mbtName": "onmessage",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "onclose",
+          "mbtName": "onclose",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "onerror",
+          "mbtName": "onerror",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
         }
       ],
       "methods": [
         {
+          "jsName": "addEventListener",
+          "mbtName": "add_event_listener_raw",
+          "doc": "The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "removeEventListener",
+          "mbtName": "remove_event_listener_raw",
+          "doc": "The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 1
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 2
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 3,
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "dispatchEvent",
+          "mbtName": "dispatch_event_raw",
+          "doc": "The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)",
+          "params": [
+            {
+              "jsName": "event",
+              "mbtName": "event",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "bool"
+          }
+        },
+        {
           "jsName": "accept",
-          "mbtName": "accept",
+          "mbtName": "accept_raw",
           "doc": "",
           "params": [
             {
@@ -8686,7 +8821,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -8701,30 +8836,7 @@
         },
         {
           "jsName": "send",
-          "mbtName": "send_text",
-          "doc": "The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)",
-          "params": [
-            {
-              "jsName": "message",
-              "mbtName": "message",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 1,
-          "returnType": {
-            "kind": "void"
-          }
-        },
-        {
-          "jsName": "send",
-          "mbtName": "send_bytes",
+          "mbtName": "send_raw",
           "doc": "The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)",
           "params": [
             {
@@ -8786,7 +8898,7 @@
         },
         {
           "jsName": "serializeAttachment",
-          "mbtName": "serialize_attachment",
+          "mbtName": "serialize_attachment_raw",
           "doc": "",
           "params": [
             {
@@ -8809,17 +8921,14 @@
         },
         {
           "jsName": "deserializeAttachment",
-          "mbtName": "deserialize_attachment",
+          "mbtName": "deserialize_attachment_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
           "returnType": {
-            "kind": "option",
-            "inner": {
-              "kind": "js_value"
-            }
+            "kind": "js_value"
           }
         }
       ],
@@ -8829,11 +8938,20 @@
     {
       "name": "ReadableStream",
       "doc": "The **`ReadableStream`** interface of the Streams API represents a readable stream of byte data. The Fetch API offers a concrete instance of a ReadableStream through the body property of a Response object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream)",
-      "properties": [],
+      "properties": [
+        {
+          "jsName": "locked",
+          "mbtName": "locked",
+          "doc": "The **`locked`** read-only property of the ReadableStream interface returns whether or not the readable stream is locked to a reader. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/locked)",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "cancel",
-          "mbtName": "cancel",
+          "mbtName": "cancel_raw",
           "doc": "The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)",
           "params": [
             {
@@ -8844,7 +8962,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "string"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -8862,19 +8980,33 @@
         },
         {
           "jsName": "getReader",
-          "mbtName": "get_reader",
+          "mbtName": "get_reader_raw",
           "doc": "The **`getReader()`** method of the ReadableStream interface creates a reader and locks the stream to it. While the stream is locked, no other reader can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/getReader)",
-          "params": [],
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
           "typeParams": [],
           "fixedArgs": {},
-          "totalJsArity": 0,
+          "totalJsArity": 1,
           "returnType": {
             "kind": "js_value"
           }
         },
         {
           "jsName": "pipeThrough",
-          "mbtName": "pipe_through",
+          "mbtName": "pipe_through_raw",
           "doc": "The **`pipeThrough()`** method of the ReadableStream interface provides a chainable way of piping the current stream through a transform stream or any other writable/readable pair. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeThrough)",
           "params": [
             {
@@ -8895,7 +9027,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -8911,7 +9043,7 @@
         },
         {
           "jsName": "pipeTo",
-          "mbtName": "pipe_to",
+          "mbtName": "pipe_to_raw",
           "doc": "The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)",
           "params": [
             {
@@ -8933,7 +9065,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -8951,12 +9083,38 @@
         },
         {
           "jsName": "tee",
-          "mbtName": "tee",
+          "mbtName": "tee_raw",
           "doc": "The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)",
           "params": [],
           "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 0,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "values",
+          "mbtName": "values_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
           "returnType": {
             "kind": "js_value"
           }
@@ -8968,11 +9126,20 @@
     {
       "name": "WritableStream",
       "doc": "The **`WritableStream`** interface of the Streams API provides a standard abstraction for writing streaming data to a destination, known as a sink. This object comes with built-in backpressure and queuing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream)",
-      "properties": [],
+      "properties": [
+        {
+          "jsName": "locked",
+          "mbtName": "locked",
+          "doc": "The **`locked`** read-only property of the WritableStream interface returns a boolean indicating whether the WritableStream is locked to a writer. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/locked)",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "abort",
-          "mbtName": "abort",
+          "mbtName": "abort_raw",
           "doc": "The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)",
           "params": [
             {
@@ -8983,7 +9150,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "string"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -9016,7 +9183,7 @@
         },
         {
           "jsName": "getWriter",
-          "mbtName": "get_writer",
+          "mbtName": "get_writer_raw",
           "doc": "The **`getWriter()`** method of the WritableStream interface returns a new instance of WritableStreamDefaultWriter and locks the stream to that instance. While the stream is locked, no other writer can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/getWriter)",
           "params": [],
           "typeParams": [],
@@ -9042,9 +9209,40 @@
             "kind": "handle",
             "name": "SubtleCrypto"
           }
+        },
+        {
+          "jsName": "DigestStream",
+          "mbtName": "digest_stream",
+          "doc": "",
+          "type": {
+            "kind": "js_value"
+          }
         }
       ],
       "methods": [
+        {
+          "jsName": "getRandomValues",
+          "mbtName": "get_random_values_raw",
+          "doc": "The **`Crypto.getRandomValues()`** method lets you get cryptographically strong random values. The array given as the parameter is filled with random numbers (random in its cryptographic meaning). [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/getRandomValues)",
+          "params": [
+            {
+              "jsName": "buffer",
+              "mbtName": "buffer",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
         {
           "jsName": "randomUUID",
           "mbtName": "random_uuid",
@@ -9068,7 +9266,7 @@
       "methods": [
         {
           "jsName": "encrypt",
-          "mbtName": "encrypt",
+          "mbtName": "encrypt_raw",
           "doc": "The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)",
           "params": [
             {
@@ -9077,10 +9275,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9105,24 +9300,19 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "decrypt",
-          "mbtName": "decrypt",
+          "mbtName": "decrypt_raw",
           "doc": "The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as \"ciphertext\"). It returns a Promise which will be fulfilled with the decrypted data (also known as \"plaintext\"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)",
           "params": [
             {
@@ -9131,10 +9321,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9159,24 +9346,19 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "sign",
-          "mbtName": "sign",
+          "mbtName": "sign_raw",
           "doc": "The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)",
           "params": [
             {
@@ -9185,10 +9367,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9213,24 +9392,19 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "verify",
-          "mbtName": "verify",
+          "mbtName": "verify_raw",
           "doc": "The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)",
           "params": [
             {
@@ -9239,10 +9413,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9277,12 +9448,7 @@
               "jsIndex": 3
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 4,
           "returnType": {
@@ -9294,7 +9460,7 @@
         },
         {
           "jsName": "digest",
-          "mbtName": "digest",
+          "mbtName": "digest_raw",
           "doc": "The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)",
           "params": [
             {
@@ -9303,10 +9469,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9321,24 +9484,19 @@
               "jsIndex": 1
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "generateKey",
-          "mbtName": "generate_key",
+          "mbtName": "generate_key_raw",
           "doc": "The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)",
           "params": [
             {
@@ -9347,10 +9505,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9378,12 +9533,7 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
@@ -9395,7 +9545,7 @@
         },
         {
           "jsName": "deriveKey",
-          "mbtName": "derive_key",
+          "mbtName": "derive_key_raw",
           "doc": "The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)",
           "params": [
             {
@@ -9404,10 +9554,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9427,10 +9574,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "W"
+                "kind": "js_value"
               },
               "jsIndex": 2
             },
@@ -9458,16 +9602,7 @@
               "jsIndex": 4
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            },
-            {
-              "symbol": "W",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 5,
           "returnType": {
@@ -9479,7 +9614,7 @@
         },
         {
           "jsName": "deriveBits",
-          "mbtName": "derive_bits",
+          "mbtName": "derive_bits_raw",
           "doc": "The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)",
           "params": [
             {
@@ -9488,10 +9623,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -9519,24 +9651,19 @@
               "jsIndex": 2
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 3,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "importKey",
-          "mbtName": "import_key",
+          "mbtName": "import_key_raw",
           "doc": "The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)",
           "params": [
             {
@@ -9565,10 +9692,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 2
             },
@@ -9596,12 +9720,7 @@
               "jsIndex": 4
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 5,
           "returnType": {
@@ -9613,7 +9732,7 @@
         },
         {
           "jsName": "exportKey",
-          "mbtName": "export_key",
+          "mbtName": "export_key_raw",
           "doc": "The **`exportKey()`** method of the SubtleCrypto interface exports a key: that is, it takes as input a CryptoKey object and gives you the key in an external, portable format. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/exportKey)",
           "params": [
             {
@@ -9649,7 +9768,7 @@
         },
         {
           "jsName": "wrapKey",
-          "mbtName": "wrap_key",
+          "mbtName": "wrap_key_raw",
           "doc": "The **`wrapKey()`** method of the SubtleCrypto interface \"wraps\" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)",
           "params": [
             {
@@ -9688,32 +9807,24 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 3
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 4,
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "bytes"
             }
           }
         },
         {
           "jsName": "unwrapKey",
-          "mbtName": "unwrap_key",
+          "mbtName": "unwrap_key_raw",
           "doc": "The **`unwrapKey()`** method of the SubtleCrypto interface \"unwraps\" a key. This means that it takes as its input a key that has been exported and then encrypted (also called \"wrapped\"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)",
           "params": [
             {
@@ -9752,10 +9863,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 3
             },
@@ -9765,10 +9873,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "CryptoAlgorithm",
-                "method": "to_js_algorithm",
-                "symbol": "W"
+                "kind": "js_value"
               },
               "jsIndex": 4
             },
@@ -9796,16 +9901,7 @@
               "jsIndex": 6
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "CryptoAlgorithm"
-            },
-            {
-              "symbol": "W",
-              "trait": "CryptoAlgorithm"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 7,
           "returnType": {
@@ -9817,7 +9913,7 @@
         },
         {
           "jsName": "timingSafeEqual",
-          "mbtName": "timing_safe_equal",
+          "mbtName": "timing_safe_equal_raw",
           "doc": "",
           "params": [
             {
@@ -9859,7 +9955,7 @@
       "methods": [
         {
           "jsName": "delete",
-          "mbtName": "delete",
+          "mbtName": "delete_raw",
           "doc": "",
           "params": [
             {
@@ -9899,7 +9995,7 @@
         },
         {
           "jsName": "match",
-          "mbtName": "match_",
+          "mbtName": "match_raw",
           "doc": "",
           "params": [
             {
@@ -9943,7 +10039,7 @@
         },
         {
           "jsName": "put",
-          "mbtName": "put",
+          "mbtName": "put_raw",
           "doc": "",
           "params": [
             {
@@ -10047,7 +10143,7 @@
       "methods": [
         {
           "jsName": "gateway",
-          "mbtName": "gateway",
+          "mbtName": "gateway_raw",
           "doc": "",
           "params": [
             {
@@ -10069,8 +10165,71 @@
           }
         },
         {
+          "jsName": "websearch",
+          "mbtName": "websearch_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "request",
+              "mbtName": "request",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "Response"
+            }
+          }
+        },
+        {
+          "jsName": "aiSearch",
+          "mbtName": "ai_search",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "handle",
+            "name": "AiSearchNamespace"
+          }
+        },
+        {
+          "jsName": "autorag",
+          "mbtName": "autorag_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "autoragId",
+              "mbtName": "autorag_id",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
           "jsName": "run",
-          "mbtName": "run",
+          "mbtName": "run_raw",
           "doc": "",
           "params": [
             {
@@ -10079,7 +10238,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -10089,7 +10248,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -10101,7 +10260,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -10113,13 +10272,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "models",
-          "mbtName": "models",
+          "mbtName": "models_raw",
           "doc": "",
           "params": [
             {
@@ -10130,7 +10289,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -10142,22 +10301,25 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "toMarkdown",
-          "mbtName": "to_markdown",
+          "mbtName": "to_markdown_raw",
           "doc": "",
           "params": [
             {
               "jsName": "files",
               "mbtName": "files",
-              "optional": false,
+              "optional": true,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
               },
               "jsIndex": 0
             },
@@ -10169,7 +10331,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -10179,10 +10341,7 @@
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
           }
         }
       ],
@@ -10196,7 +10355,7 @@
       "methods": [
         {
           "jsName": "describe",
-          "mbtName": "describe",
+          "mbtName": "describe_raw",
           "doc": "Get information about the currently bound index.",
           "params": [],
           "typeParams": [],
@@ -10205,13 +10364,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "query",
-          "mbtName": "query",
+          "mbtName": "query_raw",
           "doc": "Use the provided vector to perform a similarity search across the index.",
           "params": [
             {
@@ -10220,10 +10379,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "array",
-                "inner": {
-                  "kind": "double"
-                }
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -10296,7 +10452,7 @@
         },
         {
           "jsName": "insert",
-          "mbtName": "insert",
+          "mbtName": "insert_raw",
           "doc": "Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.",
           "params": [
             {
@@ -10305,7 +10461,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -10323,7 +10479,7 @@
         },
         {
           "jsName": "upsert",
-          "mbtName": "upsert",
+          "mbtName": "upsert_raw",
           "doc": "Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.",
           "params": [
             {
@@ -10332,7 +10488,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -10380,7 +10536,7 @@
         },
         {
           "jsName": "getByIds",
-          "mbtName": "get_by_ids",
+          "mbtName": "get_by_ids_raw",
           "doc": "Get a list of vectors with a matching id.",
           "params": [
             {
@@ -10403,7 +10559,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -10417,8 +10573,23 @@
       "properties": [],
       "methods": [
         {
+          "jsName": "metrics",
+          "mbtName": "metrics_raw",
+          "doc": "",
+          "params": [],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 0,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
           "jsName": "send",
-          "mbtName": "send",
+          "mbtName": "send_raw",
           "doc": "",
           "params": [
             {
@@ -10427,7 +10598,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -10452,13 +10623,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "sendBatch",
-          "mbtName": "send_batch",
+          "mbtName": "send_batch_raw",
           "doc": "",
           "params": [
             {
@@ -10467,7 +10638,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -10479,7 +10650,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -10491,7 +10662,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -10563,7 +10734,7 @@
       "methods": [
         {
           "jsName": "connect",
-          "mbtName": "connect",
+          "mbtName": "connect_raw",
           "doc": "Connect directly to Hyperdrive as if it's your database, returning a TCP socket. Calling this method returns an identical socket to if you call `connect(\"host:port\")` using the `host` and `port` fields from this object. Pick whichever approach works better with your preferred DB client library. Note that this socket is not yet authenticated -- it's expected that your code (or preferably, the client library of your choice) will authenticate using the information in this class's readonly fields.",
           "params": [],
           "typeParams": [],
@@ -10657,7 +10828,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get",
+          "mbtName": "get_raw",
           "doc": "",
           "params": [
             {
@@ -10678,7 +10849,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -10691,7 +10862,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -10740,62 +10911,7 @@
         }
       ],
       "methods": [],
-      "constructors": [
-        {
-          "jsName": "constructor",
-          "mbtName": "new",
-          "doc": "Construct a new `EmailMessage` imported from `\"cloudflare:email\"` (`new EmailMessage(from, to, raw)`).",
-          "module": "cloudflare:email",
-          "exportName": "EmailMessage",
-          "params": [
-            {
-              "jsName": "from",
-              "mbtName": "from",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "to",
-              "mbtName": "to",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 1
-            },
-            {
-              "jsName": "raw",
-              "mbtName": "raw",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "trait",
-                "name": "EmailMessageBody",
-                "method": "to_js_email_body",
-                "symbol": "V"
-              },
-              "jsIndex": 2
-            }
-          ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "EmailMessageBody"
-            }
-          ],
-          "fixedArgs": {},
-          "totalJsArity": 3,
-          "returnType": {
-            "kind": "handle",
-            "name": "EmailMessage"
-          }
-        }
-      ],
+      "constructors": [],
       "staticMethods": []
     },
     {
@@ -10805,7 +10921,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send",
+          "mbtName": "send_raw",
           "doc": "",
           "params": [
             {
@@ -10814,20 +10930,12 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "trait",
-                "name": "SendEmailInput",
-                "method": "to_js_email_input",
-                "symbol": "V"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
           ],
-          "typeParams": [
-            {
-              "symbol": "V",
-              "trait": "SendEmailInput"
-            }
-          ],
+          "typeParams": [],
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
@@ -10859,14 +10967,14 @@
           "mbtName": "images",
           "doc": "",
           "type": {
-            "kind": "json"
+            "kind": "string_map"
           }
         }
       ],
       "methods": [
         {
           "jsName": "start",
-          "mbtName": "start",
+          "mbtName": "start_raw",
           "doc": "",
           "params": [
             {
@@ -10877,7 +10985,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -10907,7 +11015,7 @@
         },
         {
           "jsName": "destroy",
-          "mbtName": "destroy",
+          "mbtName": "destroy_raw",
           "doc": "",
           "params": [
             {
@@ -10918,7 +11026,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "string"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -10983,7 +11091,7 @@
         },
         {
           "jsName": "setInactivityTimeout",
-          "mbtName": "set_inactivity_timeout",
+          "mbtName": "set_inactivity_timeout_raw",
           "doc": "",
           "params": [
             {
@@ -10992,7 +11100,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "double"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -11008,8 +11116,138 @@
           }
         },
         {
+          "jsName": "interceptOutboundHttp",
+          "mbtName": "intercept_outbound_http",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "addr",
+              "mbtName": "addr",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "binding",
+              "mbtName": "binding",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Fetcher"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "interceptAllOutboundHttp",
+          "mbtName": "intercept_all_outbound_http",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "binding",
+              "mbtName": "binding",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Fetcher"
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
+          "jsName": "snapshotContainer",
+          "mbtName": "snapshot_container_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              },
+              "jsIndex": 0
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 1,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "interceptOutboundHttps",
+          "mbtName": "intercept_outbound_https",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "addr",
+              "mbtName": "addr",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              },
+              "jsIndex": 0
+            },
+            {
+              "jsName": "binding",
+              "mbtName": "binding",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "Fetcher"
+              },
+              "jsIndex": 1
+            }
+          ],
+          "typeParams": [],
+          "fixedArgs": {},
+          "totalJsArity": 2,
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "void"
+            }
+          }
+        },
+        {
           "jsName": "exec",
-          "mbtName": "exec",
+          "mbtName": "exec_raw",
           "doc": "",
           "params": [
             {
@@ -11033,7 +11271,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -11051,7 +11289,7 @@
         },
         {
           "jsName": "inspect",
-          "mbtName": "inspect",
+          "mbtName": "inspect_raw",
           "doc": "",
           "params": [],
           "typeParams": [],
@@ -11060,10 +11298,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "json"
-              }
+              "kind": "js_value"
             }
           }
         }
@@ -11078,7 +11313,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get",
+          "mbtName": "get_raw",
           "doc": "",
           "params": [
             {
@@ -11109,12 +11344,12 @@
           "fixedArgs": {},
           "totalJsArity": 2,
           "returnType": {
-            "kind": "json"
+            "kind": "js_value"
           }
         },
         {
           "jsName": "load",
-          "mbtName": "load",
+          "mbtName": "load_raw",
           "doc": "",
           "params": [
             {
@@ -11123,7 +11358,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -11132,7 +11367,7 @@
           "fixedArgs": {},
           "totalJsArity": 1,
           "returnType": {
-            "kind": "json"
+            "kind": "js_value"
           }
         }
       ],
@@ -11156,7 +11391,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch",
+          "mbtName": "fetch_raw",
           "doc": "Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.",
           "params": [
             {
@@ -11165,49 +11400,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "RequestInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "handle",
-              "name": "Response"
-            }
-          }
-        },
-        {
-          "jsName": "fetch",
-          "mbtName": "fetch_request",
-          "doc": "Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.",
-          "params": [
-            {
-              "jsName": "input",
-              "mbtName": "request",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "Request"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -11239,7 +11432,7 @@
         },
         {
           "jsName": "quickAction",
-          "mbtName": "quick_action",
+          "mbtName": "quick_action_raw",
           "doc": "Take a screenshot of a web page.",
           "params": [
             {
@@ -11248,8 +11441,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "enum",
-                "name": "BrowserRunQuickAction"
+                "kind": "string"
               },
               "jsIndex": 0
             },
@@ -11259,7 +11451,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             }
@@ -11380,7 +11572,7 @@
         },
         {
           "jsName": "getLiveView",
-          "mbtName": "get_live_view",
+          "mbtName": "get_live_view_raw",
           "doc": "Mint an authenticated live-view link for a browser session.",
           "params": [
             {
@@ -11414,13 +11606,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "listSessions",
-          "mbtName": "list_sessions",
+          "mbtName": "list_sessions_raw",
           "doc": "List the caller's active browser sessions.",
           "params": [
             {
@@ -11431,7 +11623,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -11453,7 +11645,7 @@
         },
         {
           "jsName": "history",
-          "mbtName": "history",
+          "mbtName": "history_raw",
           "doc": "List recent active and closed browser sessions.",
           "params": [
             {
@@ -11464,7 +11656,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -11559,7 +11751,7 @@
         },
         {
           "jsName": "script",
-          "mbtName": "script",
+          "mbtName": "script_raw",
           "doc": "Run a script against a new browser session.",
           "params": [
             {
@@ -11580,7 +11772,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -11627,13 +11819,10 @@
           "mbtName": "targets",
           "doc": "",
           "type": {
-            "kind": "option",
+            "kind": "array",
             "inner": {
-              "kind": "array",
-              "inner": {
-                "kind": "data",
-                "name": "BrowserRunDevToolsTarget"
-              }
+              "kind": "data",
+              "name": "BrowserRunDevToolsTarget"
             }
           }
         }
@@ -11649,7 +11838,7 @@
       "methods": [
         {
           "jsName": "getVersion",
-          "mbtName": "get_version",
+          "mbtName": "get_version_raw",
           "doc": "",
           "params": [
             {
@@ -11669,13 +11858,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "getProtocol",
-          "mbtName": "get_protocol",
+          "mbtName": "get_protocol_raw",
           "doc": "",
           "params": [
             {
@@ -11695,7 +11884,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -11943,7 +12132,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list",
+          "mbtName": "list_raw",
           "doc": "List instances in the bound namespace.",
           "params": [
             {
@@ -11967,13 +12156,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "create",
-          "mbtName": "create",
+          "mbtName": "create_raw",
           "doc": "Create a new instance within the bound namespace.",
           "params": [
             {
@@ -11982,7 +12171,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12026,7 +12215,7 @@
         },
         {
           "jsName": "search",
-          "mbtName": "search",
+          "mbtName": "search_raw",
           "doc": "Search across multiple instances within the bound namespace. Fans out to the specified instance_ids and merges results.",
           "params": [
             {
@@ -12035,7 +12224,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12046,39 +12235,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "chatCompletions",
-          "mbtName": "chat_completions",
-          "doc": "Generate chat completions across multiple instances within the bound namespace. Fans out to the specified instance_ids, merges context, and generates a response.",
-          "params": [
-            {
-              "jsName": "params",
-              "mbtName": "params",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "json"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 1,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
-            }
-          }
-        },
-        {
-          "jsName": "chatCompletions",
-          "mbtName": "chat_completions_stream",
+          "mbtName": "chat_completions_raw",
           "doc": "Generate chat completions across multiple instances within the bound namespace (streaming). Fans out to the specified instance_ids, merges context, and generates a response.",
           "params": [
             {
@@ -12087,7 +12250,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12098,8 +12261,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "handle",
-              "name": "ReadableStream"
+              "kind": "js_value"
             }
           }
         }
@@ -12133,7 +12295,7 @@
       "methods": [
         {
           "jsName": "search",
-          "mbtName": "search",
+          "mbtName": "search_raw",
           "doc": "Search the AI Search instance for relevant chunks.",
           "params": [
             {
@@ -12142,7 +12304,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12153,39 +12315,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "chatCompletions",
-          "mbtName": "chat_completions",
-          "doc": "Generate chat completions with AI Search context.",
-          "params": [
-            {
-              "jsName": "params",
-              "mbtName": "params",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "json"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 1,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
-            }
-          }
-        },
-        {
-          "jsName": "chatCompletions",
-          "mbtName": "chat_completions_stream",
+          "mbtName": "chat_completions_raw",
           "doc": "Generate chat completions with AI Search context (streaming).",
           "params": [
             {
@@ -12194,7 +12330,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12205,14 +12341,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "handle",
-              "name": "ReadableStream"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "update",
-          "mbtName": "update",
+          "mbtName": "update_raw",
           "doc": "Update the instance configuration.",
           "params": [
             {
@@ -12221,7 +12356,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -12232,13 +12367,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "info",
-          "mbtName": "info",
+          "mbtName": "info_raw",
           "doc": "Get metadata about this instance.",
           "params": [],
           "typeParams": [],
@@ -12247,13 +12382,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "stats",
-          "mbtName": "stats",
+          "mbtName": "stats_raw",
           "doc": "Get instance statistics (item count, indexing status, etc.).",
           "params": [],
           "typeParams": [],
@@ -12262,7 +12397,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -12277,7 +12412,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list",
+          "mbtName": "list_raw",
           "doc": "List items in this instance.",
           "params": [
             {
@@ -12301,13 +12436,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "upload",
-          "mbtName": "upload_text",
+          "mbtName": "upload_raw",
           "doc": "Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
           "params": [
             {
@@ -12326,7 +12461,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -12351,64 +12486,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
-            }
-          }
-        },
-        {
-          "jsName": "upload",
-          "mbtName": "upload_stream",
-          "doc": "Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
-          "params": [
-            {
-              "jsName": "name",
-              "mbtName": "name",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "content",
-              "mbtName": "content",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "ReadableStream"
-              },
-              "jsIndex": 1
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "AiSearchUploadItemOptions"
-                }
-              },
-              "jsIndex": 2
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 3,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "uploadAndPoll",
-          "mbtName": "upload_and_poll_text",
+          "mbtName": "upload_and_poll_raw",
           "doc": "Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
           "params": [
             {
@@ -12427,7 +12511,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -12439,7 +12523,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -12451,57 +12535,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
-            }
-          }
-        },
-        {
-          "jsName": "uploadAndPoll",
-          "mbtName": "upload_and_poll_stream",
-          "doc": "Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
-          "params": [
-            {
-              "jsName": "name",
-              "mbtName": "name",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "content",
-              "mbtName": "content",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "ReadableStream"
-              },
-              "jsIndex": 1
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "json"
-                }
-              },
-              "jsIndex": 2
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 3,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -12566,7 +12600,7 @@
       "methods": [
         {
           "jsName": "info",
-          "mbtName": "info",
+          "mbtName": "info_raw",
           "doc": "Get metadata about this item.",
           "params": [],
           "typeParams": [],
@@ -12575,7 +12609,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -12597,7 +12631,7 @@
         },
         {
           "jsName": "sync",
-          "mbtName": "sync",
+          "mbtName": "sync_raw",
           "doc": "Trigger re-indexing of this item.",
           "params": [],
           "typeParams": [],
@@ -12606,13 +12640,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "logs",
-          "mbtName": "logs",
+          "mbtName": "logs_raw",
           "doc": "Retrieve processing logs for this item (cursor-based pagination).",
           "params": [
             {
@@ -12636,13 +12670,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "chunks",
-          "mbtName": "chunks",
+          "mbtName": "chunks_raw",
           "doc": "List indexed chunks for this item (offset-based pagination).",
           "params": [
             {
@@ -12666,7 +12700,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -12723,7 +12757,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list",
+          "mbtName": "list_raw",
           "doc": "List jobs for this instance.",
           "params": [
             {
@@ -12747,7 +12781,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -12833,7 +12867,7 @@
         },
         {
           "jsName": "logs",
-          "mbtName": "logs",
+          "mbtName": "logs_raw",
           "doc": "Get logs for this job.",
           "params": [
             {
@@ -12857,7 +12891,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -13032,7 +13066,7 @@
         },
         {
           "jsName": "ingest",
-          "mbtName": "ingest",
+          "mbtName": "ingest_raw",
           "doc": "Extract memories from a conversation.",
           "params": [
             {
@@ -13041,11 +13075,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "array",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "AgentMemoryMessage"
-                }
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -13251,7 +13281,7 @@
       "methods": [
         {
           "jsName": "create",
-          "mbtName": "create",
+          "mbtName": "create_raw",
           "doc": "Create a new repository with an initial access token.",
           "params": [
             {
@@ -13272,8 +13302,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "ArtifactsCreateRepoOptions"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -13319,7 +13348,7 @@
         },
         {
           "jsName": "import",
-          "mbtName": "import_",
+          "mbtName": "import_raw",
           "doc": "Import a repository from an external git remote.",
           "params": [
             {
@@ -13328,7 +13357,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -13346,7 +13375,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list",
+          "mbtName": "list_raw",
           "doc": "List repositories with cursor-based pagination.",
           "params": [
             {
@@ -13357,8 +13386,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "ArtifactsListReposOptions"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -13412,7 +13440,7 @@
       "methods": [
         {
           "jsName": "createToken",
-          "mbtName": "create_token",
+          "mbtName": "create_token_raw",
           "doc": "Create an access token for this repo.",
           "params": [
             {
@@ -13423,8 +13451,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "enum",
-                  "name": "ArtifactsTokenScope"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -13514,7 +13541,7 @@
         },
         {
           "jsName": "readBlob",
-          "mbtName": "read_blob",
+          "mbtName": "read_blob_raw",
           "doc": "Read the raw bytes of a Git blob by object ID.",
           "params": [
             {
@@ -13534,16 +13561,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "js_value"
-              }
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "readTree",
-          "mbtName": "read_tree",
+          "mbtName": "read_tree_raw",
           "doc": "Read a tree resolved by optional ref, directory path, recursion flag, and cursor pagination. Passing no argument or `undefined` lists the `HEAD` root tree.",
           "params": [
             {
@@ -13554,8 +13578,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "ArtifactsTreeLookup"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -13567,44 +13590,7 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "data",
-                "name": "ArtifactsTreeListing"
-              }
-            }
-          }
-        },
-        {
-          "jsName": "readTree",
-          "mbtName": "read_tree_by_hash",
-          "doc": "Read the immediate children of a Git tree by object ID. A commit hash reads that commit's root tree.",
-          "params": [
-            {
-              "jsName": "hash",
-              "mbtName": "hash",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 1,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "array",
-                "inner": {
-                  "kind": "data",
-                  "name": "ArtifactsTreeEntry"
-                }
-              }
+              "kind": "js_value"
             }
           }
         },
@@ -13640,7 +13626,7 @@
         },
         {
           "jsName": "readFile",
-          "mbtName": "read_file",
+          "mbtName": "read_file_raw",
           "doc": "Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .",
           "params": [
             {
@@ -13649,8 +13635,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "option_struct",
-                "name": "ArtifactsReadFileArgs"
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -13661,16 +13646,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "option",
-              "inner": {
-                "kind": "js_value"
-              }
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "log",
-          "mbtName": "log",
+          "mbtName": "log_raw",
           "doc": "List commits along the first-parent chain, newest first.",
           "params": [
             {
@@ -13681,8 +13663,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "ArtifactsLogOptions"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 0
@@ -13735,7 +13716,7 @@
         },
         {
           "jsName": "fork",
-          "mbtName": "fork",
+          "mbtName": "fork_raw",
           "doc": "Fork this repo to a new repo.",
           "params": [
             {
@@ -13756,8 +13737,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "option_struct",
-                  "name": "ArtifactsForkOptions"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -13785,7 +13765,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get",
+          "mbtName": "get_raw",
           "doc": "Get a flag value without type checking.",
           "params": [
             {
@@ -13806,7 +13786,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 1
@@ -13819,7 +13799,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -13831,13 +13811,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "getValue",
-          "mbtName": "get_value",
+          "mbtName": "get_value_raw",
           "doc": "Get a flag value, inferring its expected type from the default value.",
           "params": [
             {
@@ -13856,7 +13836,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -13868,7 +13848,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -13880,13 +13860,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "getDetails",
-          "mbtName": "get_details",
+          "mbtName": "get_details_raw",
           "doc": "Get a flag value with full evaluation details, inferring its expected type from the default value.",
           "params": [
             {
@@ -13905,7 +13885,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -13917,7 +13897,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -13936,7 +13916,7 @@
         },
         {
           "jsName": "getBooleanValue",
-          "mbtName": "get_boolean_value",
+          "mbtName": "get_boolean_value_raw",
           "doc": "Get a boolean flag value.",
           "params": [
             {
@@ -13967,7 +13947,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -13985,7 +13965,7 @@
         },
         {
           "jsName": "getStringValue",
-          "mbtName": "get_string_value",
+          "mbtName": "get_string_value_raw",
           "doc": "Get a string flag value.",
           "params": [
             {
@@ -14016,7 +13996,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14034,7 +14014,7 @@
         },
         {
           "jsName": "getNumberValue",
-          "mbtName": "get_number_value",
+          "mbtName": "get_number_value_raw",
           "doc": "Get a number flag value.",
           "params": [
             {
@@ -14065,7 +14045,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14083,7 +14063,7 @@
         },
         {
           "jsName": "getObjectValue",
-          "mbtName": "get_object_value",
+          "mbtName": "get_object_value_raw",
           "doc": "Get an object flag value.",
           "params": [
             {
@@ -14102,7 +14082,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -14114,7 +14094,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14126,13 +14106,13 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
         {
           "jsName": "getBooleanDetails",
-          "mbtName": "get_boolean_details",
+          "mbtName": "get_boolean_details_raw",
           "doc": "Get a boolean flag value with full evaluation details.",
           "params": [
             {
@@ -14163,7 +14143,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14182,7 +14162,7 @@
         },
         {
           "jsName": "getStringDetails",
-          "mbtName": "get_string_details",
+          "mbtName": "get_string_details_raw",
           "doc": "Get a string flag value with full evaluation details.",
           "params": [
             {
@@ -14213,7 +14193,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14232,7 +14212,7 @@
         },
         {
           "jsName": "getNumberDetails",
-          "mbtName": "get_number_details",
+          "mbtName": "get_number_details_raw",
           "doc": "Get a number flag value with full evaluation details.",
           "params": [
             {
@@ -14263,7 +14243,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14282,7 +14262,7 @@
         },
         {
           "jsName": "getObjectDetails",
-          "mbtName": "get_object_details",
+          "mbtName": "get_object_details_raw",
           "doc": "Get an object flag value with full evaluation details.",
           "params": [
             {
@@ -14301,7 +14281,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
+                "kind": "js_value"
               },
               "jsIndex": 1
             },
@@ -14313,7 +14293,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "json"
+                  "kind": "js_value"
                 }
               },
               "jsIndex": 2
@@ -14607,10 +14587,7 @@
           "mbtName": "title",
           "doc": "Human-readable meeting title.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "string"
-            }
+            "kind": "string"
           }
         },
         {
@@ -14634,10 +14611,7 @@
           "mbtName": "record_on_start",
           "doc": "Whether recording starts when a participant joins.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
+            "kind": "bool"
           }
         },
         {
@@ -14645,10 +14619,7 @@
           "mbtName": "live_stream_on_start",
           "doc": "Whether livestreaming starts when the meeting starts.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
+            "kind": "bool"
           }
         },
         {
@@ -14656,10 +14627,7 @@
           "mbtName": "persist_chat",
           "doc": "Whether meeting chat persists for a week.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
+            "kind": "bool"
           }
         },
         {
@@ -14667,10 +14635,7 @@
           "mbtName": "summarize_on_end",
           "doc": "Whether a meeting summary is generated using transcripts.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
+            "kind": "bool"
           }
         },
         {
@@ -14678,10 +14643,7 @@
           "mbtName": "transcribe_on_end",
           "doc": "Whether a transcript is generated when the meeting ends.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "bool"
-            }
+            "kind": "bool"
           }
         },
         {
@@ -14689,10 +14651,7 @@
           "mbtName": "recording_config",
           "doc": "Recording settings for the meeting. Storage credentials are not included.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
           }
         },
         {
@@ -14700,10 +14659,7 @@
           "mbtName": "ai_config",
           "doc": "Transcription and summarization settings.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "json"
-            }
+            "kind": "js_value"
           }
         },
         {
@@ -14711,11 +14667,7 @@
           "mbtName": "status",
           "doc": "Participants cannot join an INACTIVE meeting.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "enum",
-              "name": "RealtimeKitMeetingStatus"
-            }
+            "kind": "js_value"
           }
         },
         {
@@ -14723,10 +14675,7 @@
           "mbtName": "session_keep_alive_time_in_secs",
           "doc": "Session keep-alive duration, 60 to 600 seconds.",
           "type": {
-            "kind": "option",
-            "inner": {
-              "kind": "double"
-            }
+            "kind": "double"
           }
         }
       ],
@@ -14803,7 +14752,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send",
+          "mbtName": "send_raw",
           "doc": "Atomically appends a batch of opaque records to the stream.",
           "params": [
             {
@@ -14812,11 +14761,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "array",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "K2Record"
-                }
+                "kind": "js_value"
               },
               "jsIndex": 0
             }
@@ -14843,7 +14788,7 @@
       "methods": [
         {
           "jsName": "ingest",
-          "mbtName": "ingest",
+          "mbtName": "ingest_raw",
           "doc": "Ingests one OTLP traces export request.",
           "params": [
             {
@@ -14852,89 +14797,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "json"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "OtlpIngestOptions"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "handle",
-              "name": "Response"
-            }
-          }
-        },
-        {
-          "jsName": "ingest",
-          "mbtName": "ingest_bytes",
-          "doc": "Ingests one OTLP traces export request.",
-          "params": [
-            {
-              "jsName": "payload",
-              "mbtName": "payload",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "bytes"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "OtlpIngestOptions"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "handle",
-              "name": "Response"
-            }
-          }
-        },
-        {
-          "jsName": "ingest",
-          "mbtName": "ingest_text",
-          "doc": "Ingests one OTLP traces export request.",
-          "params": [
-            {
-              "jsName": "payload",
-              "mbtName": "payload",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -14975,7 +14838,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch",
+          "mbtName": "fetch_raw",
           "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
           "params": [
             {
@@ -14984,49 +14847,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "RequestInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "handle",
-              "name": "Response"
-            }
-          }
-        },
-        {
-          "jsName": "fetch",
-          "mbtName": "fetch_request",
-          "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
-          "params": [
-            {
-              "jsName": "input",
-              "mbtName": "request",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "Request"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -15067,7 +14888,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch",
+          "mbtName": "fetch_raw",
           "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
           "params": [
             {
@@ -15076,49 +14897,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "string"
-              },
-              "jsIndex": 0
-            },
-            {
-              "jsName": "init",
-              "mbtName": "init",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "option_struct",
-                  "name": "RequestInit"
-                }
-              },
-              "jsIndex": 1
-            }
-          ],
-          "typeParams": [],
-          "fixedArgs": {},
-          "totalJsArity": 2,
-          "returnType": {
-            "kind": "async",
-            "inner": {
-              "kind": "handle",
-              "name": "Response"
-            }
-          }
-        },
-        {
-          "jsName": "fetch",
-          "mbtName": "fetch_request",
-          "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
-          "params": [
-            {
-              "jsName": "input",
-              "mbtName": "request",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "Request"
+                "kind": "js_value"
               },
               "jsIndex": 0
             },
@@ -15150,7 +14929,7 @@
         },
         {
           "jsName": "handle",
-          "mbtName": "handle",
+          "mbtName": "handle_raw",
           "doc": "An AWS SDK v3 request handler. Pass the SDK's request as a plain object: `handle({ ...request })`.",
           "params": [
             {
@@ -15196,7 +14975,7 @@
           "mbtName": "headers",
           "doc": "",
           "type": {
-            "kind": "json"
+            "kind": "string_map"
           }
         },
         {

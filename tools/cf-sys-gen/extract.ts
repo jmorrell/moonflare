@@ -390,6 +390,89 @@ export function parseOverrideType(
   }
 }
 
+function containsJsValue(t: IrType): boolean {
+  switch (t.kind) {
+    case "js_value":
+      return true;
+    case "array":
+    case "option":
+    case "async":
+      return containsJsValue(t.inner);
+    default:
+      return false;
+  }
+}
+
+function widenOptionStructsToJsValue(t: IrType): IrType {
+  switch (t.kind) {
+    case "option_struct":
+      return { kind: "js_value" };
+    case "array":
+      return { kind: "array", inner: widenOptionStructsToJsValue(t.inner) };
+    case "option": {
+      const inner = widenOptionStructsToJsValue(t.inner);
+      return inner.kind === "js_value" ? inner : { kind: "option", inner };
+    }
+    case "async":
+      return { kind: "async", inner: widenOptionStructsToJsValue(t.inner) };
+    default:
+      return t;
+  }
+}
+
+function irTypesEqual(a: IrType, b: IrType): boolean {
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case "handle":
+    case "data":
+    case "enum":
+    case "option_struct":
+      return a.name === (b as typeof a).name;
+    case "trait": {
+      const bt = b as typeof a;
+      return a.name === bt.name && a.method === bt.method;
+    }
+    case "array":
+    case "option":
+    case "async":
+      return irTypesEqual(a.inner, (b as typeof a).inner);
+    default:
+      return true;
+  }
+}
+
+function toRawMethodName(jsName: string): string {
+  const base = toSnakeCase(jsName).replace(/[^a-z0-9_]/g, "_");
+  if (base === "raw" || base.endsWith("_raw")) {
+    return base;
+  }
+  return `${base}_raw`;
+}
+
+function isStringGenericParam(ownerName: string, paramName: string, declMap: DeclMap): boolean {
+  const decls = declMap.get(ownerName) || [];
+  for (const decl of decls) {
+    if (!decl.typeParameters) continue;
+    for (const tp of decl.typeParameters) {
+      if (
+        tp.name.text === paramName &&
+        tp.constraint &&
+        unwrapTypeNode(tp.constraint)?.kind === ts.SyntaxKind.StringKeyword
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isRecordStringString(typeNode: ts.TypeReferenceNode): boolean {
+  if (!typeNode.typeArguments || typeNode.typeArguments.length !== 2) return false;
+  const k = unwrapTypeNode(typeNode.typeArguments[0]);
+  const v = unwrapTypeNode(typeNode.typeArguments[1]);
+  return k?.kind === ts.SyntaxKind.StringKeyword && v?.kind === ts.SyntaxKind.StringKeyword;
+}
+
 export function mapTsTypeNode(
   typeNode: ts.TypeNode | undefined,
   ownerName: string,
@@ -397,6 +480,9 @@ export function mapTsTypeNode(
   dataStructSet: ReadonlySet<string>,
   typeAliasMap: TypeAliasMap | undefined,
   optionStructSet: ReadonlySet<string> = new Set(),
+  enumMap?: ReadonlyMap<string, EnumIr>,
+  declMap?: DeclMap,
+  visitedAliases: ReadonlySet<string> = new Set(),
 ): IrType {
   if (!typeNode) return { kind: "js_value" };
   if (ts.isParenthesizedTypeNode(typeNode) || ts.isTypeOperatorNode(typeNode)) {
@@ -407,10 +493,14 @@ export function mapTsTypeNode(
       dataStructSet,
       typeAliasMap,
       optionStructSet,
+      enumMap,
+      declMap,
+      visitedAliases,
     );
   }
   switch (typeNode.kind) {
     case ts.SyntaxKind.VoidKeyword:
+    case ts.SyntaxKind.UndefinedKeyword:
       return { kind: "void" };
     case ts.SyntaxKind.StringKeyword:
       return { kind: "string" };
@@ -420,6 +510,13 @@ export function mapTsTypeNode(
       return { kind: "double" };
     case ts.SyntaxKind.ThisType:
       return { kind: "handle", name: ownerName };
+    case ts.SyntaxKind.AnyKeyword:
+    case ts.SyntaxKind.UnknownKeyword:
+    case ts.SyntaxKind.ObjectKeyword:
+    case ts.SyntaxKind.NeverKeyword:
+    case ts.SyntaxKind.SymbolKeyword:
+    case ts.SyntaxKind.BigIntKeyword:
+      return { kind: "js_value" };
     default:
       break;
   }
@@ -432,36 +529,46 @@ export function mapTsTypeNode(
     ) {
       return { kind: "bool" };
     }
+    return { kind: "js_value" };
   }
   if (ts.isArrayTypeNode(typeNode)) {
-    let inner = mapTsTypeNode(
+    const inner = mapTsTypeNode(
       typeNode.elementType,
       ownerName,
       handleSet,
       dataStructSet,
       typeAliasMap,
       optionStructSet,
+      enumMap,
+      declMap,
+      visitedAliases,
     );
-    if (inner.kind === "js_value") inner = { kind: "json" };
     return { kind: "array", inner };
   }
-  if (ts.isTypeLiteralNode(typeNode) || ts.isIntersectionTypeNode(typeNode)) {
-    return { kind: "json" };
+  if (
+    ts.isTypeLiteralNode(typeNode) ||
+    ts.isIntersectionTypeNode(typeNode) ||
+    ts.isFunctionTypeNode(typeNode) ||
+    ts.isConstructorTypeNode(typeNode) ||
+    ts.isTupleTypeNode(typeNode) ||
+    ts.isConditionalTypeNode(typeNode) ||
+    ts.isIndexedAccessTypeNode(typeNode) ||
+    ts.isMappedTypeNode(typeNode) ||
+    ts.isTemplateLiteralTypeNode(typeNode)
+  ) {
+    return { kind: "js_value" };
   }
   if (ts.isUnionTypeNode(typeNode)) {
     const nonNull: ts.TypeNode[] = [];
     let nullable = false;
     for (const member of typeNode.types) {
-      if (
-        member.kind === ts.SyntaxKind.UndefinedKeyword ||
-        member.kind === ts.SyntaxKind.NullKeyword ||
-        (ts.isLiteralTypeNode(member) && member.literal.kind === ts.SyntaxKind.NullKeyword)
-      ) {
+      if (isNullishTypeNode(member)) {
         nullable = true;
       } else {
         nonNull.push(member);
       }
     }
+    if (nonNull.length === 0) return { kind: "void" };
     if (nonNull.length === 1) {
       const inner = mapTsTypeNode(
         nonNull[0],
@@ -470,22 +577,16 @@ export function mapTsTypeNode(
         dataStructSet,
         typeAliasMap,
         optionStructSet,
+        enumMap,
+        declMap,
+        visitedAliases,
       );
+      if (inner.kind === "void") return { kind: "void" };
+      if (inner.kind === "js_value") return { kind: "js_value" };
       return nullable ? { kind: "option", inner } : inner;
     }
-    if (
-      nonNull.length > 0 &&
-      nonNull.every((m) => ts.isLiteralTypeNode(m) && ts.isStringLiteral(m.literal))
-    ) {
-      return nullable ? { kind: "option", inner: { kind: "string" } } : { kind: "string" };
-    }
-    if (
-      nonNull.length > 0 &&
-      nonNull.every((m) => ts.isLiteralTypeNode(m) && ts.isNumericLiteral(m.literal))
-    ) {
-      return nullable ? { kind: "option", inner: { kind: "double" } } : { kind: "double" };
-    }
-    return nullable ? { kind: "option", inner: { kind: "json" } } : { kind: "json" };
+    // Non-literal or mixed unions degrade losslessly to JsValue (never coerce to Json).
+    return { kind: "js_value" };
   }
   if (ts.isTypeReferenceNode(typeNode) && ts.isIdentifier(typeNode.typeName)) {
     const name = typeNode.typeName.text;
@@ -499,6 +600,9 @@ export function mapTsTypeNode(
           dataStructSet,
           typeAliasMap,
           optionStructSet,
+          enumMap,
+          declMap,
+          visitedAliases,
         ),
       };
     }
@@ -507,31 +611,47 @@ export function mapTsTypeNode(
       typeNode.typeArguments &&
       typeNode.typeArguments.length === 1
     ) {
-      let inner = mapTsTypeNode(
+      const inner = mapTsTypeNode(
         typeNode.typeArguments[0],
         ownerName,
         handleSet,
         dataStructSet,
         typeAliasMap,
         optionStructSet,
+        enumMap,
+        declMap,
+        visitedAliases,
       );
-      if (inner.kind === "js_value") inner = { kind: "json" };
       return { kind: "array", inner };
     }
-    if (name === "Key") return { kind: "string" };
+    if (name === "ArrayBuffer" || name === "Uint8Array" || name === "ArrayBufferView") {
+      return { kind: "bytes" };
+    }
+    if (name === "Record") {
+      return isRecordStringString(typeNode) ? { kind: "string_map" } : { kind: "js_value" };
+    }
     if (handleSet.has(name)) return { kind: "handle", name };
     if (dataStructSet.has(name)) return { kind: "data", name };
     if (optionStructSet.has(name)) return { kind: "option_struct", name };
-    if (name === "Record" || name === "Partial") return { kind: "json" };
-    if (typeAliasMap && typeAliasMap.has(name)) {
-      return mapTsTypeNode(
-        typeAliasMap.get(name)!.type,
-        ownerName,
-        handleSet,
-        dataStructSet,
-        typeAliasMap,
-        optionStructSet,
-      );
+    if (enumMap && enumMap.has(name)) return { kind: "enum", name };
+    if (declMap && isStringGenericParam(ownerName, name, declMap)) return { kind: "string" };
+    if (typeAliasMap && typeAliasMap.has(name) && !visitedAliases.has(name)) {
+      const alias = typeAliasMap.get(name)!;
+      if (!alias.typeParameters || alias.typeParameters.length === 0) {
+        const nextVisited = new Set(visitedAliases);
+        nextVisited.add(name);
+        return mapTsTypeNode(
+          alias.type,
+          ownerName,
+          handleSet,
+          dataStructSet,
+          typeAliasMap,
+          optionStructSet,
+          enumMap,
+          declMap,
+          nextVisited,
+        );
+      }
     }
     return { kind: "js_value" };
   }
@@ -948,6 +1068,8 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
       dataStructSet,
       typeAliasMap,
       optionStructSet,
+      enumMap,
+      declMap,
     );
   }
 
@@ -995,6 +1117,44 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     return params;
   }
 
+  function resolveTypeNode(typeNode: ts.TypeNode | undefined, ifaceName: string): IrType {
+    const split = splitNullableUnion(typeNode);
+    if (split.members.length === 1) {
+      const only = unwrapTypeNode(split.members[0]);
+      if (only && ts.isTypeReferenceNode(only) && ts.isIdentifier(only.typeName)) {
+        const aliasName = only.typeName.text;
+        const mappedEnumName = enumNames[aliasName] || aliasName;
+        if (enumMap.has(mappedEnumName)) {
+          const enumType: IrType = { kind: "enum", name: mappedEnumName };
+          return split.nullish ? { kind: "option", inner: enumType } : enumType;
+        }
+        const aliasUnion = extractNamedLiteralUnion(aliasName, typeAliasMap);
+        if (aliasUnion) {
+          const aliasDecl = typeAliasMap.get(aliasName);
+          const doc = aliasDecl ? extractJsDoc(aliasDecl) : "";
+          const enumType = registerLiteralEnum(enumMap, enumNames, enumVariants, aliasUnion, {
+            key: aliasName,
+            defaultName: aliasName,
+            fieldJsName: aliasName,
+            doc,
+          });
+          const isOption = split.nullish || aliasUnion.nullish;
+          return isOption ? { kind: "option", inner: enumType } : enumType;
+        }
+      }
+    }
+    return mapTsTypeNode(
+      typeNode,
+      ifaceName,
+      handleSet,
+      dataStructSet,
+      typeAliasMap,
+      optionStructSet,
+      enumMap,
+      declMap,
+    );
+  }
+
   function buildParams(
     sig: MethodLike,
     ifaceName: string,
@@ -1015,14 +1175,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
             optionStructSet,
             enumMap,
           )
-        : mapTsTypeNode(
-            p.type,
-            ifaceName,
-            handleSet,
-            dataStructSet,
-            typeAliasMap,
-            optionStructSet,
-          );
+        : resolveTypeNode(p.type, ifaceName);
       if (optional && t.kind !== "option") t = { kind: "option", inner: t };
       const mbtNameOverride =
         paramNameOverrides[pName] !== undefined
@@ -1237,7 +1390,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
         fieldType = classifyStructFieldType(member.type, structName, jsName);
       }
       fieldType = normalizeStructFieldType(fieldType, {
-        preserveJsValue: hasTypeOverride,
+        preserveJsValue: true,
       });
       if (optional) {
         if (fieldType.kind !== "option") {
@@ -1342,14 +1495,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
         const pCfg = propCfgs[jsName] || {};
         const retType = pCfg.type
           ? parseOverrideType(pCfg.type, handleSet, dataStructSet, optionStructSet, enumMap)
-          : mapTsTypeNode(
-              member.type,
-              ifaceName,
-              handleSet,
-              dataStructSet,
-              typeAliasMap,
-              optionStructSet,
-            );
+          : widenOptionStructsToJsValue(resolveTypeNode(member.type, ifaceName));
         properties.push({
           jsName,
           mbtName: pCfg.name || safeMbtIdent(jsName),
@@ -1358,7 +1504,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
         });
       } else if (ts.isMethodSignature(member) || ts.isMethodDeclaration(member)) {
         const jsName = getPropertyNameText(member.name);
-        if (!jsName || skipMethods.has(jsName)) continue;
+        if (!jsName || jsName.startsWith("Symbol.") || skipMethods.has(jsName)) continue;
         const list = methodsByJsName.get(jsName) || [];
         list.push(member);
         methodsByJsName.set(jsName, list);
@@ -1366,99 +1512,141 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     }
 
     for (const [jsName, sigs] of methodsByJsName.entries()) {
-      if (overloadRules[jsName]) {
-        for (const rule of overloadRules[jsName]) {
-          let matched: MethodLike | undefined;
-          if (rule.match) {
-            const match = rule.match;
-            matched = sigs.find((sig) => {
-              const p = sig.parameters[match.paramIndex];
-              if (!p) return false;
-              if (match.firstParamNotArray && isArrayTypeNode(sig.parameters[0]?.type)) {
-                return false;
-              }
-              return getStringLiteralType(p.type) === match.literal;
-            });
-            if (!matched) {
-              throw new Error(
-                `Overload rule "${ifaceName}.${jsName} -> ${rule.name}" did not match any signature in ${manifest.sourceDts}`,
-              );
-            }
-          } else {
-            const idx =
-              typeof rule.overloadIndex === "number"
-                ? Math.max(0, Math.min(rule.overloadIndex, sigs.length - 1))
-                : 0;
-            matched = sigs[idx];
-          }
-          const fixedArgs = rule.fixedArgs || {};
-          const params = buildParams(
-            matched,
-            ifaceName,
-            rule.paramTypes || {},
-            fixedArgs,
-            rule.paramNames || {},
-          );
-          const typeParams = assignTraitTypeParams(params);
-          const returnType = rule.returnType
-            ? parseOverrideType(
-                rule.returnType,
-                handleSet,
-                dataStructSet,
-                optionStructSet,
-                enumMap,
-              )
-            : mapTsTypeNode(
-                matched.type,
-                ifaceName,
-                handleSet,
-                dataStructSet,
-                typeAliasMap,
-                optionStructSet,
-              );
-          methods.push({
-            jsName,
-            mbtName: rule.name,
-            doc: rule.doc || extractJsDoc(matched),
-            params,
-            typeParams,
-            fixedArgs,
-            totalJsArity: matched.parameters.length,
-            returnType,
-          });
-        }
-        continue;
-      }
-
       if (seenMethods.has(jsName)) continue;
       seenMethods.add(jsName);
-      const mCfg = methodCfgs[jsName] || {};
-      const sigIndex =
-        typeof mCfg.overloadIndex === "number"
-          ? Math.max(0, Math.min(mCfg.overloadIndex, sigs.length - 1))
-          : 0;
-      const sig = sigs[sigIndex];
-      const params = buildParams(sig, ifaceName, mCfg.paramTypes || {}, {}, mCfg.paramNames || {});
-      const typeParams = assignTraitTypeParams(params);
-      const returnType = mCfg.returnType
-        ? parseOverrideType(mCfg.returnType, handleSet, dataStructSet, optionStructSet, enumMap)
-        : mapTsTypeNode(
-            sig.type,
-            ifaceName,
-            handleSet,
-            dataStructSet,
-            typeAliasMap,
-            optionStructSet,
-          );
+
+      // Map every overload using direct lossless inference.
+      const mappedRaw = sigs.map((sig) => ({
+        sig,
+        params: buildParams(sig, ifaceName, {}, {}, {}),
+        returnType: widenOptionStructsToJsValue(resolveTypeNode(sig.type, ifaceName)),
+        doc: extractJsDoc(sig),
+      }));
+
+      // Deduplicate identical merged/re-declared signatures.
+      const seenSigKeys = new Set<string>();
+      const mappedSigs: typeof mappedRaw = [];
+      for (const entry of mappedRaw) {
+        const key = JSON.stringify({
+          params: entry.params.map((p) => ({
+            optional: p.optional,
+            rest: p.rest,
+            type: p.type,
+          })),
+          returnType: entry.returnType,
+        });
+        if (!seenSigKeys.has(key)) {
+          seenSigKeys.add(key);
+          mappedSigs.push(entry);
+        }
+      }
+
+      // Single overload with zero degraded js_value types -> emit directly as <snake_name>.
+      if (mappedSigs.length === 1) {
+        const only = mappedSigs[0];
+        const hasDegraded =
+          only.params.some((p) => containsJsValue(p.type)) || containsJsValue(only.returnType);
+        if (!hasDegraded) {
+          const typeParams = assignTraitTypeParams(only.params);
+          methods.push({
+            jsName,
+            mbtName: safeMbtIdent(jsName),
+            doc: only.doc,
+            params: only.params,
+            typeParams,
+            fixedArgs: {},
+            totalJsArity: only.params.length,
+            returnType: only.returnType,
+          });
+          continue;
+        }
+      }
+
+      // Multiple overloads OR any js_value degradation -> collapse to ONE <snake_name>_raw method.
+      const maxArity = mappedSigs.reduce((max, s) => Math.max(max, s.params.length), 0);
+      const usedParamNames = new Set<string>();
+      const collapsedParams: ParamIr[] = [];
+
+      for (let i = 0; i < maxArity; i++) {
+        const present = mappedSigs.filter((s) => i < s.params.length).map((s) => s.params[i]);
+        const allHaveSlot = present.length === mappedSigs.length;
+        const anyMissing = !allHaveSlot;
+        const anyOptional = anyMissing || present.some((p) => p.optional);
+        const allRest = allHaveSlot && i === maxArity - 1 && present.every((p) => p.rest);
+
+        const baseTypes = present.map((p) =>
+          p.optional && p.type.kind === "option" ? p.type.inner : p.type,
+        );
+        const firstBase = baseTypes[0];
+        const allAgree =
+          allHaveSlot &&
+          !containsJsValue(firstBase) &&
+          baseTypes.every((t) => irTypesEqual(t, firstBase));
+
+        let finalType: IrType;
+        if (allAgree) {
+          finalType = firstBase;
+        } else if (allRest && baseTypes.every((t) => t.kind === "array")) {
+          finalType = { kind: "array", inner: { kind: "js_value" } };
+        } else {
+          finalType = { kind: "js_value" };
+        }
+
+        if (anyOptional) {
+          if (finalType.kind !== "option") {
+            finalType = { kind: "option", inner: finalType };
+          }
+        }
+
+        const firstParam = present[0];
+        let mbtName = safeMbtIdent(firstParam.jsName);
+        if (usedParamNames.has(mbtName)) {
+          mbtName = `${mbtName}_${i}`;
+        }
+        usedParamNames.add(mbtName);
+
+        collapsedParams.push({
+          jsName: firstParam.jsName,
+          mbtName,
+          optional: anyOptional,
+          rest: allRest,
+          type: finalType,
+          jsIndex: i,
+        });
+      }
+
+      const allAsync = mappedSigs.every((s) => s.returnType.kind === "async");
+      let collapsedReturn: IrType;
+      if (allAsync) {
+        const inners = mappedSigs.map((s) => (s.returnType as { kind: "async"; inner: IrType }).inner);
+        const firstInner = inners[0];
+        if (!containsJsValue(firstInner) && inners.every((t) => irTypesEqual(t, firstInner))) {
+          collapsedReturn = { kind: "async", inner: firstInner };
+        } else {
+          collapsedReturn = { kind: "async", inner: { kind: "js_value" } };
+        }
+      } else {
+        const firstRet = mappedSigs[0].returnType;
+        if (
+          !containsJsValue(firstRet) &&
+          mappedSigs.every((s) => irTypesEqual(s.returnType, firstRet))
+        ) {
+          collapsedReturn = firstRet;
+        } else {
+          collapsedReturn = { kind: "js_value" };
+        }
+      }
+
+      const firstDoc = mappedSigs.find((s) => s.doc)?.doc || "";
       methods.push({
         jsName,
-        mbtName: mCfg.name || safeMbtIdent(jsName),
-        doc: extractJsDoc(sig),
-        params,
-        typeParams,
+        mbtName: toRawMethodName(jsName),
+        doc: firstDoc,
+        params: collapsedParams,
+        typeParams: [],
         fixedArgs: {},
-        totalJsArity: sig.parameters.length,
-        returnType,
+        totalJsArity: maxArity,
+        returnType: collapsedReturn,
       });
     }
 

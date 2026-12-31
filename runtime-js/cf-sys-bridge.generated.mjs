@@ -430,11 +430,23 @@ export function createCfSysImports({
     },
 
     // Generated Cloudflare binding & API methods
+    "Tracing_get_Span"(self) {
+      return runSync(() => self["Span"]);
+    },
+    "Tracing_enter_span_raw"(self, name, callback, args) {
+      return runSync(() => self["enterSpan"](name, callback, ...args));
+    },
+    "Tracing_start_active_span_raw"(self, name, callback, args) {
+      return runSync(() => self["startActiveSpan"](name, callback, ...args));
+    },
     "Tracing_start_span"(self, name) {
       return runSync(() => self["startSpan"](name));
     },
     "Tracing_get_active_span"(self) {
       return runSync(() => self["getActiveSpan"]());
+    },
+    "Tracing_with_active_span_raw"(self, span, callback, args) {
+      return runSync(() => self["withActiveSpan"](span, callback, ...args));
     },
     "Span_get_isTraced"(self) {
       return runSync(() => self["isTraced"]);
@@ -442,13 +454,13 @@ export function createCfSysImports({
     "Span_span_context"(self) {
       return runSync(() => self["spanContext"]());
     },
-    "Span_set_attribute"(self, key, value) {
+    "Span_set_attribute_raw"(self, key, value) {
       return runSync(() => self["setAttribute"](key, value));
     },
-    "Span_set_attributes"(self, attributes) {
+    "Span_set_attributes_raw"(self, attributes) {
       return runSync(() => self["setAttributes"](attributes));
     },
-    "Span_record_exception"(self, exception) {
+    "Span_record_exception_raw"(self, exception) {
       return runSync(() => self["recordException"](exception));
     },
     "Span_update_name"(self, name) {
@@ -460,25 +472,28 @@ export function createCfSysImports({
     "Span_end"(self) {
       return runSync(() => self["end"]());
     },
-    "Span_add_link"(self, link) {
+    "Span_add_link_raw"(self, link) {
       return runSync(() => self["addLink"](link));
     },
-    "Span_add_links"(self, links) {
+    "Span_add_links_raw"(self, links) {
       return runSync(() => self["addLinks"](links));
     },
-    "ImagesBinding_info"(self, stream, options) {
+    "ImagesBinding_get_hosted"(self) {
+      return runSync(() => self["hosted"]);
+    },
+    "ImagesBinding_info_raw"(self, stream, options) {
       try { return Promise.resolve((() => { const __a = [stream, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["info"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "ImagesBinding_input"(self, stream, options) {
       return runSync(() => (() => { const __a = [stream, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["input"](...__a); })());
     },
-    "ImagesBinding_text"(self, content, options) {
+    "ImagesBinding_text_raw"(self, content, options) {
       return runSync(() => self["text"](content, options));
     },
     "ImageTransformer_transform"(self, transform) {
       return runSync(() => self["transform"](transform));
     },
-    "ImageTransformer_draw"(self, image, options) {
+    "ImageTransformer_draw_raw"(self, image, options) {
       return runSync(() => (() => { const __a = [image, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["draw"](...__a); })());
     },
     "ImageTransformer_output"(self, options) {
@@ -490,43 +505,28 @@ export function createCfSysImports({
     "ImageTransformationResult_content_type"(self) {
       return runSync(() => self["contentType"]());
     },
-    "ImageTransformationResult_image"(self, options) {
+    "ImageTransformationResult_image_raw"(self, options) {
       return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["image"](...__a); })());
     },
-    "KVNamespace_get_text"(self, key) {
-      try { return Promise.resolve(self["get"](key, "text")); } catch (err) { return Promise.reject(err); }
-    },
-    "KVNamespace_get_json"(self, key) {
-      try { return Promise.resolve(self["get"](key, "json")); } catch (err) { return Promise.reject(err); }
-    },
-    "KVNamespace_get_array_buffer"(self, key) {
-      try { return Promise.resolve(self["get"](key, "arrayBuffer")); } catch (err) { return Promise.reject(err); }
-    },
-    "KVNamespace_get_stream"(self, key) {
-      try { return Promise.resolve(self["get"](key, "stream")); } catch (err) { return Promise.reject(err); }
+    "KVNamespace_get_raw"(self, key, options) {
+      try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "KVNamespace_list"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "KVNamespace_put_text"(self, key, value, options) {
+    "KVNamespace_put_raw"(self, key, value, options) {
       try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "KVNamespace_put_js"(self, key, value, options) {
-      try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "KVNamespace_get_with_metadata_text"(self, key) {
-      try { return Promise.resolve(self["getWithMetadata"](key, "text")); } catch (err) { return Promise.reject(err); }
-    },
-    "KVNamespace_get_with_metadata_json"(self, key) {
-      try { return Promise.resolve(self["getWithMetadata"](key, "json")); } catch (err) { return Promise.reject(err); }
+    "KVNamespace_get_with_metadata_raw"(self, key, options) {
+      try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getWithMetadata"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "KVNamespace_delete"(self, key) {
       try { return Promise.resolve(self["delete"](key)); } catch (err) { return Promise.reject(err); }
     },
-    "CacheContext_purge"(self, options) {
+    "CacheContext_purge_raw"(self, options) {
       try { return Promise.resolve(self["purge"](options)); } catch (err) { return Promise.reject(err); }
     },
-    "CacheContext_invalidate"(self, options) {
+    "CacheContext_invalidate_raw"(self, options) {
       try { return Promise.resolve(self["invalidate"](options)); } catch (err) { return Promise.reject(err); }
     },
     "Workflow_get"(self, id) {
@@ -535,10 +535,10 @@ export function createCfSysImports({
     "Workflow_create"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Workflow_create_batch"(self, options) {
+    "Workflow_create_batch_raw"(self, options) {
       try { return Promise.resolve(self["createBatch"](options)); } catch (err) { return Promise.reject(err); }
     },
-    "Workflow_delete_batch"(self, instance_ids) {
+    "Workflow_delete_batch_raw"(self, instance_ids) {
       try { return Promise.resolve(self["deleteBatch"](instance_ids)); } catch (err) { return Promise.reject(err); }
     },
     "WorkflowInstance_get_id"(self) {
@@ -550,10 +550,10 @@ export function createCfSysImports({
     "WorkflowInstance_resume_"(self) {
       try { return Promise.resolve(self["resume"]()); } catch (err) { return Promise.reject(err); }
     },
-    "WorkflowInstance_terminate"(self, options) {
+    "WorkflowInstance_terminate_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["terminate"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "WorkflowInstance_restart"(self, options) {
+    "WorkflowInstance_restart_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["restart"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "WorkflowInstance_delete"(self) {
@@ -562,14 +562,23 @@ export function createCfSysImports({
     "WorkflowInstance_status"(self) {
       try { return Promise.resolve(self["status"]()); } catch (err) { return Promise.reject(err); }
     },
-    "WorkflowInstance_send_event"(self, options) {
-      try { return Promise.resolve(self["sendEvent"](options)); } catch (err) { return Promise.reject(err); }
+    "WorkflowInstance_send_event_raw"(self, arg0) {
+      try { return Promise.resolve(self["sendEvent"](arg0)); } catch (err) { return Promise.reject(err); }
+    },
+    "WorkflowInstance_subscribe_raw"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["subscribe"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "SecretsStoreSecret_get"(self) {
       try { return Promise.resolve(self["get"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Pipeline_send"(self, records) {
+    "Pipeline_send_raw"(self, records) {
       try { return Promise.resolve(self["send"](records)); } catch (err) { return Promise.reject(err); }
+    },
+    "StreamBinding_get_videos"(self) {
+      return runSync(() => self["videos"]);
+    },
+    "StreamBinding_get_watermarks"(self) {
+      return runSync(() => self["watermarks"]);
     },
     "StreamBinding_get_liveInputs"(self) {
       return runSync(() => self["liveInputs"]);
@@ -577,49 +586,58 @@ export function createCfSysImports({
     "StreamBinding_video"(self, id) {
       return runSync(() => self["video"](id));
     },
-    "StreamBinding_upload"(self, url, params) {
+    "StreamBinding_upload_raw"(self, url, params) {
       try { return Promise.resolve((() => { const __a = [url, params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "StreamBinding_create_direct_upload"(self, params) {
+    "StreamBinding_create_direct_upload_raw"(self, params) {
       try { return Promise.resolve(self["createDirectUpload"](params)); } catch (err) { return Promise.reject(err); }
     },
-    "StreamBinding_clip"(self, video_id, params) {
+    "StreamBinding_clip_raw"(self, video_id, params) {
       try { return Promise.resolve(self["clip"](video_id, params)); } catch (err) { return Promise.reject(err); }
     },
-    "StreamBinding_live_input"(self, id) {
+    "StreamBinding_live_input_raw"(self, id) {
       return runSync(() => self["liveInput"](id));
     },
     "StreamVideoHandle_get_id"(self) {
       return runSync(() => self["id"]);
     },
-    "StreamVideoHandle_details"(self) {
+    "StreamVideoHandle_get_downloads"(self) {
+      return runSync(() => self["downloads"]);
+    },
+    "StreamVideoHandle_get_captions"(self) {
+      return runSync(() => self["captions"]);
+    },
+    "StreamVideoHandle_details_raw"(self) {
       try { return Promise.resolve(self["details"]()); } catch (err) { return Promise.reject(err); }
     },
-    "StreamVideoHandle_update"(self, params) {
+    "StreamVideoHandle_update_raw"(self, params) {
       try { return Promise.resolve(self["update"](params)); } catch (err) { return Promise.reject(err); }
     },
     "StreamVideoHandle_delete"(self) {
       try { return Promise.resolve(self["delete"]()); } catch (err) { return Promise.reject(err); }
     },
-    "StreamVideoHandle_generate_token"(self, options) {
+    "StreamVideoHandle_generate_token_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["generateToken"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "R2Bucket_head"(self, key) {
       try { return Promise.resolve(self["head"](key)); } catch (err) { return Promise.reject(err); }
     },
-    "R2Bucket_get"(self, key, options) {
+    "R2Bucket_get_raw"(self, key, options) {
       try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "R2Bucket_put"(self, key, value, options) {
+    "R2Bucket_put_raw"(self, key, value, options) {
       try { return Promise.resolve((() => { const __a = [key, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["put"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "R2Bucket_delete"(self, keys) {
+    "R2Bucket_create_multipart_upload_raw"(self, key, options) {
+      try { return Promise.resolve((() => { const __a = [key, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["createMultipartUpload"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "R2Bucket_resume_multipart_upload_raw"(self, key, upload_id) {
+      return runSync(() => self["resumeMultipartUpload"](key, upload_id));
+    },
+    "R2Bucket_delete_raw"(self, keys) {
       try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
     },
-    "R2Bucket_delete_many"(self, keys) {
-      try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
-    },
-    "R2Bucket_list"(self, options) {
+    "R2Bucket_list_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "R2Object_get_key"(self) {
@@ -637,14 +655,29 @@ export function createCfSysImports({
     "R2Object_get_httpEtag"(self) {
       return runSync(() => self["httpEtag"]);
     },
+    "R2Object_get_checksums"(self) {
+      return runSync(() => self["checksums"]);
+    },
+    "R2Object_get_uploaded"(self) {
+      return runSync(() => self["uploaded"]);
+    },
     "R2Object_get_httpMetadata"(self) {
       return runSync(() => self["httpMetadata"]);
     },
     "R2Object_get_customMetadata"(self) {
       return runSync(() => self["customMetadata"]);
     },
+    "R2Object_get_range"(self) {
+      return runSync(() => self["range"]);
+    },
     "R2Object_get_storageClass"(self) {
       return runSync(() => self["storageClass"]);
+    },
+    "R2Object_get_ssecKeyMd5"(self) {
+      return runSync(() => self["ssecKeyMd5"]);
+    },
+    "R2Object_write_http_metadata"(self, headers) {
+      return runSync(() => self["writeHttpMetadata"](headers));
     },
     "R2ObjectBody_get_key"(self) {
       return runSync(() => self["key"]);
@@ -661,20 +694,35 @@ export function createCfSysImports({
     "R2ObjectBody_get_httpEtag"(self) {
       return runSync(() => self["httpEtag"]);
     },
+    "R2ObjectBody_get_checksums"(self) {
+      return runSync(() => self["checksums"]);
+    },
+    "R2ObjectBody_get_uploaded"(self) {
+      return runSync(() => self["uploaded"]);
+    },
     "R2ObjectBody_get_httpMetadata"(self) {
       return runSync(() => self["httpMetadata"]);
     },
     "R2ObjectBody_get_customMetadata"(self) {
       return runSync(() => self["customMetadata"]);
     },
+    "R2ObjectBody_get_range"(self) {
+      return runSync(() => self["range"]);
+    },
     "R2ObjectBody_get_storageClass"(self) {
       return runSync(() => self["storageClass"]);
+    },
+    "R2ObjectBody_get_ssecKeyMd5"(self) {
+      return runSync(() => self["ssecKeyMd5"]);
     },
     "R2ObjectBody_get_body"(self) {
       return runSync(() => self["body"]);
     },
     "R2ObjectBody_get_bodyUsed"(self) {
       return runSync(() => self["bodyUsed"]);
+    },
+    "R2ObjectBody_write_http_metadata"(self, headers) {
+      return runSync(() => self["writeHttpMetadata"](headers));
     },
     "R2ObjectBody_array_buffer"(self) {
       try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
@@ -685,10 +733,10 @@ export function createCfSysImports({
     "R2ObjectBody_text"(self) {
       try { return Promise.resolve(self["text"]()); } catch (err) { return Promise.reject(err); }
     },
-    "R2ObjectBody_json"(self) {
+    "R2ObjectBody_json_raw"(self) {
       try { return Promise.resolve(self["json"]()); } catch (err) { return Promise.reject(err); }
     },
-    "R2ObjectBody_blob"(self) {
+    "R2ObjectBody_blob_raw"(self) {
       try { return Promise.resolve(self["blob"]()); } catch (err) { return Promise.reject(err); }
     },
     "D1Database_prepare"(self, query) {
@@ -700,14 +748,17 @@ export function createCfSysImports({
     "D1Database_exec"(self, query) {
       try { return Promise.resolve(self["exec"](query)); } catch (err) { return Promise.reject(err); }
     },
-    "D1PreparedStatement_bind"(self, values) {
+    "D1Database_with_session_raw"(self, constraint_or_bookmark) {
+      return runSync(() => (() => { const __a = [constraint_or_bookmark]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["withSession"](...__a); })());
+    },
+    "D1Database_dump"(self) {
+      try { return Promise.resolve(self["dump"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "D1PreparedStatement_bind_raw"(self, values) {
       return runSync(() => self["bind"](...values));
     },
-    "D1PreparedStatement_first_col"(self, col_name) {
-      try { return Promise.resolve(self["first"](col_name)); } catch (err) { return Promise.reject(err); }
-    },
-    "D1PreparedStatement_first"(self) {
-      try { return Promise.resolve(self["first"]()); } catch (err) { return Promise.reject(err); }
+    "D1PreparedStatement_first_raw"(self, col_name) {
+      try { return Promise.resolve((() => { const __a = [col_name]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["first"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "D1PreparedStatement_run"(self) {
       try { return Promise.resolve(self["run"]()); } catch (err) { return Promise.reject(err); }
@@ -718,11 +769,11 @@ export function createCfSysImports({
     "D1PreparedStatement_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["raw"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Fetcher_fetch"(self, input, init) {
+    "Fetcher_fetch_raw"(self, input, init) {
       try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Headers_ctor_new"(init) {
-      return runSync(() => (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Headers"](...__a); })());
+    "Fetcher_connect_raw"(self, address, options) {
+      return runSync(() => (() => { const __a = [address, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["connect"](...__a); })());
     },
     "Headers_get"(self, name) {
       return runSync(() => self["get"](name));
@@ -745,6 +796,18 @@ export function createCfSysImports({
     "Headers_delete"(self, name) {
       return runSync(() => self["delete"](name));
     },
+    "Headers_for_each_raw"(self, callback, this_arg) {
+      return runSync(() => (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })());
+    },
+    "Headers_entries_raw"(self) {
+      return runSync(() => self["entries"]());
+    },
+    "Headers_keys_raw"(self) {
+      return runSync(() => self["keys"]());
+    },
+    "Headers_values_raw"(self) {
+      return runSync(() => self["values"]());
+    },
     "Request_get_body"(self) {
       return runSync(() => self["body"]);
     },
@@ -763,11 +826,23 @@ export function createCfSysImports({
     "Request_get_redirect"(self) {
       return runSync(() => self["redirect"]);
     },
+    "Request_get_fetcher"(self) {
+      return runSync(() => self["fetcher"]);
+    },
+    "Request_get_signal"(self) {
+      return runSync(() => self["signal"]);
+    },
     "Request_get_cf"(self) {
       return runSync(() => self["cf"]);
     },
-    "Request_ctor_new"(input, init) {
-      return runSync(() => (() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Request"](...__a); })());
+    "Request_get_integrity"(self) {
+      return runSync(() => self["integrity"]);
+    },
+    "Request_get_keepalive"(self) {
+      return runSync(() => self["keepalive"]);
+    },
+    "Request_get_cache"(self) {
+      return runSync(() => self["cache"]);
     },
     "Request_array_buffer"(self) {
       try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
@@ -778,8 +853,14 @@ export function createCfSysImports({
     "Request_text"(self) {
       try { return Promise.resolve(self["text"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Request_json"(self) {
+    "Request_json_raw"(self) {
       try { return Promise.resolve(self["json"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Request_form_data_raw"(self) {
+      try { return Promise.resolve(self["formData"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Request_blob_raw"(self) {
+      try { return Promise.resolve(self["blob"]()); } catch (err) { return Promise.reject(err); }
     },
     "Request_clone"(self) {
       return runSync(() => self["clone"]());
@@ -814,14 +895,8 @@ export function createCfSysImports({
     "Response_get_cf"(self) {
       return runSync(() => self["cf"]);
     },
-    "Response_ctor_new"(body, init) {
-      return runSync(() => (() => { const __a = [body, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Response"](...__a); })());
-    },
-    "Response_static_from_json"(data, init) {
-      return runSync(() => (() => { const __a = [data, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["json"](...__a); })());
-    },
-    "Response_static_redirect"(url, status) {
-      return runSync(() => (() => { const __a = [url, status]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["redirect"](...__a); })());
+    "Response_get_type"(self) {
+      return runSync(() => self["type"]);
     },
     "Response_array_buffer"(self) {
       try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
@@ -832,8 +907,14 @@ export function createCfSysImports({
     "Response_text"(self) {
       try { return Promise.resolve(self["text"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Response_json"(self) {
+    "Response_json_raw"(self) {
       try { return Promise.resolve(self["json"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Response_form_data_raw"(self) {
+      try { return Promise.resolve(self["formData"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Response_blob_raw"(self) {
+      try { return Promise.resolve(self["blob"]()); } catch (err) { return Promise.reject(err); }
     },
     "Response_clone"(self) {
       return runSync(() => self["clone"]());
@@ -841,106 +922,148 @@ export function createCfSysImports({
     "WebSocket_get_readyState"(self) {
       return runSync(() => self["readyState"]);
     },
+    "WebSocket_get_bufferedAmount"(self) {
+      return runSync(() => self["bufferedAmount"]);
+    },
     "WebSocket_get_url"(self) {
       return runSync(() => self["url"]);
     },
     "WebSocket_get_protocol"(self) {
       return runSync(() => self["protocol"]);
     },
-    "WebSocket_accept"(self, options) {
+    "WebSocket_get_extensions"(self) {
+      return runSync(() => self["extensions"]);
+    },
+    "WebSocket_get_binaryType"(self) {
+      return runSync(() => self["binaryType"]);
+    },
+    "WebSocket_get_onopen"(self) {
+      return runSync(() => self["onopen"]);
+    },
+    "WebSocket_get_onmessage"(self) {
+      return runSync(() => self["onmessage"]);
+    },
+    "WebSocket_get_onclose"(self) {
+      return runSync(() => self["onclose"]);
+    },
+    "WebSocket_get_onerror"(self) {
+      return runSync(() => self["onerror"]);
+    },
+    "WebSocket_add_event_listener_raw"(self, type_, handler, options) {
+      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })());
+    },
+    "WebSocket_remove_event_listener_raw"(self, type_, handler, options) {
+      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })());
+    },
+    "WebSocket_dispatch_event_raw"(self, event) {
+      return runSync(() => self["dispatchEvent"](event));
+    },
+    "WebSocket_accept_raw"(self, options) {
       return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["accept"](...__a); })());
     },
-    "WebSocket_send_text"(self, message) {
-      return runSync(() => self["send"](message));
-    },
-    "WebSocket_send_bytes"(self, message) {
+    "WebSocket_send_raw"(self, message) {
       return runSync(() => self["send"](message));
     },
     "WebSocket_close"(self, code, reason) {
       return runSync(() => (() => { const __a = [code, reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["close"](...__a); })());
     },
-    "WebSocket_serialize_attachment"(self, attachment) {
+    "WebSocket_serialize_attachment_raw"(self, attachment) {
       return runSync(() => self["serializeAttachment"](attachment));
     },
-    "WebSocket_deserialize_attachment"(self) {
+    "WebSocket_deserialize_attachment_raw"(self) {
       return runSync(() => self["deserializeAttachment"]());
     },
-    "ReadableStream_cancel"(self, reason) {
+    "ReadableStream_get_locked"(self) {
+      return runSync(() => self["locked"]);
+    },
+    "ReadableStream_cancel_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["cancel"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "ReadableStream_get_reader"(self) {
-      return runSync(() => self["getReader"]());
+    "ReadableStream_get_reader_raw"(self, options) {
+      return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getReader"](...__a); })());
     },
-    "ReadableStream_pipe_through"(self, transform, options) {
+    "ReadableStream_pipe_through_raw"(self, transform, options) {
       return runSync(() => (() => { const __a = [transform, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["pipeThrough"](...__a); })());
     },
-    "ReadableStream_pipe_to"(self, destination, options) {
+    "ReadableStream_pipe_to_raw"(self, destination, options) {
       try { return Promise.resolve((() => { const __a = [destination, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["pipeTo"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "ReadableStream_tee"(self) {
+    "ReadableStream_tee_raw"(self) {
       return runSync(() => self["tee"]());
     },
-    "WritableStream_abort"(self, reason) {
+    "ReadableStream_values_raw"(self, options) {
+      return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["values"](...__a); })());
+    },
+    "WritableStream_get_locked"(self) {
+      return runSync(() => self["locked"]);
+    },
+    "WritableStream_abort_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "WritableStream_close"(self) {
       try { return Promise.resolve(self["close"]()); } catch (err) { return Promise.reject(err); }
     },
-    "WritableStream_get_writer"(self) {
+    "WritableStream_get_writer_raw"(self) {
       return runSync(() => self["getWriter"]());
     },
     "Crypto_get_subtle"(self) {
       return runSync(() => self["subtle"]);
     },
+    "Crypto_get_DigestStream"(self) {
+      return runSync(() => self["DigestStream"]);
+    },
+    "Crypto_get_random_values_raw"(self, buffer) {
+      return runSync(() => self["getRandomValues"](buffer));
+    },
     "Crypto_random_uuid"(self) {
       return runSync(() => self["randomUUID"]());
     },
-    "SubtleCrypto_encrypt"(self, algorithm, key, plain_text) {
+    "SubtleCrypto_encrypt_raw"(self, algorithm, key, plain_text) {
       try { return Promise.resolve(self["encrypt"](algorithm, key, plain_text)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_decrypt"(self, algorithm, key, cipher_text) {
+    "SubtleCrypto_decrypt_raw"(self, algorithm, key, cipher_text) {
       try { return Promise.resolve(self["decrypt"](algorithm, key, cipher_text)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_sign"(self, algorithm, key, data) {
+    "SubtleCrypto_sign_raw"(self, algorithm, key, data) {
       try { return Promise.resolve(self["sign"](algorithm, key, data)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_verify"(self, algorithm, key, signature, data) {
+    "SubtleCrypto_verify_raw"(self, algorithm, key, signature, data) {
       try { return Promise.resolve(self["verify"](algorithm, key, signature, data)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_digest"(self, algorithm, data) {
+    "SubtleCrypto_digest_raw"(self, algorithm, data) {
       try { return Promise.resolve(self["digest"](algorithm, data)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_generate_key"(self, algorithm, extractable, key_usages) {
+    "SubtleCrypto_generate_key_raw"(self, algorithm, extractable, key_usages) {
       try { return Promise.resolve(self["generateKey"](algorithm, extractable, key_usages)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_derive_key"(self, algorithm, base_key, derived_key_algorithm, extractable, key_usages) {
+    "SubtleCrypto_derive_key_raw"(self, algorithm, base_key, derived_key_algorithm, extractable, key_usages) {
       try { return Promise.resolve(self["deriveKey"](algorithm, base_key, derived_key_algorithm, extractable, key_usages)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_derive_bits"(self, algorithm, base_key, length) {
+    "SubtleCrypto_derive_bits_raw"(self, algorithm, base_key, length) {
       try { return Promise.resolve((() => { const __a = [algorithm, base_key, length]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["deriveBits"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_import_key"(self, format, key_data, algorithm, extractable, key_usages) {
+    "SubtleCrypto_import_key_raw"(self, format, key_data, algorithm, extractable, key_usages) {
       try { return Promise.resolve(self["importKey"](format, key_data, algorithm, extractable, key_usages)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_export_key"(self, format, key) {
+    "SubtleCrypto_export_key_raw"(self, format, key) {
       try { return Promise.resolve(self["exportKey"](format, key)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_wrap_key"(self, format, key, wrapping_key, wrap_algorithm) {
+    "SubtleCrypto_wrap_key_raw"(self, format, key, wrapping_key, wrap_algorithm) {
       try { return Promise.resolve(self["wrapKey"](format, key, wrapping_key, wrap_algorithm)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_unwrap_key"(self, format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, key_usages) {
+    "SubtleCrypto_unwrap_key_raw"(self, format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, key_usages) {
       try { return Promise.resolve(self["unwrapKey"](format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, key_usages)); } catch (err) { return Promise.reject(err); }
     },
-    "SubtleCrypto_timing_safe_equal"(self, a, b) {
+    "SubtleCrypto_timing_safe_equal_raw"(self, a, b) {
       return runSync(() => self["timingSafeEqual"](a, b));
     },
-    "Cache_delete"(self, request, options) {
+    "Cache_delete_raw"(self, request, options) {
       try { return Promise.resolve((() => { const __a = [request, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["delete"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Cache_match_"(self, request, options) {
+    "Cache_match_raw"(self, request, options) {
       try { return Promise.resolve((() => { const __a = [request, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["match"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Cache_put"(self, request, response) {
+    "Cache_put_raw"(self, request, response) {
       try { return Promise.resolve(self["put"](request, response)); } catch (err) { return Promise.reject(err); }
     },
     "CacheStorage_get_default"(self) {
@@ -952,43 +1075,55 @@ export function createCfSysImports({
     "Ai_get_aiGatewayLogId"(self) {
       return runSync(() => self["aiGatewayLogId"]);
     },
-    "Ai_gateway"(self, gateway_id) {
+    "Ai_gateway_raw"(self, gateway_id) {
       return runSync(() => self["gateway"](gateway_id));
     },
-    "Ai_run"(self, model, inputs, options) {
+    "Ai_websearch_raw"(self, request) {
+      try { return Promise.resolve(self["websearch"](request)); } catch (err) { return Promise.reject(err); }
+    },
+    "Ai_ai_search"(self) {
+      return runSync(() => self["aiSearch"]());
+    },
+    "Ai_autorag_raw"(self, autorag_id) {
+      return runSync(() => self["autorag"](autorag_id));
+    },
+    "Ai_run_raw"(self, model, inputs, options) {
       try { return Promise.resolve((() => { const __a = [model, inputs, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["run"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Ai_models"(self, params) {
+    "Ai_models_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["models"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Ai_to_markdown"(self, files, options) {
-      try { return Promise.resolve((() => { const __a = [files, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["toMarkdown"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    "Ai_to_markdown_raw"(self, files, options) {
+      return runSync(() => (() => { const __a = [files, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["toMarkdown"](...__a); })());
     },
-    "Vectorize_describe"(self) {
+    "Vectorize_describe_raw"(self) {
       try { return Promise.resolve(self["describe"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Vectorize_query"(self, vector, options) {
+    "Vectorize_query_raw"(self, vector, options) {
       try { return Promise.resolve((() => { const __a = [vector, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["query"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Vectorize_query_by_id"(self, vector_id, options) {
       try { return Promise.resolve((() => { const __a = [vector_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["queryById"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Vectorize_insert"(self, vectors) {
+    "Vectorize_insert_raw"(self, vectors) {
       try { return Promise.resolve(self["insert"](vectors)); } catch (err) { return Promise.reject(err); }
     },
-    "Vectorize_upsert"(self, vectors) {
+    "Vectorize_upsert_raw"(self, vectors) {
       try { return Promise.resolve(self["upsert"](vectors)); } catch (err) { return Promise.reject(err); }
     },
     "Vectorize_delete_by_ids"(self, ids) {
       try { return Promise.resolve(self["deleteByIds"](ids)); } catch (err) { return Promise.reject(err); }
     },
-    "Vectorize_get_by_ids"(self, ids) {
+    "Vectorize_get_by_ids_raw"(self, ids) {
       try { return Promise.resolve(self["getByIds"](ids)); } catch (err) { return Promise.reject(err); }
     },
-    "Queue_send"(self, message, options) {
+    "Queue_metrics_raw"(self) {
+      try { return Promise.resolve(self["metrics"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "Queue_send_raw"(self, message, options) {
       try { return Promise.resolve((() => { const __a = [message, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["send"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Queue_send_batch"(self, messages, options) {
+    "Queue_send_batch_raw"(self, messages, options) {
       try { return Promise.resolve((() => { const __a = [messages, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["sendBatch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Hyperdrive_get_connectionString"(self) {
@@ -1012,7 +1147,7 @@ export function createCfSysImports({
     "Hyperdrive_get_database"(self) {
       return runSync(() => self["database"]);
     },
-    "Hyperdrive_connect"(self) {
+    "Hyperdrive_connect_raw"(self) {
       return runSync(() => self["connect"]());
     },
     "AnalyticsEngineDataset_write_data_point"(self, event) {
@@ -1021,7 +1156,7 @@ export function createCfSysImports({
     "RateLimit_limit"(self, options) {
       try { return Promise.resolve(self["limit"](options)); } catch (err) { return Promise.reject(err); }
     },
-    "DispatchNamespace_get"(self, name, args, options) {
+    "DispatchNamespace_get_raw"(self, name, args, options) {
       return runSync(() => (() => { const __a = [name, args, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })());
     },
     "EmailMessage_get_from"(self) {
@@ -1033,10 +1168,7 @@ export function createCfSysImports({
     "EmailMessage_get_raw"(self) {
       return runSync(() => self["raw"]);
     },
-    "EmailMessage_ctor_new"(from, to, raw) {
-      return runSync(() => (() => { const __m = ((globalThis && globalThis.__mf_cf_email) || cfEmail); const __C = __m && __m["EmailMessage"]; if (typeof __C !== "function") throw new Error("[cf_sys] cloudflare:email export \"EmailMessage\" is not available"); return new __C(from, to, raw); })());
-    },
-    "SendEmail_send"(self, message) {
+    "SendEmail_send_raw"(self, message) {
       try { return Promise.resolve(self["send"](message)); } catch (err) { return Promise.reject(err); }
     },
     "Container_get_running"(self) {
@@ -1045,13 +1177,13 @@ export function createCfSysImports({
     "Container_get_images"(self) {
       return runSync(() => self["images"]);
     },
-    "Container_start"(self, options) {
+    "Container_start_raw"(self, options) {
       return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["start"](...__a); })());
     },
     "Container_monitor"(self) {
       try { return Promise.resolve(self["monitor"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Container_destroy"(self, error) {
+    "Container_destroy_raw"(self, error) {
       try { return Promise.resolve((() => { const __a = [error]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["destroy"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Container_signal"(self, signo) {
@@ -1060,31 +1192,40 @@ export function createCfSysImports({
     "Container_get_tcp_port"(self, port) {
       return runSync(() => self["getTcpPort"](port));
     },
-    "Container_set_inactivity_timeout"(self, duration_ms) {
+    "Container_set_inactivity_timeout_raw"(self, duration_ms) {
       try { return Promise.resolve(self["setInactivityTimeout"](duration_ms)); } catch (err) { return Promise.reject(err); }
     },
-    "Container_exec"(self, cmd, options) {
+    "Container_intercept_outbound_http"(self, addr, binding) {
+      try { return Promise.resolve(self["interceptOutboundHttp"](addr, binding)); } catch (err) { return Promise.reject(err); }
+    },
+    "Container_intercept_all_outbound_http"(self, binding) {
+      try { return Promise.resolve(self["interceptAllOutboundHttp"](binding)); } catch (err) { return Promise.reject(err); }
+    },
+    "Container_snapshot_container_raw"(self, options) {
+      try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["snapshotContainer"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "Container_intercept_outbound_https"(self, addr, binding) {
+      try { return Promise.resolve(self["interceptOutboundHttps"](addr, binding)); } catch (err) { return Promise.reject(err); }
+    },
+    "Container_exec_raw"(self, cmd, options) {
       try { return Promise.resolve((() => { const __a = [cmd, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["exec"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Container_inspect"(self) {
+    "Container_inspect_raw"(self) {
       try { return Promise.resolve(self["inspect"]()); } catch (err) { return Promise.reject(err); }
     },
-    "WorkerLoader_get"(self, name, get_code) {
+    "WorkerLoader_get_raw"(self, name, get_code) {
       return runSync(() => self["get"](name, get_code));
     },
-    "WorkerLoader_load"(self, code) {
+    "WorkerLoader_load_raw"(self, code) {
       return runSync(() => self["load"](code));
     },
     "BrowserRun_get_devtools"(self) {
       return runSync(() => self["devtools"]);
     },
-    "BrowserRun_fetch"(self, input, init) {
+    "BrowserRun_fetch_raw"(self, input, init) {
       try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRun_fetch_request"(self, request, init) {
-      try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "BrowserRun_quick_action"(self, action, options) {
+    "BrowserRun_quick_action_raw"(self, action, options) {
       try { return Promise.resolve(self["quickAction"](action, options)); } catch (err) { return Promise.reject(err); }
     },
     "BrowserRun_acquire"(self, options) {
@@ -1096,13 +1237,13 @@ export function createCfSysImports({
     "BrowserRun_connect_session"(self, session_id, options) {
       try { return Promise.resolve((() => { const __a = [session_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["connectSession"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRun_get_live_view"(self, session_id, options) {
+    "BrowserRun_get_live_view_raw"(self, session_id, options) {
       try { return Promise.resolve((() => { const __a = [session_id, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getLiveView"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRun_list_sessions"(self, options) {
+    "BrowserRun_list_sessions_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["listSessions"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRun_history"(self, options) {
+    "BrowserRun_history_raw"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["history"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "BrowserRun_limits"(self) {
@@ -1114,7 +1255,7 @@ export function createCfSysImports({
     "BrowserRun_close_session"(self, session_id) {
       try { return Promise.resolve(self["closeSession"](session_id)); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRun_script"(self, code, options) {
+    "BrowserRun_script_raw"(self, code, options) {
       try { return Promise.resolve((() => { const __a = [code, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["script"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "BrowserRunConnection_get_sessionId"(self) {
@@ -1126,10 +1267,10 @@ export function createCfSysImports({
     "BrowserRunConnection_get_targets"(self) {
       return runSync(() => self["targets"]);
     },
-    "BrowserRunDevtools_get_version"(self, session_id) {
+    "BrowserRunDevtools_get_version_raw"(self, session_id) {
       try { return Promise.resolve(self["getVersion"](session_id)); } catch (err) { return Promise.reject(err); }
     },
-    "BrowserRunDevtools_get_protocol"(self, session_id) {
+    "BrowserRunDevtools_get_protocol_raw"(self, session_id) {
       try { return Promise.resolve(self["getProtocol"](session_id)); } catch (err) { return Promise.reject(err); }
     },
     "BrowserRunDevtools_list_targets"(self, session_id, options) {
@@ -1150,22 +1291,19 @@ export function createCfSysImports({
     "AiSearchNamespace_get"(self, name) {
       return runSync(() => self["get"](name));
     },
-    "AiSearchNamespace_list"(self, params) {
+    "AiSearchNamespace_list_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchNamespace_create"(self, config) {
+    "AiSearchNamespace_create_raw"(self, config) {
       try { return Promise.resolve(self["create"](config)); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchNamespace_delete"(self, name) {
       try { return Promise.resolve(self["delete"](name)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchNamespace_search"(self, params) {
+    "AiSearchNamespace_search_raw"(self, params) {
       try { return Promise.resolve(self["search"](params)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchNamespace_chat_completions"(self, params) {
-      try { return Promise.resolve(self["chatCompletions"](params)); } catch (err) { return Promise.reject(err); }
-    },
-    "AiSearchNamespace_chat_completions_stream"(self, params) {
+    "AiSearchNamespace_chat_completions_raw"(self, params) {
       try { return Promise.resolve(self["chatCompletions"](params)); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchInstance_get_items"(self) {
@@ -1174,37 +1312,28 @@ export function createCfSysImports({
     "AiSearchInstance_get_jobs"(self) {
       return runSync(() => self["jobs"]);
     },
-    "AiSearchInstance_search"(self, params) {
+    "AiSearchInstance_search_raw"(self, params) {
       try { return Promise.resolve(self["search"](params)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchInstance_chat_completions"(self, params) {
+    "AiSearchInstance_chat_completions_raw"(self, params) {
       try { return Promise.resolve(self["chatCompletions"](params)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchInstance_chat_completions_stream"(self, params) {
-      try { return Promise.resolve(self["chatCompletions"](params)); } catch (err) { return Promise.reject(err); }
-    },
-    "AiSearchInstance_update"(self, config) {
+    "AiSearchInstance_update_raw"(self, config) {
       try { return Promise.resolve(self["update"](config)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchInstance_info"(self) {
+    "AiSearchInstance_info_raw"(self) {
       try { return Promise.resolve(self["info"]()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchInstance_stats"(self) {
+    "AiSearchInstance_stats_raw"(self) {
       try { return Promise.resolve(self["stats"]()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItems_list"(self, params) {
+    "AiSearchItems_list_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItems_upload_text"(self, name, content, options) {
+    "AiSearchItems_upload_raw"(self, name, content, options) {
       try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItems_upload_stream"(self, name, content, options) {
-      try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["upload"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "AiSearchItems_upload_and_poll_text"(self, name, content, options) {
-      try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["uploadAndPoll"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "AiSearchItems_upload_and_poll_stream"(self, name, content, options) {
+    "AiSearchItems_upload_and_poll_raw"(self, name, content, options) {
       try { return Promise.resolve((() => { const __a = [name, content, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["uploadAndPoll"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchItems_get"(self, item_id) {
@@ -1213,19 +1342,19 @@ export function createCfSysImports({
     "AiSearchItems_delete"(self, item_id) {
       try { return Promise.resolve(self["delete"](item_id)); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItem_info"(self) {
+    "AiSearchItem_info_raw"(self) {
       try { return Promise.resolve(self["info"]()); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchItem_download"(self) {
       try { return Promise.resolve(self["download"]()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItem_sync"(self) {
+    "AiSearchItem_sync_raw"(self) {
       try { return Promise.resolve(self["sync"]()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItem_logs"(self, params) {
+    "AiSearchItem_logs_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["logs"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchItem_chunks"(self, params) {
+    "AiSearchItem_chunks_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["chunks"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchItemContentResult_get_body"(self) {
@@ -1240,7 +1369,7 @@ export function createCfSysImports({
     "AiSearchItemContentResult_get_size"(self) {
       return runSync(() => self["size"]);
     },
-    "AiSearchJobs_list"(self, params) {
+    "AiSearchJobs_list_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchJobs_create"(self, params) {
@@ -1252,7 +1381,7 @@ export function createCfSysImports({
     "AiSearchJob_info"(self) {
       try { return Promise.resolve(self["info"]()); } catch (err) { return Promise.reject(err); }
     },
-    "AiSearchJob_logs"(self, params) {
+    "AiSearchJob_logs_raw"(self, params) {
       try { return Promise.resolve((() => { const __a = [params]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["logs"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "AiSearchJob_cancel"(self) {
@@ -1273,7 +1402,7 @@ export function createCfSysImports({
     "AgentMemoryProfile_remember"(self, memory) {
       try { return Promise.resolve(self["remember"](memory)); } catch (err) { return Promise.reject(err); }
     },
-    "AgentMemoryProfile_ingest"(self, messages, options) {
+    "AgentMemoryProfile_ingest_raw"(self, messages, options) {
       try { return Promise.resolve((() => { const __a = [messages, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "AgentMemoryProfile_get_summary"(self, options) {
@@ -1291,22 +1420,22 @@ export function createCfSysImports({
     "AnalyticsSQLBinding_query"(self, request) {
       try { return Promise.resolve(self["query"](request)); } catch (err) { return Promise.reject(err); }
     },
-    "Artifacts_create"(self, name, opts) {
+    "Artifacts_create_raw"(self, name, opts) {
       try { return Promise.resolve((() => { const __a = [name, opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["create"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Artifacts_get"(self, name) {
       try { return Promise.resolve(self["get"](name)); } catch (err) { return Promise.reject(err); }
     },
-    "Artifacts_import_"(self, params) {
+    "Artifacts_import_raw"(self, params) {
       try { return Promise.resolve(self["import"](params)); } catch (err) { return Promise.reject(err); }
     },
-    "Artifacts_list"(self, opts) {
+    "Artifacts_list_raw"(self, opts) {
       try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Artifacts_delete"(self, name) {
       try { return Promise.resolve(self["delete"](name)); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_create_token"(self, scope, ttl) {
+    "ArtifactsRepo_create_token_raw"(self, scope, ttl) {
       try { return Promise.resolve((() => { const __a = [scope, ttl]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["createToken"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "ArtifactsRepo_list_tokens"(self) {
@@ -1318,61 +1447,58 @@ export function createCfSysImports({
     "ArtifactsRepo_info"(self) {
       try { return Promise.resolve(self["info"]()); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_read_blob"(self, hash) {
+    "ArtifactsRepo_read_blob_raw"(self, hash) {
       try { return Promise.resolve(self["readBlob"](hash)); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_read_tree"(self, opts) {
+    "ArtifactsRepo_read_tree_raw"(self, opts) {
       try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["readTree"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "ArtifactsRepo_read_tree_by_hash"(self, hash) {
-      try { return Promise.resolve(self["readTree"](hash)); } catch (err) { return Promise.reject(err); }
     },
     "ArtifactsRepo_read_commit"(self, hash) {
       try { return Promise.resolve(self["readCommit"](hash)); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_read_file"(self, args) {
+    "ArtifactsRepo_read_file_raw"(self, args) {
       try { return Promise.resolve(self["readFile"](args)); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_log"(self, opts) {
+    "ArtifactsRepo_log_raw"(self, opts) {
       try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["log"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "ArtifactsRepo_list_refs"(self, opts) {
       try { return Promise.resolve((() => { const __a = [opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["listRefs"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "ArtifactsRepo_fork"(self, name, opts) {
+    "ArtifactsRepo_fork_raw"(self, name, opts) {
       try { return Promise.resolve((() => { const __a = [name, opts]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fork"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get"(self, flag_key, default_value, context) {
+    "Flagship_get_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_value"(self, flag_key, default_value, context) {
+    "Flagship_get_value_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getValue"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_details"(self, flag_key, default_value, context) {
+    "Flagship_get_details_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getDetails"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_boolean_value"(self, flag_key, default_value, context) {
+    "Flagship_get_boolean_value_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getBooleanValue"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_string_value"(self, flag_key, default_value, context) {
+    "Flagship_get_string_value_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getStringValue"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_number_value"(self, flag_key, default_value, context) {
+    "Flagship_get_number_value_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getNumberValue"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_object_value"(self, flag_key, default_value, context) {
+    "Flagship_get_object_value_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getObjectValue"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_boolean_details"(self, flag_key, default_value, context) {
+    "Flagship_get_boolean_details_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getBooleanDetails"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_string_details"(self, flag_key, default_value, context) {
+    "Flagship_get_string_details_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getStringDetails"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_number_details"(self, flag_key, default_value, context) {
+    "Flagship_get_number_details_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getNumberDetails"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "Flagship_get_object_details"(self, flag_key, default_value, context) {
+    "Flagship_get_object_details_raw"(self, flag_key, default_value, context) {
       try { return Promise.resolve((() => { const __a = [flag_key, default_value, context]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getObjectDetails"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "MediaBinding_input"(self, media) {
@@ -1453,31 +1579,19 @@ export function createCfSysImports({
     "WorkerVersionMetadata_get_timestamp"(self) {
       return runSync(() => self["timestamp"]);
     },
-    "K2Producer_send"(self, records) {
+    "K2Producer_send_raw"(self, records) {
       try { return Promise.resolve(self["send"](records)); } catch (err) { return Promise.reject(err); }
     },
-    "OtlpIngester_ingest"(self, payload, options) {
+    "OtlpIngester_ingest_raw"(self, payload, options) {
       try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "OtlpIngester_ingest_bytes"(self, payload, options) {
-      try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "OtlpIngester_ingest_text"(self, payload, options) {
-      try { return Promise.resolve((() => { const __a = [payload, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["ingest"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "FederatedCredentialBinding_fetch"(self, input, init) {
+    "FederatedCredentialBinding_fetch_raw"(self, input, init) {
       try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "FederatedCredentialBinding_fetch_request"(self, request, init) {
-      try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "AwsCredentialBinding_fetch"(self, input, init) {
+    "AwsCredentialBinding_fetch_raw"(self, input, init) {
       try { return Promise.resolve((() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
-    "AwsCredentialBinding_fetch_request"(self, request, init) {
-      try { return Promise.resolve((() => { const __a = [request, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["fetch"](...__a); })()); } catch (err) { return Promise.reject(err); }
-    },
-    "AwsCredentialBinding_handle"(self, request) {
+    "AwsCredentialBinding_handle_raw"(self, request) {
       try { return Promise.resolve(self["handle"](request)); } catch (err) { return Promise.reject(err); }
     },
     "AwsCredentialBindingResponse_get_statusCode"(self) {

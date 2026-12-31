@@ -824,42 +824,6 @@ pub async fn RpcStub::call(
 }
 
 ///|
-fn d1_bind_raw(
-  self : D1PreparedStatement,
-  values : JsValue,
-) -> D1PreparedStatement raise CfError {
-  let raw = check_sync_result(wasm_d1_prepared_statement_bind(self, values))
-  D1PreparedStatement::from_js_value(raw)
-}
-
-///|
-async fn queue_send_raw(
-  self : Queue,
-  message : JsValue,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(wasm_queue_send(self, message, options))
-}
-
-///|
-async fn r2_bucket_list_raw(
-  self : R2Bucket,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(wasm_r2_bucket_list(self, options))
-}
-
-///|
-async fn ai_run_raw(
-  self : Ai,
-  model : String,
-  inputs : JsValue,
-  options : JsValue,
-) -> JsValue raise CfError {
-  await_promise(wasm_ai_run(self, model, inputs, options))
-}
-
-///|
 /// Called by the JS host via registered FuncRef when a `JsPromise` settles on WasmGC.
 fn resolve_promise(call_id : Int32, ok : Int32, val : JsValue) -> Unit {
   match pending_promises.get(call_id) {

@@ -79,14 +79,6 @@ fn[T : @json.FromJson] decode_data_struct(j : Json) -> T raise CfError {
 }
 
 ///|
-fn json_opt_to_js(opt : Json?) -> JsValue raise CfError {
-  match opt {
-    Some(j) => json_to_js(j)
-    None => js_undefined()
-  }
-}
-
-///|
 fn string_opt_to_js(opt : String?) -> JsValue {
   match opt {
     Some(s) => js_from_string(s)

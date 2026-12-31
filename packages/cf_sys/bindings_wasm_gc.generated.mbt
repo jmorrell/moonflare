@@ -18,6 +18,33 @@ pub fn Tracing::as_js_value(self : Tracing) -> JsValue {
 }
 
 ///|
+fn wasm_tracing_get_span(self : Tracing) -> JsValue = "cf_sys" "Tracing_get_Span"
+
+///|
+pub fn Tracing::span(self : Tracing) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_tracing_get_span(self))
+  raw
+}
+
+///|
+fn wasm_tracing_enter_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_enter_span_raw"
+
+///|
+pub fn Tracing::enter_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_tracing_enter_span_raw(self, name, callback, args))
+  raw
+}
+
+///|
+fn wasm_tracing_start_active_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_start_active_span_raw"
+
+///|
+pub fn Tracing::start_active_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_tracing_start_active_span_raw(self, name, callback, args))
+  raw
+}
+
+///|
 fn wasm_tracing_start_span(self : Tracing, name : String) -> JsValue = "cf_sys" "Tracing_start_span"
 
 ///|
@@ -38,6 +65,15 @@ pub fn Tracing::get_active_span(self : Tracing) -> Span? raise CfError {
   } else {
     Some(Span::from_js_value(v))
   }
+}
+
+///|
+fn wasm_tracing_with_active_span_raw(self : Tracing, span : Span, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_with_active_span_raw"
+
+///|
+pub fn Tracing::with_active_span_raw(self : Tracing, span : Span, callback : JsValue, args : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_tracing_with_active_span_raw(self, span, callback, args))
+  raw
 }
 
 ///|
@@ -75,29 +111,29 @@ pub fn Span::span_context(self : Span) -> TracingSpanContext raise CfError {
 }
 
 ///|
-fn wasm_span_set_attribute(self : Span, key : String, value : JsValue) -> JsValue = "cf_sys" "Span_set_attribute"
+fn wasm_span_set_attribute_raw(self : Span, key : String, value : JsValue) -> JsValue = "cf_sys" "Span_set_attribute_raw"
 
 ///|
-pub fn[V : SpanAttrValue] Span::set_attribute(self : Span, key : String, value : V) -> Span raise CfError {
-  let raw = check_sync_result(wasm_span_set_attribute(self, key, SpanAttrValue::to_js_attr(value)))
+pub fn Span::set_attribute_raw(self : Span, key : String, value : JsValue) -> Span raise CfError {
+  let raw = check_sync_result(wasm_span_set_attribute_raw(self, key, value))
   Span::from_js_value(raw)
 }
 
 ///|
-fn wasm_span_set_attributes(self : Span, attributes : JsValue) -> JsValue = "cf_sys" "Span_set_attributes"
+fn wasm_span_set_attributes_raw(self : Span, attributes : JsValue) -> JsValue = "cf_sys" "Span_set_attributes_raw"
 
 ///|
-pub fn Span::set_attributes(self : Span, attributes : Json) -> Span raise CfError {
-  let raw = check_sync_result(wasm_span_set_attributes(self, json_to_js(attributes)))
+pub fn Span::set_attributes_raw(self : Span, attributes : JsValue) -> Span raise CfError {
+  let raw = check_sync_result(wasm_span_set_attributes_raw(self, attributes))
   Span::from_js_value(raw)
 }
 
 ///|
-fn wasm_span_record_exception(self : Span, exception : String) -> JsValue = "cf_sys" "Span_record_exception"
+fn wasm_span_record_exception_raw(self : Span, exception : JsValue) -> JsValue = "cf_sys" "Span_record_exception_raw"
 
 ///|
-pub fn Span::record_exception(self : Span, exception : String) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_span_record_exception(self, exception))
+pub fn Span::record_exception_raw(self : Span, exception : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_span_record_exception_raw(self, exception))
   let _ = raw
   ()
 }
@@ -131,20 +167,20 @@ pub fn Span::end(self : Span) -> Unit raise CfError {
 }
 
 ///|
-fn wasm_span_add_link(self : Span, link : JsValue) -> JsValue = "cf_sys" "Span_add_link"
+fn wasm_span_add_link_raw(self : Span, link : JsValue) -> JsValue = "cf_sys" "Span_add_link_raw"
 
 ///|
-pub fn Span::add_link(self : Span, link : Json) -> Span raise CfError {
-  let raw = check_sync_result(wasm_span_add_link(self, json_to_js(link)))
+pub fn Span::add_link_raw(self : Span, link : JsValue) -> Span raise CfError {
+  let raw = check_sync_result(wasm_span_add_link_raw(self, link))
   Span::from_js_value(raw)
 }
 
 ///|
-fn wasm_span_add_links(self : Span, links : JsValue) -> JsValue = "cf_sys" "Span_add_links"
+fn wasm_span_add_links_raw(self : Span, links : JsValue) -> JsValue = "cf_sys" "Span_add_links_raw"
 
 ///|
-pub fn Span::add_links(self : Span, links : Json) -> Span raise CfError {
-  let raw = check_sync_result(wasm_span_add_links(self, json_to_js(links)))
+pub fn Span::add_links_raw(self : Span, links : JsValue) -> Span raise CfError {
+  let raw = check_sync_result(wasm_span_add_links_raw(self, links))
   Span::from_js_value(raw)
 }
 
@@ -165,32 +201,42 @@ pub fn ImagesBinding::as_js_value(self : ImagesBinding) -> JsValue {
 }
 
 ///|
-fn wasm_images_binding_info(self : ImagesBinding, stream : JsValue, options : JsValue) -> JsPromise = "cf_sys" "ImagesBinding_info"
+fn wasm_images_binding_get_hosted(self : ImagesBinding) -> JsValue = "cf_sys" "ImagesBinding_get_hosted"
 
 ///|
-/// Get image metadata (type, width and height)
-pub async fn ImagesBinding::info(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_images_binding_info(self, stream, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+/// Access hosted images CRUD operations
+pub fn ImagesBinding::hosted(self : ImagesBinding) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_images_binding_get_hosted(self))
+  raw
 }
 
 ///|
-fn wasm_images_binding_input(self : ImagesBinding, stream : JsValue, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_input"
+fn wasm_images_binding_info_raw(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsPromise = "cf_sys" "ImagesBinding_info_raw"
+
+///|
+/// Get image metadata (type, width and height)
+pub async fn ImagesBinding::info_raw(self : ImagesBinding, stream : ReadableStream, options? : ImageInputOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_images_binding_info_raw(self, stream, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
+}
+
+///|
+fn wasm_images_binding_input(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_input"
 
 ///|
 /// Begin applying a series of transformations to an image
-pub fn ImagesBinding::input(self : ImagesBinding, stream : JsValue, options? : ImageInputOptions) -> ImageTransformer raise CfError {
+pub fn ImagesBinding::input(self : ImagesBinding, stream : ReadableStream, options? : ImageInputOptions) -> ImageTransformer raise CfError {
   let raw = check_sync_result(wasm_images_binding_input(self, stream, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   ImageTransformer::from_js_value(raw)
 }
 
 ///|
-fn wasm_images_binding_text(self : ImagesBinding, content : String, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_text"
+fn wasm_images_binding_text_raw(self : ImagesBinding, content : String, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_text_raw"
 
 ///|
 /// Begin applying a series of transformations to text
-pub fn ImagesBinding::text(self : ImagesBinding, content : String, options : Json) -> ImageTransformer raise CfError {
-  let raw = check_sync_result(wasm_images_binding_text(self, content, json_to_js(options)))
+pub fn ImagesBinding::text_raw(self : ImagesBinding, content : String, options : JsValue) -> ImageTransformer raise CfError {
+  let raw = check_sync_result(wasm_images_binding_text_raw(self, content, options))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -221,12 +267,12 @@ pub fn ImageTransformer::transform(self : ImageTransformer, transform : ImageTra
 }
 
 ///|
-fn wasm_image_transformer_draw(self : ImageTransformer, image : JsValue, options : JsValue) -> JsValue = "cf_sys" "ImageTransformer_draw"
+fn wasm_image_transformer_draw_raw(self : ImageTransformer, image : JsValue, options : JsValue) -> JsValue = "cf_sys" "ImageTransformer_draw_raw"
 
 ///|
 /// Draw an image on this transformer, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.
-pub fn ImageTransformer::draw(self : ImageTransformer, image : JsValue, options? : Json) -> ImageTransformer raise CfError {
-  let raw = check_sync_result(wasm_image_transformer_draw(self, image, json_opt_to_js(options)))
+pub fn ImageTransformer::draw_raw(self : ImageTransformer, image : JsValue, options? : JsValue) -> ImageTransformer raise CfError {
+  let raw = check_sync_result(wasm_image_transformer_draw_raw(self, image, js_opt_to_js(options)))
   ImageTransformer::from_js_value(raw)
 }
 
@@ -261,9 +307,9 @@ fn wasm_image_transformation_result_response(self : ImageTransformationResult, o
 
 ///|
 /// The image as a response, ready to store in cache or return to users
-pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : ImageTransformationResponseOptions) -> JsValue raise CfError {
+pub fn ImageTransformationResult::response(self : ImageTransformationResult, options? : ImageTransformationResponseOptions) -> Response raise CfError {
   let raw = check_sync_result(wasm_image_transformation_result_response(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  raw
+  Response::from_js_value(raw)
 }
 
 ///|
@@ -277,13 +323,13 @@ pub fn ImageTransformationResult::content_type(self : ImageTransformationResult)
 }
 
 ///|
-fn wasm_image_transformation_result_image(self : ImageTransformationResult, options : JsValue) -> JsValue = "cf_sys" "ImageTransformationResult_image"
+fn wasm_image_transformation_result_image_raw(self : ImageTransformationResult, options : JsValue) -> JsValue = "cf_sys" "ImageTransformationResult_image_raw"
 
 ///|
 /// The bytes of the response
-pub fn ImageTransformationResult::image(self : ImageTransformationResult, options? : Json) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_image_transformation_result_image(self, json_opt_to_js(options)))
-  raw
+pub fn ImageTransformationResult::image_raw(self : ImageTransformationResult, options? : JsValue) -> ReadableStream raise CfError {
+  let raw = check_sync_result(wasm_image_transformation_result_image_raw(self, js_opt_to_js(options)))
+  ReadableStream::from_js_value(raw)
 }
 
 ///|
@@ -303,59 +349,12 @@ pub fn KVNamespace::as_js_value(self : KVNamespace) -> JsValue {
 }
 
 ///|
-fn wasm_kv_namespace_get_text(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_text"
+fn wasm_kv_namespace_get_raw(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get_raw"
 
 ///|
-pub async fn KVNamespace::get_text(self : KVNamespace, key : String) -> String? raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_text(self, key))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_string(v))
-  }
-}
-
-///|
-fn wasm_kv_namespace_get_json(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_json"
-
-///|
-pub async fn KVNamespace::get_json(self : KVNamespace, key : String) -> Json? raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_json(self, key))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
-}
-
-///|
-fn wasm_kv_namespace_get_array_buffer(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_array_buffer"
-
-///|
-pub async fn KVNamespace::get_array_buffer(self : KVNamespace, key : String) -> JsValue? raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_array_buffer(self, key))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(v)
-  }
-}
-
-///|
-fn wasm_kv_namespace_get_stream(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_stream"
-
-///|
-pub async fn KVNamespace::get_stream(self : KVNamespace, key : String) -> JsValue? raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_stream(self, key))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(v)
-  }
+pub async fn KVNamespace::get_raw(self : KVNamespace, key : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_kv_namespace_get_raw(self, key, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -368,41 +367,22 @@ pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOpt
 }
 
 ///|
-fn wasm_kv_namespace_put_text(self : KVNamespace, key : String, value : String, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_text"
+fn wasm_kv_namespace_put_raw(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_raw"
 
 ///|
-pub async fn KVNamespace::put_text(self : KVNamespace, key : String, value : String, options? : KVNamespacePutOptions) -> Unit raise CfError {
-  let raw = await_promise(wasm_kv_namespace_put_text(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn KVNamespace::put_raw(self : KVNamespace, key : String, value : JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError {
+  let raw = await_promise(wasm_kv_namespace_put_raw(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_kv_namespace_put_js(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_js"
+fn wasm_kv_namespace_get_with_metadata_raw(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get_with_metadata_raw"
 
 ///|
-pub async fn KVNamespace::put_js(self : KVNamespace, key : String, value : JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError {
-  let raw = await_promise(wasm_kv_namespace_put_js(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
-}
-
-///|
-fn wasm_kv_namespace_get_with_metadata_text(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_with_metadata_text"
-
-///|
-pub async fn KVNamespace::get_with_metadata_text(self : KVNamespace, key : String) -> Json raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_with_metadata_text(self, key))
-  js_to_json(raw)
-}
-
-///|
-fn wasm_kv_namespace_get_with_metadata_json(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_get_with_metadata_json"
-
-///|
-pub async fn KVNamespace::get_with_metadata_json(self : KVNamespace, key : String) -> Json raise CfError {
-  let raw = await_promise(wasm_kv_namespace_get_with_metadata_json(self, key))
-  js_to_json(raw)
+pub async fn KVNamespace::get_with_metadata_raw(self : KVNamespace, key : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_kv_namespace_get_with_metadata_raw(self, key, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -432,21 +412,21 @@ pub fn CacheContext::as_js_value(self : CacheContext) -> JsValue {
 }
 
 ///|
-fn wasm_cache_context_purge(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_purge"
+fn wasm_cache_context_purge_raw(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_purge_raw"
 
 ///|
-pub async fn CacheContext::purge(self : CacheContext, options : CachePurgeOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_cache_context_purge(self, options.to_js_value()))
-  js_to_json(raw)
+pub async fn CacheContext::purge_raw(self : CacheContext, options : CachePurgeOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_cache_context_purge_raw(self, options.to_js_value()))
+  raw
 }
 
 ///|
-fn wasm_cache_context_invalidate(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_invalidate"
+fn wasm_cache_context_invalidate_raw(self : CacheContext, options : JsValue) -> JsPromise = "cf_sys" "CacheContext_invalidate_raw"
 
 ///|
-pub async fn CacheContext::invalidate(self : CacheContext, options : CachePurgeOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_cache_context_invalidate(self, options.to_js_value()))
-  js_to_json(raw)
+pub async fn CacheContext::invalidate_raw(self : CacheContext, options : CachePurgeOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_cache_context_invalidate_raw(self, options.to_js_value()))
+  raw
 }
 
 ///|
@@ -486,23 +466,23 @@ pub async fn Workflow::create(self : Workflow, options? : WorkflowInstanceCreate
 }
 
 ///|
-fn wasm_workflow_create_batch(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create_batch"
+fn wasm_workflow_create_batch_raw(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create_batch_raw"
 
 ///|
 /// Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.
-pub async fn Workflow::create_batch(self : Workflow, options : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_workflow_create_batch(self, json_to_js(options)))
-  js_to_json(raw)
+pub async fn Workflow::create_batch_raw(self : Workflow, options : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_workflow_create_batch_raw(self, options))
+  raw
 }
 
 ///|
-fn wasm_workflow_delete_batch(self : Workflow, instance_ids : JsValue) -> JsPromise = "cf_sys" "Workflow_delete_batch"
+fn wasm_workflow_delete_batch_raw(self : Workflow, instance_ids : JsValue) -> JsPromise = "cf_sys" "Workflow_delete_batch_raw"
 
 ///|
 /// Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.
-pub async fn Workflow::delete_batch(self : Workflow, instance_ids : Array[String]) -> Json raise CfError {
-  let raw = await_promise(wasm_workflow_delete_batch(self, js_array_from_values(instance_ids.map(fn(__v) { js_from_string(__v) }))))
-  js_to_json(raw)
+pub async fn Workflow::delete_batch_raw(self : Workflow, instance_ids : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_workflow_delete_batch_raw(self, js_array_from_values(instance_ids.map(fn(__v) { js_from_string(__v) }))))
+  raw
 }
 
 ///|
@@ -553,23 +533,23 @@ pub async fn WorkflowInstance::resume_(self : WorkflowInstance) -> Unit raise Cf
 }
 
 ///|
-fn wasm_workflow_instance_terminate(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_terminate"
+fn wasm_workflow_instance_terminate_raw(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_terminate_raw"
 
 ///|
 /// Terminate the instance. If it is errored, terminated or complete, an error will be thrown.
-pub async fn WorkflowInstance::terminate(self : WorkflowInstance, options? : Json) -> Unit raise CfError {
-  let raw = await_promise(wasm_workflow_instance_terminate(self, json_opt_to_js(options)))
+pub async fn WorkflowInstance::terminate_raw(self : WorkflowInstance, options? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_workflow_instance_terminate_raw(self, js_opt_to_js(options)))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_workflow_instance_restart(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_restart"
+fn wasm_workflow_instance_restart_raw(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_restart_raw"
 
 ///|
 /// Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.
-pub async fn WorkflowInstance::restart(self : WorkflowInstance, options? : Json) -> Unit raise CfError {
-  let raw = await_promise(wasm_workflow_instance_restart(self, json_opt_to_js(options)))
+pub async fn WorkflowInstance::restart_raw(self : WorkflowInstance, options? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_workflow_instance_restart_raw(self, js_opt_to_js(options)))
   let _ = raw
   ()
 }
@@ -596,14 +576,24 @@ pub async fn WorkflowInstance::status(self : WorkflowInstance) -> InstanceStatus
 }
 
 ///|
-fn wasm_workflow_instance_send_event(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_send_event"
+fn wasm_workflow_instance_send_event_raw(self : WorkflowInstance, arg0 : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_send_event_raw"
 
 ///|
 /// Send an event to this instance.
-pub async fn WorkflowInstance::send_event(self : WorkflowInstance, options : WorkflowSendEventOptions) -> Unit raise CfError {
-  let raw = await_promise(wasm_workflow_instance_send_event(self, options.to_js_value()))
+pub async fn WorkflowInstance::send_event_raw(self : WorkflowInstance, arg0 : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_workflow_instance_send_event_raw(self, arg0))
   let _ = raw
   ()
+}
+
+///|
+fn wasm_workflow_instance_subscribe_raw(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_subscribe_raw"
+
+///|
+/// Subscribe to events emitted by this instance.
+pub async fn WorkflowInstance::subscribe_raw(self : WorkflowInstance, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_workflow_instance_subscribe_raw(self, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -649,12 +639,12 @@ pub fn Pipeline::as_js_value(self : Pipeline) -> JsValue {
 }
 
 ///|
-fn wasm_pipeline_send(self : Pipeline, records : JsValue) -> JsPromise = "cf_sys" "Pipeline_send"
+fn wasm_pipeline_send_raw(self : Pipeline, records : JsValue) -> JsPromise = "cf_sys" "Pipeline_send_raw"
 
 ///|
 /// The Pipeline interface represents the type of a binding to a Pipeline
-pub async fn Pipeline::send(self : Pipeline, records : Json) -> Unit raise CfError {
-  let raw = await_promise(wasm_pipeline_send(self, json_to_js(records)))
+pub async fn Pipeline::send_raw(self : Pipeline, records : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_pipeline_send_raw(self, records))
   let _ = raw
   ()
 }
@@ -673,6 +663,24 @@ fn wasm_as_val_stream_binding(v : StreamBinding) -> JsValue = "cf_sys" "identity
 ///|
 pub fn StreamBinding::as_js_value(self : StreamBinding) -> JsValue {
   wasm_as_val_stream_binding(self)
+}
+
+///|
+fn wasm_stream_binding_get_videos(self : StreamBinding) -> JsValue = "cf_sys" "StreamBinding_get_videos"
+
+///|
+pub fn StreamBinding::videos(self : StreamBinding) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_stream_binding_get_videos(self))
+  raw
+}
+
+///|
+fn wasm_stream_binding_get_watermarks(self : StreamBinding) -> JsValue = "cf_sys" "StreamBinding_get_watermarks"
+
+///|
+pub fn StreamBinding::watermarks(self : StreamBinding) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_stream_binding_get_watermarks(self))
+  raw
 }
 
 ///|
@@ -695,42 +703,42 @@ pub fn StreamBinding::video(self : StreamBinding, id : String) -> StreamVideoHan
 }
 
 ///|
-fn wasm_stream_binding_upload(self : StreamBinding, url : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_upload"
+fn wasm_stream_binding_upload_raw(self : StreamBinding, url : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_upload_raw"
 
 ///|
 /// Uploads a new video from a provided URL.
-pub async fn StreamBinding::upload(self : StreamBinding, url : String, params? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_stream_binding_upload(self, url, json_opt_to_js(params)))
-  js_to_json(raw)
+pub async fn StreamBinding::upload_raw(self : StreamBinding, url : String, params? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_stream_binding_upload_raw(self, url, js_opt_to_js(params)))
+  raw
 }
 
 ///|
-fn wasm_stream_binding_create_direct_upload(self : StreamBinding, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_create_direct_upload"
+fn wasm_stream_binding_create_direct_upload_raw(self : StreamBinding, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_create_direct_upload_raw"
 
 ///|
 /// Creates a direct upload that allows video uploads without an API key.
-pub async fn StreamBinding::create_direct_upload(self : StreamBinding, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_stream_binding_create_direct_upload(self, json_to_js(params)))
-  js_to_json(raw)
+pub async fn StreamBinding::create_direct_upload_raw(self : StreamBinding, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_stream_binding_create_direct_upload_raw(self, params))
+  raw
 }
 
 ///|
-fn wasm_stream_binding_clip(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_clip"
+fn wasm_stream_binding_clip_raw(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_clip_raw"
 
 ///|
 /// Creates a new video by clipping a time range from an existing video.
-pub async fn StreamBinding::clip(self : StreamBinding, video_id : String, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_stream_binding_clip(self, video_id, json_to_js(params)))
-  js_to_json(raw)
+pub async fn StreamBinding::clip_raw(self : StreamBinding, video_id : String, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_stream_binding_clip_raw(self, video_id, params))
+  raw
 }
 
 ///|
-fn wasm_stream_binding_live_input(self : StreamBinding, id : String) -> JsValue = "cf_sys" "StreamBinding_live_input"
+fn wasm_stream_binding_live_input_raw(self : StreamBinding, id : String) -> JsValue = "cf_sys" "StreamBinding_live_input_raw"
 
 ///|
 /// Returns a handle scoped to a single live input for per-input operations.
-pub fn StreamBinding::live_input(self : StreamBinding, id : String) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_stream_binding_live_input(self, id))
+pub fn StreamBinding::live_input_raw(self : StreamBinding, id : String) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_stream_binding_live_input_raw(self, id))
   raw
 }
 
@@ -761,23 +769,41 @@ pub fn StreamVideoHandle::id(self : StreamVideoHandle) -> String raise CfError {
 }
 
 ///|
-fn wasm_stream_video_handle_details(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_details"
+fn wasm_stream_video_handle_get_downloads(self : StreamVideoHandle) -> JsValue = "cf_sys" "StreamVideoHandle_get_downloads"
 
 ///|
-/// Get a full videos details
-pub async fn StreamVideoHandle::details(self : StreamVideoHandle) -> Json raise CfError {
-  let raw = await_promise(wasm_stream_video_handle_details(self))
-  js_to_json(raw)
+pub fn StreamVideoHandle::downloads(self : StreamVideoHandle) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_stream_video_handle_get_downloads(self))
+  raw
 }
 
 ///|
-fn wasm_stream_video_handle_update(self : StreamVideoHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_update"
+fn wasm_stream_video_handle_get_captions(self : StreamVideoHandle) -> JsValue = "cf_sys" "StreamVideoHandle_get_captions"
+
+///|
+pub fn StreamVideoHandle::captions(self : StreamVideoHandle) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_stream_video_handle_get_captions(self))
+  raw
+}
+
+///|
+fn wasm_stream_video_handle_details_raw(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_details_raw"
+
+///|
+/// Get a full videos details
+pub async fn StreamVideoHandle::details_raw(self : StreamVideoHandle) -> JsValue raise CfError {
+  let raw = await_promise(wasm_stream_video_handle_details_raw(self))
+  raw
+}
+
+///|
+fn wasm_stream_video_handle_update_raw(self : StreamVideoHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_update_raw"
 
 ///|
 /// Update details for a single video.
-pub async fn StreamVideoHandle::update(self : StreamVideoHandle, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_stream_video_handle_update(self, json_to_js(params)))
-  js_to_json(raw)
+pub async fn StreamVideoHandle::update_raw(self : StreamVideoHandle, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_stream_video_handle_update_raw(self, params))
+  raw
 }
 
 ///|
@@ -792,12 +818,12 @@ pub async fn StreamVideoHandle::delete(self : StreamVideoHandle) -> Unit raise C
 }
 
 ///|
-fn wasm_stream_video_handle_generate_token(self : StreamVideoHandle, options : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_generate_token"
+fn wasm_stream_video_handle_generate_token_raw(self : StreamVideoHandle, options : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_generate_token_raw"
 
 ///|
 /// Creates a signed URL token for a video.
-pub async fn StreamVideoHandle::generate_token(self : StreamVideoHandle, options? : Json) -> String raise CfError {
-  let raw = await_promise(wasm_stream_video_handle_generate_token(self, json_opt_to_js(options)))
+pub async fn StreamVideoHandle::generate_token_raw(self : StreamVideoHandle, options? : JsValue) -> String raise CfError {
+  let raw = await_promise(wasm_stream_video_handle_generate_token_raw(self, js_opt_to_js(options)))
   js_as_string(raw)
 }
 
@@ -832,55 +858,58 @@ pub async fn R2Bucket::head(self : R2Bucket, key : String) -> R2Object? raise Cf
 }
 
 ///|
-fn wasm_r2_bucket_get(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_get"
+fn wasm_r2_bucket_get_raw(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_get_raw"
 
 ///|
-pub async fn R2Bucket::get(self : R2Bucket, key : String, options? : Json) -> R2ObjectBody? raise CfError {
-  let raw = await_promise(wasm_r2_bucket_get(self, key, json_opt_to_js(options)))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(R2ObjectBody::from_js_value(v))
-  }
+pub async fn R2Bucket::get_raw(self : R2Bucket, key : String, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_bucket_get_raw(self, key, js_opt_to_js(options)))
+  raw
 }
 
 ///|
-fn wasm_r2_bucket_put(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_put"
+fn wasm_r2_bucket_put_raw(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_put_raw"
 
 ///|
-pub async fn R2Bucket::put(self : R2Bucket, key : String, value : JsValue, options? : R2PutOptions) -> R2Object raise CfError {
-  let raw = await_promise(wasm_r2_bucket_put(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  R2Object::from_js_value(raw)
+pub async fn R2Bucket::put_raw(self : R2Bucket, key : String, value : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_bucket_put_raw(self, key, value, js_opt_to_js(options)))
+  raw
 }
 
 ///|
-fn wasm_r2_bucket_delete(self : R2Bucket, keys : String) -> JsPromise = "cf_sys" "R2Bucket_delete"
+fn wasm_r2_bucket_create_multipart_upload_raw(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_create_multipart_upload_raw"
 
 ///|
-pub async fn R2Bucket::delete(self : R2Bucket, keys : String) -> Unit raise CfError {
-  let raw = await_promise(wasm_r2_bucket_delete(self, keys))
+pub async fn R2Bucket::create_multipart_upload_raw(self : R2Bucket, key : String, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_bucket_create_multipart_upload_raw(self, key, js_opt_to_js(options)))
+  raw
+}
+
+///|
+fn wasm_r2_bucket_resume_multipart_upload_raw(self : R2Bucket, key : String, upload_id : String) -> JsValue = "cf_sys" "R2Bucket_resume_multipart_upload_raw"
+
+///|
+pub fn R2Bucket::resume_multipart_upload_raw(self : R2Bucket, key : String, upload_id : String) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_bucket_resume_multipart_upload_raw(self, key, upload_id))
+  raw
+}
+
+///|
+fn wasm_r2_bucket_delete_raw(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete_raw"
+
+///|
+pub async fn R2Bucket::delete_raw(self : R2Bucket, keys : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_r2_bucket_delete_raw(self, keys))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_r2_bucket_delete_many(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete_many"
+fn wasm_r2_bucket_list_raw(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list_raw"
 
 ///|
-pub async fn R2Bucket::delete_many(self : R2Bucket, keys : Array[String]) -> Unit raise CfError {
-  let raw = await_promise(wasm_r2_bucket_delete_many(self, js_array_from_values(keys.map(fn(__v) { js_from_string(__v) }))))
-  let _ = raw
-  ()
-}
-
-///|
-fn wasm_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list"
-
-///|
-pub async fn R2Bucket::list(self : R2Bucket, options? : R2ListOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_r2_bucket_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn R2Bucket::list_raw(self : R2Bucket, options? : R2ListOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_bucket_list_raw(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
@@ -945,31 +974,48 @@ pub fn R2Object::http_etag(self : R2Object) -> String raise CfError {
 }
 
 ///|
+fn wasm_r2_object_get_checksums(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_checksums"
+
+///|
+pub fn R2Object::checksums(self : R2Object) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_checksums(self))
+  raw
+}
+
+///|
+fn wasm_r2_object_get_uploaded(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_uploaded"
+
+///|
+pub fn R2Object::uploaded(self : R2Object) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_uploaded(self))
+  raw
+}
+
+///|
 fn wasm_r2_object_get_http_metadata(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_httpMetadata"
 
 ///|
-pub fn R2Object::http_metadata(self : R2Object) -> Json? raise CfError {
+pub fn R2Object::http_metadata(self : R2Object) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_r2_object_get_http_metadata(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  raw
 }
 
 ///|
 fn wasm_r2_object_get_custom_metadata(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_customMetadata"
 
 ///|
-pub fn R2Object::custom_metadata(self : R2Object) -> Json? raise CfError {
+pub fn R2Object::custom_metadata(self : R2Object) -> Map[String, String] raise CfError {
   let raw = check_sync_result(wasm_r2_object_get_custom_metadata(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+fn wasm_r2_object_get_range(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_range"
+
+///|
+pub fn R2Object::range(self : R2Object) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_range(self))
+  raw
 }
 
 ///|
@@ -979,6 +1025,25 @@ fn wasm_r2_object_get_storage_class(self : R2Object) -> JsValue = "cf_sys" "R2Ob
 pub fn R2Object::storage_class(self : R2Object) -> String raise CfError {
   let raw = check_sync_result(wasm_r2_object_get_storage_class(self))
   js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_get_ssec_key_md5(self : R2Object) -> JsValue = "cf_sys" "R2Object_get_ssecKeyMd5"
+
+///|
+pub fn R2Object::ssec_key_md5(self : R2Object) -> String raise CfError {
+  let raw = check_sync_result(wasm_r2_object_get_ssec_key_md5(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_write_http_metadata(self : R2Object, headers : Headers) -> JsValue = "cf_sys" "R2Object_write_http_metadata"
+
+///|
+pub fn R2Object::write_http_metadata(self : R2Object, headers : Headers) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_r2_object_write_http_metadata(self, headers))
+  let _ = raw
+  ()
 }
 
 ///|
@@ -1043,31 +1108,48 @@ pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise CfError {
 }
 
 ///|
+fn wasm_r2_object_body_get_checksums(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_checksums"
+
+///|
+pub fn R2ObjectBody::checksums(self : R2ObjectBody) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_checksums(self))
+  raw
+}
+
+///|
+fn wasm_r2_object_body_get_uploaded(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_uploaded"
+
+///|
+pub fn R2ObjectBody::uploaded(self : R2ObjectBody) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_uploaded(self))
+  raw
+}
+
+///|
 fn wasm_r2_object_body_get_http_metadata(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_httpMetadata"
 
 ///|
-pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> Json? raise CfError {
+pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_r2_object_body_get_http_metadata(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  raw
 }
 
 ///|
 fn wasm_r2_object_body_get_custom_metadata(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_customMetadata"
 
 ///|
-pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Json? raise CfError {
+pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Map[String, String] raise CfError {
   let raw = check_sync_result(wasm_r2_object_body_get_custom_metadata(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  decode_data_struct(js_to_json(raw))
+}
+
+///|
+fn wasm_r2_object_body_get_range(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_range"
+
+///|
+pub fn R2ObjectBody::range(self : R2ObjectBody) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_range(self))
+  raw
 }
 
 ///|
@@ -1076,6 +1158,15 @@ fn wasm_r2_object_body_get_storage_class(self : R2ObjectBody) -> JsValue = "cf_s
 ///|
 pub fn R2ObjectBody::storage_class(self : R2ObjectBody) -> String raise CfError {
   let raw = check_sync_result(wasm_r2_object_body_get_storage_class(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_r2_object_body_get_ssec_key_md5(self : R2ObjectBody) -> JsValue = "cf_sys" "R2ObjectBody_get_ssecKeyMd5"
+
+///|
+pub fn R2ObjectBody::ssec_key_md5(self : R2ObjectBody) -> String raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_get_ssec_key_md5(self))
   js_as_string(raw)
 }
 
@@ -1098,21 +1189,31 @@ pub fn R2ObjectBody::body_used(self : R2ObjectBody) -> Bool raise CfError {
 }
 
 ///|
+fn wasm_r2_object_body_write_http_metadata(self : R2ObjectBody, headers : Headers) -> JsValue = "cf_sys" "R2ObjectBody_write_http_metadata"
+
+///|
+pub fn R2ObjectBody::write_http_metadata(self : R2ObjectBody, headers : Headers) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_r2_object_body_write_http_metadata(self, headers))
+  let _ = raw
+  ()
+}
+
+///|
 fn wasm_r2_object_body_array_buffer(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_array_buffer"
 
 ///|
-pub async fn R2ObjectBody::array_buffer(self : R2ObjectBody) -> JsValue raise CfError {
+pub async fn R2ObjectBody::array_buffer(self : R2ObjectBody) -> Bytes raise CfError {
   let raw = await_promise(wasm_r2_object_body_array_buffer(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
 fn wasm_r2_object_body_bytes(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_bytes"
 
 ///|
-pub async fn R2ObjectBody::bytes(self : R2ObjectBody) -> JsValue raise CfError {
+pub async fn R2ObjectBody::bytes(self : R2ObjectBody) -> Bytes raise CfError {
   let raw = await_promise(wasm_r2_object_body_bytes(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
@@ -1125,20 +1226,20 @@ pub async fn R2ObjectBody::text(self : R2ObjectBody) -> String raise CfError {
 }
 
 ///|
-fn wasm_r2_object_body_json(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_json"
+fn wasm_r2_object_body_json_raw(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_json_raw"
 
 ///|
-pub async fn R2ObjectBody::json(self : R2ObjectBody) -> Json raise CfError {
-  let raw = await_promise(wasm_r2_object_body_json(self))
-  js_to_json(raw)
+pub async fn R2ObjectBody::json_raw(self : R2ObjectBody) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_object_body_json_raw(self))
+  raw
 }
 
 ///|
-fn wasm_r2_object_body_blob(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_blob"
+fn wasm_r2_object_body_blob_raw(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_blob_raw"
 
 ///|
-pub async fn R2ObjectBody::blob(self : R2ObjectBody) -> JsValue raise CfError {
-  let raw = await_promise(wasm_r2_object_body_blob(self))
+pub async fn R2ObjectBody::blob_raw(self : R2ObjectBody) -> JsValue raise CfError {
+  let raw = await_promise(wasm_r2_object_body_blob_raw(self))
   raw
 }
 
@@ -1194,6 +1295,25 @@ pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult
 }
 
 ///|
+fn wasm_d1_database_with_session_raw(self : D1Database, constraint_or_bookmark : JsValue) -> JsValue = "cf_sys" "D1Database_with_session_raw"
+
+///|
+/// Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads.
+pub fn D1Database::with_session_raw(self : D1Database, constraint_or_bookmark? : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_d1_database_with_session_raw(self, js_opt_to_js(constraint_or_bookmark)))
+  raw
+}
+
+///|
+fn wasm_d1_database_dump(self : D1Database) -> JsPromise = "cf_sys" "D1Database_dump"
+
+///|
+pub async fn D1Database::dump(self : D1Database) -> Bytes raise CfError {
+  let raw = await_promise(wasm_d1_database_dump(self))
+  js_as_bytes(raw)
+}
+
+///|
 fn wasm_cast_d1_prepared_statement(v : JsValue) -> D1PreparedStatement = "cf_sys" "identity"
 
 ///|
@@ -1210,40 +1330,21 @@ pub fn D1PreparedStatement::as_js_value(self : D1PreparedStatement) -> JsValue {
 }
 
 ///|
-fn wasm_d1_prepared_statement_bind(self : D1PreparedStatement, values : JsValue) -> JsValue = "cf_sys" "D1PreparedStatement_bind"
+fn wasm_d1_prepared_statement_bind_raw(self : D1PreparedStatement, values : JsValue) -> JsValue = "cf_sys" "D1PreparedStatement_bind_raw"
 
 ///|
-pub fn D1PreparedStatement::bind(self : D1PreparedStatement, values : Json) -> D1PreparedStatement raise CfError {
-  let raw = check_sync_result(wasm_d1_prepared_statement_bind(self, json_to_js(values)))
+pub fn D1PreparedStatement::bind_raw(self : D1PreparedStatement, values : Array[JsValue]) -> D1PreparedStatement raise CfError {
+  let raw = check_sync_result(wasm_d1_prepared_statement_bind_raw(self, js_array_from_values(values)))
   D1PreparedStatement::from_js_value(raw)
 }
 
 ///|
-fn wasm_d1_prepared_statement_first_col(self : D1PreparedStatement, col_name : String) -> JsPromise = "cf_sys" "D1PreparedStatement_first_col"
+fn wasm_d1_prepared_statement_first_raw(self : D1PreparedStatement, col_name : JsValue) -> JsPromise = "cf_sys" "D1PreparedStatement_first_raw"
 
 ///|
-pub async fn D1PreparedStatement::first_col(self : D1PreparedStatement, col_name : String) -> Json? raise CfError {
-  let raw = await_promise(wasm_d1_prepared_statement_first_col(self, col_name))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
-}
-
-///|
-fn wasm_d1_prepared_statement_first(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_first"
-
-///|
-pub async fn D1PreparedStatement::first(self : D1PreparedStatement) -> Json? raise CfError {
-  let raw = await_promise(wasm_d1_prepared_statement_first(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+pub async fn D1PreparedStatement::first_raw(self : D1PreparedStatement, col_name? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_d1_prepared_statement_first_raw(self, js_opt_to_js(col_name)))
+  raw
 }
 
 ///|
@@ -1268,9 +1369,9 @@ pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> D1Result ra
 fn wasm_d1_prepared_statement_raw(self : D1PreparedStatement, options : JsValue) -> JsPromise = "cf_sys" "D1PreparedStatement_raw"
 
 ///|
-pub async fn D1PreparedStatement::raw(self : D1PreparedStatement, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_d1_prepared_statement_raw(self, json_opt_to_js(options)))
-  js_to_json(raw)
+pub async fn D1PreparedStatement::raw(self : D1PreparedStatement, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_d1_prepared_statement_raw(self, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -1290,11 +1391,20 @@ pub fn Fetcher::as_js_value(self : Fetcher) -> JsValue {
 }
 
 ///|
-fn wasm_fetcher_fetch(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "Fetcher_fetch"
+fn wasm_fetcher_fetch_raw(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "Fetcher_fetch_raw"
 
 ///|
-pub async fn Fetcher::fetch(self : Fetcher, input : JsValue, init? : Json) -> JsValue raise CfError {
-  let raw = await_promise(wasm_fetcher_fetch(self, input, json_opt_to_js(init)))
+pub async fn Fetcher::fetch_raw(self : Fetcher, input : JsValue, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(wasm_fetcher_fetch_raw(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+fn wasm_fetcher_connect_raw(self : Fetcher, address : JsValue, options : JsValue) -> JsValue = "cf_sys" "Fetcher_connect_raw"
+
+///|
+pub fn Fetcher::connect_raw(self : Fetcher, address : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_fetcher_connect_raw(self, address, js_opt_to_js(options)))
   raw
 }
 
@@ -1312,16 +1422,6 @@ fn wasm_as_val_headers(v : Headers) -> JsValue = "cf_sys" "identity"
 ///|
 pub fn Headers::as_js_value(self : Headers) -> JsValue {
   wasm_as_val_headers(self)
-}
-
-///|
-fn wasm_headers_ctor_new(init : JsValue) -> JsValue = "cf_sys" "Headers_ctor_new"
-
-///|
-/// Construct a new `Headers` object (`new Headers(init)`).
-pub fn Headers::new(init? : Array[(String, String)]) -> Headers raise CfError {
-  let raw = check_sync_result(wasm_headers_ctor_new(match init { Some(v) => headers_init_to_js(v); None => js_undefined() }))
-  Headers::from_js_value(raw)
 }
 
 ///|
@@ -1418,6 +1518,43 @@ pub fn Headers::delete(self : Headers, name : String) -> Unit raise CfError {
 }
 
 ///|
+fn wasm_headers_for_each_raw(self : Headers, callback : JsValue, this_arg : JsValue) -> JsValue = "cf_sys" "Headers_for_each_raw"
+
+///|
+pub fn Headers::for_each_raw(self : Headers, callback : JsValue, this_arg? : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_headers_for_each_raw(self, callback, js_opt_to_js(this_arg)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_headers_entries_raw(self : Headers) -> JsValue = "cf_sys" "Headers_entries_raw"
+
+///|
+pub fn Headers::entries_raw(self : Headers) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_headers_entries_raw(self))
+  raw
+}
+
+///|
+fn wasm_headers_keys_raw(self : Headers) -> JsValue = "cf_sys" "Headers_keys_raw"
+
+///|
+pub fn Headers::keys_raw(self : Headers) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_headers_keys_raw(self))
+  raw
+}
+
+///|
+fn wasm_headers_values_raw(self : Headers) -> JsValue = "cf_sys" "Headers_values_raw"
+
+///|
+pub fn Headers::values_raw(self : Headers) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_headers_values_raw(self))
+  raw
+}
+
+///|
 fn wasm_cast_request(v : JsValue) -> Request = "cf_sys" "identity"
 
 ///|
@@ -1457,12 +1594,12 @@ pub fn Request::body_used(self : Request) -> Bool raise CfError {
 }
 
 ///|
-fn wasm_request_get_http_method(self : Request) -> JsValue = "cf_sys" "Request_get_method"
+fn wasm_request_get_method_(self : Request) -> JsValue = "cf_sys" "Request_get_method"
 
 ///|
 /// The **`method`** read-only property of the Request interface contains the request's method (GET, POST, etc.) [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/method)
-pub fn Request::http_method(self : Request) -> String raise CfError {
-  let raw = check_sync_result(wasm_request_get_http_method(self))
+pub fn Request::method_(self : Request) -> String raise CfError {
+  let raw = check_sync_result(wasm_request_get_method_(self))
   js_as_string(raw)
 }
 
@@ -1497,45 +1634,84 @@ pub fn Request::redirect(self : Request) -> String raise CfError {
 }
 
 ///|
-fn wasm_request_get_cf(self : Request) -> JsValue = "cf_sys" "Request_get_cf"
+fn wasm_request_get_fetcher(self : Request) -> JsValue = "cf_sys" "Request_get_fetcher"
 
 ///|
-pub fn Request::cf(self : Request) -> Json? raise CfError {
-  let raw = check_sync_result(wasm_request_get_cf(self))
+pub fn Request::fetcher(self : Request) -> Fetcher? raise CfError {
+  let raw = check_sync_result(wasm_request_get_fetcher(self))
   let v = raw
   if js_is_nullish(v) {
     None
   } else {
-    Some(js_to_json(v))
+    Some(Fetcher::from_js_value(v))
   }
 }
 
 ///|
-fn wasm_request_ctor_new(input : String, init : JsValue) -> JsValue = "cf_sys" "Request_ctor_new"
+fn wasm_request_get_signal(self : Request) -> JsValue = "cf_sys" "Request_get_signal"
 
 ///|
-/// Construct a new `Request` (`new Request(input, init?)`).
-pub fn Request::new(input : String, init? : RequestInit) -> Request raise CfError {
-  let raw = check_sync_result(wasm_request_ctor_new(input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Request::from_js_value(raw)
+/// The read-only **`signal`** property of the Request interface returns the AbortSignal associated with the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/signal)
+pub fn Request::signal(self : Request) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_request_get_signal(self))
+  raw
+}
+
+///|
+fn wasm_request_get_cf(self : Request) -> JsValue = "cf_sys" "Request_get_cf"
+
+///|
+pub fn Request::cf(self : Request) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_request_get_cf(self))
+  raw
+}
+
+///|
+fn wasm_request_get_integrity(self : Request) -> JsValue = "cf_sys" "Request_get_integrity"
+
+///|
+/// The **`integrity`** read-only property of the Request interface contains the subresource integrity value of the request. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/integrity)
+pub fn Request::integrity(self : Request) -> String raise CfError {
+  let raw = check_sync_result(wasm_request_get_integrity(self))
+  js_as_string(raw)
+}
+
+///|
+fn wasm_request_get_keepalive(self : Request) -> JsValue = "cf_sys" "Request_get_keepalive"
+
+///|
+/// The **`keepalive`** read-only property of the Request interface contains the request's keepalive setting (true or false), which indicates whether the browser will keep the associated request alive if the page that initiated it is unloaded before the request is complete. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/keepalive)
+pub fn Request::keepalive(self : Request) -> Bool raise CfError {
+  let raw = check_sync_result(wasm_request_get_keepalive(self))
+  js_as_bool(raw)
+}
+
+///|
+fn wasm_request_get_cache(self : Request) -> JsValue = "cf_sys" "Request_get_cache"
+
+///|
+/// The **`cache`** read-only property of the Request interface contains the cache mode of the request. It controls how the request will interact with the browser's HTTP cache. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/cache)
+pub fn Request::cache(self : Request) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_request_get_cache(self))
+  raw
 }
 
 ///|
 fn wasm_request_array_buffer(self : Request) -> JsPromise = "cf_sys" "Request_array_buffer"
 
 ///|
-pub async fn Request::array_buffer(self : Request) -> JsValue raise CfError {
+pub async fn Request::array_buffer(self : Request) -> Bytes raise CfError {
   let raw = await_promise(wasm_request_array_buffer(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
 fn wasm_request_bytes(self : Request) -> JsPromise = "cf_sys" "Request_bytes"
 
 ///|
-pub async fn Request::bytes(self : Request) -> JsValue raise CfError {
+pub async fn Request::bytes(self : Request) -> Bytes raise CfError {
   let raw = await_promise(wasm_request_bytes(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
@@ -1548,12 +1724,30 @@ pub async fn Request::text(self : Request) -> String raise CfError {
 }
 
 ///|
-fn wasm_request_json(self : Request) -> JsPromise = "cf_sys" "Request_json"
+fn wasm_request_json_raw(self : Request) -> JsPromise = "cf_sys" "Request_json_raw"
 
 ///|
-pub async fn Request::json(self : Request) -> Json raise CfError {
-  let raw = await_promise(wasm_request_json(self))
-  js_to_json(raw)
+pub async fn Request::json_raw(self : Request) -> JsValue raise CfError {
+  let raw = await_promise(wasm_request_json_raw(self))
+  raw
+}
+
+///|
+fn wasm_request_form_data_raw(self : Request) -> JsPromise = "cf_sys" "Request_form_data_raw"
+
+///|
+pub async fn Request::form_data_raw(self : Request) -> JsValue raise CfError {
+  let raw = await_promise(wasm_request_form_data_raw(self))
+  raw
+}
+
+///|
+fn wasm_request_blob_raw(self : Request) -> JsPromise = "cf_sys" "Request_blob_raw"
+
+///|
+pub async fn Request::blob_raw(self : Request) -> JsValue raise CfError {
+  let raw = await_promise(wasm_request_blob_raw(self))
+  raw
 }
 
 ///|
@@ -1683,62 +1877,37 @@ pub fn Response::web_socket(self : Response) -> WebSocket? raise CfError {
 fn wasm_response_get_cf(self : Response) -> JsValue = "cf_sys" "Response_get_cf"
 
 ///|
-pub fn Response::cf(self : Response) -> Json? raise CfError {
+pub fn Response::cf(self : Response) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_response_get_cf(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  raw
 }
 
 ///|
-fn wasm_response_ctor_new(body : JsValue, init : JsValue) -> JsValue = "cf_sys" "Response_ctor_new"
+fn wasm_response_get_type_(self : Response) -> JsValue = "cf_sys" "Response_get_type"
 
 ///|
-/// Construct a new `Response` (`new Response(body?, init?)`).
-pub fn Response::new(body? : JsValue, init? : ResponseInit) -> Response raise CfError {
-  let raw = check_sync_result(wasm_response_ctor_new(js_opt_to_js(body), match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_response_static_from_json(data : JsValue, init : JsValue) -> JsValue = "cf_sys" "Response_static_from_json"
-
-///|
-/// Create a JSON `Response` (`Response.json(data, init?)`). Named `from_json` because MoonBit forbids a static method and an instance method (`Response::json(self)`) sharing one associated-function name.
-pub fn Response::from_json(data : Json, init? : ResponseInit) -> Response raise CfError {
-  let raw = check_sync_result(wasm_response_static_from_json(json_to_js(data), match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_response_static_redirect(url : String, status : JsValue) -> JsValue = "cf_sys" "Response_static_redirect"
-
-///|
-/// Create a redirect `Response` (`Response.redirect(url, status?)`).
-pub fn Response::redirect(url : String, status? : Double) -> Response raise CfError {
-  let raw = check_sync_result(wasm_response_static_redirect(url, to_json_opt_to_js(status)))
-  Response::from_js_value(raw)
+/// The **`type`** read-only property of the Response interface contains the type of the response. The type determines whether scripts are able to access the response body and headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/type)
+pub fn Response::type_(self : Response) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_response_get_type_(self))
+  raw
 }
 
 ///|
 fn wasm_response_array_buffer(self : Response) -> JsPromise = "cf_sys" "Response_array_buffer"
 
 ///|
-pub async fn Response::array_buffer(self : Response) -> JsValue raise CfError {
+pub async fn Response::array_buffer(self : Response) -> Bytes raise CfError {
   let raw = await_promise(wasm_response_array_buffer(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
 fn wasm_response_bytes(self : Response) -> JsPromise = "cf_sys" "Response_bytes"
 
 ///|
-pub async fn Response::bytes(self : Response) -> JsValue raise CfError {
+pub async fn Response::bytes(self : Response) -> Bytes raise CfError {
   let raw = await_promise(wasm_response_bytes(self))
-  raw
+  js_as_bytes(raw)
 }
 
 ///|
@@ -1751,12 +1920,30 @@ pub async fn Response::text(self : Response) -> String raise CfError {
 }
 
 ///|
-fn wasm_response_json(self : Response) -> JsPromise = "cf_sys" "Response_json"
+fn wasm_response_json_raw(self : Response) -> JsPromise = "cf_sys" "Response_json_raw"
 
 ///|
-pub async fn Response::json(self : Response) -> Json raise CfError {
-  let raw = await_promise(wasm_response_json(self))
-  js_to_json(raw)
+pub async fn Response::json_raw(self : Response) -> JsValue raise CfError {
+  let raw = await_promise(wasm_response_json_raw(self))
+  raw
+}
+
+///|
+fn wasm_response_form_data_raw(self : Response) -> JsPromise = "cf_sys" "Response_form_data_raw"
+
+///|
+pub async fn Response::form_data_raw(self : Response) -> JsValue raise CfError {
+  let raw = await_promise(wasm_response_form_data_raw(self))
+  raw
+}
+
+///|
+fn wasm_response_blob_raw(self : Response) -> JsPromise = "cf_sys" "Response_blob_raw"
+
+///|
+pub async fn Response::blob_raw(self : Response) -> JsValue raise CfError {
+  let raw = await_promise(wasm_response_blob_raw(self))
+  raw
 }
 
 ///|
@@ -1796,6 +1983,16 @@ pub fn WebSocket::ready_state(self : WebSocket) -> Double raise CfError {
 }
 
 ///|
+fn wasm_web_socket_get_buffered_amount(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_bufferedAmount"
+
+///|
+/// The **`WebSocket.bufferedAmount`** read-only property returns the number of bytes of data that have been queued using calls to send() but not yet transmitted to the network. This value resets to zero once all queued data has been sent. This value does not reset to zero when the connection is closed; if you keep calling send(), this will continue to climb. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/bufferedAmount)
+pub fn WebSocket::buffered_amount(self : WebSocket) -> Double raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_buffered_amount(self))
+  js_as_double(raw)
+}
+
+///|
 fn wasm_web_socket_get_url(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_url"
 
 ///|
@@ -1826,33 +2023,115 @@ pub fn WebSocket::protocol(self : WebSocket) -> String? raise CfError {
 }
 
 ///|
-fn wasm_web_socket_accept(self : WebSocket, options : JsValue) -> JsValue = "cf_sys" "WebSocket_accept"
+fn wasm_web_socket_get_extensions(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_extensions"
 
 ///|
-pub fn WebSocket::accept(self : WebSocket, options? : Json) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_web_socket_accept(self, json_opt_to_js(options)))
+/// The **`WebSocket.extensions`** read-only property returns the extensions selected by the server. This is currently only the empty string or a list of extensions as negotiated by the connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)
+pub fn WebSocket::extensions(self : WebSocket) -> String? raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_extensions(self))
+  let v = raw
+  if js_is_nullish(v) {
+    None
+  } else {
+    Some(js_as_string(v))
+  }
+}
+
+///|
+fn wasm_web_socket_get_binary_type(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_binaryType"
+
+///|
+/// The **`WebSocket.binaryType`** property controls the type of binary data being received over the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/binaryType)
+pub fn WebSocket::binary_type(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_binary_type(self))
+  raw
+}
+
+///|
+fn wasm_web_socket_get_onopen(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onopen"
+
+///|
+pub fn WebSocket::onopen(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_onopen(self))
+  raw
+}
+
+///|
+fn wasm_web_socket_get_onmessage(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onmessage"
+
+///|
+pub fn WebSocket::onmessage(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_onmessage(self))
+  raw
+}
+
+///|
+fn wasm_web_socket_get_onclose(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onclose"
+
+///|
+pub fn WebSocket::onclose(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_onclose(self))
+  raw
+}
+
+///|
+fn wasm_web_socket_get_onerror(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onerror"
+
+///|
+pub fn WebSocket::onerror(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_get_onerror(self))
+  raw
+}
+
+///|
+fn wasm_web_socket_add_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "WebSocket_add_event_listener_raw"
+
+///|
+/// The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)
+pub fn WebSocket::add_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_web_socket_add_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_web_socket_send_text(self : WebSocket, message : String) -> JsValue = "cf_sys" "WebSocket_send_text"
+fn wasm_web_socket_remove_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "WebSocket_remove_event_listener_raw"
 
 ///|
-/// The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)
-pub fn WebSocket::send_text(self : WebSocket, message : String) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_web_socket_send_text(self, message))
+/// The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)
+pub fn WebSocket::remove_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_web_socket_remove_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_web_socket_send_bytes(self : WebSocket, message : JsValue) -> JsValue = "cf_sys" "WebSocket_send_bytes"
+fn wasm_web_socket_dispatch_event_raw(self : WebSocket, event : JsValue) -> JsValue = "cf_sys" "WebSocket_dispatch_event_raw"
+
+///|
+/// The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)
+pub fn WebSocket::dispatch_event_raw(self : WebSocket, event : JsValue) -> Bool raise CfError {
+  let raw = check_sync_result(wasm_web_socket_dispatch_event_raw(self, event))
+  js_as_bool(raw)
+}
+
+///|
+fn wasm_web_socket_accept_raw(self : WebSocket, options : JsValue) -> JsValue = "cf_sys" "WebSocket_accept_raw"
+
+///|
+pub fn WebSocket::accept_raw(self : WebSocket, options? : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_web_socket_accept_raw(self, js_opt_to_js(options)))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_web_socket_send_raw(self : WebSocket, message : JsValue) -> JsValue = "cf_sys" "WebSocket_send_raw"
 
 ///|
 /// The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)
-pub fn WebSocket::send_bytes(self : WebSocket, message : JsValue) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_web_socket_send_bytes(self, message))
+pub fn WebSocket::send_raw(self : WebSocket, message : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_web_socket_send_raw(self, message))
   let _ = raw
   ()
 }
@@ -1869,27 +2148,22 @@ pub fn WebSocket::close(self : WebSocket, code? : Double, reason? : String) -> U
 }
 
 ///|
-fn wasm_web_socket_serialize_attachment(self : WebSocket, attachment : JsValue) -> JsValue = "cf_sys" "WebSocket_serialize_attachment"
+fn wasm_web_socket_serialize_attachment_raw(self : WebSocket, attachment : JsValue) -> JsValue = "cf_sys" "WebSocket_serialize_attachment_raw"
 
 ///|
-pub fn WebSocket::serialize_attachment(self : WebSocket, attachment : JsValue) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_web_socket_serialize_attachment(self, attachment))
+pub fn WebSocket::serialize_attachment_raw(self : WebSocket, attachment : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_web_socket_serialize_attachment_raw(self, attachment))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_web_socket_deserialize_attachment(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_deserialize_attachment"
+fn wasm_web_socket_deserialize_attachment_raw(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_deserialize_attachment_raw"
 
 ///|
-pub fn WebSocket::deserialize_attachment(self : WebSocket) -> JsValue? raise CfError {
-  let raw = check_sync_result(wasm_web_socket_deserialize_attachment(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(v)
-  }
+pub fn WebSocket::deserialize_attachment_raw(self : WebSocket) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_web_socket_deserialize_attachment_raw(self))
+  raw
 }
 
 ///|
@@ -1909,54 +2183,73 @@ pub fn ReadableStream::as_js_value(self : ReadableStream) -> JsValue {
 }
 
 ///|
-fn wasm_readable_stream_cancel(self : ReadableStream, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStream_cancel"
+fn wasm_readable_stream_get_locked(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_get_locked"
+
+///|
+/// The **`locked`** read-only property of the ReadableStream interface returns whether or not the readable stream is locked to a reader. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/locked)
+pub fn ReadableStream::locked(self : ReadableStream) -> Bool raise CfError {
+  let raw = check_sync_result(wasm_readable_stream_get_locked(self))
+  js_as_bool(raw)
+}
+
+///|
+fn wasm_readable_stream_cancel_raw(self : ReadableStream, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStream_cancel_raw"
 
 ///|
 /// The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)
-pub async fn ReadableStream::cancel(self : ReadableStream, reason? : String) -> Unit raise CfError {
-  let raw = await_promise(wasm_readable_stream_cancel(self, string_opt_to_js(reason)))
+pub async fn ReadableStream::cancel_raw(self : ReadableStream, reason? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_readable_stream_cancel_raw(self, js_opt_to_js(reason)))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_readable_stream_get_reader(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_get_reader"
+fn wasm_readable_stream_get_reader_raw(self : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_get_reader_raw"
 
 ///|
 /// The **`getReader()`** method of the ReadableStream interface creates a reader and locks the stream to it. While the stream is locked, no other reader can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/getReader)
-pub fn ReadableStream::get_reader(self : ReadableStream) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_readable_stream_get_reader(self))
+pub fn ReadableStream::get_reader_raw(self : ReadableStream, options? : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_readable_stream_get_reader_raw(self, js_opt_to_js(options)))
   raw
 }
 
 ///|
-fn wasm_readable_stream_pipe_through(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_pipe_through"
+fn wasm_readable_stream_pipe_through_raw(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_pipe_through_raw"
 
 ///|
 /// The **`pipeThrough()`** method of the ReadableStream interface provides a chainable way of piping the current stream through a transform stream or any other writable/readable pair. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeThrough)
-pub fn ReadableStream::pipe_through(self : ReadableStream, transform : JsValue, options? : Json) -> ReadableStream raise CfError {
-  let raw = check_sync_result(wasm_readable_stream_pipe_through(self, transform, json_opt_to_js(options)))
+pub fn ReadableStream::pipe_through_raw(self : ReadableStream, transform : JsValue, options? : JsValue) -> ReadableStream raise CfError {
+  let raw = check_sync_result(wasm_readable_stream_pipe_through_raw(self, transform, js_opt_to_js(options)))
   ReadableStream::from_js_value(raw)
 }
 
 ///|
-fn wasm_readable_stream_pipe_to(self : ReadableStream, destination : WritableStream, options : JsValue) -> JsPromise = "cf_sys" "ReadableStream_pipe_to"
+fn wasm_readable_stream_pipe_to_raw(self : ReadableStream, destination : WritableStream, options : JsValue) -> JsPromise = "cf_sys" "ReadableStream_pipe_to_raw"
 
 ///|
 /// The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)
-pub async fn ReadableStream::pipe_to(self : ReadableStream, destination : WritableStream, options? : Json) -> Unit raise CfError {
-  let raw = await_promise(wasm_readable_stream_pipe_to(self, destination, json_opt_to_js(options)))
+pub async fn ReadableStream::pipe_to_raw(self : ReadableStream, destination : WritableStream, options? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_readable_stream_pipe_to_raw(self, destination, js_opt_to_js(options)))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_readable_stream_tee(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_tee"
+fn wasm_readable_stream_tee_raw(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_tee_raw"
 
 ///|
 /// The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)
-pub fn ReadableStream::tee(self : ReadableStream) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_readable_stream_tee(self))
+pub fn ReadableStream::tee_raw(self : ReadableStream) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_readable_stream_tee_raw(self))
+  raw
+}
+
+///|
+fn wasm_readable_stream_values_raw(self : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_values_raw"
+
+///|
+pub fn ReadableStream::values_raw(self : ReadableStream, options? : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_readable_stream_values_raw(self, js_opt_to_js(options)))
   raw
 }
 
@@ -1977,12 +2270,22 @@ pub fn WritableStream::as_js_value(self : WritableStream) -> JsValue {
 }
 
 ///|
-fn wasm_writable_stream_abort(self : WritableStream, reason : JsValue) -> JsPromise = "cf_sys" "WritableStream_abort"
+fn wasm_writable_stream_get_locked(self : WritableStream) -> JsValue = "cf_sys" "WritableStream_get_locked"
+
+///|
+/// The **`locked`** read-only property of the WritableStream interface returns a boolean indicating whether the WritableStream is locked to a writer. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/locked)
+pub fn WritableStream::locked(self : WritableStream) -> Bool raise CfError {
+  let raw = check_sync_result(wasm_writable_stream_get_locked(self))
+  js_as_bool(raw)
+}
+
+///|
+fn wasm_writable_stream_abort_raw(self : WritableStream, reason : JsValue) -> JsPromise = "cf_sys" "WritableStream_abort_raw"
 
 ///|
 /// The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)
-pub async fn WritableStream::abort(self : WritableStream, reason? : String) -> Unit raise CfError {
-  let raw = await_promise(wasm_writable_stream_abort(self, string_opt_to_js(reason)))
+pub async fn WritableStream::abort_raw(self : WritableStream, reason? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_writable_stream_abort_raw(self, js_opt_to_js(reason)))
   let _ = raw
   ()
 }
@@ -1999,12 +2302,12 @@ pub async fn WritableStream::close(self : WritableStream) -> Unit raise CfError 
 }
 
 ///|
-fn wasm_writable_stream_get_writer(self : WritableStream) -> JsValue = "cf_sys" "WritableStream_get_writer"
+fn wasm_writable_stream_get_writer_raw(self : WritableStream) -> JsValue = "cf_sys" "WritableStream_get_writer_raw"
 
 ///|
 /// The **`getWriter()`** method of the WritableStream interface returns a new instance of WritableStreamDefaultWriter and locks the stream to that instance. While the stream is locked, no other writer can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/getWriter)
-pub fn WritableStream::get_writer(self : WritableStream) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_writable_stream_get_writer(self))
+pub fn WritableStream::get_writer_raw(self : WritableStream) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_writable_stream_get_writer_raw(self))
   raw
 }
 
@@ -2035,6 +2338,25 @@ pub fn Crypto::subtle(self : Crypto) -> SubtleCrypto raise CfError {
 }
 
 ///|
+fn wasm_crypto_get_digest_stream(self : Crypto) -> JsValue = "cf_sys" "Crypto_get_DigestStream"
+
+///|
+pub fn Crypto::digest_stream(self : Crypto) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_crypto_get_digest_stream(self))
+  raw
+}
+
+///|
+fn wasm_crypto_get_random_values_raw(self : Crypto, buffer : JsValue) -> JsValue = "cf_sys" "Crypto_get_random_values_raw"
+
+///|
+/// The **`Crypto.getRandomValues()`** method lets you get cryptographically strong random values. The array given as the parameter is filled with random numbers (random in its cryptographic meaning). [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/getRandomValues)
+pub fn Crypto::get_random_values_raw(self : Crypto, buffer : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_crypto_get_random_values_raw(self, buffer))
+  raw
+}
+
+///|
 fn wasm_crypto_random_uuid(self : Crypto) -> JsValue = "cf_sys" "Crypto_random_uuid"
 
 ///|
@@ -2061,131 +2383,131 @@ pub fn SubtleCrypto::as_js_value(self : SubtleCrypto) -> JsValue {
 }
 
 ///|
-fn wasm_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValue, key : JsValue, plain_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_encrypt"
+fn wasm_subtle_crypto_encrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, plain_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_encrypt_raw"
 
 ///|
 /// The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : V, key : JsValue, plain_text : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_encrypt(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, plain_text))
-  raw
+pub async fn SubtleCrypto::encrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, plain_text : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_encrypt_raw(self, algorithm, key, plain_text))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValue, key : JsValue, cipher_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_decrypt"
+fn wasm_subtle_crypto_decrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, cipher_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_decrypt_raw"
 
 ///|
 /// The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as "ciphertext"). It returns a Promise which will be fulfilled with the decrypted data (also known as "plaintext"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : V, key : JsValue, cipher_text : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_decrypt(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, cipher_text))
-  raw
+pub async fn SubtleCrypto::decrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, cipher_text : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_decrypt_raw(self, algorithm, key, cipher_text))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, key : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_sign"
+fn wasm_subtle_crypto_sign_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_sign_raw"
 
 ///|
 /// The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::sign(self : SubtleCrypto, algorithm : V, key : JsValue, data : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_sign(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, data))
-  raw
+pub async fn SubtleCrypto::sign_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, data : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_sign_raw(self, algorithm, key, data))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue, key : JsValue, signature : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_verify"
+fn wasm_subtle_crypto_verify_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, signature : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_verify_raw"
 
 ///|
 /// The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::verify(self : SubtleCrypto, algorithm : V, key : JsValue, signature : JsValue, data : JsValue) -> Bool raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_verify(self, CryptoAlgorithm::to_js_algorithm(algorithm), key, signature, data))
+pub async fn SubtleCrypto::verify_raw(self : SubtleCrypto, algorithm : JsValue, key : JsValue, signature : JsValue, data : JsValue) -> Bool raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_verify_raw(self, algorithm, key, signature, data))
   js_as_bool(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_digest"
+fn wasm_subtle_crypto_digest_raw(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_digest_raw"
 
 ///|
 /// The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::digest(self : SubtleCrypto, algorithm : V, data : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_digest(self, CryptoAlgorithm::to_js_algorithm(algorithm), data))
-  raw
+pub async fn SubtleCrypto::digest_raw(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_digest_raw(self, algorithm, data))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_generate_key(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_generate_key"
+fn wasm_subtle_crypto_generate_key_raw(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_generate_key_raw"
 
 ///|
 /// The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : V, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_generate_key(self, CryptoAlgorithm::to_js_algorithm(algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::generate_key_raw(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_generate_key_raw(self, algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
 ///|
-fn wasm_subtle_crypto_derive_key(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, derived_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_key"
+fn wasm_subtle_crypto_derive_key_raw(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, derived_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_key_raw"
 
 ///|
 /// The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)
-pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : V, base_key : JsValue, derived_key_algorithm : W, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_derive_key(self, CryptoAlgorithm::to_js_algorithm(algorithm), base_key, CryptoAlgorithm::to_js_algorithm(derived_key_algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::derive_key_raw(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, derived_key_algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_derive_key_raw(self, algorithm, base_key, derived_key_algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
 ///|
-fn wasm_subtle_crypto_derive_bits(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, length : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_bits"
+fn wasm_subtle_crypto_derive_bits_raw(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, length : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_bits_raw"
 
 ///|
 /// The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : V, base_key : JsValue, length? : Double) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_derive_bits(self, CryptoAlgorithm::to_js_algorithm(algorithm), base_key, to_json_opt_to_js(length)))
-  raw
+pub async fn SubtleCrypto::derive_bits_raw(self : SubtleCrypto, algorithm : JsValue, base_key : JsValue, length? : Double) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_derive_bits_raw(self, algorithm, base_key, to_json_opt_to_js(length)))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_import_key"
+fn wasm_subtle_crypto_import_key_raw(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_import_key_raw"
 
 ///|
 /// The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : V, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_import_key(self, format, key_data, CryptoAlgorithm::to_js_algorithm(algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::import_key_raw(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_import_key_raw(self, format, key_data, algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
 ///|
-fn wasm_subtle_crypto_export_key(self : SubtleCrypto, format : String, key : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_export_key"
+fn wasm_subtle_crypto_export_key_raw(self : SubtleCrypto, format : String, key : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_export_key_raw"
 
 ///|
 /// The **`exportKey()`** method of the SubtleCrypto interface exports a key: that is, it takes as input a CryptoKey object and gives you the key in an external, portable format. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/exportKey)
-pub async fn SubtleCrypto::export_key(self : SubtleCrypto, format : String, key : JsValue) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_export_key(self, format, key))
+pub async fn SubtleCrypto::export_key_raw(self : SubtleCrypto, format : String, key : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_export_key_raw(self, format, key))
   raw
 }
 
 ///|
-fn wasm_subtle_crypto_wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_wrap_key"
+fn wasm_subtle_crypto_wrap_key_raw(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_wrap_key_raw"
 
 ///|
 /// The **`wrapKey()`** method of the SubtleCrypto interface "wraps" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)
-pub async fn[V : CryptoAlgorithm] SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : V) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_wrap_key(self, format, key, wrapping_key, CryptoAlgorithm::to_js_algorithm(wrap_algorithm)))
-  raw
+pub async fn SubtleCrypto::wrap_key_raw(self : SubtleCrypto, format : String, key : JsValue, wrapping_key : JsValue, wrap_algorithm : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_wrap_key_raw(self, format, key, wrapping_key, wrap_algorithm))
+  js_as_bytes(raw)
 }
 
 ///|
-fn wasm_subtle_crypto_unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_unwrap_key"
+fn wasm_subtle_crypto_unwrap_key_raw(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_unwrap_key_raw"
 
 ///|
 /// The **`unwrapKey()`** method of the SubtleCrypto interface "unwraps" a key. This means that it takes as its input a key that has been exported and then encrypted (also called "wrapped"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)
-pub async fn[V : CryptoAlgorithm, W : CryptoAlgorithm] SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : V, unwrapped_key_algorithm : W, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(wasm_subtle_crypto_unwrap_key(self, format, wrapped_key, unwrapping_key, CryptoAlgorithm::to_js_algorithm(unwrap_algorithm), CryptoAlgorithm::to_js_algorithm(unwrapped_key_algorithm), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::unwrap_key_raw(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : JsValue, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_subtle_crypto_unwrap_key_raw(self, format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
 ///|
-fn wasm_subtle_crypto_timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue = "cf_sys" "SubtleCrypto_timing_safe_equal"
+fn wasm_subtle_crypto_timing_safe_equal_raw(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue = "cf_sys" "SubtleCrypto_timing_safe_equal_raw"
 
 ///|
-pub fn SubtleCrypto::timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> Bool raise CfError {
-  let raw = check_sync_result(wasm_subtle_crypto_timing_safe_equal(self, a, b))
+pub fn SubtleCrypto::timing_safe_equal_raw(self : SubtleCrypto, a : JsValue, b : JsValue) -> Bool raise CfError {
+  let raw = check_sync_result(wasm_subtle_crypto_timing_safe_equal_raw(self, a, b))
   js_as_bool(raw)
 }
 
@@ -2206,20 +2528,20 @@ pub fn Cache::as_js_value(self : Cache) -> JsValue {
 }
 
 ///|
-fn wasm_cache_delete(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_delete"
+fn wasm_cache_delete_raw(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_delete_raw"
 
 ///|
-pub async fn Cache::delete(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Bool raise CfError {
-  let raw = await_promise(wasm_cache_delete(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Cache::delete_raw(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Bool raise CfError {
+  let raw = await_promise(wasm_cache_delete_raw(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   js_as_bool(raw)
 }
 
 ///|
-fn wasm_cache_match_(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_match_"
+fn wasm_cache_match_raw(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_match_raw"
 
 ///|
-pub async fn Cache::match_(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Response? raise CfError {
-  let raw = await_promise(wasm_cache_match_(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Cache::match_raw(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Response? raise CfError {
+  let raw = await_promise(wasm_cache_match_raw(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let v = raw
   if js_is_nullish(v) {
     None
@@ -2229,11 +2551,11 @@ pub async fn Cache::match_(self : Cache, request : JsValue, options? : CacheQuer
 }
 
 ///|
-fn wasm_cache_put(self : Cache, request : JsValue, response : Response) -> JsPromise = "cf_sys" "Cache_put"
+fn wasm_cache_put_raw(self : Cache, request : JsValue, response : Response) -> JsPromise = "cf_sys" "Cache_put_raw"
 
 ///|
-pub async fn Cache::put(self : Cache, request : JsValue, response : Response) -> Unit raise CfError {
-  let raw = await_promise(wasm_cache_put(self, request, response))
+pub async fn Cache::put_raw(self : Cache, request : JsValue, response : Response) -> Unit raise CfError {
+  let raw = await_promise(wasm_cache_put_raw(self, request, response))
   let _ = raw
   ()
 }
@@ -2304,39 +2626,66 @@ pub fn Ai::ai_gateway_log_id(self : Ai) -> String? raise CfError {
 }
 
 ///|
-fn wasm_ai_gateway(self : Ai, gateway_id : String) -> JsValue = "cf_sys" "Ai_gateway"
+fn wasm_ai_gateway_raw(self : Ai, gateway_id : String) -> JsValue = "cf_sys" "Ai_gateway_raw"
 
 ///|
-pub fn Ai::gateway(self : Ai, gateway_id : String) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_ai_gateway(self, gateway_id))
+pub fn Ai::gateway_raw(self : Ai, gateway_id : String) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_ai_gateway_raw(self, gateway_id))
   raw
 }
 
 ///|
-fn wasm_ai_run(self : Ai, model : String, inputs : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Ai_run"
+fn wasm_ai_websearch_raw(self : Ai, request : JsValue) -> JsPromise = "cf_sys" "Ai_websearch_raw"
 
 ///|
-pub async fn Ai::run(self : Ai, model : String, inputs : Json, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_run(self, model, json_to_js(inputs), json_opt_to_js(options)))
-  js_to_json(raw)
+pub async fn Ai::websearch_raw(self : Ai, request : JsValue) -> Response raise CfError {
+  let raw = await_promise(wasm_ai_websearch_raw(self, request))
+  Response::from_js_value(raw)
 }
 
 ///|
-fn wasm_ai_models(self : Ai, params : JsValue) -> JsPromise = "cf_sys" "Ai_models"
+fn wasm_ai_ai_search(self : Ai) -> JsValue = "cf_sys" "Ai_ai_search"
 
 ///|
-pub async fn Ai::models(self : Ai, params? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_models(self, json_opt_to_js(params)))
-  js_to_json(raw)
+pub fn Ai::ai_search(self : Ai) -> AiSearchNamespace raise CfError {
+  let raw = check_sync_result(wasm_ai_ai_search(self))
+  AiSearchNamespace::from_js_value(raw)
 }
 
 ///|
-fn wasm_ai_to_markdown(self : Ai, files : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Ai_to_markdown"
+fn wasm_ai_autorag_raw(self : Ai, autorag_id : String) -> JsValue = "cf_sys" "Ai_autorag_raw"
 
 ///|
-pub async fn Ai::to_markdown(self : Ai, files : Json, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_to_markdown(self, json_to_js(files), json_opt_to_js(options)))
-  js_to_json(raw)
+pub fn Ai::autorag_raw(self : Ai, autorag_id : String) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_ai_autorag_raw(self, autorag_id))
+  raw
+}
+
+///|
+fn wasm_ai_run_raw(self : Ai, model : JsValue, inputs : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Ai_run_raw"
+
+///|
+pub async fn Ai::run_raw(self : Ai, model : JsValue, inputs : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_run_raw(self, model, inputs, js_opt_to_js(options)))
+  raw
+}
+
+///|
+fn wasm_ai_models_raw(self : Ai, params : JsValue) -> JsPromise = "cf_sys" "Ai_models_raw"
+
+///|
+pub async fn Ai::models_raw(self : Ai, params? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_models_raw(self, js_opt_to_js(params)))
+  raw
+}
+
+///|
+fn wasm_ai_to_markdown_raw(self : Ai, files : JsValue, options : JsValue) -> JsValue = "cf_sys" "Ai_to_markdown_raw"
+
+///|
+pub fn Ai::to_markdown_raw(self : Ai, files? : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_ai_to_markdown_raw(self, js_opt_to_js(files), js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -2356,22 +2705,22 @@ pub fn Vectorize::as_js_value(self : Vectorize) -> JsValue {
 }
 
 ///|
-fn wasm_vectorize_describe(self : Vectorize) -> JsPromise = "cf_sys" "Vectorize_describe"
+fn wasm_vectorize_describe_raw(self : Vectorize) -> JsPromise = "cf_sys" "Vectorize_describe_raw"
 
 ///|
 /// Get information about the currently bound index.
-pub async fn Vectorize::describe(self : Vectorize) -> Json raise CfError {
-  let raw = await_promise(wasm_vectorize_describe(self))
-  js_to_json(raw)
+pub async fn Vectorize::describe_raw(self : Vectorize) -> JsValue raise CfError {
+  let raw = await_promise(wasm_vectorize_describe_raw(self))
+  raw
 }
 
 ///|
-fn wasm_vectorize_query(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Vectorize_query"
+fn wasm_vectorize_query_raw(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Vectorize_query_raw"
 
 ///|
 /// Use the provided vector to perform a similarity search across the index.
-pub async fn Vectorize::query(self : Vectorize, vector : Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
-  let raw = await_promise(wasm_vectorize_query(self, js_array_from_values(vector.map(fn(__v) { js_from_double(__v) })), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Vectorize::query_raw(self : Vectorize, vector : JsValue, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
+  let raw = await_promise(wasm_vectorize_query_raw(self, vector, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -2386,22 +2735,22 @@ pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, option
 }
 
 ///|
-fn wasm_vectorize_insert(self : Vectorize, vectors : JsValue) -> JsPromise = "cf_sys" "Vectorize_insert"
+fn wasm_vectorize_insert_raw(self : Vectorize, vectors : JsValue) -> JsPromise = "cf_sys" "Vectorize_insert_raw"
 
 ///|
 /// Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.
-pub async fn Vectorize::insert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
-  let raw = await_promise(wasm_vectorize_insert(self, json_to_js(vectors)))
+pub async fn Vectorize::insert_raw(self : Vectorize, vectors : JsValue) -> VectorizeAsyncMutation raise CfError {
+  let raw = await_promise(wasm_vectorize_insert_raw(self, vectors))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_vectorize_upsert(self : Vectorize, vectors : JsValue) -> JsPromise = "cf_sys" "Vectorize_upsert"
+fn wasm_vectorize_upsert_raw(self : Vectorize, vectors : JsValue) -> JsPromise = "cf_sys" "Vectorize_upsert_raw"
 
 ///|
 /// Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.
-pub async fn Vectorize::upsert(self : Vectorize, vectors : Json) -> VectorizeAsyncMutation raise CfError {
-  let raw = await_promise(wasm_vectorize_upsert(self, json_to_js(vectors)))
+pub async fn Vectorize::upsert_raw(self : Vectorize, vectors : JsValue) -> VectorizeAsyncMutation raise CfError {
+  let raw = await_promise(wasm_vectorize_upsert_raw(self, vectors))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -2416,13 +2765,13 @@ pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> 
 }
 
 ///|
-fn wasm_vectorize_get_by_ids(self : Vectorize, ids : JsValue) -> JsPromise = "cf_sys" "Vectorize_get_by_ids"
+fn wasm_vectorize_get_by_ids_raw(self : Vectorize, ids : JsValue) -> JsPromise = "cf_sys" "Vectorize_get_by_ids_raw"
 
 ///|
 /// Get a list of vectors with a matching id.
-pub async fn Vectorize::get_by_ids(self : Vectorize, ids : Array[String]) -> Json raise CfError {
-  let raw = await_promise(wasm_vectorize_get_by_ids(self, js_array_from_values(ids.map(fn(__v) { js_from_string(__v) }))))
-  js_to_json(raw)
+pub async fn Vectorize::get_by_ids_raw(self : Vectorize, ids : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(wasm_vectorize_get_by_ids_raw(self, js_array_from_values(ids.map(fn(__v) { js_from_string(__v) }))))
+  raw
 }
 
 ///|
@@ -2442,21 +2791,30 @@ pub fn Queue::as_js_value(self : Queue) -> JsValue {
 }
 
 ///|
-fn wasm_queue_send(self : Queue, message : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send"
+fn wasm_queue_metrics_raw(self : Queue) -> JsPromise = "cf_sys" "Queue_metrics_raw"
 
 ///|
-pub async fn Queue::send(self : Queue, message : Json, options? : QueueSendOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_queue_send(self, json_to_js(message), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn Queue::metrics_raw(self : Queue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_queue_metrics_raw(self))
+  raw
 }
 
 ///|
-fn wasm_queue_send_batch(self : Queue, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_batch"
+fn wasm_queue_send_raw(self : Queue, message : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_raw"
 
 ///|
-pub async fn Queue::send_batch(self : Queue, messages : Json, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_queue_send_batch(self, json_to_js(messages), json_opt_to_js(options)))
-  js_to_json(raw)
+pub async fn Queue::send_raw(self : Queue, message : JsValue, options? : QueueSendOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_queue_send_raw(self, message, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
+}
+
+///|
+fn wasm_queue_send_batch_raw(self : Queue, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_batch_raw"
+
+///|
+pub async fn Queue::send_batch_raw(self : Queue, messages : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_queue_send_batch_raw(self, messages, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -2540,12 +2898,12 @@ pub fn Hyperdrive::database(self : Hyperdrive) -> String raise CfError {
 }
 
 ///|
-fn wasm_hyperdrive_connect(self : Hyperdrive) -> JsValue = "cf_sys" "Hyperdrive_connect"
+fn wasm_hyperdrive_connect_raw(self : Hyperdrive) -> JsValue = "cf_sys" "Hyperdrive_connect_raw"
 
 ///|
 /// Connect directly to Hyperdrive as if it's your database, returning a TCP socket. Calling this method returns an identical socket to if you call `connect("host:port")` using the `host` and `port` fields from this object. Pick whichever approach works better with your preferred DB client library. Note that this socket is not yet authenticated -- it's expected that your code (or preferably, the client library of your choice) will authenticate using the information in this class's readonly fields.
-pub fn Hyperdrive::connect(self : Hyperdrive) -> JsValue raise CfError {
-  let raw = check_sync_result(wasm_hyperdrive_connect(self))
+pub fn Hyperdrive::connect_raw(self : Hyperdrive) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_hyperdrive_connect_raw(self))
   raw
 }
 
@@ -2618,11 +2976,11 @@ pub fn DispatchNamespace::as_js_value(self : DispatchNamespace) -> JsValue {
 }
 
 ///|
-fn wasm_dispatch_namespace_get(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue = "cf_sys" "DispatchNamespace_get"
+fn wasm_dispatch_namespace_get_raw(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue = "cf_sys" "DispatchNamespace_get_raw"
 
 ///|
-pub fn DispatchNamespace::get(self : DispatchNamespace, name : String, args? : Json, options? : Json) -> Fetcher raise CfError {
-  let raw = check_sync_result(wasm_dispatch_namespace_get(self, name, json_opt_to_js(args), json_opt_to_js(options)))
+pub fn DispatchNamespace::get_raw(self : DispatchNamespace, name : String, args? : JsValue, options? : JsValue) -> Fetcher raise CfError {
+  let raw = check_sync_result(wasm_dispatch_namespace_get_raw(self, name, js_opt_to_js(args), js_opt_to_js(options)))
   Fetcher::from_js_value(raw)
 }
 
@@ -2673,16 +3031,6 @@ pub fn EmailMessage::raw(self : EmailMessage) -> ReadableStream raise CfError {
 }
 
 ///|
-fn wasm_email_message_ctor_new(from : String, to : String, raw : JsValue) -> JsValue = "cf_sys" "EmailMessage_ctor_new"
-
-///|
-/// Construct a new `EmailMessage` imported from `"cloudflare:email"` (`new EmailMessage(from, to, raw)`).
-pub fn[V : EmailMessageBody] EmailMessage::new(from : String, to : String, raw : V) -> EmailMessage raise CfError {
-  let raw = check_sync_result(wasm_email_message_ctor_new(from, to, EmailMessageBody::to_js_email_body(raw)))
-  EmailMessage::from_js_value(raw)
-}
-
-///|
 fn wasm_cast_send_email(v : JsValue) -> SendEmail = "cf_sys" "identity"
 
 ///|
@@ -2699,11 +3047,11 @@ pub fn SendEmail::as_js_value(self : SendEmail) -> JsValue {
 }
 
 ///|
-fn wasm_send_email_send(self : SendEmail, message : JsValue) -> JsPromise = "cf_sys" "SendEmail_send"
+fn wasm_send_email_send_raw(self : SendEmail, message : JsValue) -> JsPromise = "cf_sys" "SendEmail_send_raw"
 
 ///|
-pub async fn[V : SendEmailInput] SendEmail::send(self : SendEmail, message : V) -> EmailSendResult raise CfError {
-  let raw = await_promise(wasm_send_email_send(self, SendEmailInput::to_js_email_input(message)))
+pub async fn SendEmail::send_raw(self : SendEmail, message : JsValue) -> EmailSendResult raise CfError {
+  let raw = await_promise(wasm_send_email_send_raw(self, message))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -2736,17 +3084,17 @@ pub fn Container::running(self : Container) -> Bool raise CfError {
 fn wasm_container_get_images(self : Container) -> JsValue = "cf_sys" "Container_get_images"
 
 ///|
-pub fn Container::images(self : Container) -> Json raise CfError {
+pub fn Container::images(self : Container) -> Map[String, String] raise CfError {
   let raw = check_sync_result(wasm_container_get_images(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_container_start(self : Container, options : JsValue) -> JsValue = "cf_sys" "Container_start"
+fn wasm_container_start_raw(self : Container, options : JsValue) -> JsValue = "cf_sys" "Container_start_raw"
 
 ///|
-pub fn Container::start(self : Container, options? : Json) -> Unit raise CfError {
-  let raw = check_sync_result(wasm_container_start(self, json_opt_to_js(options)))
+pub fn Container::start_raw(self : Container, options? : JsValue) -> Unit raise CfError {
+  let raw = check_sync_result(wasm_container_start_raw(self, js_opt_to_js(options)))
   let _ = raw
   ()
 }
@@ -2762,11 +3110,11 @@ pub async fn Container::monitor(self : Container) -> Unit raise CfError {
 }
 
 ///|
-fn wasm_container_destroy(self : Container, error : JsValue) -> JsPromise = "cf_sys" "Container_destroy"
+fn wasm_container_destroy_raw(self : Container, error : JsValue) -> JsPromise = "cf_sys" "Container_destroy_raw"
 
 ///|
-pub async fn Container::destroy(self : Container, error? : String) -> Unit raise CfError {
-  let raw = await_promise(wasm_container_destroy(self, string_opt_to_js(error)))
+pub async fn Container::destroy_raw(self : Container, error? : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_container_destroy_raw(self, js_opt_to_js(error)))
   let _ = raw
   ()
 }
@@ -2791,36 +3139,70 @@ pub fn Container::get_tcp_port(self : Container, port : Double) -> Fetcher raise
 }
 
 ///|
-fn wasm_container_set_inactivity_timeout(self : Container, duration_ms : Double) -> JsPromise = "cf_sys" "Container_set_inactivity_timeout"
+fn wasm_container_set_inactivity_timeout_raw(self : Container, duration_ms : JsValue) -> JsPromise = "cf_sys" "Container_set_inactivity_timeout_raw"
 
 ///|
-pub async fn Container::set_inactivity_timeout(self : Container, duration_ms : Double) -> Unit raise CfError {
-  let raw = await_promise(wasm_container_set_inactivity_timeout(self, duration_ms))
+pub async fn Container::set_inactivity_timeout_raw(self : Container, duration_ms : JsValue) -> Unit raise CfError {
+  let raw = await_promise(wasm_container_set_inactivity_timeout_raw(self, duration_ms))
   let _ = raw
   ()
 }
 
 ///|
-fn wasm_container_exec(self : Container, cmd : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Container_exec"
+fn wasm_container_intercept_outbound_http(self : Container, addr : String, binding : Fetcher) -> JsPromise = "cf_sys" "Container_intercept_outbound_http"
 
 ///|
-pub async fn Container::exec(self : Container, cmd : Array[String], options? : Json) -> JsValue raise CfError {
-  let raw = await_promise(wasm_container_exec(self, js_array_from_values(cmd.map(fn(__v) { js_from_string(__v) })), json_opt_to_js(options)))
+pub async fn Container::intercept_outbound_http(self : Container, addr : String, binding : Fetcher) -> Unit raise CfError {
+  let raw = await_promise(wasm_container_intercept_outbound_http(self, addr, binding))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_container_intercept_all_outbound_http(self : Container, binding : Fetcher) -> JsPromise = "cf_sys" "Container_intercept_all_outbound_http"
+
+///|
+pub async fn Container::intercept_all_outbound_http(self : Container, binding : Fetcher) -> Unit raise CfError {
+  let raw = await_promise(wasm_container_intercept_all_outbound_http(self, binding))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_container_snapshot_container_raw(self : Container, options : JsValue) -> JsPromise = "cf_sys" "Container_snapshot_container_raw"
+
+///|
+pub async fn Container::snapshot_container_raw(self : Container, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_container_snapshot_container_raw(self, js_opt_to_js(options)))
   raw
 }
 
 ///|
-fn wasm_container_inspect(self : Container) -> JsPromise = "cf_sys" "Container_inspect"
+fn wasm_container_intercept_outbound_https(self : Container, addr : String, binding : Fetcher) -> JsPromise = "cf_sys" "Container_intercept_outbound_https"
 
 ///|
-pub async fn Container::inspect(self : Container) -> Json? raise CfError {
-  let raw = await_promise(wasm_container_inspect(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+pub async fn Container::intercept_outbound_https(self : Container, addr : String, binding : Fetcher) -> Unit raise CfError {
+  let raw = await_promise(wasm_container_intercept_outbound_https(self, addr, binding))
+  let _ = raw
+  ()
+}
+
+///|
+fn wasm_container_exec_raw(self : Container, cmd : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Container_exec_raw"
+
+///|
+pub async fn Container::exec_raw(self : Container, cmd : Array[String], options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_container_exec_raw(self, js_array_from_values(cmd.map(fn(__v) { js_from_string(__v) })), js_opt_to_js(options)))
+  raw
+}
+
+///|
+fn wasm_container_inspect_raw(self : Container) -> JsPromise = "cf_sys" "Container_inspect_raw"
+
+///|
+pub async fn Container::inspect_raw(self : Container) -> JsValue raise CfError {
+  let raw = await_promise(wasm_container_inspect_raw(self))
+  raw
 }
 
 ///|
@@ -2840,21 +3222,21 @@ pub fn WorkerLoader::as_js_value(self : WorkerLoader) -> JsValue {
 }
 
 ///|
-fn wasm_worker_loader_get(self : WorkerLoader, name : JsValue, get_code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_get"
+fn wasm_worker_loader_get_raw(self : WorkerLoader, name : JsValue, get_code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_get_raw"
 
 ///|
-pub fn WorkerLoader::get(self : WorkerLoader, name : String?, get_code : JsValue) -> Json raise CfError {
-  let raw = check_sync_result(wasm_worker_loader_get(self, string_opt_to_js(name), get_code))
-  js_to_json(raw)
+pub fn WorkerLoader::get_raw(self : WorkerLoader, name : String?, get_code : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_worker_loader_get_raw(self, string_opt_to_js(name), get_code))
+  raw
 }
 
 ///|
-fn wasm_worker_loader_load(self : WorkerLoader, code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_load"
+fn wasm_worker_loader_load_raw(self : WorkerLoader, code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_load_raw"
 
 ///|
-pub fn WorkerLoader::load(self : WorkerLoader, code : Json) -> Json raise CfError {
-  let raw = check_sync_result(wasm_worker_loader_load(self, json_to_js(code)))
-  js_to_json(raw)
+pub fn WorkerLoader::load_raw(self : WorkerLoader, code : JsValue) -> JsValue raise CfError {
+  let raw = check_sync_result(wasm_worker_loader_load_raw(self, code))
+  raw
 }
 
 ///|
@@ -2884,32 +3266,22 @@ pub fn BrowserRun::devtools(self : BrowserRun) -> BrowserRunDevtools raise CfErr
 }
 
 ///|
-fn wasm_browser_run_fetch(self : BrowserRun, input : String, init : JsValue) -> JsPromise = "cf_sys" "BrowserRun_fetch"
+fn wasm_browser_run_fetch_raw(self : BrowserRun, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "BrowserRun_fetch_raw"
 
 ///|
 /// Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.
-pub async fn BrowserRun::fetch(self : BrowserRun, input : String, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_browser_run_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn BrowserRun::fetch_raw(self : BrowserRun, input : JsValue, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(wasm_browser_run_fetch_raw(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
   Response::from_js_value(raw)
 }
 
 ///|
-fn wasm_browser_run_fetch_request(self : BrowserRun, request : Request, init : JsValue) -> JsPromise = "cf_sys" "BrowserRun_fetch_request"
-
-///|
-/// Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.
-pub async fn BrowserRun::fetch_request(self : BrowserRun, request : Request, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_browser_run_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_browser_run_quick_action(self : BrowserRun, action : JsValue, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_quick_action"
+fn wasm_browser_run_quick_action_raw(self : BrowserRun, action : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_quick_action_raw"
 
 ///|
 /// Take a screenshot of a web page.
-pub async fn BrowserRun::quick_action(self : BrowserRun, action : BrowserRunQuickAction, options : Json) -> Response raise CfError {
-  let raw = await_promise(wasm_browser_run_quick_action(self, json_to_js(ToJson::to_json(action)), json_to_js(options)))
+pub async fn BrowserRun::quick_action_raw(self : BrowserRun, action : String, options : JsValue) -> Response raise CfError {
+  let raw = await_promise(wasm_browser_run_quick_action_raw(self, action, options))
   Response::from_js_value(raw)
 }
 
@@ -2944,22 +3316,22 @@ pub async fn BrowserRun::connect_session(self : BrowserRun, session_id : String,
 }
 
 ///|
-fn wasm_browser_run_get_live_view(self : BrowserRun, session_id : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_get_live_view"
+fn wasm_browser_run_get_live_view_raw(self : BrowserRun, session_id : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_get_live_view_raw"
 
 ///|
 /// Mint an authenticated live-view link for a browser session.
-pub async fn BrowserRun::get_live_view(self : BrowserRun, session_id : String, options? : BrowserRunLiveViewOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_browser_run_get_live_view(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn BrowserRun::get_live_view_raw(self : BrowserRun, session_id : String, options? : BrowserRunLiveViewOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_browser_run_get_live_view_raw(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
-fn wasm_browser_run_list_sessions(self : BrowserRun, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_list_sessions"
+fn wasm_browser_run_list_sessions_raw(self : BrowserRun, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_list_sessions_raw"
 
 ///|
 /// List the caller's active browser sessions.
-pub async fn BrowserRun::list_sessions(self : BrowserRun, options? : Json) -> Array[BrowserRunSession] raise CfError {
-  let raw = await_promise(wasm_browser_run_list_sessions(self, json_opt_to_js(options)))
+pub async fn BrowserRun::list_sessions_raw(self : BrowserRun, options? : JsValue) -> Array[BrowserRunSession] raise CfError {
+  let raw = await_promise(wasm_browser_run_list_sessions_raw(self, js_opt_to_js(options)))
   {
   let __arr = raw
   let __out : Array[BrowserRunSession] = []
@@ -2972,12 +3344,12 @@ pub async fn BrowserRun::list_sessions(self : BrowserRun, options? : Json) -> Ar
 }
 
 ///|
-fn wasm_browser_run_history(self : BrowserRun, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_history"
+fn wasm_browser_run_history_raw(self : BrowserRun, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_history_raw"
 
 ///|
 /// List recent active and closed browser sessions.
-pub async fn BrowserRun::history(self : BrowserRun, options? : Json) -> Array[BrowserRunSession] raise CfError {
-  let raw = await_promise(wasm_browser_run_history(self, json_opt_to_js(options)))
+pub async fn BrowserRun::history_raw(self : BrowserRun, options? : JsValue) -> Array[BrowserRunSession] raise CfError {
+  let raw = await_promise(wasm_browser_run_history_raw(self, js_opt_to_js(options)))
   {
   let __arr = raw
   let __out : Array[BrowserRunSession] = []
@@ -3025,12 +3397,12 @@ pub async fn BrowserRun::close_session(self : BrowserRun, session_id : String) -
 }
 
 ///|
-fn wasm_browser_run_script(self : BrowserRun, code : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_script"
+fn wasm_browser_run_script_raw(self : BrowserRun, code : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_script_raw"
 
 ///|
 /// Run a script against a new browser session.
-pub async fn BrowserRun::script(self : BrowserRun, code : String, options? : Json) -> Response raise CfError {
-  let raw = await_promise(wasm_browser_run_script(self, code, json_opt_to_js(options)))
+pub async fn BrowserRun::script_raw(self : BrowserRun, code : String, options? : JsValue) -> Response raise CfError {
+  let raw = await_promise(wasm_browser_run_script_raw(self, code, js_opt_to_js(options)))
   Response::from_js_value(raw)
 }
 
@@ -3073,22 +3445,17 @@ pub fn BrowserRunConnection::web_socket(self : BrowserRunConnection) -> Fetcher 
 fn wasm_browser_run_connection_get_targets(self : BrowserRunConnection) -> JsValue = "cf_sys" "BrowserRunConnection_get_targets"
 
 ///|
-pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[BrowserRunDevToolsTarget]? raise CfError {
+pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[BrowserRunDevToolsTarget] raise CfError {
   let raw = check_sync_result(wasm_browser_run_connection_get_targets(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some({
-  let __arr = v
+  {
+  let __arr = raw
   let __out : Array[BrowserRunDevToolsTarget] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
     __out.push(decode_data_struct(js_to_json(__v)))
   }
   __out
-})
-  }
+}
 }
 
 ///|
@@ -3108,21 +3475,21 @@ pub fn BrowserRunDevtools::as_js_value(self : BrowserRunDevtools) -> JsValue {
 }
 
 ///|
-fn wasm_browser_run_devtools_get_version(self : BrowserRunDevtools, session_id : String) -> JsPromise = "cf_sys" "BrowserRunDevtools_get_version"
+fn wasm_browser_run_devtools_get_version_raw(self : BrowserRunDevtools, session_id : String) -> JsPromise = "cf_sys" "BrowserRunDevtools_get_version_raw"
 
 ///|
-pub async fn BrowserRunDevtools::get_version(self : BrowserRunDevtools, session_id : String) -> Json raise CfError {
-  let raw = await_promise(wasm_browser_run_devtools_get_version(self, session_id))
-  js_to_json(raw)
+pub async fn BrowserRunDevtools::get_version_raw(self : BrowserRunDevtools, session_id : String) -> JsValue raise CfError {
+  let raw = await_promise(wasm_browser_run_devtools_get_version_raw(self, session_id))
+  raw
 }
 
 ///|
-fn wasm_browser_run_devtools_get_protocol(self : BrowserRunDevtools, session_id : String) -> JsPromise = "cf_sys" "BrowserRunDevtools_get_protocol"
+fn wasm_browser_run_devtools_get_protocol_raw(self : BrowserRunDevtools, session_id : String) -> JsPromise = "cf_sys" "BrowserRunDevtools_get_protocol_raw"
 
 ///|
-pub async fn BrowserRunDevtools::get_protocol(self : BrowserRunDevtools, session_id : String) -> Json raise CfError {
-  let raw = await_promise(wasm_browser_run_devtools_get_protocol(self, session_id))
-  js_to_json(raw)
+pub async fn BrowserRunDevtools::get_protocol_raw(self : BrowserRunDevtools, session_id : String) -> JsValue raise CfError {
+  let raw = await_promise(wasm_browser_run_devtools_get_protocol_raw(self, session_id))
+  raw
 }
 
 ///|
@@ -3205,22 +3572,22 @@ pub fn AiSearchNamespace::get(self : AiSearchNamespace, name : String) -> AiSear
 }
 
 ///|
-fn wasm_ai_search_namespace_list(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_list"
+fn wasm_ai_search_namespace_list_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_list_raw"
 
 ///|
 /// List instances in the bound namespace.
-pub async fn AiSearchNamespace::list(self : AiSearchNamespace, params? : AiSearchListInstancesParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_namespace_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchNamespace::list_raw(self : AiSearchNamespace, params? : AiSearchListInstancesParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_namespace_list_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
-fn wasm_ai_search_namespace_create(self : AiSearchNamespace, config : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_create"
+fn wasm_ai_search_namespace_create_raw(self : AiSearchNamespace, config : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_create_raw"
 
 ///|
 /// Create a new instance within the bound namespace.
-pub async fn AiSearchNamespace::create(self : AiSearchNamespace, config : Json) -> AiSearchInstance raise CfError {
-  let raw = await_promise(wasm_ai_search_namespace_create(self, json_to_js(config)))
+pub async fn AiSearchNamespace::create_raw(self : AiSearchNamespace, config : JsValue) -> AiSearchInstance raise CfError {
+  let raw = await_promise(wasm_ai_search_namespace_create_raw(self, config))
   AiSearchInstance::from_js_value(raw)
 }
 
@@ -3236,33 +3603,23 @@ pub async fn AiSearchNamespace::delete(self : AiSearchNamespace, name : String) 
 }
 
 ///|
-fn wasm_ai_search_namespace_search(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_search"
+fn wasm_ai_search_namespace_search_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_search_raw"
 
 ///|
 /// Search across multiple instances within the bound namespace. Fans out to the specified instance_ids and merges results.
-pub async fn AiSearchNamespace::search(self : AiSearchNamespace, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_namespace_search(self, json_to_js(params)))
-  js_to_json(raw)
+pub async fn AiSearchNamespace::search_raw(self : AiSearchNamespace, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_namespace_search_raw(self, params))
+  raw
 }
 
 ///|
-fn wasm_ai_search_namespace_chat_completions(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_chat_completions"
-
-///|
-/// Generate chat completions across multiple instances within the bound namespace. Fans out to the specified instance_ids, merges context, and generates a response.
-pub async fn AiSearchNamespace::chat_completions(self : AiSearchNamespace, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_namespace_chat_completions(self, json_to_js(params)))
-  js_to_json(raw)
-}
-
-///|
-fn wasm_ai_search_namespace_chat_completions_stream(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_chat_completions_stream"
+fn wasm_ai_search_namespace_chat_completions_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_chat_completions_raw"
 
 ///|
 /// Generate chat completions across multiple instances within the bound namespace (streaming). Fans out to the specified instance_ids, merges context, and generates a response.
-pub async fn AiSearchNamespace::chat_completions_stream(self : AiSearchNamespace, params : Json) -> ReadableStream raise CfError {
-  let raw = await_promise(wasm_ai_search_namespace_chat_completions_stream(self, json_to_js(params)))
-  ReadableStream::from_js_value(raw)
+pub async fn AiSearchNamespace::chat_completions_raw(self : AiSearchNamespace, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_namespace_chat_completions_raw(self, params))
+  raw
 }
 
 ///|
@@ -3302,63 +3659,53 @@ pub fn AiSearchInstance::jobs(self : AiSearchInstance) -> AiSearchJobs raise CfE
 }
 
 ///|
-fn wasm_ai_search_instance_search(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_search"
+fn wasm_ai_search_instance_search_raw(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_search_raw"
 
 ///|
 /// Search the AI Search instance for relevant chunks.
-pub async fn AiSearchInstance::search(self : AiSearchInstance, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_search(self, json_to_js(params)))
-  js_to_json(raw)
+pub async fn AiSearchInstance::search_raw(self : AiSearchInstance, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_instance_search_raw(self, params))
+  raw
 }
 
 ///|
-fn wasm_ai_search_instance_chat_completions(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_chat_completions"
-
-///|
-/// Generate chat completions with AI Search context.
-pub async fn AiSearchInstance::chat_completions(self : AiSearchInstance, params : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_chat_completions(self, json_to_js(params)))
-  js_to_json(raw)
-}
-
-///|
-fn wasm_ai_search_instance_chat_completions_stream(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_chat_completions_stream"
+fn wasm_ai_search_instance_chat_completions_raw(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_chat_completions_raw"
 
 ///|
 /// Generate chat completions with AI Search context (streaming).
-pub async fn AiSearchInstance::chat_completions_stream(self : AiSearchInstance, params : Json) -> ReadableStream raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_chat_completions_stream(self, json_to_js(params)))
-  ReadableStream::from_js_value(raw)
+pub async fn AiSearchInstance::chat_completions_raw(self : AiSearchInstance, params : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_instance_chat_completions_raw(self, params))
+  raw
 }
 
 ///|
-fn wasm_ai_search_instance_update(self : AiSearchInstance, config : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_update"
+fn wasm_ai_search_instance_update_raw(self : AiSearchInstance, config : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_update_raw"
 
 ///|
 /// Update the instance configuration.
-pub async fn AiSearchInstance::update(self : AiSearchInstance, config : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_update(self, json_to_js(config)))
-  js_to_json(raw)
+pub async fn AiSearchInstance::update_raw(self : AiSearchInstance, config : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_instance_update_raw(self, config))
+  raw
 }
 
 ///|
-fn wasm_ai_search_instance_info(self : AiSearchInstance) -> JsPromise = "cf_sys" "AiSearchInstance_info"
+fn wasm_ai_search_instance_info_raw(self : AiSearchInstance) -> JsPromise = "cf_sys" "AiSearchInstance_info_raw"
 
 ///|
 /// Get metadata about this instance.
-pub async fn AiSearchInstance::info(self : AiSearchInstance) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_info(self))
-  js_to_json(raw)
+pub async fn AiSearchInstance::info_raw(self : AiSearchInstance) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_instance_info_raw(self))
+  raw
 }
 
 ///|
-fn wasm_ai_search_instance_stats(self : AiSearchInstance) -> JsPromise = "cf_sys" "AiSearchInstance_stats"
+fn wasm_ai_search_instance_stats_raw(self : AiSearchInstance) -> JsPromise = "cf_sys" "AiSearchInstance_stats_raw"
 
 ///|
 /// Get instance statistics (item count, indexing status, etc.).
-pub async fn AiSearchInstance::stats(self : AiSearchInstance) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_instance_stats(self))
-  js_to_json(raw)
+pub async fn AiSearchInstance::stats_raw(self : AiSearchInstance) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_instance_stats_raw(self))
+  raw
 }
 
 ///|
@@ -3378,53 +3725,33 @@ pub fn AiSearchItems::as_js_value(self : AiSearchItems) -> JsValue {
 }
 
 ///|
-fn wasm_ai_search_items_list(self : AiSearchItems, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_list"
+fn wasm_ai_search_items_list_raw(self : AiSearchItems, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_list_raw"
 
 ///|
 /// List items in this instance.
-pub async fn AiSearchItems::list(self : AiSearchItems, params? : AiSearchListItemsParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_items_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchItems::list_raw(self : AiSearchItems, params? : AiSearchListItemsParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_items_list_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
-fn wasm_ai_search_items_upload_text(self : AiSearchItems, name : String, content : String, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_text"
+fn wasm_ai_search_items_upload_raw(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_raw"
 
 ///|
 /// Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
-pub async fn AiSearchItems::upload_text(self : AiSearchItems, name : String, content : String, options? : AiSearchUploadItemOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_items_upload_text(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchItems::upload_raw(self : AiSearchItems, name : String, content : JsValue, options? : AiSearchUploadItemOptions) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_items_upload_raw(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
-fn wasm_ai_search_items_upload_stream(self : AiSearchItems, name : String, content : ReadableStream, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_stream"
-
-///|
-/// Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
-pub async fn AiSearchItems::upload_stream(self : AiSearchItems, name : String, content : ReadableStream, options? : AiSearchUploadItemOptions) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_items_upload_stream(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
-}
-
-///|
-fn wasm_ai_search_items_upload_and_poll_text(self : AiSearchItems, name : String, content : String, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_and_poll_text"
+fn wasm_ai_search_items_upload_and_poll_raw(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_and_poll_raw"
 
 ///|
 /// Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
-pub async fn AiSearchItems::upload_and_poll_text(self : AiSearchItems, name : String, content : String, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_items_upload_and_poll_text(self, name, content, json_opt_to_js(options)))
-  js_to_json(raw)
-}
-
-///|
-fn wasm_ai_search_items_upload_and_poll_stream(self : AiSearchItems, name : String, content : ReadableStream, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_and_poll_stream"
-
-///|
-/// Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
-pub async fn AiSearchItems::upload_and_poll_stream(self : AiSearchItems, name : String, content : ReadableStream, options? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_items_upload_and_poll_stream(self, name, content, json_opt_to_js(options)))
-  js_to_json(raw)
+pub async fn AiSearchItems::upload_and_poll_raw(self : AiSearchItems, name : String, content : JsValue, options? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_items_upload_and_poll_raw(self, name, content, js_opt_to_js(options)))
+  raw
 }
 
 ///|
@@ -3465,13 +3792,13 @@ pub fn AiSearchItem::as_js_value(self : AiSearchItem) -> JsValue {
 }
 
 ///|
-fn wasm_ai_search_item_info(self : AiSearchItem) -> JsPromise = "cf_sys" "AiSearchItem_info"
+fn wasm_ai_search_item_info_raw(self : AiSearchItem) -> JsPromise = "cf_sys" "AiSearchItem_info_raw"
 
 ///|
 /// Get metadata about this item.
-pub async fn AiSearchItem::info(self : AiSearchItem) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_item_info(self))
-  js_to_json(raw)
+pub async fn AiSearchItem::info_raw(self : AiSearchItem) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_item_info_raw(self))
+  raw
 }
 
 ///|
@@ -3485,33 +3812,33 @@ pub async fn AiSearchItem::download(self : AiSearchItem) -> AiSearchItemContentR
 }
 
 ///|
-fn wasm_ai_search_item_sync(self : AiSearchItem) -> JsPromise = "cf_sys" "AiSearchItem_sync"
+fn wasm_ai_search_item_sync_raw(self : AiSearchItem) -> JsPromise = "cf_sys" "AiSearchItem_sync_raw"
 
 ///|
 /// Trigger re-indexing of this item.
-pub async fn AiSearchItem::sync(self : AiSearchItem) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_item_sync(self))
-  js_to_json(raw)
+pub async fn AiSearchItem::sync_raw(self : AiSearchItem) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_item_sync_raw(self))
+  raw
 }
 
 ///|
-fn wasm_ai_search_item_logs(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_logs"
+fn wasm_ai_search_item_logs_raw(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_logs_raw"
 
 ///|
 /// Retrieve processing logs for this item (cursor-based pagination).
-pub async fn AiSearchItem::logs(self : AiSearchItem, params? : AiSearchItemLogsParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_item_logs(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchItem::logs_raw(self : AiSearchItem, params? : AiSearchItemLogsParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_item_logs_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
-fn wasm_ai_search_item_chunks(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_chunks"
+fn wasm_ai_search_item_chunks_raw(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_chunks_raw"
 
 ///|
 /// List indexed chunks for this item (offset-based pagination).
-pub async fn AiSearchItem::chunks(self : AiSearchItem, params? : AiSearchItemChunksParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_item_chunks(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchItem::chunks_raw(self : AiSearchItem, params? : AiSearchItemChunksParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_item_chunks_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
@@ -3583,13 +3910,13 @@ pub fn AiSearchJobs::as_js_value(self : AiSearchJobs) -> JsValue {
 }
 
 ///|
-fn wasm_ai_search_jobs_list(self : AiSearchJobs, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJobs_list"
+fn wasm_ai_search_jobs_list_raw(self : AiSearchJobs, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJobs_list_raw"
 
 ///|
 /// List jobs for this instance.
-pub async fn AiSearchJobs::list(self : AiSearchJobs, params? : AiSearchListJobsParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_jobs_list(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchJobs::list_raw(self : AiSearchJobs, params? : AiSearchListJobsParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_jobs_list_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
@@ -3639,13 +3966,13 @@ pub async fn AiSearchJob::info(self : AiSearchJob) -> AiSearchJobInfo raise CfEr
 }
 
 ///|
-fn wasm_ai_search_job_logs(self : AiSearchJob, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJob_logs"
+fn wasm_ai_search_job_logs_raw(self : AiSearchJob, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJob_logs_raw"
 
 ///|
 /// Get logs for this job.
-pub async fn AiSearchJob::logs(self : AiSearchJob, params? : AiSearchJobLogsParams) -> Json raise CfError {
-  let raw = await_promise(wasm_ai_search_job_logs(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  js_to_json(raw)
+pub async fn AiSearchJob::logs_raw(self : AiSearchJob, params? : AiSearchJobLogsParams) -> JsValue raise CfError {
+  let raw = await_promise(wasm_ai_search_job_logs_raw(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
+  raw
 }
 
 ///|
@@ -3742,12 +4069,12 @@ pub async fn AgentMemoryProfile::remember(self : AgentMemoryProfile, memory : Ag
 }
 
 ///|
-fn wasm_agent_memory_profile_ingest(self : AgentMemoryProfile, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_ingest"
+fn wasm_agent_memory_profile_ingest_raw(self : AgentMemoryProfile, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_ingest_raw"
 
 ///|
 /// Extract memories from a conversation.
-pub async fn AgentMemoryProfile::ingest(self : AgentMemoryProfile, messages : Array[AgentMemoryMessage], options? : AgentMemoryIngestOptions) -> Unit raise CfError {
-  let raw = await_promise(wasm_agent_memory_profile_ingest(self, js_array_from_values(messages.map((__v) => __v.to_js_value())), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn AgentMemoryProfile::ingest_raw(self : AgentMemoryProfile, messages : JsValue, options? : AgentMemoryIngestOptions) -> Unit raise CfError {
+  let raw = await_promise(wasm_agent_memory_profile_ingest_raw(self, messages, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   let _ = raw
   ()
 }
@@ -3835,12 +4162,12 @@ pub fn Artifacts::as_js_value(self : Artifacts) -> JsValue {
 }
 
 ///|
-fn wasm_artifacts_create(self : Artifacts, name : String, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_create"
+fn wasm_artifacts_create_raw(self : Artifacts, name : String, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_create_raw"
 
 ///|
 /// Create a new repository with an initial access token.
-pub async fn Artifacts::create(self : Artifacts, name : String, opts? : ArtifactsCreateRepoOptions) -> ArtifactsCreateRepoResult raise CfError {
-  let raw = await_promise(wasm_artifacts_create(self, name, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Artifacts::create_raw(self : Artifacts, name : String, opts? : JsValue) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(wasm_artifacts_create_raw(self, name, js_opt_to_js(opts)))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -3855,22 +4182,22 @@ pub async fn Artifacts::get(self : Artifacts, name : String) -> ArtifactsRepo ra
 }
 
 ///|
-fn wasm_artifacts_import_(self : Artifacts, params : JsValue) -> JsPromise = "cf_sys" "Artifacts_import_"
+fn wasm_artifacts_import_raw(self : Artifacts, params : JsValue) -> JsPromise = "cf_sys" "Artifacts_import_raw"
 
 ///|
 /// Import a repository from an external git remote.
-pub async fn Artifacts::import_(self : Artifacts, params : Json) -> ArtifactsCreateRepoResult raise CfError {
-  let raw = await_promise(wasm_artifacts_import_(self, json_to_js(params)))
+pub async fn Artifacts::import_raw(self : Artifacts, params : JsValue) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(wasm_artifacts_import_raw(self, params))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_artifacts_list(self : Artifacts, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_list"
+fn wasm_artifacts_list_raw(self : Artifacts, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_list_raw"
 
 ///|
 /// List repositories with cursor-based pagination.
-pub async fn Artifacts::list(self : Artifacts, opts? : ArtifactsListReposOptions) -> ArtifactsRepoListResult raise CfError {
-  let raw = await_promise(wasm_artifacts_list(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn Artifacts::list_raw(self : Artifacts, opts? : JsValue) -> ArtifactsRepoListResult raise CfError {
+  let raw = await_promise(wasm_artifacts_list_raw(self, js_opt_to_js(opts)))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -3901,12 +4228,12 @@ pub fn ArtifactsRepo::as_js_value(self : ArtifactsRepo) -> JsValue {
 }
 
 ///|
-fn wasm_artifacts_repo_create_token(self : ArtifactsRepo, scope : JsValue, ttl : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_create_token"
+fn wasm_artifacts_repo_create_token_raw(self : ArtifactsRepo, scope : JsValue, ttl : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_create_token_raw"
 
 ///|
 /// Create an access token for this repo.
-pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : ArtifactsTokenScope, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_create_token(self, match scope { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }, to_json_opt_to_js(ttl)))
+pub async fn ArtifactsRepo::create_token_raw(self : ArtifactsRepo, scope? : JsValue, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_create_token_raw(self, js_opt_to_js(scope), to_json_opt_to_js(ttl)))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -3941,56 +4268,23 @@ pub async fn ArtifactsRepo::info(self : ArtifactsRepo) -> ArtifactsRepoInfo rais
 }
 
 ///|
-fn wasm_artifacts_repo_read_blob(self : ArtifactsRepo, hash : String) -> JsPromise = "cf_sys" "ArtifactsRepo_read_blob"
+fn wasm_artifacts_repo_read_blob_raw(self : ArtifactsRepo, hash : String) -> JsPromise = "cf_sys" "ArtifactsRepo_read_blob_raw"
 
 ///|
 /// Read the raw bytes of a Git blob by object ID.
-pub async fn ArtifactsRepo::read_blob(self : ArtifactsRepo, hash : String) -> JsValue? raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_read_blob(self, hash))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(v)
-  }
+pub async fn ArtifactsRepo::read_blob_raw(self : ArtifactsRepo, hash : String) -> JsValue raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_read_blob_raw(self, hash))
+  raw
 }
 
 ///|
-fn wasm_artifacts_repo_read_tree(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_tree"
+fn wasm_artifacts_repo_read_tree_raw(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_tree_raw"
 
 ///|
 /// Read a tree resolved by optional ref, directory path, recursion flag, and cursor pagination. Passing no argument or `undefined` lists the `HEAD` root tree.
-pub async fn ArtifactsRepo::read_tree(self : ArtifactsRepo, opts? : ArtifactsTreeLookup) -> ArtifactsTreeListing? raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_read_tree(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(decode_data_struct(js_to_json(v)))
-  }
-}
-
-///|
-fn wasm_artifacts_repo_read_tree_by_hash(self : ArtifactsRepo, hash : String) -> JsPromise = "cf_sys" "ArtifactsRepo_read_tree_by_hash"
-
-///|
-/// Read the immediate children of a Git tree by object ID. A commit hash reads that commit's root tree.
-pub async fn ArtifactsRepo::read_tree_by_hash(self : ArtifactsRepo, hash : String) -> Array[ArtifactsTreeEntry]? raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_read_tree_by_hash(self, hash))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some({
-  let __arr = v
-  let __out : Array[ArtifactsTreeEntry] = []
-  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
-    let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
-  }
-  __out
-})
-  }
+pub async fn ArtifactsRepo::read_tree_raw(self : ArtifactsRepo, opts? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_read_tree_raw(self, js_opt_to_js(opts)))
+  raw
 }
 
 ///|
@@ -4009,27 +4303,22 @@ pub async fn ArtifactsRepo::read_commit(self : ArtifactsRepo, hash : String) -> 
 }
 
 ///|
-fn wasm_artifacts_repo_read_file(self : ArtifactsRepo, args : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_file"
+fn wasm_artifacts_repo_read_file_raw(self : ArtifactsRepo, args : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_file_raw"
 
 ///|
 /// Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .
-pub async fn ArtifactsRepo::read_file(self : ArtifactsRepo, args : ArtifactsReadFileArgs) -> JsValue? raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_read_file(self, args.to_js_value()))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(v)
-  }
+pub async fn ArtifactsRepo::read_file_raw(self : ArtifactsRepo, args : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_read_file_raw(self, args))
+  raw
 }
 
 ///|
-fn wasm_artifacts_repo_log(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_log"
+fn wasm_artifacts_repo_log_raw(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_log_raw"
 
 ///|
 /// List commits along the first-parent chain, newest first.
-pub async fn ArtifactsRepo::log(self : ArtifactsRepo, opts? : ArtifactsLogOptions) -> Array[ArtifactsCommitMetadata] raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_log(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn ArtifactsRepo::log_raw(self : ArtifactsRepo, opts? : JsValue) -> Array[ArtifactsCommitMetadata] raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_log_raw(self, js_opt_to_js(opts)))
   {
   let __arr = raw
   let __out : Array[ArtifactsCommitMetadata] = []
@@ -4052,12 +4341,12 @@ pub async fn ArtifactsRepo::list_refs(self : ArtifactsRepo, opts? : ArtifactsLis
 }
 
 ///|
-fn wasm_artifacts_repo_fork(self : ArtifactsRepo, name : String, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_fork"
+fn wasm_artifacts_repo_fork_raw(self : ArtifactsRepo, name : String, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_fork_raw"
 
 ///|
 /// Fork this repo to a new repo.
-pub async fn ArtifactsRepo::fork(self : ArtifactsRepo, name : String, opts? : ArtifactsForkOptions) -> ArtifactsCreateRepoResult raise CfError {
-  let raw = await_promise(wasm_artifacts_repo_fork(self, name, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn ArtifactsRepo::fork_raw(self : ArtifactsRepo, name : String, opts? : JsValue) -> ArtifactsCreateRepoResult raise CfError {
+  let raw = await_promise(wasm_artifacts_repo_fork_raw(self, name, js_opt_to_js(opts)))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -4078,112 +4367,112 @@ pub fn Flagship::as_js_value(self : Flagship) -> JsValue {
 }
 
 ///|
-fn wasm_flagship_get(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get"
+fn wasm_flagship_get_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_raw"
 
 ///|
 /// Get a flag value without type checking.
-pub async fn Flagship::get(self : Flagship, flag_key : String, default_value? : Json, context? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_flagship_get(self, flag_key, json_opt_to_js(default_value), json_opt_to_js(context)))
-  js_to_json(raw)
+pub async fn Flagship::get_raw(self : Flagship, flag_key : String, default_value? : JsValue, context? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_flagship_get_raw(self, flag_key, js_opt_to_js(default_value), js_opt_to_js(context)))
+  raw
 }
 
 ///|
-fn wasm_flagship_get_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_value"
+fn wasm_flagship_get_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_value_raw"
 
 ///|
 /// Get a flag value, inferring its expected type from the default value.
-pub async fn Flagship::get_value(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_flagship_get_value(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
-  js_to_json(raw)
+pub async fn Flagship::get_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_flagship_get_value_raw(self, flag_key, default_value, js_opt_to_js(context)))
+  raw
 }
 
 ///|
-fn wasm_flagship_get_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_details"
+fn wasm_flagship_get_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_details_raw"
 
 ///|
 /// Get a flag value with full evaluation details, inferring its expected type from the default value.
-pub async fn Flagship::get_details(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> FlagshipEvaluationDetails raise CfError {
-  let raw = await_promise(wasm_flagship_get_details(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+pub async fn Flagship::get_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(wasm_flagship_get_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_flagship_get_boolean_value(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_value"
+fn wasm_flagship_get_boolean_value_raw(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_value_raw"
 
 ///|
 /// Get a boolean flag value.
-pub async fn Flagship::get_boolean_value(self : Flagship, flag_key : String, default_value : Bool, context? : Json) -> Bool raise CfError {
-  let raw = await_promise(wasm_flagship_get_boolean_value(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_boolean_value_raw(self : Flagship, flag_key : String, default_value : Bool, context? : JsValue) -> Bool raise CfError {
+  let raw = await_promise(wasm_flagship_get_boolean_value_raw(self, flag_key, default_value, js_opt_to_js(context)))
   js_as_bool(raw)
 }
 
 ///|
-fn wasm_flagship_get_string_value(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_value"
+fn wasm_flagship_get_string_value_raw(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_value_raw"
 
 ///|
 /// Get a string flag value.
-pub async fn Flagship::get_string_value(self : Flagship, flag_key : String, default_value : String, context? : Json) -> String raise CfError {
-  let raw = await_promise(wasm_flagship_get_string_value(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_string_value_raw(self : Flagship, flag_key : String, default_value : String, context? : JsValue) -> String raise CfError {
+  let raw = await_promise(wasm_flagship_get_string_value_raw(self, flag_key, default_value, js_opt_to_js(context)))
   js_as_string(raw)
 }
 
 ///|
-fn wasm_flagship_get_number_value(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_value"
+fn wasm_flagship_get_number_value_raw(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_value_raw"
 
 ///|
 /// Get a number flag value.
-pub async fn Flagship::get_number_value(self : Flagship, flag_key : String, default_value : Double, context? : Json) -> Double raise CfError {
-  let raw = await_promise(wasm_flagship_get_number_value(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_number_value_raw(self : Flagship, flag_key : String, default_value : Double, context? : JsValue) -> Double raise CfError {
+  let raw = await_promise(wasm_flagship_get_number_value_raw(self, flag_key, default_value, js_opt_to_js(context)))
   js_as_double(raw)
 }
 
 ///|
-fn wasm_flagship_get_object_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_value"
+fn wasm_flagship_get_object_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_value_raw"
 
 ///|
 /// Get an object flag value.
-pub async fn Flagship::get_object_value(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> Json raise CfError {
-  let raw = await_promise(wasm_flagship_get_object_value(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
-  js_to_json(raw)
+pub async fn Flagship::get_object_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> JsValue raise CfError {
+  let raw = await_promise(wasm_flagship_get_object_value_raw(self, flag_key, default_value, js_opt_to_js(context)))
+  raw
 }
 
 ///|
-fn wasm_flagship_get_boolean_details(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_details"
+fn wasm_flagship_get_boolean_details_raw(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_details_raw"
 
 ///|
 /// Get a boolean flag value with full evaluation details.
-pub async fn Flagship::get_boolean_details(self : Flagship, flag_key : String, default_value : Bool, context? : Json) -> FlagshipEvaluationDetails raise CfError {
-  let raw = await_promise(wasm_flagship_get_boolean_details(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_boolean_details_raw(self : Flagship, flag_key : String, default_value : Bool, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(wasm_flagship_get_boolean_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_flagship_get_string_details(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_details"
+fn wasm_flagship_get_string_details_raw(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_details_raw"
 
 ///|
 /// Get a string flag value with full evaluation details.
-pub async fn Flagship::get_string_details(self : Flagship, flag_key : String, default_value : String, context? : Json) -> FlagshipEvaluationDetails raise CfError {
-  let raw = await_promise(wasm_flagship_get_string_details(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_string_details_raw(self : Flagship, flag_key : String, default_value : String, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(wasm_flagship_get_string_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_flagship_get_number_details(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_details"
+fn wasm_flagship_get_number_details_raw(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_details_raw"
 
 ///|
 /// Get a number flag value with full evaluation details.
-pub async fn Flagship::get_number_details(self : Flagship, flag_key : String, default_value : Double, context? : Json) -> FlagshipEvaluationDetails raise CfError {
-  let raw = await_promise(wasm_flagship_get_number_details(self, flag_key, default_value, json_opt_to_js(context)))
+pub async fn Flagship::get_number_details_raw(self : Flagship, flag_key : String, default_value : Double, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(wasm_flagship_get_number_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
   decode_data_struct(js_to_json(raw))
 }
 
 ///|
-fn wasm_flagship_get_object_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_details"
+fn wasm_flagship_get_object_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_details_raw"
 
 ///|
 /// Get an object flag value with full evaluation details.
-pub async fn Flagship::get_object_details(self : Flagship, flag_key : String, default_value : Json, context? : Json) -> FlagshipEvaluationDetails raise CfError {
-  let raw = await_promise(wasm_flagship_get_object_details(self, flag_key, json_to_js(default_value), json_opt_to_js(context)))
+pub async fn Flagship::get_object_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  let raw = await_promise(wasm_flagship_get_object_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -4404,14 +4693,9 @@ fn wasm_realtime_kit_meeting_get_title(self : RealtimeKitMeeting) -> JsValue = "
 
 ///|
 /// Human-readable meeting title.
-pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String? raise CfError {
+pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_title(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_string(v))
-  }
+  js_as_string(raw)
 }
 
 ///|
@@ -4439,14 +4723,9 @@ fn wasm_realtime_kit_meeting_get_record_on_start(self : RealtimeKitMeeting) -> J
 
 ///|
 /// Whether recording starts when a participant joins.
-pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
+pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_record_on_start(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_bool(v))
-  }
+  js_as_bool(raw)
 }
 
 ///|
@@ -4454,14 +4733,9 @@ fn wasm_realtime_kit_meeting_get_live_stream_on_start(self : RealtimeKitMeeting)
 
 ///|
 /// Whether livestreaming starts when the meeting starts.
-pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
+pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bool raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_live_stream_on_start(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_bool(v))
-  }
+  js_as_bool(raw)
 }
 
 ///|
@@ -4469,14 +4743,9 @@ fn wasm_realtime_kit_meeting_get_persist_chat(self : RealtimeKitMeeting) -> JsVa
 
 ///|
 /// Whether meeting chat persists for a week.
-pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool? raise CfError {
+pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_persist_chat(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_bool(v))
-  }
+  js_as_bool(raw)
 }
 
 ///|
@@ -4484,14 +4753,9 @@ fn wasm_realtime_kit_meeting_get_summarize_on_end(self : RealtimeKitMeeting) -> 
 
 ///|
 /// Whether a meeting summary is generated using transcripts.
-pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
+pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_summarize_on_end(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_bool(v))
-  }
+  js_as_bool(raw)
 }
 
 ///|
@@ -4499,14 +4763,9 @@ fn wasm_realtime_kit_meeting_get_transcribe_on_end(self : RealtimeKitMeeting) ->
 
 ///|
 /// Whether a transcript is generated when the meeting ends.
-pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
+pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_transcribe_on_end(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_bool(v))
-  }
+  js_as_bool(raw)
 }
 
 ///|
@@ -4514,14 +4773,9 @@ fn wasm_realtime_kit_meeting_get_recording_config(self : RealtimeKitMeeting) -> 
 
 ///|
 /// Recording settings for the meeting. Storage credentials are not included.
-pub fn RealtimeKitMeeting::recording_config(self : RealtimeKitMeeting) -> Json? raise CfError {
+pub fn RealtimeKitMeeting::recording_config(self : RealtimeKitMeeting) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_recording_config(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  raw
 }
 
 ///|
@@ -4529,14 +4783,9 @@ fn wasm_realtime_kit_meeting_get_ai_config(self : RealtimeKitMeeting) -> JsValue
 
 ///|
 /// Transcription and summarization settings.
-pub fn RealtimeKitMeeting::ai_config(self : RealtimeKitMeeting) -> Json? raise CfError {
+pub fn RealtimeKitMeeting::ai_config(self : RealtimeKitMeeting) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_ai_config(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_to_json(v))
-  }
+  raw
 }
 
 ///|
@@ -4544,14 +4793,9 @@ fn wasm_realtime_kit_meeting_get_status(self : RealtimeKitMeeting) -> JsValue = 
 
 ///|
 /// Participants cannot join an INACTIVE meeting.
-pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> RealtimeKitMeetingStatus? raise CfError {
+pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> JsValue raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_status(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(decode_data_struct(js_to_json(v)))
-  }
+  raw
 }
 
 ///|
@@ -4559,14 +4803,9 @@ fn wasm_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self : Realtime
 
 ///|
 /// Session keep-alive duration, 60 to 600 seconds.
-pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double? raise CfError {
+pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double raise CfError {
   let raw = check_sync_result(wasm_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(js_as_double(v))
-  }
+  js_as_double(raw)
 }
 
 ///|
@@ -4642,12 +4881,12 @@ pub fn K2Producer::as_js_value(self : K2Producer) -> JsValue {
 }
 
 ///|
-fn wasm_k2_producer_send(self : K2Producer, records : JsValue) -> JsPromise = "cf_sys" "K2Producer_send"
+fn wasm_k2_producer_send_raw(self : K2Producer, records : JsValue) -> JsPromise = "cf_sys" "K2Producer_send_raw"
 
 ///|
 /// Atomically appends a batch of opaque records to the stream.
-pub async fn K2Producer::send(self : K2Producer, records : Array[K2Record]) -> K2ProduceResult raise CfError {
-  let raw = await_promise(wasm_k2_producer_send(self, js_array_from_values(records.map((__v) => __v.to_js_value()))))
+pub async fn K2Producer::send_raw(self : K2Producer, records : JsValue) -> K2ProduceResult raise CfError {
+  let raw = await_promise(wasm_k2_producer_send_raw(self, records))
   decode_data_struct(js_to_json(raw))
 }
 
@@ -4668,32 +4907,12 @@ pub fn OtlpIngester::as_js_value(self : OtlpIngester) -> JsValue {
 }
 
 ///|
-fn wasm_otlp_ingester_ingest(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest"
+fn wasm_otlp_ingester_ingest_raw(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest_raw"
 
 ///|
 /// Ingests one OTLP traces export request.
-pub async fn OtlpIngester::ingest(self : OtlpIngester, payload : Json, options? : OtlpIngestOptions) -> Response raise CfError {
-  let raw = await_promise(wasm_otlp_ingester_ingest(self, json_to_js(payload), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_otlp_ingester_ingest_bytes(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest_bytes"
-
-///|
-/// Ingests one OTLP traces export request.
-pub async fn OtlpIngester::ingest_bytes(self : OtlpIngester, payload : Bytes, options? : OtlpIngestOptions) -> Response raise CfError {
-  let raw = await_promise(wasm_otlp_ingester_ingest_bytes(self, js_from_bytes(payload), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_otlp_ingester_ingest_text(self : OtlpIngester, payload : String, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest_text"
-
-///|
-/// Ingests one OTLP traces export request.
-pub async fn OtlpIngester::ingest_text(self : OtlpIngester, payload : String, options? : OtlpIngestOptions) -> Response raise CfError {
-  let raw = await_promise(wasm_otlp_ingester_ingest_text(self, payload, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn OtlpIngester::ingest_raw(self : OtlpIngester, payload : JsValue, options? : OtlpIngestOptions) -> Response raise CfError {
+  let raw = await_promise(wasm_otlp_ingester_ingest_raw(self, payload, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
   Response::from_js_value(raw)
 }
 
@@ -4714,22 +4933,12 @@ pub fn FederatedCredentialBinding::as_js_value(self : FederatedCredentialBinding
 }
 
 ///|
-fn wasm_federated_credential_binding_fetch(self : FederatedCredentialBinding, input : String, init : JsValue) -> JsPromise = "cf_sys" "FederatedCredentialBinding_fetch"
+fn wasm_federated_credential_binding_fetch_raw(self : FederatedCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "FederatedCredentialBinding_fetch_raw"
 
 ///|
 /// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
-pub async fn FederatedCredentialBinding::fetch(self : FederatedCredentialBinding, input : String, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_federated_credential_binding_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_federated_credential_binding_fetch_request(self : FederatedCredentialBinding, request : Request, init : JsValue) -> JsPromise = "cf_sys" "FederatedCredentialBinding_fetch_request"
-
-///|
-/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
-pub async fn FederatedCredentialBinding::fetch_request(self : FederatedCredentialBinding, request : Request, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_federated_credential_binding_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn FederatedCredentialBinding::fetch_raw(self : FederatedCredentialBinding, input : JsValue, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(wasm_federated_credential_binding_fetch_raw(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
   Response::from_js_value(raw)
 }
 
@@ -4750,32 +4959,22 @@ pub fn AwsCredentialBinding::as_js_value(self : AwsCredentialBinding) -> JsValue
 }
 
 ///|
-fn wasm_aws_credential_binding_fetch(self : AwsCredentialBinding, input : String, init : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_fetch"
+fn wasm_aws_credential_binding_fetch_raw(self : AwsCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_fetch_raw"
 
 ///|
 /// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
-pub async fn AwsCredentialBinding::fetch(self : AwsCredentialBinding, input : String, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_aws_credential_binding_fetch(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub async fn AwsCredentialBinding::fetch_raw(self : AwsCredentialBinding, input : JsValue, init? : RequestInit) -> Response raise CfError {
+  let raw = await_promise(wasm_aws_credential_binding_fetch_raw(self, input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
   Response::from_js_value(raw)
 }
 
 ///|
-fn wasm_aws_credential_binding_fetch_request(self : AwsCredentialBinding, request : Request, init : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_fetch_request"
-
-///|
-/// Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.
-pub async fn AwsCredentialBinding::fetch_request(self : AwsCredentialBinding, request : Request, init? : RequestInit) -> Response raise CfError {
-  let raw = await_promise(wasm_aws_credential_binding_fetch_request(self, request, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
-  Response::from_js_value(raw)
-}
-
-///|
-fn wasm_aws_credential_binding_handle(self : AwsCredentialBinding, request : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_handle"
+fn wasm_aws_credential_binding_handle_raw(self : AwsCredentialBinding, request : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_handle_raw"
 
 ///|
 /// An AWS SDK v3 request handler. Pass the SDK's request as a plain object: `handle({ ...request })`.
-pub async fn AwsCredentialBinding::handle(self : AwsCredentialBinding, request : AwsCredentialBindingRequest) -> JsValue raise CfError {
-  let raw = await_promise(wasm_aws_credential_binding_handle(self, request.to_js_value()))
+pub async fn AwsCredentialBinding::handle_raw(self : AwsCredentialBinding, request : AwsCredentialBindingRequest) -> JsValue raise CfError {
+  let raw = await_promise(wasm_aws_credential_binding_handle_raw(self, request.to_js_value()))
   raw
 }
 
@@ -4808,9 +5007,9 @@ pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResp
 fn wasm_aws_credential_binding_response_get_headers(self : AwsCredentialBindingResponse) -> JsValue = "cf_sys" "AwsCredentialBindingResponse_get_headers"
 
 ///|
-pub fn AwsCredentialBindingResponse::headers(self : AwsCredentialBindingResponse) -> Json raise CfError {
+pub fn AwsCredentialBindingResponse::headers(self : AwsCredentialBindingResponse) -> Map[String, String] raise CfError {
   let raw = check_sync_result(wasm_aws_credential_binding_response_get_headers(self))
-  js_to_json(raw)
+  decode_data_struct(js_to_json(raw))
 }
 
 ///|
