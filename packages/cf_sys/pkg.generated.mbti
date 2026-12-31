@@ -2479,9 +2479,7 @@ pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
 pub fn Span::span_context(Self) -> TracingSpanContext raise CfError
 pub fn Span::update_name(Self, String) -> Self raise CfError
 
-pub struct SqlQuery {
-  // private fields
-}
+type SqlQuery
 pub fn SqlQuery::append(Self, Self) -> Unit
 pub fn SqlQuery::new() -> Self
 pub fn SqlQuery::params(Self) -> Array[SqlValue]

@@ -12,8 +12,8 @@
 /// `moonflare/vite` parses `configure` statically to emit
 /// `import { retryable } from "cloudflare:durable-objects"` without shipping
 /// runtime metadata arrays.
-pub struct DurableObjectConfig {
-  priv _private : Unit
+struct DurableObjectConfig {
+  _private : Unit
 }
 
 ///|

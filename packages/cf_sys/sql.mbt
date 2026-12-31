@@ -150,9 +150,9 @@ pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
 /// q <+ $|SELECT id, name FROM users
 ///      $|WHERE active = \{true} AND id IN (\{q => q.write_in(ids)})
 /// ```
-pub struct SqlQuery {
-  priv buf : StringBuilder
-  priv params : Array[SqlValue]
+struct SqlQuery {
+  buf : StringBuilder
+  params : Array[SqlValue]
 }
 
 ///|

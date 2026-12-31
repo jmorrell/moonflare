@@ -28,8 +28,8 @@ pub(open) trait ToHtml {
 ///        $|<div>\{@http.Html::raw(trusted_html)}</div>
 ///        $|<ul>\{h => for item in items { h <+ "<li>\{item}</li>" }}</ul>
 /// ```
-pub struct Html {
-  priv buf : StringBuilder
+struct Html {
+  buf : StringBuilder
 }
 
 ///|

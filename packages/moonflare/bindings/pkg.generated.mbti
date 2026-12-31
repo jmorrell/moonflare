@@ -67,9 +67,7 @@ pub fn NonRetryableError::to_string(Self) -> String
 pub impl Show for NonRetryableError
 
 // Types and methods
-pub struct DurableObjectConfig {
-  // private fields
-}
+type DurableObjectConfig
 pub fn DurableObjectConfig::new() -> Self
 pub fn[F] DurableObjectConfig::retryable(Self, F) -> Unit
 pub fn DurableObjectConfig::retryable_alarm(Self) -> Unit

@@ -79,9 +79,7 @@ pub impl ToHeaders for Headers
 pub impl @json.FromJson for Headers
 pub impl @json.ToJson for Headers
 
-pub struct Html {
-  // private fields
-}
+type Html
 pub fn Html::new() -> Self
 pub fn Html::raw(String) -> HtmlRaw
 pub fn Html::safe_url(String) -> String
