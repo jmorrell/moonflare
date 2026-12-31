@@ -67,6 +67,14 @@ pub fn NonRetryableError::to_string(Self) -> String
 pub impl Show for NonRetryableError
 
 // Types and methods
+pub struct DurableObjectConfig {
+  // private fields
+}
+pub fn DurableObjectConfig::new() -> Self
+pub fn[F] DurableObjectConfig::retryable(Self, F) -> Unit
+pub fn DurableObjectConfig::retryable_alarm(Self) -> Unit
+pub fn DurableObjectConfig::retryable_fetch(Self) -> Unit
+
 pub struct DurableObjectContext {
   class_name : String
   do_id : String
@@ -348,7 +356,7 @@ pub(open) trait DurableObject {
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
   async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
   async fn web_socket_error(Self, WebSocket, String) -> Unit = _
-  fn retryable_methods(Self) -> Array[String] = _
+  fn configure(DurableObjectConfig) -> Unit = _
 }
 
 pub(open) trait PipelineTransformationEntrypoint {

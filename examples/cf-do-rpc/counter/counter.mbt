@@ -63,6 +63,6 @@ pub impl @bindings.DurableObject for Counter with alarm(self) {
 
 ///|
 /// Mark read-only RPC methods safe for automatic retry via `cloudflare:durable-objects`.
-pub impl @bindings.DurableObject for Counter with retryable_methods(_self) {
-  ["get_count", "get_stats"]
+pub impl @bindings.DurableObject for Counter with configure(cfg) {
+  cfg.retryable((Counter::get_count, Counter::get_stats))
 }

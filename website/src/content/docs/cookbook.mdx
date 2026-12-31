@@ -303,7 +303,7 @@ Source: [`examples/magpie-cookbook/user_archive_do.mbt`](https://github.com/jmor
 - `ctx.storage.transaction_sync` commits SQLite and synchronous `ctx.storage.kv` writes atomically.
 - Hibernatable WebSockets support lossless `StructuredValue` attachments (`Date`, `Bytes`, `BigInt`, `Map`, `Set`) across evictions.
 
-### Migrations, `SyncKvStorage`, `block_concurrency_while`, & `retryable_methods`
+### Migrations, `SyncKvStorage`, `block_concurrency_while`, & `configure`
 
 ```moonbit
 pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
@@ -350,8 +350,14 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
   { ctx, env, cached_total: total }
 }
 
-pub impl @bindings.DurableObject for UserArchive with fn retryable_methods(_self) {
-  ["get_article", "find_articles_by_ids", "search_articles"]
+pub impl @bindings.DurableObject for UserArchive with fn configure(cfg) {
+  cfg.retryable(UserArchive::get_article)
+  cfg.retryable(
+    (
+      UserArchive::find_articles_by_ids,
+      (s : UserArchive) => s.search_articles(),
+    ),
+  )
 }
 ```
 

@@ -1,11 +1,64 @@
 ///|
+/// Compile-time configuration handle passed to `DurableObject::configure`.
+///
+/// Declare retryable RPC and lifecycle hooks using compiler-checked references:
+/// ```moonbit nocheck
+/// pub impl @bindings.DurableObject for Counter with configure(cfg) {
+///   cfg.retryable(Counter::get_count)
+///   cfg.retryable((Counter::get_stats, Counter::read_item))
+///   cfg.retryable_fetch()
+/// }
+/// ```
+/// `moonflare/vite` parses `configure` statically to emit
+/// `import { retryable } from "cloudflare:durable-objects"` without shipping
+/// runtime metadata arrays.
+pub struct DurableObjectConfig {
+  priv _private : Unit
+}
+
+///|
+/// Create a `DurableObjectConfig` handle (typically passed by the runtime or
+/// unit tests to `DurableObject::configure`).
+pub fn DurableObjectConfig::new() -> DurableObjectConfig {
+  { _private: () }
+}
+
+///|
+/// Mark a Durable Object RPC method (or tuple of methods) as safe for
+/// automatic retry via `cloudflare:durable-objects`.
+pub fn[F] DurableObjectConfig::retryable(
+  self : DurableObjectConfig,
+  _method : F,
+) -> Unit {
+  ignore(self)
+}
+
+///|
+/// Mark the Durable Object `fetch` lifecycle hook as safe for automatic retry
+/// via `cloudflare:durable-objects`.
+pub fn DurableObjectConfig::retryable_fetch(
+  self : DurableObjectConfig,
+) -> Unit {
+  ignore(self)
+}
+
+///|
+/// Mark the Durable Object `alarm` lifecycle hook as safe for automatic retry
+/// via `cloudflare:durable-objects`.
+pub fn DurableObjectConfig::retryable_alarm(
+  self : DurableObjectConfig,
+) -> Unit {
+  ignore(self)
+}
+
+///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
 /// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
 /// with `pub using @pkg { type MyDo }`).
 ///
-/// `fetch`, `alarm`, and the WebSocket Hibernation hooks have default
-/// implementations; override only what you need, and define any Workers RPC
-/// methods as normal `pub [async] fn MyDo::...`.
+/// `fetch`, `alarm`, `configure`, and the WebSocket Hibernation hooks have
+/// default implementations; override only what you need, and define any Workers
+/// RPC methods as normal `pub [async] fn MyDo::...`.
 pub(open) trait DurableObject {
   async fn init(DurableObjectContext, @runtime.Env) -> Self raise Error
   async fn fetch(Self, @http.Request) -> @http.Response raise Error = _
@@ -13,7 +66,7 @@ pub(open) trait DurableObject {
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit raise Error = _
   async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit raise Error = _
   async fn web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
-  fn retryable_methods(Self) -> Array[String] = _
+  fn configure(DurableObjectConfig) -> Unit = _
 }
 
 ///|
@@ -57,8 +110,8 @@ impl DurableObject with fn web_socket_error(_self, _ws, _error) {
 }
 
 ///|
-impl DurableObject with fn retryable_methods(_self) {
-  []
+impl DurableObject with fn configure(_cfg) {
+  ()
 }
 
 ///|

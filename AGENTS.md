@@ -86,7 +86,7 @@ moonflare/                        # moon.work workspace root
 │       ├── runtime/              # CPS async runtime (%async.suspend), Env, ExecutionContext, logging, timers
 │       ├── http/                 # Unified Request, Response, Headers, &ToHeaders, Html <+, Url, Method, Streams, SSE, Cookies, V8 FormData, CfProperties, Cors, TypedKey
 │       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)
-│       ├── bindings/             # Entrypoint registration & runtime bridges (DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/retryable_methods, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request, StructuredValue)
+│       ├── bindings/             # Entrypoint registration & runtime bridges (DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request, StructuredValue)
 │       └── testing/              # Pure-MoonBit in-memory TestEnv doubles for `moon test`
 ├── runtime-js/
 │   └── native-js-worker.mjs      # Single 341-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink

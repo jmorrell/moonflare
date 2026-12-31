@@ -92,10 +92,16 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
 
 ///|
 /// Declare idempotent read RPC methods safe for Cloudflare `retryable()`.
-pub impl @bindings.DurableObject for UserArchive with fn retryable_methods(
-  _self,
-) {
-  ["get_article", "find_articles_by_ids", "search_articles"]
+/// Methods with optional labelled arguments use a typed arrow wrapper since
+/// MoonBit requires direct application for labelled parameters.
+pub impl @bindings.DurableObject for UserArchive with fn configure(cfg) {
+  cfg.retryable(UserArchive::get_article)
+  cfg.retryable(
+    (
+      UserArchive::find_articles_by_ids,
+      (s : UserArchive) => s.search_articles(),
+    ),
+  )
 }
 
 ///|

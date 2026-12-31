@@ -24,6 +24,7 @@ import {
   maskInactiveTargetItems,
   maskMoonbitLiteralsAndComments,
   scanBalancedParens,
+  skipJsString,
   splitTopLevelCommas,
   stripMoonbitComments,
 } from "./shared.mjs";
@@ -590,55 +591,208 @@ function detectTrait({ cleanCombined, name }) {
   return matched[0] || null;
 }
 
-function extractDurableObjectRetryableMethods(rawCommentStripped, name, allowedMethods) {
+function parseArrowMethodRef(s, name) {
+  const m =
+    /^\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Z][A-Za-z0-9_]*)\s*\)\s*=>\s*([\s\S]+)$/.exec(
+      s,
+    );
+  if (!m) return null;
+  const [, param, typeName, rawBody] = m;
+  if (typeName !== name) return null;
+  let expr = rawBody.trim();
+  if (expr.startsWith("{")) {
+    const block = extractBalancedBlock(expr, 0, "{", "}");
+    if (block !== null && block.length + 2 === expr.length) {
+      expr = block.trim();
+    }
+  }
+  const dotCall = new RegExp(`^${param}\\.([A-Za-z_][A-Za-z0-9_]*)\\s*\\(`).exec(
+    expr,
+  );
+  if (dotCall) {
+    const openParen = dotCall[0].length - 1;
+    const args = extractBalancedBlock(expr, openParen, "(", ")");
+    if (args !== null && openParen + args.length + 2 === expr.length) {
+      return dotCall[1];
+    }
+  }
+  const qualCall = new RegExp(
+    `^${name}::([A-Za-z_][A-Za-z0-9_]*)\\s*\\(`,
+  ).exec(expr);
+  if (qualCall) {
+    const openParen = qualCall[0].length - 1;
+    const args = extractBalancedBlock(expr, openParen, "(", ")");
+    if (args !== null && openParen + args.length + 2 === expr.length) {
+      const firstArg = splitTopLevelCommas(args)[0]?.trim();
+      if (firstArg === param) return qualCall[1];
+    }
+  }
+  return null;
+}
+
+function parseRetryableArg(raw, name) {
+  const s = raw.trim().replace(/,\s*$/, "").trim();
+  if (!s) {
+    throw new Error(
+      `[moonflare/vite] DurableObject "${name}::configure" retryable(...) requires a method reference (e.g. ${name}::get_count) or tuple of method references.`,
+    );
+  }
+  const arrowMethod = parseArrowMethodRef(s, name);
+  if (arrowMethod !== null) return [arrowMethod];
+
+  const directMatch = new RegExp(`^${name}::([A-Za-z_][A-Za-z0-9_]*)$`).exec(s);
+  if (directMatch) return [directMatch[1]];
+
+  if (s.startsWith("(")) {
+    const inner = extractBalancedBlock(s, 0, "(", ")");
+    if (inner !== null && inner.length + 2 === s.length) {
+      const trimmedInner = inner.trim();
+      if (!trimmedInner) {
+        throw new Error(
+          `[moonflare/vite] DurableObject "${name}::configure" retryable(...) cannot be given an empty tuple.`,
+        );
+      }
+      const items = splitTopLevelCommas(trimmedInner);
+      const out = [];
+      for (const item of items) {
+        out.push(...parseRetryableArg(item, name));
+      }
+      return out;
+    }
+  }
+
+  throw new Error(
+    `[moonflare/vite] DurableObject "${name}::configure" retryable(...) must contain only "${name}::<method>" references (or typed arrow wrappers for labelled-arg methods); got ${s}.`,
+  );
+}
+
+function extractDurableObjectRetryableMethods(
+  rawCommentStripped,
+  name,
+  allowedMethods,
+) {
   const re = new RegExp(
-    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?retryable_methods\\s*\\(`,
+    `\\bimpl\\s+(?:@[A-Za-z_][A-Za-z0-9_]*\\.)?DurableObject\\s+for\\s+${name}\\s+with\\s+(?:fn\\s+)?configure\\s*\\(`,
     "g",
   );
   const m = re.exec(rawCommentStripped);
   if (!m) return [];
   const openParen = re.lastIndex - 1;
-  const closeParen = scanBalancedParens(rawCommentStripped, openParen);
-  if (closeParen < 0) return [];
+  const paramBody = extractBalancedBlock(rawCommentStripped, openParen, "(", ")");
+  if (paramBody === null) return [];
+  const closeParen = openParen + paramBody.length + 1;
+  const paramMatch = /^\s*([A-Za-z_][A-Za-z0-9_]*)(?:\s*:|$)/.exec(paramBody);
+  if (!paramMatch) {
+    throw new Error(
+      `[moonflare/vite] DurableObject "${name}::configure" must accept a single config parameter (e.g. configure(cfg)).`,
+    );
+  }
+  const cfgParam = paramMatch[1];
   const afterParen = rawCommentStripped.slice(closeParen + 1);
   const braceRel = afterParen.indexOf("{");
   if (braceRel < 0) return [];
   const openBrace = closeParen + 1 + braceRel;
   const body = extractBalancedBlock(rawCommentStripped, openBrace, "{", "}");
   if (body === null) return [];
-  const trimmed = body.trim();
-  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) {
-    throw new Error(
-      `[moonflare/vite] DurableObject "${name}::retryable_methods" must return a static string array literal (e.g. ["get", "reset"]).`,
-    );
-  }
-  const inner = trimmed.slice(1, -1).trim();
-  if (inner.length === 0) return [];
-  const items = splitTopLevelCommas(inner).filter((s) => s.trim().length > 0);
+  if (cfgParam === "_") return [];
+
   const methods = [];
   const seen = new Set();
-  for (const item of items) {
-    const s = item.trim();
-    let methodName;
-    try {
-      methodName = JSON.parse(s);
-    } catch {
-      methodName = null;
-    }
-    if (typeof methodName !== "string" || methodName.length === 0) {
-      throw new Error(
-        `[moonflare/vite] DurableObject "${name}::retryable_methods" must contain only string literals; got ${s}.`,
-      );
-    }
+  const addMethod = (methodName, via) => {
     if (!allowedMethods.has(methodName)) {
+      if (via === "retryable_fetch") {
+        throw new Error(
+          `[moonflare/vite] DurableObject "${name}::configure" calls retryable_fetch(), but "${name}" does not implement DurableObject::fetch.`,
+        );
+      }
+      if (via === "retryable_alarm") {
+        throw new Error(
+          `[moonflare/vite] DurableObject "${name}::configure" calls retryable_alarm(), but "${name}" does not implement DurableObject::alarm.`,
+        );
+      }
       throw new Error(
-        `[moonflare/vite] DurableObject "${name}::retryable_methods" lists "${methodName}", which is not an exported method on "${name}".`,
+        `[moonflare/vite] DurableObject "${name}::configure" references "${methodName}", which is not an exported method on "${name}".`,
       );
     }
     if (!seen.has(methodName)) {
       seen.add(methodName);
       methods.push(methodName);
     }
+  };
+
+  const handleCall = (callee, argsBody) => {
+    if (callee === "retryable_fetch") {
+      if (argsBody.trim().length > 0) {
+        throw new Error(
+          `[moonflare/vite] DurableObject "${name}::configure" retryable_fetch() takes no arguments; got ${argsBody.trim()}.`,
+        );
+      }
+      addMethod("fetch", "retryable_fetch");
+    } else if (callee === "retryable_alarm") {
+      if (argsBody.trim().length > 0) {
+        throw new Error(
+          `[moonflare/vite] DurableObject "${name}::configure" retryable_alarm() takes no arguments; got ${argsBody.trim()}.`,
+        );
+      }
+      addMethod("alarm", "retryable_alarm");
+    } else if (callee === "retryable") {
+      for (const methodName of parseRetryableArg(argsBody, name)) {
+        addMethod(methodName, "retryable");
+      }
+    }
+  };
+
+  const isIdent = (ch) => /[A-Za-z0-9_$]/.test(ch || "");
+  const headRe = new RegExp(
+    `^${cfgParam}\\s*(\\.\\.|\\.)(retryable_fetch|retryable_alarm|retryable)\\s*\\(`,
+  );
+  const cascadeRe = /^\s*\.\.(retryable_fetch|retryable_alarm|retryable)\s*\(/;
+
+  let i = 0;
+  while (i < body.length) {
+    const ch = body[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      i = skipJsString(body, i);
+      continue;
+    }
+    if ((ch === "#" || ch === "$") && body[i + 1] === "|") {
+      while (i < body.length && body[i] !== "\n") i++;
+      continue;
+    }
+    if (!isIdent(body[i - 1]) && body[i - 1] !== ".") {
+      const hm = headRe.exec(body.slice(i));
+      if (hm) {
+        const op = hm[1];
+        const callee = hm[2];
+        const callOpen = i + hm[0].length - 1;
+        const argsBody = extractBalancedBlock(body, callOpen, "(", ")");
+        if (argsBody === null) {
+          throw new Error(
+            `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure".`,
+          );
+        }
+        handleCall(callee, argsBody);
+        i = callOpen + argsBody.length + 2;
+        if (op === "..") {
+          while (i < body.length) {
+            const cm = cascadeRe.exec(body.slice(i));
+            if (!cm) break;
+            const cCallee = cm[1];
+            const cOpen = i + cm[0].length - 1;
+            const cArgs = extractBalancedBlock(body, cOpen, "(", ")");
+            if (cArgs === null) {
+              throw new Error(
+                `[moonflare/vite] Unbalanced parentheses in DurableObject "${name}::configure".`,
+              );
+            }
+            handleCall(cCallee, cArgs);
+            i = cOpen + cArgs.length + 2;
+          }
+        }
+        continue;
+      }
+    }
+    i++;
   }
   return methods;
 }
@@ -663,7 +817,7 @@ const DO_LIFECYCLE = new Set([
   "web_socket_message",
   "web_socket_close",
   "web_socket_error",
-  "retryable_methods",
+  "configure",
   "new",
 ]);
 const SVC_LIFECYCLE = new Set(["init", "new"]);
@@ -765,7 +919,7 @@ function discoverStructsInDir(pkgDir, owner, target) {
         ...(spec.hasFetch ? ["fetch"] : []),
         ...(spec.hasAlarm ? ["alarm"] : []),
       ]);
-      spec.retryableMethods = lifecycle.has("retryable_methods")
+      spec.retryableMethods = lifecycle.has("configure")
         ? extractDurableObjectRetryableMethods(
             commentStrippedCombined,
             name,

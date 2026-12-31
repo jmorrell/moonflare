@@ -4998,7 +4998,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
     }
   });
 
-  it("discovers and validates DurableObject retryable_methods and emits cloudflare:durable-objects only when used", async () => {
+  it("discovers and validates DurableObject configure() retryable refs, tuples, cascades, and lifecycle helpers", async () => {
     const workDir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-do-retryable-")),
     );
@@ -5047,8 +5047,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub impl @bindings.DurableObject for Counter with init(ctx, _env) {",
           "  { _ctx: ctx }",
           "}",
-          "pub impl @bindings.DurableObject for Counter with retryable_methods(_self) {",
-          '  ["get_count"]',
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) {",
+          "  cfg.retryable(Counter::get_count)",
           "}",
           "pub fn Counter::get_count(self : Counter) -> Int {",
           "  ignore(self)",
@@ -5078,33 +5078,51 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       );
       expect(jsOut).toContain('retryable: __mf_retryable, retryableMethods: ["get_count"]');
 
-      // Unknown method name in retryable_methods must fail cleanly.
+      // Tuples, cascades, typed arrow wrappers for labelled-arg methods,
+      // retryable_fetch(), and retryable_alarm() all work together and dedupe.
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
           "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          'pub impl @bindings.DurableObject for Counter with retryable_methods(_self) { ["does_not_exist"] }',
+          "pub impl @bindings.DurableObject for Counter with fetch(_self, _req) {",
+          '  @http.Response::text("counter")',
+          "}",
+          "pub impl @bindings.DurableObject for Counter with alarm(_self) { () }",
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) {",
+          "  cfg",
+          "    ..retryable((Counter::get_count, Counter::get_stats))",
+          "    ..retryable((s : Counter) => s.search())",
+          "    ..retryable(Counter::get_count)",
+          "    ..retryable_fetch()",
+          "    ..retryable_alarm()",
+          "}",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "pub fn Counter::get_stats(self : Counter, label : String) -> String { ignore(self); label }",
+          "pub fn Counter::search(self : Counter, q? : String) -> String { ignore(self); q.unwrap_or(\"\") }",
           "",
         ].join("\n"),
       );
-      expect(() =>
-        discoverPackage({
-          pkgDir: appDir,
-          moduleName: "do_retryable_worker",
-          moduleRoot: appDir,
-        }),
-      ).toThrow(/lists "does_not_exist", which is not an exported method/);
+      const combo = discoverPackage({
+        pkgDir: appDir,
+        moduleName: "do_retryable_worker",
+        moduleRoot: appDir,
+      });
+      expect(combo.durableObjects[0].retryableMethods).toEqual([
+        "get_count",
+        "get_stats",
+        "search",
+        "fetch",
+        "alarm",
+      ]);
 
-      // Dynamic expression in retryable_methods must fail cleanly.
+      // Unknown / private method reference in configure() must fail cleanly.
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
           "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
-          "fn names() -> Array[String] { [] }",
-          "pub impl @bindings.DurableObject for Counter with retryable_methods(_self) { names() }",
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::does_not_exist) }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
         ].join("\n"),
@@ -5115,7 +5133,83 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           moduleName: "do_retryable_worker",
           moduleRoot: appDir,
         }),
-      ).toThrow(/static string array literal/);
+      ).toThrow(/references "does_not_exist", which is not an exported method/);
+
+      // Dynamic expression or string literal in configure() must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          'pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable("get_count") }',
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/Counter::<method>/);
+
+      // retryable_fetch() when fetch is not implemented must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable_fetch() }",
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/does not implement DurableObject::fetch/);
+
+      // retryable_alarm() when alarm is not implemented must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable_alarm() }",
+          "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/does not implement DurableObject::alarm/);
+
+      // Private helper method referenced via configure() must fail cleanly.
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct Counter { _ctx : @bindings.DurableObjectContext }",
+          "pub impl @bindings.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @bindings.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::helper) }",
+          "fn Counter::helper(self : Counter) -> Int { ignore(self); 1 }",
+          "",
+        ].join("\n"),
+      );
+      expect(() =>
+        discoverPackage({
+          pkgDir: appDir,
+          moduleName: "do_retryable_worker",
+          moduleRoot: appDir,
+        }),
+      ).toThrow(/references "helper", which is not an exported method/);
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
