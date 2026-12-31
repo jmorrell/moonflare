@@ -414,8 +414,8 @@ export function emitJsBindings(ir: Ir): string {
 
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
-  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "SqlValue", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
-  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput"];
+  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "SqlValue", "SqlQuery", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
+  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
     "env", "exports", "wait_until", "wait_until_promise", "with_env", "with_env_async", "with_exports", "with_exports_async",

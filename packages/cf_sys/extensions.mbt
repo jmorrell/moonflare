@@ -229,6 +229,70 @@ pub async fn KVNamespace::put_bytes(
 }
 
 ///|
+/// Read a UTF-8 string value together with its optional JSON metadata from KV.
+pub async fn KVNamespace::get_with_metadata_text(
+  self : KVNamespace,
+  key : String,
+) -> (String?, Json?) raise CfError {
+  let raw = self.get_with_metadata(
+    js_from_string(key),
+    options=js_from_string("text"),
+  )
+  let raw_val = js_object_get(raw, "value")
+  let raw_meta = js_object_get(raw, "metadata")
+  let val = if js_is_nullish(raw_val) {
+    None
+  } else {
+    Some(js_as_string(raw_val))
+  }
+  let meta = if js_is_nullish(raw_meta) {
+    None
+  } else {
+    Some(js_to_json(raw_meta))
+  }
+  (val, meta)
+}
+
+///|
+/// Read a JSON value together with its optional JSON metadata from KV.
+pub async fn KVNamespace::get_with_metadata_json(
+  self : KVNamespace,
+  key : String,
+) -> (Json?, Json?) raise CfError {
+  let raw = self.get_with_metadata(
+    js_from_string(key),
+    options=js_from_string("json"),
+  )
+  let raw_val = js_object_get(raw, "value")
+  let raw_meta = js_object_get(raw, "metadata")
+  let val = if js_is_nullish(raw_val) { None } else { Some(js_to_json(raw_val)) }
+  let meta = if js_is_nullish(raw_meta) {
+    None
+  } else {
+    Some(js_to_json(raw_meta))
+  }
+  (val, meta)
+}
+
+///|
+/// Read a typed JSON value and typed JSON metadata from KV.
+pub async fn[V : @json.FromJson, M : @json.FromJson] KVNamespace::get_with_metadata_as(
+  self : KVNamespace,
+  key : String,
+) -> (V?, M?) raise Error {
+  let (raw_val, raw_meta) = self.get_with_metadata_json(key)
+  let val : V? = match raw_val {
+    Some(j) => Some(@json.from_json(j))
+    None => None
+  }
+  let meta : M? = match raw_meta {
+    Some(j) => Some(@json.from_json(j))
+    None => None
+  }
+  (val, meta)
+}
+
+///|
 /// Bind strongly-typed `SqlValue` parameters to a D1 prepared statement,
 /// passing `Blob(Bytes)` directly as a native `Uint8Array` without JSON
 /// round-tripping.
@@ -273,6 +337,39 @@ pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(
 }
 
 ///|
+/// Decode a single D1 row object into `T`. SQLite/D1 always emits nullable
+/// columns as `{ "col": null }`, whereas MoonBit `#derive(FromJson)` expects
+/// `Option[U]` struct fields to be omitted when `None`; if direct decoding
+/// fails on an object containing `null` properties, retry with those `null`
+/// properties omitted so `#derive(FromJson)` structs with `T?` fields decode
+/// SQL `NULL` columns cleanly.
+fn[T : @json.FromJson] decode_d1_row(row : JsValue) -> T raise Error {
+  let j = js_to_json(row)
+  @json.from_json(j) catch {
+    err =>
+      match j {
+        Object(map) => {
+          let filtered : Map[String, Json] = Map([])
+          let mut dropped_null = false
+          for k, v in map {
+            if v is Null {
+              dropped_null = true
+            } else {
+              filtered[k] = v
+            }
+          }
+          if dropped_null {
+            @json.from_json(Json::object(filtered))
+          } else {
+            raise err
+          }
+        }
+        _ => raise err
+      }
+  }
+}
+
+///|
 /// Fetch the first row of a D1 query and decode it into a typed value.
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   self : D1PreparedStatement,
@@ -281,7 +378,7 @@ pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   if js_is_nullish(raw) {
     None
   } else {
-    Some(@json.from_json(js_to_json(raw)))
+    Some(decode_d1_row(raw))
   }
 }
 
@@ -292,7 +389,7 @@ pub fn[T : @json.FromJson] D1Result::rows_as(
 ) -> Array[T] raise Error {
   let out : Array[T] = Array(capacity=self.results.length())
   for row in self.results {
-    let item : T = @json.from_json(js_to_json(row))
+    let item : T = decode_d1_row(row)
     out.push(item)
   }
   out
@@ -381,6 +478,52 @@ pub async fn R2Bucket::get_bytes(
 }
 
 ///|
+/// Fetch an R2 object's body parsed as JSON.
+pub async fn R2Bucket::get_json(
+  self : R2Bucket,
+  key : String,
+) -> Json? raise CfError {
+  match self.get_object(key) {
+    Some(obj) => Some(js_to_json(obj.json()))
+    None => None
+  }
+}
+
+///|
+/// Fetch an R2 object's body and decode it into a typed MoonBit value.
+pub async fn[T : @json.FromJson] R2Bucket::get_as(
+  self : R2Bucket,
+  key : String,
+) -> T? raise Error {
+  match self.get_json(key) {
+    Some(j) => Some(@json.from_json(j))
+    None => None
+  }
+}
+
+///|
+/// Serialize a `Json` value and store it in R2.
+pub async fn R2Bucket::put_json(
+  self : R2Bucket,
+  key : String,
+  value : Json,
+  options? : R2PutOptions,
+) -> R2Object? raise CfError {
+  self.put_text(key, value.stringify(), options?)
+}
+
+///|
+/// Encode a typed MoonBit value as JSON and store it in R2.
+pub async fn[T : @json.ToJson] R2Bucket::put_value(
+  self : R2Bucket,
+  key : String,
+  value : T,
+  options? : R2PutOptions,
+) -> R2Object? raise CfError {
+  self.put_json(key, ToJson::to_json(value), options?)
+}
+
+///|
 /// Delete a single key from R2.
 pub async fn R2Bucket::delete_key(
   self : R2Bucket,
@@ -430,6 +573,126 @@ pub async fn[T : @json.ToJson] Queue::send_value(
 ) -> QueueSendResponse raise CfError {
   let encoded : Json = ToJson::to_json(value)
   self.send(json_to_js(encoded), options?)
+}
+
+///|
+/// Send a UTF-8 text message to a Cloudflare Queue (defaulting `content_type`
+/// to `QueueContentType::Text` unless explicitly overridden).
+pub async fn Queue::send_text(
+  self : Queue,
+  body : String,
+  options? : QueueSendOptions,
+) -> QueueSendResponse raise CfError {
+  let effective_options = match options {
+    Some(opts) =>
+      match opts.content_type {
+        Some(_) => opts
+        None =>
+          {
+            content_type: Some(QueueContentType::Text),
+            delay_seconds: opts.delay_seconds,
+          }
+      }
+    None => QueueSendOptions::new(content_type=QueueContentType::Text)
+  }
+  self.send(js_from_string(body), options=effective_options)
+}
+
+///|
+/// Send a `Json` value to a Cloudflare Queue.
+pub async fn Queue::send_json(
+  self : Queue,
+  body : Json,
+  options? : QueueSendOptions,
+) -> QueueSendResponse raise CfError {
+  self.send(json_to_js(body), options?)
+}
+
+///|
+/// Encode an array of typed values as JSON and send them in a single queue batch.
+pub async fn[T : @json.ToJson] Queue::send_batch_values(
+  self : Queue,
+  bodies : Array[T],
+  options? : QueueSendBatchOptions,
+) -> QueueSendBatchResponse raise CfError {
+  let arr = js_array_new()
+  for body in bodies {
+    let entry = js_object_new()
+    js_object_set(entry, "body", json_to_js(ToJson::to_json(body)))
+    js_array_push(arr, entry)
+  }
+  self.send_batch(arr, options?)
+}
+
+///|
+/// Construct a `VectorizeVector` record with optional `namespace_` and `metadata`.
+pub fn VectorizeVector::new(
+  id~ : String,
+  values~ : Array[Double],
+  namespace_? : String,
+  metadata? : JsValue,
+) -> VectorizeVector {
+  { id, values, namespace_, metadata }
+}
+
+///|
+/// Query a Vectorize index with a float vector and optional query options.
+pub async fn Vectorize::query_vector(
+  self : Vectorize,
+  vector : Array[Double],
+  options? : VectorizeQueryOptions,
+) -> VectorizeMatches raise CfError {
+  self.query(vector, options?)
+}
+
+///|
+/// Upsert a batch of typed `VectorizeVector` records into a Vectorize index.
+pub async fn Vectorize::upsert_vectors(
+  self : Vectorize,
+  vectors : Array[VectorizeVector],
+) -> VectorizeAsyncMutation raise CfError {
+  self.upsert(vectors)
+}
+
+///|
+/// Insert a batch of typed `VectorizeVector` records into a Vectorize index.
+pub async fn Vectorize::insert_vectors(
+  self : Vectorize,
+  vectors : Array[VectorizeVector],
+) -> VectorizeAsyncMutation raise CfError {
+  self.insert(vectors)
+}
+
+///|
+/// Run a Workers AI model with optional JSON inputs/options and decode the
+/// response as `Json`.
+pub async fn Ai::run_json(
+  self : Ai,
+  model : String,
+  inputs? : Json,
+  options? : Json,
+) -> Json raise CfError {
+  let js_inputs = match inputs {
+    Some(j) => json_to_js(j)
+    None => js_undefined()
+  }
+  let js_options : JsValue? = match options {
+    Some(j) => Some(json_to_js(j))
+    None => None
+  }
+  let raw = self.run(js_from_string(model), js_inputs, options?=js_options)
+  js_to_json(raw)
+}
+
+///|
+/// Run a Workers AI model and decode its JSON output into a typed MoonBit value.
+pub async fn[T : @json.FromJson] Ai::run_as(
+  self : Ai,
+  model : String,
+  inputs? : Json,
+  options? : Json,
+) -> T raise Error {
+  @json.from_json(self.run_json(model, inputs?, options?))
 }
 
 ///|

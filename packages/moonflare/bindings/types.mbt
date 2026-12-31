@@ -84,7 +84,7 @@ pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
 }
 
 ///|
-pub using @cf_sys {type SqlValue}
+pub using @cf_sys {type SqlValue, type SqlQuery, trait ToSqlValue}
 
 ///|
 pub(all) struct SqlStorageRawResult {

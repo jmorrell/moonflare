@@ -184,6 +184,9 @@ pub struct SqlStorage {
 }
 pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
 pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
+pub fn SqlStorage::exec_params(Self, String, Array[&@cf_sys.ToSqlValue]) -> SqlStorageRawResult raise @runtime.HostError
+pub fn SqlStorage::exec_query(Self, @cf_sys.SqlQuery) -> SqlStorageResult raise @runtime.HostError
+pub fn SqlStorage::exec_query_raw(Self, @cf_sys.SqlQuery) -> SqlStorageRawResult raise @runtime.HostError
 pub fn SqlStorage::exec_raw(Self, String, params? : Array[@cf_sys.SqlValue]) -> SqlStorageRawResult raise @runtime.HostError
 
 pub(all) struct SqlStorageRawResult {
@@ -324,7 +327,11 @@ pub fn WorkflowStepEvent::payload_js(Self) -> @cf_sys.JsValue
 pub fn WorkflowStepEvent::payload_structured(Self) -> StructuredValue raise @runtime.HostError
 
 // Type aliases
+pub using @cf_sys {type SqlQuery}
+
 pub using @cf_sys {type SqlValue}
+
+pub using @cf_sys {trait ToSqlValue}
 
 // Traits
 pub(open) trait DurableObject {

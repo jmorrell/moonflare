@@ -370,3 +370,336 @@ test "JS callback methods work natively (forEach, EventTarget listeners, WorkerL
   assert_eq(js_as_string(js_array_get(events_js, 1)), "enter:op.enter")
   assert_eq(js_as_string(js_array_get(events_js, 2)), "with:op.manual")
 }
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+struct TestRecord {
+  id : Int
+  name : String
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+struct TestNullableRecord {
+  id : Int
+  name : String
+  note : String?
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+struct TestMeta {
+  version : Int
+  tag : String
+}
+
+///|
+test "SqlQuery <+ builds parameterized SQL, prevents SQL injection, handles write_in, Option, Bytes, and write_raw" {
+  let injection = "'; DROP TABLE users; --"
+  let opt_some : String? = Some("present")
+  let opt_none : String? = None
+  let ids : Array[Int] = [10, 20, 30]
+  let empty_ids : Array[Int] = []
+  let blob = b"\x00\x01\xfe\xff"
+
+  let q = SqlQuery::new()
+  q <+ "SELECT * FROM "
+  q.write_raw("users")
+  q <+ " WHERE name = \{injection} AND age = \{42} AND ts = \{1700000000000L}"
+  q <+ " AND score = \{3.5} AND active = \{true} AND disabled = \{false}"
+  q <+ " AND bio = \{opt_some} AND nick = \{opt_none} AND raw = \{blob}"
+  q <+ " AND explicit = \{SqlValue::Text("raw-val")}"
+  q <+ " AND id IN (\{q => q.write_in(ids)})"
+  q <+ " AND excluded NOT IN (\{q => q.write_in(empty_ids)})"
+
+  assert_eq(
+    q.sql(),
+    "SELECT * FROM users WHERE name = ? AND age = ? AND ts = ? AND score = ? AND active = ? AND disabled = ? AND bio = ? AND nick = ? AND raw = ? AND explicit = ? AND id IN (?, ?, ?) AND excluded NOT IN (SELECT NULL WHERE 0)",
+  )
+  assert_true(!q.sql().contains("DROP TABLE"))
+  assert_eq(q.params(), [
+    SqlValue::Text("'; DROP TABLE users; --"),
+    SqlValue::Int(42L),
+    SqlValue::Int(1700000000000L),
+    SqlValue::Real(3.5),
+    SqlValue::Int(1L),
+    SqlValue::Int(0L),
+    SqlValue::Text("present"),
+    SqlValue::Null,
+    SqlValue::Blob(b"\x00\x01\xfe\xff"),
+    SqlValue::Text("raw-val"),
+    SqlValue::Int(10L),
+    SqlValue::Int(20L),
+    SqlValue::Int(30L),
+  ])
+}
+
+///|
+extern "js" fn test_make_mock_d1() -> JsValue =
+  #| () => {
+  #|   const calls = [];
+  #|   return {
+  #|     calls,
+  #|     prepare(sql) {
+  #|       let bound = [];
+  #|       const stmt = {
+  #|         bind(...vals) {
+  #|           bound = vals;
+  #|           return stmt;
+  #|         },
+  #|         async all() {
+  #|           calls.push({ op: "all", sql, bound });
+  #|           return {
+  #|             success: true,
+  #|             meta: { duration: 1, size_after: 0, rows_read: 2, rows_written: 0, last_row_id: 0, changed_db: false, changes: 0 },
+  #|             results: [
+  #|               { id: 1, name: "alice", note: null },
+  #|               { id: 2, name: "bob", note: "ok" },
+  #|             ],
+  #|           };
+  #|         },
+  #|         async first() {
+  #|           calls.push({ op: "first", sql, bound });
+  #|           return sql.includes("EMPTY") ? null : { id: 1, name: "alice" };
+  #|         },
+  #|         async run() {
+  #|           calls.push({ op: "run", sql, bound });
+  #|           return {
+  #|             success: true,
+  #|             meta: { duration: 1, size_after: 0, rows_read: 0, rows_written: 1, last_row_id: 9, changed_db: true, changes: 1 },
+  #|             results: [],
+  #|           };
+  #|         },
+  #|       };
+  #|       return stmt;
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn test_d1_call_summary(db : JsValue) -> String =
+  #| (db) => JSON.stringify(db.calls.map((c) => ({
+  #|   op: c.op,
+  #|   sql: c.sql,
+  #|   bound: c.bound.map((v) => v instanceof Uint8Array ? { u8: Array.from(v) } : v),
+  #| })))
+
+///|
+async test "D1 SqlQuery helpers and bind_params bind native types and decode rows" {
+  let raw_db = test_make_mock_d1()
+  let db = D1Database::from_js_value(raw_db)
+
+  let q_select = SqlQuery::new()
+  q_select <+ "SELECT id, name, note FROM users WHERE id IN (\{q => q.write_in([1, 2])})"
+  let rows : Array[TestNullableRecord] = db.query_as(q_select)
+  assert_eq(rows, [
+    { id: 1, name: "alice", note: None },
+    { id: 2, name: "bob", note: Some("ok") },
+  ])
+
+  let q_first = SqlQuery::new()
+  q_first <+ "SELECT id, name FROM users WHERE name = \{"alice"}"
+  let first : TestRecord? = db.first_as(q_first)
+  assert_eq(first, Some({ id: 1, name: "alice" }))
+
+  let q_empty = SqlQuery::new()
+  q_empty <+ "SELECT id, name FROM EMPTY WHERE id = \{99}"
+  let missing : TestRecord? = db.first_as(q_empty)
+  assert_eq(missing, None)
+
+  let q_insert = SqlQuery::new()
+  let none_str : String? = None
+  q_insert <+ "INSERT INTO users (name, note, data) VALUES (\{"'; DROP"}, \{none_str}, \{b"\x01\xff"})"
+  let run_res = db.run_query(q_insert)
+  assert_eq(run_res.success, true)
+  assert_eq(run_res.meta.changes, 1.0)
+
+  let _ = db
+    .prepare("INSERT INTO mix VALUES (?, ?, ?, ?, ?)")
+    .bind_params(["alice", 42, true, (None : String?), b"\xde\xad"])
+    .run()
+
+  let summary = test_d1_call_summary(raw_db)
+  assert_true(summary.contains("\"sql\":\"SELECT id, name, note FROM users WHERE id IN (?, ?)\""))
+  assert_true(summary.contains("\"bound\":[1,2]"))
+  assert_true(summary.contains("{\"u8\":[1,255]}"))
+  assert_true(summary.contains("[\"alice\",42,1,null,{\"u8\":[222,173]}]"))
+}
+
+///|
+extern "js" fn test_make_mock_cf_bindings() -> JsValue =
+  #| () => {
+  #|   const kvStore = new Map();
+  #|   const r2Store = new Map();
+  #|   const queueSent = [];
+  #|   const queueBatches = [];
+  #|   const vecCalls = [];
+  #|   const aiCalls = [];
+  #|   return {
+  #|     queueSent,
+  #|     queueBatches,
+  #|     vecCalls,
+  #|     aiCalls,
+  #|     kv: {
+  #|       async put(k, v, opts) { kvStore.set(k, { value: v, metadata: opts?.metadata ?? null }); },
+  #|       async getWithMetadata(k, type) {
+  #|         const entry = kvStore.get(k);
+  #|         if (!entry) return { value: null, metadata: null, cacheStatus: null };
+  #|         const val = type === "json" ? JSON.parse(entry.value) : entry.value;
+  #|         return { value: val, metadata: entry.metadata, cacheStatus: null };
+  #|       },
+  #|     },
+  #|     r2: {
+  #|       async put(k, v) {
+  #|         r2Store.set(k, String(v));
+  #|         return { key: k, version: "v1", size: String(v).length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard" };
+  #|       },
+  #|       async get(k) {
+  #|         if (!r2Store.has(k)) return null;
+  #|         const raw = r2Store.get(k);
+  #|         return {
+  #|           key: k, version: "v1", size: raw.length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard",
+  #|           async text() { return raw; },
+  #|           async json() { return JSON.parse(raw); },
+  #|         };
+  #|       },
+  #|     },
+  #|     queue: {
+  #|       async send(body, options) {
+  #|         queueSent.push({ body, options: options ?? null });
+  #|         return { metadata: { ok: true } };
+  #|       },
+  #|       async sendBatch(messages, options) {
+  #|         queueBatches.push({ messages: Array.from(messages), options: options ?? null });
+  #|         return { metadata: { count: messages.length } };
+  #|       },
+  #|     },
+  #|     vectorize: {
+  #|       async query(vector, options) {
+  #|         vecCalls.push({ op: "query", vector, options: options ?? null });
+  #|         return { count: 1, matches: [{ id: "doc-1", score: 0.99, values: vector }] };
+  #|       },
+  #|       async upsert(vectors) {
+  #|         vecCalls.push({ op: "upsert", vectors });
+  #|         return { mutationId: "mut-upsert-1" };
+  #|       },
+  #|       async insert(vectors) {
+  #|         vecCalls.push({ op: "insert", vectors });
+  #|         return { mutationId: "mut-insert-1" };
+  #|       },
+  #|     },
+  #|     ai: {
+  #|       async run(model, inputs, options) {
+  #|         aiCalls.push({ model, inputs: inputs ?? null, options: options ?? null });
+  #|         if (model === "@cf/meta/typed") return { id: 7, name: "llama" };
+  #|         return { model, echo: inputs ?? null, opts: options ?? null };
+  #|       },
+  #|     },
+  #|   };
+  #| }
+
+///|
+extern "js" fn test_mock_bindings_json(m : JsValue) -> String =
+  #| (m) => JSON.stringify({
+  #|   queueSent: m.queueSent,
+  #|   queueBatches: m.queueBatches,
+  #|   vecCalls: m.vecCalls,
+  #|   aiCalls: m.aiCalls,
+  #| })
+
+///|
+async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batch, Vectorize, Ai run_json/run_as)" {
+  let mocks = test_make_mock_cf_bindings()
+
+  // KV metadata helpers
+  let kv = KVNamespace::from_js_value(js_object_get(mocks, "kv"))
+  let meta_json : Json = { "version": 2, "tag": "prod" }
+  kv.put_text(
+    "greeting",
+    "hello-kv",
+    options=KVNamespacePutOptions::new(metadata=json_to_js(meta_json)),
+  )
+  let (txt, txt_meta) = kv.get_with_metadata_text("greeting")
+  assert_eq(txt, Some("hello-kv"))
+  assert_eq(txt_meta, Some(meta_json))
+
+  kv.put_value(
+    "rec",
+    ({ id: 7, name: "widget" } : TestRecord),
+    options=KVNamespacePutOptions::new(metadata=json_to_js(meta_json)),
+  )
+  let (raw_j, raw_m) = kv.get_with_metadata_json("rec")
+  assert_eq(raw_j, Some({ "id": 7, "name": "widget" }))
+  assert_eq(raw_m, Some(meta_json))
+  let (typed_v, typed_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as("rec")
+  assert_eq(typed_v, Some({ id: 7, name: "widget" }))
+  assert_eq(typed_m, Some({ version: 2, tag: "prod" }))
+  let (miss_v, miss_m) : (TestRecord?, TestMeta?) = kv.get_with_metadata_as("missing")
+  assert_eq(miss_v, None)
+  assert_eq(miss_m, None)
+
+  // R2 JSON / typed helpers
+  let r2 = R2Bucket::from_js_value(js_object_get(mocks, "r2"))
+  let _ = r2.put_json("cfg.json", { "enabled": true, "n": 3 })
+  assert_eq(r2.get_json("cfg.json"), Some({ "enabled": true, "n": 3 }))
+  let _ = r2.put_value("rec.json", ({ id: 9, name: "r2-item" } : TestRecord))
+  let r2_rec : TestRecord? = r2.get_as("rec.json")
+  assert_eq(r2_rec, Some({ id: 9, name: "r2-item" }))
+  assert_eq(r2.get_json("absent.json"), None)
+  let r2_miss : TestRecord? = r2.get_as("absent.json")
+  assert_eq(r2_miss, None)
+
+  // Queue text / json / batch helpers
+  let q = Queue::from_js_value(js_object_get(mocks, "queue"))
+  let _ = q.send_text("plain-msg")
+  let _ = q.send_text(
+    "delayed-msg",
+    options=QueueSendOptions::new(delay_seconds=5.0),
+  )
+  let _ = q.send_json({ "event": "signup" })
+  let _ = q.send_batch_values(
+    [({ id: 1, name: "a" } : TestRecord), { id: 2, name: "b" }],
+    options=QueueSendBatchOptions::new(delay_seconds=15.0),
+  )
+
+  // Vectorize helpers
+  let vec = Vectorize::from_js_value(js_object_get(mocks, "vectorize"))
+  let v_item = VectorizeVector::new(id="doc-1", values=[0.1, 0.2, 0.3])
+  let up = vec.upsert_vectors([v_item])
+  assert_eq(up.mutation_id, "mut-upsert-1")
+  let ins = vec.insert_vectors([v_item])
+  assert_eq(ins.mutation_id, "mut-insert-1")
+  let matches = vec.query_vector(
+    [0.1, 0.2, 0.3],
+    options=VectorizeQueryOptions::new(top_k=5.0),
+  )
+  assert_eq(matches.count, 1.0)
+  assert_eq(matches.matches[0].id, "doc-1")
+
+  // Ai run_json / run_as helpers
+  let ai = Ai::from_js_value(js_object_get(mocks, "ai"))
+  let ai_j = ai.run_json(
+    "@cf/meta/echo",
+    inputs={ "prompt": "hi" },
+    options={ "gateway": "gw" },
+  )
+  assert_eq(
+    ai_j,
+    {
+      "model": "@cf/meta/echo",
+      "echo": { "prompt": "hi" },
+      "opts": { "gateway": "gw" },
+    },
+  )
+  let ai_rec : TestRecord = ai.run_as("@cf/meta/typed", inputs={ "q": "x" })
+  assert_eq(ai_rec, { id: 7, name: "llama" })
+
+  let log_json = test_mock_bindings_json(mocks)
+  assert_true(log_json.contains("\"body\":\"plain-msg\",\"options\":{\"contentType\":\"text\"}"))
+  assert_true(log_json.contains("\"body\":\"delayed-msg\",\"options\":{\"contentType\":\"text\",\"delaySeconds\":5}"))
+  assert_true(log_json.contains("\"body\":{\"event\":\"signup\"}"))
+  assert_true(log_json.contains("[{\"body\":{\"id\":1,\"name\":\"a\"}},{\"body\":{\"id\":2,\"name\":\"b\"}}]"))
+  assert_true(log_json.contains("\"delaySeconds\":15"))
+  assert_true(log_json.contains("\"op\":\"query\""))
+  assert_true(log_json.contains("\"topK\":5"))
+}

@@ -727,15 +727,11 @@ pub struct SqlStorage {
 }
 
 ///|
-/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object.
-pub fn SqlStorage::exec(
+fn SqlStorage::exec_objects(
   self : SqlStorage,
   query : String,
-  params~ : Array[Json] = [],
+  js_params : @cf_sys.JsValue,
 ) -> SqlStorageResult raise @runtime.HostError {
-  let js_params = @cf_sys.js_array_from_values(
-    params.map(@runtime.json_to_js_val),
-  )
   let res = unwrap_sync_envelope(
     js_do_sql_exec_sync(self.raw_storage, query, js_params, false),
   )
@@ -745,6 +741,19 @@ pub fn SqlStorage::exec(
     rows_read: js_prop_int64_or(res, "rowsRead", 0L),
     rows_written: js_prop_int64_or(res, "rowsWritten", 0L),
   }
+}
+
+///|
+/// Execute a synchronous SQLite query inside a SQLite-backed Durable Object.
+pub fn SqlStorage::exec(
+  self : SqlStorage,
+  query : String,
+  params~ : Array[Json] = [],
+) -> SqlStorageResult raise @runtime.HostError {
+  let js_params = @cf_sys.js_array_from_values(
+    params.map(@runtime.json_to_js_val),
+  )
+  self.exec_objects(query, js_params)
 }
 
 ///|
@@ -809,6 +818,43 @@ pub fn SqlStorage::exec_raw(
     rows_read: js_prop_int64_or(res, "rowsRead", 0L),
     rows_written: js_prop_int64_or(res, "rowsWritten", 0L),
   }
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` (built via `<+`) synchronously
+/// against a SQLite-backed Durable Object, returning object rows.
+pub fn SqlStorage::exec_query(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> SqlStorageResult raise @runtime.HostError {
+  let js_params = @cf_sys.js_array_from_values(q.params().map(sql_value_to_js))
+  self.exec_objects(q.sql(), js_params)
+}
+
+///|
+/// Execute a parameterized `@cf_sys.SqlQuery` (built via `<+`) synchronously
+/// against a SQLite-backed Durable Object, returning lossless positional
+/// `Array[SqlValue]` rows (`cursor.raw()`).
+pub fn SqlStorage::exec_query_raw(
+  self : SqlStorage,
+  q : @cf_sys.SqlQuery,
+) -> SqlStorageRawResult raise @runtime.HostError {
+  self.exec_raw(q.sql(), params=q.params())
+}
+
+///|
+/// Execute a synchronous SQLite query with heterogeneous `ToSqlValue`
+/// parameters, returning lossless positional `Array[SqlValue]` rows.
+pub fn SqlStorage::exec_params(
+  self : SqlStorage,
+  sql : String,
+  params : Array[&@cf_sys.ToSqlValue],
+) -> SqlStorageRawResult raise @runtime.HostError {
+  let typed : Array[SqlValue] = Array(capacity=params.length())
+  for p in params {
+    typed.push(p.to_sql_value())
+  }
+  self.exec_raw(sql, params=typed)
 }
 
 ///|

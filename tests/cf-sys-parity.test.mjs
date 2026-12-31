@@ -212,6 +212,37 @@ pub async fn fetch(
           "missing": opt_json(env.var_opt("MISSING")),
         })
       }
+      "/ergonomics-mocks" => {
+        let vec = @cf.Vectorize::from_env(env, "VEC")
+        let v_rec = @cf.VectorizeVector::new(id="v1", values=[0.25, 0.75])
+        let up = vec.upsert_vectors([v_rec])
+        let ins = vec.insert_vectors([v_rec])
+        let qm = vec.query_vector(
+          [0.25, 0.75],
+          options=@cf.VectorizeQueryOptions::new(top_k=3.0),
+        )
+        let ai = @cf.Ai::from_env(env, "AI")
+        let ai_json = ai.run_json("@cf/test/json", inputs={ "q": "hello" })
+        let ai_typed : Map[String, String] = ai.run_as(
+          "@cf/test/typed",
+          inputs={ "q": "typed" },
+        )
+        let queue = @cf.Queue::from_env(env, "QUEUE")
+        let _ = queue.send_text("hello-text")
+        let _ = queue.send_json({ "k": "v" })
+        let _ = queue.send_batch_values([
+          ({ "n": 1 } : Json),
+          ({ "n": 2 } : Json),
+        ])
+        @http.Response::json({
+          "upsert_id": up.mutation_id,
+          "insert_id": ins.mutation_id,
+          "match_id": qm.matches[0].id,
+          "match_score": qm.matches[0].score,
+          "ai_json": ai_json,
+          "ai_typed_answer": ai_typed.get("answer").unwrap_or(""),
+        })
+      }
       _ => @http.Response::not_found()
   }
 }
@@ -698,6 +729,62 @@ describe("Compiled MoonBit JS cf_sys v2 + bindings E2E", () => {
       { script_name: null, outcome: "ok", timestamp: 1700000000000, logs: [], exceptions: [], has_raw: true },
       { script_name: null, outcome: "ok", timestamp: 1700000000000, logs: [], exceptions: [], has_raw: true },
       { script_name: null, outcome: "unknown", timestamp: 0, logs: [], exceptions: [], has_raw: true },
+    ]);
+  });
+
+  it("Vectorize, Ai::run_json/run_as, and Queue send_text/send_json/send_batch_values helpers work end-to-end", async () => {
+    const vecCalls = [];
+    const queueCalls = [];
+    const mockVec = {
+      async upsert(vectors) {
+        vecCalls.push(["upsert", vectors]);
+        return { mutationId: "m-up" };
+      },
+      async insert(vectors) {
+        vecCalls.push(["insert", vectors]);
+        return { mutationId: "m-in" };
+      },
+      async query(vector, options) {
+        vecCalls.push(["query", vector, options]);
+        return { count: 1, matches: [{ id: "v1", score: 0.95 }] };
+      },
+    };
+    const mockAi = {
+      async run(model, inputs) {
+        if (model === "@cf/test/typed") return { answer: "42" };
+        return { model, received: inputs };
+      },
+    };
+    const mockQueue = {
+      async send(body, options) {
+        queueCalls.push(["send", body, options ?? null]);
+        return { metadata: {} };
+      },
+      async sendBatch(messages, options) {
+        queueCalls.push(["sendBatch", Array.from(messages), options ?? null]);
+        return { metadata: {} };
+      },
+    };
+
+    const resp = await worker.fetch(
+      new Request("https://example.com/ergonomics-mocks"),
+      { VEC: mockVec, AI: mockAi, QUEUE: mockQueue },
+      {},
+    );
+    expect(resp.status).toBe(200);
+    expect(await resp.json()).toEqual({
+      upsert_id: "m-up",
+      insert_id: "m-in",
+      match_id: "v1",
+      match_score: 0.95,
+      ai_json: { model: "@cf/test/json", received: { q: "hello" } },
+      ai_typed_answer: "42",
+    });
+    expect(vecCalls[2]).toEqual(["query", [0.25, 0.75], { topK: 3 }]);
+    expect(queueCalls).toEqual([
+      ["send", "hello-text", { contentType: "text" }],
+      ["send", { k: "v" }, null],
+      ["sendBatch", [{ body: { n: 1 } }, { body: { n: 2 } }], null],
     ]);
   });
 });

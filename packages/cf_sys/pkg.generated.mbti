@@ -286,7 +286,9 @@ pub fn Ai::from_js_value(JsValue) -> Self
 pub fn Ai::gateway(Self, String) -> AiGateway raise CfError
 pub async fn Ai::models(Self, params? : AiModelsSearchParams) -> Array[AiModelsSearchObject] raise CfError
 pub async fn Ai::run(Self, JsValue, JsValue, options? : JsValue) -> JsValue raise CfError
+pub async fn[T : @json.FromJson] Ai::run_as(Self, String, inputs? : @json.Json, options? : @json.Json) -> T
 pub async fn Ai::run_bytes(Self, String, inputs? : @json.Json, options? : @json.Json) -> Bytes raise CfError
+pub async fn Ai::run_json(Self, String, inputs? : @json.Json, options? : @json.Json) -> @json.Json raise CfError
 pub fn Ai::to_markdown(Self, files? : JsValue, options? : JsValue) -> JsValue raise CfError
 pub async fn Ai::websearch(Self, JsValue) -> Response raise CfError
 
@@ -1227,9 +1229,14 @@ pub fn D1Database::as_js_value(Self) -> JsValue
 pub async fn D1Database::batch(Self, Array[D1PreparedStatement]) -> Array[D1Result] raise CfError
 pub async fn D1Database::dump(Self) -> Bytes raise CfError
 pub async fn D1Database::exec(Self, String) -> D1ExecResult raise CfError
+pub async fn[T : @json.FromJson] D1Database::first_as(Self, SqlQuery) -> T?
 pub fn[E : EnvLike] D1Database::from_env(E, String) -> Self raise CfError
 pub fn D1Database::from_js_value(JsValue) -> Self
 pub fn D1Database::prepare(Self, String) -> D1PreparedStatement raise CfError
+pub fn D1Database::prepare_query(Self, SqlQuery) -> D1PreparedStatement raise CfError
+pub async fn D1Database::query(Self, SqlQuery) -> D1Result raise CfError
+pub async fn[T : @json.FromJson] D1Database::query_as(Self, SqlQuery) -> Array[T]
+pub async fn D1Database::run_query(Self, SqlQuery) -> D1Result raise CfError
 pub fn D1Database::with_session(Self, constraint_or_bookmark? : String) -> D1DatabaseSession raise CfError
 
 #external
@@ -1268,6 +1275,7 @@ pub async fn D1PreparedStatement::all(Self) -> D1Result raise CfError
 pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
 pub fn D1PreparedStatement::bind(Self, Array[JsValue]) -> Self raise CfError
 pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(Self, T) -> Self raise CfError
+pub fn D1PreparedStatement::bind_params(Self, Array[&ToSqlValue]) -> Self raise CfError
 pub fn D1PreparedStatement::bind_typed(Self, Array[SqlValue]) -> Self raise CfError
 pub fn D1PreparedStatement::bind_values(Self, Array[@json.Json]) -> Self raise CfError
 pub async fn D1PreparedStatement::first(Self, col_name? : JsValue) -> JsValue raise CfError
@@ -1693,6 +1701,9 @@ pub async fn KVNamespace::get_bytes(Self, String) -> Bytes? raise CfError
 pub async fn KVNamespace::get_json(Self, String) -> @json.Json? raise CfError
 pub async fn KVNamespace::get_text(Self, String) -> String? raise CfError
 pub async fn KVNamespace::get_with_metadata(Self, JsValue, options? : JsValue) -> JsValue raise CfError
+pub async fn[V : @json.FromJson, M : @json.FromJson] KVNamespace::get_with_metadata_as(Self, String) -> (V?, M?)
+pub async fn KVNamespace::get_with_metadata_json(Self, String) -> (@json.Json?, @json.Json?) raise CfError
+pub async fn KVNamespace::get_with_metadata_text(Self, String) -> (String?, @json.Json?) raise CfError
 pub async fn KVNamespace::list(Self, options? : KVNamespaceListOptions) -> KVNamespaceListResult raise CfError
 pub async fn KVNamespace::put(Self, String, JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError
 pub async fn KVNamespace::put_bytes(Self, String, Bytes, options? : KVNamespacePutOptions) -> Unit raise CfError
@@ -1848,7 +1859,10 @@ pub fn Queue::from_js_value(JsValue) -> Self
 pub async fn Queue::metrics(Self) -> QueueMetrics raise CfError
 pub async fn Queue::send(Self, JsValue, options? : QueueSendOptions) -> QueueSendResponse raise CfError
 pub async fn Queue::send_batch(Self, JsValue, options? : QueueSendBatchOptions) -> QueueSendBatchResponse raise CfError
+pub async fn[T : @json.ToJson] Queue::send_batch_values(Self, Array[T], options? : QueueSendBatchOptions) -> QueueSendBatchResponse raise CfError
 pub async fn Queue::send_bytes(Self, Bytes, options? : QueueSendOptions) -> QueueSendResponse raise CfError
+pub async fn Queue::send_json(Self, @json.Json, options? : QueueSendOptions) -> QueueSendResponse raise CfError
+pub async fn Queue::send_text(Self, String, options? : QueueSendOptions) -> QueueSendResponse raise CfError
 pub async fn[T : @json.ToJson] Queue::send_value(Self, T, options? : QueueSendOptions) -> QueueSendResponse raise CfError
 
 #derive(Eq, @debug.Debug)
@@ -1901,14 +1915,18 @@ pub async fn R2Bucket::delete_keys(Self, Array[String]) -> Unit raise CfError
 pub fn[E : EnvLike] R2Bucket::from_env(E, String) -> Self raise CfError
 pub fn R2Bucket::from_js_value(JsValue) -> Self
 pub async fn R2Bucket::get(Self, String, options? : JsValue) -> JsValue raise CfError
+pub async fn[T : @json.FromJson] R2Bucket::get_as(Self, String) -> T?
 pub async fn R2Bucket::get_bytes(Self, String) -> Bytes? raise CfError
+pub async fn R2Bucket::get_json(Self, String) -> @json.Json? raise CfError
 pub async fn R2Bucket::get_object(Self, String, options? : R2GetOptions) -> R2ObjectBody? raise CfError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise CfError
 pub async fn R2Bucket::head(Self, String) -> R2Object? raise CfError
 pub async fn R2Bucket::list(Self, options? : R2ListOptions) -> R2Objects raise CfError
 pub async fn R2Bucket::put(Self, String, JsValue, options? : JsValue) -> JsValue raise CfError
 pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : R2PutOptions) -> R2Object? raise CfError
+pub async fn R2Bucket::put_json(Self, String, @json.Json, options? : R2PutOptions) -> R2Object? raise CfError
 pub async fn R2Bucket::put_text(Self, String, String, options? : R2PutOptions) -> R2Object? raise CfError
+pub async fn[T : @json.ToJson] R2Bucket::put_value(Self, String, T, options? : R2PutOptions) -> R2Object? raise CfError
 pub fn R2Bucket::resume_multipart_upload(Self, String, String) -> R2MultipartUpload raise CfError
 
 #external
@@ -2392,6 +2410,17 @@ pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
 pub fn Span::span_context(Self) -> TracingSpanContext raise CfError
 pub fn Span::update_name(Self, String) -> Self raise CfError
 
+pub struct SqlQuery {
+  // private fields
+}
+pub fn SqlQuery::new() -> Self
+pub fn SqlQuery::params(Self) -> Array[SqlValue]
+pub fn SqlQuery::sql(Self) -> String
+pub fn[T : ToSqlValue] SqlQuery::write_in(Self, Array[T]) -> Unit
+pub fn SqlQuery::write_raw(Self, String) -> Unit
+pub fn SqlQuery::write_string(Self, String) -> Unit
+pub fn[T : ToSqlValue] SqlQuery::write_string_interpolation(Self, T) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) enum SqlValue {
   Null
@@ -2409,6 +2438,7 @@ pub fn SqlValue::from_int(Int32) -> Self
 pub fn SqlValue::from_json(@json.Json) -> Self
 pub fn SqlValue::is_null(Self) -> Bool
 pub fn SqlValue::to_json(Self) -> @json.Json
+pub impl ToSqlValue for SqlValue
 
 #external
 pub type StreamBinding
@@ -2752,9 +2782,12 @@ pub fn[E : EnvLike] Vectorize::from_env(E, String) -> Self raise CfError
 pub fn Vectorize::from_js_value(JsValue) -> Self
 pub async fn Vectorize::get_by_ids(Self, Array[String]) -> Array[VectorizeVector] raise CfError
 pub async fn Vectorize::insert(Self, Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError
+pub async fn Vectorize::insert_vectors(Self, Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError
 pub async fn Vectorize::query(Self, Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
 pub async fn Vectorize::query_by_id(Self, String, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
+pub async fn Vectorize::query_vector(Self, Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError
 pub async fn Vectorize::upsert(Self, Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError
+pub async fn Vectorize::upsert_vectors(Self, Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError
 
 pub(all) struct VectorizeAsyncMutation {
   mutation_id : String
@@ -2801,6 +2834,7 @@ pub(all) struct VectorizeVector {
   metadata : JsValue?
 }
 pub fn VectorizeVector::from_js_value(JsValue) -> Self raise CfError
+pub fn VectorizeVector::new(id~ : String, values~ : Array[Double], namespace_? : String, metadata? : JsValue) -> Self
 pub fn VectorizeVector::to_js_value(Self) -> JsValue
 
 #external
@@ -2996,3 +3030,14 @@ pub impl SpanAttrValue for Double
 pub impl SpanAttrValue for String
 pub impl[T : @json.ToJson] SpanAttrValue for Array[T]
 pub impl SpanAttrValue for @json.Json
+
+pub(open) trait ToSqlValue {
+  fn to_sql_value(Self) -> SqlValue
+}
+pub impl ToSqlValue for Bool
+pub impl ToSqlValue for Int32
+pub impl ToSqlValue for Int64
+pub impl ToSqlValue for Double
+pub impl ToSqlValue for String
+pub impl[T : ToSqlValue] ToSqlValue for T?
+pub impl ToSqlValue for Bytes

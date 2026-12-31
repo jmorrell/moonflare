@@ -211,6 +211,43 @@ test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on
 }
 
 ///|
+test "bindings: SqlStorage::{exec_query, exec_query_raw, exec_params} bind SqlQuery <+ and ToSqlValue on js" {
+  let state = js_make_mock_sql_state()
+  let ctx = DurableObjectContext::from_js_state("QueryDo", state)
+
+  let injection = "' OR '1'='1"
+  let opt_none : String? = None
+  let ids : Array[Int] = [1, 2]
+  let empty_ids : Array[Int] = []
+  let q = SqlQuery::new()
+  q <+ "SELECT name FROM people WHERE bio = \{injection} AND nick = \{opt_none} AND id IN (\{q => q.write_in(ids)}) AND ex NOT IN (\{q => q.write_in(empty_ids)})"
+  let obj_res = ctx.storage.sql.exec_query(q)
+  assert_eq(obj_res.rows_read, 2L)
+
+  let q_raw = SqlQuery::new()
+  q_raw <+ "SELECT TYPES WHERE active = \{true} AND data = \{b"\x00\xde\xad"}"
+  let raw_res = ctx.storage.sql.exec_query_raw(q_raw)
+  assert_eq(raw_res.rows_read, 5_000_000_000L)
+
+  let params_res = ctx.storage.sql.exec_params(
+    "SELECT name FROM people WHERE a = ? AND b = ? AND c = ? AND d = ?",
+    ["alice", 7, (None : String?), b"\xca\xfe"],
+  )
+  assert_eq(params_res.column_names, ["name", "name"])
+
+  let calls_json = js_mock_sql_calls_json(state)
+  assert_true(
+    calls_json.contains(
+      "SELECT name FROM people WHERE bio = ? AND nick = ? AND id IN (?, ?) AND ex NOT IN (SELECT NULL WHERE 0)",
+    ),
+  )
+  assert_true(calls_json.contains("{\"kind\":\"string\",\"val\":\"' OR '1'='1\"}"))
+  assert_true(calls_json.contains("{\"kind\":\"null\"}"))
+  assert_true(calls_json.contains("{\"kind\":\"u8\",\"bytes\":[0,222,173]}"))
+  assert_true(calls_json.contains("{\"kind\":\"u8\",\"bytes\":[202,254]}"))
+}
+
+///|
 extern "js" fn js_make_rich_do_storage_state() -> @cf_sys.JsValue =
   #| () => {
   #|   const map = new Map();

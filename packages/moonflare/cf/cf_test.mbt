@@ -24,3 +24,22 @@ test "cf re-export exposes TypedBox and TypedKey" {
   )
   assert_eq(key.name(), "tag")
 }
+
+///|
+test "cf re-export exposes SqlQuery <+ and ToSqlValue" {
+  let q = @cf.SqlQuery::new()
+  let ids : Array[Int] = [3, 4]
+  let empty : Array[String] = []
+  let none_v : Int? = None
+  q <+ "SELECT * FROM t WHERE a = \{"x"} AND b = \{none_v} AND id IN (\{q => q.write_in(ids)}) AND tag NOT IN (\{q => q.write_in(empty)})"
+  assert_eq(
+    q.sql(),
+    "SELECT * FROM t WHERE a = ? AND b = ? AND id IN (?, ?) AND tag NOT IN (SELECT NULL WHERE 0)",
+  )
+  assert_eq(q.params(), [
+    @cf.SqlValue::Text("x"),
+    @cf.SqlValue::Null,
+    @cf.SqlValue::Int(3L),
+    @cf.SqlValue::Int(4L),
+  ])
+}

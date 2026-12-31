@@ -561,6 +561,8 @@ pub using @cf_sys {type Socket}
 
 pub using @cf_sys {type Span}
 
+pub using @cf_sys {type SqlQuery}
+
 pub using @cf_sys {type SqlValue}
 
 pub using @cf_sys {type StreamBinding}
@@ -694,5 +696,7 @@ pub using @cf_sys {trait EnvLike}
 pub using @cf_sys {trait SendEmailInput}
 
 pub using @cf_sys {trait SpanAttrValue}
+
+pub using @cf_sys {trait ToSqlValue}
 
 // Traits

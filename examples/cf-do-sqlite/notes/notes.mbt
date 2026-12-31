@@ -4,10 +4,10 @@
 /// and `Array[Note]` over Workers RPC with zero manual JSON string building.
 #derive(ToJson, FromJson, Eq)
 pub(all) struct Note {
-  id : Int
+  id : Int32
   title : String
   body : String
-  done : Int
+  done : Int32
 }
 
 ///|
@@ -21,9 +21,9 @@ pub struct Notes {
 /// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object and runs
 /// once per instance wake-up to initialize the SQLite schema atomically inside
 /// `ctx.storage.transaction_sync`, tracking `schema_version` in sync `storage.kv`.
-pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
+pub impl @bindings.DurableObject for Notes with fn init(ctx, _env) {
   ctx.storage.transaction_sync(() => {
-    let version : Int = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
+    let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
       let schema =
         #| CREATE TABLE IF NOT EXISTS notes (
@@ -41,7 +41,7 @@ pub impl @bindings.DurableObject for Notes with init(ctx, _env) {
 
 ///|
 /// Return the schema version recorded synchronously in `storage.kv`.
-pub fn Notes::schema_version(self : Notes) -> Int raise Error {
+pub fn Notes::schema_version(self : Notes) -> Int32 raise Error {
   self.ctx.storage.kv.get_as("schema_version").unwrap_or(0)
 }
 
@@ -54,23 +54,18 @@ pub fn Notes::create_pair_atomic(
   first_title : String,
   second_title : String,
   fail_second : Bool,
-) -> Int raise Error {
+) -> Int32 raise Error {
   self.ctx.storage.transaction_sync(() => {
-    let insert_sql =
-      #| INSERT INTO notes (title, body)
-      #| VALUES (?, ?)
-    let _ = self.ctx.storage.sql.exec(
-      insert_sql,
-      params=[Json::string(first_title), Json::string("tx-1")],
-    )
+    let q1 = @bindings.SqlQuery::new()
+    q1 <+ "INSERT INTO notes (title, body) VALUES (\{first_title}, \{"tx-1"})"
+    let _ = self.ctx.storage.sql.exec_query(q1)
     self.ctx.storage.kv.put_value("last_batch", first_title)
     if fail_second {
       fail("simulated transaction_sync failure")
     }
-    let _ = self.ctx.storage.sql.exec(
-      insert_sql,
-      params=[Json::string(second_title), Json::string("tx-2")],
-    )
+    let q2 = @bindings.SqlQuery::new()
+    q2 <+ "INSERT INTO notes (title, body) VALUES (\{second_title}, \{"tx-2"})"
+    let _ = self.ctx.storage.sql.exec_query(q2)
     self.ctx.storage.kv.put_value("last_batch", second_title)
     2
   })
@@ -83,14 +78,12 @@ pub fn Notes::create_note(
   title : String,
   body : String,
 ) -> Json raise Error {
-  let query =
-    #| INSERT INTO notes (title, body)
-    #| VALUES (?, ?)
-    #| RETURNING id, title, body, done
-  let res = self.ctx.storage.sql.exec(
-    query,
-    params=[Json::string(title), Json::string(body)],
-  )
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|INSERT INTO notes (title, body)
+    $|VALUES (\{title}, \{body})
+    $|RETURNING id, title, body, done
+  let res = self.ctx.storage.sql.exec_query(q)
   match res.one() {
     Some(row) => row
     None => fail("failed to create note")
@@ -98,7 +91,7 @@ pub fn Notes::create_note(
 }
 
 ///|
-fn normalize_pagination(limit : Int?, offset : Int?) -> (Int, Int) {
+fn normalize_pagination(limit : Int32?, offset : Int32?) -> (Int32, Int32) {
   let effective_limit = match limit {
     Some(n) => if n < 1 { 1 } else if n > 200 { 200 } else { n }
     None => 50
@@ -115,42 +108,42 @@ fn normalize_pagination(limit : Int?, offset : Int?) -> (Int, Int) {
 /// (`limit` defaults to 50, max 200; `offset` defaults to 0).
 pub fn Notes::list_notes(
   self : Notes,
-  limit? : Int,
-  offset? : Int,
+  limit? : Int32,
+  offset? : Int32,
 ) -> Array[Json] raise Error {
   let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
-  let query =
-    #| SELECT id, title, body, done
-    #| FROM notes
-    #| ORDER BY id ASC
-    #| LIMIT ? OFFSET ?
-  let res = self.ctx.storage.sql.exec(
-    query,
-    params=[ToJson::to_json(effective_limit), ToJson::to_json(effective_offset)],
-  )
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|SELECT id, title, body, done
+    $|FROM notes
+    $|ORDER BY id ASC
+    $|LIMIT \{effective_limit} OFFSET \{effective_offset}
+  let res = self.ctx.storage.sql.exec_query(q)
   res.to_array()
 }
 
 ///|
 /// Toggle a note's `done` flag and return the updated row (or `None` if missing).
-pub fn Notes::toggle_note(self : Notes, id : Int) -> Json? raise Error {
-  let query =
-    #| UPDATE notes
-    #| SET done = CASE WHEN done = 0 THEN 1 ELSE 0 END
-    #| WHERE id = ?
-    #| RETURNING id, title, body, done
-  let res = self.ctx.storage.sql.exec(query, params=[ToJson::to_json(id)])
+pub fn Notes::toggle_note(self : Notes, id : Int32) -> Json? raise Error {
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|UPDATE notes
+    $|SET done = CASE WHEN done = 0 THEN 1 ELSE 0 END
+    $|WHERE id = \{id}
+    $|RETURNING id, title, body, done
+  let res = self.ctx.storage.sql.exec_query(q)
   res.one()
 }
 
 ///|
 /// Delete a note by ID and return whether a row was removed.
-pub fn Notes::delete_note(self : Notes, id : Int) -> Bool raise Error {
-  let query =
-    #| DELETE FROM notes
-    #| WHERE id = ?
-    #| RETURNING id
-  let res = self.ctx.storage.sql.exec(query, params=[ToJson::to_json(id)])
+pub fn Notes::delete_note(self : Notes, id : Int32) -> Bool raise Error {
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|DELETE FROM notes
+    $|WHERE id = \{id}
+    $|RETURNING id
+  let res = self.ctx.storage.sql.exec_query(q)
   res.rows.length() > 0
 }
 
@@ -182,12 +175,13 @@ pub fn Notes::stats(self : Notes) -> Json raise Error {
 ///|
 /// Typed Workers RPC: fetch a single note by id as a strongly-typed `Note`
 /// (`moonflare/vite` decodes the wire JSON back into `Note` via `FromJson`).
-pub fn Notes::find_note(self : Notes, id : Int) -> Note? raise Error {
-  let query =
-    #| SELECT id, title, body, done
-    #| FROM notes
-    #| WHERE id = ?
-  let res = self.ctx.storage.sql.exec(query, params=[ToJson::to_json(id)])
+pub fn Notes::find_note(self : Notes, id : Int32) -> Note? raise Error {
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|SELECT id, title, body, done
+    $|FROM notes
+    $|WHERE id = \{id}
+  let res = self.ctx.storage.sql.exec_query(q)
   res.one_as()
 }
 
@@ -197,18 +191,16 @@ pub fn Notes::find_note(self : Notes, id : Int) -> Note? raise Error {
 /// `Array[Note]`).
 pub fn Notes::all_notes(
   self : Notes,
-  limit? : Int,
-  offset? : Int,
+  limit? : Int32,
+  offset? : Int32,
 ) -> Array[Note] raise Error {
   let (effective_limit, effective_offset) = normalize_pagination(limit, offset)
-  let query =
-    #| SELECT id, title, body, done
-    #| FROM notes
-    #| ORDER BY id ASC
-    #| LIMIT ? OFFSET ?
-  let res = self.ctx.storage.sql.exec(
-    query,
-    params=[ToJson::to_json(effective_limit), ToJson::to_json(effective_offset)],
-  )
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|SELECT id, title, body, done
+    $|FROM notes
+    $|ORDER BY id ASC
+    $|LIMIT \{effective_limit} OFFSET \{effective_offset}
+  let res = self.ctx.storage.sql.exec_query(q)
   res.rows_as()
 }
