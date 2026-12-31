@@ -65,7 +65,7 @@ export interface Manifest {
 
 /** Discriminated union for every type representable in `ir.json` and emitters. */
 export type IrType =
-  | { kind: "void" | "string" | "bool" | "double" | "int" | "bytes" | "json" | "js_value" | "string_map" }
+  | { kind: "void" | "string" | "bool" | "double" | "int" | "int64" | "bytes" | "date" | "json" | "js_value" | "string_map" }
   | { kind: "handle" | "data" | "enum" | "option_struct"; name: string }
   | { kind: "array" | "option" | "async"; inner: IrType };
 
@@ -122,6 +122,8 @@ export interface InterfaceIr {
   name: string;
   doc: string;
   properties: GetterIr[];
+  ctors?: CallableIr[];
+  staticMethods?: CallableIr[];
   methods: CallableIr[];
 }
 

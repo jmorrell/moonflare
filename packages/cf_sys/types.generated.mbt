@@ -503,6 +503,29 @@ pub impl @json.FromJson for TracingSpanStatusCode with from_json(json, path) {
 }
 
 ///|
+pub fn TracingSpanStatusCode::to_js_value(self : TracingSpanStatusCode) -> JsValue {
+  match self {
+    TracingSpanStatusCode::Unset => js_from_string("unset")
+    TracingSpanStatusCode::Ok => js_from_string("ok")
+    TracingSpanStatusCode::Error => js_from_string("error")
+  }
+}
+
+///|
+pub fn TracingSpanStatusCode::from_js_value(v : JsValue) -> TracingSpanStatusCode raise CfError {
+  let s = js_as_string(v)
+  if s == "unset" {
+    TracingSpanStatusCode::Unset
+  } else if s == "ok" {
+    TracingSpanStatusCode::Ok
+  } else if s == "error" {
+    TracingSpanStatusCode::Error
+  } else {
+    raise CfError("Unknown TracingSpanStatusCode value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `InstanceStatusStatus`.
 #derive(Eq, Debug)
 pub(all) enum InstanceStatusStatus {
@@ -567,6 +590,50 @@ pub impl @json.FromJson for InstanceStatusStatus with from_json(json, path) {
 }
 
 ///|
+pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue {
+  match self {
+    InstanceStatusStatus::Queued => js_from_string("queued")
+    InstanceStatusStatus::Running => js_from_string("running")
+    InstanceStatusStatus::Paused => js_from_string("paused")
+    InstanceStatusStatus::Errored => js_from_string("errored")
+    InstanceStatusStatus::Terminated => js_from_string("terminated")
+    InstanceStatusStatus::Complete => js_from_string("complete")
+    InstanceStatusStatus::Waiting => js_from_string("waiting")
+    InstanceStatusStatus::WaitingForPause => js_from_string("waitingForPause")
+    InstanceStatusStatus::RollingBack => js_from_string("rollingBack")
+    InstanceStatusStatus::Unknown => js_from_string("unknown")
+  }
+}
+
+///|
+pub fn InstanceStatusStatus::from_js_value(v : JsValue) -> InstanceStatusStatus raise CfError {
+  let s = js_as_string(v)
+  if s == "queued" {
+    InstanceStatusStatus::Queued
+  } else if s == "running" {
+    InstanceStatusStatus::Running
+  } else if s == "paused" {
+    InstanceStatusStatus::Paused
+  } else if s == "errored" {
+    InstanceStatusStatus::Errored
+  } else if s == "terminated" {
+    InstanceStatusStatus::Terminated
+  } else if s == "complete" {
+    InstanceStatusStatus::Complete
+  } else if s == "waiting" {
+    InstanceStatusStatus::Waiting
+  } else if s == "waitingForPause" {
+    InstanceStatusStatus::WaitingForPause
+  } else if s == "rollingBack" {
+    InstanceStatusStatus::RollingBack
+  } else if s == "unknown" {
+    InstanceStatusStatus::Unknown
+  } else {
+    raise CfError("Unknown InstanceStatusStatus value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `BrowserRunCloseSessionStatus`.
 #derive(Eq, Debug)
 pub(all) enum BrowserRunCloseSessionStatus {
@@ -595,6 +662,26 @@ pub impl @json.FromJson for BrowserRunCloseSessionStatus with from_json(json, pa
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for BrowserRunCloseSessionStatus"))
+  }
+}
+
+///|
+pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionStatus) -> JsValue {
+  match self {
+    BrowserRunCloseSessionStatus::Closing => js_from_string("closing")
+    BrowserRunCloseSessionStatus::Closed => js_from_string("closed")
+  }
+}
+
+///|
+pub fn BrowserRunCloseSessionStatus::from_js_value(v : JsValue) -> BrowserRunCloseSessionStatus raise CfError {
+  let s = js_as_string(v)
+  if s == "closing" {
+    BrowserRunCloseSessionStatus::Closing
+  } else if s == "closed" {
+    BrowserRunCloseSessionStatus::Closed
+  } else {
+    raise CfError("Unknown BrowserRunCloseSessionStatus value: \{s}")
   }
 }
 
@@ -647,6 +734,38 @@ pub impl @json.FromJson for AiSearchItemInfoStatus with from_json(json, path) {
 }
 
 ///|
+pub fn AiSearchItemInfoStatus::to_js_value(self : AiSearchItemInfoStatus) -> JsValue {
+  match self {
+    AiSearchItemInfoStatus::Completed => js_from_string("completed")
+    AiSearchItemInfoStatus::Error => js_from_string("error")
+    AiSearchItemInfoStatus::Skipped => js_from_string("skipped")
+    AiSearchItemInfoStatus::Queued => js_from_string("queued")
+    AiSearchItemInfoStatus::Running => js_from_string("running")
+    AiSearchItemInfoStatus::Outdated => js_from_string("outdated")
+  }
+}
+
+///|
+pub fn AiSearchItemInfoStatus::from_js_value(v : JsValue) -> AiSearchItemInfoStatus raise CfError {
+  let s = js_as_string(v)
+  if s == "completed" {
+    AiSearchItemInfoStatus::Completed
+  } else if s == "error" {
+    AiSearchItemInfoStatus::Error
+  } else if s == "skipped" {
+    AiSearchItemInfoStatus::Skipped
+  } else if s == "queued" {
+    AiSearchItemInfoStatus::Queued
+  } else if s == "running" {
+    AiSearchItemInfoStatus::Running
+  } else if s == "outdated" {
+    AiSearchItemInfoStatus::Outdated
+  } else {
+    raise CfError("Unknown AiSearchItemInfoStatus value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `AiSearchItemInfoNextAction`.
 #derive(Eq, Debug)
 pub(all) enum AiSearchItemInfoNextAction {
@@ -679,6 +798,26 @@ pub impl @json.FromJson for AiSearchItemInfoNextAction with from_json(json, path
 }
 
 ///|
+pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction) -> JsValue {
+  match self {
+    AiSearchItemInfoNextAction::INDEX => js_from_string("INDEX")
+    AiSearchItemInfoNextAction::DELETE => js_from_string("DELETE")
+  }
+}
+
+///|
+pub fn AiSearchItemInfoNextAction::from_js_value(v : JsValue) -> AiSearchItemInfoNextAction raise CfError {
+  let s = js_as_string(v)
+  if s == "INDEX" {
+    AiSearchItemInfoNextAction::INDEX
+  } else if s == "DELETE" {
+    AiSearchItemInfoNextAction::DELETE
+  } else {
+    raise CfError("Unknown AiSearchItemInfoNextAction value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `AiSearchInstanceInfoFusionMethod`.
 #derive(Eq, Debug)
 pub(all) enum AiSearchInstanceInfoFusionMethod {
@@ -707,6 +846,26 @@ pub impl @json.FromJson for AiSearchInstanceInfoFusionMethod with from_json(json
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchInstanceInfoFusionMethod"))
+  }
+}
+
+///|
+pub fn AiSearchInstanceInfoFusionMethod::to_js_value(self : AiSearchInstanceInfoFusionMethod) -> JsValue {
+  match self {
+    AiSearchInstanceInfoFusionMethod::Max => js_from_string("max")
+    AiSearchInstanceInfoFusionMethod::Rrf => js_from_string("rrf")
+  }
+}
+
+///|
+pub fn AiSearchInstanceInfoFusionMethod::from_js_value(v : JsValue) -> AiSearchInstanceInfoFusionMethod raise CfError {
+  let s = js_as_string(v)
+  if s == "max" {
+    AiSearchInstanceInfoFusionMethod::Max
+  } else if s == "rrf" {
+    AiSearchInstanceInfoFusionMethod::Rrf
+  } else {
+    raise CfError("Unknown AiSearchInstanceInfoFusionMethod value: \{s}")
   }
 }
 
@@ -747,6 +906,32 @@ pub impl @json.FromJson for AiSearchInstanceInfoCacheThreshold with from_json(js
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchInstanceInfoCacheThreshold"))
+  }
+}
+
+///|
+pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceInfoCacheThreshold) -> JsValue {
+  match self {
+    AiSearchInstanceInfoCacheThreshold::SuperStrictMatch => js_from_string("super_strict_match")
+    AiSearchInstanceInfoCacheThreshold::CloseEnough => js_from_string("close_enough")
+    AiSearchInstanceInfoCacheThreshold::FlexibleFriend => js_from_string("flexible_friend")
+    AiSearchInstanceInfoCacheThreshold::AnythingGoes => js_from_string("anything_goes")
+  }
+}
+
+///|
+pub fn AiSearchInstanceInfoCacheThreshold::from_js_value(v : JsValue) -> AiSearchInstanceInfoCacheThreshold raise CfError {
+  let s = js_as_string(v)
+  if s == "super_strict_match" {
+    AiSearchInstanceInfoCacheThreshold::SuperStrictMatch
+  } else if s == "close_enough" {
+    AiSearchInstanceInfoCacheThreshold::CloseEnough
+  } else if s == "flexible_friend" {
+    AiSearchInstanceInfoCacheThreshold::FlexibleFriend
+  } else if s == "anything_goes" {
+    AiSearchInstanceInfoCacheThreshold::AnythingGoes
+  } else {
+    raise CfError("Unknown AiSearchInstanceInfoCacheThreshold value: \{s}")
   }
 }
 
@@ -799,6 +984,38 @@ pub impl @json.FromJson for AiSearchInstanceInfoSyncInterval with from_json(json
 }
 
 ///|
+pub fn AiSearchInstanceInfoSyncInterval::to_js_value(self : AiSearchInstanceInfoSyncInterval) -> JsValue {
+  match self {
+    AiSearchInstanceInfoSyncInterval::N3600 => js_from_double(3600.0)
+    AiSearchInstanceInfoSyncInterval::N7200 => js_from_double(7200.0)
+    AiSearchInstanceInfoSyncInterval::N14400 => js_from_double(14400.0)
+    AiSearchInstanceInfoSyncInterval::N21600 => js_from_double(21600.0)
+    AiSearchInstanceInfoSyncInterval::N43200 => js_from_double(43200.0)
+    AiSearchInstanceInfoSyncInterval::N86400 => js_from_double(86400.0)
+  }
+}
+
+///|
+pub fn AiSearchInstanceInfoSyncInterval::from_js_value(v : JsValue) -> AiSearchInstanceInfoSyncInterval raise CfError {
+  let n = js_as_double(v)
+  if n == 3600.0 {
+    AiSearchInstanceInfoSyncInterval::N3600
+  } else if n == 7200.0 {
+    AiSearchInstanceInfoSyncInterval::N7200
+  } else if n == 14400.0 {
+    AiSearchInstanceInfoSyncInterval::N14400
+  } else if n == 21600.0 {
+    AiSearchInstanceInfoSyncInterval::N21600
+  } else if n == 43200.0 {
+    AiSearchInstanceInfoSyncInterval::N43200
+  } else if n == 86400.0 {
+    AiSearchInstanceInfoSyncInterval::N86400
+  } else {
+    raise CfError("Unknown AiSearchInstanceInfoSyncInterval value: \{n}")
+  }
+}
+
+///|
 /// TypeScript literal union `AiSearchJobSource`.
 #derive(Eq, Debug)
 pub(all) enum AiSearchJobSource {
@@ -827,6 +1044,26 @@ pub impl @json.FromJson for AiSearchJobSource with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchJobSource"))
+  }
+}
+
+///|
+pub fn AiSearchJobSource::to_js_value(self : AiSearchJobSource) -> JsValue {
+  match self {
+    AiSearchJobSource::User => js_from_string("user")
+    AiSearchJobSource::Schedule => js_from_string("schedule")
+  }
+}
+
+///|
+pub fn AiSearchJobSource::from_js_value(v : JsValue) -> AiSearchJobSource raise CfError {
+  let s = js_as_string(v)
+  if s == "user" {
+    AiSearchJobSource::User
+  } else if s == "schedule" {
+    AiSearchJobSource::Schedule
+  } else {
+    raise CfError("Unknown AiSearchJobSource value: \{s}")
   }
 }
 
@@ -871,6 +1108,32 @@ pub impl @json.FromJson for AgentMemoryMemoryType with from_json(json, path) {
 }
 
 ///|
+pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsValue {
+  match self {
+    AgentMemoryMemoryType::Fact => js_from_string("fact")
+    AgentMemoryMemoryType::Event => js_from_string("event")
+    AgentMemoryMemoryType::Instruction => js_from_string("instruction")
+    AgentMemoryMemoryType::Task => js_from_string("task")
+  }
+}
+
+///|
+pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryType raise CfError {
+  let s = js_as_string(v)
+  if s == "fact" {
+    AgentMemoryMemoryType::Fact
+  } else if s == "event" {
+    AgentMemoryMemoryType::Event
+  } else if s == "instruction" {
+    AgentMemoryMemoryType::Instruction
+  } else if s == "task" {
+    AgentMemoryMemoryType::Task
+  } else {
+    raise CfError("Unknown AgentMemoryMemoryType value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ArtifactsTokenScope`.
 #derive(Eq, Debug)
 pub(all) enum ArtifactsTokenScope {
@@ -899,6 +1162,26 @@ pub impl @json.FromJson for ArtifactsTokenScope with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsTokenScope"))
+  }
+}
+
+///|
+pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
+  match self {
+    ArtifactsTokenScope::Read => js_from_string("read")
+    ArtifactsTokenScope::Write => js_from_string("write")
+  }
+}
+
+///|
+pub fn ArtifactsTokenScope::from_js_value(v : JsValue) -> ArtifactsTokenScope raise CfError {
+  let s = js_as_string(v)
+  if s == "read" {
+    ArtifactsTokenScope::Read
+  } else if s == "write" {
+    ArtifactsTokenScope::Write
+  } else {
+    raise CfError("Unknown ArtifactsTokenScope value: \{s}")
   }
 }
 
@@ -935,6 +1218,29 @@ pub impl @json.FromJson for ArtifactsTokenState with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsTokenState"))
+  }
+}
+
+///|
+pub fn ArtifactsTokenState::to_js_value(self : ArtifactsTokenState) -> JsValue {
+  match self {
+    ArtifactsTokenState::Active => js_from_string("active")
+    ArtifactsTokenState::Expired => js_from_string("expired")
+    ArtifactsTokenState::Revoked => js_from_string("revoked")
+  }
+}
+
+///|
+pub fn ArtifactsTokenState::from_js_value(v : JsValue) -> ArtifactsTokenState raise CfError {
+  let s = js_as_string(v)
+  if s == "active" {
+    ArtifactsTokenState::Active
+  } else if s == "expired" {
+    ArtifactsTokenState::Expired
+  } else if s == "revoked" {
+    ArtifactsTokenState::Revoked
+  } else {
+    raise CfError("Unknown ArtifactsTokenState value: \{s}")
   }
 }
 
@@ -983,6 +1289,35 @@ pub impl @json.FromJson for ArtifactsTreeEntryType with from_json(json, path) {
 }
 
 ///|
+pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsValue {
+  match self {
+    ArtifactsTreeEntryType::Tree => js_from_string("tree")
+    ArtifactsTreeEntryType::Blob => js_from_string("blob")
+    ArtifactsTreeEntryType::Symlink => js_from_string("symlink")
+    ArtifactsTreeEntryType::Gitlink => js_from_string("gitlink")
+    ArtifactsTreeEntryType::Exec => js_from_string("exec")
+  }
+}
+
+///|
+pub fn ArtifactsTreeEntryType::from_js_value(v : JsValue) -> ArtifactsTreeEntryType raise CfError {
+  let s = js_as_string(v)
+  if s == "tree" {
+    ArtifactsTreeEntryType::Tree
+  } else if s == "blob" {
+    ArtifactsTreeEntryType::Blob
+  } else if s == "symlink" {
+    ArtifactsTreeEntryType::Symlink
+  } else if s == "gitlink" {
+    ArtifactsTreeEntryType::Gitlink
+  } else if s == "exec" {
+    ArtifactsTreeEntryType::Exec
+  } else {
+    raise CfError("Unknown ArtifactsTreeEntryType value: \{s}")
+  }
+}
+
+///|
 /// Coarse Git ref classification derived from the full ref namespace.
 #derive(Eq, Debug)
 pub(all) enum ArtifactsGitRefKind {
@@ -1015,6 +1350,29 @@ pub impl @json.FromJson for ArtifactsGitRefKind with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ArtifactsGitRefKind"))
+  }
+}
+
+///|
+pub fn ArtifactsGitRefKind::to_js_value(self : ArtifactsGitRefKind) -> JsValue {
+  match self {
+    ArtifactsGitRefKind::Branch => js_from_string("branch")
+    ArtifactsGitRefKind::Tag => js_from_string("tag")
+    ArtifactsGitRefKind::Other => js_from_string("other")
+  }
+}
+
+///|
+pub fn ArtifactsGitRefKind::from_js_value(v : JsValue) -> ArtifactsGitRefKind raise CfError {
+  let s = js_as_string(v)
+  if s == "branch" {
+    ArtifactsGitRefKind::Branch
+  } else if s == "tag" {
+    ArtifactsGitRefKind::Tag
+  } else if s == "other" {
+    ArtifactsGitRefKind::Other
+  } else {
+    raise CfError("Unknown ArtifactsGitRefKind value: \{s}")
   }
 }
 
@@ -1067,6 +1425,38 @@ pub impl @json.FromJson for ImageFit with from_json(json, path) {
 }
 
 ///|
+pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
+  match self {
+    ImageFit::ScaleDown => js_from_string("scale-down")
+    ImageFit::Contain => js_from_string("contain")
+    ImageFit::Pad => js_from_string("pad")
+    ImageFit::Squeeze => js_from_string("squeeze")
+    ImageFit::Cover => js_from_string("cover")
+    ImageFit::Crop => js_from_string("crop")
+  }
+}
+
+///|
+pub fn ImageFit::from_js_value(v : JsValue) -> ImageFit raise CfError {
+  let s = js_as_string(v)
+  if s == "scale-down" {
+    ImageFit::ScaleDown
+  } else if s == "contain" {
+    ImageFit::Contain
+  } else if s == "pad" {
+    ImageFit::Pad
+  } else if s == "squeeze" {
+    ImageFit::Squeeze
+  } else if s == "cover" {
+    ImageFit::Cover
+  } else if s == "crop" {
+    ImageFit::Crop
+  } else {
+    raise CfError("Unknown ImageFit value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ImageFlip`.
 #derive(Eq, Debug)
 pub(all) enum ImageFlip {
@@ -1103,6 +1493,29 @@ pub impl @json.FromJson for ImageFlip with from_json(json, path) {
 }
 
 ///|
+pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
+  match self {
+    ImageFlip::H => js_from_string("h")
+    ImageFlip::V => js_from_string("v")
+    ImageFlip::Hv => js_from_string("hv")
+  }
+}
+
+///|
+pub fn ImageFlip::from_js_value(v : JsValue) -> ImageFlip raise CfError {
+  let s = js_as_string(v)
+  if s == "h" {
+    ImageFlip::H
+  } else if s == "v" {
+    ImageFlip::V
+  } else if s == "hv" {
+    ImageFlip::Hv
+  } else {
+    raise CfError("Unknown ImageFlip value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ImageSegment`.
 #derive(Eq, Debug)
 pub(all) enum ImageSegment {
@@ -1127,6 +1540,23 @@ pub impl @json.FromJson for ImageSegment with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ImageSegment"))
+  }
+}
+
+///|
+pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
+  match self {
+    ImageSegment::Foreground => js_from_string("foreground")
+  }
+}
+
+///|
+pub fn ImageSegment::from_js_value(v : JsValue) -> ImageSegment raise CfError {
+  let s = js_as_string(v)
+  if s == "foreground" {
+    ImageSegment::Foreground
+  } else {
+    raise CfError("Unknown ImageSegment value: \{s}")
   }
 }
 
@@ -1167,6 +1597,32 @@ pub impl @json.FromJson for ImageRotate with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected number for ImageRotate"))
+  }
+}
+
+///|
+pub fn ImageRotate::to_js_value(self : ImageRotate) -> JsValue {
+  match self {
+    ImageRotate::Deg0 => js_from_double(0.0)
+    ImageRotate::Deg90 => js_from_double(90.0)
+    ImageRotate::Deg180 => js_from_double(180.0)
+    ImageRotate::Deg270 => js_from_double(270.0)
+  }
+}
+
+///|
+pub fn ImageRotate::from_js_value(v : JsValue) -> ImageRotate raise CfError {
+  let n = js_as_double(v)
+  if n == 0.0 {
+    ImageRotate::Deg0
+  } else if n == 90.0 {
+    ImageRotate::Deg90
+  } else if n == 180.0 {
+    ImageRotate::Deg180
+  } else if n == 270.0 {
+    ImageRotate::Deg270
+  } else {
+    raise CfError("Unknown ImageRotate value: \{n}")
   }
 }
 
@@ -1223,6 +1679,41 @@ pub impl @json.FromJson for ImageOutputFormat with from_json(json, path) {
 }
 
 ///|
+pub fn ImageOutputFormat::to_js_value(self : ImageOutputFormat) -> JsValue {
+  match self {
+    ImageOutputFormat::Jpeg => js_from_string("image/jpeg")
+    ImageOutputFormat::Png => js_from_string("image/png")
+    ImageOutputFormat::Gif => js_from_string("image/gif")
+    ImageOutputFormat::Webp => js_from_string("image/webp")
+    ImageOutputFormat::Avif => js_from_string("image/avif")
+    ImageOutputFormat::Rgb => js_from_string("rgb")
+    ImageOutputFormat::Rgba => js_from_string("rgba")
+  }
+}
+
+///|
+pub fn ImageOutputFormat::from_js_value(v : JsValue) -> ImageOutputFormat raise CfError {
+  let s = js_as_string(v)
+  if s == "image/jpeg" {
+    ImageOutputFormat::Jpeg
+  } else if s == "image/png" {
+    ImageOutputFormat::Png
+  } else if s == "image/gif" {
+    ImageOutputFormat::Gif
+  } else if s == "image/webp" {
+    ImageOutputFormat::Webp
+  } else if s == "image/avif" {
+    ImageOutputFormat::Avif
+  } else if s == "rgb" {
+    ImageOutputFormat::Rgb
+  } else if s == "rgba" {
+    ImageOutputFormat::Rgba
+  } else {
+    raise CfError("Unknown ImageOutputFormat value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ImageInputEncoding`.
 #derive(Eq, Debug)
 pub(all) enum ImageInputEncoding {
@@ -1247,6 +1738,23 @@ pub impl @json.FromJson for ImageInputEncoding with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ImageInputEncoding"))
+  }
+}
+
+///|
+pub fn ImageInputEncoding::to_js_value(self : ImageInputEncoding) -> JsValue {
+  match self {
+    ImageInputEncoding::Base64 => js_from_string("base64")
+  }
+}
+
+///|
+pub fn ImageInputEncoding::from_js_value(v : JsValue) -> ImageInputEncoding raise CfError {
+  let s = js_as_string(v)
+  if s == "base64" {
+    ImageInputEncoding::Base64
+  } else {
+    raise CfError("Unknown ImageInputEncoding value: \{s}")
   }
 }
 
@@ -1319,6 +1827,53 @@ pub impl @json.FromJson for WorkflowInstanceLocationHint with from_json(json, pa
 }
 
 ///|
+pub fn WorkflowInstanceLocationHint::to_js_value(self : WorkflowInstanceLocationHint) -> JsValue {
+  match self {
+    WorkflowInstanceLocationHint::Wnam => js_from_string("wnam")
+    WorkflowInstanceLocationHint::Enam => js_from_string("enam")
+    WorkflowInstanceLocationHint::Sam => js_from_string("sam")
+    WorkflowInstanceLocationHint::Weur => js_from_string("weur")
+    WorkflowInstanceLocationHint::Eeur => js_from_string("eeur")
+    WorkflowInstanceLocationHint::Apac => js_from_string("apac")
+    WorkflowInstanceLocationHint::ApacNe => js_from_string("apac-ne")
+    WorkflowInstanceLocationHint::ApacSe => js_from_string("apac-se")
+    WorkflowInstanceLocationHint::Oc => js_from_string("oc")
+    WorkflowInstanceLocationHint::Afr => js_from_string("afr")
+    WorkflowInstanceLocationHint::Me => js_from_string("me")
+  }
+}
+
+///|
+pub fn WorkflowInstanceLocationHint::from_js_value(v : JsValue) -> WorkflowInstanceLocationHint raise CfError {
+  let s = js_as_string(v)
+  if s == "wnam" {
+    WorkflowInstanceLocationHint::Wnam
+  } else if s == "enam" {
+    WorkflowInstanceLocationHint::Enam
+  } else if s == "sam" {
+    WorkflowInstanceLocationHint::Sam
+  } else if s == "weur" {
+    WorkflowInstanceLocationHint::Weur
+  } else if s == "eeur" {
+    WorkflowInstanceLocationHint::Eeur
+  } else if s == "apac" {
+    WorkflowInstanceLocationHint::Apac
+  } else if s == "apac-ne" {
+    WorkflowInstanceLocationHint::ApacNe
+  } else if s == "apac-se" {
+    WorkflowInstanceLocationHint::ApacSe
+  } else if s == "oc" {
+    WorkflowInstanceLocationHint::Oc
+  } else if s == "afr" {
+    WorkflowInstanceLocationHint::Afr
+  } else if s == "me" {
+    WorkflowInstanceLocationHint::Me
+  } else {
+    raise CfError("Unknown WorkflowInstanceLocationHint value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `RequestInitCache`.
 #derive(Eq, Debug)
 pub(all) enum RequestInitCache {
@@ -1347,6 +1902,26 @@ pub impl @json.FromJson for RequestInitCache with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for RequestInitCache"))
+  }
+}
+
+///|
+pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
+  match self {
+    RequestInitCache::NoStore => js_from_string("no-store")
+    RequestInitCache::NoCache => js_from_string("no-cache")
+  }
+}
+
+///|
+pub fn RequestInitCache::from_js_value(v : JsValue) -> RequestInitCache raise CfError {
+  let s = js_as_string(v)
+  if s == "no-store" {
+    RequestInitCache::NoStore
+  } else if s == "no-cache" {
+    RequestInitCache::NoCache
+  } else {
+    raise CfError("Unknown RequestInitCache value: \{s}")
   }
 }
 
@@ -1383,6 +1958,26 @@ pub impl @json.FromJson for RequestInitEncodeResponseBody with from_json(json, p
 }
 
 ///|
+pub fn RequestInitEncodeResponseBody::to_js_value(self : RequestInitEncodeResponseBody) -> JsValue {
+  match self {
+    RequestInitEncodeResponseBody::Automatic => js_from_string("automatic")
+    RequestInitEncodeResponseBody::Manual => js_from_string("manual")
+  }
+}
+
+///|
+pub fn RequestInitEncodeResponseBody::from_js_value(v : JsValue) -> RequestInitEncodeResponseBody raise CfError {
+  let s = js_as_string(v)
+  if s == "automatic" {
+    RequestInitEncodeResponseBody::Automatic
+  } else if s == "manual" {
+    RequestInitEncodeResponseBody::Manual
+  } else {
+    raise CfError("Unknown RequestInitEncodeResponseBody value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ResponseInitEncodeBody`.
 #derive(Eq, Debug)
 pub(all) enum ResponseInitEncodeBody {
@@ -1411,6 +2006,26 @@ pub impl @json.FromJson for ResponseInitEncodeBody with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for ResponseInitEncodeBody"))
+  }
+}
+
+///|
+pub fn ResponseInitEncodeBody::to_js_value(self : ResponseInitEncodeBody) -> JsValue {
+  match self {
+    ResponseInitEncodeBody::Automatic => js_from_string("automatic")
+    ResponseInitEncodeBody::Manual => js_from_string("manual")
+  }
+}
+
+///|
+pub fn ResponseInitEncodeBody::from_js_value(v : JsValue) -> ResponseInitEncodeBody raise CfError {
+  let s = js_as_string(v)
+  if s == "automatic" {
+    ResponseInitEncodeBody::Automatic
+  } else if s == "manual" {
+    ResponseInitEncodeBody::Manual
+  } else {
+    raise CfError("Unknown ResponseInitEncodeBody value: \{s}")
   }
 }
 
@@ -1455,6 +2070,32 @@ pub impl @json.FromJson for QueueContentType with from_json(json, path) {
 }
 
 ///|
+pub fn QueueContentType::to_js_value(self : QueueContentType) -> JsValue {
+  match self {
+    QueueContentType::Text => js_from_string("text")
+    QueueContentType::Bytes => js_from_string("bytes")
+    QueueContentType::Json => js_from_string("json")
+    QueueContentType::V8 => js_from_string("v8")
+  }
+}
+
+///|
+pub fn QueueContentType::from_js_value(v : JsValue) -> QueueContentType raise CfError {
+  let s = js_as_string(v)
+  if s == "text" {
+    QueueContentType::Text
+  } else if s == "bytes" {
+    QueueContentType::Bytes
+  } else if s == "json" {
+    QueueContentType::Json
+  } else if s == "v8" {
+    QueueContentType::V8
+  } else {
+    raise CfError("Unknown QueueContentType value: \{s}")
+  }
+}
+
+///|
 /// The UI mode for a live-view link.
 #derive(Eq, Debug)
 pub(all) enum BrowserRunLiveViewMode {
@@ -1491,6 +2132,29 @@ pub impl @json.FromJson for BrowserRunLiveViewMode with from_json(json, path) {
 }
 
 ///|
+pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsValue {
+  match self {
+    BrowserRunLiveViewMode::Devtools => js_from_string("devtools")
+    BrowserRunLiveViewMode::Tab => js_from_string("tab")
+    BrowserRunLiveViewMode::Full => js_from_string("full")
+  }
+}
+
+///|
+pub fn BrowserRunLiveViewMode::from_js_value(v : JsValue) -> BrowserRunLiveViewMode raise CfError {
+  let s = js_as_string(v)
+  if s == "devtools" {
+    BrowserRunLiveViewMode::Devtools
+  } else if s == "tab" {
+    BrowserRunLiveViewMode::Tab
+  } else if s == "full" {
+    BrowserRunLiveViewMode::Full
+  } else {
+    raise CfError("Unknown BrowserRunLiveViewMode value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `AiSearchInstancesOrderBy`.
 #derive(Eq, Debug)
 pub(all) enum AiSearchInstancesOrderBy {
@@ -1515,6 +2179,23 @@ pub impl @json.FromJson for AiSearchInstancesOrderBy with from_json(json, path) 
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchInstancesOrderBy"))
+  }
+}
+
+///|
+pub fn AiSearchInstancesOrderBy::to_js_value(self : AiSearchInstancesOrderBy) -> JsValue {
+  match self {
+    AiSearchInstancesOrderBy::CreatedAt => js_from_string("created_at")
+  }
+}
+
+///|
+pub fn AiSearchInstancesOrderBy::from_js_value(v : JsValue) -> AiSearchInstancesOrderBy raise CfError {
+  let s = js_as_string(v)
+  if s == "created_at" {
+    AiSearchInstancesOrderBy::CreatedAt
+  } else {
+    raise CfError("Unknown AiSearchInstancesOrderBy value: \{s}")
   }
 }
 
@@ -1551,6 +2232,26 @@ pub impl @json.FromJson for AiSearchOrderDirection with from_json(json, path) {
 }
 
 ///|
+pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsValue {
+  match self {
+    AiSearchOrderDirection::Asc => js_from_string("asc")
+    AiSearchOrderDirection::Desc => js_from_string("desc")
+  }
+}
+
+///|
+pub fn AiSearchOrderDirection::from_js_value(v : JsValue) -> AiSearchOrderDirection raise CfError {
+  let s = js_as_string(v)
+  if s == "asc" {
+    AiSearchOrderDirection::Asc
+  } else if s == "desc" {
+    AiSearchOrderDirection::Desc
+  } else {
+    raise CfError("Unknown AiSearchOrderDirection value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `AiSearchItemsSortBy`.
 #derive(Eq, Debug)
 pub(all) enum AiSearchItemsSortBy {
@@ -1579,6 +2280,26 @@ pub impl @json.FromJson for AiSearchItemsSortBy with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AiSearchItemsSortBy"))
+  }
+}
+
+///|
+pub fn AiSearchItemsSortBy::to_js_value(self : AiSearchItemsSortBy) -> JsValue {
+  match self {
+    AiSearchItemsSortBy::Status => js_from_string("status")
+    AiSearchItemsSortBy::ModifiedAt => js_from_string("modified_at")
+  }
+}
+
+///|
+pub fn AiSearchItemsSortBy::from_js_value(v : JsValue) -> AiSearchItemsSortBy raise CfError {
+  let s = js_as_string(v)
+  if s == "status" {
+    AiSearchItemsSortBy::Status
+  } else if s == "modified_at" {
+    AiSearchItemsSortBy::ModifiedAt
+  } else {
+    raise CfError("Unknown AiSearchItemsSortBy value: \{s}")
   }
 }
 
@@ -1631,6 +2352,38 @@ pub impl @json.FromJson for AiSearchItemStatus with from_json(json, path) {
 }
 
 ///|
+pub fn AiSearchItemStatus::to_js_value(self : AiSearchItemStatus) -> JsValue {
+  match self {
+    AiSearchItemStatus::Queued => js_from_string("queued")
+    AiSearchItemStatus::Running => js_from_string("running")
+    AiSearchItemStatus::Completed => js_from_string("completed")
+    AiSearchItemStatus::Error => js_from_string("error")
+    AiSearchItemStatus::Skipped => js_from_string("skipped")
+    AiSearchItemStatus::Outdated => js_from_string("outdated")
+  }
+}
+
+///|
+pub fn AiSearchItemStatus::from_js_value(v : JsValue) -> AiSearchItemStatus raise CfError {
+  let s = js_as_string(v)
+  if s == "queued" {
+    AiSearchItemStatus::Queued
+  } else if s == "running" {
+    AiSearchItemStatus::Running
+  } else if s == "completed" {
+    AiSearchItemStatus::Completed
+  } else if s == "error" {
+    AiSearchItemStatus::Error
+  } else if s == "skipped" {
+    AiSearchItemStatus::Skipped
+  } else if s == "outdated" {
+    AiSearchItemStatus::Outdated
+  } else {
+    raise CfError("Unknown AiSearchItemStatus value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `AgentMemoryMessageRole`.
 #derive(Eq, Debug)
 pub(all) enum AgentMemoryMessageRole {
@@ -1663,6 +2416,29 @@ pub impl @json.FromJson for AgentMemoryMessageRole with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for AgentMemoryMessageRole"))
+  }
+}
+
+///|
+pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsValue {
+  match self {
+    AgentMemoryMessageRole::System => js_from_string("system")
+    AgentMemoryMessageRole::User => js_from_string("user")
+    AgentMemoryMessageRole::Assistant => js_from_string("assistant")
+  }
+}
+
+///|
+pub fn AgentMemoryMessageRole::from_js_value(v : JsValue) -> AgentMemoryMessageRole raise CfError {
+  let s = js_as_string(v)
+  if s == "system" {
+    AgentMemoryMessageRole::System
+  } else if s == "user" {
+    AgentMemoryMessageRole::User
+  } else if s == "assistant" {
+    AgentMemoryMessageRole::Assistant
+  } else {
+    raise CfError("Unknown AgentMemoryMessageRole value: \{s}")
   }
 }
 
@@ -1703,6 +2479,29 @@ pub impl @json.FromJson for AgentMemoryThinkingLevel with from_json(json, path) 
 }
 
 ///|
+pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) -> JsValue {
+  match self {
+    AgentMemoryThinkingLevel::Low => js_from_string("low")
+    AgentMemoryThinkingLevel::Medium => js_from_string("medium")
+    AgentMemoryThinkingLevel::High => js_from_string("high")
+  }
+}
+
+///|
+pub fn AgentMemoryThinkingLevel::from_js_value(v : JsValue) -> AgentMemoryThinkingLevel raise CfError {
+  let s = js_as_string(v)
+  if s == "low" {
+    AgentMemoryThinkingLevel::Low
+  } else if s == "medium" {
+    AgentMemoryThinkingLevel::Medium
+  } else if s == "high" {
+    AgentMemoryThinkingLevel::High
+  } else {
+    raise CfError("Unknown AgentMemoryThinkingLevel value: \{s}")
+  }
+}
+
+///|
 /// Response verbosity for recall.
 #derive(Eq, Debug)
 pub(all) enum AgentMemoryResponseLength {
@@ -1739,6 +2538,29 @@ pub impl @json.FromJson for AgentMemoryResponseLength with from_json(json, path)
 }
 
 ///|
+pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) -> JsValue {
+  match self {
+    AgentMemoryResponseLength::Short => js_from_string("short")
+    AgentMemoryResponseLength::Medium => js_from_string("medium")
+    AgentMemoryResponseLength::Long => js_from_string("long")
+  }
+}
+
+///|
+pub fn AgentMemoryResponseLength::from_js_value(v : JsValue) -> AgentMemoryResponseLength raise CfError {
+  let s = js_as_string(v)
+  if s == "short" {
+    AgentMemoryResponseLength::Short
+  } else if s == "medium" {
+    AgentMemoryResponseLength::Medium
+  } else if s == "long" {
+    AgentMemoryResponseLength::Long
+  } else {
+    raise CfError("Unknown AgentMemoryResponseLength value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `MediaFit`.
 #derive(Eq, Debug)
 pub(all) enum MediaFit {
@@ -1771,6 +2593,29 @@ pub impl @json.FromJson for MediaFit with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for MediaFit"))
+  }
+}
+
+///|
+pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
+  match self {
+    MediaFit::Contain => js_from_string("contain")
+    MediaFit::Cover => js_from_string("cover")
+    MediaFit::ScaleDown => js_from_string("scale-down")
+  }
+}
+
+///|
+pub fn MediaFit::from_js_value(v : JsValue) -> MediaFit raise CfError {
+  let s = js_as_string(v)
+  if s == "contain" {
+    MediaFit::Contain
+  } else if s == "cover" {
+    MediaFit::Cover
+  } else if s == "scale-down" {
+    MediaFit::ScaleDown
+  } else {
+    raise CfError("Unknown MediaFit value: \{s}")
   }
 }
 
@@ -1815,6 +2660,32 @@ pub impl @json.FromJson for MediaOutputMode with from_json(json, path) {
 }
 
 ///|
+pub fn MediaOutputMode::to_js_value(self : MediaOutputMode) -> JsValue {
+  match self {
+    MediaOutputMode::Video => js_from_string("video")
+    MediaOutputMode::Spritesheet => js_from_string("spritesheet")
+    MediaOutputMode::Frame => js_from_string("frame")
+    MediaOutputMode::Audio => js_from_string("audio")
+  }
+}
+
+///|
+pub fn MediaOutputMode::from_js_value(v : JsValue) -> MediaOutputMode raise CfError {
+  let s = js_as_string(v)
+  if s == "video" {
+    MediaOutputMode::Video
+  } else if s == "spritesheet" {
+    MediaOutputMode::Spritesheet
+  } else if s == "frame" {
+    MediaOutputMode::Frame
+  } else if s == "audio" {
+    MediaOutputMode::Audio
+  } else {
+    raise CfError("Unknown MediaOutputMode value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `MediaOutputFormat`.
 #derive(Eq, Debug)
 pub(all) enum MediaOutputFormat {
@@ -1851,6 +2722,29 @@ pub impl @json.FromJson for MediaOutputFormat with from_json(json, path) {
 }
 
 ///|
+pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
+  match self {
+    MediaOutputFormat::Jpg => js_from_string("jpg")
+    MediaOutputFormat::Png => js_from_string("png")
+    MediaOutputFormat::M4a => js_from_string("m4a")
+  }
+}
+
+///|
+pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise CfError {
+  let s = js_as_string(v)
+  if s == "jpg" {
+    MediaOutputFormat::Jpg
+  } else if s == "png" {
+    MediaOutputFormat::Png
+  } else if s == "m4a" {
+    MediaOutputFormat::M4a
+  } else {
+    raise CfError("Unknown MediaOutputFormat value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `OtlpContentType`.
 #derive(Eq, Debug)
 pub(all) enum OtlpContentType {
@@ -1879,6 +2773,26 @@ pub impl @json.FromJson for OtlpContentType with from_json(json, path) {
       }
     }
     _ => raise @json.JsonDecodeError((path, "Expected string for OtlpContentType"))
+  }
+}
+
+///|
+pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
+  match self {
+    OtlpContentType::Protobuf => js_from_string("application/x-protobuf")
+    OtlpContentType::Json => js_from_string("application/json")
+  }
+}
+
+///|
+pub fn OtlpContentType::from_js_value(v : JsValue) -> OtlpContentType raise CfError {
+  let s = js_as_string(v)
+  if s == "application/x-protobuf" {
+    OtlpContentType::Protobuf
+  } else if s == "application/json" {
+    OtlpContentType::Json
+  } else {
+    raise CfError("Unknown OtlpContentType value: \{s}")
   }
 }
 
@@ -1915,11 +2829,63 @@ pub impl @json.FromJson for StreamDownloadType with from_json(json, path) {
 }
 
 ///|
+pub fn StreamDownloadType::to_js_value(self : StreamDownloadType) -> JsValue {
+  match self {
+    StreamDownloadType::Default => js_from_string("default")
+    StreamDownloadType::Audio => js_from_string("audio")
+  }
+}
+
+///|
+pub fn StreamDownloadType::from_js_value(v : JsValue) -> StreamDownloadType raise CfError {
+  let s = js_as_string(v)
+  if s == "default" {
+    StreamDownloadType::Default
+  } else if s == "audio" {
+    StreamDownloadType::Audio
+  } else {
+    raise CfError("Unknown StreamDownloadType value: \{s}")
+  }
+}
+
+///|
 /// Cloudflare `TracingSpanContext` data structure.
 pub(all) struct TracingSpanContext {
   trace_id : String
   span_id : String
   trace_flags : Double
+}
+
+///|
+pub fn TracingSpanContext::from_js_value(v : JsValue) -> TracingSpanContext raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TracingSpanContext")
+  }
+  let trace_id : String = {
+    let __f = js_object_get(v, "traceId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'traceId' on TracingSpanContext") }
+    js_as_string(__f)
+  }
+  let span_id : String = {
+    let __f = js_object_get(v, "spanId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'spanId' on TracingSpanContext") }
+    js_as_string(__f)
+  }
+  let trace_flags : Double = {
+    let __f = js_object_get(v, "traceFlags")
+    if js_is_nullish(__f) { raise CfError("Missing field 'traceFlags' on TracingSpanContext") }
+    js_as_double(__f)
+  }
+  { trace_id, span_id, trace_flags, }
+}
+
+///|
+pub fn TracingSpanContext::to_js_value(self : TracingSpanContext) -> JsValue {
+  let obj = js_object_new()
+  js_object_set(obj, "traceId", js_from_string(self.trace_id))
+  js_object_set(obj, "spanId", js_from_string(self.span_id))
+  js_object_set(obj, "traceFlags", js_from_double(self.trace_flags))
+  obj
 }
 
 ///|
@@ -1961,6 +2927,34 @@ pub(all) struct TracingSpanStatus {
 }
 
 ///|
+pub fn TracingSpanStatus::from_js_value(v : JsValue) -> TracingSpanStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TracingSpanStatus")
+  }
+  let code : TracingSpanStatusCode = {
+    let __f = js_object_get(v, "code")
+    if js_is_nullish(__f) { raise CfError("Missing field 'code' on TracingSpanStatus") }
+    TracingSpanStatusCode::from_js_value(__f)
+  }
+  let message : String? = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { code, message, }
+}
+
+///|
+pub fn TracingSpanStatus::to_js_value(self : TracingSpanStatus) -> JsValue {
+  let obj = js_object_new()
+  js_object_set(obj, "code", self.code.to_js_value())
+  match self.message {
+    Some(v) => js_object_set(obj, "message", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 pub impl ToJson for TracingSpanStatus with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("code", ToJson::to_json(self.code))
@@ -1993,6 +2987,19 @@ pub impl @json.FromJson for TracingSpanStatus with from_json(__json, __path) {
 /// Cloudflare `RateLimitOutcome` data structure.
 pub(all) struct RateLimitOutcome {
   success : Bool
+}
+
+///|
+pub fn RateLimitOutcome::from_js_value(v : JsValue) -> RateLimitOutcome raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for RateLimitOutcome")
+  }
+  let success : Bool = {
+    let __f = js_object_get(v, "success")
+    if js_is_nullish(__f) { raise CfError("Missing field 'success' on RateLimitOutcome") }
+    js_as_bool(__f)
+  }
+  { success, }
 }
 
 ///|
@@ -2029,147 +3036,115 @@ pub(all) struct D1Meta {
   served_by_region : String?
   served_by_colo : String?
   served_by_primary : Bool?
-  timings : Json?
+  timings : JsValue?
   total_attempts : Double?
 }
 
 ///|
-pub impl ToJson for D1Meta with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("duration", ToJson::to_json(self.duration))
-  m.set("size_after", ToJson::to_json(self.size_after))
-  m.set("rows_read", ToJson::to_json(self.rows_read))
-  m.set("rows_written", ToJson::to_json(self.rows_written))
-  m.set("last_row_id", ToJson::to_json(self.last_row_id))
-  m.set("changed_db", ToJson::to_json(self.changed_db))
-  m.set("changes", ToJson::to_json(self.changes))
-  match self.served_by_region {
-    Some(v) => m.set("served_by_region", ToJson::to_json(v))
-    None => ()
+pub fn D1Meta::from_js_value(v : JsValue) -> D1Meta raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for D1Meta")
   }
-  match self.served_by_colo {
-    Some(v) => m.set("served_by_colo", ToJson::to_json(v))
-    None => ()
+  let duration : Double = {
+    let __f = js_object_get(v, "duration")
+    if js_is_nullish(__f) { raise CfError("Missing field 'duration' on D1Meta") }
+    js_as_double(__f)
   }
-  match self.served_by_primary {
-    Some(v) => m.set("served_by_primary", ToJson::to_json(v))
-    None => ()
+  let size_after : Double = {
+    let __f = js_object_get(v, "size_after")
+    if js_is_nullish(__f) { raise CfError("Missing field 'size_after' on D1Meta") }
+    js_as_double(__f)
   }
-  match self.timings {
-    Some(v) => m.set("timings", ToJson::to_json(v))
-    None => ()
+  let rows_read : Double = {
+    let __f = js_object_get(v, "rows_read")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rows_read' on D1Meta") }
+    js_as_double(__f)
   }
-  match self.total_attempts {
-    Some(v) => m.set("total_attempts", ToJson::to_json(v))
-    None => ()
+  let rows_written : Double = {
+    let __f = js_object_get(v, "rows_written")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rows_written' on D1Meta") }
+    js_as_double(__f)
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for D1Meta with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let duration : Double = match __m.get("duration") {
-        Some(v) => @json.from_json(v, path=__path.add_key("duration"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'duration' on D1Meta"))
-      }
-      let size_after : Double = match __m.get("size_after") {
-        Some(v) => @json.from_json(v, path=__path.add_key("size_after"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'size_after' on D1Meta"))
-      }
-      let rows_read : Double = match __m.get("rows_read") {
-        Some(v) => @json.from_json(v, path=__path.add_key("rows_read"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'rows_read' on D1Meta"))
-      }
-      let rows_written : Double = match __m.get("rows_written") {
-        Some(v) => @json.from_json(v, path=__path.add_key("rows_written"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'rows_written' on D1Meta"))
-      }
-      let last_row_id : Double = match __m.get("last_row_id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("last_row_id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'last_row_id' on D1Meta"))
-      }
-      let changed_db : Bool = match __m.get("changed_db") {
-        Some(v) => @json.from_json(v, path=__path.add_key("changed_db"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'changed_db' on D1Meta"))
-      }
-      let changes : Double = match __m.get("changes") {
-        Some(v) => @json.from_json(v, path=__path.add_key("changes"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'changes' on D1Meta"))
-      }
-      let served_by_region : String? = match __m.get("served_by_region") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_region")))
-      }
-      let served_by_colo : String? = match __m.get("served_by_colo") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_colo")))
-      }
-      let served_by_primary : Bool? = match __m.get("served_by_primary") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("served_by_primary")))
-      }
-      let timings : Json? = match __m.get("timings") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("timings")))
-      }
-      let total_attempts : Double? = match __m.get("total_attempts") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("total_attempts")))
-      }
-      { duration, size_after, rows_read, rows_written, last_row_id, changed_db, changes, served_by_region, served_by_colo, served_by_primary, timings, total_attempts, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for D1Meta"))
+  let last_row_id : Double = {
+    let __f = js_object_get(v, "last_row_id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'last_row_id' on D1Meta") }
+    js_as_double(__f)
   }
+  let changed_db : Bool = {
+    let __f = js_object_get(v, "changed_db")
+    if js_is_nullish(__f) { raise CfError("Missing field 'changed_db' on D1Meta") }
+    js_as_bool(__f)
+  }
+  let changes : Double = {
+    let __f = js_object_get(v, "changes")
+    if js_is_nullish(__f) { raise CfError("Missing field 'changes' on D1Meta") }
+    js_as_double(__f)
+  }
+  let served_by_region : String? = {
+    let __f = js_object_get(v, "served_by_region")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let served_by_colo : String? = {
+    let __f = js_object_get(v, "served_by_colo")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let served_by_primary : Bool? = {
+    let __f = js_object_get(v, "served_by_primary")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
+  }
+  let timings : JsValue? = {
+    let __f = js_object_get(v, "timings")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let total_attempts : Double? = {
+    let __f = js_object_get(v, "total_attempts")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  { duration, size_after, rows_read, rows_written, last_row_id, changed_db, changes, served_by_region, served_by_colo, served_by_primary, timings, total_attempts, }
 }
 
 ///|
 /// Cloudflare `D1Result` data structure.
 pub(all) struct D1Result {
   success : Bool
-  meta : Json
-  error : Json?
-  results : Array[Json]
+  meta : D1Meta
+  error : JsValue?
+  results : Array[JsValue]
 }
 
 ///|
-pub impl ToJson for D1Result with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("success", ToJson::to_json(self.success))
-  m.set("meta", ToJson::to_json(self.meta))
-  match self.error {
-    Some(v) => m.set("error", ToJson::to_json(v))
-    None => ()
+pub fn D1Result::from_js_value(v : JsValue) -> D1Result raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for D1Result")
   }
-  m.set("results", ToJson::to_json(self.results))
-  Json::object(m)
+  let success : Bool = {
+    let __f = js_object_get(v, "success")
+    if js_is_nullish(__f) { raise CfError("Missing field 'success' on D1Result") }
+    js_as_bool(__f)
+  }
+  let meta : D1Meta = {
+    let __f = js_object_get(v, "meta")
+    if js_is_nullish(__f) { raise CfError("Missing field 'meta' on D1Result") }
+    D1Meta::from_js_value(__f)
+  }
+  let error : JsValue? = {
+    let __f = js_object_get(v, "error")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let results : Array[JsValue] = {
+    let __f = js_object_get(v, "results")
+    if js_is_nullish(__f) { raise CfError("Missing field 'results' on D1Result") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for D1Result with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let success : Bool = match __m.get("success") {
-        Some(v) => @json.from_json(v, path=__path.add_key("success"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on D1Result"))
-      }
-      let meta : Json = match __m.get("meta") {
-        Some(v) => @json.from_json(v, path=__path.add_key("meta"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'meta' on D1Result"))
-      }
-      let error : Json? = match __m.get("error") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
-      }
-      let results : Array[Json] = match __m.get("results") {
-        Some(v) => @json.from_json(v, path=__path.add_key("results"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'results' on D1Result"))
-      }
-      { success, meta, error, results, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for D1Result"))
   }
+  { success, meta, error, results, }
 }
 
 ///|
@@ -2177,6 +3152,24 @@ pub impl @json.FromJson for D1Result with from_json(__json, __path) {
 pub(all) struct D1ExecResult {
   count : Double
   duration : Double
+}
+
+///|
+pub fn D1ExecResult::from_js_value(v : JsValue) -> D1ExecResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for D1ExecResult")
+  }
+  let count : Double = {
+    let __f = js_object_get(v, "count")
+    if js_is_nullish(__f) { raise CfError("Missing field 'count' on D1ExecResult") }
+    js_as_double(__f)
+  }
+  let duration : Double = {
+    let __f = js_object_get(v, "duration")
+    if js_is_nullish(__f) { raise CfError("Missing field 'duration' on D1ExecResult") }
+    js_as_double(__f)
+  }
+  { count, duration, }
 }
 
 ///|
@@ -2210,44 +3203,28 @@ pub impl @json.FromJson for D1ExecResult with from_json(__json, __path) {
 pub(all) struct KVNamespaceListKey {
   name : String
   expiration : Double?
-  metadata : Json?
+  metadata : JsValue?
 }
 
 ///|
-pub impl ToJson for KVNamespaceListKey with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("name", ToJson::to_json(self.name))
-  match self.expiration {
-    Some(v) => m.set("expiration", ToJson::to_json(v))
-    None => ()
+pub fn KVNamespaceListKey::from_js_value(v : JsValue) -> KVNamespaceListKey raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for KVNamespaceListKey")
   }
-  match self.metadata {
-    Some(v) => m.set("metadata", ToJson::to_json(v))
-    None => ()
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on KVNamespaceListKey") }
+    js_as_string(__f)
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for KVNamespaceListKey with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let name : String = match __m.get("name") {
-        Some(v) => @json.from_json(v, path=__path.add_key("name"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on KVNamespaceListKey"))
-      }
-      let expiration : Double? = match __m.get("expiration") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("expiration")))
-      }
-      let metadata : Json? = match __m.get("metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
-      }
-      { name, expiration, metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for KVNamespaceListKey"))
+  let expiration : Double? = {
+    let __f = js_object_get(v, "expiration")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
+  let metadata : JsValue? = {
+    let __f = js_object_get(v, "metadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { name, expiration, metadata, }
 }
 
 ///|
@@ -2260,78 +3237,122 @@ pub(all) struct KVNamespaceListResult {
 }
 
 ///|
-pub impl ToJson for KVNamespaceListResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("list_complete", ToJson::to_json(self.list_complete))
-  m.set("keys", ToJson::to_json(self.keys))
-  match self.cursor {
-    Some(v) => m.set("cursor", ToJson::to_json(v))
-    None => ()
+pub fn KVNamespaceListResult::from_js_value(v : JsValue) -> KVNamespaceListResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for KVNamespaceListResult")
   }
-  match self.cache_status {
-    Some(v) => m.set("cacheStatus", ToJson::to_json(v))
-    None => ()
+  let list_complete : Bool = {
+    let __f = js_object_get(v, "list_complete")
+    if js_is_nullish(__f) { raise CfError("Missing field 'list_complete' on KVNamespaceListResult") }
+    js_as_bool(__f)
   }
-  Json::object(m)
+  let keys : Array[KVNamespaceListKey] = {
+    let __f = js_object_get(v, "keys")
+    if js_is_nullish(__f) { raise CfError("Missing field 'keys' on KVNamespaceListResult") }
+    {
+  let __arr = __f
+  let __out : Array[KVNamespaceListKey] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(KVNamespaceListKey::from_js_value(__v))
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for KVNamespaceListResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let list_complete : Bool = match __m.get("list_complete") {
-        Some(v) => @json.from_json(v, path=__path.add_key("list_complete"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'list_complete' on KVNamespaceListResult"))
-      }
-      let keys : Array[KVNamespaceListKey] = match __m.get("keys") {
-        Some(v) => @json.from_json(v, path=__path.add_key("keys"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'keys' on KVNamespaceListResult"))
-      }
-      let cursor : String? = match __m.get("cursor") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
-      }
-      let cache_status : String? = match __m.get("cacheStatus") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cacheStatus")))
-      }
-      { list_complete, keys, cursor, cache_status, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for KVNamespaceListResult"))
   }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let cache_status : String? = {
+    let __f = js_object_get(v, "cacheStatus")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { list_complete, keys, cursor, cache_status, }
 }
 
 ///|
 /// Cloudflare `CachePurgeResult` data structure.
 pub(all) struct CachePurgeResult {
   success : Bool
-  errors : Array[Json]
+  errors : Array[JsValue]
 }
 
 ///|
-pub impl ToJson for CachePurgeResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("success", ToJson::to_json(self.success))
-  m.set("errors", ToJson::to_json(self.errors))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for CachePurgeResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let success : Bool = match __m.get("success") {
-        Some(v) => @json.from_json(v, path=__path.add_key("success"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on CachePurgeResult"))
-      }
-      let errors : Array[Json] = match __m.get("errors") {
-        Some(v) => @json.from_json(v, path=__path.add_key("errors"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'errors' on CachePurgeResult"))
-      }
-      { success, errors, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for CachePurgeResult"))
+pub fn CachePurgeResult::from_js_value(v : JsValue) -> CachePurgeResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for CachePurgeResult")
   }
+  let success : Bool = {
+    let __f = js_object_get(v, "success")
+    if js_is_nullish(__f) { raise CfError("Missing field 'success' on CachePurgeResult") }
+    js_as_bool(__f)
+  }
+  let errors : Array[JsValue] = {
+    let __f = js_object_get(v, "errors")
+    if js_is_nullish(__f) { raise CfError("Missing field 'errors' on CachePurgeResult") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
+}
+  }
+  { success, errors, }
+}
+
+///|
+/// Cloudflare `R2Objects` data structure.
+pub(all) struct R2Objects {
+  objects : Array[R2Object]
+  delimited_prefixes : Array[String]
+  truncated : Bool
+  cursor : String?
+}
+
+///|
+pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for R2Objects")
+  }
+  let objects : Array[R2Object] = {
+    let __f = js_object_get(v, "objects")
+    if js_is_nullish(__f) { raise CfError("Missing field 'objects' on R2Objects") }
+    {
+  let __arr = __f
+  let __out : Array[R2Object] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(R2Object::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let delimited_prefixes : Array[String] = {
+    let __f = js_object_get(v, "delimitedPrefixes")
+    if js_is_nullish(__f) { raise CfError("Missing field 'delimitedPrefixes' on R2Objects") }
+    {
+  let __arr = __f
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+  }
+  let truncated : Bool = {
+    let __f = js_object_get(v, "truncated")
+    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on R2Objects") }
+    js_as_bool(__f)
+  }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { objects, delimited_prefixes, truncated, cursor, }
 }
 
 ///|
@@ -2339,6 +3360,32 @@ pub impl @json.FromJson for CachePurgeResult with from_json(__json, __path) {
 pub(all) struct R2UploadedPart {
   part_number : Double
   etag : String
+}
+
+///|
+pub fn R2UploadedPart::from_js_value(v : JsValue) -> R2UploadedPart raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for R2UploadedPart")
+  }
+  let part_number : Double = {
+    let __f = js_object_get(v, "partNumber")
+    if js_is_nullish(__f) { raise CfError("Missing field 'partNumber' on R2UploadedPart") }
+    js_as_double(__f)
+  }
+  let etag : String = {
+    let __f = js_object_get(v, "etag")
+    if js_is_nullish(__f) { raise CfError("Missing field 'etag' on R2UploadedPart") }
+    js_as_string(__f)
+  }
+  { part_number, etag, }
+}
+
+///|
+pub fn R2UploadedPart::to_js_value(self : R2UploadedPart) -> JsValue {
+  let obj = js_object_new()
+  js_object_set(obj, "partNumber", js_from_double(self.part_number))
+  js_object_set(obj, "etag", js_from_string(self.etag))
+  obj
 }
 
 ///|
@@ -2374,6 +3421,34 @@ pub(all) struct VectorizeIndexInfo {
   dimensions : Double
   processed_up_to_datetime : Double
   processed_up_to_mutation : Double
+}
+
+///|
+pub fn VectorizeIndexInfo::from_js_value(v : JsValue) -> VectorizeIndexInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for VectorizeIndexInfo")
+  }
+  let vector_count : Double = {
+    let __f = js_object_get(v, "vectorCount")
+    if js_is_nullish(__f) { raise CfError("Missing field 'vectorCount' on VectorizeIndexInfo") }
+    js_as_double(__f)
+  }
+  let dimensions : Double = {
+    let __f = js_object_get(v, "dimensions")
+    if js_is_nullish(__f) { raise CfError("Missing field 'dimensions' on VectorizeIndexInfo") }
+    js_as_double(__f)
+  }
+  let processed_up_to_datetime : Double = {
+    let __f = js_object_get(v, "processedUpToDatetime")
+    if js_is_nullish(__f) { raise CfError("Missing field 'processedUpToDatetime' on VectorizeIndexInfo") }
+    js_as_double(__f)
+  }
+  let processed_up_to_mutation : Double = {
+    let __f = js_object_get(v, "processedUpToMutation")
+    if js_is_nullish(__f) { raise CfError("Missing field 'processedUpToMutation' on VectorizeIndexInfo") }
+    js_as_double(__f)
+  }
+  { vector_count, dimensions, processed_up_to_datetime, processed_up_to_mutation, }
 }
 
 ///|
@@ -2416,57 +3491,70 @@ pub impl @json.FromJson for VectorizeIndexInfo with from_json(__json, __path) {
 /// Represents a single vector value set along with its associated metadata.
 pub(all) struct VectorizeVector {
   id : String
-  values : Json
+  values : Array[Double]
   namespace_ : String?
-  metadata : Json?
+  metadata : JsValue?
 }
 
 ///|
-pub impl ToJson for VectorizeVector with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  m.set("values", ToJson::to_json(self.values))
+pub fn VectorizeVector::from_js_value(v : JsValue) -> VectorizeVector raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for VectorizeVector")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on VectorizeVector") }
+    js_as_string(__f)
+  }
+  let values : Array[Double] = {
+    let __f = js_object_get(v, "values")
+    if js_is_nullish(__f) { raise CfError("Missing field 'values' on VectorizeVector") }
+    js_to_double_array(__f)
+  }
+  let namespace_ : String? = {
+    let __f = js_object_get(v, "namespace")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let metadata : JsValue? = {
+    let __f = js_object_get(v, "metadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { id, values, namespace_, metadata, }
+}
+
+///|
+pub fn VectorizeVector::to_js_value(self : VectorizeVector) -> JsValue {
+  let obj = js_object_new()
+  js_object_set(obj, "id", js_from_string(self.id))
+  js_object_set(obj, "values", js_array_from_values(self.values.map(fn(__v) { js_from_double(__v) })))
   match self.namespace_ {
-    Some(v) => m.set("namespace", ToJson::to_json(v))
+    Some(v) => js_object_set(obj, "namespace", js_from_string(v))
     None => ()
   }
   match self.metadata {
-    Some(v) => m.set("metadata", ToJson::to_json(v))
+    Some(v) => js_object_set(obj, "metadata", v)
     None => ()
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for VectorizeVector with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on VectorizeVector"))
-      }
-      let values : Json = match __m.get("values") {
-        Some(v) => @json.from_json(v, path=__path.add_key("values"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'values' on VectorizeVector"))
-      }
-      let namespace_ : String? = match __m.get("namespace") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("namespace")))
-      }
-      let metadata : Json? = match __m.get("metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
-      }
-      { id, values, namespace_, metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeVector"))
-  }
+  obj
 }
 
 ///|
 /// Result type indicating a mutation on the Vectorize Index. Actual mutations are processed async where the `mutationId` is the unique identifier for the operation.
 pub(all) struct VectorizeAsyncMutation {
   mutation_id : String
+}
+
+///|
+pub fn VectorizeAsyncMutation::from_js_value(v : JsValue) -> VectorizeAsyncMutation raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for VectorizeAsyncMutation")
+  }
+  let mutation_id : String = {
+    let __f = js_object_get(v, "mutationId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'mutationId' on VectorizeAsyncMutation") }
+    js_as_string(__f)
+  }
+  { mutation_id, }
 }
 
 ///|
@@ -2493,61 +3581,41 @@ pub impl @json.FromJson for VectorizeAsyncMutation with from_json(__json, __path
 ///|
 /// Represents a matched vector for a query along with its score and (if specified) the matching vector information.
 pub(all) struct VectorizeMatch {
-  values : Json?
+  values : Array[Double]?
   id : String
   namespace_ : String?
-  metadata : Json?
+  metadata : JsValue?
   score : Double
 }
 
 ///|
-pub impl ToJson for VectorizeMatch with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  match self.values {
-    Some(v) => m.set("values", ToJson::to_json(v))
-    None => ()
+pub fn VectorizeMatch::from_js_value(v : JsValue) -> VectorizeMatch raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for VectorizeMatch")
   }
-  m.set("id", ToJson::to_json(self.id))
-  match self.namespace_ {
-    Some(v) => m.set("namespace", ToJson::to_json(v))
-    None => ()
+  let values : Array[Double]? = {
+    let __f = js_object_get(v, "values")
+    if js_is_nullish(__f) { None } else { Some(js_to_double_array(__f)) }
   }
-  match self.metadata {
-    Some(v) => m.set("metadata", ToJson::to_json(v))
-    None => ()
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on VectorizeMatch") }
+    js_as_string(__f)
   }
-  m.set("score", ToJson::to_json(self.score))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for VectorizeMatch with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let values : Json? = match __m.get("values") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("values")))
-      }
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on VectorizeMatch"))
-      }
-      let namespace_ : String? = match __m.get("namespace") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("namespace")))
-      }
-      let metadata : Json? = match __m.get("metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
-      }
-      let score : Double = match __m.get("score") {
-        Some(v) => @json.from_json(v, path=__path.add_key("score"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'score' on VectorizeMatch"))
-      }
-      { values, id, namespace_, metadata, score, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeMatch"))
+  let namespace_ : String? = {
+    let __f = js_object_get(v, "namespace")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
+  let metadata : JsValue? = {
+    let __f = js_object_get(v, "metadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let score : Double = {
+    let __f = js_object_get(v, "score")
+    if js_is_nullish(__f) { raise CfError("Missing field 'score' on VectorizeMatch") }
+    js_as_double(__f)
+  }
+  { values, id, namespace_, metadata, score, }
 }
 
 ///|
@@ -2558,29 +3626,29 @@ pub(all) struct VectorizeMatches {
 }
 
 ///|
-pub impl ToJson for VectorizeMatches with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("matches", ToJson::to_json(self.matches))
-  m.set("count", ToJson::to_json(self.count))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for VectorizeMatches with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let matches : Array[VectorizeMatch] = match __m.get("matches") {
-        Some(v) => @json.from_json(v, path=__path.add_key("matches"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'matches' on VectorizeMatches"))
-      }
-      let count : Double = match __m.get("count") {
-        Some(v) => @json.from_json(v, path=__path.add_key("count"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'count' on VectorizeMatches"))
-      }
-      { matches, count, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for VectorizeMatches"))
+pub fn VectorizeMatches::from_js_value(v : JsValue) -> VectorizeMatches raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for VectorizeMatches")
   }
+  let matches : Array[VectorizeMatch] = {
+    let __f = js_object_get(v, "matches")
+    if js_is_nullish(__f) { raise CfError("Missing field 'matches' on VectorizeMatches") }
+    {
+  let __arr = __f
+  let __out : Array[VectorizeMatch] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(VectorizeMatch::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let count : Double = {
+    let __f = js_object_get(v, "count")
+    if js_is_nullish(__f) { raise CfError("Missing field 'count' on VectorizeMatches") }
+    js_as_double(__f)
+  }
+  { matches, count, }
 }
 
 ///|
@@ -2588,95 +3656,59 @@ pub impl @json.FromJson for VectorizeMatches with from_json(__json, __path) {
 pub(all) struct QueueMetrics {
   backlog_count : Double
   backlog_bytes : Double
-  oldest_message_timestamp : Json?
+  oldest_message_timestamp : JsDate?
 }
 
 ///|
-pub impl ToJson for QueueMetrics with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("backlogCount", ToJson::to_json(self.backlog_count))
-  m.set("backlogBytes", ToJson::to_json(self.backlog_bytes))
-  match self.oldest_message_timestamp {
-    Some(v) => m.set("oldestMessageTimestamp", ToJson::to_json(v))
-    None => ()
+pub fn QueueMetrics::from_js_value(v : JsValue) -> QueueMetrics raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for QueueMetrics")
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for QueueMetrics with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let backlog_count : Double = match __m.get("backlogCount") {
-        Some(v) => @json.from_json(v, path=__path.add_key("backlogCount"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'backlogCount' on QueueMetrics"))
-      }
-      let backlog_bytes : Double = match __m.get("backlogBytes") {
-        Some(v) => @json.from_json(v, path=__path.add_key("backlogBytes"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'backlogBytes' on QueueMetrics"))
-      }
-      let oldest_message_timestamp : Json? = match __m.get("oldestMessageTimestamp") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("oldestMessageTimestamp")))
-      }
-      { backlog_count, backlog_bytes, oldest_message_timestamp, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for QueueMetrics"))
+  let backlog_count : Double = {
+    let __f = js_object_get(v, "backlogCount")
+    if js_is_nullish(__f) { raise CfError("Missing field 'backlogCount' on QueueMetrics") }
+    js_as_double(__f)
   }
+  let backlog_bytes : Double = {
+    let __f = js_object_get(v, "backlogBytes")
+    if js_is_nullish(__f) { raise CfError("Missing field 'backlogBytes' on QueueMetrics") }
+    js_as_double(__f)
+  }
+  let oldest_message_timestamp : JsDate? = {
+    let __f = js_object_get(v, "oldestMessageTimestamp")
+    if js_is_nullish(__f) { None } else { Some(JsDate::from_js_value(__f)) }
+  }
+  { backlog_count, backlog_bytes, oldest_message_timestamp, }
 }
 
 ///|
 /// Cloudflare `QueueSendResponse` data structure.
 pub(all) struct QueueSendResponse {
-  metadata : Json
+  metadata : JsValue
 }
 
 ///|
-pub impl ToJson for QueueSendResponse with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("metadata", ToJson::to_json(self.metadata))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for QueueSendResponse with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let metadata : Json = match __m.get("metadata") {
-        Some(v) => @json.from_json(v, path=__path.add_key("metadata"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'metadata' on QueueSendResponse"))
-      }
-      { metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for QueueSendResponse"))
+pub fn QueueSendResponse::from_js_value(v : JsValue) -> QueueSendResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for QueueSendResponse")
   }
+  let metadata : JsValue = js_object_get(v, "metadata")
+  { metadata, }
 }
 
 ///|
 /// Cloudflare `QueueSendBatchResponse` data structure.
 pub(all) struct QueueSendBatchResponse {
-  metadata : Json
+  metadata : JsValue
 }
 
 ///|
-pub impl ToJson for QueueSendBatchResponse with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("metadata", ToJson::to_json(self.metadata))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for QueueSendBatchResponse with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let metadata : Json = match __m.get("metadata") {
-        Some(v) => @json.from_json(v, path=__path.add_key("metadata"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'metadata' on QueueSendBatchResponse"))
-      }
-      { metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for QueueSendBatchResponse"))
+pub fn QueueSendBatchResponse::from_js_value(v : JsValue) -> QueueSendBatchResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for QueueSendBatchResponse")
   }
+  let metadata : JsValue = js_object_get(v, "metadata")
+  { metadata, }
 }
 
 ///|
@@ -2686,66 +3718,83 @@ pub(all) struct AiModelsSearchObject {
   source : Double
   name : String
   description : String
-  task : Json
+  task : JsValue
   tags : Array[String]
-  properties : Array[Json]
+  properties : Array[JsValue]
 }
 
 ///|
-pub impl ToJson for AiModelsSearchObject with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  m.set("source", ToJson::to_json(self.source))
-  m.set("name", ToJson::to_json(self.name))
-  m.set("description", ToJson::to_json(self.description))
-  m.set("task", ToJson::to_json(self.task))
-  m.set("tags", ToJson::to_json(self.tags))
-  m.set("properties", ToJson::to_json(self.properties))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AiModelsSearchObject with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AiModelsSearchObject"))
-      }
-      let source : Double = match __m.get("source") {
-        Some(v) => @json.from_json(v, path=__path.add_key("source"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'source' on AiModelsSearchObject"))
-      }
-      let name : String = match __m.get("name") {
-        Some(v) => @json.from_json(v, path=__path.add_key("name"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'name' on AiModelsSearchObject"))
-      }
-      let description : String = match __m.get("description") {
-        Some(v) => @json.from_json(v, path=__path.add_key("description"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'description' on AiModelsSearchObject"))
-      }
-      let task : Json = match __m.get("task") {
-        Some(v) => @json.from_json(v, path=__path.add_key("task"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'task' on AiModelsSearchObject"))
-      }
-      let tags : Array[String] = match __m.get("tags") {
-        Some(v) => @json.from_json(v, path=__path.add_key("tags"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'tags' on AiModelsSearchObject"))
-      }
-      let properties : Array[Json] = match __m.get("properties") {
-        Some(v) => @json.from_json(v, path=__path.add_key("properties"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'properties' on AiModelsSearchObject"))
-      }
-      { id, source, name, description, task, tags, properties, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AiModelsSearchObject"))
+pub fn AiModelsSearchObject::from_js_value(v : JsValue) -> AiModelsSearchObject raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiModelsSearchObject")
   }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiModelsSearchObject") }
+    js_as_string(__f)
+  }
+  let source : Double = {
+    let __f = js_object_get(v, "source")
+    if js_is_nullish(__f) { raise CfError("Missing field 'source' on AiModelsSearchObject") }
+    js_as_double(__f)
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on AiModelsSearchObject") }
+    js_as_string(__f)
+  }
+  let description : String = {
+    let __f = js_object_get(v, "description")
+    if js_is_nullish(__f) { raise CfError("Missing field 'description' on AiModelsSearchObject") }
+    js_as_string(__f)
+  }
+  let task : JsValue = js_object_get(v, "task")
+  let tags : Array[String] = {
+    let __f = js_object_get(v, "tags")
+    if js_is_nullish(__f) { raise CfError("Missing field 'tags' on AiModelsSearchObject") }
+    {
+  let __arr = __f
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+  }
+  let properties : Array[JsValue] = {
+    let __f = js_object_get(v, "properties")
+    if js_is_nullish(__f) { raise CfError("Missing field 'properties' on AiModelsSearchObject") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
+}
+  }
+  { id, source, name, description, task, tags, properties, }
 }
 
 ///|
 /// Cloudflare `AiAsyncBatchResponse` data structure.
 pub(all) struct AiAsyncBatchResponse {
   request_id : String
+}
+
+///|
+pub fn AiAsyncBatchResponse::from_js_value(v : JsValue) -> AiAsyncBatchResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiAsyncBatchResponse")
+  }
+  let request_id : String = {
+    let __f = js_object_get(v, "request_id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'request_id' on AiAsyncBatchResponse") }
+    js_as_string(__f)
+  }
+  { request_id, }
 }
 
 ///|
@@ -2773,84 +3822,89 @@ pub impl @json.FromJson for AiAsyncBatchResponse with from_json(__json, __path) 
 /// Cloudflare `InstanceStatus` data structure.
 pub(all) struct InstanceStatus {
   status : InstanceStatusStatus
-  error : Json?
-  output : Json?
+  error : JsValue?
+  output : JsValue?
 }
 
 ///|
-pub impl ToJson for InstanceStatus with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("status", ToJson::to_json(self.status))
-  match self.error {
-    Some(v) => m.set("error", ToJson::to_json(v))
-    None => ()
+pub fn InstanceStatus::from_js_value(v : JsValue) -> InstanceStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for InstanceStatus")
   }
-  match self.output {
-    Some(v) => m.set("output", ToJson::to_json(v))
-    None => ()
+  let status : InstanceStatusStatus = {
+    let __f = js_object_get(v, "status")
+    if js_is_nullish(__f) { raise CfError("Missing field 'status' on InstanceStatus") }
+    InstanceStatusStatus::from_js_value(__f)
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for InstanceStatus with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let status : InstanceStatusStatus = match __m.get("status") {
-        Some(v) => @json.from_json(v, path=__path.add_key("status"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'status' on InstanceStatus"))
-      }
-      let error : Json? = match __m.get("error") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
-      }
-      let output : Json? = match __m.get("output") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("output")))
-      }
-      { status, error, output, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for InstanceStatus"))
+  let error : JsValue? = {
+    let __f = js_object_get(v, "error")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
+  let output : JsValue? = {
+    let __f = js_object_get(v, "output")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { status, error, output, }
 }
 
 ///|
 /// Cloudflare `WorkflowBatchDeleteResult` data structure.
 pub(all) struct WorkflowBatchDeleteResult {
-  deleted : Array[Json]
-  errors : Array[Json]
+  deleted : Array[JsValue]
+  errors : Array[JsValue]
 }
 
 ///|
-pub impl ToJson for WorkflowBatchDeleteResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("deleted", ToJson::to_json(self.deleted))
-  m.set("errors", ToJson::to_json(self.errors))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for WorkflowBatchDeleteResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let deleted : Array[Json] = match __m.get("deleted") {
-        Some(v) => @json.from_json(v, path=__path.add_key("deleted"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'deleted' on WorkflowBatchDeleteResult"))
-      }
-      let errors : Array[Json] = match __m.get("errors") {
-        Some(v) => @json.from_json(v, path=__path.add_key("errors"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'errors' on WorkflowBatchDeleteResult"))
-      }
-      { deleted, errors, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for WorkflowBatchDeleteResult"))
+pub fn WorkflowBatchDeleteResult::from_js_value(v : JsValue) -> WorkflowBatchDeleteResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for WorkflowBatchDeleteResult")
   }
+  let deleted : Array[JsValue] = {
+    let __f = js_object_get(v, "deleted")
+    if js_is_nullish(__f) { raise CfError("Missing field 'deleted' on WorkflowBatchDeleteResult") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
+}
+  }
+  let errors : Array[JsValue] = {
+    let __f = js_object_get(v, "errors")
+    if js_is_nullish(__f) { raise CfError("Missing field 'errors' on WorkflowBatchDeleteResult") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
+}
+  }
+  { deleted, errors, }
 }
 
 ///|
 /// The returned data after sending an email
 pub(all) struct EmailSendResult {
   message_id : String
+}
+
+///|
+pub fn EmailSendResult::from_js_value(v : JsValue) -> EmailSendResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for EmailSendResult")
+  }
+  let message_id : String = {
+    let __f = js_object_get(v, "messageId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'messageId' on EmailSendResult") }
+    js_as_string(__f)
+  }
+  { message_id, }
 }
 
 ///|
@@ -2879,6 +3933,24 @@ pub impl @json.FromJson for EmailSendResult with from_json(__json, __path) {
 pub(all) struct ContainerInfo {
   labels : Map[String, String]
   image : String
+}
+
+///|
+pub fn ContainerInfo::from_js_value(v : JsValue) -> ContainerInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ContainerInfo")
+  }
+  let labels : Map[String, String] = {
+    let __f = js_object_get(v, "labels")
+    if js_is_nullish(__f) { raise CfError("Missing field 'labels' on ContainerInfo") }
+    js_to_string_map(__f)
+  }
+  let image : String = {
+    let __f = js_object_get(v, "image")
+    if js_is_nullish(__f) { raise CfError("Missing field 'image' on ContainerInfo") }
+    js_as_string(__f)
+  }
+  { labels, image, }
 }
 
 ///|
@@ -2913,6 +3985,28 @@ pub(all) struct ContainerSnapshot {
   id : String
   size : Double
   name : String?
+}
+
+///|
+pub fn ContainerSnapshot::from_js_value(v : JsValue) -> ContainerSnapshot raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ContainerSnapshot")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ContainerSnapshot") }
+    js_as_string(__f)
+  }
+  let size : Double = {
+    let __f = js_object_get(v, "size")
+    if js_is_nullish(__f) { raise CfError("Missing field 'size' on ContainerSnapshot") }
+    js_as_double(__f)
+  }
+  let name : String? = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { id, size, name, }
 }
 
 ///|
@@ -2959,6 +4053,45 @@ pub(all) struct BrowserRunDevToolsTarget {
   description : String?
   web_socket_debugger_url : String?
   devtools_frontend_url : String?
+}
+
+///|
+pub fn BrowserRunDevToolsTarget::from_js_value(v : JsValue) -> BrowserRunDevToolsTarget raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunDevToolsTarget")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on BrowserRunDevToolsTarget") }
+    js_as_string(__f)
+  }
+  let type_ : String = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { raise CfError("Missing field 'type' on BrowserRunDevToolsTarget") }
+    js_as_string(__f)
+  }
+  let url : String = {
+    let __f = js_object_get(v, "url")
+    if js_is_nullish(__f) { raise CfError("Missing field 'url' on BrowserRunDevToolsTarget") }
+    js_as_string(__f)
+  }
+  let title : String? = {
+    let __f = js_object_get(v, "title")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let description : String? = {
+    let __f = js_object_get(v, "description")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let web_socket_debugger_url : String? = {
+    let __f = js_object_get(v, "webSocketDebuggerUrl")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let devtools_frontend_url : String? = {
+    let __f = js_object_get(v, "devtoolsFrontendUrl")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { id, type_, url, title, description, web_socket_debugger_url, devtools_frontend_url, }
 }
 
 ///|
@@ -3032,6 +4165,31 @@ pub(all) struct BrowserRunAcquireResult {
 }
 
 ///|
+pub fn BrowserRunAcquireResult::from_js_value(v : JsValue) -> BrowserRunAcquireResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunAcquireResult")
+  }
+  let session_id : String = {
+    let __f = js_object_get(v, "sessionId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'sessionId' on BrowserRunAcquireResult") }
+    js_as_string(__f)
+  }
+  let targets : Array[BrowserRunDevToolsTarget]? = {
+    let __f = js_object_get(v, "targets")
+    if js_is_nullish(__f) { None } else { Some({
+  let __arr = __f
+  let __out : Array[BrowserRunDevToolsTarget] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(BrowserRunDevToolsTarget::from_js_value(__v))
+  }
+  __out
+}) }
+  }
+  { session_id, targets, }
+}
+
+///|
 pub impl ToJson for BrowserRunAcquireResult with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("sessionId", ToJson::to_json(self.session_id))
@@ -3074,6 +4232,59 @@ pub(all) struct BrowserRunSession {
   last_updated : Double?
   web_socket_debugger_url : String?
   devtools_frontend_url : String?
+}
+
+///|
+pub fn BrowserRunSession::from_js_value(v : JsValue) -> BrowserRunSession raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunSession")
+  }
+  let session_id : String = {
+    let __f = js_object_get(v, "sessionId")
+    if js_is_nullish(__f) { raise CfError("Missing field 'sessionId' on BrowserRunSession") }
+    js_as_string(__f)
+  }
+  let start_time : Double? = {
+    let __f = js_object_get(v, "startTime")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let end_time : Double? = {
+    let __f = js_object_get(v, "endTime")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let close_reason : Double? = {
+    let __f = js_object_get(v, "closeReason")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let close_reason_text : String? = {
+    let __f = js_object_get(v, "closeReasonText")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let connection_id : String? = {
+    let __f = js_object_get(v, "connectionId")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let connection_start_time : Double? = {
+    let __f = js_object_get(v, "connectionStartTime")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let connection_end_time : Double? = {
+    let __f = js_object_get(v, "connectionEndTime")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let last_updated : Double? = {
+    let __f = js_object_get(v, "lastUpdated")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let web_socket_debugger_url : String? = {
+    let __f = js_object_get(v, "webSocketDebuggerUrl")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let devtools_frontend_url : String? = {
+    let __f = js_object_get(v, "devtoolsFrontendUrl")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { session_id, start_time, end_time, close_reason, close_reason_text, connection_id, connection_start_time, connection_end_time, last_updated, web_socket_debugger_url, devtools_frontend_url, }
 }
 
 ///|
@@ -3180,7 +4391,7 @@ pub impl @json.FromJson for BrowserRunSession with from_json(__json, __path) {
 ///|
 /// Account browser-session and browser-time limits.
 pub(all) struct BrowserRunLimits {
-  active_sessions : Array[Json]
+  active_sessions : Array[JsValue]
   max_concurrent_sessions : Double
   allowed_browser_acquisitions : Double
   time_until_next_allowed_browser_acquisition : Double
@@ -3188,53 +4399,62 @@ pub(all) struct BrowserRunLimits {
 }
 
 ///|
-pub impl ToJson for BrowserRunLimits with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("activeSessions", ToJson::to_json(self.active_sessions))
-  m.set("maxConcurrentSessions", ToJson::to_json(self.max_concurrent_sessions))
-  m.set("allowedBrowserAcquisitions", ToJson::to_json(self.allowed_browser_acquisitions))
-  m.set("timeUntilNextAllowedBrowserAcquisition", ToJson::to_json(self.time_until_next_allowed_browser_acquisition))
-  match self.used_browser_time_seconds {
-    Some(v) => m.set("usedBrowserTimeSeconds", ToJson::to_json(v))
-    None => ()
+pub fn BrowserRunLimits::from_js_value(v : JsValue) -> BrowserRunLimits raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunLimits")
   }
-  Json::object(m)
+  let active_sessions : Array[JsValue] = {
+    let __f = js_object_get(v, "activeSessions")
+    if js_is_nullish(__f) { raise CfError("Missing field 'activeSessions' on BrowserRunLimits") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for BrowserRunLimits with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let active_sessions : Array[Json] = match __m.get("activeSessions") {
-        Some(v) => @json.from_json(v, path=__path.add_key("activeSessions"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'activeSessions' on BrowserRunLimits"))
-      }
-      let max_concurrent_sessions : Double = match __m.get("maxConcurrentSessions") {
-        Some(v) => @json.from_json(v, path=__path.add_key("maxConcurrentSessions"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'maxConcurrentSessions' on BrowserRunLimits"))
-      }
-      let allowed_browser_acquisitions : Double = match __m.get("allowedBrowserAcquisitions") {
-        Some(v) => @json.from_json(v, path=__path.add_key("allowedBrowserAcquisitions"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits"))
-      }
-      let time_until_next_allowed_browser_acquisition : Double = match __m.get("timeUntilNextAllowedBrowserAcquisition") {
-        Some(v) => @json.from_json(v, path=__path.add_key("timeUntilNextAllowedBrowserAcquisition"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'timeUntilNextAllowedBrowserAcquisition' on BrowserRunLimits"))
-      }
-      let used_browser_time_seconds : Double? = match __m.get("usedBrowserTimeSeconds") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("usedBrowserTimeSeconds")))
-      }
-      { active_sessions, max_concurrent_sessions, allowed_browser_acquisitions, time_until_next_allowed_browser_acquisition, used_browser_time_seconds, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunLimits"))
   }
+  let max_concurrent_sessions : Double = {
+    let __f = js_object_get(v, "maxConcurrentSessions")
+    if js_is_nullish(__f) { raise CfError("Missing field 'maxConcurrentSessions' on BrowserRunLimits") }
+    js_as_double(__f)
+  }
+  let allowed_browser_acquisitions : Double = {
+    let __f = js_object_get(v, "allowedBrowserAcquisitions")
+    if js_is_nullish(__f) { raise CfError("Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits") }
+    js_as_double(__f)
+  }
+  let time_until_next_allowed_browser_acquisition : Double = {
+    let __f = js_object_get(v, "timeUntilNextAllowedBrowserAcquisition")
+    if js_is_nullish(__f) { raise CfError("Missing field 'timeUntilNextAllowedBrowserAcquisition' on BrowserRunLimits") }
+    js_as_double(__f)
+  }
+  let used_browser_time_seconds : Double? = {
+    let __f = js_object_get(v, "usedBrowserTimeSeconds")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  { active_sessions, max_concurrent_sessions, allowed_browser_acquisitions, time_until_next_allowed_browser_acquisition, used_browser_time_seconds, }
 }
 
 ///|
 /// Result returned when closing a browser session.
 pub(all) struct BrowserRunCloseSessionResult {
   status : BrowserRunCloseSessionStatus
+}
+
+///|
+pub fn BrowserRunCloseSessionResult::from_js_value(v : JsValue) -> BrowserRunCloseSessionResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunCloseSessionResult")
+  }
+  let status : BrowserRunCloseSessionStatus = {
+    let __f = js_object_get(v, "status")
+    if js_is_nullish(__f) { raise CfError("Missing field 'status' on BrowserRunCloseSessionResult") }
+    BrowserRunCloseSessionStatus::from_js_value(__f)
+  }
+  { status, }
 }
 
 ///|
@@ -3265,6 +4485,19 @@ pub(all) struct BrowserRunTargetActionResult {
 }
 
 ///|
+pub fn BrowserRunTargetActionResult::from_js_value(v : JsValue) -> BrowserRunTargetActionResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunTargetActionResult")
+  }
+  let message : String = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { raise CfError("Missing field 'message' on BrowserRunTargetActionResult") }
+    js_as_string(__f)
+  }
+  { message, }
+}
+
+///|
 pub impl ToJson for BrowserRunTargetActionResult with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("message", ToJson::to_json(self.message))
@@ -3291,43 +4524,31 @@ pub(all) struct BrowserRunLiveView {
   web_socket_debugger_url : String
   devtools_frontend_url : String
   id : String
-  options : Json
+  options : JsValue
 }
 
 ///|
-pub impl ToJson for BrowserRunLiveView with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("webSocketDebuggerUrl", ToJson::to_json(self.web_socket_debugger_url))
-  m.set("devtoolsFrontendUrl", ToJson::to_json(self.devtools_frontend_url))
-  m.set("id", ToJson::to_json(self.id))
-  m.set("options", ToJson::to_json(self.options))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for BrowserRunLiveView with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let web_socket_debugger_url : String = match __m.get("webSocketDebuggerUrl") {
-        Some(v) => @json.from_json(v, path=__path.add_key("webSocketDebuggerUrl"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'webSocketDebuggerUrl' on BrowserRunLiveView"))
-      }
-      let devtools_frontend_url : String = match __m.get("devtoolsFrontendUrl") {
-        Some(v) => @json.from_json(v, path=__path.add_key("devtoolsFrontendUrl"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'devtoolsFrontendUrl' on BrowserRunLiveView"))
-      }
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on BrowserRunLiveView"))
-      }
-      let options : Json = match __m.get("options") {
-        Some(v) => @json.from_json(v, path=__path.add_key("options"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'options' on BrowserRunLiveView"))
-      }
-      { web_socket_debugger_url, devtools_frontend_url, id, options, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunLiveView"))
+pub fn BrowserRunLiveView::from_js_value(v : JsValue) -> BrowserRunLiveView raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunLiveView")
   }
+  let web_socket_debugger_url : String = {
+    let __f = js_object_get(v, "webSocketDebuggerUrl")
+    if js_is_nullish(__f) { raise CfError("Missing field 'webSocketDebuggerUrl' on BrowserRunLiveView") }
+    js_as_string(__f)
+  }
+  let devtools_frontend_url : String = {
+    let __f = js_object_get(v, "devtoolsFrontendUrl")
+    if js_is_nullish(__f) { raise CfError("Missing field 'devtoolsFrontendUrl' on BrowserRunLiveView") }
+    js_as_string(__f)
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on BrowserRunLiveView") }
+    js_as_string(__f)
+  }
+  let options : JsValue = js_object_get(v, "options")
+  { web_socket_debugger_url, devtools_frontend_url, id, options, }
 }
 
 ///|
@@ -3339,6 +4560,44 @@ pub(all) struct BrowserRunDevToolsVersion {
   v8_version : String
   web_kit_version : String
   web_socket_debugger_url : String
+}
+
+///|
+pub fn BrowserRunDevToolsVersion::from_js_value(v : JsValue) -> BrowserRunDevToolsVersion raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunDevToolsVersion")
+  }
+  let browser : String = {
+    let __f = js_object_get(v, "Browser")
+    if js_is_nullish(__f) { raise CfError("Missing field 'Browser' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  let protocol_version : String = {
+    let __f = js_object_get(v, "Protocol-Version")
+    if js_is_nullish(__f) { raise CfError("Missing field 'Protocol-Version' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  let user_agent : String = {
+    let __f = js_object_get(v, "User-Agent")
+    if js_is_nullish(__f) { raise CfError("Missing field 'User-Agent' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  let v8_version : String = {
+    let __f = js_object_get(v, "V8-Version")
+    if js_is_nullish(__f) { raise CfError("Missing field 'V8-Version' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  let web_kit_version : String = {
+    let __f = js_object_get(v, "WebKit-Version")
+    if js_is_nullish(__f) { raise CfError("Missing field 'WebKit-Version' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  let web_socket_debugger_url : String = {
+    let __f = js_object_get(v, "webSocketDebuggerUrl")
+    if js_is_nullish(__f) { raise CfError("Missing field 'webSocketDebuggerUrl' on BrowserRunDevToolsVersion") }
+    js_as_string(__f)
+  }
+  { browser, protocol_version, user_agent, v8_version, web_kit_version, web_socket_debugger_url, }
 }
 
 ///|
@@ -3390,37 +4649,33 @@ pub impl @json.FromJson for BrowserRunDevToolsVersion with from_json(__json, __p
 ///|
 /// The DevTools protocol definition. Additional protocol fields may be returned by Chrome.
 pub(all) struct BrowserRunDevToolsProtocol {
-  domains : Array[Json]
-  version : Json?
+  domains : Array[JsValue]
+  version : JsValue?
 }
 
 ///|
-pub impl ToJson for BrowserRunDevToolsProtocol with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("domains", ToJson::to_json(self.domains))
-  match self.version {
-    Some(v) => m.set("version", ToJson::to_json(v))
-    None => ()
+pub fn BrowserRunDevToolsProtocol::from_js_value(v : JsValue) -> BrowserRunDevToolsProtocol raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for BrowserRunDevToolsProtocol")
   }
-  Json::object(m)
+  let domains : Array[JsValue] = {
+    let __f = js_object_get(v, "domains")
+    if js_is_nullish(__f) { raise CfError("Missing field 'domains' on BrowserRunDevToolsProtocol") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for BrowserRunDevToolsProtocol with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let domains : Array[Json] = match __m.get("domains") {
-        Some(v) => @json.from_json(v, path=__path.add_key("domains"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'domains' on BrowserRunDevToolsProtocol"))
-      }
-      let version : Json? = match __m.get("version") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("version")))
-      }
-      { domains, version, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for BrowserRunDevToolsProtocol"))
   }
+  let version : JsValue? = {
+    let __f = js_object_get(v, "version")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { domains, version, }
 }
 
 ///|
@@ -3438,127 +4693,79 @@ pub(all) struct AiSearchItemInfo {
   source_id : String?
   last_seen_at : String?
   created_at : String?
-  metadata : Json?
+  metadata : JsValue?
 }
 
 ///|
-pub impl ToJson for AiSearchItemInfo with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  m.set("key", ToJson::to_json(self.key))
-  m.set("status", ToJson::to_json(self.status))
-  match self.next_action {
-    Some(v) => m.set("next_action", ToJson::to_json(v))
-    None => ()
+pub fn AiSearchItemInfo::from_js_value(v : JsValue) -> AiSearchItemInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiSearchItemInfo")
   }
-  match self.error {
-    Some(v) => m.set("error", ToJson::to_json(v))
-    None => ()
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchItemInfo") }
+    js_as_string(__f)
   }
-  match self.checksum {
-    Some(v) => m.set("checksum", ToJson::to_json(v))
-    None => ()
+  let key : String = {
+    let __f = js_object_get(v, "key")
+    if js_is_nullish(__f) { raise CfError("Missing field 'key' on AiSearchItemInfo") }
+    js_as_string(__f)
   }
-  match self.namespace_ {
-    Some(v) => m.set("namespace", ToJson::to_json(v))
-    None => ()
+  let status : AiSearchItemInfoStatus = {
+    let __f = js_object_get(v, "status")
+    if js_is_nullish(__f) { raise CfError("Missing field 'status' on AiSearchItemInfo") }
+    AiSearchItemInfoStatus::from_js_value(__f)
   }
-  match self.chunks_count {
-    Some(v) => m.set("chunks_count", ToJson::to_json(v))
-    None => ()
+  let next_action : AiSearchItemInfoNextAction? = {
+    let __f = js_object_get(v, "next_action")
+    if js_is_nullish(__f) { None } else { Some(AiSearchItemInfoNextAction::from_js_value(__f)) }
   }
-  match self.file_size {
-    Some(v) => m.set("file_size", ToJson::to_json(v))
-    None => ()
+  let error : String? = {
+    let __f = js_object_get(v, "error")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.source_id {
-    Some(v) => m.set("source_id", ToJson::to_json(v))
-    None => ()
+  let checksum : String? = {
+    let __f = js_object_get(v, "checksum")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.last_seen_at {
-    Some(v) => m.set("last_seen_at", ToJson::to_json(v))
-    None => ()
+  let namespace_ : String? = {
+    let __f = js_object_get(v, "namespace")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.created_at {
-    Some(v) => m.set("created_at", ToJson::to_json(v))
-    None => ()
+  let chunks_count : Double? = {
+    let __f = js_object_get(v, "chunks_count")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.metadata {
-    Some(v) => m.set("metadata", ToJson::to_json(v))
-    None => ()
+  let file_size : Double? = {
+    let __f = js_object_get(v, "file_size")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AiSearchItemInfo with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AiSearchItemInfo"))
-      }
-      let key : String = match __m.get("key") {
-        Some(v) => @json.from_json(v, path=__path.add_key("key"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'key' on AiSearchItemInfo"))
-      }
-      let status : AiSearchItemInfoStatus = match __m.get("status") {
-        Some(v) => @json.from_json(v, path=__path.add_key("status"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'status' on AiSearchItemInfo"))
-      }
-      let next_action : AiSearchItemInfoNextAction? = match __m.get("next_action") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("next_action")))
-      }
-      let error : String? = match __m.get("error") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
-      }
-      let checksum : String? = match __m.get("checksum") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("checksum")))
-      }
-      let namespace_ : String? = match __m.get("namespace") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("namespace")))
-      }
-      let chunks_count : Double? = match __m.get("chunks_count") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("chunks_count")))
-      }
-      let file_size : Double? = match __m.get("file_size") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("file_size")))
-      }
-      let source_id : String? = match __m.get("source_id") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("source_id")))
-      }
-      let last_seen_at : String? = match __m.get("last_seen_at") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("last_seen_at")))
-      }
-      let created_at : String? = match __m.get("created_at") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("created_at")))
-      }
-      let metadata : Json? = match __m.get("metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
-      }
-      { id, key, status, next_action, error, checksum, namespace_, chunks_count, file_size, source_id, last_seen_at, created_at, metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AiSearchItemInfo"))
+  let source_id : String? = {
+    let __f = js_object_get(v, "source_id")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
+  let last_seen_at : String? = {
+    let __f = js_object_get(v, "last_seen_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let created_at : String? = {
+    let __f = js_object_get(v, "created_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let metadata : JsValue? = {
+    let __f = js_object_get(v, "metadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { id, key, status, next_action, error, checksum, namespace_, chunks_count, file_size, source_id, last_seen_at, created_at, metadata, }
 }
 
 ///|
 /// Cloudflare `AiSearchInstanceInfo` data structure.
 pub(all) struct AiSearchInstanceInfo {
   id : String
-  type_ : Json?
+  type_ : JsValue?
   source : String?
-  source_params : Json?
+  source_params : JsValue?
   paused : Bool?
   status : String?
   namespace_ : String?
@@ -3573,10 +4780,10 @@ pub(all) struct AiSearchInstanceInfo {
   rewrite_model : String?
   reranking_model : String?
   hybrid_search_enabled : Bool?
-  index_method : Json?
+  index_method : JsValue?
   fusion_method : AiSearchInstanceInfoFusionMethod?
-  indexing_options : Json?
-  retrieval_options : Json?
+  indexing_options : JsValue?
+  retrieval_options : JsValue?
   chunk : Bool?
   chunk_size : Double?
   chunk_overlap : Double?
@@ -3584,278 +4791,154 @@ pub(all) struct AiSearchInstanceInfo {
   max_num_results : Double?
   cache : Bool?
   cache_threshold : AiSearchInstanceInfoCacheThreshold?
-  custom_metadata : Array[Json]?
+  custom_metadata : Array[JsValue]?
   sync_interval : AiSearchInstanceInfoSyncInterval?
-  metadata : Json?
+  metadata : JsValue?
 }
 
 ///|
-pub impl ToJson for AiSearchInstanceInfo with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  match self.type_ {
-    Some(v) => m.set("type", ToJson::to_json(v))
-    None => ()
+pub fn AiSearchInstanceInfo::from_js_value(v : JsValue) -> AiSearchInstanceInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiSearchInstanceInfo")
   }
-  match self.source {
-    Some(v) => m.set("source", ToJson::to_json(v))
-    None => ()
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchInstanceInfo") }
+    js_as_string(__f)
   }
-  match self.source_params {
-    Some(v) => m.set("source_params", ToJson::to_json(v))
-    None => ()
+  let type_ : JsValue? = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  match self.paused {
-    Some(v) => m.set("paused", ToJson::to_json(v))
-    None => ()
+  let source : String? = {
+    let __f = js_object_get(v, "source")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.status {
-    Some(v) => m.set("status", ToJson::to_json(v))
-    None => ()
+  let source_params : JsValue? = {
+    let __f = js_object_get(v, "source_params")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  match self.namespace_ {
-    Some(v) => m.set("namespace", ToJson::to_json(v))
-    None => ()
+  let paused : Bool? = {
+    let __f = js_object_get(v, "paused")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.created_at {
-    Some(v) => m.set("created_at", ToJson::to_json(v))
-    None => ()
+  let status : String? = {
+    let __f = js_object_get(v, "status")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.modified_at {
-    Some(v) => m.set("modified_at", ToJson::to_json(v))
-    None => ()
+  let namespace_ : String? = {
+    let __f = js_object_get(v, "namespace")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.token_id {
-    Some(v) => m.set("token_id", ToJson::to_json(v))
-    None => ()
+  let created_at : String? = {
+    let __f = js_object_get(v, "created_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.ai_gateway_id {
-    Some(v) => m.set("ai_gateway_id", ToJson::to_json(v))
-    None => ()
+  let modified_at : String? = {
+    let __f = js_object_get(v, "modified_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.rewrite_query {
-    Some(v) => m.set("rewrite_query", ToJson::to_json(v))
-    None => ()
+  let token_id : String? = {
+    let __f = js_object_get(v, "token_id")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.reranking {
-    Some(v) => m.set("reranking", ToJson::to_json(v))
-    None => ()
+  let ai_gateway_id : String? = {
+    let __f = js_object_get(v, "ai_gateway_id")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.embedding_model {
-    Some(v) => m.set("embedding_model", ToJson::to_json(v))
-    None => ()
+  let rewrite_query : Bool? = {
+    let __f = js_object_get(v, "rewrite_query")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.ai_search_model {
-    Some(v) => m.set("ai_search_model", ToJson::to_json(v))
-    None => ()
+  let reranking : Bool? = {
+    let __f = js_object_get(v, "reranking")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.rewrite_model {
-    Some(v) => m.set("rewrite_model", ToJson::to_json(v))
-    None => ()
+  let embedding_model : String? = {
+    let __f = js_object_get(v, "embedding_model")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.reranking_model {
-    Some(v) => m.set("reranking_model", ToJson::to_json(v))
-    None => ()
+  let ai_search_model : String? = {
+    let __f = js_object_get(v, "ai_search_model")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.hybrid_search_enabled {
-    Some(v) => m.set("hybrid_search_enabled", ToJson::to_json(v))
-    None => ()
+  let rewrite_model : String? = {
+    let __f = js_object_get(v, "rewrite_model")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.index_method {
-    Some(v) => m.set("index_method", ToJson::to_json(v))
-    None => ()
+  let reranking_model : String? = {
+    let __f = js_object_get(v, "reranking_model")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.fusion_method {
-    Some(v) => m.set("fusion_method", ToJson::to_json(v))
-    None => ()
+  let hybrid_search_enabled : Bool? = {
+    let __f = js_object_get(v, "hybrid_search_enabled")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.indexing_options {
-    Some(v) => m.set("indexing_options", ToJson::to_json(v))
-    None => ()
+  let index_method : JsValue? = {
+    let __f = js_object_get(v, "index_method")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  match self.retrieval_options {
-    Some(v) => m.set("retrieval_options", ToJson::to_json(v))
-    None => ()
+  let fusion_method : AiSearchInstanceInfoFusionMethod? = {
+    let __f = js_object_get(v, "fusion_method")
+    if js_is_nullish(__f) { None } else { Some(AiSearchInstanceInfoFusionMethod::from_js_value(__f)) }
   }
-  match self.chunk {
-    Some(v) => m.set("chunk", ToJson::to_json(v))
-    None => ()
+  let indexing_options : JsValue? = {
+    let __f = js_object_get(v, "indexing_options")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  match self.chunk_size {
-    Some(v) => m.set("chunk_size", ToJson::to_json(v))
-    None => ()
+  let retrieval_options : JsValue? = {
+    let __f = js_object_get(v, "retrieval_options")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  match self.chunk_overlap {
-    Some(v) => m.set("chunk_overlap", ToJson::to_json(v))
-    None => ()
+  let chunk : Bool? = {
+    let __f = js_object_get(v, "chunk")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.score_threshold {
-    Some(v) => m.set("score_threshold", ToJson::to_json(v))
-    None => ()
+  let chunk_size : Double? = {
+    let __f = js_object_get(v, "chunk_size")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.max_num_results {
-    Some(v) => m.set("max_num_results", ToJson::to_json(v))
-    None => ()
+  let chunk_overlap : Double? = {
+    let __f = js_object_get(v, "chunk_overlap")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.cache {
-    Some(v) => m.set("cache", ToJson::to_json(v))
-    None => ()
+  let score_threshold : Double? = {
+    let __f = js_object_get(v, "score_threshold")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.cache_threshold {
-    Some(v) => m.set("cache_threshold", ToJson::to_json(v))
-    None => ()
+  let max_num_results : Double? = {
+    let __f = js_object_get(v, "max_num_results")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.custom_metadata {
-    Some(v) => m.set("custom_metadata", ToJson::to_json(v))
-    None => ()
+  let cache : Bool? = {
+    let __f = js_object_get(v, "cache")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  match self.sync_interval {
-    Some(v) => m.set("sync_interval", ToJson::to_json(v))
-    None => ()
+  let cache_threshold : AiSearchInstanceInfoCacheThreshold? = {
+    let __f = js_object_get(v, "cache_threshold")
+    if js_is_nullish(__f) { None } else { Some(AiSearchInstanceInfoCacheThreshold::from_js_value(__f)) }
   }
-  match self.metadata {
-    Some(v) => m.set("metadata", ToJson::to_json(v))
-    None => ()
+  let custom_metadata : Array[JsValue]? = {
+    let __f = js_object_get(v, "custom_metadata")
+    if js_is_nullish(__f) { None } else { Some({
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AiSearchInstanceInfo with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AiSearchInstanceInfo"))
-      }
-      let type_ : Json? = match __m.get("type") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("type")))
-      }
-      let source : String? = match __m.get("source") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("source")))
-      }
-      let source_params : Json? = match __m.get("source_params") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("source_params")))
-      }
-      let paused : Bool? = match __m.get("paused") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("paused")))
-      }
-      let status : String? = match __m.get("status") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("status")))
-      }
-      let namespace_ : String? = match __m.get("namespace") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("namespace")))
-      }
-      let created_at : String? = match __m.get("created_at") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("created_at")))
-      }
-      let modified_at : String? = match __m.get("modified_at") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("modified_at")))
-      }
-      let token_id : String? = match __m.get("token_id") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("token_id")))
-      }
-      let ai_gateway_id : String? = match __m.get("ai_gateway_id") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("ai_gateway_id")))
-      }
-      let rewrite_query : Bool? = match __m.get("rewrite_query") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("rewrite_query")))
-      }
-      let reranking : Bool? = match __m.get("reranking") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("reranking")))
-      }
-      let embedding_model : String? = match __m.get("embedding_model") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("embedding_model")))
-      }
-      let ai_search_model : String? = match __m.get("ai_search_model") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("ai_search_model")))
-      }
-      let rewrite_model : String? = match __m.get("rewrite_model") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("rewrite_model")))
-      }
-      let reranking_model : String? = match __m.get("reranking_model") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("reranking_model")))
-      }
-      let hybrid_search_enabled : Bool? = match __m.get("hybrid_search_enabled") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("hybrid_search_enabled")))
-      }
-      let index_method : Json? = match __m.get("index_method") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("index_method")))
-      }
-      let fusion_method : AiSearchInstanceInfoFusionMethod? = match __m.get("fusion_method") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("fusion_method")))
-      }
-      let indexing_options : Json? = match __m.get("indexing_options") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("indexing_options")))
-      }
-      let retrieval_options : Json? = match __m.get("retrieval_options") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("retrieval_options")))
-      }
-      let chunk : Bool? = match __m.get("chunk") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("chunk")))
-      }
-      let chunk_size : Double? = match __m.get("chunk_size") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("chunk_size")))
-      }
-      let chunk_overlap : Double? = match __m.get("chunk_overlap") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("chunk_overlap")))
-      }
-      let score_threshold : Double? = match __m.get("score_threshold") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("score_threshold")))
-      }
-      let max_num_results : Double? = match __m.get("max_num_results") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("max_num_results")))
-      }
-      let cache : Bool? = match __m.get("cache") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cache")))
-      }
-      let cache_threshold : AiSearchInstanceInfoCacheThreshold? = match __m.get("cache_threshold") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cache_threshold")))
-      }
-      let custom_metadata : Array[Json]? = match __m.get("custom_metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("custom_metadata")))
-      }
-      let sync_interval : AiSearchInstanceInfoSyncInterval? = match __m.get("sync_interval") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("sync_interval")))
-      }
-      let metadata : Json? = match __m.get("metadata") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("metadata")))
-      }
-      { id, type_, source, source_params, paused, status, namespace_, created_at, modified_at, token_id, ai_gateway_id, rewrite_query, reranking, embedding_model, ai_search_model, rewrite_model, reranking_model, hybrid_search_enabled, index_method, fusion_method, indexing_options, retrieval_options, chunk, chunk_size, chunk_overlap, score_threshold, max_num_results, cache, cache_threshold, custom_metadata, sync_interval, metadata, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AiSearchInstanceInfo"))
+  __out
+}) }
   }
+  let sync_interval : AiSearchInstanceInfoSyncInterval? = {
+    let __f = js_object_get(v, "sync_interval")
+    if js_is_nullish(__f) { None } else { Some(AiSearchInstanceInfoSyncInterval::from_js_value(__f)) }
+  }
+  let metadata : JsValue? = {
+    let __f = js_object_get(v, "metadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { id, type_, source, source_params, paused, status, namespace_, created_at, modified_at, token_id, ai_gateway_id, rewrite_query, reranking, embedding_model, ai_search_model, rewrite_model, reranking_model, hybrid_search_enabled, index_method, fusion_method, indexing_options, retrieval_options, chunk, chunk_size, chunk_overlap, score_threshold, max_num_results, cache, cache_threshold, custom_metadata, sync_interval, metadata, }
 }
 
 ///|
@@ -3868,87 +4951,47 @@ pub(all) struct AiSearchStatsResponse {
   skipped : Double?
   outdated : Double?
   last_activity : String?
-  engine : Json?
+  engine : JsValue?
 }
 
 ///|
-pub impl ToJson for AiSearchStatsResponse with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  match self.queued {
-    Some(v) => m.set("queued", ToJson::to_json(v))
-    None => ()
+pub fn AiSearchStatsResponse::from_js_value(v : JsValue) -> AiSearchStatsResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiSearchStatsResponse")
   }
-  match self.running {
-    Some(v) => m.set("running", ToJson::to_json(v))
-    None => ()
+  let queued : Double? = {
+    let __f = js_object_get(v, "queued")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.completed {
-    Some(v) => m.set("completed", ToJson::to_json(v))
-    None => ()
+  let running : Double? = {
+    let __f = js_object_get(v, "running")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.error {
-    Some(v) => m.set("error", ToJson::to_json(v))
-    None => ()
+  let completed : Double? = {
+    let __f = js_object_get(v, "completed")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.skipped {
-    Some(v) => m.set("skipped", ToJson::to_json(v))
-    None => ()
+  let error : Double? = {
+    let __f = js_object_get(v, "error")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.outdated {
-    Some(v) => m.set("outdated", ToJson::to_json(v))
-    None => ()
+  let skipped : Double? = {
+    let __f = js_object_get(v, "skipped")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.last_activity {
-    Some(v) => m.set("last_activity", ToJson::to_json(v))
-    None => ()
+  let outdated : Double? = {
+    let __f = js_object_get(v, "outdated")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  match self.engine {
-    Some(v) => m.set("engine", ToJson::to_json(v))
-    None => ()
+  let last_activity : String? = {
+    let __f = js_object_get(v, "last_activity")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AiSearchStatsResponse with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let queued : Double? = match __m.get("queued") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("queued")))
-      }
-      let running : Double? = match __m.get("running") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("running")))
-      }
-      let completed : Double? = match __m.get("completed") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("completed")))
-      }
-      let error : Double? = match __m.get("error") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
-      }
-      let skipped : Double? = match __m.get("skipped") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("skipped")))
-      }
-      let outdated : Double? = match __m.get("outdated") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("outdated")))
-      }
-      let last_activity : String? = match __m.get("last_activity") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("last_activity")))
-      }
-      let engine : Json? = match __m.get("engine") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("engine")))
-      }
-      { queued, running, completed, error, skipped, outdated, last_activity, engine, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AiSearchStatsResponse"))
+  let engine : JsValue? = {
+    let __f = js_object_get(v, "engine")
+    if js_is_nullish(__f) { None } else { Some(__f) }
   }
+  { queued, running, completed, error, skipped, outdated, last_activity, engine, }
 }
 
 ///|
@@ -3961,6 +5004,44 @@ pub(all) struct AiSearchJobInfo {
   started_at : String?
   ended_at : String?
   end_reason : String?
+}
+
+///|
+pub fn AiSearchJobInfo::from_js_value(v : JsValue) -> AiSearchJobInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AiSearchJobInfo")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchJobInfo") }
+    js_as_string(__f)
+  }
+  let source : AiSearchJobSource = {
+    let __f = js_object_get(v, "source")
+    if js_is_nullish(__f) { raise CfError("Missing field 'source' on AiSearchJobInfo") }
+    AiSearchJobSource::from_js_value(__f)
+  }
+  let description : String? = {
+    let __f = js_object_get(v, "description")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let last_seen_at : String? = {
+    let __f = js_object_get(v, "last_seen_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let started_at : String? = {
+    let __f = js_object_get(v, "started_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let ended_at : String? = {
+    let __f = js_object_get(v, "ended_at")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let end_reason : String? = {
+    let __f = js_object_get(v, "end_reason")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { id, source, description, last_seen_at, started_at, ended_at, end_reason, }
 }
 
 ///|
@@ -4037,62 +5118,50 @@ pub(all) struct AgentMemoryMemory {
   summary : String
   content : String
   session_id : String?
-  created_at : Json
-  updated_at : Json
+  created_at : JsDate
+  updated_at : JsDate
 }
 
 ///|
-pub impl ToJson for AgentMemoryMemory with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  m.set("type", ToJson::to_json(self.type_))
-  m.set("summary", ToJson::to_json(self.summary))
-  m.set("content", ToJson::to_json(self.content))
-  match self.session_id {
-    Some(v) => m.set("sessionId", ToJson::to_json(v))
-    None => ()
+pub fn AgentMemoryMemory::from_js_value(v : JsValue) -> AgentMemoryMemory raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryMemory")
   }
-  m.set("createdAt", ToJson::to_json(self.created_at))
-  m.set("updatedAt", ToJson::to_json(self.updated_at))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AgentMemoryMemory with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AgentMemoryMemory"))
-      }
-      let type_ : AgentMemoryMemoryType = match __m.get("type") {
-        Some(v) => @json.from_json(v, path=__path.add_key("type"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on AgentMemoryMemory"))
-      }
-      let summary : String = match __m.get("summary") {
-        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryMemory"))
-      }
-      let content : String = match __m.get("content") {
-        Some(v) => @json.from_json(v, path=__path.add_key("content"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'content' on AgentMemoryMemory"))
-      }
-      let session_id : String? = match __m.get("sessionId") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("sessionId")))
-      }
-      let created_at : Json = match __m.get("createdAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on AgentMemoryMemory"))
-      }
-      let updated_at : Json = match __m.get("updatedAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on AgentMemoryMemory"))
-      }
-      { id, type_, summary, content, session_id, created_at, updated_at, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryMemory"))
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryMemory") }
+    js_as_string(__f)
   }
+  let type_ : AgentMemoryMemoryType = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { raise CfError("Missing field 'type' on AgentMemoryMemory") }
+    AgentMemoryMemoryType::from_js_value(__f)
+  }
+  let summary : String = {
+    let __f = js_object_get(v, "summary")
+    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryMemory") }
+    js_as_string(__f)
+  }
+  let content : String = {
+    let __f = js_object_get(v, "content")
+    if js_is_nullish(__f) { raise CfError("Missing field 'content' on AgentMemoryMemory") }
+    js_as_string(__f)
+  }
+  let session_id : String? = {
+    let __f = js_object_get(v, "sessionId")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let created_at : JsDate = {
+    let __f = js_object_get(v, "createdAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on AgentMemoryMemory") }
+    JsDate::from_js_value(__f)
+  }
+  let updated_at : JsDate = {
+    let __f = js_object_get(v, "updatedAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on AgentMemoryMemory") }
+    JsDate::from_js_value(__f)
+  }
+  { id, type_, summary, content, session_id, created_at, updated_at, }
 }
 
 ///|
@@ -4102,57 +5171,45 @@ pub(all) struct AgentMemoryMemoryListEntry {
   type_ : AgentMemoryMemoryType
   summary : String
   session_id : String?
-  created_at : Json
-  updated_at : Json
+  created_at : JsDate
+  updated_at : JsDate
 }
 
 ///|
-pub impl ToJson for AgentMemoryMemoryListEntry with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("id", ToJson::to_json(self.id))
-  m.set("type", ToJson::to_json(self.type_))
-  m.set("summary", ToJson::to_json(self.summary))
-  match self.session_id {
-    Some(v) => m.set("sessionId", ToJson::to_json(v))
-    None => ()
+pub fn AgentMemoryMemoryListEntry::from_js_value(v : JsValue) -> AgentMemoryMemoryListEntry raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryMemoryListEntry")
   }
-  m.set("createdAt", ToJson::to_json(self.created_at))
-  m.set("updatedAt", ToJson::to_json(self.updated_at))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AgentMemoryMemoryListEntry with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let id : String = match __m.get("id") {
-        Some(v) => @json.from_json(v, path=__path.add_key("id"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'id' on AgentMemoryMemoryListEntry"))
-      }
-      let type_ : AgentMemoryMemoryType = match __m.get("type") {
-        Some(v) => @json.from_json(v, path=__path.add_key("type"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'type' on AgentMemoryMemoryListEntry"))
-      }
-      let summary : String = match __m.get("summary") {
-        Some(v) => @json.from_json(v, path=__path.add_key("summary"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'summary' on AgentMemoryMemoryListEntry"))
-      }
-      let session_id : String? = match __m.get("sessionId") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("sessionId")))
-      }
-      let created_at : Json = match __m.get("createdAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("createdAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'createdAt' on AgentMemoryMemoryListEntry"))
-      }
-      let updated_at : Json = match __m.get("updatedAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("updatedAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'updatedAt' on AgentMemoryMemoryListEntry"))
-      }
-      { id, type_, summary, session_id, created_at, updated_at, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryMemoryListEntry"))
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryMemoryListEntry") }
+    js_as_string(__f)
   }
+  let type_ : AgentMemoryMemoryType = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { raise CfError("Missing field 'type' on AgentMemoryMemoryListEntry") }
+    AgentMemoryMemoryType::from_js_value(__f)
+  }
+  let summary : String = {
+    let __f = js_object_get(v, "summary")
+    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryMemoryListEntry") }
+    js_as_string(__f)
+  }
+  let session_id : String? = {
+    let __f = js_object_get(v, "sessionId")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let created_at : JsDate = {
+    let __f = js_object_get(v, "createdAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on AgentMemoryMemoryListEntry") }
+    JsDate::from_js_value(__f)
+  }
+  let updated_at : JsDate = {
+    let __f = js_object_get(v, "updatedAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on AgentMemoryMemoryListEntry") }
+    JsDate::from_js_value(__f)
+  }
+  { id, type_, summary, session_id, created_at, updated_at, }
 }
 
 ///|
@@ -4162,6 +5219,33 @@ pub(all) struct AgentMemoryScoredCandidate {
   summary : String
   session_id : String?
   score : Double
+}
+
+///|
+pub fn AgentMemoryScoredCandidate::from_js_value(v : JsValue) -> AgentMemoryScoredCandidate raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryScoredCandidate")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryScoredCandidate") }
+    js_as_string(__f)
+  }
+  let summary : String = {
+    let __f = js_object_get(v, "summary")
+    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryScoredCandidate") }
+    js_as_string(__f)
+  }
+  let session_id : String? = {
+    let __f = js_object_get(v, "sessionId")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let score : Double = {
+    let __f = js_object_get(v, "score")
+    if js_is_nullish(__f) { raise CfError("Missing field 'score' on AgentMemoryScoredCandidate") }
+    js_as_double(__f)
+  }
+  { id, summary, session_id, score, }
 }
 
 ///|
@@ -4210,6 +5294,19 @@ pub(all) struct AgentMemoryGetSummaryResponse {
 }
 
 ///|
+pub fn AgentMemoryGetSummaryResponse::from_js_value(v : JsValue) -> AgentMemoryGetSummaryResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryGetSummaryResponse")
+  }
+  let summary : String = {
+    let __f = js_object_get(v, "summary")
+    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryGetSummaryResponse") }
+    js_as_string(__f)
+  }
+  { summary, }
+}
+
+///|
 pub impl ToJson for AgentMemoryGetSummaryResponse with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("summary", ToJson::to_json(self.summary))
@@ -4236,6 +5333,37 @@ pub(all) struct AgentMemoryRecallResult {
   count : Double
   answer : String
   candidates : Array[AgentMemoryScoredCandidate]
+}
+
+///|
+pub fn AgentMemoryRecallResult::from_js_value(v : JsValue) -> AgentMemoryRecallResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryRecallResult")
+  }
+  let count : Double = {
+    let __f = js_object_get(v, "count")
+    if js_is_nullish(__f) { raise CfError("Missing field 'count' on AgentMemoryRecallResult") }
+    js_as_double(__f)
+  }
+  let answer : String = {
+    let __f = js_object_get(v, "answer")
+    if js_is_nullish(__f) { raise CfError("Missing field 'answer' on AgentMemoryRecallResult") }
+    js_as_string(__f)
+  }
+  let candidates : Array[AgentMemoryScoredCandidate] = {
+    let __f = js_object_get(v, "candidates")
+    if js_is_nullish(__f) { raise CfError("Missing field 'candidates' on AgentMemoryRecallResult") }
+    {
+  let __arr = __f
+  let __out : Array[AgentMemoryScoredCandidate] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(AgentMemoryScoredCandidate::from_js_value(__v))
+  }
+  __out
+}
+  }
+  { count, answer, candidates, }
 }
 
 ///|
@@ -4277,32 +5405,28 @@ pub(all) struct AgentMemoryListMemoriesResult {
 }
 
 ///|
-pub impl ToJson for AgentMemoryListMemoriesResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("memories", ToJson::to_json(self.memories))
-  match self.cursor {
-    Some(v) => m.set("cursor", ToJson::to_json(v))
-    None => ()
+pub fn AgentMemoryListMemoriesResult::from_js_value(v : JsValue) -> AgentMemoryListMemoriesResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AgentMemoryListMemoriesResult")
   }
-  Json::object(m)
+  let memories : Array[AgentMemoryMemoryListEntry] = {
+    let __f = js_object_get(v, "memories")
+    if js_is_nullish(__f) { raise CfError("Missing field 'memories' on AgentMemoryListMemoriesResult") }
+    {
+  let __arr = __f
+  let __out : Array[AgentMemoryMemoryListEntry] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(AgentMemoryMemoryListEntry::from_js_value(__v))
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for AgentMemoryListMemoriesResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let memories : Array[AgentMemoryMemoryListEntry] = match __m.get("memories") {
-        Some(v) => @json.from_json(v, path=__path.add_key("memories"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'memories' on AgentMemoryListMemoriesResult"))
-      }
-      let cursor : String? = match __m.get("cursor") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
-      }
-      { memories, cursor, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AgentMemoryListMemoriesResult"))
   }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { memories, cursor, }
 }
 
 ///|
@@ -4311,6 +5435,29 @@ pub(all) struct AnalyticsSQLStatistics {
   elapsed_ms : Double
   rows_read : Double
   bytes_read : Double
+}
+
+///|
+pub fn AnalyticsSQLStatistics::from_js_value(v : JsValue) -> AnalyticsSQLStatistics raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AnalyticsSQLStatistics")
+  }
+  let elapsed_ms : Double = {
+    let __f = js_object_get(v, "elapsed_ms")
+    if js_is_nullish(__f) { raise CfError("Missing field 'elapsed_ms' on AnalyticsSQLStatistics") }
+    js_as_double(__f)
+  }
+  let rows_read : Double = {
+    let __f = js_object_get(v, "rows_read")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rows_read' on AnalyticsSQLStatistics") }
+    js_as_double(__f)
+  }
+  let bytes_read : Double = {
+    let __f = js_object_get(v, "bytes_read")
+    if js_is_nullish(__f) { raise CfError("Missing field 'bytes_read' on AnalyticsSQLStatistics") }
+    js_as_double(__f)
+  }
+  { elapsed_ms, rows_read, bytes_read, }
 }
 
 ///|
@@ -4347,40 +5494,40 @@ pub impl @json.FromJson for AnalyticsSQLStatistics with from_json(__json, __path
 ///|
 /// The rows and execution statistics returned by an Analytics SQL query.
 pub(all) struct AnalyticsSQLResult {
-  data : Array[Json]
+  data : Array[JsValue]
   rows : Double
   statistics : AnalyticsSQLStatistics
 }
 
 ///|
-pub impl ToJson for AnalyticsSQLResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("data", ToJson::to_json(self.data))
-  m.set("rows", ToJson::to_json(self.rows))
-  m.set("statistics", ToJson::to_json(self.statistics))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for AnalyticsSQLResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let data : Array[Json] = match __m.get("data") {
-        Some(v) => @json.from_json(v, path=__path.add_key("data"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'data' on AnalyticsSQLResult"))
-      }
-      let rows : Double = match __m.get("rows") {
-        Some(v) => @json.from_json(v, path=__path.add_key("rows"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'rows' on AnalyticsSQLResult"))
-      }
-      let statistics : AnalyticsSQLStatistics = match __m.get("statistics") {
-        Some(v) => @json.from_json(v, path=__path.add_key("statistics"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'statistics' on AnalyticsSQLResult"))
-      }
-      { data, rows, statistics, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for AnalyticsSQLResult"))
+pub fn AnalyticsSQLResult::from_js_value(v : JsValue) -> AnalyticsSQLResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for AnalyticsSQLResult")
   }
+  let data : Array[JsValue] = {
+    let __f = js_object_get(v, "data")
+    if js_is_nullish(__f) { raise CfError("Missing field 'data' on AnalyticsSQLResult") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
+}
+  }
+  let rows : Double = {
+    let __f = js_object_get(v, "rows")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rows' on AnalyticsSQLResult") }
+    js_as_double(__f)
+  }
+  let statistics : AnalyticsSQLStatistics = {
+    let __f = js_object_get(v, "statistics")
+    if js_is_nullish(__f) { raise CfError("Missing field 'statistics' on AnalyticsSQLResult") }
+    AnalyticsSQLStatistics::from_js_value(__f)
+  }
+  { data, rows, statistics, }
 }
 
 ///|
@@ -4396,6 +5543,61 @@ pub(all) struct ArtifactsRepoInfo {
   source : String?
   read_only : Bool
   remote : String
+}
+
+///|
+pub fn ArtifactsRepoInfo::from_js_value(v : JsValue) -> ArtifactsRepoInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsRepoInfo")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  let description : String? = {
+    let __f = js_object_get(v, "description")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let default_branch : String = {
+    let __f = js_object_get(v, "defaultBranch")
+    if js_is_nullish(__f) { raise CfError("Missing field 'defaultBranch' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  let created_at : String = {
+    let __f = js_object_get(v, "createdAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  let updated_at : String = {
+    let __f = js_object_get(v, "updatedAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  let last_push_at : String? = {
+    let __f = js_object_get(v, "lastPushAt")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let source : String? = {
+    let __f = js_object_get(v, "source")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let read_only : Bool = {
+    let __f = js_object_get(v, "readOnly")
+    if js_is_nullish(__f) { raise CfError("Missing field 'readOnly' on ArtifactsRepoInfo") }
+    js_as_bool(__f)
+  }
+  let remote : String = {
+    let __f = js_object_get(v, "remote")
+    if js_is_nullish(__f) { raise CfError("Missing field 'remote' on ArtifactsRepoInfo") }
+    js_as_string(__f)
+  }
+  { id, name, description, default_branch, created_at, updated_at, last_push_at, source, read_only, remote, }
 }
 
 ///|
@@ -4485,6 +5687,43 @@ pub(all) struct ArtifactsCreateRepoResult {
 }
 
 ///|
+pub fn ArtifactsCreateRepoResult::from_js_value(v : JsValue) -> ArtifactsCreateRepoResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsCreateRepoResult")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsCreateRepoResult") }
+    js_as_string(__f)
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsCreateRepoResult") }
+    js_as_string(__f)
+  }
+  let description : String? = {
+    let __f = js_object_get(v, "description")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let default_branch : String = {
+    let __f = js_object_get(v, "defaultBranch")
+    if js_is_nullish(__f) { raise CfError("Missing field 'defaultBranch' on ArtifactsCreateRepoResult") }
+    js_as_string(__f)
+  }
+  let remote : String = {
+    let __f = js_object_get(v, "remote")
+    if js_is_nullish(__f) { raise CfError("Missing field 'remote' on ArtifactsCreateRepoResult") }
+    js_as_string(__f)
+  }
+  let token : String = {
+    let __f = js_object_get(v, "token")
+    if js_is_nullish(__f) { raise CfError("Missing field 'token' on ArtifactsCreateRepoResult") }
+    js_as_string(__f)
+  }
+  { id, name, description, default_branch, remote, token, }
+}
+
+///|
 pub impl ToJson for ArtifactsCreateRepoResult with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("id", ToJson::to_json(self.id))
@@ -4536,43 +5775,39 @@ pub impl @json.FromJson for ArtifactsCreateRepoResult with from_json(__json, __p
 ///|
 /// Paginated list of repositories.
 pub(all) struct ArtifactsRepoListResult {
-  repos : Array[Json]
+  repos : Array[JsValue]
   total : Double
   cursor : String?
 }
 
 ///|
-pub impl ToJson for ArtifactsRepoListResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("repos", ToJson::to_json(self.repos))
-  m.set("total", ToJson::to_json(self.total))
-  match self.cursor {
-    Some(v) => m.set("cursor", ToJson::to_json(v))
-    None => ()
+pub fn ArtifactsRepoListResult::from_js_value(v : JsValue) -> ArtifactsRepoListResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsRepoListResult")
   }
-  Json::object(m)
+  let repos : Array[JsValue] = {
+    let __f = js_object_get(v, "repos")
+    if js_is_nullish(__f) { raise CfError("Missing field 'repos' on ArtifactsRepoListResult") }
+    {
+  let __arr = __f
+  let __out : Array[JsValue] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(__v)
+  }
+  __out
 }
-
-///|
-pub impl @json.FromJson for ArtifactsRepoListResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let repos : Array[Json] = match __m.get("repos") {
-        Some(v) => @json.from_json(v, path=__path.add_key("repos"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'repos' on ArtifactsRepoListResult"))
-      }
-      let total : Double = match __m.get("total") {
-        Some(v) => @json.from_json(v, path=__path.add_key("total"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'total' on ArtifactsRepoListResult"))
-      }
-      let cursor : String? = match __m.get("cursor") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("cursor")))
-      }
-      { repos, total, cursor, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsRepoListResult"))
   }
+  let total : Double = {
+    let __f = js_object_get(v, "total")
+    if js_is_nullish(__f) { raise CfError("Missing field 'total' on ArtifactsRepoListResult") }
+    js_as_double(__f)
+  }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { repos, total, cursor, }
 }
 
 ///|
@@ -4582,6 +5817,34 @@ pub(all) struct ArtifactsCreateTokenResult {
   plaintext : String
   scope : ArtifactsTokenScope
   expires_at : String
+}
+
+///|
+pub fn ArtifactsCreateTokenResult::from_js_value(v : JsValue) -> ArtifactsCreateTokenResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsCreateTokenResult")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsCreateTokenResult") }
+    js_as_string(__f)
+  }
+  let plaintext : String = {
+    let __f = js_object_get(v, "plaintext")
+    if js_is_nullish(__f) { raise CfError("Missing field 'plaintext' on ArtifactsCreateTokenResult") }
+    js_as_string(__f)
+  }
+  let scope : ArtifactsTokenScope = {
+    let __f = js_object_get(v, "scope")
+    if js_is_nullish(__f) { raise CfError("Missing field 'scope' on ArtifactsCreateTokenResult") }
+    ArtifactsTokenScope::from_js_value(__f)
+  }
+  let expires_at : String = {
+    let __f = js_object_get(v, "expiresAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'expiresAt' on ArtifactsCreateTokenResult") }
+    js_as_string(__f)
+  }
+  { id, plaintext, scope, expires_at, }
 }
 
 ///|
@@ -4628,6 +5891,39 @@ pub(all) struct ArtifactsTokenInfo {
   state : ArtifactsTokenState
   created_at : String
   expires_at : String
+}
+
+///|
+pub fn ArtifactsTokenInfo::from_js_value(v : JsValue) -> ArtifactsTokenInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsTokenInfo")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsTokenInfo") }
+    js_as_string(__f)
+  }
+  let scope : ArtifactsTokenScope = {
+    let __f = js_object_get(v, "scope")
+    if js_is_nullish(__f) { raise CfError("Missing field 'scope' on ArtifactsTokenInfo") }
+    ArtifactsTokenScope::from_js_value(__f)
+  }
+  let state : ArtifactsTokenState = {
+    let __f = js_object_get(v, "state")
+    if js_is_nullish(__f) { raise CfError("Missing field 'state' on ArtifactsTokenInfo") }
+    ArtifactsTokenState::from_js_value(__f)
+  }
+  let created_at : String = {
+    let __f = js_object_get(v, "createdAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on ArtifactsTokenInfo") }
+    js_as_string(__f)
+  }
+  let expires_at : String = {
+    let __f = js_object_get(v, "expiresAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'expiresAt' on ArtifactsTokenInfo") }
+    js_as_string(__f)
+  }
+  { id, scope, state, created_at, expires_at, }
 }
 
 ///|
@@ -4679,6 +5975,32 @@ pub(all) struct ArtifactsTokenListResult {
 }
 
 ///|
+pub fn ArtifactsTokenListResult::from_js_value(v : JsValue) -> ArtifactsTokenListResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsTokenListResult")
+  }
+  let tokens : Array[ArtifactsTokenInfo] = {
+    let __f = js_object_get(v, "tokens")
+    if js_is_nullish(__f) { raise CfError("Missing field 'tokens' on ArtifactsTokenListResult") }
+    {
+  let __arr = __f
+  let __out : Array[ArtifactsTokenInfo] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(ArtifactsTokenInfo::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let total : Double = {
+    let __f = js_object_get(v, "total")
+    if js_is_nullish(__f) { raise CfError("Missing field 'total' on ArtifactsTokenListResult") }
+    js_as_double(__f)
+  }
+  { tokens, total, }
+}
+
+///|
 pub impl ToJson for ArtifactsTokenListResult with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("tokens", ToJson::to_json(self.tokens))
@@ -4712,6 +6034,38 @@ pub(all) struct ArtifactsTreeEntry {
   hash : String
   type_ : ArtifactsTreeEntryType
   size : Double?
+}
+
+///|
+pub fn ArtifactsTreeEntry::from_js_value(v : JsValue) -> ArtifactsTreeEntry raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsTreeEntry")
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsTreeEntry") }
+    js_as_string(__f)
+  }
+  let mode : String = {
+    let __f = js_object_get(v, "mode")
+    if js_is_nullish(__f) { raise CfError("Missing field 'mode' on ArtifactsTreeEntry") }
+    js_as_string(__f)
+  }
+  let hash : String = {
+    let __f = js_object_get(v, "hash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsTreeEntry") }
+    js_as_string(__f)
+  }
+  let type_ : ArtifactsTreeEntryType = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { raise CfError("Missing field 'type' on ArtifactsTreeEntry") }
+    ArtifactsTreeEntryType::from_js_value(__f)
+  }
+  let size : Double? = {
+    let __f = js_object_get(v, "size")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  { name, mode, hash, type_, size, }
 }
 
 ///|
@@ -4767,6 +6121,43 @@ pub(all) struct ArtifactsTreePathEntry {
   type_ : ArtifactsTreeEntryType
   size : Double?
   path : String
+}
+
+///|
+pub fn ArtifactsTreePathEntry::from_js_value(v : JsValue) -> ArtifactsTreePathEntry raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsTreePathEntry")
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsTreePathEntry") }
+    js_as_string(__f)
+  }
+  let mode : String = {
+    let __f = js_object_get(v, "mode")
+    if js_is_nullish(__f) { raise CfError("Missing field 'mode' on ArtifactsTreePathEntry") }
+    js_as_string(__f)
+  }
+  let hash : String = {
+    let __f = js_object_get(v, "hash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsTreePathEntry") }
+    js_as_string(__f)
+  }
+  let type_ : ArtifactsTreeEntryType = {
+    let __f = js_object_get(v, "type")
+    if js_is_nullish(__f) { raise CfError("Missing field 'type' on ArtifactsTreePathEntry") }
+    ArtifactsTreeEntryType::from_js_value(__f)
+  }
+  let size : Double? = {
+    let __f = js_object_get(v, "size")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let path : String = {
+    let __f = js_object_get(v, "path")
+    if js_is_nullish(__f) { raise CfError("Missing field 'path' on ArtifactsTreePathEntry") }
+    js_as_string(__f)
+  }
+  { name, mode, hash, type_, size, path, }
 }
 
 ///|
@@ -4830,6 +6221,50 @@ pub(all) struct ArtifactsTreeListing {
 }
 
 ///|
+pub fn ArtifactsTreeListing::from_js_value(v : JsValue) -> ArtifactsTreeListing raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsTreeListing")
+  }
+  let tree_hash : String = {
+    let __f = js_object_get(v, "treeHash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'treeHash' on ArtifactsTreeListing") }
+    js_as_string(__f)
+  }
+  let path : String = {
+    let __f = js_object_get(v, "path")
+    if js_is_nullish(__f) { raise CfError("Missing field 'path' on ArtifactsTreeListing") }
+    js_as_string(__f)
+  }
+  let truncated : Bool = {
+    let __f = js_object_get(v, "truncated")
+    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on ArtifactsTreeListing") }
+    js_as_bool(__f)
+  }
+  let entries : Array[ArtifactsTreePathEntry] = {
+    let __f = js_object_get(v, "entries")
+    if js_is_nullish(__f) { raise CfError("Missing field 'entries' on ArtifactsTreeListing") }
+    {
+  let __arr = __f
+  let __out : Array[ArtifactsTreePathEntry] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(ArtifactsTreePathEntry::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let incomplete : Bool? = {
+    let __f = js_object_get(v, "incomplete")
+    if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
+  }
+  { tree_hash, path, truncated, entries, cursor, incomplete, }
+}
+
+///|
 pub impl ToJson for ArtifactsTreeListing with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("treeHash", ToJson::to_json(self.tree_hash))
@@ -4887,67 +6322,59 @@ pub(all) struct ArtifactsCommitMetadata {
   hash : String
   tree_hash : String
   message : String
-  author : Json
-  committer : Json
+  author : JsValue
+  committer : JsValue
   parents : Array[String]
   authored_at : Double
   committed_at : Double
 }
 
 ///|
-pub impl ToJson for ArtifactsCommitMetadata with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("hash", ToJson::to_json(self.hash))
-  m.set("treeHash", ToJson::to_json(self.tree_hash))
-  m.set("message", ToJson::to_json(self.message))
-  m.set("author", ToJson::to_json(self.author))
-  m.set("committer", ToJson::to_json(self.committer))
-  m.set("parents", ToJson::to_json(self.parents))
-  m.set("authoredAt", ToJson::to_json(self.authored_at))
-  m.set("committedAt", ToJson::to_json(self.committed_at))
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for ArtifactsCommitMetadata with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let hash : String = match __m.get("hash") {
-        Some(v) => @json.from_json(v, path=__path.add_key("hash"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'hash' on ArtifactsCommitMetadata"))
-      }
-      let tree_hash : String = match __m.get("treeHash") {
-        Some(v) => @json.from_json(v, path=__path.add_key("treeHash"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'treeHash' on ArtifactsCommitMetadata"))
-      }
-      let message : String = match __m.get("message") {
-        Some(v) => @json.from_json(v, path=__path.add_key("message"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'message' on ArtifactsCommitMetadata"))
-      }
-      let author : Json = match __m.get("author") {
-        Some(v) => @json.from_json(v, path=__path.add_key("author"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'author' on ArtifactsCommitMetadata"))
-      }
-      let committer : Json = match __m.get("committer") {
-        Some(v) => @json.from_json(v, path=__path.add_key("committer"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'committer' on ArtifactsCommitMetadata"))
-      }
-      let parents : Array[String] = match __m.get("parents") {
-        Some(v) => @json.from_json(v, path=__path.add_key("parents"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'parents' on ArtifactsCommitMetadata"))
-      }
-      let authored_at : Double = match __m.get("authoredAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("authoredAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'authoredAt' on ArtifactsCommitMetadata"))
-      }
-      let committed_at : Double = match __m.get("committedAt") {
-        Some(v) => @json.from_json(v, path=__path.add_key("committedAt"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'committedAt' on ArtifactsCommitMetadata"))
-      }
-      { hash, tree_hash, message, author, committer, parents, authored_at, committed_at, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ArtifactsCommitMetadata"))
+pub fn ArtifactsCommitMetadata::from_js_value(v : JsValue) -> ArtifactsCommitMetadata raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsCommitMetadata")
   }
+  let hash : String = {
+    let __f = js_object_get(v, "hash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsCommitMetadata") }
+    js_as_string(__f)
+  }
+  let tree_hash : String = {
+    let __f = js_object_get(v, "treeHash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'treeHash' on ArtifactsCommitMetadata") }
+    js_as_string(__f)
+  }
+  let message : String = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { raise CfError("Missing field 'message' on ArtifactsCommitMetadata") }
+    js_as_string(__f)
+  }
+  let author : JsValue = js_object_get(v, "author")
+  let committer : JsValue = js_object_get(v, "committer")
+  let parents : Array[String] = {
+    let __f = js_object_get(v, "parents")
+    if js_is_nullish(__f) { raise CfError("Missing field 'parents' on ArtifactsCommitMetadata") }
+    {
+  let __arr = __f
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+  }
+  let authored_at : Double = {
+    let __f = js_object_get(v, "authoredAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'authoredAt' on ArtifactsCommitMetadata") }
+    js_as_double(__f)
+  }
+  let committed_at : Double = {
+    let __f = js_object_get(v, "committedAt")
+    if js_is_nullish(__f) { raise CfError("Missing field 'committedAt' on ArtifactsCommitMetadata") }
+    js_as_double(__f)
+  }
+  { hash, tree_hash, message, author, committer, parents, authored_at, committed_at, }
 }
 
 ///|
@@ -4955,6 +6382,23 @@ pub impl @json.FromJson for ArtifactsCommitMetadata with from_json(__json, __pat
 pub(all) struct ArtifactsGitHeadRef {
   target : String
   hash : String?
+}
+
+///|
+pub fn ArtifactsGitHeadRef::from_js_value(v : JsValue) -> ArtifactsGitHeadRef raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsGitHeadRef")
+  }
+  let target : String = {
+    let __f = js_object_get(v, "target")
+    if js_is_nullish(__f) { raise CfError("Missing field 'target' on ArtifactsGitHeadRef") }
+    js_as_string(__f)
+  }
+  let hash : String? = {
+    let __f = js_object_get(v, "hash")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { target, hash, }
 }
 
 ///|
@@ -4994,6 +6438,38 @@ pub(all) struct ArtifactsGitRefEntry {
   kind : ArtifactsGitRefKind
   hash : String
   peeled_hash : String?
+}
+
+///|
+pub fn ArtifactsGitRefEntry::from_js_value(v : JsValue) -> ArtifactsGitRefEntry raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsGitRefEntry")
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsGitRefEntry") }
+    js_as_string(__f)
+  }
+  let short_name : String = {
+    let __f = js_object_get(v, "shortName")
+    if js_is_nullish(__f) { raise CfError("Missing field 'shortName' on ArtifactsGitRefEntry") }
+    js_as_string(__f)
+  }
+  let kind : ArtifactsGitRefKind = {
+    let __f = js_object_get(v, "kind")
+    if js_is_nullish(__f) { raise CfError("Missing field 'kind' on ArtifactsGitRefEntry") }
+    ArtifactsGitRefKind::from_js_value(__f)
+  }
+  let hash : String = {
+    let __f = js_object_get(v, "hash")
+    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsGitRefEntry") }
+    js_as_string(__f)
+  }
+  let peeled_hash : String? = {
+    let __f = js_object_get(v, "peeledHash")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { name, short_name, kind, hash, peeled_hash, }
 }
 
 ///|
@@ -5049,6 +6525,36 @@ pub(all) struct ArtifactsListRefsResult {
 }
 
 ///|
+pub fn ArtifactsListRefsResult::from_js_value(v : JsValue) -> ArtifactsListRefsResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ArtifactsListRefsResult")
+  }
+  let head : ArtifactsGitHeadRef = {
+    let __f = js_object_get(v, "head")
+    if js_is_nullish(__f) { raise CfError("Missing field 'head' on ArtifactsListRefsResult") }
+    ArtifactsGitHeadRef::from_js_value(__f)
+  }
+  let refs : Array[ArtifactsGitRefEntry] = {
+    let __f = js_object_get(v, "refs")
+    if js_is_nullish(__f) { raise CfError("Missing field 'refs' on ArtifactsListRefsResult") }
+    {
+  let __arr = __f
+  let __out : Array[ArtifactsGitRefEntry] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(ArtifactsGitRefEntry::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let cursor : String? = {
+    let __f = js_object_get(v, "cursor")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { head, refs, cursor, }
+}
+
+///|
 pub impl ToJson for ArtifactsListRefsResult with to_json(self) {
   let m : Map[String, Json] = Map([])
   m.set("head", ToJson::to_json(self.head))
@@ -5086,7 +6592,7 @@ pub impl @json.FromJson for ArtifactsListRefsResult with from_json(__json, __pat
 /// Cloudflare `FlagshipEvaluationDetails` data structure.
 pub(all) struct FlagshipEvaluationDetails {
   flag_key : String
-  value : Json
+  value : JsValue
   variant : String?
   reason : String?
   error_code : String?
@@ -5094,61 +6600,33 @@ pub(all) struct FlagshipEvaluationDetails {
 }
 
 ///|
-pub impl ToJson for FlagshipEvaluationDetails with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("flagKey", ToJson::to_json(self.flag_key))
-  m.set("value", ToJson::to_json(self.value))
-  match self.variant {
-    Some(v) => m.set("variant", ToJson::to_json(v))
-    None => ()
+pub fn FlagshipEvaluationDetails::from_js_value(v : JsValue) -> FlagshipEvaluationDetails raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for FlagshipEvaluationDetails")
   }
-  match self.reason {
-    Some(v) => m.set("reason", ToJson::to_json(v))
-    None => ()
+  let flag_key : String = {
+    let __f = js_object_get(v, "flagKey")
+    if js_is_nullish(__f) { raise CfError("Missing field 'flagKey' on FlagshipEvaluationDetails") }
+    js_as_string(__f)
   }
-  match self.error_code {
-    Some(v) => m.set("errorCode", ToJson::to_json(v))
-    None => ()
+  let value : JsValue = js_object_get(v, "value")
+  let variant : String? = {
+    let __f = js_object_get(v, "variant")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  match self.error_message {
-    Some(v) => m.set("errorMessage", ToJson::to_json(v))
-    None => ()
+  let reason : String? = {
+    let __f = js_object_get(v, "reason")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for FlagshipEvaluationDetails with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let flag_key : String = match __m.get("flagKey") {
-        Some(v) => @json.from_json(v, path=__path.add_key("flagKey"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'flagKey' on FlagshipEvaluationDetails"))
-      }
-      let value : Json = match __m.get("value") {
-        Some(v) => @json.from_json(v, path=__path.add_key("value"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'value' on FlagshipEvaluationDetails"))
-      }
-      let variant : String? = match __m.get("variant") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("variant")))
-      }
-      let reason : String? = match __m.get("reason") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("reason")))
-      }
-      let error_code : String? = match __m.get("errorCode") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("errorCode")))
-      }
-      let error_message : String? = match __m.get("errorMessage") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("errorMessage")))
-      }
-      { flag_key, value, variant, reason, error_code, error_message, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for FlagshipEvaluationDetails"))
+  let error_code : String? = {
+    let __f = js_object_get(v, "errorCode")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
+  let error_message : String? = {
+    let __f = js_object_get(v, "errorMessage")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { flag_key, value, variant, reason, error_code, error_message, }
 }
 
 ///|
@@ -5164,6 +6642,60 @@ pub(all) struct RealtimeKitParticipant {
   token : String
   not_before : String?
   expires_on : String?
+}
+
+///|
+pub fn RealtimeKitParticipant::from_js_value(v : JsValue) -> RealtimeKitParticipant raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for RealtimeKitParticipant")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let custom_participant_id : String = {
+    let __f = js_object_get(v, "custom_participant_id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'custom_participant_id' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let preset_name : String = {
+    let __f = js_object_get(v, "preset_name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'preset_name' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let name : String? = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let picture : String? = {
+    let __f = js_object_get(v, "picture")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let created_at : String = {
+    let __f = js_object_get(v, "created_at")
+    if js_is_nullish(__f) { raise CfError("Missing field 'created_at' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let updated_at : String = {
+    let __f = js_object_get(v, "updated_at")
+    if js_is_nullish(__f) { raise CfError("Missing field 'updated_at' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let token : String = {
+    let __f = js_object_get(v, "token")
+    if js_is_nullish(__f) { raise CfError("Missing field 'token' on RealtimeKitParticipant") }
+    js_as_string(__f)
+  }
+  let not_before : String? = {
+    let __f = js_object_get(v, "not_before")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let expires_on : String? = {
+    let __f = js_object_get(v, "expires_on")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { id, custom_participant_id, preset_name, name, picture, created_at, updated_at, token, not_before, expires_on, }
 }
 
 ///|
@@ -5248,36 +6780,24 @@ pub impl @json.FromJson for RealtimeKitParticipant with from_json(__json, __path
 /// A complete-batch append outcome. An unsuccessful append may have committed.
 pub(all) struct K2ProduceResult {
   success : Bool
-  error : Json?
+  error : JsValue?
 }
 
 ///|
-pub impl ToJson for K2ProduceResult with to_json(self) {
-  let m : Map[String, Json] = Map([])
-  m.set("success", ToJson::to_json(self.success))
-  match self.error {
-    Some(v) => m.set("error", ToJson::to_json(v))
-    None => ()
+pub fn K2ProduceResult::from_js_value(v : JsValue) -> K2ProduceResult raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for K2ProduceResult")
   }
-  Json::object(m)
-}
-
-///|
-pub impl @json.FromJson for K2ProduceResult with from_json(__json, __path) {
-  match __json {
-    Object(__m) => {
-      let success : Bool = match __m.get("success") {
-        Some(v) => @json.from_json(v, path=__path.add_key("success"))
-        None => raise @json.JsonDecodeError((__path, "Missing field 'success' on K2ProduceResult"))
-      }
-      let error : Json? = match __m.get("error") {
-        Some(Null) | None => None
-        Some(v) => Some(@json.from_json(v, path=__path.add_key("error")))
-      }
-      { success, error, }
-    }
-    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for K2ProduceResult"))
+  let success : Bool = {
+    let __f = js_object_get(v, "success")
+    if js_is_nullish(__f) { raise CfError("Missing field 'success' on K2ProduceResult") }
+    js_as_bool(__f)
   }
+  let error : JsValue? = {
+    let __f = js_object_get(v, "error")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  { success, error, }
 }
 
 ///|
@@ -5665,7 +7185,7 @@ pub fn ImageTransform::new(
 }
 
 ///|
-pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue raise CfError {
+pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue {
   let obj = js_object_new()
   match self.width {
     Some(v) => js_object_set(obj, "width", js_from_double(v))
@@ -5696,11 +7216,11 @@ pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue raise CfErr
     None => ()
   }
   match self.fit {
-    Some(v) => js_object_set(obj, "fit", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "fit", v.to_js_value())
     None => ()
   }
   match self.flip {
-    Some(v) => js_object_set(obj, "flip", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "flip", v.to_js_value())
     None => ()
   }
   match self.gamma {
@@ -5708,7 +7228,7 @@ pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue raise CfErr
     None => ()
   }
   match self.segment {
-    Some(v) => js_object_set(obj, "segment", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "segment", v.to_js_value())
     None => ()
   }
   match self.gravity {
@@ -5716,7 +7236,7 @@ pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue raise CfErr
     None => ()
   }
   match self.rotate {
-    Some(v) => js_object_set(obj, "rotate", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "rotate", v.to_js_value())
     None => ()
   }
   match self.saturation {
@@ -5778,9 +7298,9 @@ pub impl ToJson for ImageOutputOptions with to_json(self) {
 }
 
 ///|
-pub fn ImageOutputOptions::to_js_value(self : ImageOutputOptions) -> JsValue raise CfError {
+pub fn ImageOutputOptions::to_js_value(self : ImageOutputOptions) -> JsValue {
   let obj = js_object_new()
-  js_object_set(obj, "format", json_to_js(ToJson::to_json(self.format)))
+  js_object_set(obj, "format", self.format.to_js_value())
   match self.quality {
     Some(v) => js_object_set(obj, "quality", js_from_double(v))
     None => ()
@@ -5822,10 +7342,10 @@ pub impl ToJson for ImageInputOptions with to_json(self) {
 }
 
 ///|
-pub fn ImageInputOptions::to_js_value(self : ImageInputOptions) -> JsValue raise CfError {
+pub fn ImageInputOptions::to_js_value(self : ImageInputOptions) -> JsValue {
   let obj = js_object_new()
   match self.encoding {
-    Some(v) => js_object_set(obj, "encoding", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "encoding", v.to_js_value())
     None => ()
   }
   obj
@@ -6034,7 +7554,7 @@ pub fn WorkflowInstanceCreateOptions::new(
 }
 
 ///|
-pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateOptions) -> JsValue raise CfError {
+pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateOptions) -> JsValue {
   let obj = js_object_new()
   match self.id {
     Some(v) => js_object_set(obj, "id", js_from_string(v))
@@ -6049,7 +7569,7 @@ pub fn WorkflowInstanceCreateOptions::to_js_value(self : WorkflowInstanceCreateO
     None => ()
   }
   match self.location_hint {
-    Some(v) => js_object_set(obj, "locationHint", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "locationHint", v.to_js_value())
     None => ()
   }
   obj
@@ -6190,7 +7710,7 @@ pub fn RequestInit::new(
 }
 
 ///|
-pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
+pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue {
   let obj = js_object_new()
   match self.method_ {
     Some(v) => js_object_set(obj, "method", js_from_string(v))
@@ -6217,7 +7737,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
     None => ()
   }
   match self.cache {
-    Some(v) => js_object_set(obj, "cache", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "cache", v.to_js_value())
     None => ()
   }
   match self.integrity {
@@ -6229,7 +7749,7 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue raise CfError {
     None => ()
   }
   match self.encode_response_body {
-    Some(v) => js_object_set(obj, "encodeResponseBody", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "encodeResponseBody", v.to_js_value())
     None => ()
   }
   obj
@@ -6266,7 +7786,7 @@ pub fn ResponseInit::new(
 }
 
 ///|
-pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue raise CfError {
+pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue {
   let obj = js_object_new()
   match self.status {
     Some(v) => js_object_set(obj, "status", js_from_double(v))
@@ -6289,7 +7809,7 @@ pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue raise CfError {
     None => ()
   }
   match self.encode_body {
-    Some(v) => js_object_set(obj, "encodeBody", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "encodeBody", v.to_js_value())
     None => ()
   }
   obj
@@ -6416,10 +7936,10 @@ pub impl ToJson for QueueSendOptions with to_json(self) {
 }
 
 ///|
-pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue raise CfError {
+pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue {
   let obj = js_object_new()
   match self.content_type {
-    Some(v) => js_object_set(obj, "contentType", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "contentType", v.to_js_value())
     None => ()
   }
   match self.delay_seconds {
@@ -6693,8 +8213,8 @@ pub fn R2MultipartOptions::to_js_value(self : R2MultipartOptions) -> JsValue {
 pub(all) struct R2Conditional {
   etag_matches : String?
   etag_does_not_match : String?
-  uploaded_before : JsValue?
-  uploaded_after : JsValue?
+  uploaded_before : JsDate?
+  uploaded_after : JsDate?
   seconds_granularity : Bool?
 }
 
@@ -6702,8 +8222,8 @@ pub(all) struct R2Conditional {
 pub fn R2Conditional::new(
   etag_matches? : String,
   etag_does_not_match? : String,
-  uploaded_before? : JsValue,
-  uploaded_after? : JsValue,
+  uploaded_before? : JsDate,
+  uploaded_after? : JsDate,
   seconds_granularity? : Bool,
 ) -> R2Conditional {
   {
@@ -6727,11 +8247,11 @@ pub fn R2Conditional::to_js_value(self : R2Conditional) -> JsValue {
     None => ()
   }
   match self.uploaded_before {
-    Some(v) => js_object_set(obj, "uploadedBefore", v)
+    Some(v) => js_object_set(obj, "uploadedBefore", v.as_js_value())
     None => ()
   }
   match self.uploaded_after {
-    Some(v) => js_object_set(obj, "uploadedAfter", v)
+    Some(v) => js_object_set(obj, "uploadedAfter", v.as_js_value())
     None => ()
   }
   match self.seconds_granularity {
@@ -6749,7 +8269,7 @@ pub(all) struct R2HTTPMetadata {
   content_disposition : String?
   content_encoding : String?
   cache_control : String?
-  cache_expiry : JsValue?
+  cache_expiry : JsDate?
 }
 
 ///|
@@ -6759,7 +8279,7 @@ pub fn R2HTTPMetadata::new(
   content_disposition? : String,
   content_encoding? : String,
   cache_control? : String,
-  cache_expiry? : JsValue,
+  cache_expiry? : JsDate,
 ) -> R2HTTPMetadata {
   {
     content_type,
@@ -6795,7 +8315,7 @@ pub fn R2HTTPMetadata::to_js_value(self : R2HTTPMetadata) -> JsValue {
     None => ()
   }
   match self.cache_expiry {
-    Some(v) => js_object_set(obj, "cacheExpiry", v)
+    Some(v) => js_object_set(obj, "cacheExpiry", v.as_js_value())
     None => ()
   }
   obj
@@ -6911,9 +8431,9 @@ pub fn TracingSpanLink::new(
 }
 
 ///|
-pub fn TracingSpanLink::to_js_value(self : TracingSpanLink) -> JsValue raise CfError {
+pub fn TracingSpanLink::to_js_value(self : TracingSpanLink) -> JsValue {
   let obj = js_object_new()
-  js_object_set(obj, "context", json_to_js(ToJson::to_json(self.context)))
+  js_object_set(obj, "context", self.context.to_js_value())
   match self.attributes {
     Some(v) => js_object_set(obj, "attributes", v)
     None => ()
@@ -7223,10 +8743,10 @@ pub fn BrowserRunLiveViewOptions::new(
 }
 
 ///|
-pub fn BrowserRunLiveViewOptions::to_js_value(self : BrowserRunLiveViewOptions) -> JsValue raise CfError {
+pub fn BrowserRunLiveViewOptions::to_js_value(self : BrowserRunLiveViewOptions) -> JsValue {
   let obj = js_object_new()
   match self.mode {
-    Some(v) => js_object_set(obj, "mode", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "mode", v.to_js_value())
     None => ()
   }
   match self.target_id {
@@ -7425,7 +8945,7 @@ pub impl ToJson for AiSearchListInstancesParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesParams) -> JsValue raise CfError {
+pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
     Some(v) => js_object_set(obj, "page", js_from_double(v))
@@ -7440,11 +8960,11 @@ pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesPara
     None => ()
   }
   match self.order_by {
-    Some(v) => js_object_set(obj, "order_by", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "order_by", v.to_js_value())
     None => ()
   }
   match self.order_by_direction {
-    Some(v) => js_object_set(obj, "order_by_direction", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "order_by_direction", v.to_js_value())
     None => ()
   }
   obj
@@ -7532,7 +9052,7 @@ pub impl ToJson for AiSearchListItemsParams with to_json(self) {
 }
 
 ///|
-pub fn AiSearchListItemsParams::to_js_value(self : AiSearchListItemsParams) -> JsValue raise CfError {
+pub fn AiSearchListItemsParams::to_js_value(self : AiSearchListItemsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
     Some(v) => js_object_set(obj, "page", js_from_double(v))
@@ -7547,11 +9067,11 @@ pub fn AiSearchListItemsParams::to_js_value(self : AiSearchListItemsParams) -> J
     None => ()
   }
   match self.sort_by {
-    Some(v) => js_object_set(obj, "sort_by", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "sort_by", v.to_js_value())
     None => ()
   }
   match self.status {
-    Some(v) => js_object_set(obj, "status", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "status", v.to_js_value())
     None => ()
   }
   match self.source {
@@ -7822,14 +9342,14 @@ pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsVal
 pub(all) struct AgentMemoryMessage {
   role : AgentMemoryMessageRole
   content : String
-  timestamp : JsValue?
+  timestamp : JsDate?
 }
 
 ///|
 pub fn AgentMemoryMessage::new(
   role~ : AgentMemoryMessageRole,
   content~ : String,
-  timestamp? : JsValue,
+  timestamp? : JsDate,
 ) -> AgentMemoryMessage {
   {
     role,
@@ -7839,12 +9359,12 @@ pub fn AgentMemoryMessage::new(
 }
 
 ///|
-pub fn AgentMemoryMessage::to_js_value(self : AgentMemoryMessage) -> JsValue raise CfError {
+pub fn AgentMemoryMessage::to_js_value(self : AgentMemoryMessage) -> JsValue {
   let obj = js_object_new()
-  js_object_set(obj, "role", json_to_js(ToJson::to_json(self.role)))
+  js_object_set(obj, "role", self.role.to_js_value())
   js_object_set(obj, "content", js_from_string(self.content))
   match self.timestamp {
-    Some(v) => js_object_set(obj, "timestamp", v)
+    Some(v) => js_object_set(obj, "timestamp", v.as_js_value())
     None => ()
   }
   obj
@@ -7982,14 +9502,14 @@ pub fn AgentMemoryRecallOptions::new(
 }
 
 ///|
-pub fn AgentMemoryRecallOptions::to_js_value(self : AgentMemoryRecallOptions) -> JsValue raise CfError {
+pub fn AgentMemoryRecallOptions::to_js_value(self : AgentMemoryRecallOptions) -> JsValue {
   let obj = js_object_new()
   match self.thinking_level {
-    Some(v) => js_object_set(obj, "thinkingLevel", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "thinkingLevel", v.to_js_value())
     None => ()
   }
   match self.response_length {
-    Some(v) => js_object_set(obj, "responseLength", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "responseLength", v.to_js_value())
     None => ()
   }
   match self.reference_date {
@@ -8046,7 +9566,7 @@ pub impl ToJson for AgentMemoryListMemoriesOptions with to_json(self) {
 }
 
 ///|
-pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemoriesOptions) -> JsValue raise CfError {
+pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemoriesOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
     Some(v) => js_object_set(obj, "limit", js_from_double(v))
@@ -8061,7 +9581,7 @@ pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemorie
     None => ()
   }
   match self.type_ {
-    Some(v) => js_object_set(obj, "type", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "type", v.to_js_value())
     None => ()
   }
   obj
@@ -8283,10 +9803,10 @@ pub impl ToJson for MediaTransformationInputOptions with to_json(self) {
 }
 
 ///|
-pub fn MediaTransformationInputOptions::to_js_value(self : MediaTransformationInputOptions) -> JsValue raise CfError {
+pub fn MediaTransformationInputOptions::to_js_value(self : MediaTransformationInputOptions) -> JsValue {
   let obj = js_object_new()
   match self.fit {
-    Some(v) => js_object_set(obj, "fit", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "fit", v.to_js_value())
     None => ()
   }
   match self.width {
@@ -8361,10 +9881,10 @@ pub impl ToJson for MediaTransformationOutputOptions with to_json(self) {
 }
 
 ///|
-pub fn MediaTransformationOutputOptions::to_js_value(self : MediaTransformationOutputOptions) -> JsValue raise CfError {
+pub fn MediaTransformationOutputOptions::to_js_value(self : MediaTransformationOutputOptions) -> JsValue {
   let obj = js_object_new()
   match self.mode {
-    Some(v) => js_object_set(obj, "mode", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "mode", v.to_js_value())
     None => ()
   }
   match self.audio {
@@ -8384,7 +9904,7 @@ pub fn MediaTransformationOutputOptions::to_js_value(self : MediaTransformationO
     None => ()
   }
   match self.format {
-    Some(v) => js_object_set(obj, "format", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "format", v.to_js_value())
     None => ()
   }
   obj
@@ -8639,10 +10159,10 @@ pub impl ToJson for OtlpIngestOptions with to_json(self) {
 }
 
 ///|
-pub fn OtlpIngestOptions::to_js_value(self : OtlpIngestOptions) -> JsValue raise CfError {
+pub fn OtlpIngestOptions::to_js_value(self : OtlpIngestOptions) -> JsValue {
   let obj = js_object_new()
   match self.content_type {
-    Some(v) => js_object_set(obj, "contentType", json_to_js(ToJson::to_json(v)))
+    Some(v) => js_object_set(obj, "contentType", v.to_js_value())
     None => ()
   }
   obj

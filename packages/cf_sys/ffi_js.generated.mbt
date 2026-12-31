@@ -785,7 +785,7 @@ extern "js" fn ffi_r2_bucket_delete_raw(self : R2Bucket, keys : JsValue) -> JsPr
   #| }
 
 ///|
-extern "js" fn ffi_r2_bucket_list_raw(self : R2Bucket, options : JsValue) -> JsPromise =
+extern "js" fn ffi_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise =
   #| (self, options) => {
   #|   try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); }
   #|   catch (e) { return Promise.reject(e); }
@@ -1259,6 +1259,13 @@ extern "js" fn ffi_cast_headers(v : JsValue) -> Headers = #| (v) => v
 extern "js" fn ffi_as_val_headers(v : Headers) -> JsValue = #| (v) => v
 
 ///|
+extern "js" fn ffi_headers_ctor_new_raw(init : JsValue) -> JsValue =
+  #| (init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Headers"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_headers_get(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["get"](name) }; }
@@ -1304,27 +1311,6 @@ extern "js" fn ffi_headers_append(self : Headers, name : String, value : String)
 extern "js" fn ffi_headers_delete(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["delete"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_headers_entries_raw(self : Headers) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["entries"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_headers_keys_raw(self : Headers) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["keys"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_headers_values_raw(self : Headers) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["values"]() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -1415,6 +1401,13 @@ extern "js" fn ffi_request_get_keepalive(self : Request) -> JsValue =
 extern "js" fn ffi_request_get_cache(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["cache"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_request_ctor_new_raw(input : JsValue, init : JsValue) -> JsValue =
+  #| (input, init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Request"](...__a); })() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -1551,6 +1544,34 @@ extern "js" fn ffi_response_get_type_(self : Response) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_response_ctor_new_raw(body : JsValue, init : JsValue) -> JsValue =
+  #| (body, init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [body, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Response"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_response_static_error() -> JsValue =
+  #| () => {
+  #|   try { return { ok: true, value: globalThis["Response"]["error"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_response_static_redirect(url : String, status : JsValue) -> JsValue =
+  #| (url, status) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, status]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["redirect"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_response_static_static_json_raw(any : JsValue, maybe_init : JsValue) -> JsValue =
+  #| (any, maybe_init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [any, maybe_init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["json"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_response_array_buffer(self : Response) -> JsPromise =
   #| (self) => {
   #|   try { return Promise.resolve(self["arrayBuffer"]()); }
@@ -1616,6 +1637,13 @@ extern "js" fn ffi_blob_get_size(self : Blob) -> JsValue =
 extern "js" fn ffi_blob_get_type_(self : Blob) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["type"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_blob_ctor_new_raw(bits : JsValue, options : JsValue) -> JsValue =
+  #| (bits, options) => {
+  #|   try { return { ok: true, value: (() => { const __a = [bits, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Blob"](...__a); })() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -1745,6 +1773,41 @@ extern "js" fn ffi_url_get_hash(self : URL) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_url_ctor_new_raw(url : JsValue, base : JsValue) -> JsValue =
+  #| (url, base) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URL"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_static_can_parse_raw(url : JsValue, base : JsValue) -> JsValue =
+  #| (url, base) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["canParse"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_static_parse_raw(url : JsValue, base : JsValue) -> JsValue =
+  #| (url, base) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["parse"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_static_create_object_url_raw(object : JsValue) -> JsValue =
+  #| (object) => {
+  #|   try { return { ok: true, value: globalThis["URL"]["createObjectURL"](object) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_static_revoke_object_url(object_url : String) -> JsValue =
+  #| (object_url) => {
+  #|   try { return { ok: true, value: globalThis["URL"]["revokeObjectURL"](object_url) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_url_to_json(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["toJSON"]() }; }
@@ -1759,38 +1822,17 @@ extern "js" fn ffi_url_to_string(self : URL) -> JsValue =
   #| }
 
 ///|
-extern "js" fn ffi_url_can_parse_raw(self : URL, url : JsValue, base : JsValue) -> JsValue =
-  #| (self, url, base) => {
-  #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["canParse"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_url_parse_raw(self : URL, url : JsValue, base : JsValue) -> JsValue =
-  #| (self, url, base) => {
-  #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["parse"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_url_create_object_url_raw(self : URL, object : JsValue) -> JsValue =
-  #| (self, object) => {
-  #|   try { return { ok: true, value: self["createObjectURL"](object) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_url_revoke_object_url(self : URL, object_url : String) -> JsValue =
-  #| (self, object_url) => {
-  #|   try { return { ok: true, value: self["revokeObjectURL"](object_url) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_cast_form_data(v : JsValue) -> FormData = #| (v) => v
 
 ///|
 extern "js" fn ffi_as_val_form_data(v : FormData) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_form_data_ctor_new() -> JsValue =
+  #| () => {
+  #|   try { return { ok: true, value: new globalThis["FormData"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
 
 ///|
 extern "js" fn ffi_form_data_append_raw(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue =
@@ -1835,27 +1877,6 @@ extern "js" fn ffi_form_data_set_raw(self : FormData, name : String, value : JsV
   #| }
 
 ///|
-extern "js" fn ffi_form_data_entries_raw(self : FormData) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["entries"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_form_data_keys_raw(self : FormData) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["keys"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_form_data_values_raw(self : FormData) -> JsValue =
-  #| (self) => {
-  #|   try { return { ok: true, value: self["values"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_cast_abort_signal(v : JsValue) -> AbortSignal = #| (v) => v
 
 ///|
@@ -1883,30 +1904,30 @@ extern "js" fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_abort_signal_static_abort_raw(reason : JsValue) -> JsValue =
+  #| (reason) => {
+  #|   try { return { ok: true, value: (() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["AbortSignal"]["abort"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue =
+  #| (delay) => {
+  #|   try { return { ok: true, value: globalThis["AbortSignal"]["timeout"](delay) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_abort_signal_static_any(signals : JsValue) -> JsValue =
+  #| (signals) => {
+  #|   try { return { ok: true, value: globalThis["AbortSignal"]["any"](signals) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_abort_signal_dispatch_event_raw(self : AbortSignal, event : JsValue) -> JsValue =
   #| (self, event) => {
   #|   try { return { ok: true, value: self["dispatchEvent"](event) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_abort_signal_abort_raw(self : AbortSignal, reason : JsValue) -> JsValue =
-  #| (self, reason) => {
-  #|   try { return { ok: true, value: (() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_abort_signal_timeout(self : AbortSignal, delay : Double) -> JsValue =
-  #| (self, delay) => {
-  #|   try { return { ok: true, value: self["timeout"](delay) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_abort_signal_any(self : AbortSignal, signals : JsValue) -> JsValue =
-  #| (self, signals) => {
-  #|   try { return { ok: true, value: self["any"](signals) }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -1994,6 +2015,13 @@ extern "js" fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_web_socket_ctor_new_raw(url : String, protocols : JsValue) -> JsValue =
+  #| (url, protocols) => {
+  #|   try { return { ok: true, value: (() => { const __a = [url, protocols]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WebSocket"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_web_socket_dispatch_event_raw(self : WebSocket, event : JsValue) -> JsValue =
   #| (self, event) => {
   #|   try { return { ok: true, value: self["dispatchEvent"](event) }; }
@@ -2049,6 +2077,13 @@ extern "js" fn ffi_readable_stream_get_locked(self : ReadableStream) -> JsValue 
   #| }
 
 ///|
+extern "js" fn ffi_readable_stream_ctor_new_raw(underlying_source : JsValue, strategy : JsValue) -> JsValue =
+  #| (underlying_source, strategy) => {
+  #|   try { return { ok: true, value: (() => { const __a = [underlying_source, strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["ReadableStream"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_readable_stream_cancel_raw(self : ReadableStream, reason : JsValue) -> JsPromise =
   #| (self, reason) => {
   #|   try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["cancel"](...__a); })()); }
@@ -2084,13 +2119,6 @@ extern "js" fn ffi_readable_stream_tee_raw(self : ReadableStream) -> JsValue =
   #| }
 
 ///|
-extern "js" fn ffi_readable_stream_values_raw(self : ReadableStream, options : JsValue) -> JsValue =
-  #| (self, options) => {
-  #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["values"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_cast_readable_stream_default_reader(v : JsValue) -> ReadableStreamDefaultReader = #| (v) => v
 
 ///|
@@ -2101,6 +2129,13 @@ extern "js" fn ffi_readable_stream_default_reader_get_closed(self : ReadableStre
   #| (self) => {
   #|   try { return Promise.resolve(self["closed"]); }
   #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_readable_stream_default_reader_ctor_new(stream : ReadableStream) -> JsValue =
+  #| (stream) => {
+  #|   try { return { ok: true, value: new globalThis["ReadableStreamDefaultReader"](stream) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
 ///|
@@ -2134,6 +2169,13 @@ extern "js" fn ffi_as_val_writable_stream(v : WritableStream) -> JsValue = #| (v
 extern "js" fn ffi_writable_stream_get_locked(self : WritableStream) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["locked"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_writable_stream_ctor_new_raw(underlying_sink : JsValue, queuing_strategy : JsValue) -> JsValue =
+  #| (underlying_sink, queuing_strategy) => {
+  #|   try { return { ok: true, value: (() => { const __a = [underlying_sink, queuing_strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WritableStream"](...__a); })() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -2182,6 +2224,13 @@ extern "js" fn ffi_writable_stream_default_writer_get_ready(self : WritableStrea
 extern "js" fn ffi_writable_stream_default_writer_get_desired_size(self : WritableStreamDefaultWriter) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["desiredSize"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_writable_stream_default_writer_ctor_new(stream : WritableStream) -> JsValue =
+  #| (stream) => {
+  #|   try { return { ok: true, value: new globalThis["WritableStreamDefaultWriter"](stream) }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -2582,7 +2631,7 @@ extern "js" fn ffi_vectorize_describe(self : Vectorize) -> JsPromise =
   #| }
 
 ///|
-extern "js" fn ffi_vectorize_query_raw(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise =
+extern "js" fn ffi_vectorize_query(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise =
   #| (self, vector, options) => {
   #|   try { return Promise.resolve((() => { const __a = [vector, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["query"](...__a); })()); }
   #|   catch (e) { return Promise.reject(e); }
@@ -2916,7 +2965,7 @@ extern "js" fn ffi_container_get_tcp_port(self : Container, port : Double) -> Js
   #| }
 
 ///|
-extern "js" fn ffi_container_set_inactivity_timeout_raw(self : Container, duration_ms : JsValue) -> JsPromise =
+extern "js" fn ffi_container_set_inactivity_timeout(self : Container, duration_ms : JsValue) -> JsPromise =
   #| (self, duration_ms) => {
   #|   try { return Promise.resolve(self["setInactivityTimeout"](duration_ms)); }
   #|   catch (e) { return Promise.reject(e); }

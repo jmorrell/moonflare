@@ -32,6 +32,33 @@ fn wasm_from_int(v : Int32) -> JsValue = "cf_sys" "from_int"
 fn wasm_from_double(v : Double) -> JsValue = "cf_sys" "from_double"
 
 ///|
+fn wasm_bigint_from_string(s : String) -> JsValue = "cf_sys" "bigint_from_string"
+
+///|
+fn wasm_int64_to_string(v : JsValue) -> String = "cf_sys" "int64_to_string"
+
+///|
+fn wasm_date_from_js_value(v : JsValue) -> JsDate = "cf_sys" "date_from_js_value"
+
+///|
+fn wasm_date_as_value(d : JsDate) -> JsValue = "cf_sys" "identity"
+
+///|
+fn wasm_date_from_epoch_ms(ms : Double) -> JsDate = "cf_sys" "date_from_epoch_ms"
+
+///|
+fn wasm_date_epoch_ms(d : JsDate) -> Double = "cf_sys" "date_epoch_ms"
+
+///|
+fn wasm_date_to_iso_string(d : JsDate) -> String = "cf_sys" "date_to_iso_string"
+
+///|
+fn wasm_is_double_array_source(v : JsValue) -> Int32 = "cf_sys" "is_double_array_source"
+
+///|
+fn wasm_object_keys(v : JsValue) -> JsValue = "cf_sys" "object_keys"
+
+///|
 fn wasm_bytes_from_latin1(s : String) -> JsValue = "cf_sys" "bytes_from_latin1"
 
 ///|
@@ -211,6 +238,59 @@ pub fn js_from_int(i : Int) -> JsValue {
 ///|
 pub fn js_from_double(d : Double) -> JsValue {
   wasm_from_double(d)
+}
+
+///|
+fn js_bigint_from_string(s : String) -> JsValue {
+  wasm_bigint_from_string(s)
+}
+
+///|
+fn js_int64_to_string(v : JsValue) -> String raise CfError {
+  let s = wasm_int64_to_string(v)
+  if wasm_has_error() != 0 {
+    raise CfError(wasm_take_error())
+  }
+  s
+}
+
+///|
+pub fn JsDate::from_js_value(v : JsValue) -> JsDate raise CfError {
+  let d = wasm_date_from_js_value(v)
+  if wasm_has_error() != 0 {
+    raise CfError(wasm_take_error())
+  }
+  d
+}
+
+///|
+pub fn JsDate::as_js_value(self : JsDate) -> JsValue {
+  wasm_date_as_value(self)
+}
+
+///|
+pub fn JsDate::from_epoch_ms(ms : Double) -> JsDate {
+  wasm_date_from_epoch_ms(ms)
+}
+
+///|
+pub fn JsDate::epoch_ms(self : JsDate) -> Double {
+  wasm_date_epoch_ms(self)
+}
+
+///|
+pub fn JsDate::to_iso_string(self : JsDate) -> String {
+  wasm_date_to_iso_string(self)
+}
+
+///|
+fn js_is_double_array_source(v : JsValue) -> Bool {
+  wasm_is_double_array_source(v) != 0
+}
+
+///|
+fn js_object_keys(v : JsValue) -> JsValue {
+  wasm_object_keys(v)
 }
 
 ///|

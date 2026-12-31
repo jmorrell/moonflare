@@ -35,6 +35,11 @@ pub type JsValue
 pub type JsPromise
 
 ///|
+/// Opaque handle to a native JavaScript `Date` instance.
+#external
+pub type JsDate
+
+///|
 /// Opaque handle to a Cloudflare Workers `RpcTarget` (`cloudflare:workers`).
 ///
 /// Subclassing `RpcTarget` is JS-class-based; this handle supports passing,
@@ -72,13 +77,6 @@ pub(open) trait EnvLike {
 }
 
 ///|
-fn[T : @json.FromJson] decode_data_struct(j : Json) -> T raise CfError {
-  @json.from_json(j) catch {
-    err => raise CfError("cf_sys JSON decode error: \{err}")
-  }
-}
-
-///|
 fn string_opt_to_js(opt : String?) -> JsValue {
   match opt {
     Some(s) => js_from_string(s)
@@ -112,6 +110,58 @@ pub fn js_array_from_values(values : Array[JsValue]) -> JsValue {
     js_array_push(arr, v)
   }
   arr
+}
+
+///|
+/// Convert a JavaScript `Array`, `Float32Array`, or `Float64Array` into a
+/// MoonBit `Array[Double]` without JSON serialization.
+pub fn js_to_double_array(v : JsValue) -> Array[Double] raise CfError {
+  if !js_is_double_array_source(v) {
+    raise CfError("[cf_sys] expected Array, Float32Array, or Float64Array")
+  }
+  let len = js_array_length(v)
+  let out : Array[Double] = Array(capacity=len)
+  for i = 0; i < len; i = i + 1 {
+    out.push(js_as_double(js_array_get(v, i)))
+  }
+  out
+}
+
+///|
+/// Convert a plain JavaScript object into a `Map[String, String]` without JSON
+/// serialization.
+pub fn js_to_string_map(v : JsValue) -> Map[String, String] {
+  let out : Map[String, String] = Map([])
+  if js_is_nullish(v) {
+    return out
+  }
+  let keys = js_object_keys(v)
+  let len = js_array_length(keys)
+  for i = 0; i < len; i = i + 1 {
+    let k = js_as_string(js_array_get(keys, i))
+    out.set(k, js_as_string(js_object_get(v, k)))
+  }
+  out
+}
+
+///|
+/// Convert a MoonBit `Int64` to a JavaScript `number` (when within the IEEE-754
+/// safe integer range `±(2^53 - 1)`) or `bigint` (otherwise).
+pub fn js_from_int64(v : Int64) -> JsValue {
+  if v >= -9007199254740991L && v <= 9007199254740991L {
+    js_from_double(v.to_double())
+  } else {
+    js_bigint_from_string(v.to_string())
+  }
+}
+
+///|
+/// Convert a JavaScript `number` or `bigint` into a MoonBit `Int64`.
+pub fn js_to_int64(v : JsValue) -> Int64 raise CfError {
+  let raw = js_int64_to_string(v)
+  @string.parse_int64(raw, radix=10) catch {
+    err => raise CfError("cf_sys Int64 decode error: \{err}")
+  }
 }
 
 ///|

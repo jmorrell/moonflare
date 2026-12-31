@@ -99,6 +99,47 @@ export function createCfSysImports({
     from_bool(v) { return Boolean(v); },
     from_int(v) { return Number(v) | 0; },
     from_double(v) { return Number(v); },
+    bigint_from_string(s) { return BigInt(String(s)); },
+    int64_to_string(v) {
+      return runSync(() => {
+        if (typeof v === "bigint") {
+          if (v < -9223372036854775808n || v > 9223372036854775807n) {
+            throw new Error(`[cf_sys] bigint out of Int64 range: ${v.toString()}`);
+          }
+          return v.toString();
+        }
+        if (typeof v === "number") {
+          if (!Number.isFinite(v) || !Number.isInteger(v)) {
+            throw new Error(`[cf_sys] expected integer number or bigint for Int64, got ${v}`);
+          }
+          const b = BigInt(v);
+          if (b < -9223372036854775808n || b > 9223372036854775807n) {
+            throw new Error(`[cf_sys] number out of Int64 range: ${v}`);
+          }
+          return b.toString();
+        }
+        throw new Error(`[cf_sys] expected number or bigint for Int64, got ${typeof v}`);
+      });
+    },
+    date_from_js_value(v) {
+      return runSync(() => {
+        if (!(v instanceof Date)) {
+          throw new Error("[cf_sys] expected Date instance for JsDate");
+        }
+        return v;
+      });
+    },
+    date_from_epoch_ms(ms) { return new Date(Number(ms)); },
+    date_epoch_ms(d) { return d.getTime(); },
+    date_to_iso_string(d) { return Number.isNaN(d.getTime()) ? "Invalid Date" : d.toISOString(); },
+    is_double_array_source(v) {
+      return Array.isArray(v) || v instanceof Float32Array || v instanceof Float64Array ? 1 : 0;
+    },
+    object_keys(obj) {
+      return obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")
+        ? Object.keys(obj)
+        : [];
+    },
     bytes_from_latin1(s) {
       const str = String(s);
       const out = new Uint8Array(str.length);
@@ -641,7 +682,7 @@ export function createCfSysImports({
     "R2Bucket_delete_raw"(self, keys) {
       try { return Promise.resolve(self["delete"](keys)); } catch (err) { return Promise.reject(err); }
     },
-    "R2Bucket_list_raw"(self, options) {
+    "R2Bucket_list"(self, options) {
       try { return Promise.resolve((() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["list"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "R2Object_get_key"(self) {
@@ -821,6 +862,9 @@ export function createCfSysImports({
     "Fetcher_connect_raw"(self, address, options) {
       return runSync(() => (() => { const __a = [address, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["connect"](...__a); })());
     },
+    "Headers_ctor_new_raw"(init) {
+      return runSync(() => (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Headers"](...__a); })());
+    },
     "Headers_get"(self, name) {
       return runSync(() => self["get"](name));
     },
@@ -841,15 +885,6 @@ export function createCfSysImports({
     },
     "Headers_delete"(self, name) {
       return runSync(() => self["delete"](name));
-    },
-    "Headers_entries_raw"(self) {
-      return runSync(() => self["entries"]());
-    },
-    "Headers_keys_raw"(self) {
-      return runSync(() => self["keys"]());
-    },
-    "Headers_values_raw"(self) {
-      return runSync(() => self["values"]());
     },
     "Request_get_body"(self) {
       return runSync(() => self["body"]);
@@ -886,6 +921,9 @@ export function createCfSysImports({
     },
     "Request_get_cache"(self) {
       return runSync(() => self["cache"]);
+    },
+    "Request_ctor_new_raw"(input, init) {
+      return runSync(() => (() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Request"](...__a); })());
     },
     "Request_array_buffer"(self) {
       try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
@@ -941,6 +979,18 @@ export function createCfSysImports({
     "Response_get_type"(self) {
       return runSync(() => self["type"]);
     },
+    "Response_ctor_new_raw"(body, init) {
+      return runSync(() => (() => { const __a = [body, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Response"](...__a); })());
+    },
+    "Response_static_error"() {
+      return runSync(() => globalThis["Response"]["error"]());
+    },
+    "Response_static_redirect"(url, status) {
+      return runSync(() => (() => { const __a = [url, status]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["redirect"](...__a); })());
+    },
+    "Response_static_static_json_raw"(any, maybe_init) {
+      return runSync(() => (() => { const __a = [any, maybe_init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["json"](...__a); })());
+    },
     "Response_array_buffer"(self) {
       try { return Promise.resolve(self["arrayBuffer"]()); } catch (err) { return Promise.reject(err); }
     },
@@ -967,6 +1017,9 @@ export function createCfSysImports({
     },
     "Blob_get_type"(self) {
       return runSync(() => self["type"]);
+    },
+    "Blob_ctor_new_raw"(bits, options) {
+      return runSync(() => (() => { const __a = [bits, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Blob"](...__a); })());
     },
     "Blob_slice"(self, start, end, type_) {
       return runSync(() => (() => { const __a = [start, end, type_]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["slice"](...__a); })());
@@ -1019,23 +1072,29 @@ export function createCfSysImports({
     "URL_get_hash"(self) {
       return runSync(() => self["hash"]);
     },
+    "URL_ctor_new_raw"(url, base) {
+      return runSync(() => (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URL"](...__a); })());
+    },
+    "URL_static_can_parse_raw"(url, base) {
+      return runSync(() => (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["canParse"](...__a); })());
+    },
+    "URL_static_parse_raw"(url, base) {
+      return runSync(() => (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["parse"](...__a); })());
+    },
+    "URL_static_create_object_url_raw"(object) {
+      return runSync(() => globalThis["URL"]["createObjectURL"](object));
+    },
+    "URL_static_revoke_object_url"(object_url) {
+      return runSync(() => globalThis["URL"]["revokeObjectURL"](object_url));
+    },
     "URL_to_json"(self) {
       return runSync(() => self["toJSON"]());
     },
     "URL_to_string"(self) {
       return runSync(() => self["toString"]());
     },
-    "URL_can_parse_raw"(self, url, base) {
-      return runSync(() => (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["canParse"](...__a); })());
-    },
-    "URL_parse_raw"(self, url, base) {
-      return runSync(() => (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["parse"](...__a); })());
-    },
-    "URL_create_object_url_raw"(self, object) {
-      return runSync(() => self["createObjectURL"](object));
-    },
-    "URL_revoke_object_url"(self, object_url) {
-      return runSync(() => self["revokeObjectURL"](object_url));
+    "FormData_ctor_new"() {
+      return runSync(() => new globalThis["FormData"]());
     },
     "FormData_append_raw"(self, name, value, filename) {
       return runSync(() => (() => { const __a = [name, value, filename]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["append"](...__a); })());
@@ -1055,15 +1114,6 @@ export function createCfSysImports({
     "FormData_set_raw"(self, name, value, filename) {
       return runSync(() => (() => { const __a = [name, value, filename]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["set"](...__a); })());
     },
-    "FormData_entries_raw"(self) {
-      return runSync(() => self["entries"]());
-    },
-    "FormData_keys_raw"(self) {
-      return runSync(() => self["keys"]());
-    },
-    "FormData_values_raw"(self) {
-      return runSync(() => self["values"]());
-    },
     "AbortSignal_get_aborted"(self) {
       return runSync(() => self["aborted"]);
     },
@@ -1073,17 +1123,17 @@ export function createCfSysImports({
     "AbortSignal_get_onabort"(self) {
       return runSync(() => self["onabort"]);
     },
+    "AbortSignal_static_abort_raw"(reason) {
+      return runSync(() => (() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["AbortSignal"]["abort"](...__a); })());
+    },
+    "AbortSignal_static_timeout"(delay) {
+      return runSync(() => globalThis["AbortSignal"]["timeout"](delay));
+    },
+    "AbortSignal_static_any"(signals) {
+      return runSync(() => globalThis["AbortSignal"]["any"](signals));
+    },
     "AbortSignal_dispatch_event_raw"(self, event) {
       return runSync(() => self["dispatchEvent"](event));
-    },
-    "AbortSignal_abort_raw"(self, reason) {
-      return runSync(() => (() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })());
-    },
-    "AbortSignal_timeout"(self, delay) {
-      return runSync(() => self["timeout"](delay));
-    },
-    "AbortSignal_any"(self, signals) {
-      return runSync(() => self["any"](signals));
     },
     "AbortSignal_throw_if_aborted"(self) {
       return runSync(() => self["throwIfAborted"]());
@@ -1118,6 +1168,9 @@ export function createCfSysImports({
     "WebSocket_get_onerror"(self) {
       return runSync(() => self["onerror"]);
     },
+    "WebSocket_ctor_new_raw"(url, protocols) {
+      return runSync(() => (() => { const __a = [url, protocols]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WebSocket"](...__a); })());
+    },
     "WebSocket_dispatch_event_raw"(self, event) {
       return runSync(() => self["dispatchEvent"](event));
     },
@@ -1139,6 +1192,9 @@ export function createCfSysImports({
     "ReadableStream_get_locked"(self) {
       return runSync(() => self["locked"]);
     },
+    "ReadableStream_ctor_new_raw"(underlying_source, strategy) {
+      return runSync(() => (() => { const __a = [underlying_source, strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["ReadableStream"](...__a); })());
+    },
     "ReadableStream_cancel_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["cancel"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
@@ -1154,11 +1210,11 @@ export function createCfSysImports({
     "ReadableStream_tee_raw"(self) {
       return runSync(() => self["tee"]());
     },
-    "ReadableStream_values_raw"(self, options) {
-      return runSync(() => (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["values"](...__a); })());
-    },
     "ReadableStreamDefaultReader_get_closed"(self) {
       try { return Promise.resolve(self["closed"]); } catch (err) { return Promise.reject(err); }
+    },
+    "ReadableStreamDefaultReader_ctor_new"(stream) {
+      return runSync(() => new globalThis["ReadableStreamDefaultReader"](stream));
     },
     "ReadableStreamDefaultReader_cancel_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["cancel"](...__a); })()); } catch (err) { return Promise.reject(err); }
@@ -1171,6 +1227,9 @@ export function createCfSysImports({
     },
     "WritableStream_get_locked"(self) {
       return runSync(() => self["locked"]);
+    },
+    "WritableStream_ctor_new_raw"(underlying_sink, queuing_strategy) {
+      return runSync(() => (() => { const __a = [underlying_sink, queuing_strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WritableStream"](...__a); })());
     },
     "WritableStream_abort_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })()); } catch (err) { return Promise.reject(err); }
@@ -1189,6 +1248,9 @@ export function createCfSysImports({
     },
     "WritableStreamDefaultWriter_get_desiredSize"(self) {
       return runSync(() => self["desiredSize"]);
+    },
+    "WritableStreamDefaultWriter_ctor_new"(stream) {
+      return runSync(() => new globalThis["WritableStreamDefaultWriter"](stream));
     },
     "WritableStreamDefaultWriter_abort_raw"(self, reason) {
       try { return Promise.resolve((() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["abort"](...__a); })()); } catch (err) { return Promise.reject(err); }
@@ -1334,7 +1396,7 @@ export function createCfSysImports({
     "Vectorize_describe"(self) {
       try { return Promise.resolve(self["describe"]()); } catch (err) { return Promise.reject(err); }
     },
-    "Vectorize_query_raw"(self, vector, options) {
+    "Vectorize_query"(self, vector, options) {
       try { return Promise.resolve((() => { const __a = [vector, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["query"](...__a); })()); } catch (err) { return Promise.reject(err); }
     },
     "Vectorize_query_by_id"(self, vector_id, options) {
@@ -1454,7 +1516,7 @@ export function createCfSysImports({
     "Container_get_tcp_port"(self, port) {
       return runSync(() => self["getTcpPort"](port));
     },
-    "Container_set_inactivity_timeout_raw"(self, duration_ms) {
+    "Container_set_inactivity_timeout"(self, duration_ms) {
       try { return Promise.resolve(self["setInactivityTimeout"](duration_ms)); } catch (err) { return Promise.reject(err); }
     },
     "Container_intercept_outbound_http"(self, addr, binding) {

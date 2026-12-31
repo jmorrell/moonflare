@@ -170,6 +170,7 @@
     "KVNamespaceListKey",
     "KVNamespaceListResult",
     "CachePurgeResult",
+    "R2Objects",
     "R2UploadedPart",
     "VectorizeIndexInfo",
     "VectorizeVector",

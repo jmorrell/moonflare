@@ -26,12 +26,14 @@ pub fn Tracing::start_span(self : Tracing, name : String) -> Span raise CfError 
 ///|
 pub fn Tracing::get_active_span(self : Tracing) -> Span? raise CfError {
   let raw = unwrap_ffi_result(ffi_tracing_get_active_span(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(Span::from_js_value(v))
+    Some(Span::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -53,7 +55,7 @@ pub fn Span::is_traced(self : Span) -> Bool raise CfError {
 ///|
 pub fn Span::span_context(self : Span) -> TracingSpanContext raise CfError {
   let raw = unwrap_ffi_result(ffi_span_span_context(self))
-  decode_data_struct(js_to_json(raw))
+  TracingSpanContext::from_js_value(raw)
 }
 
 ///|
@@ -71,8 +73,8 @@ pub fn Span::set_attributes_raw(self : Span, attributes : JsValue) -> Span raise
 ///|
 pub fn Span::record_exception_raw(self : Span, exception : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_record_exception_raw(self, exception))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -83,15 +85,15 @@ pub fn Span::update_name(self : Span, name : String) -> Span raise CfError {
 
 ///|
 pub fn Span::set_status(self : Span, status : TracingSpanStatus) -> Span raise CfError {
-  let raw = unwrap_ffi_result(ffi_span_set_status(self, json_to_js(ToJson::to_json(status))))
+  let raw = unwrap_ffi_result(ffi_span_set_status(self, status.to_js_value()))
   Span::from_js_value(raw)
 }
 
 ///|
 pub fn Span::end(self : Span) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_end(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -102,7 +104,7 @@ pub fn Span::add_link(self : Span, link : TracingSpanLink) -> Span raise CfError
 
 ///|
 pub fn Span::add_links(self : Span, links : Array[TracingSpanLink]) -> Span raise CfError {
-  let raw = unwrap_ffi_result(ffi_span_add_links(self, js_array_from_values(links.map((__v) => __v.to_js_value()))))
+  let raw = unwrap_ffi_result(ffi_span_add_links(self, { let __a = js_array_new(); for __v in links { js_array_push(__a, __v.to_js_value()) }; __a }))
   Span::from_js_value(raw)
 }
 
@@ -263,14 +265,14 @@ pub async fn KVNamespace::get_raw(self : KVNamespace, key : JsValue, options? : 
 ///|
 pub async fn KVNamespace::list(self : KVNamespace, options? : KVNamespaceListOptions) -> KVNamespaceListResult raise CfError {
   let raw = await_promise(ffi_kv_namespace_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  KVNamespaceListResult::from_js_value(raw)
 }
 
 ///|
 pub async fn KVNamespace::put_raw(self : KVNamespace, key : String, value : JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError {
   let raw = await_promise(ffi_kv_namespace_put_raw(self, key, value, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -282,8 +284,8 @@ pub async fn KVNamespace::get_with_metadata_raw(self : KVNamespace, key : JsValu
 ///|
 pub async fn KVNamespace::delete(self : KVNamespace, key : String) -> Unit raise CfError {
   let raw = await_promise(ffi_kv_namespace_delete(self, key))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -299,13 +301,13 @@ pub fn CacheContext::as_js_value(self : CacheContext) -> JsValue {
 ///|
 pub async fn CacheContext::purge(self : CacheContext, options : CachePurgeOptions) -> CachePurgeResult raise CfError {
   let raw = await_promise(ffi_cache_context_purge(self, options.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  CachePurgeResult::from_js_value(raw)
 }
 
 ///|
 pub async fn CacheContext::invalidate(self : CacheContext, options : CachePurgeOptions) -> CachePurgeResult raise CfError {
   let raw = await_promise(ffi_cache_context_invalidate(self, options.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  CachePurgeResult::from_js_value(raw)
 }
 
 ///|
@@ -343,7 +345,7 @@ pub async fn Workflow::create_batch_raw(self : Workflow, options : JsValue) -> J
 /// Delete a batch of Workflow instances and their stored state. `deleteBatch` is limited to 100 instances at a time. Duplicate IDs are deleted once. The result contains one entry for each input position; IDs that do not exist are returned as per-instance errors.
 pub async fn Workflow::delete_batch(self : Workflow, instance_ids : Array[String]) -> WorkflowBatchDeleteResult raise CfError {
   let raw = await_promise(ffi_workflow_delete_batch(self, js_array_from_values(instance_ids.map(fn(__v) { js_from_string(__v) }))))
-  decode_data_struct(js_to_json(raw))
+  WorkflowBatchDeleteResult::from_js_value(raw)
 }
 
 ///|
@@ -366,55 +368,55 @@ pub fn WorkflowInstance::id(self : WorkflowInstance) -> String raise CfError {
 /// Pause the instance.
 pub async fn WorkflowInstance::pause(self : WorkflowInstance) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_pause(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Resume the instance. If it is already running, an error will be thrown.
 pub async fn WorkflowInstance::resume_(self : WorkflowInstance) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_resume_(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Terminate the instance. If it is errored, terminated or complete, an error will be thrown.
 pub async fn WorkflowInstance::terminate(self : WorkflowInstance, options? : WorkflowInstanceTerminateOptions) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_terminate(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Restart the instance. Optionally restart from a specific step, preserving cached results for all steps before it.
 pub async fn WorkflowInstance::restart(self : WorkflowInstance, options? : WorkflowInstanceRestartOptions) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_restart(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Delete the instance and its stored state.
 pub async fn WorkflowInstance::delete(self : WorkflowInstance) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_delete(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Returns the current status of the instance.
 pub async fn WorkflowInstance::status(self : WorkflowInstance) -> InstanceStatus raise CfError {
   let raw = await_promise(ffi_workflow_instance_status(self))
-  decode_data_struct(js_to_json(raw))
+  InstanceStatus::from_js_value(raw)
 }
 
 ///|
 /// Send an event to this instance.
 pub async fn WorkflowInstance::send_event_raw(self : WorkflowInstance, arg0 : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_workflow_instance_send_event_raw(self, arg0))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -471,8 +473,8 @@ pub fn Pipeline::as_js_value(self : Pipeline) -> JsValue {
 /// The Pipeline interface represents the type of a binding to a Pipeline
 pub async fn Pipeline::send_raw(self : Pipeline, records : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_pipeline_send_raw(self, records))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -585,8 +587,8 @@ pub async fn StreamVideoHandle::update_raw(self : StreamVideoHandle, params : Js
 /// Deletes a video and its copies from Cloudflare Stream.
 pub async fn StreamVideoHandle::delete(self : StreamVideoHandle) -> Unit raise CfError {
   let raw = await_promise(ffi_stream_video_handle_delete(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -648,8 +650,8 @@ pub async fn StreamWatermarks::get_raw(self : StreamWatermarks, watermark_id : S
 /// Deletes a watermark profile.
 pub async fn StreamWatermarks::delete(self : StreamWatermarks, watermark_id : String) -> Unit raise CfError {
   let raw = await_promise(ffi_stream_watermarks_delete(self, watermark_id))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -723,8 +725,8 @@ pub async fn StreamLiveInputHandle::update_raw(self : StreamLiveInputHandle, par
 /// Deletes a live input. Videos recorded from it are not deleted.
 pub async fn StreamLiveInputHandle::delete(self : StreamLiveInputHandle) -> Unit raise CfError {
   let raw = await_promise(ffi_stream_live_input_handle_delete(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -747,7 +749,7 @@ pub fn StreamScopedDownloads::as_js_value(self : StreamScopedDownloads) -> JsVal
 ///|
 /// Generates a download for a video when a video is ready to view. Available types are `default` and `audio`. Defaults to `default` when omitted.
 pub async fn StreamScopedDownloads::generate_raw(self : StreamScopedDownloads, download_type? : StreamDownloadType) -> JsValue raise CfError {
-  let raw = await_promise(ffi_stream_scoped_downloads_generate_raw(self, match download_type { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
+  let raw = await_promise(ffi_stream_scoped_downloads_generate_raw(self, match download_type { Some(v) => v.to_js_value(); None => js_undefined() }))
   raw
 }
 
@@ -761,9 +763,9 @@ pub async fn StreamScopedDownloads::get_raw(self : StreamScopedDownloads) -> JsV
 ///|
 /// Delete the downloads for a video. Available types are `default` and `audio`. Defaults to `default` when omitted.
 pub async fn StreamScopedDownloads::delete(self : StreamScopedDownloads, download_type? : StreamDownloadType) -> Unit raise CfError {
-  let raw = await_promise(ffi_stream_scoped_downloads_delete(self, match download_type { Some(v) => json_to_js(ToJson::to_json(v)); None => js_undefined() }))
-  let _ = raw
-  ()
+  let raw = await_promise(ffi_stream_scoped_downloads_delete(self, match download_type { Some(v) => v.to_js_value(); None => js_undefined() }))
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -808,8 +810,8 @@ pub async fn StreamScopedCaptions::get(self : StreamScopedCaptions, language : S
 /// Removes the captions or subtitles from a video.
 pub async fn StreamScopedCaptions::delete(self : StreamScopedCaptions, language : String) -> Unit raise CfError {
   let raw = await_promise(ffi_stream_scoped_captions_delete(self, language))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -825,12 +827,14 @@ pub fn R2Bucket::as_js_value(self : R2Bucket) -> JsValue {
 ///|
 pub async fn R2Bucket::head(self : R2Bucket, key : String) -> R2Object? raise CfError {
   let raw = await_promise(ffi_r2_bucket_head(self, key))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(R2Object::from_js_value(v))
+    Some(R2Object::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -860,14 +864,14 @@ pub fn R2Bucket::resume_multipart_upload(self : R2Bucket, key : String, upload_i
 ///|
 pub async fn R2Bucket::delete_raw(self : R2Bucket, keys : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_r2_bucket_delete_raw(self, keys))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
-pub async fn R2Bucket::list_raw(self : R2Bucket, options? : R2ListOptions) -> JsValue raise CfError {
-  let raw = await_promise(ffi_r2_bucket_list_raw(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  raw
+pub async fn R2Bucket::list(self : R2Bucket, options? : R2ListOptions) -> R2Objects raise CfError {
+  let raw = await_promise(ffi_r2_bucket_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  R2Objects::from_js_value(raw)
 }
 
 ///|
@@ -917,9 +921,9 @@ pub fn R2Object::checksums(self : R2Object) -> R2Checksums raise CfError {
 }
 
 ///|
-pub fn R2Object::uploaded(self : R2Object) -> JsValue raise CfError {
+pub fn R2Object::uploaded(self : R2Object) -> JsDate raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_get_uploaded(self))
-  raw
+  JsDate::from_js_value(raw)
 }
 
 ///|
@@ -931,7 +935,7 @@ pub fn R2Object::http_metadata(self : R2Object) -> JsValue raise CfError {
 ///|
 pub fn R2Object::custom_metadata(self : R2Object) -> Map[String, String] raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_get_custom_metadata(self))
-  decode_data_struct(js_to_json(raw))
+  js_to_string_map(raw)
 }
 
 ///|
@@ -955,8 +959,8 @@ pub fn R2Object::ssec_key_md5(self : R2Object) -> String raise CfError {
 ///|
 pub fn R2Object::write_http_metadata(self : R2Object, headers : Headers) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_write_http_metadata(self, headers))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -1006,9 +1010,9 @@ pub fn R2ObjectBody::checksums(self : R2ObjectBody) -> R2Checksums raise CfError
 }
 
 ///|
-pub fn R2ObjectBody::uploaded(self : R2ObjectBody) -> JsValue raise CfError {
+pub fn R2ObjectBody::uploaded(self : R2ObjectBody) -> JsDate raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_body_get_uploaded(self))
-  raw
+  JsDate::from_js_value(raw)
 }
 
 ///|
@@ -1020,7 +1024,7 @@ pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> JsValue raise CfError
 ///|
 pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Map[String, String] raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_body_get_custom_metadata(self))
-  decode_data_struct(js_to_json(raw))
+  js_to_string_map(raw)
 }
 
 ///|
@@ -1056,8 +1060,8 @@ pub fn R2ObjectBody::body_used(self : R2ObjectBody) -> Bool raise CfError {
 ///|
 pub fn R2ObjectBody::write_http_metadata(self : R2ObjectBody, headers : Headers) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_body_write_http_metadata(self, headers))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -1115,19 +1119,19 @@ pub fn R2MultipartUpload::upload_id(self : R2MultipartUpload) -> String raise Cf
 ///|
 pub async fn R2MultipartUpload::upload_part_raw(self : R2MultipartUpload, part_number : Double, value : JsValue, options? : JsValue) -> R2UploadedPart raise CfError {
   let raw = await_promise(ffi_r2_multipart_upload_upload_part_raw(self, part_number, value, js_opt_to_js(options)))
-  decode_data_struct(js_to_json(raw))
+  R2UploadedPart::from_js_value(raw)
 }
 
 ///|
 pub async fn R2MultipartUpload::abort(self : R2MultipartUpload) -> Unit raise CfError {
   let raw = await_promise(ffi_r2_multipart_upload_abort(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn R2MultipartUpload::complete(self : R2MultipartUpload, uploaded_parts : Array[R2UploadedPart]) -> R2Object raise CfError {
-  let raw = await_promise(ffi_r2_multipart_upload_complete(self, json_to_js(ToJson::to_json(uploaded_parts))))
+  let raw = await_promise(ffi_r2_multipart_upload_complete(self, { let __a = js_array_new(); for __v in uploaded_parts { js_array_push(__a, __v.to_js_value()) }; __a }))
   R2Object::from_js_value(raw)
 }
 
@@ -1201,7 +1205,7 @@ pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedS
   let __out : Array[D1Result] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(D1Result::from_js_value(__v))
   }
   __out
 }
@@ -1210,7 +1214,7 @@ pub async fn D1Database::batch(self : D1Database, statements : Array[D1PreparedS
 ///|
 pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult raise CfError {
   let raw = await_promise(ffi_d1_database_exec(self, query))
-  decode_data_struct(js_to_json(raw))
+  D1ExecResult::from_js_value(raw)
 }
 
 ///|
@@ -1250,7 +1254,7 @@ pub async fn D1DatabaseSession::batch(self : D1DatabaseSession, statements : Arr
   let __out : Array[D1Result] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(D1Result::from_js_value(__v))
   }
   __out
 }
@@ -1259,12 +1263,14 @@ pub async fn D1DatabaseSession::batch(self : D1DatabaseSession, statements : Arr
 ///|
 pub fn D1DatabaseSession::get_bookmark(self : D1DatabaseSession) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_d1_database_session_get_bookmark(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
@@ -1292,13 +1298,13 @@ pub async fn D1PreparedStatement::first_raw(self : D1PreparedStatement, col_name
 ///|
 pub async fn D1PreparedStatement::run(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(ffi_d1_prepared_statement_run(self))
-  decode_data_struct(js_to_json(raw))
+  D1Result::from_js_value(raw)
 }
 
 ///|
 pub async fn D1PreparedStatement::all(self : D1PreparedStatement) -> D1Result raise CfError {
   let raw = await_promise(ffi_d1_prepared_statement_all(self))
-  decode_data_struct(js_to_json(raw))
+  D1Result::from_js_value(raw)
 }
 
 ///|
@@ -1340,15 +1346,23 @@ pub fn Headers::as_js_value(self : Headers) -> JsValue {
 }
 
 ///|
+pub fn Headers::new_raw(init? : JsValue) -> Headers raise CfError {
+  let raw = unwrap_ffi_result(ffi_headers_ctor_new_raw(js_opt_to_js(init)))
+  Headers::from_js_value(raw)
+}
+
+///|
 /// The **`get()`** method of the Headers interface returns a byte string of all the values of a header within a Headers object with a given name. If the requested header doesn't exist in the Headers object, it returns null. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/get)
 pub fn Headers::get(self : Headers, name : String) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_headers_get(self, name))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
@@ -1391,42 +1405,24 @@ pub fn Headers::has(self : Headers, name : String) -> Bool raise CfError {
 /// The **`set()`** method of the Headers interface sets a new value for an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/set)
 pub fn Headers::set(self : Headers, name : String, value : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_headers_set(self, name, value))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`append()`** method of the Headers interface appends a new value onto an existing header inside a Headers object, or adds the header if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/append)
 pub fn Headers::append(self : Headers, name : String, value : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_headers_append(self, name, value))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)
 pub fn Headers::delete(self : Headers, name : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_headers_delete(self, name))
-  let _ = raw
-  ()
-}
-
-///|
-pub fn Headers::entries_raw(self : Headers) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_headers_entries_raw(self))
-  raw
-}
-
-///|
-pub fn Headers::keys_raw(self : Headers) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_headers_keys_raw(self))
-  raw
-}
-
-///|
-pub fn Headers::values_raw(self : Headers) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_headers_values_raw(self))
-  raw
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -1442,12 +1438,14 @@ pub fn Request::as_js_value(self : Request) -> JsValue {
 ///|
 pub fn Request::body(self : Request) -> ReadableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_request_get_body(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(ReadableStream::from_js_value(v))
+    Some(ReadableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -1487,12 +1485,14 @@ pub fn Request::redirect(self : Request) -> String raise CfError {
 ///|
 pub fn Request::fetcher(self : Request) -> Fetcher? raise CfError {
   let raw = unwrap_ffi_result(ffi_request_get_fetcher(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(Fetcher::from_js_value(v))
+    Some(Fetcher::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -1527,6 +1527,12 @@ pub fn Request::keepalive(self : Request) -> Bool raise CfError {
 pub fn Request::cache(self : Request) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_request_get_cache(self))
   raw
+}
+
+///|
+pub fn Request::new_raw(input : JsValue, init? : RequestInit) -> Request raise CfError {
+  let raw = unwrap_ffi_result(ffi_request_ctor_new_raw(input, match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Request::from_js_value(raw)
 }
 
 ///|
@@ -1585,12 +1591,14 @@ pub fn Response::as_js_value(self : Response) -> JsValue {
 ///|
 pub fn Response::body(self : Response) -> ReadableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_response_get_body(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(ReadableStream::from_js_value(v))
+    Some(ReadableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -1644,12 +1652,14 @@ pub fn Response::url(self : Response) -> String raise CfError {
 ///|
 pub fn Response::web_socket(self : Response) -> WebSocket? raise CfError {
   let raw = unwrap_ffi_result(ffi_response_get_web_socket(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(WebSocket::from_js_value(v))
+    Some(WebSocket::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -1663,6 +1673,30 @@ pub fn Response::cf(self : Response) -> JsValue raise CfError {
 pub fn Response::type_(self : Response) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_response_get_type_(self))
   raw
+}
+
+///|
+pub fn Response::new_raw(body? : JsValue, init? : ResponseInit) -> Response raise CfError {
+  let raw = unwrap_ffi_result(ffi_response_ctor_new_raw(js_opt_to_js(body), match init { Some(v) => v.to_js_value(); None => js_undefined() }))
+  Response::from_js_value(raw)
+}
+
+///|
+pub fn Response::error() -> Response raise CfError {
+  let raw = unwrap_ffi_result(ffi_response_static_error())
+  Response::from_js_value(raw)
+}
+
+///|
+pub fn Response::redirect(url : String, status? : Double) -> Response raise CfError {
+  let raw = unwrap_ffi_result(ffi_response_static_redirect(url, to_json_opt_to_js(status)))
+  Response::from_js_value(raw)
+}
+
+///|
+pub fn Response::static_json_raw(any : JsValue, maybe_init? : JsValue) -> Response raise CfError {
+  let raw = unwrap_ffi_result(ffi_response_static_static_json_raw(any, js_opt_to_js(maybe_init)))
+  Response::from_js_value(raw)
 }
 
 ///|
@@ -1730,6 +1764,12 @@ pub fn Blob::size(self : Blob) -> Double raise CfError {
 pub fn Blob::type_(self : Blob) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_blob_get_type_(self))
   js_as_string(raw)
+}
+
+///|
+pub fn Blob::new_raw(bits? : JsValue, options? : JsValue) -> Blob raise CfError {
+  let raw = unwrap_ffi_result(ffi_blob_ctor_new_raw(js_opt_to_js(bits), js_opt_to_js(options)))
+  Blob::from_js_value(raw)
 }
 
 ///|
@@ -1862,6 +1902,48 @@ pub fn URL::hash(self : URL) -> String raise CfError {
 }
 
 ///|
+pub fn URL::new_raw(url : JsValue, base? : JsValue) -> URL raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_ctor_new_raw(url, js_opt_to_js(base)))
+  URL::from_js_value(raw)
+}
+
+///|
+/// The **`URL.canParse()`** static method of the URL interface returns a boolean indicating whether or not an absolute URL, or a relative URL combined with a base URL, are parsable and valid. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/canParse_static)
+pub fn URL::can_parse_raw(url : JsValue, base? : JsValue) -> Bool raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_static_can_parse_raw(url, js_opt_to_js(base)))
+  js_as_bool(raw)
+}
+
+///|
+/// The **`URL.parse()`** static method of the URL interface returns a newly created URL object representing the URL defined by the parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/parse_static)
+pub fn URL::parse_raw(url : JsValue, base? : JsValue) -> URL? raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_static_parse_raw(url, js_opt_to_js(base)))
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(URL::from_js_value(__opt))
+  }
+}
+}
+
+///|
+/// The **`createObjectURL()`** static method of the URL interface creates a string containing a blob URL pointing to the object given in the parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/createObjectURL_static)
+pub fn URL::create_object_url_raw(object : JsValue) -> String raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_static_create_object_url_raw(object))
+  js_as_string(raw)
+}
+
+///|
+/// The **`revokeObjectURL()`** static method of the URL interface releases an existing object URL which was previously created by calling URL.createObjectURL(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/revokeObjectURL_static)
+pub fn URL::revoke_object_url(object_url : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_static_revoke_object_url(object_url))
+  { let _ = raw
+  () }
+}
+
+///|
 /// The **`toJSON()`** method of the URL interface returns a string containing a serialized version of the URL, although in practice it seems to have the same effect as URL.toString(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/toJSON)
 pub fn URL::to_json(self : URL) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_url_to_json(self))
@@ -1875,40 +1957,6 @@ pub fn URL::to_string(self : URL) -> String raise CfError {
 }
 
 ///|
-/// The **`URL.canParse()`** static method of the URL interface returns a boolean indicating whether or not an absolute URL, or a relative URL combined with a base URL, are parsable and valid. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/canParse_static)
-pub fn URL::can_parse_raw(self : URL, url : JsValue, base? : JsValue) -> Bool raise CfError {
-  let raw = unwrap_ffi_result(ffi_url_can_parse_raw(self, url, js_opt_to_js(base)))
-  js_as_bool(raw)
-}
-
-///|
-/// The **`URL.parse()`** static method of the URL interface returns a newly created URL object representing the URL defined by the parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/parse_static)
-pub fn URL::parse_raw(self : URL, url : JsValue, base? : JsValue) -> URL? raise CfError {
-  let raw = unwrap_ffi_result(ffi_url_parse_raw(self, url, js_opt_to_js(base)))
-  let v = raw
-  if js_is_nullish(v) {
-    None
-  } else {
-    Some(URL::from_js_value(v))
-  }
-}
-
-///|
-/// The **`createObjectURL()`** static method of the URL interface creates a string containing a blob URL pointing to the object given in the parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/createObjectURL_static)
-pub fn URL::create_object_url_raw(self : URL, object : JsValue) -> String raise CfError {
-  let raw = unwrap_ffi_result(ffi_url_create_object_url_raw(self, object))
-  js_as_string(raw)
-}
-
-///|
-/// The **`revokeObjectURL()`** static method of the URL interface releases an existing object URL which was previously created by calling URL.createObjectURL(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/revokeObjectURL_static)
-pub fn URL::revoke_object_url(self : URL, object_url : String) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_url_revoke_object_url(self, object_url))
-  let _ = raw
-  ()
-}
-
-///|
 pub fn FormData::from_js_value(v : JsValue) -> FormData {
   ffi_cast_form_data(v)
 }
@@ -1919,19 +1967,25 @@ pub fn FormData::as_js_value(self : FormData) -> JsValue {
 }
 
 ///|
+pub fn FormData::new() -> FormData raise CfError {
+  let raw = unwrap_ffi_result(ffi_form_data_ctor_new())
+  FormData::from_js_value(raw)
+}
+
+///|
 /// The **`append()`** method of the FormData interface appends a new value onto an existing key inside a FormData object, or adds the key if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/append)
 pub fn FormData::append_raw(self : FormData, name : String, value : JsValue, filename? : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_form_data_append_raw(self, name, value, js_opt_to_js(filename)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`delete()`** method of the FormData interface deletes a key and its value(s) from a FormData object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/delete)
 pub fn FormData::delete(self : FormData, name : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_form_data_delete(self, name))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -1959,26 +2013,8 @@ pub fn FormData::has(self : FormData, name : String) -> Bool raise CfError {
 /// The **`set()`** method of the FormData interface sets a new value for an existing key inside a FormData object, or adds the key/value if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/set)
 pub fn FormData::set_raw(self : FormData, name : String, value : JsValue, filename? : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_form_data_set_raw(self, name, value, js_opt_to_js(filename)))
-  let _ = raw
-  ()
-}
-
-///|
-pub fn FormData::entries_raw(self : FormData) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_form_data_entries_raw(self))
-  raw
-}
-
-///|
-pub fn FormData::keys_raw(self : FormData) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_form_data_keys_raw(self))
-  raw
-}
-
-///|
-pub fn FormData::values_raw(self : FormData) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_form_data_values_raw(self))
-  raw
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2012,6 +2048,27 @@ pub fn AbortSignal::onabort(self : AbortSignal) -> JsValue raise CfError {
 }
 
 ///|
+/// The **`AbortSignal.abort()`** static method returns an AbortSignal that is already set as aborted (and which does not trigger an abort event). [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/abort_static)
+pub fn AbortSignal::abort_raw(reason? : JsValue) -> AbortSignal raise CfError {
+  let raw = unwrap_ffi_result(ffi_abort_signal_static_abort_raw(js_opt_to_js(reason)))
+  AbortSignal::from_js_value(raw)
+}
+
+///|
+/// The **`AbortSignal.timeout()`** static method returns an AbortSignal that will automatically abort after a specified time. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/timeout_static)
+pub fn AbortSignal::timeout(delay : Double) -> AbortSignal raise CfError {
+  let raw = unwrap_ffi_result(ffi_abort_signal_static_timeout(delay))
+  AbortSignal::from_js_value(raw)
+}
+
+///|
+/// The **`AbortSignal.any()`** static method takes an iterable of abort signals and returns an AbortSignal. The returned abort signal is aborted when any of the input iterable abort signals are aborted. The abort reason will be set to the reason of the first signal that is aborted. If any of the given abort signals are already aborted then so will be the returned AbortSignal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/any_static)
+pub fn AbortSignal::any(signals : Array[AbortSignal]) -> AbortSignal raise CfError {
+  let raw = unwrap_ffi_result(ffi_abort_signal_static_any(js_array_from_values(signals.map(fn(__v) { AbortSignal::as_js_value(__v) }))))
+  AbortSignal::from_js_value(raw)
+}
+
+///|
 /// The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)
 pub fn AbortSignal::dispatch_event_raw(self : AbortSignal, event : JsValue) -> Bool raise CfError {
   let raw = unwrap_ffi_result(ffi_abort_signal_dispatch_event_raw(self, event))
@@ -2019,32 +2076,11 @@ pub fn AbortSignal::dispatch_event_raw(self : AbortSignal, event : JsValue) -> B
 }
 
 ///|
-/// The **`AbortSignal.abort()`** static method returns an AbortSignal that is already set as aborted (and which does not trigger an abort event). [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/abort_static)
-pub fn AbortSignal::abort_raw(self : AbortSignal, reason? : JsValue) -> AbortSignal raise CfError {
-  let raw = unwrap_ffi_result(ffi_abort_signal_abort_raw(self, js_opt_to_js(reason)))
-  AbortSignal::from_js_value(raw)
-}
-
-///|
-/// The **`AbortSignal.timeout()`** static method returns an AbortSignal that will automatically abort after a specified time. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/timeout_static)
-pub fn AbortSignal::timeout(self : AbortSignal, delay : Double) -> AbortSignal raise CfError {
-  let raw = unwrap_ffi_result(ffi_abort_signal_timeout(self, delay))
-  AbortSignal::from_js_value(raw)
-}
-
-///|
-/// The **`AbortSignal.any()`** static method takes an iterable of abort signals and returns an AbortSignal. The returned abort signal is aborted when any of the input iterable abort signals are aborted. The abort reason will be set to the reason of the first signal that is aborted. If any of the given abort signals are already aborted then so will be the returned AbortSignal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/any_static)
-pub fn AbortSignal::any(self : AbortSignal, signals : Array[AbortSignal]) -> AbortSignal raise CfError {
-  let raw = unwrap_ffi_result(ffi_abort_signal_any(self, js_array_from_values(signals.map(fn(__v) { AbortSignal::as_js_value(__v) }))))
-  AbortSignal::from_js_value(raw)
-}
-
-///|
 /// The **`throwIfAborted()`** method throws the signal's abort reason if the signal has been aborted; otherwise it does nothing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/throwIfAborted)
 pub fn AbortSignal::throw_if_aborted(self : AbortSignal) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_abort_signal_throw_if_aborted(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2075,36 +2111,42 @@ pub fn WebSocket::buffered_amount(self : WebSocket) -> Double raise CfError {
 /// The **`WebSocket.url`** read-only property returns the absolute URL of the WebSocket as resolved by the constructor. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/url)
 pub fn WebSocket::url(self : WebSocket) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_url(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
 /// The **`WebSocket.protocol`** read-only property returns the name of the sub-protocol the server selected; this will be one of the strings specified in the protocols parameter when creating the WebSocket object, or the empty string if no connection is established. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/protocol)
 pub fn WebSocket::protocol(self : WebSocket) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_protocol(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
 /// The **`WebSocket.extensions`** read-only property returns the extensions selected by the server. This is currently only the empty string or a list of extensions as negotiated by the connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/extensions)
 pub fn WebSocket::extensions(self : WebSocket) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_extensions(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
@@ -2139,6 +2181,12 @@ pub fn WebSocket::onerror(self : WebSocket) -> JsValue raise CfError {
 }
 
 ///|
+pub fn WebSocket::new_raw(url : String, protocols? : JsValue) -> WebSocket raise CfError {
+  let raw = unwrap_ffi_result(ffi_web_socket_ctor_new_raw(url, js_opt_to_js(protocols)))
+  WebSocket::from_js_value(raw)
+}
+
+///|
 /// The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)
 pub fn WebSocket::dispatch_event_raw(self : WebSocket, event : JsValue) -> Bool raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_dispatch_event_raw(self, event))
@@ -2148,31 +2196,31 @@ pub fn WebSocket::dispatch_event_raw(self : WebSocket, event : JsValue) -> Bool 
 ///|
 pub fn WebSocket::accept(self : WebSocket, options? : WebSocketAcceptOptions) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_accept(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)
 pub fn WebSocket::send_raw(self : WebSocket, message : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_send_raw(self, message))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`WebSocket.close()`** method closes the WebSocket connection or connection attempt, if any. If the connection is already CLOSED, this method does nothing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
 pub fn WebSocket::close(self : WebSocket, code? : Double, reason? : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_close(self, to_json_opt_to_js(code), string_opt_to_js(reason)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub fn WebSocket::serialize_attachment_raw(self : WebSocket, attachment : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_serialize_attachment_raw(self, attachment))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2199,11 +2247,17 @@ pub fn ReadableStream::locked(self : ReadableStream) -> Bool raise CfError {
 }
 
 ///|
+pub fn ReadableStream::new_raw(underlying_source? : JsValue, strategy? : JsValue) -> ReadableStream raise CfError {
+  let raw = unwrap_ffi_result(ffi_readable_stream_ctor_new_raw(js_opt_to_js(underlying_source), js_opt_to_js(strategy)))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
 /// The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)
 pub async fn ReadableStream::cancel_raw(self : ReadableStream, reason? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_readable_stream_cancel_raw(self, js_opt_to_js(reason)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2224,20 +2278,14 @@ pub fn ReadableStream::pipe_through_raw(self : ReadableStream, transform : JsVal
 /// The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)
 pub async fn ReadableStream::pipe_to_raw(self : ReadableStream, destination : WritableStream, options? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_readable_stream_pipe_to_raw(self, destination, js_opt_to_js(options)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)
 pub fn ReadableStream::tee_raw(self : ReadableStream) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_readable_stream_tee_raw(self))
-  raw
-}
-
-///|
-pub fn ReadableStream::values_raw(self : ReadableStream, options? : JsValue) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_readable_stream_values_raw(self, js_opt_to_js(options)))
   raw
 }
 
@@ -2254,15 +2302,21 @@ pub fn ReadableStreamDefaultReader::as_js_value(self : ReadableStreamDefaultRead
 ///|
 pub async fn ReadableStreamDefaultReader::closed(self : ReadableStreamDefaultReader) -> Unit raise CfError {
   let raw = await_promise(ffi_readable_stream_default_reader_get_closed(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
+}
+
+///|
+pub fn ReadableStreamDefaultReader::new(stream : ReadableStream) -> ReadableStreamDefaultReader raise CfError {
+  let raw = unwrap_ffi_result(ffi_readable_stream_default_reader_ctor_new(stream))
+  ReadableStreamDefaultReader::from_js_value(raw)
 }
 
 ///|
 pub async fn ReadableStreamDefaultReader::cancel_raw(self : ReadableStreamDefaultReader, reason? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_readable_stream_default_reader_cancel_raw(self, js_opt_to_js(reason)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2276,8 +2330,8 @@ pub async fn ReadableStreamDefaultReader::read_raw(self : ReadableStreamDefaultR
 /// The **`releaseLock()`** method of the ReadableStreamDefaultReader interface releases the reader's lock on the stream. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultReader/releaseLock)
 pub fn ReadableStreamDefaultReader::release_lock(self : ReadableStreamDefaultReader) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_readable_stream_default_reader_release_lock(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2298,19 +2352,25 @@ pub fn WritableStream::locked(self : WritableStream) -> Bool raise CfError {
 }
 
 ///|
+pub fn WritableStream::new_raw(underlying_sink? : JsValue, queuing_strategy? : JsValue) -> WritableStream raise CfError {
+  let raw = unwrap_ffi_result(ffi_writable_stream_ctor_new_raw(js_opt_to_js(underlying_sink), js_opt_to_js(queuing_strategy)))
+  WritableStream::from_js_value(raw)
+}
+
+///|
 /// The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)
 pub async fn WritableStream::abort_raw(self : WritableStream, reason? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_abort_raw(self, js_opt_to_js(reason)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`close()`** method of the WritableStream interface closes the associated stream. All chunks written before this method is called are sent before the returned promise is fulfilled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/close)
 pub async fn WritableStream::close(self : WritableStream) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_close(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2334,60 +2394,68 @@ pub fn WritableStreamDefaultWriter::as_js_value(self : WritableStreamDefaultWrit
 /// The **`closed`** read-only property of the WritableStreamDefaultWriter interface returns a Promise that fulfills if the stream becomes closed, or rejects if the stream errors or the writer's lock is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/closed)
 pub async fn WritableStreamDefaultWriter::closed(self : WritableStreamDefaultWriter) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_default_writer_get_closed(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`ready`** read-only property of the WritableStreamDefaultWriter interface returns a Promise that resolves when the desired size of the stream's internal queue transitions from non-positive to positive, signaling that it is no longer applying backpressure. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/ready)
 pub async fn WritableStreamDefaultWriter::ready(self : WritableStreamDefaultWriter) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_default_writer_get_ready(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`desiredSize`** read-only property of the WritableStreamDefaultWriter interface returns the desired size required to fill the stream's internal queue. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/desiredSize)
 pub fn WritableStreamDefaultWriter::desired_size(self : WritableStreamDefaultWriter) -> Double? raise CfError {
   let raw = unwrap_ffi_result(ffi_writable_stream_default_writer_get_desired_size(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_double(v))
+    Some(js_as_double(__opt))
   }
+}
+}
+
+///|
+pub fn WritableStreamDefaultWriter::new(stream : WritableStream) -> WritableStreamDefaultWriter raise CfError {
+  let raw = unwrap_ffi_result(ffi_writable_stream_default_writer_ctor_new(stream))
+  WritableStreamDefaultWriter::from_js_value(raw)
 }
 
 ///|
 /// The **`abort()`** method of the WritableStreamDefaultWriter interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/abort)
 pub async fn WritableStreamDefaultWriter::abort_raw(self : WritableStreamDefaultWriter, reason? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_default_writer_abort_raw(self, js_opt_to_js(reason)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`close()`** method of the WritableStreamDefaultWriter interface closes the associated writable stream. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/close)
 pub async fn WritableStreamDefaultWriter::close(self : WritableStreamDefaultWriter) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_default_writer_close(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`write()`** method of the WritableStreamDefaultWriter interface writes a passed chunk of data to a WritableStream and its underlying sink, then returns a Promise that resolves to indicate the success or failure of the write operation. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)
 pub async fn WritableStreamDefaultWriter::write_raw(self : WritableStreamDefaultWriter, chunk? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_writable_stream_default_writer_write_raw(self, js_opt_to_js(chunk)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// The **`releaseLock()`** method of the WritableStreamDefaultWriter interface releases the writer's lock on the corresponding stream. After the lock is released, the writer is no longer active. If the associated stream is errored when the lock is released, the writer will appear errored in the same way from now on; otherwise, the writer will appear closed. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/releaseLock)
 pub fn WritableStreamDefaultWriter::release_lock(self : WritableStreamDefaultWriter) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_writable_stream_default_writer_release_lock(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2592,19 +2660,21 @@ pub async fn Cache::delete_raw(self : Cache, request : JsValue, options? : Cache
 ///|
 pub async fn Cache::match_raw(self : Cache, request : JsValue, options? : CacheQueryOptions) -> Response? raise CfError {
   let raw = await_promise(ffi_cache_match_raw(self, request, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(Response::from_js_value(v))
+    Some(Response::from_js_value(__opt))
   }
+}
 }
 
 ///|
 pub async fn Cache::put_raw(self : Cache, request : JsValue, response : Response) -> Unit raise CfError {
   let raw = await_promise(ffi_cache_put_raw(self, request, response))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2643,12 +2713,14 @@ pub fn Ai::as_js_value(self : Ai) -> JsValue {
 ///|
 pub fn Ai::ai_gateway_log_id(self : Ai) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_ai_get_ai_gateway_log_id(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_string(v))
+    Some(js_as_string(__opt))
   }
+}
 }
 
 ///|
@@ -2689,7 +2761,7 @@ pub async fn Ai::models(self : Ai, params? : AiModelsSearchParams) -> Array[AiMo
   let __out : Array[AiModelsSearchObject] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(AiModelsSearchObject::from_js_value(__v))
   }
   __out
 }
@@ -2714,8 +2786,8 @@ pub fn AiGateway::as_js_value(self : AiGateway) -> JsValue {
 ///|
 pub async fn AiGateway::patch_log_raw(self : AiGateway, log_id : String, data : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_ai_gateway_patch_log_raw(self, log_id, data))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2800,42 +2872,42 @@ pub fn Vectorize::as_js_value(self : Vectorize) -> JsValue {
 /// Get information about the currently bound index.
 pub async fn Vectorize::describe(self : Vectorize) -> VectorizeIndexInfo raise CfError {
   let raw = await_promise(ffi_vectorize_describe(self))
-  decode_data_struct(js_to_json(raw))
+  VectorizeIndexInfo::from_js_value(raw)
 }
 
 ///|
 /// Use the provided vector to perform a similarity search across the index.
-pub async fn Vectorize::query_raw(self : Vectorize, vector : JsValue, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
-  let raw = await_promise(ffi_vectorize_query_raw(self, vector, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+pub async fn Vectorize::query(self : Vectorize, vector : Array[Double], options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
+  let raw = await_promise(ffi_vectorize_query(self, js_array_from_values(vector.map(fn(__v) { js_from_double(__v) })), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
+  VectorizeMatches::from_js_value(raw)
 }
 
 ///|
 /// Use the provided vector-id to perform a similarity search across the index.
 pub async fn Vectorize::query_by_id(self : Vectorize, vector_id : String, options? : VectorizeQueryOptions) -> VectorizeMatches raise CfError {
   let raw = await_promise(ffi_vectorize_query_by_id(self, vector_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  VectorizeMatches::from_js_value(raw)
 }
 
 ///|
 /// Insert a list of vectors into the index dataset. If a provided id exists, an error will be thrown.
 pub async fn Vectorize::insert(self : Vectorize, vectors : Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError {
-  let raw = await_promise(ffi_vectorize_insert(self, json_to_js(ToJson::to_json(vectors))))
-  decode_data_struct(js_to_json(raw))
+  let raw = await_promise(ffi_vectorize_insert(self, { let __a = js_array_new(); for __v in vectors { js_array_push(__a, __v.to_js_value()) }; __a }))
+  VectorizeAsyncMutation::from_js_value(raw)
 }
 
 ///|
 /// Upsert a list of vectors into the index dataset. If a provided id exists, it will be replaced with the new values.
 pub async fn Vectorize::upsert(self : Vectorize, vectors : Array[VectorizeVector]) -> VectorizeAsyncMutation raise CfError {
-  let raw = await_promise(ffi_vectorize_upsert(self, json_to_js(ToJson::to_json(vectors))))
-  decode_data_struct(js_to_json(raw))
+  let raw = await_promise(ffi_vectorize_upsert(self, { let __a = js_array_new(); for __v in vectors { js_array_push(__a, __v.to_js_value()) }; __a }))
+  VectorizeAsyncMutation::from_js_value(raw)
 }
 
 ///|
 /// Delete a list of vectors with a matching id.
 pub async fn Vectorize::delete_by_ids(self : Vectorize, ids : Array[String]) -> VectorizeAsyncMutation raise CfError {
   let raw = await_promise(ffi_vectorize_delete_by_ids(self, js_array_from_values(ids.map(fn(__v) { js_from_string(__v) }))))
-  decode_data_struct(js_to_json(raw))
+  VectorizeAsyncMutation::from_js_value(raw)
 }
 
 ///|
@@ -2847,7 +2919,7 @@ pub async fn Vectorize::get_by_ids(self : Vectorize, ids : Array[String]) -> Arr
   let __out : Array[VectorizeVector] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(VectorizeVector::from_js_value(__v))
   }
   __out
 }
@@ -2866,19 +2938,19 @@ pub fn Queue::as_js_value(self : Queue) -> JsValue {
 ///|
 pub async fn Queue::metrics(self : Queue) -> QueueMetrics raise CfError {
   let raw = await_promise(ffi_queue_metrics(self))
-  decode_data_struct(js_to_json(raw))
+  QueueMetrics::from_js_value(raw)
 }
 
 ///|
 pub async fn Queue::send_raw(self : Queue, message : JsValue, options? : QueueSendOptions) -> QueueSendResponse raise CfError {
   let raw = await_promise(ffi_queue_send_raw(self, message, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  QueueSendResponse::from_js_value(raw)
 }
 
 ///|
 pub async fn Queue::send_batch_raw(self : Queue, messages : JsValue, options? : QueueSendBatchOptions) -> QueueSendBatchResponse raise CfError {
   let raw = await_promise(ffi_queue_send_batch_raw(self, messages, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  QueueSendBatchResponse::from_js_value(raw)
 }
 
 ///|
@@ -2966,8 +3038,8 @@ pub fn Socket::writable(self : Socket) -> WritableStream raise CfError {
 ///|
 pub async fn Socket::closed(self : Socket) -> Unit raise CfError {
   let raw = await_promise(ffi_socket_get_closed(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -2997,8 +3069,8 @@ pub fn Socket::protocol(self : Socket) -> JsValue raise CfError {
 ///|
 pub async fn Socket::close(self : Socket) -> Unit raise CfError {
   let raw = await_promise(ffi_socket_close(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3020,8 +3092,8 @@ pub fn AnalyticsEngineDataset::as_js_value(self : AnalyticsEngineDataset) -> JsV
 ///|
 pub fn AnalyticsEngineDataset::write_data_point(self : AnalyticsEngineDataset, event? : AnalyticsEngineDataPoint) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_analytics_engine_dataset_write_data_point(self, match event { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3038,7 +3110,7 @@ pub fn RateLimit::as_js_value(self : RateLimit) -> JsValue {
 /// Rate limit a request based on the provided options.
 pub async fn RateLimit::limit(self : RateLimit, options : RateLimitOptions) -> RateLimitOutcome raise CfError {
   let raw = await_promise(ffi_rate_limit_limit(self, options.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  RateLimitOutcome::from_js_value(raw)
 }
 
 ///|
@@ -3101,7 +3173,7 @@ pub fn SendEmail::as_js_value(self : SendEmail) -> JsValue {
 ///|
 pub async fn SendEmail::send_raw(self : SendEmail, message : JsValue) -> EmailSendResult raise CfError {
   let raw = await_promise(ffi_send_email_send_raw(self, message))
-  decode_data_struct(js_to_json(raw))
+  EmailSendResult::from_js_value(raw)
 }
 
 ///|
@@ -3123,35 +3195,35 @@ pub fn Container::running(self : Container) -> Bool raise CfError {
 ///|
 pub fn Container::images(self : Container) -> Map[String, String] raise CfError {
   let raw = unwrap_ffi_result(ffi_container_get_images(self))
-  decode_data_struct(js_to_json(raw))
+  js_to_string_map(raw)
 }
 
 ///|
 pub fn Container::start_raw(self : Container, options? : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_container_start_raw(self, js_opt_to_js(options)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn Container::monitor(self : Container) -> Unit raise CfError {
   let raw = await_promise(ffi_container_monitor(self))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn Container::destroy_raw(self : Container, error? : JsValue) -> Unit raise CfError {
   let raw = await_promise(ffi_container_destroy_raw(self, js_opt_to_js(error)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub fn Container::signal(self : Container, signo : Double) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_container_signal(self, signo))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3161,37 +3233,37 @@ pub fn Container::get_tcp_port(self : Container, port : Double) -> Fetcher raise
 }
 
 ///|
-pub async fn Container::set_inactivity_timeout_raw(self : Container, duration_ms : JsValue) -> Unit raise CfError {
-  let raw = await_promise(ffi_container_set_inactivity_timeout_raw(self, duration_ms))
-  let _ = raw
-  ()
+pub async fn Container::set_inactivity_timeout(self : Container, duration_ms : Int64) -> Unit raise CfError {
+  let raw = await_promise(ffi_container_set_inactivity_timeout(self, js_from_int64(duration_ms)))
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn Container::intercept_outbound_http(self : Container, addr : String, binding : Fetcher) -> Unit raise CfError {
   let raw = await_promise(ffi_container_intercept_outbound_http(self, addr, binding))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn Container::intercept_all_outbound_http(self : Container, binding : Fetcher) -> Unit raise CfError {
   let raw = await_promise(ffi_container_intercept_all_outbound_http(self, binding))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub async fn Container::snapshot_container(self : Container, options? : ContainerSnapshotOptions) -> ContainerSnapshot raise CfError {
   let raw = await_promise(ffi_container_snapshot_container(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  ContainerSnapshot::from_js_value(raw)
 }
 
 ///|
 pub async fn Container::intercept_outbound_https(self : Container, addr : String, binding : Fetcher) -> Unit raise CfError {
   let raw = await_promise(ffi_container_intercept_outbound_https(self, addr, binding))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3203,12 +3275,14 @@ pub async fn Container::exec_raw(self : Container, cmd : Array[String], options?
 ///|
 pub async fn Container::inspect(self : Container) -> ContainerInfo? raise CfError {
   let raw = await_promise(ffi_container_inspect(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(decode_data_struct(js_to_json(v)))
+    Some(ContainerInfo::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -3224,34 +3298,40 @@ pub fn ExecProcess::as_js_value(self : ExecProcess) -> JsValue {
 ///|
 pub fn ExecProcess::stdin(self : ExecProcess) -> WritableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_get_stdin(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(WritableStream::from_js_value(v))
+    Some(WritableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|
 pub fn ExecProcess::stdout(self : ExecProcess) -> ReadableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_get_stdout(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(ReadableStream::from_js_value(v))
+    Some(ReadableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|
 pub fn ExecProcess::stderr(self : ExecProcess) -> ReadableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_get_stderr(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(ReadableStream::from_js_value(v))
+    Some(ReadableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -3281,15 +3361,15 @@ pub async fn ExecProcess::output_raw(self : ExecProcess) -> JsValue raise CfErro
 ///|
 pub fn ExecProcess::kill(self : ExecProcess, signal? : Double) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_kill(self, to_json_opt_to_js(signal)))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 pub fn ExecProcess::resize(self : ExecProcess, cols : Double, rows : Double) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_resize(self, cols, rows))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3365,7 +3445,7 @@ pub async fn BrowserRun::quick_action_raw(self : BrowserRun, action : String, op
 /// Acquire a new browser session and return its metadata.
 pub async fn BrowserRun::acquire(self : BrowserRun, options? : BrowserRunAcquireOptions) -> BrowserRunAcquireResult raise CfError {
   let raw = await_promise(ffi_browser_run_acquire(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunAcquireResult::from_js_value(raw)
 }
 
 ///|
@@ -3386,7 +3466,7 @@ pub async fn BrowserRun::connect_session(self : BrowserRun, session_id : String,
 /// Mint an authenticated live-view link for a browser session.
 pub async fn BrowserRun::get_live_view(self : BrowserRun, session_id : String, options? : BrowserRunLiveViewOptions) -> BrowserRunLiveView raise CfError {
   let raw = await_promise(ffi_browser_run_get_live_view(self, session_id, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunLiveView::from_js_value(raw)
 }
 
 ///|
@@ -3398,7 +3478,7 @@ pub async fn BrowserRun::list_sessions(self : BrowserRun, options? : BrowserRunL
   let __out : Array[BrowserRunSession] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(BrowserRunSession::from_js_value(__v))
   }
   __out
 }
@@ -3413,7 +3493,7 @@ pub async fn BrowserRun::history(self : BrowserRun, options? : BrowserRunHistory
   let __out : Array[BrowserRunSession] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(BrowserRunSession::from_js_value(__v))
   }
   __out
 }
@@ -3423,26 +3503,28 @@ pub async fn BrowserRun::history(self : BrowserRun, options? : BrowserRunHistory
 /// Return the caller's browser-session and browser-time limits.
 pub async fn BrowserRun::limits(self : BrowserRun) -> BrowserRunLimits raise CfError {
   let raw = await_promise(ffi_browser_run_limits(self))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunLimits::from_js_value(raw)
 }
 
 ///|
 /// Return details for one browser session, or `null` when it does not exist.
 pub async fn BrowserRun::get_session(self : BrowserRun, session_id : String) -> BrowserRunSession? raise CfError {
   let raw = await_promise(ffi_browser_run_get_session(self, session_id))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(decode_data_struct(js_to_json(v)))
+    Some(BrowserRunSession::from_js_value(__opt))
   }
+}
 }
 
 ///|
 /// Close a browser session.
 pub async fn BrowserRun::close_session(self : BrowserRun, session_id : String) -> BrowserRunCloseSessionResult raise CfError {
   let raw = await_promise(ffi_browser_run_close_session(self, session_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunCloseSessionResult::from_js_value(raw)
 }
 
 ///|
@@ -3483,7 +3565,7 @@ pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[Brows
   let __out : Array[BrowserRunDevToolsTarget] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(BrowserRunDevToolsTarget::from_js_value(__v))
   }
   __out
 }
@@ -3502,13 +3584,13 @@ pub fn BrowserRunDevtools::as_js_value(self : BrowserRunDevtools) -> JsValue {
 ///|
 pub async fn BrowserRunDevtools::get_version(self : BrowserRunDevtools, session_id : String) -> BrowserRunDevToolsVersion raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_get_version(self, session_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunDevToolsVersion::from_js_value(raw)
 }
 
 ///|
 pub async fn BrowserRunDevtools::get_protocol(self : BrowserRunDevtools, session_id : String) -> BrowserRunDevToolsProtocol raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_get_protocol(self, session_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunDevToolsProtocol::from_js_value(raw)
 }
 
 ///|
@@ -3519,7 +3601,7 @@ pub async fn BrowserRunDevtools::list_targets(self : BrowserRunDevtools, session
   let __out : Array[BrowserRunDevToolsTarget] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(BrowserRunDevToolsTarget::from_js_value(__v))
   }
   __out
 }
@@ -3528,25 +3610,25 @@ pub async fn BrowserRunDevtools::list_targets(self : BrowserRunDevtools, session
 ///|
 pub async fn BrowserRunDevtools::get_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunDevToolsTarget raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_get_target(self, session_id, target_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunDevToolsTarget::from_js_value(raw)
 }
 
 ///|
 pub async fn BrowserRunDevtools::new_target(self : BrowserRunDevtools, session_id : String, url? : String, options? : BrowserRunTargetOptions) -> BrowserRunDevToolsTarget raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_new_target(self, session_id, string_opt_to_js(url), match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunDevToolsTarget::from_js_value(raw)
 }
 
 ///|
 pub async fn BrowserRunDevtools::activate_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunTargetActionResult raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_activate_target(self, session_id, target_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunTargetActionResult::from_js_value(raw)
 }
 
 ///|
 pub async fn BrowserRunDevtools::close_target(self : BrowserRunDevtools, session_id : String, target_id : String) -> BrowserRunTargetActionResult raise CfError {
   let raw = await_promise(ffi_browser_run_devtools_close_target(self, session_id, target_id))
-  decode_data_struct(js_to_json(raw))
+  BrowserRunTargetActionResult::from_js_value(raw)
 }
 
 ///|
@@ -3584,8 +3666,8 @@ pub async fn AiSearchNamespace::create_raw(self : AiSearchNamespace, config : Js
 /// Delete an instance from the bound namespace.
 pub async fn AiSearchNamespace::delete(self : AiSearchNamespace, name : String) -> Unit raise CfError {
   let raw = await_promise(ffi_ai_search_namespace_delete(self, name))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3644,21 +3726,21 @@ pub async fn AiSearchInstance::chat_completions_raw(self : AiSearchInstance, par
 /// Update the instance configuration.
 pub async fn AiSearchInstance::update_raw(self : AiSearchInstance, config : JsValue) -> AiSearchInstanceInfo raise CfError {
   let raw = await_promise(ffi_ai_search_instance_update_raw(self, config))
-  decode_data_struct(js_to_json(raw))
+  AiSearchInstanceInfo::from_js_value(raw)
 }
 
 ///|
 /// Get metadata about this instance.
 pub async fn AiSearchInstance::info(self : AiSearchInstance) -> AiSearchInstanceInfo raise CfError {
   let raw = await_promise(ffi_ai_search_instance_info(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchInstanceInfo::from_js_value(raw)
 }
 
 ///|
 /// Get instance statistics (item count, indexing status, etc.).
 pub async fn AiSearchInstance::stats(self : AiSearchInstance) -> AiSearchStatsResponse raise CfError {
   let raw = await_promise(ffi_ai_search_instance_stats(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchStatsResponse::from_js_value(raw)
 }
 
 ///|
@@ -3682,14 +3764,14 @@ pub async fn AiSearchItems::list_raw(self : AiSearchItems, params? : AiSearchLis
 /// Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
 pub async fn AiSearchItems::upload_raw(self : AiSearchItems, name : String, content : JsValue, options? : AiSearchUploadItemOptions) -> AiSearchItemInfo raise CfError {
   let raw = await_promise(ffi_ai_search_items_upload_raw(self, name, content, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  AiSearchItemInfo::from_js_value(raw)
 }
 
 ///|
 /// Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.
 pub async fn AiSearchItems::upload_and_poll_raw(self : AiSearchItems, name : String, content : JsValue, options? : JsValue) -> AiSearchItemInfo raise CfError {
   let raw = await_promise(ffi_ai_search_items_upload_and_poll_raw(self, name, content, js_opt_to_js(options)))
-  decode_data_struct(js_to_json(raw))
+  AiSearchItemInfo::from_js_value(raw)
 }
 
 ///|
@@ -3703,8 +3785,8 @@ pub fn AiSearchItems::get(self : AiSearchItems, item_id : String) -> AiSearchIte
 /// Delete an item from the instance.
 pub async fn AiSearchItems::delete(self : AiSearchItems, item_id : String) -> Unit raise CfError {
   let raw = await_promise(ffi_ai_search_items_delete(self, item_id))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3721,7 +3803,7 @@ pub fn AiSearchItem::as_js_value(self : AiSearchItem) -> JsValue {
 /// Get metadata about this item.
 pub async fn AiSearchItem::info(self : AiSearchItem) -> AiSearchItemInfo raise CfError {
   let raw = await_promise(ffi_ai_search_item_info(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchItemInfo::from_js_value(raw)
 }
 
 ///|
@@ -3735,7 +3817,7 @@ pub async fn AiSearchItem::download(self : AiSearchItem) -> AiSearchItemContentR
 /// Trigger re-indexing of this item.
 pub async fn AiSearchItem::sync(self : AiSearchItem) -> AiSearchItemInfo raise CfError {
   let raw = await_promise(ffi_ai_search_item_sync(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchItemInfo::from_js_value(raw)
 }
 
 ///|
@@ -3807,7 +3889,7 @@ pub async fn AiSearchJobs::list_raw(self : AiSearchJobs, params? : AiSearchListJ
 /// Create a new indexing job.
 pub async fn AiSearchJobs::create(self : AiSearchJobs, params? : AiSearchCreateJobParams) -> AiSearchJobInfo raise CfError {
   let raw = await_promise(ffi_ai_search_jobs_create(self, match params { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  AiSearchJobInfo::from_js_value(raw)
 }
 
 ///|
@@ -3831,7 +3913,7 @@ pub fn AiSearchJob::as_js_value(self : AiSearchJob) -> JsValue {
 /// Get metadata about this job.
 pub async fn AiSearchJob::info(self : AiSearchJob) -> AiSearchJobInfo raise CfError {
   let raw = await_promise(ffi_ai_search_job_info(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchJobInfo::from_js_value(raw)
 }
 
 ///|
@@ -3845,7 +3927,7 @@ pub async fn AiSearchJob::logs_raw(self : AiSearchJob, params? : AiSearchJobLogs
 /// Cancel a running job.
 pub async fn AiSearchJob::cancel(self : AiSearchJob) -> AiSearchJobInfo raise CfError {
   let raw = await_promise(ffi_ai_search_job_cancel(self))
-  decode_data_struct(js_to_json(raw))
+  AiSearchJobInfo::from_js_value(raw)
 }
 
 ///|
@@ -3869,8 +3951,8 @@ pub async fn AgentMemoryNamespace::get_profile(self : AgentMemoryNamespace, prof
 /// Soft-delete a profile and schedule deferred purge. Marks all memories and messages as deleted.
 pub async fn AgentMemoryNamespace::delete_profile(self : AgentMemoryNamespace, profile_name : String) -> Unit raise CfError {
   let raw = await_promise(ffi_agent_memory_namespace_delete_profile(self, profile_name))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3887,58 +3969,58 @@ pub fn AgentMemoryProfile::as_js_value(self : AgentMemoryProfile) -> JsValue {
 /// Retrieve a memory by ID.
 pub async fn AgentMemoryProfile::get(self : AgentMemoryProfile, memory_id : String) -> AgentMemoryMemory raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_get(self, memory_id))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryMemory::from_js_value(raw)
 }
 
 ///|
 /// Delete a memory by ID. Removes the memory and any source messages linked by the memory's source message IDs.
 pub async fn AgentMemoryProfile::delete(self : AgentMemoryProfile, memory_id : String) -> AgentMemoryMemory raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_delete(self, memory_id))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryMemory::from_js_value(raw)
 }
 
 ///|
 /// Store a memory in this profile. The content is automatically classified, summarized, and indexed.
 pub async fn AgentMemoryProfile::remember(self : AgentMemoryProfile, memory : AgentMemoryIncomingMemory) -> AgentMemoryMemory raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_remember(self, memory.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryMemory::from_js_value(raw)
 }
 
 ///|
 /// Extract memories from a conversation.
 pub async fn AgentMemoryProfile::ingest_raw(self : AgentMemoryProfile, messages : JsValue, options? : AgentMemoryIngestOptions) -> Unit raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_ingest_raw(self, messages, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
 /// Get a profile summary.
 pub async fn AgentMemoryProfile::get_summary(self : AgentMemoryProfile, options? : AgentMemoryGetSummaryOptions) -> AgentMemoryGetSummaryResponse raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_get_summary(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryGetSummaryResponse::from_js_value(raw)
 }
 
 ///|
 /// Recall memories in this profile.
 pub async fn AgentMemoryProfile::recall(self : AgentMemoryProfile, query : String, options? : AgentMemoryRecallOptions) -> AgentMemoryRecallResult raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_recall(self, query, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryRecallResult::from_js_value(raw)
 }
 
 ///|
 /// List active memories in this profile. Returns a paginated, filterable view of stored memories. Superseded versions are excluded. Use the returned `cursor` (when present) to fetch the next page.
 pub async fn AgentMemoryProfile::list(self : AgentMemoryProfile, options? : AgentMemoryListMemoriesOptions) -> AgentMemoryListMemoriesResult raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_list(self, match options { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  AgentMemoryListMemoriesResult::from_js_value(raw)
 }
 
 ///|
 /// Soft-delete every memory and message in this profile that is tagged with `sessionId`. Idempotent: deleting a sessionId that has no rows is a no-op.
 pub async fn AgentMemoryProfile::delete_session(self : AgentMemoryProfile, session_id : String) -> Unit raise CfError {
   let raw = await_promise(ffi_agent_memory_profile_delete_session(self, session_id))
-  let _ = raw
-  ()
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -3954,7 +4036,7 @@ pub fn AnalyticsSQLBinding::as_js_value(self : AnalyticsSQLBinding) -> JsValue {
 ///|
 pub async fn AnalyticsSQLBinding::query(self : AnalyticsSQLBinding, request : AnalyticsSQLQuery) -> AnalyticsSQLResult raise CfError {
   let raw = await_promise(ffi_analytics_sql_binding_query(self, request.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  AnalyticsSQLResult::from_js_value(raw)
 }
 
 ///|
@@ -3971,7 +4053,7 @@ pub fn Artifacts::as_js_value(self : Artifacts) -> JsValue {
 /// Create a new repository with an initial access token.
 pub async fn Artifacts::create_raw(self : Artifacts, name : String, opts? : JsValue) -> ArtifactsCreateRepoResult raise CfError {
   let raw = await_promise(ffi_artifacts_create_raw(self, name, js_opt_to_js(opts)))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsCreateRepoResult::from_js_value(raw)
 }
 
 ///|
@@ -3985,14 +4067,14 @@ pub async fn Artifacts::get(self : Artifacts, name : String) -> ArtifactsRepo ra
 /// Import a repository from an external git remote.
 pub async fn Artifacts::import_raw(self : Artifacts, params : JsValue) -> ArtifactsCreateRepoResult raise CfError {
   let raw = await_promise(ffi_artifacts_import_raw(self, params))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsCreateRepoResult::from_js_value(raw)
 }
 
 ///|
 /// List repositories with cursor-based pagination.
 pub async fn Artifacts::list_raw(self : Artifacts, opts? : JsValue) -> ArtifactsRepoListResult raise CfError {
   let raw = await_promise(ffi_artifacts_list_raw(self, js_opt_to_js(opts)))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsRepoListResult::from_js_value(raw)
 }
 
 ///|
@@ -4016,14 +4098,14 @@ pub fn ArtifactsRepo::as_js_value(self : ArtifactsRepo) -> JsValue {
 /// Create an access token for this repo.
 pub async fn ArtifactsRepo::create_token_raw(self : ArtifactsRepo, scope? : JsValue, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
   let raw = await_promise(ffi_artifacts_repo_create_token_raw(self, js_opt_to_js(scope), to_json_opt_to_js(ttl)))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsCreateTokenResult::from_js_value(raw)
 }
 
 ///|
 /// List tokens for this repo (metadata only, no plaintext).
 pub async fn ArtifactsRepo::list_tokens(self : ArtifactsRepo) -> ArtifactsTokenListResult raise CfError {
   let raw = await_promise(ffi_artifacts_repo_list_tokens(self))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsTokenListResult::from_js_value(raw)
 }
 
 ///|
@@ -4037,19 +4119,21 @@ pub async fn ArtifactsRepo::revoke_token(self : ArtifactsRepo, token_or_id : Str
 /// Retrieve current repository metadata. Each call performs a fresh lookup.
 pub async fn ArtifactsRepo::info(self : ArtifactsRepo) -> ArtifactsRepoInfo raise CfError {
   let raw = await_promise(ffi_artifacts_repo_info(self))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsRepoInfo::from_js_value(raw)
 }
 
 ///|
 /// Read the raw bytes of a Git blob by object ID.
 pub async fn ArtifactsRepo::read_blob(self : ArtifactsRepo, hash : String) -> Blob? raise CfError {
   let raw = await_promise(ffi_artifacts_repo_read_blob(self, hash))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(Blob::from_js_value(v))
+    Some(Blob::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -4063,24 +4147,28 @@ pub async fn ArtifactsRepo::read_tree_raw(self : ArtifactsRepo, opts? : JsValue)
 /// Decode a Git commit by object ID.
 pub async fn ArtifactsRepo::read_commit(self : ArtifactsRepo, hash : String) -> ArtifactsCommitMetadata? raise CfError {
   let raw = await_promise(ffi_artifacts_repo_read_commit(self, hash))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(decode_data_struct(js_to_json(v)))
+    Some(ArtifactsCommitMetadata::from_js_value(__opt))
   }
+}
 }
 
 ///|
 /// Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .
 pub async fn ArtifactsRepo::read_file_raw(self : ArtifactsRepo, args : JsValue) -> Blob? raise CfError {
   let raw = await_promise(ffi_artifacts_repo_read_file_raw(self, args))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(Blob::from_js_value(v))
+    Some(Blob::from_js_value(__opt))
   }
+}
 }
 
 ///|
@@ -4092,7 +4180,7 @@ pub async fn ArtifactsRepo::log_raw(self : ArtifactsRepo, opts? : JsValue) -> Ar
   let __out : Array[ArtifactsCommitMetadata] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
-    __out.push(decode_data_struct(js_to_json(__v)))
+    __out.push(ArtifactsCommitMetadata::from_js_value(__v))
   }
   __out
 }
@@ -4102,14 +4190,14 @@ pub async fn ArtifactsRepo::log_raw(self : ArtifactsRepo, opts? : JsValue) -> Ar
 /// List repository refs (branches, tags, and `HEAD` target) with optional prefix filtering and cursor pagination. `peeledHash` is populated only when an annotated tag peels to a commit within peel limits (omitted for lightweight tags, tags targeting trees/blobs, or tags that cannot be peeled).
 pub async fn ArtifactsRepo::list_refs(self : ArtifactsRepo, opts? : ArtifactsListRefsOptions) -> ArtifactsListRefsResult raise CfError {
   let raw = await_promise(ffi_artifacts_repo_list_refs(self, match opts { Some(v) => v.to_js_value(); None => js_undefined() }))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsListRefsResult::from_js_value(raw)
 }
 
 ///|
 /// Fork this repo to a new repo.
 pub async fn ArtifactsRepo::fork_raw(self : ArtifactsRepo, name : String, opts? : JsValue) -> ArtifactsCreateRepoResult raise CfError {
   let raw = await_promise(ffi_artifacts_repo_fork_raw(self, name, js_opt_to_js(opts)))
-  decode_data_struct(js_to_json(raw))
+  ArtifactsCreateRepoResult::from_js_value(raw)
 }
 
 ///|
@@ -4140,7 +4228,7 @@ pub async fn Flagship::get_value_raw(self : Flagship, flag_key : String, default
 /// Get a flag value with full evaluation details, inferring its expected type from the default value.
 pub async fn Flagship::get_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
   let raw = await_promise(ffi_flagship_get_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
-  decode_data_struct(js_to_json(raw))
+  FlagshipEvaluationDetails::from_js_value(raw)
 }
 
 ///|
@@ -4175,28 +4263,28 @@ pub async fn Flagship::get_object_value_raw(self : Flagship, flag_key : String, 
 /// Get a boolean flag value with full evaluation details.
 pub async fn Flagship::get_boolean_details_raw(self : Flagship, flag_key : String, default_value : Bool, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
   let raw = await_promise(ffi_flagship_get_boolean_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
-  decode_data_struct(js_to_json(raw))
+  FlagshipEvaluationDetails::from_js_value(raw)
 }
 
 ///|
 /// Get a string flag value with full evaluation details.
 pub async fn Flagship::get_string_details_raw(self : Flagship, flag_key : String, default_value : String, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
   let raw = await_promise(ffi_flagship_get_string_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
-  decode_data_struct(js_to_json(raw))
+  FlagshipEvaluationDetails::from_js_value(raw)
 }
 
 ///|
 /// Get a number flag value with full evaluation details.
 pub async fn Flagship::get_number_details_raw(self : Flagship, flag_key : String, default_value : Double, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
   let raw = await_promise(ffi_flagship_get_number_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
-  decode_data_struct(js_to_json(raw))
+  FlagshipEvaluationDetails::from_js_value(raw)
 }
 
 ///|
 /// Get an object flag value with full evaluation details.
 pub async fn Flagship::get_object_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context? : JsValue) -> FlagshipEvaluationDetails raise CfError {
   let raw = await_promise(ffi_flagship_get_object_details_raw(self, flag_key, default_value, js_opt_to_js(context)))
-  decode_data_struct(js_to_json(raw))
+  FlagshipEvaluationDetails::from_js_value(raw)
 }
 
 ///|
@@ -4427,7 +4515,7 @@ pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMee
 /// Adds a participant to this meeting and returns their details and join token.
 pub async fn RealtimeKitMeeting::add_participant(self : RealtimeKitMeeting, options : RealtimeKitAddParticipantOptions) -> RealtimeKitParticipant raise CfError {
   let raw = await_promise(ffi_realtime_kit_meeting_add_participant(self, options.to_js_value()))
-  decode_data_struct(js_to_json(raw))
+  RealtimeKitParticipant::from_js_value(raw)
 }
 
 ///|
@@ -4475,7 +4563,7 @@ pub fn K2Producer::as_js_value(self : K2Producer) -> JsValue {
 /// Atomically appends a batch of opaque records to the stream.
 pub async fn K2Producer::send_raw(self : K2Producer, records : JsValue) -> K2ProduceResult raise CfError {
   let raw = await_promise(ffi_k2_producer_send_raw(self, records))
-  decode_data_struct(js_to_json(raw))
+  K2ProduceResult::from_js_value(raw)
 }
 
 ///|
@@ -4555,18 +4643,20 @@ pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResp
 ///|
 pub fn AwsCredentialBindingResponse::headers(self : AwsCredentialBindingResponse) -> Map[String, String] raise CfError {
   let raw = unwrap_ffi_result(ffi_aws_credential_binding_response_get_headers(self))
-  decode_data_struct(js_to_json(raw))
+  js_to_string_map(raw)
 }
 
 ///|
 pub fn AwsCredentialBindingResponse::body(self : AwsCredentialBindingResponse) -> ReadableStream? raise CfError {
   let raw = unwrap_ffi_result(ffi_aws_credential_binding_response_get_body(self))
-  let v = raw
-  if js_is_nullish(v) {
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
     None
   } else {
-    Some(ReadableStream::from_js_value(v))
+    Some(ReadableStream::from_js_value(__opt))
   }
+}
 }
 
 ///|

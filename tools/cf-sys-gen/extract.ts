@@ -28,13 +28,14 @@ const RESERVED_MBT_IDENTS = new Set([
 ]);
 
 const SCALAR_KINDS = new Set([
-  "void", "string", "bool", "double", "int", "bytes", "json", "js_value", "string_map",
+  "void", "string", "bool", "double", "int", "int64", "bytes", "date", "json", "js_value", "string_map",
 ]);
 
 type DeclNode = ts.InterfaceDeclaration | ts.ClassDeclaration;
 type DeclMap = Map<string, DeclNode[]>;
+type VarDeclMap = Map<string, ts.VariableDeclaration[]>;
 type TypeAliasMap = Map<string, ts.TypeAliasDeclaration>;
-type MethodLike = ts.MethodSignature | ts.MethodDeclaration;
+type MethodLike = ts.MethodSignature | ts.MethodDeclaration | ts.ConstructSignatureDeclaration | ts.ConstructorDeclaration;
 
 interface LiteralUnionInfo {
   base: "string" | "number";
@@ -49,6 +50,8 @@ interface BranchEntry {
 
 interface ExtractContext {
   declMap: DeclMap;
+  varDeclMap: VarDeclMap;
+  globalClassSet: ReadonlySet<string>;
   typeAliasMap: TypeAliasMap;
   handleSet: ReadonlySet<string>;
   dataStructSet: ReadonlySet<string>;
@@ -104,6 +107,47 @@ const EVENT_LISTENER_TYPE_NAMES = new Set([
   "EventListener",
   "EventListenerOrEventListenerObject",
 ]);
+
+const ITERATOR_TYPE_NAMES = new Set([
+  "IterableIterator",
+  "AsyncIterableIterator",
+  "Iterator",
+]);
+
+const DOUBLE_ARRAY_TYPE_NAMES = new Set([
+  "VectorFloatArray",
+  "Float32Array",
+  "Float64Array",
+]);
+
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+  return ts.canHaveModifiers(node) && Boolean(ts.getModifiers(node)?.some((m) => m.kind === kind));
+}
+
+function isIgnorableIntersectionMember(node: ts.TypeNode): boolean {
+  if (node.kind === ts.SyntaxKind.UnknownKeyword) return true;
+  if (ts.isTypeLiteralNode(node)) return node.members.every((m) => ts.isIndexSignatureDeclaration(m));
+  return ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && node.typeName.text === "Record";
+}
+
+function isIteratorReturnType(
+  typeNode: ts.TypeNode | undefined,
+  aliasMap: TypeAliasMap,
+  visited = new Set<string>(),
+): boolean {
+  const { members } = splitNullableUnion(typeNode);
+  if (members.length !== 1) return false;
+  const node = unwrapTypeNode(members[0]);
+  if (!node || !ts.isTypeReferenceNode(node) || !ts.isIdentifier(node.typeName)) return false;
+  const name = node.typeName.text;
+  if (name === "Promise" && node.typeArguments?.length === 1) {
+    return isIteratorReturnType(node.typeArguments[0], aliasMap, visited);
+  }
+  if (ITERATOR_TYPE_NAMES.has(name)) return true;
+  if (visited.has(name)) return false;
+  const alias = aliasMap.get(name);
+  return Boolean(alias && !alias.typeParameters?.length && isIteratorReturnType(alias.type, aliasMap, new Set([...visited, name])));
+}
 
 function unwrapTypeNode(typeNode: ts.TypeNode | undefined): ts.TypeNode | undefined {
   let t = typeNode;
@@ -291,6 +335,7 @@ function mapTsTypeNode(
   if (node.kind === ts.SyntaxKind.StringKeyword) return { kind: "string" };
   if (node.kind === ts.SyntaxKind.BooleanKeyword) return { kind: "bool" };
   if (node.kind === ts.SyntaxKind.NumberKeyword) return { kind: "double" };
+  if (node.kind === ts.SyntaxKind.BigIntKeyword) return { kind: "int64" };
   if (node.kind === ts.SyntaxKind.ThisType) return { kind: "handle", name: ownerName };
   if (ts.isLiteralTypeNode(node)) {
     if (ts.isStringLiteral(node.literal)) return { kind: "string" };
@@ -303,10 +348,34 @@ function mapTsTypeNode(
   if (ts.isArrayTypeNode(node)) {
     return { kind: "array", inner: mapTsTypeNode(node.elementType, ownerName, ctx, visited) };
   }
+  if (ts.isIntersectionTypeNode(node)) {
+    const meaningful = node.types
+      .map((m) => unwrapTypeNode(m))
+      .filter((m): m is ts.TypeNode => m !== undefined && !isIgnorableIntersectionMember(m));
+    if (meaningful.length === 1) {
+      const mapped = mapTsTypeNode(meaningful[0], ownerName, ctx, visited);
+      if (mapped.kind === "data" || mapped.kind === "handle" || mapped.kind === "option_struct") return mapped;
+    }
+    return { kind: "js_value" };
+  }
   if (ts.isUnionTypeNode(node)) {
     const { nullish, members } = splitNullableUnion(node);
     if (members.length === 0) return { kind: "void" };
-    if (members.length !== 1) return { kind: "js_value" };
+    if (
+      members.length === 2 &&
+      members.some((m) => m.kind === ts.SyntaxKind.NumberKeyword) &&
+      members.some((m) => m.kind === ts.SyntaxKind.BigIntKeyword)
+    ) {
+      return nullish ? { kind: "option", inner: { kind: "int64" } } : { kind: "int64" };
+    }
+    if (members.length > 1) {
+      const mapped = members.map((m) => mapTsTypeNode(m, ownerName, ctx, visited));
+      if (mapped.every((m) => m.kind === "array" && m.inner.kind === "double")) {
+        const arr: IrType = { kind: "array", inner: { kind: "double" } };
+        return nullish ? { kind: "option", inner: arr } : arr;
+      }
+      return { kind: "js_value" };
+    }
     const inner = mapTsTypeNode(members[0], ownerName, ctx, visited);
     return inner.kind === "void" || inner.kind === "js_value" ? inner : nullish ? { kind: "option", inner } : inner;
   }
@@ -319,6 +388,8 @@ function mapTsTypeNode(
       return { kind: "array", inner: mapTsTypeNode(node.typeArguments[0], ownerName, ctx, visited) };
     }
     if (name === "ArrayBuffer" || name === "Uint8Array" || name === "ArrayBufferView") return { kind: "bytes" };
+    if (name === "Date") return { kind: "date" };
+    if (DOUBLE_ARRAY_TYPE_NAMES.has(name)) return { kind: "array", inner: { kind: "double" } };
     if (name === "Record") {
       const ok = node.typeArguments?.length === 2 &&
         unwrapTypeNode(node.typeArguments[0])?.kind === ts.SyntaxKind.StringKeyword &&
@@ -413,6 +484,8 @@ function resolveRelativeDtsPath(fromFile: string, specifier: string): string | n
 function loadDtsDeclarations(
   entryPath: string,
   declMap: DeclMap,
+  varDeclMap: VarDeclMap,
+  globalClassSet: Set<string>,
   aliasMap: TypeAliasMap,
   opts: { only?: string[]; allowOverwrite: boolean },
 ): void {
@@ -427,7 +500,7 @@ function loadDtsDeclarations(
     const sf = ts.createSourceFile(resolved, fs.readFileSync(resolved, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const refs: string[] = [];
     const allow = (name: string) => (!onlySet || onlySet.has(name)) && (canOverwrite || (!declMap.has(name) && !aliasMap.has(name)));
-    const collect = (node: ts.Node): void => {
+    const collect = (node: ts.Node, inModule: boolean): void => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
         const next = resolveRelativeDtsPath(resolved, node.moduleSpecifier.text);
         if (next) refs.push(next);
@@ -436,12 +509,22 @@ function loadDtsDeclarations(
         const list = declMap.get(node.name.text) || [];
         list.push(node);
         declMap.set(node.name.text, list);
+        if (ts.isClassDeclaration(node) && !inModule) globalClassSet.add(node.name.text);
       } else if (ts.isTypeAliasDeclaration(node) && allow(node.name.text)) {
         aliasMap.set(node.name.text, node);
+      } else if (!inModule && ts.isVariableStatement(node)) {
+        for (const decl of node.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name) && (!onlySet || onlySet.has(decl.name.text))) {
+            const list = varDeclMap.get(decl.name.text) || [];
+            list.push(decl);
+            varDeclMap.set(decl.name.text, list);
+          }
+        }
       }
-      ts.forEachChild(node, collect);
+      const nextInModule = inModule || (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name));
+      ts.forEachChild(node, (child) => collect(child, nextInModule));
     };
-    collect(sf);
+    collect(sf, false);
     for (const next of refs) visit(next, false);
   }
   visit(entryPath, opts.allowOverwrite);
@@ -533,16 +616,16 @@ function collectTypeNodeBranches(typeNode: ts.TypeNode | undefined, declMap: Dec
 }
 
 function mergeDataFieldTypes(a: IrType | null, b: IrType): IrType {
-  if (!a || a.kind === "js_value") return b;
-  if (b.kind === "js_value" || irTypesEqual(a, b)) return a;
+  if (!a) return b;
+  if (irTypesEqual(a, b)) return a;
+  if (a.kind === "js_value" || b.kind === "js_value") return { kind: "js_value" };
   if (a.kind === "option" && b.kind === "option") return { kind: "option", inner: mergeDataFieldTypes(a.inner, b.inner) };
   if (a.kind === "option") return { kind: "option", inner: mergeDataFieldTypes(a.inner, b) };
   if (b.kind === "option") return { kind: "option", inner: mergeDataFieldTypes(a, b.inner) };
   if (a.kind === "array" && b.kind === "array") return { kind: "array", inner: mergeDataFieldTypes(a.inner, b.inner) };
-  if (a.kind === "json" || b.kind === "json") return { kind: "json" };
-  if (a.kind === b.kind) return "name" in a && "name" in b && a.name !== b.name ? { kind: "json" } : a;
+  if (a.kind === b.kind) return "name" in a && "name" in b && a.name !== b.name ? { kind: "js_value" } : a;
   if ((a.kind === "string" && b.kind === "enum") || (a.kind === "enum" && b.kind === "string")) return { kind: "string" };
-  return { kind: "json" };
+  return { kind: "js_value" };
 }
 
 // ---------------------------------------------------------------------------
@@ -585,9 +668,9 @@ function extractDataStruct(name: string, sourceDts: string, ctx: ExtractContext)
     for (const occ of occs) {
       if (occ.member.questionToken) optional = true;
       if (occ.forceOptional !== undefined) optional = occ.forceOptional;
-      merged = mergeDataFieldTypes(merged, normalizeStructFieldType(resolveTypeNode(occ.member.type, name, ctx, jsName), false));
+      merged = mergeDataFieldTypes(merged, normalizeStructFieldType(resolveTypeNode(occ.member.type, name, ctx, jsName), true));
     }
-    const base = normalizeStructFieldType(merged ?? { kind: "json" }, false);
+    const base = normalizeStructFieldType(merged ?? { kind: "js_value" }, true);
     return { jsName, mbtName: safeMbtIdent(jsName), optional, type: optional ? asOption(base) : base };
   });
   return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
@@ -617,7 +700,13 @@ function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContex
   return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
 }
 
-function extractMethodGroup(ifaceName: string, jsName: string, sigs: MethodLike[], ctx: ExtractContext): CallableIr {
+function extractMethodGroup(
+  ifaceName: string,
+  jsName: string,
+  sigs: MethodLike[],
+  ctx: ExtractContext,
+  overrideReturnType?: IrType,
+): CallableIr {
   const seenKeys = new Set<string>();
   const mapped: Array<{ params: ParamIr[]; returnType: IrType; doc: string }> = [];
   for (const sig of sigs) {
@@ -627,7 +716,8 @@ function extractMethodGroup(ifaceName: string, jsName: string, sigs: MethodLike[
       const raw = resolveTypeNode(p.type, ifaceName, ctx);
       return { jsName: pName, mbtName: safeMbtIdent(pName), optional, rest: Boolean(p.dotDotDotToken), type: optional ? asOption(raw) : raw };
     });
-    const entry = { params, returnType: widenOptionStructsToJsValue(resolveTypeNode(sig.type, ifaceName, ctx)), doc: extractJsDoc(sig) };
+    const returnType = overrideReturnType ?? widenOptionStructsToJsValue(resolveTypeNode(sig.type, ifaceName, ctx));
+    const entry = { params, returnType, doc: extractJsDoc(sig) };
     const key = JSON.stringify({ params: params.map((p) => [p.optional, p.rest, p.type]), returnType: entry.returnType });
     if (!seenKeys.has(key)) {
       seenKeys.add(key);
@@ -684,7 +774,20 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
   const properties: GetterIr[] = [];
   const seenProps = new Set<string>();
   const methodsByJsName = new Map<string, MethodLike[]>();
+  const staticMethodsByJsName = new Map<string, MethodLike[]>();
+  const ctorSigs: MethodLike[] = [];
   for (const member of allMembers) {
+    if (hasModifier(member, ts.SyntaxKind.StaticKeyword)) {
+      if (ctx.globalClassSet.has(ifaceName) && ts.isMethodDeclaration(member)) {
+        const jsName = getPropertyNameText(member.name);
+        if (!jsName || jsName.startsWith("Symbol.")) continue;
+        const list = staticMethodsByJsName.get(jsName) || [];
+        list.push(member);
+        staticMethodsByJsName.set(jsName, list);
+      }
+      continue;
+    }
+    if (ts.isConstructorDeclaration(member)) continue;
     if (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member) || ts.isGetAccessorDeclaration(member)) {
       const jsName = getPropertyNameText(member.name);
       if (!jsName || seenProps.has(jsName)) continue;
@@ -698,14 +801,58 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
       methodsByJsName.set(jsName, list);
     }
   }
-  const methods = Array.from(methodsByJsName.entries()).flatMap(([jsName, sigs]) => {
-    const nonCallbackSigs = sigs.filter(
-      (sig) => !sig.parameters.some((p) => containsCallbackType(p.type, ctx.typeAliasMap)),
+  if (ctx.globalClassSet.has(ifaceName)) {
+    for (const decl of decls) {
+      if (!ts.isClassDeclaration(decl) || hasModifier(decl, ts.SyntaxKind.AbstractKeyword)) continue;
+      for (const member of decl.members) {
+        if (ts.isConstructorDeclaration(member)) ctorSigs.push(member);
+      }
+    }
+  }
+  for (const varDecl of ctx.varDeclMap.get(ifaceName) || []) {
+    const varType = unwrapTypeNode(varDecl.type);
+    if (!varType || !ts.isTypeLiteralNode(varType)) continue;
+    for (const member of varType.members) {
+      if (ts.isConstructSignatureDeclaration(member)) {
+        ctorSigs.push(member);
+      } else if (ts.isMethodSignature(member)) {
+        const jsName = getPropertyNameText(member.name);
+        if (!jsName || jsName.startsWith("Symbol.")) continue;
+        const list = staticMethodsByJsName.get(jsName) || [];
+        list.push(member);
+        staticMethodsByJsName.set(jsName, list);
+      }
+    }
+  }
+  const filterUsable = (sigs: MethodLike[]) =>
+    sigs.filter(
+      (sig) =>
+        !sig.parameters.some((p) => containsCallbackType(p.type, ctx.typeAliasMap)) &&
+        !isIteratorReturnType(sig.type, ctx.typeAliasMap),
     );
-    if (nonCallbackSigs.length === 0) return [];
-    return [extractMethodGroup(ifaceName, jsName, nonCallbackSigs, ctx)];
+  const methods = Array.from(methodsByJsName.entries()).flatMap(([jsName, sigs]) => {
+    const usable = filterUsable(sigs);
+    return usable.length === 0 ? [] : [extractMethodGroup(ifaceName, jsName, usable, ctx)];
   });
-  return { name: ifaceName, doc: extractJsDoc(decls[0] || aliasDecl!), properties, methods };
+  const usableCtors = filterUsable(ctorSigs);
+  const ctors = usableCtors.length > 0
+    ? [extractMethodGroup(ifaceName, "new", usableCtors, ctx, { kind: "handle", name: ifaceName })]
+    : undefined;
+  const usedNames = new Set([
+    ...properties.map((p) => p.mbtName),
+    ...methods.map((m) => m.mbtName),
+    ...(ctors || []).map((c) => c.mbtName),
+  ]);
+  const staticMethodsList = Array.from(staticMethodsByJsName.entries()).flatMap(([jsName, sigs]) => {
+    const usable = filterUsable(sigs);
+    if (usable.length === 0) return [];
+    const callable = extractMethodGroup(ifaceName, jsName, usable, ctx);
+    if (usedNames.has(callable.mbtName)) callable.mbtName = `static_${callable.mbtName}`;
+    usedNames.add(callable.mbtName);
+    return [callable];
+  });
+  const staticMethods = staticMethodsList.length > 0 ? staticMethodsList : undefined;
+  return { name: ifaceName, doc: extractJsDoc(decls[0] || aliasDecl!), properties, ctors, staticMethods, methods };
 }
 
 // ---------------------------------------------------------------------------
@@ -714,14 +861,18 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
 
 export function extractIr(manifest: Manifest, rootDir: string): Ir {
   const declMap: DeclMap = new Map();
+  const varDeclMap: VarDeclMap = new Map();
+  const globalClassSet = new Set<string>();
   const typeAliasMap: TypeAliasMap = new Map();
-  loadDtsDeclarations(path.resolve(rootDir, manifest.sourceDts), declMap, typeAliasMap, { allowOverwrite: true });
+  loadDtsDeclarations(path.resolve(rootDir, manifest.sourceDts), declMap, varDeclMap, globalClassSet, typeAliasMap, { allowOverwrite: true });
   for (const extra of manifest.extraSourceDts || []) {
-    loadDtsDeclarations(path.resolve(rootDir, extra.path), declMap, typeAliasMap, { only: extra.only, allowOverwrite: false });
+    loadDtsDeclarations(path.resolve(rootDir, extra.path), declMap, varDeclMap, globalClassSet, typeAliasMap, { only: extra.only, allowOverwrite: false });
   }
 
   const ctx: ExtractContext = {
     declMap,
+    varDeclMap,
+    globalClassSet,
     typeAliasMap,
     handleSet: new Set(manifest.interfaces),
     dataStructSet: new Set(manifest.dataStructs || []),

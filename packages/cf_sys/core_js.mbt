@@ -34,6 +34,114 @@ pub extern "js" fn js_from_int(i : Int) -> JsValue = #| (i) => i
 pub extern "js" fn js_from_double(d : Double) -> JsValue = #| (d) => d
 
 ///|
+extern "js" fn js_bigint_from_string(s : String) -> JsValue =
+  #| (s) => BigInt(s)
+
+///|
+extern "js" fn js_int64_to_string_try(
+  v : JsValue,
+  set_err : (String) -> Unit,
+) -> String =
+  #| (v, setErr) => {
+  #|   if (typeof v === "bigint") {
+  #|     if (v < -9223372036854775808n || v > 9223372036854775807n) {
+  #|       setErr(`[cf_sys] bigint out of Int64 range: ${v.toString()}`);
+  #|       return "0";
+  #|     }
+  #|     return v.toString();
+  #|   }
+  #|   if (typeof v === "number") {
+  #|     if (!Number.isFinite(v) || !Number.isInteger(v)) {
+  #|       setErr(`[cf_sys] expected integer number or bigint for Int64, got ${v}`);
+  #|       return "0";
+  #|     }
+  #|     const b = BigInt(v);
+  #|     if (b < -9223372036854775808n || b > 9223372036854775807n) {
+  #|       setErr(`[cf_sys] number out of Int64 range: ${v}`);
+  #|       return "0";
+  #|     }
+  #|     return b.toString();
+  #|   }
+  #|   setErr(`[cf_sys] expected number or bigint for Int64, got ${typeof v}`);
+  #|   return "0";
+  #| }
+
+///|
+fn js_int64_to_string(v : JsValue) -> String raise CfError {
+  let err_msg : Ref[String?] = { val: None, }
+  let res = js_int64_to_string_try(v, fn(msg) { err_msg.val = Some(msg) })
+  match err_msg.val {
+    Some(msg) => raise CfError(msg)
+    None => res
+  }
+}
+
+///|
+extern "js" fn js_date_from_js_try(
+  v : JsValue,
+  set_err : (String) -> Unit,
+) -> JsDate =
+  #| (v, setErr) => {
+  #|   if (!(v instanceof Date)) {
+  #|     setErr("[cf_sys] expected Date instance for JsDate");
+  #|     return new Date(NaN);
+  #|   }
+  #|   return v;
+  #| }
+
+///|
+extern "js" fn js_date_as_value(d : JsDate) -> JsValue = #| (d) => d
+
+///|
+extern "js" fn js_date_from_epoch_ms(ms : Double) -> JsDate =
+  #| (ms) => new Date(ms)
+
+///|
+extern "js" fn js_date_epoch_ms(d : JsDate) -> Double = #| (d) => d.getTime()
+
+///|
+extern "js" fn js_date_to_iso_string(d : JsDate) -> String =
+  #| (d) => Number.isNaN(d.getTime()) ? "Invalid Date" : d.toISOString()
+
+///|
+pub fn JsDate::from_js_value(v : JsValue) -> JsDate raise CfError {
+  let err_msg : Ref[String?] = { val: None, }
+  let res = js_date_from_js_try(v, fn(msg) { err_msg.val = Some(msg) })
+  match err_msg.val {
+    Some(msg) => raise CfError(msg)
+    None => res
+  }
+}
+
+///|
+pub fn JsDate::as_js_value(self : JsDate) -> JsValue {
+  js_date_as_value(self)
+}
+
+///|
+pub fn JsDate::from_epoch_ms(ms : Double) -> JsDate {
+  js_date_from_epoch_ms(ms)
+}
+
+///|
+pub fn JsDate::epoch_ms(self : JsDate) -> Double {
+  js_date_epoch_ms(self)
+}
+
+///|
+pub fn JsDate::to_iso_string(self : JsDate) -> String {
+  js_date_to_iso_string(self)
+}
+
+///|
+extern "js" fn js_is_double_array_source(v : JsValue) -> Bool =
+  #| (v) => Array.isArray(v) || v instanceof Float32Array || v instanceof Float64Array
+
+///|
+extern "js" fn js_object_keys(v : JsValue) -> JsValue =
+  #| (v) => v !== null && v !== undefined && (typeof v === "object" || typeof v === "function") ? Object.keys(v) : []
+
+///|
 /// Convert MoonBit `Bytes` to a native JavaScript `Uint8Array`.
 pub extern "js" fn js_from_bytes(b : Bytes) -> JsValue =
   #| (b) => (b instanceof Uint8Array ? b : new Uint8Array(b))

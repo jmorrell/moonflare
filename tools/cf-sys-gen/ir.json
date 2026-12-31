@@ -1263,7 +1263,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -1297,7 +1297,8 @@
           "mbtName": "meta",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "data",
+            "name": "D1Meta"
           }
         },
         {
@@ -1307,7 +1308,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -1318,7 +1319,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -1376,7 +1377,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -1449,7 +1450,55 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "R2Objects",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "objects",
+          "mbtName": "objects",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "handle",
+              "name": "R2Object"
+            }
+          }
+        },
+        {
+          "jsName": "delimitedPrefixes",
+          "mbtName": "delimited_prefixes",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "truncated",
+          "mbtName": "truncated",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "cursor",
+          "mbtName": "cursor",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
             }
           }
         }
@@ -1532,7 +1581,10 @@
           "mbtName": "values",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "array",
+            "inner": {
+              "kind": "double"
+            }
           }
         },
         {
@@ -1553,7 +1605,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -1584,7 +1636,10 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "array",
+              "inner": {
+                "kind": "double"
+              }
             }
           }
         },
@@ -1614,7 +1669,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -1681,7 +1736,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "date"
             }
           }
         }
@@ -1696,7 +1751,7 @@
           "mbtName": "metadata",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         }
       ]
@@ -1710,7 +1765,7 @@
           "mbtName": "metadata",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         }
       ]
@@ -1756,7 +1811,7 @@
           "mbtName": "task",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         },
         {
@@ -1777,7 +1832,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -1817,7 +1872,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -1828,7 +1883,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -1845,7 +1900,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -1856,7 +1911,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -2169,7 +2224,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2272,7 +2327,7 @@
           "mbtName": "options",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         }
       ]
@@ -2342,7 +2397,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2353,7 +2408,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -2495,7 +2550,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -2520,7 +2575,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2542,7 +2597,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2707,7 +2762,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2730,7 +2785,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2741,7 +2796,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -2832,7 +2887,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "json"
+                "kind": "js_value"
               }
             }
           }
@@ -2856,7 +2911,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -2950,7 +3005,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -3087,7 +3142,7 @@
           "mbtName": "created_at",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "date"
           }
         },
         {
@@ -3095,7 +3150,7 @@
           "mbtName": "updated_at",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "date"
           }
         }
       ]
@@ -3145,7 +3200,7 @@
           "mbtName": "created_at",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "date"
           }
         },
         {
@@ -3153,7 +3208,7 @@
           "mbtName": "updated_at",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "date"
           }
         }
       ]
@@ -3317,7 +3372,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3503,7 +3558,7 @@
           "type": {
             "kind": "array",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         },
@@ -3846,7 +3901,7 @@
           "mbtName": "author",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         },
         {
@@ -3854,7 +3909,7 @@
           "mbtName": "committer",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         },
         {
@@ -4016,7 +4071,7 @@
           "mbtName": "value",
           "optional": false,
           "type": {
-            "kind": "json"
+            "kind": "js_value"
           }
         },
         {
@@ -4182,7 +4237,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "json"
+              "kind": "js_value"
             }
           }
         }
@@ -5286,7 +5341,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "js_value"
+              "kind": "date"
             }
           }
         },
@@ -5297,7 +5352,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "js_value"
+              "kind": "date"
             }
           }
         },
@@ -5380,7 +5435,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "js_value"
+              "kind": "date"
             }
           }
         }
@@ -6224,7 +6279,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "js_value"
+              "kind": "date"
             }
           }
         }
@@ -9055,8 +9110,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
-          "doc": "",
+          "mbtName": "list",
           "params": [
             {
               "jsName": "options",
@@ -9075,9 +9129,11 @@
           "returnType": {
             "kind": "async",
             "inner": {
-              "kind": "js_value"
+              "kind": "data",
+              "name": "R2Objects"
             }
-          }
+          },
+          "doc": ""
         }
       ]
     },
@@ -9139,7 +9195,7 @@
           "mbtName": "uploaded",
           "doc": "",
           "type": {
-            "kind": "js_value"
+            "kind": "date"
           }
         },
         {
@@ -9264,7 +9320,7 @@
           "mbtName": "uploaded",
           "doc": "",
           "type": {
-            "kind": "js_value"
+            "kind": "date"
           }
         },
         {
@@ -9942,6 +9998,31 @@
       "name": "Headers",
       "doc": "The **`Headers`** interface of the Fetch API allows you to perform various actions on HTTP request and response headers. These actions include retrieving, setting, adding to, and removing headers from the list of the request's headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers)",
       "properties": [],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Headers"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "get",
@@ -10092,33 +10173,6 @@
             "kind": "void"
           },
           "doc": "The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)"
-        },
-        {
-          "jsName": "entries",
-          "mbtName": "entries_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
-          "jsName": "keys",
-          "mbtName": "keys_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
-          "jsName": "values",
-          "mbtName": "values_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
         }
       ]
     },
@@ -10230,6 +10284,41 @@
           "doc": "The **`cache`** read-only property of the Request interface contains the cache mode of the request. It controls how the request will interact with the browser's HTTP cache. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/cache)",
           "type": {
             "kind": "js_value"
+          }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "input",
+              "mbtName": "input",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "RequestInit"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Request"
           }
         }
       ],
@@ -10422,6 +10511,120 @@
           }
         }
       ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "body",
+              "mbtName": "body",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            },
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "option_struct",
+                  "name": "ResponseInit"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        }
+      ],
+      "staticMethods": [
+        {
+          "jsName": "error",
+          "mbtName": "error",
+          "params": [],
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          },
+          "doc": ""
+        },
+        {
+          "jsName": "redirect",
+          "mbtName": "redirect",
+          "params": [
+            {
+              "jsName": "url",
+              "mbtName": "url",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "status",
+              "mbtName": "status",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "double"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          },
+          "doc": ""
+        },
+        {
+          "jsName": "json",
+          "mbtName": "static_json_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "any",
+              "mbtName": "any",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            },
+            {
+              "jsName": "maybeInit",
+              "mbtName": "maybe_init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Response"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "arrayBuffer",
@@ -10527,6 +10730,43 @@
           "doc": "The **`type`** read-only property of the Blob interface returns the MIME type of the file. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Blob/type)",
           "type": {
             "kind": "string"
+          }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "bits",
+              "mbtName": "bits",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "Blob"
           }
         }
       ],
@@ -10727,25 +10967,41 @@
           }
         }
       ],
-      "methods": [
+      "ctors": [
         {
-          "jsName": "toJSON",
-          "mbtName": "to_json",
-          "params": [],
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "url",
+              "mbtName": "url",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            },
+            {
+              "jsName": "base",
+              "mbtName": "base",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
           "returnType": {
-            "kind": "string"
-          },
-          "doc": "The **`toJSON()`** method of the URL interface returns a string containing a serialized version of the URL, although in practice it seems to have the same effect as URL.toString(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/toJSON)"
-        },
-        {
-          "jsName": "toString",
-          "mbtName": "to_string",
-          "params": [],
-          "returnType": {
-            "kind": "string"
-          },
-          "doc": ""
-        },
+            "kind": "handle",
+            "name": "URL"
+          }
+        }
+      ],
+      "staticMethods": [
         {
           "jsName": "canParse",
           "mbtName": "can_parse_raw",
@@ -10850,12 +11106,44 @@
           },
           "doc": "The **`revokeObjectURL()`** static method of the URL interface releases an existing object URL which was previously created by calling URL.createObjectURL(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/revokeObjectURL_static)"
         }
+      ],
+      "methods": [
+        {
+          "jsName": "toJSON",
+          "mbtName": "to_json",
+          "params": [],
+          "returnType": {
+            "kind": "string"
+          },
+          "doc": "The **`toJSON()`** method of the URL interface returns a string containing a serialized version of the URL, although in practice it seems to have the same effect as URL.toString(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/toJSON)"
+        },
+        {
+          "jsName": "toString",
+          "mbtName": "to_string",
+          "params": [],
+          "returnType": {
+            "kind": "string"
+          },
+          "doc": ""
+        }
       ]
     },
     {
       "name": "FormData",
       "doc": "The **`FormData`** interface provides a way to construct a set of key/value pairs representing form fields and their values, which can be sent using the fetch(), XMLHttpRequest.send() or navigator.sendBeacon() methods. It uses the same format a form would use if the encoding type were set to \"multipart/form-data\". [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData)",
       "properties": [],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new",
+          "params": [],
+          "returnType": {
+            "kind": "handle",
+            "name": "FormData"
+          },
+          "doc": ""
+        }
+      ],
       "methods": [
         {
           "jsName": "append",
@@ -11012,33 +11300,6 @@
           "returnType": {
             "kind": "void"
           }
-        },
-        {
-          "jsName": "entries",
-          "mbtName": "entries_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
-          "jsName": "keys",
-          "mbtName": "keys_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
-          "jsName": "values",
-          "mbtName": "values_raw",
-          "doc": "",
-          "params": [],
-          "returnType": {
-            "kind": "js_value"
-          }
         }
       ]
     },
@@ -11071,26 +11332,7 @@
           }
         }
       ],
-      "methods": [
-        {
-          "jsName": "dispatchEvent",
-          "mbtName": "dispatch_event_raw",
-          "doc": "The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)",
-          "params": [
-            {
-              "jsName": "event",
-              "mbtName": "event",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "bool"
-          }
-        },
+      "staticMethods": [
         {
           "jsName": "abort",
           "mbtName": "abort_raw",
@@ -11157,6 +11399,27 @@
             "name": "AbortSignal"
           },
           "doc": "The **`AbortSignal.any()`** static method takes an iterable of abort signals and returns an AbortSignal. The returned abort signal is aborted when any of the input iterable abort signals are aborted. The abort reason will be set to the reason of the first signal that is aborted. If any of the given abort signals are already aborted then so will be the returned AbortSignal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/any_static)"
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "dispatchEvent",
+          "mbtName": "dispatch_event_raw",
+          "doc": "The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)",
+          "params": [
+            {
+              "jsName": "event",
+              "mbtName": "event",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "bool"
+          }
         },
         {
           "jsName": "throwIfAborted",
@@ -11260,6 +11523,40 @@
           "doc": "",
           "type": {
             "kind": "js_value"
+          }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "url",
+              "mbtName": "url",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "protocols",
+              "mbtName": "protocols",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "WebSocket"
           }
         }
       ],
@@ -11402,6 +11699,43 @@
           }
         }
       ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "underlyingSource",
+              "mbtName": "underlying_source",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            },
+            {
+              "jsName": "strategy",
+              "mbtName": "strategy",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "ReadableStream"
+          }
+        }
+      ],
       "methods": [
         {
           "jsName": "cancel",
@@ -11525,28 +11859,6 @@
           "returnType": {
             "kind": "js_value"
           }
-        },
-        {
-          "jsName": "values",
-          "mbtName": "values_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "js_value"
-          }
         }
       ]
     },
@@ -11564,6 +11876,29 @@
               "kind": "void"
             }
           }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new",
+          "params": [
+            {
+              "jsName": "stream",
+              "mbtName": "stream",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "ReadableStream"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "ReadableStreamDefaultReader"
+          },
+          "doc": ""
         }
       ],
       "methods": [
@@ -11625,6 +11960,43 @@
           "doc": "The **`locked`** read-only property of the WritableStream interface returns a boolean indicating whether the WritableStream is locked to a writer. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/locked)",
           "type": {
             "kind": "bool"
+          }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new_raw",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "underlyingSink",
+              "mbtName": "underlying_sink",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            },
+            {
+              "jsName": "queuingStrategy",
+              "mbtName": "queuing_strategy",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "WritableStream"
           }
         }
       ],
@@ -11714,6 +12086,29 @@
               "kind": "double"
             }
           }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new",
+          "params": [
+            {
+              "jsName": "stream",
+              "mbtName": "stream",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "handle",
+                "name": "WritableStream"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "WritableStreamDefaultWriter"
+          },
+          "doc": ""
         }
       ],
       "methods": [
@@ -13108,8 +13503,7 @@
         },
         {
           "jsName": "query",
-          "mbtName": "query_raw",
-          "doc": "Use the provided vector to perform a similarity search across the index.",
+          "mbtName": "query",
           "params": [
             {
               "jsName": "vector",
@@ -13117,7 +13511,10 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "js_value"
+                "kind": "array",
+                "inner": {
+                  "kind": "double"
+                }
               }
             },
             {
@@ -13140,7 +13537,8 @@
               "kind": "data",
               "name": "VectorizeMatches"
             }
-          }
+          },
+          "doc": "Use the provided vector to perform a similarity search across the index."
         },
         {
           "jsName": "queryById",
@@ -13858,8 +14256,7 @@
         },
         {
           "jsName": "setInactivityTimeout",
-          "mbtName": "set_inactivity_timeout_raw",
-          "doc": "",
+          "mbtName": "set_inactivity_timeout",
           "params": [
             {
               "jsName": "durationMs",
@@ -13867,7 +14264,7 @@
               "optional": false,
               "rest": false,
               "type": {
-                "kind": "js_value"
+                "kind": "int64"
               }
             }
           ],
@@ -13876,7 +14273,8 @@
             "inner": {
               "kind": "void"
             }
-          }
+          },
+          "doc": ""
         },
         {
           "jsName": "interceptOutboundHttp",

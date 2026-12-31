@@ -34,6 +34,26 @@ export function emitJsBridge(ir: Ir): string {
         ),
       );
     }
+    for (const c of iface.ctors || []) {
+      entries.push(
+        emitBridgeEntry(
+          `${typeName}_ctor_${c.mbtName}`,
+          c.params.map((p) => p.mbtName),
+          buildJsInvokeExpr(`globalThis[${JSON.stringify(typeName)}]`, c, true),
+          false,
+        ),
+      );
+    }
+    for (const sm of iface.staticMethods || []) {
+      entries.push(
+        emitBridgeEntry(
+          `${typeName}_static_${sm.mbtName}`,
+          sm.params.map((p) => p.mbtName),
+          buildJsInvokeExpr(`globalThis[${JSON.stringify(typeName)}][${JSON.stringify(sm.jsName)}]`, sm),
+          sm.returnType.kind === "async",
+        ),
+      );
+    }
     for (const m of iface.methods) {
       entries.push(
         emitBridgeEntry(
@@ -158,6 +178,47 @@ export function createCfSysImports({
     from_bool(v) { return Boolean(v); },
     from_int(v) { return Number(v) | 0; },
     from_double(v) { return Number(v); },
+    bigint_from_string(s) { return BigInt(String(s)); },
+    int64_to_string(v) {
+      return runSync(() => {
+        if (typeof v === "bigint") {
+          if (v < -9223372036854775808n || v > 9223372036854775807n) {
+            throw new Error(\`[cf_sys] bigint out of Int64 range: \${v.toString()}\`);
+          }
+          return v.toString();
+        }
+        if (typeof v === "number") {
+          if (!Number.isFinite(v) || !Number.isInteger(v)) {
+            throw new Error(\`[cf_sys] expected integer number or bigint for Int64, got \${v}\`);
+          }
+          const b = BigInt(v);
+          if (b < -9223372036854775808n || b > 9223372036854775807n) {
+            throw new Error(\`[cf_sys] number out of Int64 range: \${v}\`);
+          }
+          return b.toString();
+        }
+        throw new Error(\`[cf_sys] expected number or bigint for Int64, got \${typeof v}\`);
+      });
+    },
+    date_from_js_value(v) {
+      return runSync(() => {
+        if (!(v instanceof Date)) {
+          throw new Error("[cf_sys] expected Date instance for JsDate");
+        }
+        return v;
+      });
+    },
+    date_from_epoch_ms(ms) { return new Date(Number(ms)); },
+    date_epoch_ms(d) { return d.getTime(); },
+    date_to_iso_string(d) { return Number.isNaN(d.getTime()) ? "Invalid Date" : d.toISOString(); },
+    is_double_array_source(v) {
+      return Array.isArray(v) || v instanceof Float32Array || v instanceof Float64Array ? 1 : 0;
+    },
+    object_keys(obj) {
+      return obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")
+        ? Object.keys(obj)
+        : [];
+    },
     bytes_from_latin1(s) {
       const str = String(s);
       const out = new Uint8Array(str.length);

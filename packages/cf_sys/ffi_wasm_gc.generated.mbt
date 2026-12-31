@@ -413,7 +413,7 @@ fn ffi_r2_bucket_resume_multipart_upload(self : R2Bucket, key : String, upload_i
 fn ffi_r2_bucket_delete_raw(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete_raw"
 
 ///|
-fn ffi_r2_bucket_list_raw(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list_raw"
+fn ffi_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list"
 
 ///|
 fn ffi_cast_r2_object(v : JsValue) -> R2Object = "cf_sys" "identity"
@@ -647,6 +647,9 @@ fn ffi_cast_headers(v : JsValue) -> Headers = "cf_sys" "identity"
 fn ffi_as_val_headers(v : Headers) -> JsValue = "cf_sys" "identity"
 
 ///|
+fn ffi_headers_ctor_new_raw(init : JsValue) -> JsValue = "cf_sys" "Headers_ctor_new_raw"
+
+///|
 fn ffi_headers_get(self : Headers, name : String) -> JsValue = "cf_sys" "Headers_get"
 
 ///|
@@ -666,15 +669,6 @@ fn ffi_headers_append(self : Headers, name : String, value : String) -> JsValue 
 
 ///|
 fn ffi_headers_delete(self : Headers, name : String) -> JsValue = "cf_sys" "Headers_delete"
-
-///|
-fn ffi_headers_entries_raw(self : Headers) -> JsValue = "cf_sys" "Headers_entries_raw"
-
-///|
-fn ffi_headers_keys_raw(self : Headers) -> JsValue = "cf_sys" "Headers_keys_raw"
-
-///|
-fn ffi_headers_values_raw(self : Headers) -> JsValue = "cf_sys" "Headers_values_raw"
 
 ///|
 fn ffi_cast_request(v : JsValue) -> Request = "cf_sys" "identity"
@@ -717,6 +711,9 @@ fn ffi_request_get_keepalive(self : Request) -> JsValue = "cf_sys" "Request_get_
 
 ///|
 fn ffi_request_get_cache(self : Request) -> JsValue = "cf_sys" "Request_get_cache"
+
+///|
+fn ffi_request_ctor_new_raw(input : JsValue, init : JsValue) -> JsValue = "cf_sys" "Request_ctor_new_raw"
 
 ///|
 fn ffi_request_array_buffer(self : Request) -> JsPromise = "cf_sys" "Request_array_buffer"
@@ -779,6 +776,18 @@ fn ffi_response_get_cf(self : Response) -> JsValue = "cf_sys" "Response_get_cf"
 fn ffi_response_get_type_(self : Response) -> JsValue = "cf_sys" "Response_get_type"
 
 ///|
+fn ffi_response_ctor_new_raw(body : JsValue, init : JsValue) -> JsValue = "cf_sys" "Response_ctor_new_raw"
+
+///|
+fn ffi_response_static_error() -> JsValue = "cf_sys" "Response_static_error"
+
+///|
+fn ffi_response_static_redirect(url : String, status : JsValue) -> JsValue = "cf_sys" "Response_static_redirect"
+
+///|
+fn ffi_response_static_static_json_raw(any : JsValue, maybe_init : JsValue) -> JsValue = "cf_sys" "Response_static_static_json_raw"
+
+///|
 fn ffi_response_array_buffer(self : Response) -> JsPromise = "cf_sys" "Response_array_buffer"
 
 ///|
@@ -810,6 +819,9 @@ fn ffi_blob_get_size(self : Blob) -> JsValue = "cf_sys" "Blob_get_size"
 
 ///|
 fn ffi_blob_get_type_(self : Blob) -> JsValue = "cf_sys" "Blob_get_type"
+
+///|
+fn ffi_blob_ctor_new_raw(bits : JsValue, options : JsValue) -> JsValue = "cf_sys" "Blob_ctor_new_raw"
 
 ///|
 fn ffi_blob_slice(self : Blob, start : JsValue, end : JsValue, type_ : JsValue) -> JsValue = "cf_sys" "Blob_slice"
@@ -869,28 +881,34 @@ fn ffi_url_get_search_params(self : URL) -> JsValue = "cf_sys" "URL_get_searchPa
 fn ffi_url_get_hash(self : URL) -> JsValue = "cf_sys" "URL_get_hash"
 
 ///|
+fn ffi_url_ctor_new_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_ctor_new_raw"
+
+///|
+fn ffi_url_static_can_parse_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_can_parse_raw"
+
+///|
+fn ffi_url_static_parse_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_parse_raw"
+
+///|
+fn ffi_url_static_create_object_url_raw(object : JsValue) -> JsValue = "cf_sys" "URL_static_create_object_url_raw"
+
+///|
+fn ffi_url_static_revoke_object_url(object_url : String) -> JsValue = "cf_sys" "URL_static_revoke_object_url"
+
+///|
 fn ffi_url_to_json(self : URL) -> JsValue = "cf_sys" "URL_to_json"
 
 ///|
 fn ffi_url_to_string(self : URL) -> JsValue = "cf_sys" "URL_to_string"
 
 ///|
-fn ffi_url_can_parse_raw(self : URL, url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_can_parse_raw"
-
-///|
-fn ffi_url_parse_raw(self : URL, url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_parse_raw"
-
-///|
-fn ffi_url_create_object_url_raw(self : URL, object : JsValue) -> JsValue = "cf_sys" "URL_create_object_url_raw"
-
-///|
-fn ffi_url_revoke_object_url(self : URL, object_url : String) -> JsValue = "cf_sys" "URL_revoke_object_url"
-
-///|
 fn ffi_cast_form_data(v : JsValue) -> FormData = "cf_sys" "identity"
 
 ///|
 fn ffi_as_val_form_data(v : FormData) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_form_data_ctor_new() -> JsValue = "cf_sys" "FormData_ctor_new"
 
 ///|
 fn ffi_form_data_append_raw(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_append_raw"
@@ -911,15 +929,6 @@ fn ffi_form_data_has(self : FormData, name : String) -> JsValue = "cf_sys" "Form
 fn ffi_form_data_set_raw(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_set_raw"
 
 ///|
-fn ffi_form_data_entries_raw(self : FormData) -> JsValue = "cf_sys" "FormData_entries_raw"
-
-///|
-fn ffi_form_data_keys_raw(self : FormData) -> JsValue = "cf_sys" "FormData_keys_raw"
-
-///|
-fn ffi_form_data_values_raw(self : FormData) -> JsValue = "cf_sys" "FormData_values_raw"
-
-///|
 fn ffi_cast_abort_signal(v : JsValue) -> AbortSignal = "cf_sys" "identity"
 
 ///|
@@ -935,16 +944,16 @@ fn ffi_abort_signal_get_reason(self : AbortSignal) -> JsValue = "cf_sys" "AbortS
 fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue = "cf_sys" "AbortSignal_get_onabort"
 
 ///|
+fn ffi_abort_signal_static_abort_raw(reason : JsValue) -> JsValue = "cf_sys" "AbortSignal_static_abort_raw"
+
+///|
+fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue = "cf_sys" "AbortSignal_static_timeout"
+
+///|
+fn ffi_abort_signal_static_any(signals : JsValue) -> JsValue = "cf_sys" "AbortSignal_static_any"
+
+///|
 fn ffi_abort_signal_dispatch_event_raw(self : AbortSignal, event : JsValue) -> JsValue = "cf_sys" "AbortSignal_dispatch_event_raw"
-
-///|
-fn ffi_abort_signal_abort_raw(self : AbortSignal, reason : JsValue) -> JsValue = "cf_sys" "AbortSignal_abort_raw"
-
-///|
-fn ffi_abort_signal_timeout(self : AbortSignal, delay : Double) -> JsValue = "cf_sys" "AbortSignal_timeout"
-
-///|
-fn ffi_abort_signal_any(self : AbortSignal, signals : JsValue) -> JsValue = "cf_sys" "AbortSignal_any"
 
 ///|
 fn ffi_abort_signal_throw_if_aborted(self : AbortSignal) -> JsValue = "cf_sys" "AbortSignal_throw_if_aborted"
@@ -986,6 +995,9 @@ fn ffi_web_socket_get_onclose(self : WebSocket) -> JsValue = "cf_sys" "WebSocket
 fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onerror"
 
 ///|
+fn ffi_web_socket_ctor_new_raw(url : String, protocols : JsValue) -> JsValue = "cf_sys" "WebSocket_ctor_new_raw"
+
+///|
 fn ffi_web_socket_dispatch_event_raw(self : WebSocket, event : JsValue) -> JsValue = "cf_sys" "WebSocket_dispatch_event_raw"
 
 ///|
@@ -1013,6 +1025,9 @@ fn ffi_as_val_readable_stream(v : ReadableStream) -> JsValue = "cf_sys" "identit
 fn ffi_readable_stream_get_locked(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_get_locked"
 
 ///|
+fn ffi_readable_stream_ctor_new_raw(underlying_source : JsValue, strategy : JsValue) -> JsValue = "cf_sys" "ReadableStream_ctor_new_raw"
+
+///|
 fn ffi_readable_stream_cancel_raw(self : ReadableStream, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStream_cancel_raw"
 
 ///|
@@ -1028,9 +1043,6 @@ fn ffi_readable_stream_pipe_to_raw(self : ReadableStream, destination : Writable
 fn ffi_readable_stream_tee_raw(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_tee_raw"
 
 ///|
-fn ffi_readable_stream_values_raw(self : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_values_raw"
-
-///|
 fn ffi_cast_readable_stream_default_reader(v : JsValue) -> ReadableStreamDefaultReader = "cf_sys" "identity"
 
 ///|
@@ -1038,6 +1050,9 @@ fn ffi_as_val_readable_stream_default_reader(v : ReadableStreamDefaultReader) ->
 
 ///|
 fn ffi_readable_stream_default_reader_get_closed(self : ReadableStreamDefaultReader) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_get_closed"
+
+///|
+fn ffi_readable_stream_default_reader_ctor_new(stream : ReadableStream) -> JsValue = "cf_sys" "ReadableStreamDefaultReader_ctor_new"
 
 ///|
 fn ffi_readable_stream_default_reader_cancel_raw(self : ReadableStreamDefaultReader, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_cancel_raw"
@@ -1056,6 +1071,9 @@ fn ffi_as_val_writable_stream(v : WritableStream) -> JsValue = "cf_sys" "identit
 
 ///|
 fn ffi_writable_stream_get_locked(self : WritableStream) -> JsValue = "cf_sys" "WritableStream_get_locked"
+
+///|
+fn ffi_writable_stream_ctor_new_raw(underlying_sink : JsValue, queuing_strategy : JsValue) -> JsValue = "cf_sys" "WritableStream_ctor_new_raw"
 
 ///|
 fn ffi_writable_stream_abort_raw(self : WritableStream, reason : JsValue) -> JsPromise = "cf_sys" "WritableStream_abort_raw"
@@ -1080,6 +1098,9 @@ fn ffi_writable_stream_default_writer_get_ready(self : WritableStreamDefaultWrit
 
 ///|
 fn ffi_writable_stream_default_writer_get_desired_size(self : WritableStreamDefaultWriter) -> JsValue = "cf_sys" "WritableStreamDefaultWriter_get_desiredSize"
+
+///|
+fn ffi_writable_stream_default_writer_ctor_new(stream : WritableStream) -> JsValue = "cf_sys" "WritableStreamDefaultWriter_ctor_new"
 
 ///|
 fn ffi_writable_stream_default_writer_abort_raw(self : WritableStreamDefaultWriter, reason : JsValue) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_abort_raw"
@@ -1286,7 +1307,7 @@ fn ffi_as_val_vectorize(v : Vectorize) -> JsValue = "cf_sys" "identity"
 fn ffi_vectorize_describe(self : Vectorize) -> JsPromise = "cf_sys" "Vectorize_describe"
 
 ///|
-fn ffi_vectorize_query_raw(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Vectorize_query_raw"
+fn ffi_vectorize_query(self : Vectorize, vector : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Vectorize_query"
 
 ///|
 fn ffi_vectorize_query_by_id(self : Vectorize, vector_id : String, options : JsValue) -> JsPromise = "cf_sys" "Vectorize_query_by_id"
@@ -1460,7 +1481,7 @@ fn ffi_container_signal(self : Container, signo : Double) -> JsValue = "cf_sys" 
 fn ffi_container_get_tcp_port(self : Container, port : Double) -> JsValue = "cf_sys" "Container_get_tcp_port"
 
 ///|
-fn ffi_container_set_inactivity_timeout_raw(self : Container, duration_ms : JsValue) -> JsPromise = "cf_sys" "Container_set_inactivity_timeout_raw"
+fn ffi_container_set_inactivity_timeout(self : Container, duration_ms : JsValue) -> JsPromise = "cf_sys" "Container_set_inactivity_timeout"
 
 ///|
 fn ffi_container_intercept_outbound_http(self : Container, addr : String, binding : Fetcher) -> JsPromise = "cf_sys" "Container_intercept_outbound_http"
