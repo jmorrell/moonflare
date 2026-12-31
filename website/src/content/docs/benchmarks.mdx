@@ -1,9 +1,9 @@
 ---
 title: Benchmarks
-description: Local workerd and live Cloudflare Workers benchmark results for MoonBit JS, MoonBit WasmGC, TypeScript, Rust, and SharpFlare.
+description: Local workerd and live Cloudflare Workers benchmark results for MoonBit JS alongside TypeScript, Rust, SharpFlare, and historical Wasm snapshots.
 ---
 
-MoonFlare benchmarks run the same eight workloads across runtimes. The local dataset measures TypeScript, MoonBit JS, MoonBit WasmGC, Rust (`workers-rs`), and two SharpFlare targets against isolated local Miniflare 5 / `workerd` instances. The live dataset measures TypeScript, MoonBit JS, MoonBit WasmGC, linear MoonBit Wasm, and Rust against deployed `*.workers.dev` Workers. The datasets have slightly different runtime lineups; compare runtimes within the same dataset and run.
+MoonFlare now compiles Cloudflare Workers exclusively to **JavaScript on V8 (`--target js`)** via `moonflare()`. The checked-in datasets below measure the same eight workloads for **MoonBit JS** alongside TypeScript, Rust (`workers-rs`), SharpFlare, and historical MoonBit WasmGC/Wasm snapshots from before whole-Worker Wasm targets were retired (see [Why JS-Only & Wasm](/moonflare/start/targets/)). Compare runtimes within the same dataset and run.
 
 Raw data: [benchmarks/results.json](https://github.com/jmorrell/moonflare/blob/main/benchmarks/results.json), [benchmarks/results-live.json](https://github.com/jmorrell/moonflare/blob/main/benchmarks/results-live.json), and [benchmarks/sharpflare-reference.json](https://github.com/jmorrell/moonflare/blob/main/benchmarks/sharpflare-reference.json).
 
@@ -38,20 +38,18 @@ import BenchmarkReport from "../../components/BenchmarkReport.astro";
 | `plaintext` | `GET /plaintext` → `Hello, World!` | Bare HTTP path and fixed `text/plain; charset=utf-8` response cost |
 | `json` | `POST /json` with `{id, message, values}` | JSON parse/serialize, Unicode-aware string reversal, numeric sum |
 | `compute100k` | `GET /compute?n=100000` | Sieve of Eratosthenes over 100,000 (`9592` primes, sum `454396537`) |
-| `kv` | `GET /kv/:key` reading a value seeded before timing | Workers KV read path and host suspend/resume |
+| `kv` | `GET /kv/:key` reading a value seeded before timing | Workers KV read path and async suspend/resume |
 | `markdown` | `POST /markdown` | Allocation-heavy Markdown-to-HTML rendering (headings, lists, code, escaping) |
-| `echo_0b` / `echo_1kb` / `echo_64kb` | `POST /echo` request/response body round-trip | Host-bridge transport cost at 0 B, 1 KiB, and 64 KiB |
+| `echo_0b` / `echo_1kb` / `echo_64kb` | `POST /echo` request/response body round-trip | Request/response body transport cost at 0 B, 1 KiB, and 64 KiB |
 
 ### Fairness rules
 
 - **Interleaved execution:** the runner rotates workload and runtime order between rounds to reduce measurement drift. Compare runtimes within the same run on the same machine.
 - **Warmup discard:** full local runs discard 64 warmup requests per runtime and workload before timing starts.
-- **Output parity:** before timing, each runtime's output is checked against a reference checksum. Any mismatch stops the run. For `json` and `compute100k`, the runner compares canonical payload fields and records each runtime's `runtime` tag separately.
-- **Bundle size:** total upload payload is JS glue (shim + adapters + generated JS) plus the Wasm module when present, raw and gzipped at level 9. Sizes are reported in KiB (`bytes / 1024`). Cloudflare uploads are compressed, so total gzipped size is the practical module-size metric.
-- **Latency and throughput:** reports requests, concurrency, requests per second, latency summary statistics (mean, median p50, p95, p99, minimum, maximum), and handler latency from the mandatory `Server-Timing` header. Live runs measure client wall-clock latency plus `Server-Timing` handler latency. On deployed Workers the clock advances across I/O, so a reported 0.00 ms can include CPU work; 35 of 40 live handler medians are 0.00 ms.
-- **Local startup and first response:** the saved run starts a fresh Wrangler development server for each sample (n=5) and measures elapsed time through reading the first `GET /plaintext` response body. The median includes local server initialization. Production isolate startup is outside this measurement. Quick runs start Miniflare directly instead.
-
-External SharpFlare reference data is kept separate from same-run measurements. Live numbers are comparable only with other live numbers collected in the same region, account, and time window.
+- **Output parity:** before timing, each runtime's output is checked against a reference checksum. Any mismatch stops the run.
+- **Bundle size:** total upload payload is minified JS plus any Wasm module, raw and gzipped at level 9 (KiB = `bytes / 1024`). MoonBit JS compiles to `14.15 KiB` gz for all 8 workloads (`4.38 KiB` gz for a minimal Worker).
+- **Latency and throughput:** reports requests, concurrency, requests per second, latency statistics (mean, p50, p95, p99), and handler latency from `Server-Timing`.
+- **Local startup and first response:** measures elapsed time through reading the first `GET /plaintext` response body on a fresh local dev server (n=5). Production isolate startup is outside this measurement.
 
 ---
 
@@ -64,38 +62,27 @@ npm install
 npm run bench:local
 ```
 
-`npm run bench:local` builds the TypeScript baseline and the MoonBit worker for `js` and `wasm-gc` by default, starts a fresh Wrangler development server for each sample (the full run includes Rust or SharpFlare, while `--quick` uses Miniflare directly), verifies output parity before timing, runs the interleaved workloads with warmup discard, and writes fresh numbers to `benchmarks/results.json` and `benchmarks/RESULTS.md`.
-
-Rust requires an existing compiled artifact or a working `worker-build` toolchain. SharpFlare requires `SHARPFLARE_DIR` pointing at built SharpFlare artifacts, and `--quick` skips Rust and SharpFlare.
-
 ```bash
 # Quick smoke run (fewer requests, 1 round; skips Rust and SharpFlare)
 node benchmarks/run-bench.mjs --quick
-
-# Include locally built SharpFlare (net10.0-netwasm + net12.0-wasi) workers
-SHARPFLARE_DIR=/path/to/SharpFlare node benchmarks/run-bench.mjs
 ```
 
 ### Reproducing on live Cloudflare Workers
 
-Live mode benchmarks already-deployed Workers URLs with the same pre-timing output verification and interleaved rounds.
-
 :::caution
-`--emit-dist` also runs the local benchmark and refreshes `benchmarks/results.json`. Replace `bench_kv` in each generated `wrangler.toml` with a dedicated benchmark namespace ID. Include the Rust URL only if its bundle was built. The benchmark exposes unauthenticated KV writes, so use disposable resources and remove the deployments after measurement. Live mode also skips KV measurements for Workers whose KV seed fails.
+`--emit-dist` refreshes `benchmarks/results.json`. Replace `bench_kv` in each generated `wrangler.toml` with a dedicated benchmark namespace ID, and tear down disposable deployments after measuring.
 :::
 
 ```bash
 # 1. Emit deployable Worker bundles under benchmarks/dist/
 node benchmarks/run-bench.mjs --emit-dist
 
-# 2. Deploy each worker from benchmarks/dist/<runtime>/ with your deploy tool,
-#    then benchmark the deployed URLs:
+# 2. Deploy each worker and benchmark the deployed URLs:
 node benchmarks/run-bench.mjs --mode live --urls '{
   "typescript": "https://moonflare-bench-typescript.<subdomain>.workers.dev",
   "moonbit-js": "https://moonflare-bench-moonbit-js.<subdomain>.workers.dev",
-  "moonbit-wasm-gc": "https://moonflare-bench-moonbit-wasm-gc.<subdomain>.workers.dev",
   "rust": "https://moonflare-bench-rust.<subdomain>.workers.dev"
 }'
 ```
 
-The saved live dataset also includes `moonbit-wasm` (linear-memory Wasm) from an earlier build; the current `--emit-dist` flow emits TypeScript, MoonBit JS, MoonBit WasmGC, and Rust. Optional flags: `--quick`, `--rounds N`, `--requests N`. Live mode writes `benchmarks/results-live.json`. Deploy the Workers with a bound `BENCH_KV` namespace and identical `compatibility_date`. See [Workers.dev deployments](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), and [KV binding setup](https://developers.cloudflare.com/kv/concepts/kv-bindings/).
+See [Workers.dev deployments](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), and [KV binding setup](https://developers.cloudflare.com/kv/concepts/kv-bindings/).

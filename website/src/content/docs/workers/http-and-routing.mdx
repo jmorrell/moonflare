@@ -1,16 +1,17 @@
 ---
 title: HTTP & Routing
-description: Handle requests, build responses, stream bodies and Server-Sent Events, configure CORS, and optionally route with @router.Router in MoonFlare.
+description: Handle unified @http.Request and @http.Response, &ToHeaders, auto-escaping Html <+, native V8 FormData, streaming/SSE, CORS, and @router.Router in MoonFlare.
 ---
 
-MoonFlare's `@http` package wraps the [Cloudflare Workers fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) with typed [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), and [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/) types. Both the `js` and `wasm-gc` targets use the same API.
+MoonFlare's `@http` package wraps the [Cloudflare Workers fetch handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/fetch/) with unified [`Request`](https://developers.cloudflare.com/workers/runtime-apis/request/), [`Response`](https://developers.cloudflare.com/workers/runtime-apis/response/), and [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/) types backed directly by V8. The same `@http.Request` and `@http.Response` types are used across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch` / `fetch_request`, `ServiceFetcher::fetch` / `fetch_request`, and outbound `@bindings.fetch` / `fetch_request`.
 
-With the MoonFlare Vite plugins (`moonflare/vite/js`, `moonflare/vite/wasm`), export a top-level `fetch` function and the plugin wires it to Cloudflare's fetch handler. A typed JSON request and response round trip:
+With `moonflare()` from `moonflare/vite`, export a top-level `fetch` function and the plugin wires it to Cloudflare's fetch handler:
 
 ```moonbit
 #derive(ToJson, FromJson)
-pub(all) struct Message {
-  message : String
+pub(all) struct SaveBookmarkRequest {
+  url : String
+  tags : Array[String]
 }
 
 pub async fn fetch(
@@ -19,11 +20,11 @@ pub async fn fetch(
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Post, "/echo") => {
-      let body : Message = req.json_as() catch {
+    (@http.Method::Post, "/articles") => {
+      let body : SaveBookmarkRequest = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
-      @http.Response::json_value(body)
+      @http.Response::json_value(body, status=201, headers=[("x-source", "magpie")])
     }
     _ => @http.Response::not_found()
   }
@@ -39,68 +40,76 @@ pub async fn fetch(
 | Member | Signature / type | Notes |
 | :--- | :--- | :--- |
 | `http_method` | `Method` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)` |
-| `url` | `Url` | Fields: `raw`, `scheme`, `host`, `pathname`, `search` |
-| `header` | `(Self, String) -> String?` | Case-insensitive lookup into request [`Headers`](https://developers.cloudflare.com/workers/runtime-apis/headers/) |
-| `query` | `(Self, String) -> String?` | Decoded query parameter from `req.url` |
-| `param` | `(Self, String) -> String?` | Route parameter set by the Router |
+| `url` | `Url` | Native V8 `URL`-backed; fields `raw`, `scheme`, `host`, `pathname`, `search`, plus `raw_url() -> @cf.URL` |
+| `header` / `headers` / `headers_all` | `(Self, String) -> String?` / `(Self) -> Headers` / `(Self, String) -> Array[String]` | Case-insensitive lookup into request [`Headers`](https://developers.cloudflare.com/workers/runtime-apis/headers/) |
+| `query` / `query_all` | `(Self, String) -> String?` / `(Self, String) -> Array[String]` | Decoded query parameters from `req.url` |
+| `param` | `(Self, String) -> String?` | Route parameter set by `@router.Router` |
 | `set_local` / `get_local` / `remove_local` | `(Self, TypedKey[T], T) -> Unit` / `(Self, TypedKey[T]) -> T?` / `(Self, TypedKey[T]) -> Unit` | Type-safe per-request locals shared across middleware and mounted sub-routers |
 | `with_pathname` | `(Self, String) -> Self` | Request view with replaced `url.pathname` and shared locals |
-| `text` | `async (Self) -> String raise @runtime.HostError` | UTF-8 decoded body (lossy on malformed bytes) |
+| `text` | `async (Self) -> String raise @runtime.HostError` | UTF-8 decoded body |
 | `bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Raw body bytes |
 | `json` | `async (Self) -> @json.Json raise @runtime.HostError` | Parses the body as JSON |
 | `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` struct |
-| `form_data` | `async (Self) -> FormData raise @runtime.HostError` | `multipart/form-data` or `application/x-www-form-urlencoded` |
+| `form_data` | `async (Self) -> FormData raise @runtime.HostError` | Native V8 `FormData` parser (`multipart/form-data` or `application/x-www-form-urlencoded`, 16 MiB + 1,000-part caps) |
 | `body_stream` | `(Self) -> ReadableStream? raise @runtime.HostError` | Streaming request body, if present |
-| `cf` | `(Self) -> CfProperties` | Cloudflare request metadata (`colo`, `country`, `tls_version`, and more) |
+| `cf` | `(Self) -> CfProperties` | Cloudflare request metadata (`colo`, `country`, `city`, `region`, `asn`, `http_protocol`, `tls_version`, `raw : @cf.JsValue`, plus `as_incoming() -> @cf.IncomingRequestCfProperties`) |
 | `cookie` / `cookies` | `(Self, String) -> String?` / `(Self) -> Map[String, String]` | Parsed `Cookie` header values |
 
-`Url` also provides `query_get(name)` and `query_int(name, default)`. `Method::parse` and `Method::to_string` convert to and from strings. The `CfProperties` struct exposes typed fields plus `raw : @json.Json` for the complete [`request.cf`](https://developers.cloudflare.com/workers/runtime-apis/request/#incomingrequestcfproperties) object.
+`Url` also provides `query_get(name)`, `query_get_all(name)`, `query_entries()`, `query_int(name, default)`, `Url::try_parse(raw)`, and `raw_url() -> @cf.URL`. Construct a request manually with `@http.Request::new(method, url, headers?=, body?=)`.
 
-Access headers, query parameters, and client metadata:
+Access headers, query parameters, and typed Cloudflare metadata (`req.cf().as_incoming()`):
 
 ```moonbit
 let auth = req.header("authorization")
 let page = req.url.query_int("page", 1)
-let format = req.query("format")
-let colo = req.cf().colo
+let incoming = req.cf().as_incoming()
+let colo = incoming.colo.unwrap_or("unknown")
+let country = incoming.country.unwrap_or("XX")
 ```
 
-**Body ownership.** `text()`, `bytes()`, `json()`, and `json_as()` buffer the body. After buffering, calling `body_stream()` replays the buffered bytes as a stream. An empty buffered request returns `None` from `body_stream()`. Calling `body_stream()` first switches the request into streaming mode, and later calls to `text()`, `bytes()`, or `json_as()` raise `HostError("Body already used")`. Use buffered accessors for small payloads and `body_stream()` for large or proxied uploads. See Cloudflare's [Reading POST bodies](https://developers.cloudflare.com/workers/examples/read-post/).
+**Body ownership.** `text()`, `bytes()`, `json()`, and `json_as()` buffer the body. After buffering, calling `body_stream()` replays the buffered bytes as a stream. Calling `body_stream()` or `form_data()` first switches the request into streaming mode, and later calls to `text()`, `bytes()`, or `json_as()` raise `HostError("Body already used")`. Use buffered accessors for small payloads and `body_stream()` for large or proxied uploads. See Cloudflare's [Reading POST bodies](https://developers.cloudflare.com/workers/examples/read-post/).
 
-Parse forms with `Request::form_data()` and extract fields in a handler:
+### Native V8 `FormData`
+
+`Request::form_data()` delegates to V8's native `FormData` parser and enforces a **16 MiB** multipart body cap (both on `Content-Length` and chunked streaming reads), a 70-byte RFC 2046 boundary cap, and a **1,000-part** limit:
 
 ```moonbit
-pub async fn submit_form(
+pub async fn handle_import_upload(
   req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
+  env : @runtime.Env,
 ) -> @http.Response raise Error {
-  let form = req.form_data()
-  let name = form.get_text("name").unwrap_or("anonymous")
-  let (file_name, content_type, upload_bytes) = match form.get("attachment") {
-    Some(@http.FormField::File(name~, content_type~, data~)) => {
-      let size = data.length()
-      (name, content_type, size)
-    }
-    _ => ("", "", 0)
+  let form = req.form_data() catch {
+    @runtime.HostError(msg) =>
+      return @http.Response::json({ "error": "Invalid upload: \{msg}" }, status=400)
   }
-  @http.Response::json({
-    "name": name,
-    "file_name": file_name,
-    "content_type": content_type,
-    "upload_bytes": upload_bytes,
-  })
+  let source_format = form.get_text("format").unwrap_or("html-bookmarks")
+  let (filename, content_type, data) = match form.get("archive") {
+    Some(@http.FormField::File(name~, content_type~, data~)) => (name, content_type, data)
+    _ => return @http.Response::json({ "error": "Missing 'archive' file part" }, status=400)
+  }
+  let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")
+  let _ = bucket.put_bytes(
+    "imports/" + filename,
+    data,
+    options=@cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
+      custom_metadata={ "format": source_format },
+    ),
+  )
+  @http.Response::json({ "filename": filename, "bytes": data.length() }, status=202)
 }
 ```
 
 `FormData::get` returns the first matching `FormField?`, `get_all` returns every matching field in document order, and `get_text` returns `Some(String)` only for text fields.
 
-Read and write cookies using `Request::cookie` / `cookies`, `Request::header`, and the `SetCookie` builder. See Cloudflare's [cookie parsing example](https://developers.cloudflare.com/workers/examples/extract-cookie-value/):
+### Cookies
+
+Read and write cookies using `Request::cookie` / `cookies` and the `SetCookie` builder (see Cloudflare's [cookie parsing example](https://developers.cloudflare.com/workers/examples/extract-cookie-value/)):
 
 ```moonbit
 let cookie = @http.SetCookie::new(
-  "theme",
-  "dark",
+  "magpie_session",
+  token,
   path="/",
   http_only=true,
   secure=true,
@@ -109,36 +118,94 @@ let cookie = @http.SetCookie::new(
 @http.Response::text("ok").with_cookie(cookie)
 ```
 
-`SetCookie::new(name, value, path?=, domain?=, max_age?=, expires?=, http_only?=, secure?=, same_site?=)`. `@http.parse_cookies(raw)` is also available for raw `Cookie` header strings.
+`@http.parse_cookies(raw)` is also available for raw `Cookie` header strings, and `SetCookie::to_header_value_checked()` validates cookie syntax before serialization.
 
-## Response
+## Response & `&@http.ToHeaders`
 
-`Response` has one public field, `status : Int`. Constructors and helpers return copy-on-write responses that chain:
+Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `headers? : &@http.ToHeaders`. Three types implement `ToHeaders` out of the box:
+
+- `@http.Headers` — full mutable header collection (including duplicate `Set-Cookie` headers via `append`)
+- `Array[(String, String)]` — e.g. `headers=[("cache-control", "private, max-age=60"), ("vary", "Cookie")]`
+- `Map[String, String]` — e.g. `headers={ "x-tenant": user.id, "x-cache": "MISS" }`
 
 | Function | Signature | Defaults |
 | :--- | :--- | :--- |
-| `Response::text` | `(String, status? : Int) -> Response` | `status=200`, `text/plain; charset=utf-8` |
-| `Response::html` | `(String, status? : Int) -> Response` | `status=200`, `text/html; charset=utf-8` |
-| `Response::json` | `(@json.Json, status? : Int) -> Response` | `status=200`, `application/json; charset=utf-8` |
-| `Response::json_str` | `(String, status? : Int) -> Response` | Sends a pre-serialized JSON string |
-| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int) -> Response` | Serializes a `#derive(ToJson)` value |
-| `Response::bytes` | `(Bytes, status? : Int, content_type? : String) -> Response` | `status=200`, `application/octet-stream` |
-| `Response::new` | `(Bytes, status? : Int, headers? : Headers) -> Response` | `status=200` |
-| `Response::redirect` | `(String, status? : Int) -> Response` | `status=302`, sets `location` |
+| `Response::text` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/plain; charset=utf-8` |
+| `Response::html` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/html; charset=utf-8` |
+| `Response::html_doc` | `(Html, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/html; charset=utf-8` |
+| `Response::json` | `(@json.Json, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `application/json; charset=utf-8` |
+| `Response::json_str` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | Sends a pre-serialized JSON string |
+| `Response::json_value` | `[T : @json.ToJson] (T, status? : Int, headers? : &ToHeaders) -> Response` | Serializes a `#derive(ToJson)` value |
+| `Response::bytes` | `(Bytes, status? : Int, content_type? : String, headers? : &ToHeaders) -> Response` | `status=200`, `application/octet-stream` |
+| `Response::new` | `(Bytes, status? : Int, headers? : &ToHeaders) -> Response` | `status=200` |
+| `Response::redirect` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=302`, sets `location` |
 | `Response::not_found` | `(msg? : String) -> Response` | `status=404`, default message `"Not Found"` |
 | `Response::error` | `(String, status? : Int) -> Response` | `status=500` |
-| `Response::stream` | `(ReadableStream, status? : Int, headers? : Headers, content_type? : String) -> Response` | Streaming body |
-| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : Headers) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
-| `Response::with_header` | `(Self, String, String) -> Self` | Sets or replaces a header |
-| `Response::with_appended_header` | `(Self, String, String) -> Self` | Appends an additional header value |
-| `Response::with_cookie` | `(Self, SetCookie) -> Self` | Appends a `Set-Cookie` header |
-| `Response::with_cors` | `(Self, Request, Cors) -> Self` | Applies CORS headers for that request |
+| `Response::stream` | `(ReadableStream, status? : Int, headers? : &ToHeaders, content_type? : String) -> Response` | Streaming body |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
+| `Response::with_header` / `with_appended_header` | `(Self, String, String) -> Self` | Sets/replaces or appends a header |
+| `Response::with_cookie` / `with_cors` | `(Self, SetCookie) -> Self` / `(Self, Request, Cors) -> Self` | Appends `Set-Cookie` or applies CORS |
 
-Inspect a response with `header(name)`, `headers_all(name)`, `body_text()`, and `body_bytes()`. Response `body_text()` and `body_bytes()` inspect buffered bodies only. For streaming responses they return empty values. See Cloudflare's [`Response` docs](https://developers.cloudflare.com/workers/runtime-apis/response/) for the full web-platform contract.
+### Consuming outbound & forwarded responses
+
+When `@http.Response` comes from `@bindings.fetch`, `@bindings.fetch_request`, `DurableObjectStub::fetch`, or `ServiceFetcher::fetch`, consume its body asynchronously (works for both streaming and buffered responses):
+
+| Method | Signature | Notes |
+| :--- | :--- | :--- |
+| `Response::read_text` | `async (Self) -> String raise @runtime.HostError` | Reads and UTF-8 decodes the body |
+| `Response::read_bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Reads the full body as `Bytes` |
+| `Response::read_json` | `async (Self) -> @json.Json raise @runtime.HostError` | Reads and parses JSON |
+| `Response::read_json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Reads and decodes a `#derive(FromJson)` struct |
+| `Response::body` | `(Self) -> ReadableStream?` | Accesses the streaming body without buffering |
+| `Response::cancel` | `async (Self) -> Unit raise @runtime.HostError` | Releases an unread stream body |
+| `Response::ok` / `status` / `url` / `redirected` | `(Self) -> Bool` / `Int` / `String` / `Bool` | Response metadata |
+
+`body_text()` and `body_bytes()` remain available for synchronous inspection of in-memory buffered responses (for example inside `TestEnv` unit tests).
+
+## Auto-Escaping HTML (`@http.Html <+`)
+
+`@http.Html` uses MoonBit 1.0's `<+` string-builder syntax so untrusted data is HTML-escaped (`&`, `<`, `>`, `"`, `'`) automatically through the `@http.ToHtml` trait (`String`, `StringView`, `Int`, `Int64`, `Double`, `Bool`, `Option[T]`, `Array[T]`, `Html`, and `HtmlRaw`):
+
+```moonbit
+pub fn render_article_card(
+  title : String,
+  site_name : String,
+  source_url : String,
+  byline : String?,
+  tags : Array[String],
+  sanitized_body_html : String,
+) -> @http.Response {
+  let safe_href = @http.Html::safe_url(source_url)
+  let byline_el : @http.Html? = match byline {
+    Some(author) => {
+      let span = @http.Html::new()
+      span <+ "<span class=\"byline\">By \{author}</span>"
+      Some(span)
+    }
+    None => None
+  }
+
+  let doc = @http.Html::new()
+  doc <+
+    $|<!doctype html>
+    $|<article>
+    $|  <h1>\{title}</h1>
+    $|  <p><a href="\{safe_href}" rel="noopener">\{site_name}</a> \{byline_el}</p>
+    $|  <ul>\{h => for tag in tags { h <+ "<li>#\{tag}</li>" }}</ul>
+    $|  <section>\{@http.Html::raw(sanitized_body_html)}</section>
+    $|</article>
+
+  doc.to_response(headers=[("cache-control", "private, max-age=60")])
+}
+```
+
+- Always wrap untrusted link or image URLs with `@http.Html::safe_url(url)` inside quoted attributes (`href="\{safe_href}"`). It allows `http:`, `https:`, `mailto:`, `/path`, `#fragment`, `?query`, and relative paths, while rewriting `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation (such as `"java\tscript:"`) to `"#"`.
+- Use `@http.Html::raw(markup)` only for pre-sanitized or trusted static HTML.
+- See the full Magpie reader example in the [Cookbook](/moonflare/cookbook/#2-server-rendered-reader-html-httphtml).
 
 ## Streaming & Server-Sent Events
 
-Streaming uses [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/) on both targets, with backpressure and cancellation.
+Streaming uses native V8 [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/) with backpressure and cancellation:
 
 ```moonbit
 pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError
@@ -170,8 +237,6 @@ let (stream, writer) = @http.create_stream_pair()
 @http.Response::stream(stream, content_type="text/plain")
 ```
 
-`@runtime.spawn_background` starts a detached task that continues running after `fetch` returns. A detached producer can write while the response streams. Cloudflare may cancel outstanding work after completion or disconnection. Use `ctx.wait_until` for bounded background work (see [`ExecutionContext`](/moonflare/workers/entrypoints-and-rpc/#env-vars-secrets-json-and-executioncontext)). Errors raised inside the detached task are swallowed, so handle failures inside the callback, as above. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
-
 Stream an incoming request body straight to the response:
 
 ```moonbit
@@ -186,19 +251,6 @@ match req.body_stream() {
 `Response::sse` sets `content-type: text/event-stream; charset=utf-8` and `cache-control: no-cache`, then runs the producer as a detached background task. It closes the stream when the producer returns and aborts it if the producer raises. See Cloudflare's [EventSource API](https://developers.cloudflare.com/workers/runtime-apis/eventsource/).
 
 ```moonbit
-pub struct SseWriter {}
-pub async fn SseWriter::send(
-  Self,
-  String,
-  event? : String,
-  id? : String,
-  retry? : Int,
-) -> Unit raise @runtime.HostError
-pub async fn SseWriter::comment(Self, String) -> Unit raise @runtime.HostError
-pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
-```
-
-```moonbit
 @http.Response::sse(async fn(sse) {
   sse.comment("connected")
   for i in 0..<5 {
@@ -208,49 +260,25 @@ pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
 })
 ```
 
-CR and LF are stripped from `event` and `id` field names. `id` must not contain NUL and `retry` must be non-negative; violations raise `HostError`. Multi-line data is emitted as multiple `data:` fields. If a client disconnects, pending writer calls raise `HostError`, so clean up with `catch { _ => () }`.
-
 ### Bridging `@http` and `@cf` streams
 
-`@http.ReadableStream::from_cf_sys` and `to_cf_sys` convert between `@http.ReadableStream` and `@cf.ReadableStream` without copying, so you can pipe an R2 object body into an HTTP response or upload a request stream to R2. For the full conversion example, see [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects).
+`@http.ReadableStream::from_cf_sys` and `to_cf_sys` convert between `@http.ReadableStream` and `@cf.ReadableStream` without copying, so you can pipe an R2 object body into an HTTP response or upload a request stream to R2 via `bucket.put_stream(key, stream.to_cf_sys())`. See [Streaming R2](/moonflare/bindings/storage-and-data/#streaming-objects--conditional-304-not-modified).
 
 ## CORS
 
-`@http.Cors` is a pure-MoonBit cross-origin helper. Defaults: every origin (`["*"]`), standard methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), no credentials, and no max age. `Cors::new` accepts optional `origins?`, `methods?`, `allowed_headers?`, `exposed_headers?`, `credentials?`, and `max_age?`; `Cors::permissive()` allows every origin.
+`@http.Cors` is a pure-MoonBit cross-origin helper. Defaults: every origin (`["*"]`), standard methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), no credentials, and no max age.
 
-- `Cors::preflight(req)` returns `Some` 204 response for `OPTIONS` requests carrying `Origin` and `Access-Control-Request-Method`, and `None` otherwise. By default, preflight responses reflect requested headers. Set an explicit origin allowlist when enabling credentials.
+- `Cors::preflight(req)` returns `Some` 204 response for `OPTIONS` requests carrying `Origin` and `Access-Control-Request-Method`, and `None` otherwise.
 - `Cors::apply(req, resp)` adds CORS headers only when the request origin matches `origins` (or `*`), sets `Vary: Origin` when echoing a specific origin, and adds `Access-Control-Allow-Credentials` when `credentials` is enabled.
 - `Response::with_cors(req, cors)` is `cors.apply(req, resp)`.
 
-For a standalone handler, answer preflight requests with `cors.preflight(req)` before applying CORS headers to the actual response:
-
-```moonbit
-pub fn fetch(
-  req : @http.Request,
-  _env : @runtime.Env,
-  _ctx : @runtime.ExecutionContext,
-) -> @http.Response {
-  let cors = @http.Cors::new(
-    origins=["https://app.example.com"],
-    methods=["GET", "POST"],
-    allowed_headers=["content-type", "authorization"],
-    credentials=true,
-    max_age=600,
-  )
-  match cors.preflight(req) {
-    Some(resp) => resp
-    None => @http.Response::json(Json::array([])).with_cors(req, cors)
-  }
-}
-```
-
-Inside a router, `Router::use_cors(cors)` runs preflight and response-header logic for every route. See Cloudflare's [CORS header proxy example](https://developers.cloudflare.com/workers/examples/cors-header-proxy/).
+Inside a router, `Router::use_cors(cors)` runs preflight and response-header logic for every route.
 
 ## Router
 
-Cloudflare Workers has no built-in router. For a few routes, match on `req.http_method` and `req.url.pathname`. Use `@router.Router` when you need path parameters, middleware, or custom error handling.
+Cloudflare Workers has no built-in router. For a few routes, match on `req.http_method` and `req.url.pathname`. Use `@router.Router` when you need path parameters, middleware, sub-router mounting, or custom error handling.
 
-Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, instantiate `@router.Router[AppEnv]` so route handlers receive typed `env : AppEnv` directly (or `@router.Router[@runtime.Env]` for raw env). Handlers have type `async (@http.Request, E, @runtime.ExecutionContext) -> @http.Response` and may raise; omit `async` on synchronous route handlers to avoid warning `E0067`. Middleware has type `async (req, env, ctx, next) -> @http.Response`, where `next(req, env, ctx)` runs the remaining chain; a middleware can short-circuit by returning without calling `next`.
+Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, instantiate `@router.Router[AppEnv]` so route handlers receive typed `env : AppEnv` directly (or `@router.Router[@runtime.Env]` for raw env). Omit `async` on synchronous route handlers to avoid warning `E0067`, and omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`Router::handle` is `noraise`).
 
 ```moonbit
 let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
@@ -258,19 +286,20 @@ let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEn
     let resp = next(req, env, ctx)
     resp.with_header("x-powered-by", "moonflare")
   })
-  .get("/users/:id", fn(req, _env, _ctx) {
+  .get("/articles/:id", fn(req, _env, _ctx) {
     let id = req.param("id").unwrap_or("")
     @http.Response::json({ "id": id })
   })
-  .get("/files/*path", fn(req, _env, _ctx) {
-    let path = req.param("path").unwrap_or("")
-    @http.Response::text("path: " + path)
+  .get("/library/*rest", fn(req, _env, _ctx) {
+    let rest = req.param("rest").unwrap_or("")
+    @http.Response::text("rest: " + rest)
   })
   .not_found(fn(_req, _env, _ctx) {
-    @http.Response::text("custom 404", status=404)
+    @http.Response::json({ "error": "Not found" }, status=404)
   })
   .on_error(fn(_req, _env, _ctx, err) {
-    @http.Response::text("custom error: \{err}", status=500)
+    @runtime.log_error("router.error", data=Json::string("\{err}"))
+    @http.Response::json({ "error": "Internal server error" }, status=500)
   })
 
 pub async fn fetch(
@@ -282,67 +311,40 @@ pub async fn fetch(
 }
 ```
 
-Note that `Router::handle` is `noraise` (it catches handler errors and routes them through `on_error`), so omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` to avoid warning `E0024`. When calling `ctx.wait_until(...)` from a handler, mark the closure `noraise` and catch errors inside it.
-
 Routing behavior:
 
-- **Params and wildcards:** `:id` matches one path segment and is available via `req.param("id")`. `*path` captures the remaining path as `req.param("path")`; a bare `*` uses `"wildcard"`.
-- **Precedence:** matching routes score 10 per static segment, 3 per parameter, and 1 per wildcard. The highest total wins. Registration order breaks ties.
-- **405:** if the path matches a route but no route matches the method, the router returns `405 Method Not Allowed` with an `allow` header listing the registered methods.
-- **Fallbacks:** unmatched paths run `not_found` (default `Response::not_found()`, 404). Raised handler errors run `on_error` (default `Response::error(..., status=500)`). The default error handler interpolates exception text into the response; for public endpoints, install a non-raising `on_error` handler that returns a generic 500 response. `Router::handle` never raises (`noraise`).
-
-The router records matched route patterns and handler failures on the active trace. See [Observability](/moonflare/bindings/observability/#router-automatic-tracing).
+- **Params and wildcards:** `:id` matches one path segment (`req.param("id")`). `*rest` captures the remaining path (`req.param("rest")`); a bare `*` uses `"wildcard"`.
+- **Precedence:** static segments score 10, parameters score 3, wildcards score 1; highest total wins, registration order breaks ties.
+- **405:** if the path matches a route for a different method, the router returns `405 Method Not Allowed` with an `allow` header.
+- **Automatic OTel tracing:** matched routes annotate `http.route` and rename the active span to `"{METHOD} {ROUTE}"`. See [Observability](/moonflare/bindings/observability/#router-automatic-tracing).
 
 ### Mounting Sub-Routers (`Router::mount`)
 
-Compose feature routers with `Router::mount(prefix, sub)`. The prefix is normalized (`"/api/v1/"` → `"/api/v1"`, `""` → `"/"`), matches both the exact prefix (where `sub` sees `"/"`) and nested paths (where `sub` sees the remaining suffix), and never matches partial segment names like `"/api/v10"`.
-
-```moonbit
-let api : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .use_middleware(async fn(req, env, ctx, next) {
-    next(req, env, ctx).with_header("x-api", "v1")
-  })
-  .get("/users/:id", fn(req, _env, _ctx) {
-    let id = req.param("id").unwrap_or("")
-    @http.Response::json({ "id": id, "path": req.url.pathname })
-  })
-
-let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .get("/health", fn(_req, _env, _ctx) { @http.Response::json({ "ok": true }) })
-  .mount("/api/v1", api)
-```
-
-Scoped middleware, `405 Method Not Allowed` + `allow` headers, and `not_found` run inside `sub`. If `sub` defines its own `on_error`, it handles errors raised under that prefix; otherwise the error propagates to the parent router's `on_error`.
+Compose feature routers with `Router::mount(prefix, sub)`. The prefix is normalized (`"/api/v1/"` → `"/api/v1"`), matches both the exact prefix (where `sub` sees `"/"`) and nested paths (where `sub` sees the remaining suffix), and never matches partial segment names like `"/api/v10"`.
 
 ### Typed Per-Request Locals (`TypedBox` + `TypedKey[T]`)
 
 Pass typed state from middleware to route handlers and mounted sub-routers without unsafe casts by extending `@http.TypedBox` (also re-exported from `@cf`) and allocating a `TypedKey[T]`:
 
 ```moonbit
-extenum @http.TypedBox += {
-  UserId(Int)
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct SessionUser {
+  id : String
+  username : String
 }
 
-let user_id_key : @http.TypedKey[Int] = @http.TypedKey::new(
-  name="user_id",
-  box=id => UserId(id),
-  unbox=b => {
-    match b {
-      UserId(id) => Some(id)
-      _ => None
-    }
+extenum @http.TypedBox += {
+  MagpieUser(SessionUser)
+}
+
+let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
+  name="magpie_user",
+  box=user => MagpieUser(user),
+  unbox=b => match b {
+    MagpieUser(user) => Some(user)
+    _ => None
   },
 )
-
-let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .use_middleware(async fn(req, env, ctx, next) {
-    req.set_local(user_id_key, 42)
-    next(req, env, ctx)
-  })
-  .get("/me", fn(req, _env, _ctx) {
-    let id = req.get_local(user_id_key).unwrap_or(0)
-    @http.Response::json({ "user_id": id })
-  })
 ```
 
-Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware are visible inside mounted sub-routers and values set in a sub-router remain visible to parent middleware after `next(...)` returns.
+Locals are stored in a per-request map shared across `Request::with_pathname` views, so values set in parent middleware remain visible inside mounted sub-routers and after `next(...)` returns. See the full Magpie auth middleware in the [Cookbook](/moonflare/cookbook/#typed-auth-middleware-typedkey).

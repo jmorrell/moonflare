@@ -1,11 +1,11 @@
 ---
 title: Observability
-description: Tracing spans, structured logging, clocks and timers, version metadata, and OTLP ingestion for MoonBit Workers.
+description: Tracing spans (start_active_span_async), typed TailEvent logs/exceptions, structured logging, clocks and timers, version metadata, and OTLP ingestion for MoonBit Workers.
 ---
 
-Use logs to record events and tracing to see which operations take time. MoonFlare exposes Cloudflare's tracing and logging APIs and adds route annotations from `@router.Router`.
+Use logs to record events and tracing to see where time is spent. MoonFlare exposes Cloudflare's tracing, typed tail consumers, and structured logging APIs, and automatically annotates active spans from `@router.Router`.
 
-Enable observability for the Worker in `cloudflare.config.ts`:
+Enable observability for your Worker in `cloudflare.config.ts`:
 
 ```ts
 worker: {
@@ -14,30 +14,36 @@ worker: {
 }
 ```
 
-See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/observability/traces/) and [Custom spans](https://developers.cloudflare.com/workers/observability/traces/custom-spans/) for dashboard setup and sampling behavior.
+See Cloudflare's [Enable tracing](https://developers.cloudflare.com/workers/observability/traces/) and [Custom spans](https://developers.cloudflare.com/workers/observability/traces/custom-spans/).
 
 ## Tracing
 
-`@cf.tracing()` returns the Workers `tracing` singleton. Tracing is a no-op when observability or tracing is not enabled. `Span::is_traced()` reports whether the span is being recorded, but it does not account for head-sampling decisions.
+`@cf.tracing()` returns the Workers `tracing` singleton (`import { tracing } from "cloudflare:workers"`). Tracing is a no-op when observability or traces are not enabled.
 
-`enter_span` and `enter_span_async` create and end a span around a callback. `with_active_span` and `with_active_span_async` activate an existing span; its owner remains responsible for ending it. If the callback raises, Cloudflare records the failure on the span and MoonFlare re-raises the original error.
+Scoped span helpers accept native MoonBit callbacks directly (sync and async) and automatically end the span, recording any raised error before re-raising:
 
-Trace a KV lookup with one attribute:
+- `start_active_span` / `start_active_span_async` (and aliases `enter_span` / `enter_span_async`) create, activate, and end a span around a callback.
+- `with_active_span` / `with_active_span_async` activate an existing manual span; the caller remains responsible for calling `span.end()`.
+- `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`), while `Span::set_attribute(key, js_val)` and `Span::set_attributes(js_obj)` take raw `@cf.JsValue`.
+
+Trace a Magpie article save with typed attributes:
 
 ```moonbit
-pub async fn load_product(
+pub async fn load_article_traced(
   id : String,
   env : AppEnv,
 ) -> @http.Response raise Error {
   let kv = env.kv()
-  let product = @cf.tracing().enter_span_async(
-    "kv.product_lookup",
+  let article = @cf.tracing().start_active_span_async(
+    "kv.article_lookup",
     async fn(span) {
-      let _ = span.set_attribute("cache.key", "product:" + id)
-      kv.get_text("product:" + id)
+      let _ = span
+        .set_attr("magpie.article_id", id)
+        .set_attr("cache.key", "article:" + id)
+      kv.get_text("article:" + id)
     },
   )
-  match product {
+  match article {
     Some(value) => @http.Response::json_str(value)
     None => @http.Response::not_found()
   }
@@ -46,7 +52,7 @@ pub async fn load_product(
 
 ### Manual spans
 
-Use `start_span` when you need to control the span's lifetime, and `get_active_span` to annotate the current invocation span. `Span::set_attribute` accepts `String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, and `Array[T : ToJson]`. Always end a manual span on every path; `defer` works because `Span::end` is synchronous:
+Use `start_span` when you need explicit lifetime control, and `get_active_span` to annotate the current invocation span. Always end a manual span on every path with `defer`:
 
 ```moonbit
 pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
@@ -62,7 +68,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
       _ => span
     }
   }
-  let _ = span.set_attribute("upstream.host", @http.Url::parse(url).host) catch {
+  let _ = span.set_attr("upstream.host", @http.Url::parse(url).host) catch {
     _ => span
   }
   let resp = @bindings.fetch(url)
@@ -75,28 +81,30 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
     }
     return @http.Response::error("upstream request failed", status=502)
   }
-  @http.Response::json(resp.json())
+  @http.Response::json(resp.read_json())
 }
 ```
 
-On failure, call `set_status` with `TracingSpanStatusCode::Error` and `record_exception(message)` with a plain `String` message. Full `Span` and `Tracing` signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+On failure, call `span.set_status({ code: @cf.TracingSpanStatusCode::Error, message: Some(...) })` and `span.record_exception(@cf.js_from_string(message))`.
 
 ### Router automatic tracing
 
 `@router.Router` annotates the active span when a route matches:
 
-- Sets `http.route` to the matched route pattern, for example `/items/:id`.
-- Renames the active span to `"{METHOD} {ROUTE}"`, for example `GET /items/:id`.
+- Sets `http.route` to the matched route pattern (e.g. `/api/v1/articles/:id`).
+- Renames the active span to `"{METHOD} {ROUTE}"` (e.g. `GET /api/v1/articles/:id`).
 - On handler errors, calls `record_exception` and sets span status to `Error`.
 - On responses with status `>= 500`, sets span status to `Error`.
 
-The annotation is applied before the matched handler runs, so a matched route that returns 404 still carries `http.route`. Unmatched routes, including router-generated 404 and 405 responses, receive no route annotation. Annotation is best-effort and never fails a request. See [HTTP & Routing](/moonflare/workers/http-and-routing/).
+### Typed Tail Workers (`TailEvent`)
+
+Export a `tail` handler to process producer logs and exceptions with typed `@cf.TraceLog` and `@cf.TraceException` structs (`event.logs`, `event.exceptions`, plus `event.as_trace_item()`). See [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) and the [Cookbook](/moonflare/cookbook/#typed-tail-events-rate-limiting-email--raw-cf-callbacks).
 
 ## Structured Logging
 
-Official docs: [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) · [Real-time logs](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)
+Official docs: [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
 
-`@runtime.log_info`, `log_warn`, and `log_error` take an event name and optional `data : Json`:
+`@runtime.log_info`, `log_warn`, and `log_error` emit an event name and optional `data : Json`:
 
 ```moonbit
 pub fn log_request(
@@ -114,39 +122,27 @@ pub fn log_request(
 }
 ```
 
-Workers Logs captures the event name and structured data as separate console arguments:
-
-```js
-console.log("request.received", {
-  method: "GET",
-  path: "/products/1",
-})
-```
-
 ## Clocks and Timers
 
-`@runtime.now_ms()` returns the current Unix wall-clock timestamp in milliseconds. `@runtime.sleep_ms(ms)` waits asynchronously; non-positive values resolve immediately.
+`@runtime.now_ms()` returns the current Unix wall-clock timestamp in milliseconds (`Int64`). `@runtime.sleep_ms(ms)` waits asynchronously; non-positive values resolve immediately.
 
 ```moonbit
 pub async fn timed_job() -> Int64 raise Error {
   let started = @runtime.now_ms()
   @runtime.sleep_ms(25)
   let elapsed = @runtime.now_ms() - started
-  @runtime.log_info(
-    "job.timing",
-    data={ "elapsed_ms": elapsed.to_double() },
-  )
+  @runtime.log_info("job.timing", data={ "elapsed_ms": elapsed.to_double() })
   elapsed
 }
 ```
 
-On deployed Workers, `Date.now()` (and therefore `now_ms()`) is frozen during CPU-only execution and only advances after I/O. Use it for timestamps and elapsed time across I/O, not for measuring CPU work. See Cloudflare's [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
+On deployed Workers, `Date.now()` (and therefore `now_ms()`) is frozen during CPU-only execution and only advances after I/O. See Cloudflare's [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
 ## Version Metadata
 
 Official docs: [Version Metadata binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)
 
-Configure `CF_VERSION_METADATA: bindings.versionMetadata()` to expose the deployed version ID, tag, and deployment timestamp as synchronous getters on `@cf.WorkerVersionMetadata`:
+Configure `CF_VERSION_METADATA: bindings.versionMetadata()` to read the deployed version ID, tag, and timestamp synchronously on `@cf.WorkerVersionMetadata`:
 
 ```moonbit
 pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
@@ -161,7 +157,7 @@ pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
 
 ## OTLP and Logfwdr
 
-- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload, options?=)`, `ingest_bytes(bytes, options?=)`, and `ingest_text(text, options?=)`. Set `content_type` in `@cf.OtlpIngestOptions` to `@cf.OtlpContentType::Protobuf` or `@cf.OtlpContentType::Json`.
+- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload : @cf.JsValue, options? : @cf.OtlpIngestOptions) -> @cf.Response`. Pass `@cf.js_from_bytes(protobuf_bytes)` or `@cf.js_from_string(json_body)` with `content_type=@cf.OtlpContentType::Protobuf` or `@cf.OtlpContentType::Json`.
 - **Logfwdr (`bindings.logfwdr({ destination })`)** maps to `@cf.JsValue` for forwarding logs to a configured logfwdr destination.
 
-See [Workers Observability](https://developers.cloudflare.com/workers/observability/) for destination and trace configuration.
+See [Workers Observability](https://developers.cloudflare.com/workers/observability/).

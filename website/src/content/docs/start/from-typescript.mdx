@@ -1,6 +1,6 @@
 ---
 title: From TypeScript to MoonBit
-description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1, Durable Objects, RPC, and Workflows.
+description: Translate Cloudflare Workers TypeScript patterns to MoonFlare MoonBit, including handlers, KV, D1 SqlQuery, Html, Durable Objects, RPC, and Workflows.
 ---
 
 MoonFlare reads `cloudflare.config.ts` and turns binding names into typed accessors on `AppEnv`. For example, `KV` becomes `env.kv()`. Inside an `async fn`, call asynchronous functions without `await`.
@@ -8,10 +8,10 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 | Cloudflare Workers TypeScript | MoonFlare MoonBit |
 | :--- | :--- |
 | `export default { async fetch(request, env, ctx) { ... } }` | `pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @runtime.ExecutionContext) -> @http.Response raise Error` |
-| `return new Response("hi")` | `@http.Response::text("hi")` |
-| `await env.KV.get(key)` | `env.kv().get_text(key)` |
-| `await env.KV.put(key, value)` | `env.kv().put_text(key, value)` |
-| `await env.DB.prepare(sql).bind(id).first()` | `env.db().prepare(sql).bind_one(id).first()` |
+| `return new Response("hi", { headers: { "x-a": "1" } })` | `@http.Response::text("hi", headers=[("x-a", "1")])` (or `headers={ "x-a": "1" }`) |
+| `const text = await (await fetch(url)).text()` | `let text = @bindings.fetch(url).read_text()` |
+| `await env.KV.get(key)` / `put(key, value)` | `env.kv().get_text(key)` / `env.kv().put_text(key, value)` |
+| `await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()` | `let q = @cf.SqlQuery::new(); q <+ "SELECT * FROM users WHERE id = \{id}"; env.db().first_as(q)` |
 | `export class Counter extends DurableObject` | `pub impl @bindings.DurableObject for Counter with init(ctx, env) { ... }` |
 | `await env.COUNTER.getByName("room-1").increment()` | `env.counter().get_by_name("room-1").increment()` |
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
@@ -19,8 +19,10 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 | `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @bindings.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error` |
 
 - `env` is the generated `AppEnv` struct, so binding names and types are checked at compile time. The accessor is snake_cased from the `cloudflare.config.ts` key: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
-- `prepare` is synchronous and raises `@cf.CfError`. `first()` is `async` and returns `Json?`. Use `stmt.first_as()` to decode one row or `stmt.all().rows_as()` to decode all rows.
-- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods on Durable Objects and WorkerEntrypoints can become typed RPC methods. A Workflow implements `run`. See [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) and [Workflows](https://developers.cloudflare.com/workflows/).
+- **`SqlQuery <+`** works identically on both D1 (`db.query_as(q)`, `db.first_as(q)`, `db.run_query(q)`) and Durable Object SQLite (`ctx.storage.sql.exec_query(q)`), binding every `\{expr}` as a `?` parameter and decoding SQL `NULL` cleanly into `Option[T]`.
+- **`@http.Html <+`** builds XSS-safe HTML responses (`doc.to_response()`) with automatic escaping and explicit `@http.Html::safe_url(...)` / `@http.Html::raw(...)`.
+- **`@http.Request` and `@http.Response`** are used uniformly across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch` / `fetch_request`, `ServiceFetcher::fetch` / `fetch_request`, and outbound `@bindings.fetch` / `fetch_request`. Consume outbound/forwarded response bodies asynchronously with `read_text()`, `read_bytes()`, `read_json()`, and `read_json_as()`.
+- Durable Object and Workflow entrypoints are structs implementing a trait. Public instance methods on Durable Objects and `WorkerEntrypoint`s become typed RPC methods. See [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) and [Workflows](https://developers.cloudflare.com/workflows/).
 
 ## MoonBit syntax for TypeScript developers
 
@@ -53,7 +55,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 
 ## Next steps
 
+- [Magpie API Cookbook](/moonflare/cookbook/) for complete, compile-checked real-world recipes
 - [Quickstart](/moonflare/start/quickstart/) for a runnable Worker with KV and Vitest
-- [Durable Objects](/moonflare/workers/durable-objects/) for storage, typed RPC, and WebSocket hibernation
-- [Bindings (@cf)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the rest of the binding directory
-- [Benchmarks](/moonflare/benchmarks/) for bundle sizes and throughput comparisons
+- [Durable Objects](/moonflare/workers/durable-objects/) for SQLite `SqlQuery <+`, typed RPC, and WebSocket hibernation
+- [Bindings (@cf)](/moonflare/bindings/overview/) for KV, D1, R2, Queues, AI, and the full binding directory

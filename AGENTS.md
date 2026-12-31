@@ -1,10 +1,11 @@
 # MoonFlare — Architecture & MoonBit v1.0-rc2 Agent Guide
 
-MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit**, with two dedicated Vite plugins for Cloudflare's **`cf` CLI + `@cloudflare/vite-plugin` v2**:
-- **`moonflare/vite/js`** (`--target js`): zero-overhead native V8 interop (direct `Request`/`Response`/`Promise`/`ReadableStream`/`WebSocket`/Cloudflare bindings, zero host shim).
-- **`moonflare/vite/wasm`** (`--target wasm-gc` with `wasm_esm_integration_builtins` / `wasm:js-string`, or linear `--target wasm`): compiled Wasm module + isolate-local JS handle table (`runtime-js/ops/handles.mjs`) + tree-shaken host ops (`runtime-js/ops/*.mjs`).
+MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit** compiled exclusively to **JavaScript on V8 (`supported_targets = "js"`)**, with a single Vite plugin for Cloudflare's **`cf` CLI + `@cloudflare/vite-plugin` v2**:
+- **`moonflare()` (`moonflare/vite`)**: compiles `.mbt` packages with `--target js`, generates typed `AppEnv` / `AppExports` / RPC stubs (`moonflare.generated.mbt`), and emits a thin ESM entrypoint backed by the 341-line `runtime-js/native-js-worker.mjs` adapter.
+- **Zero-config `cf_sys` v2 (`packages/cf_sys/`, re-exported via `jmorrell/moonflare/cf`)**: direct V8 JS interop auto-generated from `@cloudflare/workers-types` + `@cloudflare/config` (**98 interfaces / 532 methods & getters, 43 enums with `Unknown(String)`/`Other(String)` fallbacks, 81 data structs, 63 option structs, 2 module singletons**), plus pure-MoonBit `SqlQuery <+` (`sql.mbt`) and ergonomic helpers (`extensions.mbt`). Depends only on `moonbitlang/core/{json,string}` — zero MoonFlare dependency.
+- **No Wasm Worker targets:** Both `wasm-gc` and linear `wasm` Worker targets were removed. For CPU-heavy Wasm kernels (e.g., `moon-js`, `moonsurf`, codecs), compile a standalone Wasm module imported into a JS Worker or isolate it behind a separate Worker via a Service Binding.
 
-The repo is a **`moon.work` workspace** with two MoonBit modules: standalone **`jmorrell/cf_sys`** (`packages/cf_sys/`, 69 Cloudflare & Web interfaces, 34 enums, 53 option structs, 47 data structs; depends only on `moonbitlang/core/json` — zero MoonFlare dependency) and **`jmorrell/moonflare`** (`packages/moonflare/`, which imports `jmorrell/cf_sys@0.1.0`).
+The repository is a **`moon.work` workspace** with members `./packages/cf_sys`, `./packages/moonflare`, `./examples`, and `./benchmarks`.
 
 ---
 
@@ -12,23 +13,56 @@ The repo is a **`moon.work` workspace** with two MoonBit modules: standalone **`
 
 Subshells may not source `~/.zshrc`. Always prefix commands with:
 ```bash
-export PATH="$HOME/.moon/bin:/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PATH"
+export PATH="$HOME/.moon/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 ```
 
 ## Verification Commands
 
-- Check all 3 MoonBit targets (MUST have 0 errors and 0 warnings):
+All gates MUST pass with **0 errors and 0 warnings**:
+
+```bash
+# 1. Type-check the cf_sys generator
+npx tsc --noEmit -p tools/cf-sys-gen/tsconfig.json
+
+# 2. Verify generated cf_sys bindings match disk
+npm run check:cf-sys-gen
+
+# 3. Type-check every MoonBit workspace member (--target js, warnings denied)
+moon check --deny-warn --target js
+
+# 4. Run all MoonBit unit tests (--target js, warnings denied)
+moon test --target js --deny-warn
+
+# 5. Run Vitest suites (Vite plugin, workerd/Miniflare E2E, and Astro Starlight docs build)
+npx vitest run
+```
+
+### Formatting Rule (CRITICAL)
+
+**NEVER run workspace-wide `moon fmt`!** Format ONLY newly created or modified `.mbt` files individually with:
+```bash
+moonfmt -w <path/to/file.mbt>
+```
+
+---
+
+## `cf_sys` v2 Generator Workflow (`tools/cf-sys-gen/`)
+
+`packages/cf_sys/{types,bindings}.generated.mbt` and `packages/moonflare/cf/cf.generated.mbt` are generated directly from TypeScript declarations (`node_modules/@cloudflare/workers-types/index.d.ts` + selected types from `@cloudflare/config/dist/public.d.mts`) using a minimal allowlist manifest (`tools/cf-sys-gen/manifest.json`):
+
+- `tools/cf-sys-gen/extract.ts` — TypeScript AST extractor producing the in-memory IR (interfaces, methods, getters, callbacks, literal-union enums with `Unknown(String)` / `Other(String)`, option structs, full & partial data structs such as `IncomingRequestCfProperties`).
+- `tools/cf-sys-gen/emit-mbt.ts` — emits direct JS `extern "js"` bindings (`bindings.generated.mbt`), structs/enums (`types.generated.mbt`), and `@cf` re-exports (`packages/moonflare/cf/cf.generated.mbt`). No `_raw` suffixes, no generated `ToJson`/`FromJson` on opaque handles/results.
+- `tools/cf-sys-gen/generate.ts` — CLI entrypoint:
   ```bash
-  moon check --target js && moon check --target wasm-gc && moon check --target wasm
+  npm run gen:cf-sys                                    # regenerate generated .mbt files
+  npm run check:cf-sys-gen                              # tsc --noEmit + verify disk matches generator
+  node tools/cf-sys-gen/generate.ts --dump-ir           # print extracted IR JSON to stdout
+  node tools/cf-sys-gen/generate.ts --dump-ir=/tmp/ir.json # write IR JSON to file for debugging
   ```
-- Test all 3 MoonBit targets:
-  ```bash
-  moon test --target js && moon test --target wasm-gc && moon test --target wasm
-  ```
-- Run JS/TS/Miniflare 5 tests:
-  ```bash
-  npx vitest run
-  ```
+- Hand-written ergonomic layers live in:
+  - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, `CfError`, `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
+  - `packages/cf_sys/sql.mbt` — `SqlQuery <+`, `ToSqlValue`, `write_in`, `append`, `write_raw`, `decode_sql_row` (unified SQL `NULL` → `Option[T]`), `sql_value_to_js` (enforcing IEEE-754 safe integer range `±(2^53 - 1)` on `Int64`), and D1 `SqlQuery` / `bind_params` helpers.
+  - `packages/cf_sys/extensions.mbt` — `SqlValue` and ergonomic typed helpers for KV, D1, R2 (`get_object`, `get_conditional -> R2GetResult`, `put_stream`, `get_as`, `put_value`, `delete_key`/`delete_keys`), Queue (`send_text`, `send_json`, `send_value`, `send_bytes`, `send_batch_values`), Vectorize (`query_vector`, `upsert_vectors`, `insert_vectors`), AI (`run_json`, `run_as`, `run_bytes`), Cache (`match_url`, `put_url`, `delete_url`), `RateLimit::is_allowed`, `Span::set_attr`, `WorkflowInstance::send_event_value`, `SendEmail::send_email`, etc.
 
 ---
 
@@ -37,56 +71,55 @@ export PATH="$HOME/.moon/bin:/opt/homebrew/bin:$HOME/.local/share/mise/shims:$PA
 ```text
 moonflare/                        # moon.work workspace root
 ├── moon.work                     # Workspace members: ./packages/cf_sys, ./packages/moonflare, ./examples, ./benchmarks
-├── package.json                  # exports: ./js, ./wasm, ./shim, ./vite, ./vite/js, ./vite/wasm
+├── package.json                  # exports: ./js -> runtime-js/native-js-worker.mjs, ./vite -> vite-plugin/index.mjs
 ├── packages/
-│   ├── cf_sys/                   # Standalone jmorrell/cf_sys (depends only on moonbitlang/core/json, 0 MoonFlare dep)
+│   ├── cf_sys/                   # Standalone jmorrell/cf_sys (supported_targets = "js"; only core/{json,string})
 │   │   ├── moon.mod              # jmorrell/cf_sys module
-│   │   ├── core.mbt              # CfError, EnvLike, Singleton/global helpers, Web constructors
-│   │   └── types.generated.mbt   # 69 interfaces, 34 literal-union enums, 53 typed option structs, 47 data structs
-│   └── moonflare/                # jmorrell/moonflare module (imports jmorrell/cf_sys@0.1.0)
+│   │   ├── core.mbt              # JsValue, CfError, EnvLike, singletons, scoped env/exports, constructors
+│   │   ├── sql.mbt               # SqlQuery <+, ToSqlValue, write_in, append, decode_sql_row, safe Int64
+│   │   ├── extensions.mbt        # SqlValue + ergonomic KV/D1/R2/Queue/AI/Vectorize/Cache/RateLimit/Email helpers
+│   │   ├── types.generated.mbt   # Generated structs, enums, option structs
+│   │   └── bindings.generated.mbt# Generated direct JS extern bindings
+│   └── moonflare/                # jmorrell/moonflare module (supported_targets = "js")
 │       ├── moon.mod
-│       ├── runtime/              # CPS async runtime + JS native dispatch (worker_js.mbt) & WasmGC dispatch (worker_wasm_gc.mbt)
-│       ├── internal/             # Package-private transport & JS FFI glue
-│       ├── host_ffi/             # WasmGC (wasm:js-string externref) host FFI & trampoline registration
-│       ├── http/                 # Request, Response, Headers, Url, Method, Streams, FormData, Cookies, CfProperties
-│       ├── router/               # Async HTTP Router with :params, *wildcards, middleware, 404/405, error hooks
-│       ├── bindings/             # Typed CF bindings (KV, D1, R2, DO + SQLite + WebSocket Hibernation, Queues, Cron, fetch, Cache, AI, Vectorize, Hyperdrive, Sockets, Service/WorkerEntrypoint, Tail, Email)
-│       └── testing/              # Pure MoonBit in-memory test doubles for `moon test`
-├── runtime-js/                   # Thin Cloudflare Workers JS adapters
-│   ├── native-js-worker.mjs      # Zero-overhead native JS Worker, DO, and WorkerEntrypoint factories
-│   ├── wasm-engine.mjs           # Wasm / WasmGC engine (wasm:js-string + bulk memory)
-│   ├── shim.mjs                  # Wasm Worker, DO (+ Hibernation), and WorkerEntrypoint factories
-│   └── ops/                      # Tree-shaken Wasm host dispatchers + handles.mjs handle table
-├── vite-plugin/                  # moonflare/vite/js, moonflare/vite/wasm, .mbti parser, typed Env/RPC codegen
-├── examples/                     # cf-vite-starter, cf-do-rpc, cf-do-sqlite, cf-streaming-sse, cf-ws-chat, cf-service-rpc, cf-sys-demo, cf-exports-props
-├── benchmarks/                   # 7-runtime (TS, MoonBit JS/WasmGC/Wasm, Rust, SharpFlare NetWasm/WASI) suite
-└── docs/ + website/              # Documentation & GitHub Pages static site generator
+│       ├── cf/                   # Auto-re-exports jmorrell/cf_sys as @cf (plus TypedBox/TypedKey)
+│       ├── runtime/              # CPS async runtime (%async.suspend), Env, ExecutionContext, logging, timers
+│       ├── http/                 # Unified Request, Response, Headers, &ToHeaders, Html <+, Url, Method, Streams, SSE, Cookies, V8 FormData, CfProperties, Cors, TypedKey
+│       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)
+│       ├── bindings/             # Entrypoint registration & runtime bridges (DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/retryable_methods, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request, StructuredValue)
+│       └── testing/              # Pure-MoonBit in-memory TestEnv doubles for `moon test`
+├── runtime-js/
+│   └── native-js-worker.mjs      # Single 341-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink
+├── vite-plugin/
+│   ├── index.mjs                 # Single `moonflare()` Vite plugin (`moonflare/vite`)
+│   ├── codegen.mjs               # Typed AppEnv, AppExports, <DO>Namespace/<DO>Stub, <Svc>Client codegen
+│   ├── config-loader.mjs         # Loads cloudflare.config.ts via @cloudflare/config
+│   ├── durable-objects.mjs       # Export validation & RPC signature marshalling
+│   ├── mbti.mjs                  # Source/.mbti discovery for handlers and entrypoint classes
+│   └── shared.mjs                # moon build invocation, watch tracking, identifier validation
+├── tools/cf-sys-gen/             # Zero-config .d.ts -> MoonBit generator
+├── examples/                     # Runnable examples + compile-checked `magpie-cookbook/`
+├── benchmarks/                   # Benchmark workloads, snapshots, and runner
+├── tests/                        # Vitest suites (plugin, codegen, workerd E2E, Astro docs verification)
+└── website/                      # Astro Starlight docs site (website/src/content/docs/)
 ```
 
 ---
 
-## Event Kinds (`packages/moonflare/runtime/worker_common.mbt`)
+## Native JS Dispatch (`runtime-js/native-js-worker.mjs`)
 
-- `0` — `KIND_FETCH`: HTTP `fetch(request, env, ctx)`
-- `1` — `KIND_SCHEDULED`: Cron `scheduled(event, env, ctx)`
-- `2` — `KIND_QUEUE`: Queue consumer `queue(batch, env, ctx)`
-- `3` — `KIND_DO_FETCH`: Durable Object `fetch(request)`
-- `4` — `KIND_DO_ALARM`: Durable Object `alarm()`
-- `5` — `KIND_DO_RPC`: Durable Object RPC method call
-- `6` — `KIND_DO_WS_MESSAGE`: Durable Object WebSocket Hibernation `webSocketMessage(ws, message)`
-- `7` — `KIND_DO_WS_CLOSE`: Durable Object WebSocket Hibernation `webSocketClose(ws, code, reason, wasClean)`
-- `8` — `KIND_DO_WS_ERROR`: Durable Object WebSocket Hibernation `webSocketError(ws, error)`
-- `9` — `KIND_TAIL`: Tail Worker `tail(events, env, ctx)`
-- `10` — `KIND_EMAIL`: Email Routing `email(message, env, ctx)`
-- `11` — `KIND_SERVICE_RPC`: `WorkerEntrypoint` Service Binding RPC call
-- `12` — `KIND_SERVICE_FETCH`: `WorkerEntrypoint` Service Binding HTTP `fetch(request)`
-- `13` — `KIND_WORKFLOW_RUN`: `WorkflowEntrypoint` `run(event, step)`
-- `14` — `KIND_WORKFLOW_STEP_CALLBACK`: `WorkflowStep` `do_step` callback invocation
-- `15` — `KIND_PIPELINE_TRANSFORM`: `PipelineTransformationEntrypoint` `run(records, metadata)`
+Instead of an integer event-kind table or host bridge, `moonflare()` emits an ESM module that calls `mf_init()` once with a scoped `globalThis.__mf_js_sink` object. MoonBit registration functions populate buckets on that sink directly with native JS functions:
+- Worker handlers: `fetch`, `scheduled`, `queue`, `tail`, `email`
+- Durable Object classes (`extends DurableObject`): `doFetch`, `doAlarm`, `doRpc`, `doWsMessage`, `doWsClose`, `doWsError`, plus optional `retryable(...)` from `cloudflare:durable-objects`
+- `WorkerEntrypoint` classes (`extends WorkerEntrypoint`): `serviceRpc`, `serviceFetch`
+- `WorkflowEntrypoint` classes (`extends WorkflowEntrypoint`): `workflowRun` (plus `NonRetryableError` from `cloudflare:workflows`)
+- `PipelineTransformationEntrypoint` classes (`extends PipelineTransformationEntrypoint`): `pipelineTransform`
+
+All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `@bindings.fetch`, `@bindings.fetch_request`, `ServiceFetcher::fetch` / `fetch_request`, `DurableObjectStub::fetch` / `fetch_request`) share the single unified `@http.Request` and `@http.Response` types.
 
 ---
 
-## MoonBit v1.0-rc2 Syntax & Stdlib Cheatsheet
+## MoonBit v1.0-rc2 Syntax & Idioms Cheatsheet
 
 - Separate top-level items with `///|`.
 - **Derives go BEFORE the declaration with `#derive(...)`**, and use `Debug` instead of `Show`:
@@ -108,35 +141,28 @@ moonflare/                        # moon.work workspace root
 - **Error handling (`try?` was REMOVED in v1.0-rc2!):**
   Never write `try? expr`. Write `Some(expr) catch { _ => None }` or `expr catch { err => ... }`.
 - **Maps, Options & StringBuilders:**
-  - `let m : Map[String, Json] = Map([])` (empty `{}` triggers warning `E0082` in v1.0-rc2; use `Map([])` for empty maps and `Json::empty_object()` for empty JSON objects)
-  - Prefer `.unwrap_or(fallback)` over verbose `match opt { Some(v) => v; None => fallback }`
-  - `let buf = StringBuilder()`
+  - `let m : Map[String, Json] = Map([])` (empty `{}` triggers warning `E0082`; use `Map([])` for empty maps and `Json::empty_object()` for empty JSON objects).
+  - Prefer `.unwrap_or(fallback)` over verbose `match opt { Some(v) => v; None => fallback }`.
+  - `let buf = StringBuilder()`.
+- **`<+` Builders (`@http.Html` and `@cf.SqlQuery`):**
+  - Use `$|` multiline strings with `<+` and closure interpolation (`\{q => q.write_in(ids)}`, `\{h => for item in items { h <+ "<li>\{item}</li>" }}`).
+  - Never put `\{expr}` inside SQL string quotes (`'%\{x}%'`); bind `LIKE \{"%\{x}%"}` instead.
+  - Wrap untrusted HTML `href`/`src` URLs with `@http.Html::safe_url(url)`; opt in to trusted markup explicitly with `@http.Html::raw(...)`.
+- **Headers (`&@http.ToHeaders`):**
+  - Pass `@http.Headers`, `Array[(String, String)]` (`[("x-a", "1")]`), or `Map[String, String]` (`{ "x-a": "1" }`) anywhere `headers? : &@http.ToHeaders` is accepted.
 - **Strings & StringViews:**
   - `s.trim().to_owned()` (NOT `trim_space()`).
   - `s.split(",")` yields `StringView`; convert with `seg.to_owned()`.
-  - Multiline strings: bind `#|` lines to a `let` (`let sql = \n  #| SELECT ...`) to avoid warning 0027.
+  - Plain multiline strings: bind `#|` lines to a `let` (`let sql =\n  #| SELECT ...`) to avoid warning 0027.
 - **JSON (`moonbitlang/core/json`):**
-  - Prefer inline `Json` literals where the expected type is `Json`: `{ "key": val, "ok": true, "n": 1.0 }`
-  - Add `"moonbitlang/core/json"` to `moon.pkg` when calling `@json.from_json` (otherwise unresolved package alias `@json`)
-  - Constructors when needed: `Json::null()`, `Json::boolean(b)`, `Json::number(d)`, `Json::string(s)`, `Json::array(arr)`, `Json::object(map)`
+  - Prefer inline `Json` literals where the expected type is `Json`: `{ "key": val, "ok": true, "n": 1.0 }`.
+  - Add `"moonbitlang/core/json"` to `moon.pkg` when calling `@json.from_json`.
   - Pattern-match on `Json`: `Null`, `True`, `False`, `Number(n, ..)`, `String(s)`, `Array(arr)`, `Object(map)`.
-- **UTF-8 (`moonbitlang/core/encoding/utf8`):**
-  - `@utf8.encode(s)` -> `Bytes`
-  - `@utf8.decode(bytes)` -> `String raise @utf8.Malformed`
 - **Internal types:** Mark package-private structs/enums as `priv struct` / `priv enum` to avoid `missing_priv` warnings.
 - **Bytes:** Use `b""` or `Bytes::make(len, b'\x00')` (NOT deprecated `Bytes::new`).
 - **Async & Errors in Workers:**
-  - Calling an `async fn` inside another `async fn` does NOT use `await` — just call it directly!
+  - Calling an `async fn` inside another `async fn` does NOT use `await` — just call it directly.
   - Mark `ctx.wait_until` closures `noraise` and catch errors inside them: `ctx.wait_until(async fn() noraise { do_work() catch { _ => () } })`.
   - Omit `async` on synchronous `@router.Router` route handlers (avoids warning `E0067`).
   - Omit `raise Error` on `fetch` when delegating directly to `router.handle(...)` (avoids warning `E0024`, because `Router::handle` is `noraise`).
-- **Conditional compilation in `moon.pkg`:**
-  ```moonbit
-  options(
-    targets: {
-      "foo_js.mbt": ["js"],
-      "foo_wasm_gc.mbt": ["wasm-gc"],
-    },
-  )
-  ```
-- **Cross-target safety:** Never use `extern "js"` outside files explicitly gated to `["js"]` in `moon.pkg`. Always keep `moon check` across both targets (`js` and `wasm-gc`) at **0 warnings, 0 errors**.
+- **Never guess API signatures:** Always verify against `packages/cf_sys/pkg.generated.mbti` and `packages/moonflare/*/pkg.generated.mbti`.

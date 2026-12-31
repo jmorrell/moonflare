@@ -12,6 +12,7 @@ const DOCS_DIR = path.join(WEBSITE_DIR, "src/content/docs");
 
 const EXPECTED_ROUTES = [
   "index.html",
+  "cookbook/index.html",
   "start/quickstart/index.html",
   "start/from-typescript/index.html",
   "start/workers-for-moonbit/index.html",
@@ -158,10 +159,10 @@ describe("MoonFlare Astro Starlight docs site", () => {
     expect(warningHits).toEqual([]);
   });
 
-  it("contains zero stale removed @bindings.* or TestEnv mock references", () => {
+  it("contains zero stale removed @bindings.*, TestEnv mock, or dropped Wasm/Bridge-A references", () => {
     const mdxFiles = walkFiles(DOCS_DIR, ".mdx");
     const stalePattern =
-      /@bindings\.(kv|d1|r2|queue|ai|vectorize|hyperdrive|analytics_engine|rate_limiter|cache_default|cache_open)\b|\.(with_kv|with_r2|with_d1_mock|with_queue|with_cache)\(/;
+      /@bindings\.(kv|d1|r2|queue|ai|vectorize|hyperdrive|analytics_engine|rate_limiter|cache_default|cache_open|fetch_stream)\b|\.(with_kv|with_r2|with_d1_mock|with_queue|with_cache|fetch_http)\(|moonflareJs|moonflareWasm|vite\/wasm|vite\/js|DurableObjectRequest|DurableObjectResponse|FetchResponse|StreamingFetchResponse|host_ffi|wasm-engine/;
     const hits = [];
     for (const file of mdxFiles) {
       const text = fs.readFileSync(file, "utf8");

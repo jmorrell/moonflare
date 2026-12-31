@@ -1,9 +1,11 @@
 ---
 title: Using @cf
-description: MoonBit bindings for Cloudflare Workers platform APIs and Web types.
+description: Zero-config MoonBit bindings for Cloudflare Workers platform APIs and Web types generated directly from @cloudflare/workers-types.
 ---
 
-`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs to MoonBit. It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero MoonFlare dependency and get the exact same types.
+`@cf` (`jmorrell/moonflare/cf`) exposes Cloudflare Workers platform APIs and Web types directly on V8 (`--target js`). It re-exports `jmorrell/cf_sys` directly, so Workers only need `"jmorrell/moonflare@0.1.0"` in `moon.mod`. Standalone third-party MoonBit libraries can depend directly on `jmorrell/cf_sys` with zero MoonFlare dependency and identical types.
+
+Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus hand-written ergonomic helpers (`packages/cf_sys/{sql,extensions}.mbt`), `@cf` ships **98 interfaces (532 methods and getters)**, **43 enums** with forward-compatible `Unknown(String)` / `Other(String)` fallbacks, **81 data structs** (including partial `IncomingRequestCfProperties`), **63 option structs**, native JS callbacks (`Headers::for_each`, `Tracing::start_active_span_async`), and shared parameterized SQL (`SqlQuery <+`).
 
 ## Bindings directory
 
@@ -12,10 +14,10 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
 | Workers KV | `@cf.KVNamespace` | [Workers KV](/moonflare/bindings/storage-and-data/#workers-kv) | [KV API](https://developers.cloudflare.com/kv/api/) |
-| D1 SQLite | `@cf.D1Database`, `D1PreparedStatement` | [D1 SQLite](/moonflare/bindings/storage-and-data/#d1-sqlite) | [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) |
-| R2 Object Storage | `@cf.R2Bucket`, `R2Object`, `R2ObjectBody` | [R2 Object Storage](/moonflare/bindings/storage-and-data/#r2-object-storage) | [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) |
+| D1 SQLite | `@cf.D1Database`, `@cf.SqlQuery`, `D1PreparedStatement` | [D1 SQLite](/moonflare/bindings/storage-and-data/#d1-sqlite) | [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) |
+| R2 Object Storage | `@cf.R2Bucket`, `R2Object`, `R2ObjectBody`, `R2GetResult` | [R2 Object Storage](/moonflare/bindings/storage-and-data/#r2-object-storage) | [R2 Workers API](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) |
 | Cache API | `@cf.caches()`, `@cf.cache()` | [Cache API](/moonflare/bindings/storage-and-data/#cache-api) | [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) |
-| Hyperdrive | `@cf.Hyperdrive` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
+| Hyperdrive | `@cf.Hyperdrive`, `HyperdriveDynamicApi` | [Hyperdrive](/moonflare/bindings/storage-and-data/#hyperdrive) | [Connect to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/) |
 | Artifacts | `@cf.Artifacts`, `ArtifactsRepo` | [Artifacts](/moonflare/bindings/storage-and-data/#artifacts) | [Artifacts binding](https://developers.cloudflare.com/artifacts/api/workers-binding/) |
 | Agent Memory | `@cf.AgentMemoryNamespace`, `AgentMemoryProfile` | [Agent Memory](/moonflare/bindings/storage-and-data/#agent-memory) | [Agent Memory API](https://developers.cloudflare.com/agent-memory/api/workers-api/) |
 | Analytics SQL | `@cf.AnalyticsSQLBinding` | [Analytics SQL](/moonflare/bindings/storage-and-data/#analytics-sql) | [Analytics SQL](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/) |
@@ -27,31 +29,18 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 | Queues producer | `@cf.Queue` | [Queues](/moonflare/bindings/platform-and-ai/#queues) | [Queues JS APIs](https://developers.cloudflare.com/queues/configuration/javascript-apis/) |
 | Service Bindings | `@bindings.service`, `ServiceFetcher` | [Service Bindings](/moonflare/workers/entrypoints-and-rpc/#service-bindings) | [Service Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) |
 | Static Assets | `@bindings.assets` | [Static Assets](/moonflare/bindings/platform-and-ai/#static-assets) | [Static Assets binding](https://developers.cloudflare.com/workers/static-assets/binding/) |
-| Outbound `fetch` | `@bindings.fetch`, `@bindings.fetch_stream`, `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
+| Outbound `fetch` | `@bindings.fetch`, `@bindings.fetch_request`, `@cf.fetch` | [Outbound fetch](/moonflare/bindings/platform-and-ai/#outbound-fetch) | [Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) |
 | TCP Sockets | `@bindings.connect_tcp`, `TcpSocket` | [TCP Sockets](/moonflare/bindings/platform-and-ai/#tcp-sockets) | [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) |
-| Workers AI | `@cf.Ai` | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
-| Vectorize | `@cf.Vectorize` | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
+| Workers AI | `@cf.Ai` (`run_json`, `run_as`, `run_bytes`) | [Workers AI](/moonflare/bindings/platform-and-ai/#workers-ai) | [Workers AI](https://developers.cloudflare.com/workers-ai/) |
+| Vectorize | `@cf.Vectorize` (`query_vector`, `upsert_vectors`, `insert_vectors`) | [Vectorize](/moonflare/bindings/platform-and-ai/#vectorize) | [Vectorize client API](https://developers.cloudflare.com/vectorize/reference/client-api/) |
 | Cloudflare Images | `@cf.ImagesBinding`, `ImageTransformer` | [Cloudflare Images](/moonflare/bindings/platform-and-ai/#cloudflare-images) | [Images binding](https://developers.cloudflare.com/images/optimization/binding/) |
-| Rate Limiting | `@cf.RateLimit` | [Rate Limiting](/moonflare/bindings/platform-and-ai/#rate-limiting) | [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
+| Rate Limiting | `@cf.RateLimit` (`is_allowed`, `limit`) | [Rate Limiting](/moonflare/bindings/platform-and-ai/#rate-limiting) | [Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
 | Analytics Engine | `@cf.AnalyticsEngineDataset` | [Analytics Engine](/moonflare/bindings/platform-and-ai/#analytics-engine) | [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/get-started/) |
 | Web Crypto | `@cf.crypto()`, `Crypto`, `SubtleCrypto` | [Web Crypto](/moonflare/bindings/platform-and-ai/#web-crypto) | [Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) |
 | Workflows | `@cf.Workflow`, `WorkflowInstance` | [Workflows](/moonflare/workers/workflows/) | [Cloudflare Workflows](https://developers.cloudflare.com/workflows/) |
-| Pipelines | `@cf.Pipeline` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
-| Secrets Store | `@cf.SecretsStoreSecret` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
-| Stream | `@cf.StreamBinding`, `StreamVideoHandle` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Stream](https://developers.cloudflare.com/stream/) |
-| Containers | `@cf.Container` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Containers](https://developers.cloudflare.com/containers/) |
-| Dispatch Namespaces | `@cf.DispatchNamespace` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Workers for Platforms](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/) |
+| Browser Run | `@cf.BrowserRun` (`quick_action`, `acquire`, `devtools`) | [Browser Run](/moonflare/bindings/platform-and-ai/#browser-run) | [Browser Run binding](https://developers.cloudflare.com/browser-run/reference/browser-binding-api/) |
 | Send Email | `@cf.SendEmail`, `@cf.EmailMessage` | [Send Email](/moonflare/bindings/platform-and-ai/#send-email) | [Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) |
-| Worker Loader | `@cf.WorkerLoader` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Dynamic Workers](https://developers.cloudflare.com/dynamic-workers/) |
-| Browser Run | `@cf.BrowserRun`, `BrowserRunQuickAction` | [Browser Run](/moonflare/bindings/platform-and-ai/#browser-run) | [Browser Run binding](https://developers.cloudflare.com/browser-run/reference/browser-binding-api/) |
-| AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [AI Search binding](https://developers.cloudflare.com/ai-search/api/search/workers-binding/) |
-| Flagship | `@cf.Flagship` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Flagship binding](https://developers.cloudflare.com/flagship/binding/) |
-| Media Transformations | `@cf.MediaBinding`, `MediaTransformer` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Media Transformations](https://developers.cloudflare.com/stream/transform-videos/bindings/) |
-| RealtimeKit | `@cf.RealtimeKitBinding`, `RealtimeKitMeeting` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [RealtimeKit](https://developers.cloudflare.com/realtime/realtimekit/) |
-| K2 Streams | `@cf.K2Producer` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [K2 produce](https://developers.cloudflare.com/k2/features/produce/#produce-from-a-worker) |
-| OIDC Tokens | `@cf.OidcTokenBinding` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Workers Runtime APIs](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
-| Federated Credentials | `@cf.AwsCredentialBinding`, `FederatedCredentialBinding` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Workers Runtime APIs](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
-| mTLS & Workers VPC | `@cf.Fetcher` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [mTLS](https://developers.cloudflare.com/workers/runtime-apis/bindings/mtls/), [VPC Services](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) |
+| Pipelines, K2, Secrets Store, Stream, Media, Flagship, AI Search, RealtimeKit, Containers, Dispatch, WorkerLoader, OIDC, Federated Credentials, mTLS/VPC | `@cf.*` | [Additional bindings](/moonflare/bindings/platform-and-ai/#additional-bindings) | [Cloudflare Bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) |
 
 ### Observability
 
@@ -62,11 +51,10 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 | Clocks & timers | `@runtime.now_ms`, `@runtime.sleep_ms` | [Clocks and Timers](/moonflare/bindings/observability/#clocks-and-timers) | [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/) |
 | Version Metadata | `@cf.WorkerVersionMetadata` | [Version Metadata](/moonflare/bindings/observability/#version-metadata) | [Version Metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/) |
 | OTLP Trace Ingestion | `@cf.OtlpIngester` | [OTLP & Logfwdr](/moonflare/bindings/observability/#otlp-and-logfwdr) | [Workers Observability](https://developers.cloudflare.com/workers/observability/) |
-| Logfwdr | `@cf.JsValue` | [OTLP & Logfwdr](/moonflare/bindings/observability/#otlp-and-logfwdr) | [Workers Observability](https://developers.cloudflare.com/workers/observability/) |
 
 ### Entrypoints (`@bindings`)
 
-`jmorrell/moonflare/bindings` provides entrypoint registration and lifecycle hooks.
+`jmorrell/moonflare/bindings` provides entrypoint registration and lifecycle hooks:
 
 | Binding | MoonBit API | Guide | Cloudflare docs |
 | --- | --- | --- | --- |
@@ -76,20 +64,19 @@ description: MoonBit bindings for Cloudflare Workers platform APIs and Web types
 | Pipelines transforms | `@bindings.PipelineTransformationEntrypoint`, `PipelineBatchMetadata` | [Pipeline transformations](/moonflare/workers/entrypoints-and-rpc/#pipeline-transformations) | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
 | Queue consumers | `@bindings.on_queue`, `MessageBatch` | [Queue handler](/moonflare/workers/entrypoints-and-rpc/#queue) | [Queues consumer API](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
 | Cron | `@bindings.on_scheduled`, `ScheduledEvent` | [Scheduled handler](/moonflare/workers/entrypoints-and-rpc/#scheduled) | [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) |
-| Tail | `@bindings.on_tail`, `TailEvent` | [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
+| Tail | `@bindings.on_tail`, `TailEvent` (`TraceLog`, `TraceException`) | [Tail handler](/moonflare/workers/entrypoints-and-rpc/#tail) | [Tail Workers](https://developers.cloudflare.com/workers/observability/logs/tail-workers/) |
 | Email | `@bindings.on_email`, `EmailMessage` | [Email handler](/moonflare/workers/entrypoints-and-rpc/#email) | [Email handler API](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) |
-| WebSockets | `@bindings.WebSocket`, `accept_websocket` | [WebSocket hibernation](/moonflare/workers/durable-objects/#hibernatable-websockets) | [WebSockets](https://developers.cloudflare.com/workers/runtime-apis/websockets/) |
+| WebSockets | `@bindings.WebSocket`, `accept_websocket`, `StructuredValue` | [WebSocket hibernation](/moonflare/workers/durable-objects/#hibernatable-websockets) | [WebSockets](https://developers.cloudflare.com/workers/runtime-apis/websockets/) |
 
 :::tip[Which type do I use?]
-- In a Worker handler, use `@http` for incoming requests and responses, and `@bindings.fetch` or `@bindings.fetch_stream` for outbound HTTP. Binding handles come from `AppEnv` accessors such as `env.kv()`.
-- Reach for raw `@cf` Web types (`@cf.Request`, `@cf.Response`, `@cf.fetch`) only for interop or when a binding returns a raw handle.
-- `@cf` operations raise `@cf.CfError`; MoonFlare's runtime and `@bindings` helpers raise `@runtime.HostError`. Both are MoonBit errors you can catch at the handler boundary.
-- HTTP handlers return `@http.Response`. Convert raw platform responses by reading their bodies or bridging their streams.
+- Use `@http.Request` and `@http.Response` for incoming Worker/DO requests and for outbound `@bindings.fetch` / `@bindings.fetch_request`.
+- Reach for raw `@cf` Web types (`@cf.Request`, `@cf.Response`, `@cf.Headers`, `@cf.fetch`) when working directly with the Cache API, `BrowserRun`, `Headers::for_each`, or JS interop.
+- `@cf` operations raise `@cf.CfError`; `@runtime` and `@bindings` helpers raise `@runtime.HostError`.
 :::
 
 ## Getting a binding handle
 
-The Vite plugin reads `cloudflare.config.ts` and generates `AppEnv` in `src/moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
+`moonflare()` reads `cloudflare.config.ts` and generates `AppEnv` in `src/moonflare.generated.mbt`. Generated accessors call `from_env` with the configured binding name:
 
 ```moonbit
 // With an AppEnv from src/moonflare.generated.mbt
@@ -97,23 +84,11 @@ let generated = env.kv()
 let raw = @cf.KVNamespace::from_env(env.env(), "KV")
 ```
 
-With an `AppEnv`, call `env.env()` to get the underlying `@runtime.Env`. The configured binding key determines the generated accessor name:
-
-| `cloudflare.config.ts` binding | Generated accessor | Return type |
-| --- | --- | --- |
-| `KV: bindings.kv()` | `env.kv()` | `@cf.KVNamespace raise @cf.CfError` |
-| `DB: bindings.d1()` | `env.db()` | `@cf.D1Database raise @cf.CfError` |
-| `UPLOADS: bindings.r2()` | `env.uploads()` | `@cf.R2Bucket raise @cf.CfError` |
-| `API_KEY: bindings.secret()` | `env.api_key()` | `async String raise @runtime.HostError` |
-| `CONFIG: bindings.json({ ... })` | `env.config()` | `async Json? raise @runtime.HostError` |
-| `BROWSER: bindings.browser()` | `env.browser()` | `@cf.BrowserRun raise @cf.CfError` |
-| `AWS: bindings.federatedCredential({ provider: "aws", ... })` | `env.aws()` | `@cf.AwsCredentialBinding raise @cf.CfError` |
-
-All 41 `cf/config` binding builders map to typed `AppEnv` accessors. If a future `cf/config` version introduces an unrecognized binding type, the Vite plugin prints a build warning naming the binding key and type instead of skipping it silently.
+All 41 `cf/config` binding builders map to typed `AppEnv` accessors.
 
 ### Standalone libraries (`jmorrell/cf_sys`)
 
-Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (with no `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
+Every environment-bound type has an `[E : @cf_sys.EnvLike]` constructor. `EnvLike` is implemented for `@cf_sys.JsValue` and `@runtime.Env`, so a reusable MoonBit library can depend only on `jmorrell/cf_sys` (zero `jmorrell/moonflare`, npm, or Vite) and still accept handles from MoonFlare Workers seamlessly:
 
 ```moonbit
 pub async fn[E : @cf_sys.EnvLike] read_session(
@@ -125,11 +100,9 @@ pub async fn[E : @cf_sys.EnvLike] read_session(
 }
 ```
 
-Because `jmorrell/moonflare/cf` re-exports `jmorrell/cf_sys` via `pub using`, `@cf.KVNamespace` and `@cf_sys.KVNamespace` are the exact same type. Handles also expose `from_js_value(JsValue)` and `as_js_value()` for interop.
-
 ## Errors
 
-Binding operations raise `@cf.CfError`. Typed readers such as `get_as`, `first_as`, and `rows_as` can also raise JSON decoding errors. Helpers like `js_from_string` and `js_as_int` do not raise. Log diagnostic details internally and return a generic message to HTTP clients:
+Binding operations raise `@cf.CfError`. Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@json.JsonDecodeError`. Log diagnostic details internally and return a generic message to HTTP clients:
 
 ```moonbit
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
@@ -146,25 +119,25 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 }
 ```
 
-When matching `CfError` inside a polymorphic `Error` catch block (for example after `get_as`, which can raise either `CfError` or a JSON decode error), qualify the constructor as `@cf.CfError::CfError(msg)`.
+## Types, options, enums, & callbacks
 
-## Types, options, and enums
+- **Option structs** provide labelled `::new(...)` constructors and `.to_js_value()` conversion (no generated `ToJson`/`FromJson` bloat):
+  ```moonbit
+  let put = @cf.KVNamespacePutOptions::new(
+    expiration_ttl=3600.0,
+    metadata=@cf.json_to_js({ "source": "magpie" }),
+  )
+  let r2_opts = @cf.R2PutOptions::new(
+    http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain").to_js_value(),
+    custom_metadata={ "author": "ada" },
+  )
+  let output = @cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0)
+  let req_init = @cf.RequestInit::new(
+    headers=@cf.headers_init_to_js([("content-type", "application/json")]),
+  )
+  ```
+- **Forward-compatible enums:** generated literal-union enums include an `Unknown(String)` (or `Other(String)` when `Unknown` is already a spec variant) fallback so future Cloudflare runtime strings never crash decoding.
+- **Native JS callbacks:** closures pass directly to V8 APIs such as `headers.for_each(fn(val, name, _parent) { ... })` and `@cf.tracing().start_active_span_async("op", async fn(span) { ... })`.
+- **`JsValue` helpers:** convert between MoonBit and JS values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, `headers_init_to_js`, `js_null` / `js_undefined` / `js_is_nullish`.
 
-`@cf` defines typed option structs with labelled `::new(...)` constructors and string-literal enums with `ToJson` / `FromJson` impls:
-
-```moonbit
-let put = @cf.KVNamespacePutOptions::new(expiration_ttl=3600.0)
-let format = @cf.ImageOutputFormat::Webp
-let output = @cf.ImageOutputOptions::new(format=format, quality=80.0)
-let r2_options = @cf.R2PutOptions::new(
-  http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
-  custom_metadata={ "author": "ada" },
-)
-let level = @cf.VectorizeReturnMetadata::All
-let event = @cf.WorkflowSendEventOptions::new(type_="order-approved")
-let request_init = @cf.RequestInit::new(
-  headers={ "content-type": "application/json" },
-)
-```
-
-`JsValue` is an opaque JavaScript handle (`any` on `--target js`, `externref` on `--target wasm-gc`). Convert values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, and `js_null` / `js_undefined` / `js_is_nullish`. Full type, method, option, and enum signatures are in [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).
+See real-world usage across every binding in the [Magpie API Cookbook](/moonflare/cookbook/), or browse full generated signatures in [`packages/cf_sys/pkg.generated.mbti`](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti).

@@ -25,7 +25,7 @@ Your code runs in a V8 isolate, a lightweight sandbox with its own memory. Cloud
 | Cron schedule | `pub async fn scheduled(event, env, ctx) -> Unit` | [Scheduled Handler](https://developers.cloudflare.com/workers/runtime-apis/handlers/scheduled/) |
 | Queue batch | `pub async fn queue(batch, env, ctx) -> Unit` | [Queues Consumer](https://developers.cloudflare.com/queues/configuration/javascript-apis/#consumer) |
 
-MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, and `WorkflowEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
+MoonFlare also discovers `tail`, `email`, `WorkerEntrypoint`, `WorkflowEntrypoint`, and `PipelineTransformationEntrypoint` exports. See [Entrypoints & RPC](/moonflare/workers/entrypoints-and-rpc/) for the full list and their handler signatures, and [Workflows](/moonflare/workers/workflows/) for multi-step jobs.
 
 Inside `async fn`, call asynchronous Workers APIs without `await`. To use generated binding accessors such as `let value = env.kv().get_text(key)`, change the `env` parameter to `env : AppEnv`.
 
@@ -71,9 +71,9 @@ Pick a Cloudflare service for durable state and background work:
 | I need to... | Use | What to know |
 | :--- | :--- | :--- |
 | Store configuration or cached data read from many locations | [Workers KV](https://developers.cloudflare.com/kv/) | Writes usually appear immediately in the writing location. Cached reads elsewhere can remain stale for 60 seconds or longer. Do not use it as a lock or a strongly consistent counter. See [How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/). |
-| Query relational data | [D1](https://developers.cloudflare.com/d1/) | Serverless SQLite with prepared statements and migrations. |
-| Store files and large objects | [R2](https://developers.cloudflare.com/r2/) | S3-compatible object storage with no egress fees. |
-| Coordinate updates for one room, account, or counter | [Durable Objects](https://developers.cloudflare.com/durable-objects/) | Each ID has one active, single-threaded object. Each object owns its storage (SQLite or KV) and can hold WebSocket connections. Requests can interleave during external I/O. |
+| Query relational data | [D1](https://developers.cloudflare.com/d1/) | Serverless SQLite with prepared statements, `SqlQuery <+`, and migrations. |
+| Store files and large objects | [R2](https://developers.cloudflare.com/r2/) | S3-compatible object storage with streaming, conditional ETags, and no egress fees. |
+| Coordinate updates for one room, account, or counter | [Durable Objects](https://developers.cloudflare.com/durable-objects/) | Each ID has one active, single-threaded object. Each object owns its storage (SQLite or KV) and can hold hibernatable WebSocket connections. Requests can interleave during external I/O. |
 | Run a multi-step job that can sleep, retry, or wait for an event | [Workflows](https://developers.cloudflare.com/workflows/) | Durable execution for multi-step jobs. Code outside `step.do_step` re-runs when the workflow replays, so keep side effects inside steps and make steps idempotent. See [Rules of Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/). |
 
 ## Background work needs `ctx.wait_until`
@@ -110,9 +110,9 @@ Cloudflare extends the request lifetime by at most 30 seconds after the response
 
 ### Compatibility dates and flags
 
-Every `cloudflare.config.ts` requires a `compatibilityDate` in `yyyy-mm-dd` format. It selects which Workers runtime behavior changes your Worker receives, so bumping the date can change behavior. See [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/).
+Every `cloudflare.config.ts` requires a `compatibilityDate` in `yyyy-mm-dd` format. It selects which Workers runtime behavior changes your Worker receives, so bumping the date can change behavior. See [Compatibility dates](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) and [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
 
-Some features also need a flag in `compatibilityFlags`. For example, WasmGC builds require `wasm_esm_integration_builtins` for `wasm:js-string` builtins. See [Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
+MoonFlare compiles directly to native V8 JavaScript and requires **no special compatibility flags**.
 
 ### `cf` CLI instead of Wrangler
 
@@ -126,4 +126,4 @@ Workers enforce a CPU-time limit per request (10 ms on the Free plan, 30 seconds
 
 For Spectre mitigations, Cloudflare freezes `Date.now()` and other timers while your code executes CPU-only work. The clock advances again after I/O or when the request finishes, so `@runtime.now_ms` is not a reliable way to time pure computation in production. See [Workers security model](https://developers.cloudflare.com/workers/reference/security-model/) and [Performance and timers](https://developers.cloudflare.com/workers/runtime-apis/performance/).
 
-[Build and test your first Worker](/moonflare/start/quickstart/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).
+[Build and test your first Worker](/moonflare/start/quickstart/), or explore the [Magpie API Cookbook](/moonflare/cookbook/). If you already write Workers in TypeScript, see [From TypeScript to MoonBit](/moonflare/start/from-typescript/).

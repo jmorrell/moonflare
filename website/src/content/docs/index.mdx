@@ -1,17 +1,20 @@
 ---
 title: MoonFlare
-description: Compile MoonBit to JavaScript or WasmGC and deploy Cloudflare Workers with Vite and Cloudflare's cf CLI.
+description: Write Cloudflare Workers in MoonBit targeting JavaScript on V8 with Vite and Cloudflare's cf CLI.
 template: splash
 hero:
   title: Cloudflare Workers in MoonBit
-  tagline: Compile MoonBit to JavaScript or WasmGC. Build and deploy with Vite and Cloudflare's cf CLI.
+  tagline: Compile MoonBit straight to native V8 JavaScript. Build and deploy with a single Vite plugin and Cloudflare's cf CLI.
   actions:
     - text: Quickstart
       link: /moonflare/start/quickstart/
       icon: right-arrow
+    - text: API Cookbook
+      link: /moonflare/cookbook/
+      variant: secondary
     - text: From TypeScript?
       link: /moonflare/start/from-typescript/
-      variant: secondary
+      variant: minimal
     - text: New to Workers?
       link: /moonflare/start/workers-for-moonbit/
       variant: minimal
@@ -19,7 +22,7 @@ hero:
 
 import { Tabs, TabItem, Card, CardGrid } from "@astrojs/starlight/components";
 
-MoonBit supports exhaustive pattern matching and derived JSON codecs. Our [benchmark Worker](/moonflare/benchmarks/) compiled to 14.15 KiB of gzipped JavaScript, and WasmGC is available when CPU time dominates. MoonBit v1.0-rc2 and MoonFlare 0.1.0 are experimental.
+MoonBit gives Cloudflare Workers exhaustive pattern matching, derived JSON codecs, injection-safe `SqlQuery <+`, and auto-escaping `Html <+` while compiling directly to V8's native Web and Workers APIs (`4.38 KiB` gz minimal Worker; `14.15 KiB` gz for our full [benchmark Worker](/moonflare/benchmarks/)). MoonBit v1.0-rc2 and MoonFlare 0.1.0 are experimental.
 
 <div class="mf-home-examples">
 
@@ -79,7 +82,7 @@ pub async fn fetch(
   </TabItem>
   <TabItem label="Durable Object">
 
-Each named counter has its own persistent storage. Requests for the same name reach the same Durable Object.
+Each named object owns its persistent SQLite & KV storage. Requests for the same name reach the same Durable Object.
 
 ```moonbit
 pub struct Counter {
@@ -116,16 +119,16 @@ let count = env.counter().get_by_name("room-1").increment()
 ## Where to go next
 
 <CardGrid>
-  <Card title="HTTP & Routing" icon="document">
-    Handle JSON, streaming responses, CORS, cookies, and path parameters with `@http` and `@router`. [Read the guide →](/moonflare/workers/http-and-routing/)
+  <Card title="Magpie API Cookbook" icon="open-book">
+    Compile-checked real-world recipes for every MoonFlare API: Router + TypedKey, Html &lt;+, SQLite DOs, R2 304 caching, Workflows, AI, and Vectorize. [Browse recipes →](/moonflare/cookbook/)
   </Card>
-  <Card title="Workflows" icon="star">
-    Write multi-step jobs that sleep, retry, and wait for external events with `WorkflowEntrypoint` and typed steps. [Read the guide →](/moonflare/workers/workflows/)
+  <Card title="HTTP & Routing" icon="document">
+    Unified `@http.Request`/`@http.Response`, `&ToHeaders`, auto-escaping `Html <+`, streaming/SSE, CORS, and `@router.Router`. [Read the guide →](/moonflare/workers/http-and-routing/)
   </Card>
   <Card title="Bindings (@cf)" icon="puzzle">
-    Find MoonBit examples for KV, D1, R2, Queues, Workers AI, Vectorize, and other Cloudflare bindings. [Browse bindings →](/moonflare/bindings/overview/)
+    Zero-config direct V8 bindings for KV, D1 (`SqlQuery <+`), R2, Queues, Workers AI, Vectorize, and 90+ Cloudflare types. [Browse bindings →](/moonflare/bindings/overview/)
   </Card>
-  <Card title="Benchmarks" icon="bars">
-    Compare bundle sizes, throughput, and latency for TypeScript, MoonBit JS, MoonBit WasmGC, Rust, and SharpFlare. [See benchmarks →](/moonflare/benchmarks/)
+  <Card title="Why JS-Only & Benchmarks" icon="bars">
+    Why MoonFlare compiles Workers exclusively to JS, when to call standalone Wasm modules, and local + live `workerd` benchmarks. [See benchmarks →](/moonflare/benchmarks/)
   </Card>
 </CardGrid>

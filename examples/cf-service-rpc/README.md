@@ -10,6 +10,6 @@ Demonstrates typed Cloudflare Workers Service Binding RPC in MoonBit:
 ## Build & Run
 
 ```bash
-cf build                                # native JS worker
-MOONFLARE_TARGET=wasm-gc cf build       # WasmGC worker
+cf dev
+cf build
 ```

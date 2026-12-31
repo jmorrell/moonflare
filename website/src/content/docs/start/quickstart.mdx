@@ -34,7 +34,7 @@ Add `moon.mod`:
 name = "my/worker"
 version = "0.1.0"
 preferred_target = "js"
-supported_targets = "js+wasm-gc"
+supported_targets = "js"
 
 import {
   "jmorrell/moonflare@0.1.0",
@@ -53,15 +53,15 @@ import {
 
 Add `"moonbitlang/core/json"` to `src/moon.pkg` whenever you call `@json.from_json`.
 
-Add `vite.config.mjs` using `moonflareJs()` alongside `@cloudflare/vite-plugin`:
+Add `vite.config.mjs` using `moonflare()` alongside `@cloudflare/vite-plugin`:
 
 ```js
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflareJs } from "moonflare/vite/js";
+import { moonflare } from "moonflare/vite";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflare()],
+  plugins: [moonflare(), cloudflare()],
 });
 ```
 
@@ -113,7 +113,7 @@ The Vite plugin reads `cloudflare.config.ts` and writes `src/moonflare.generated
 - Omit `async` on synchronous `@router.Router` handlers (`E0067`), and omit `raise Error` on `fetch` when delegating directly to `router.handle(...)` (`E0024`).
 :::
 
-Commit `src/moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
+Commit `src/moonflare.generated.mbt` so `moon check --target js` and `moon test --target js` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
 ## 3. Run locally on `workerd`
 
@@ -165,7 +165,7 @@ curl http://localhost:5173/kv
 
 The first command prints `stored` and the second prints `moonflare`. If Vite prints a different port, use that port instead of `5173`.
 
-See [Storage & Data](/moonflare/bindings/storage-and-data/) for D1, R2, Cache, and Hyperdrive, and Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) for how bindings work in production.
+See [Storage & Data](/moonflare/bindings/storage-and-data/) for D1 (`SqlQuery <+`), R2, Cache, and Hyperdrive, and Cloudflare's [Bindings overview](https://developers.cloudflare.com/workers/runtime-apis/bindings/) for how bindings work in production.
 
 ## 5. Test the Worker
 
@@ -180,11 +180,11 @@ Add `vitest.config.mjs`:
 ```js
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
-import { moonflareJs } from "moonflare/vite/js";
+import { moonflare } from "moonflare/vite";
 
 export default defineConfig({
   plugins: [
-    moonflareJs(),
+    moonflare(),
     cloudflareTest({ config: "./cloudflare.config.ts" }),
   ],
 });
@@ -260,8 +260,9 @@ my-moonbit-worker/
 
 ## Next steps
 
+- [Magpie API Cookbook](/moonflare/cookbook/): compile-checked real-world recipes across every MoonFlare API
 - [From TypeScript to MoonBit](/moonflare/start/from-typescript/): side-by-side translation table for Workers developers
-- [Vite & Configuration](/moonflare/start/vite/): plugin options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
-- [HTTP & Routing](/moonflare/workers/http-and-routing/): JSON, streaming/SSE, CORS, and `@router.Router`
-- [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite and WebSocket hibernation
-- [JS vs. WasmGC](/moonflare/start/targets/): when to switch from `moonflareJs()` to `moonflareWasm()`
+- [Vite & Configuration](/moonflare/start/vite/): `moonflare()` options, `AppEnv` / `AppExports` codegen, and `entry.mjs`
+- [HTTP & Routing](/moonflare/workers/http-and-routing/): unified `@http.Request`/`@http.Response`, `&ToHeaders`, `Html <+`, streaming/SSE, CORS, and `@router.Router`
+- [Durable Objects](/moonflare/workers/durable-objects/): stateful objects with sync SQLite (`SqlQuery <+`) and WebSocket hibernation
+- [Why JS-Only (and When to Use Wasm)](/moonflare/start/targets/): architecture rationale and standalone Wasm kernel integration

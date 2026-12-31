@@ -1,20 +1,20 @@
 ---
 title: Vite & Configuration
-description: Configure moonflare/vite/js and moonflare/vite/wasm with Cloudflare's cf CLI, @cloudflare/vite-plugin, and AppEnv codegen.
+description: Configure moonflare() from moonflare/vite with Cloudflare's cf CLI, @cloudflare/vite-plugin, and AppEnv / AppExports codegen.
 ---
 
-## Choosing a Vite plugin
+## Configuring the Vite plugin
 
-Use `moonflareJs()` from `moonflare/vite/js` for the JavaScript target, or `moonflareWasm()` from `moonflare/vite/wasm` for WasmGC. See [JS vs. WasmGC](/moonflare/start/targets/) for bundle sizes, benchmark results, and target-specific limitations.
+MoonFlare ships a single Vite plugin, `moonflare()` from `moonflare/vite`, which compiles MoonBit packages to `--target js` and emits a minimal native V8 entrypoint backed by `runtime-js/native-js-worker.mjs`.
 
 ```js
 // vite.config.mjs
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflareJs } from "moonflare/vite/js";
+import { moonflare } from "moonflare/vite";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflare()],
+  plugins: [moonflare(), cloudflare()],
 });
 ```
 
@@ -43,49 +43,52 @@ MoonFlare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config`
 
 ## Plugin options
 
-Both `moonflareJs(options)` and `moonflareWasm(options)` accept:
+`moonflare(options)` accepts:
 
-| Option | Default | Applies to | Description |
-| :--- | :--- | :--- | :--- |
-| `release` | `true` | both | Passes `--release` to `moon build`. |
-| `minify` | `true` | both | Enables `environments.ssr.build.minify` during builds. |
-| `addServerTiming` | `false` | both | Adds a `Server-Timing: handler;dur=...` header to HTTP responses. |
-| `wasmOpt` | `true` | `moonflareWasm` only | Runs Binaryen `wasm-opt -Oz` on WasmGC output when `wasm-opt` is on `PATH`. |
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `release` | `true` | Passes `--release` to `moon build --target js`. |
+| `minify` | `true` | Enables `environments.ssr.build.minify` during builds. |
+| `addServerTiming` | `false` | Adds a `Server-Timing: handler;dur=...` header to HTTP responses (skips `101` WebSocket upgrades so handshakes remain intact). |
+| `durableObjects` | `[]` | Optional explicit list of Durable Object class names to export in addition to auto-discovered structs. |
 
 ## Handlers, exports, and codegen
 
 At dev and build time, the plugin does three separate things:
 
-1. **Discovering handlers and classes.** It finds top-level `pub fn` or `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, or `@bindings.WorkflowEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
-2. **Generating `src/moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for supported bindings, typed local RPC clients, and `AppExports` for named Worker and Durable Object exports next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
+1. **Discovering handlers and classes.** It finds top-level `pub fn` or `pub async fn` `fetch`, `scheduled`, `queue`, `tail`, and `email` functions, plus any `pub struct` implementing `@bindings.DurableObject`, `@bindings.WorkerEntrypoint`, `@bindings.WorkflowEntrypoint`, or `@bindings.PipelineTransformationEntrypoint` (including structs re-exported from subpackages with `pub using @sub { type MyClass }`).
+2. **Generating `src/moonflare.generated.mbt`.** When `cloudflare.config.ts` is present, the plugin reads it and writes `AppEnv` accessors for all 41 `cf@1.2` binding types, typed local RPC clients (`<DO>Namespace`, `<DO>Stub`, `<Svc>Client`), and `AppExports` for named Worker and Durable Object exports next to your Worker. If you use `env : AppEnv` in a handler, the wrapper converts the runtime environment with `AppEnv::from(raw_env)`.
 3. **Configuring Cloudflare resources.** `cloudflare.config.ts` declares bindings and exports for Cloudflare. The plugin does not create resources locally; `cf deploy` handles provisioning.
 
 Codegen maps each binding key to a snake-cased accessor. Three representative accessors:
 
 - `env.kv()` returns `@cf.KVNamespace` for `KV: bindings.kv()`.
-- `env.counter()` returns `CounterNamespace` for a local Durable Object binding.
+- `env.counter()` returns `CounterNamespace` for a local Durable Object binding (`CounterStub::fetch` returns `@http.Response` and accepts `&@http.ToHeaders`).
 - `env.greeting()` returns `String` for `GREETING: bindings.text(...)`.
 
-Platform bindings return `@cf` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client`, and `bindings.json(...)` returns `Json?`.
+Platform bindings return `@cf` types (see [Bindings](/moonflare/bindings/overview/) for the full list). Local `WorkerEntrypoint` services return `<Name>Client` (with `fetch(...) -> @http.Response` plus typed RPC methods), and `bindings.json(...)` returns `Json?`.
 
 A short excerpt from `src/moonflare.generated.mbt`:
 
 ```moonbit
 // Generated by MoonFlare — DO NOT EDIT.
-pub struct AppEnv {
-  priv env : @runtime.Env
+///|
+struct AppEnv {
+  env : @runtime.Env
 }
 
+///|
 pub async fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.HostError {
   self.env.var_required("GREETING")
 }
 
+///|
 pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError {
   @cf.KVNamespace::from_env(self.env, "KV")
 }
 ```
 
-Commit `src/moonflare.generated.mbt` so `moon check` and `moon test` work from a fresh checkout, or add it to `.gitignore` and let `cf dev` or `cf build` regenerate it. The plugin rewrites the file when bindings change and refuses to overwrite a hand-written file.
+Commit `src/moonflare.generated.mbt` so `moon check --target js` and `moon test --target js` work from a fresh checkout, or add it to `.gitignore` and let `cf dev` or `cf build` regenerate it. The plugin rewrites the file when bindings change and refuses to overwrite a hand-written file.
 
 Keep `cloudflare.config.ts` at the project root (or beside `worker.mbt`; the plugin walks up from `src/` to find it). Import the packages referenced by generated code in `src/moon.pkg`, including `jmorrell/moonflare/cf` for platform handles and `jmorrell/moonflare/bindings` for RPC stubs.
 

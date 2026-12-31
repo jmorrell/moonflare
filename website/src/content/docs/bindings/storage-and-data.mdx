@@ -1,16 +1,16 @@
 ---
 title: Storage & Data
-description: Workers KV, D1, R2, Cache API, Hyperdrive, Artifacts, Agent Memory, and Analytics SQL bindings in @cf.
+description: Workers KV, D1 (SqlQuery <+), R2 (put_stream & get_conditional), Cache API, Hyperdrive, Artifacts, Agent Memory, and Analytics SQL bindings in @cf.
 ---
 
-All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf`](/moonflare/bindings/overview/). Binding operations raise `@cf.CfError`; option structs are plain value constructors.
+All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessors (`env.kv()`, `env.db()`, `env.uploads()`) or with `Type::from_env(env, "BINDING")`; see [Using `@cf`](/moonflare/bindings/overview/). Binding operations raise `@cf.CfError`.
 
 | I need to... | Use | Guide |
 | --- | --- | --- |
-| Store read-heavy configuration with a TTL | Workers KV | [Workers KV](#workers-kv) |
-| Run SQL queries against a relational database | D1 SQLite | [D1 SQLite](#d1-sqlite) |
-| Store uploaded files and large objects | R2 Object Storage | [R2 Object Storage](#r2-object-storage) |
-| Cache HTTP responses at the edge | Cache API | [Cache API](#cache-api) |
+| Store read-heavy configuration or sessions with a TTL | Workers KV | [Workers KV](#workers-kv) |
+| Run parameterized SQL queries against a relational database | D1 SQLite | [D1 SQLite](#d1-sqlite) |
+| Store uploaded files, snapshots, and conditional cached assets | R2 Object Storage | [R2 Object Storage](#r2-object-storage) |
+| Cache HTTP responses at the edge & purge by tag | Cache API | [Cache API](#cache-api) |
 | Connect to an external Postgres database | Hyperdrive | [Hyperdrive](#hyperdrive) |
 | Store Git-compatible repositories and files | Artifacts | [Artifacts](#artifacts) |
 | Persist and recall memory for AI agents | Agent Memory | [Agent Memory](#agent-memory) |
@@ -20,35 +20,42 @@ All storage bindings live in `@cf`. Get handles from generated `AppEnv` accessor
 
 Official docs: [Workers KV API](https://developers.cloudflare.com/kv/api/) · [How KV works](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
 
-Store and load a typed value with a TTL:
+Store and load typed values alongside typed metadata (`put_value`, `get_as`, `get_with_metadata_as`):
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct Profile {
-  name : String
-  role : String
+pub(all) struct SessionUser {
+  id : String
+  username : String
+  plan : String
 }
 
-///|
-pub async fn save_profile(
-  env : AppEnv,
-  id : String,
-  profile : Profile,
-) -> Unit raise Error {
-  env.kv().put_value(
-    "user:" + id,
-    profile,
-    options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct SessionMeta {
+  created_at_ms : Int64
+  ip_country : String
+}
+
+pub async fn save_and_read_session(
+  kv : @cf.KVNamespace,
+  token : String,
+  user : SessionUser,
+  meta : SessionMeta,
+) -> (SessionUser?, SessionMeta?) raise Error {
+  let key = "session:" + token
+  kv.put_value(
+    key,
+    user,
+    options=@cf.KVNamespacePutOptions::new(
+      expiration_ttl=3600.0,
+      metadata=@cf.json_to_js(ToJson::to_json(meta)),
+    ),
   )
-}
-
-///|
-pub async fn load_profile(env : AppEnv, id : String) -> Profile? raise Error {
-  env.kv().get_as("user:" + id)
+  kv.get_with_metadata_as(key)
 }
 ```
 
-Writes usually appear immediately in the writing location. Cached reads elsewhere can remain stale for 60 seconds or longer. Do not use KV for counters, locks, or data that must be read immediately after it is written.
+Writes usually appear immediately in the writing location; cached reads elsewhere can remain stale for 60 seconds or longer. Do not use KV for locks or strongly consistent counters.
 
 List keys with cursor pagination:
 
@@ -83,260 +90,301 @@ pub async fn list_user_keys(
 }
 ```
 
-Read and write binary values:
-
-```moonbit
-pub async fn store_thumbnail(
-  env : AppEnv,
-  id : String,
-  data : Bytes,
-) -> Unit raise Error {
-  env.kv().put_bytes("thumb:" + id, data)
-}
-
-///|
-pub async fn load_thumbnail(env : AppEnv, id : String) -> Bytes? raise Error {
-  env.kv().get_bytes("thumb:" + id)
-}
-```
-
-`get_text`, `get_json`, `delete`, `get_with_metadata_text`, `get_with_metadata_json`, `get_stream`, `get_array_buffer`, and `put_js` are also available. See [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for all signatures.
+Full ergonomic KV helpers: `get_text`, `put_text`, `get_json`, `get_as`, `put_value`, `get_bytes`, `put_bytes`, `get_with_metadata_text`, `get_with_metadata_json`, `get_with_metadata_as`, `list`, `delete`, plus raw `get` / `put` / `get_with_metadata`.
 
 ## D1 SQLite
 
 Official docs: [D1 Worker API](https://developers.cloudflare.com/d1/worker-api/) · [Migrations](https://developers.cloudflare.com/d1/reference/migrations/)
 
-Define tables in SQL migrations:
+Define tables in SQL migrations and apply them locally with `npx cf d1 migrations apply <DATABASE_ID> --local`.
 
-```sql
--- migrations/0001_users.sql
-CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-```
+### Parameterized `SqlQuery <+`
 
-Creating the migration file does not create the table. Apply the migration locally with `npx cf d1 migrations apply <DATABASE_ID> --local` before running the examples. The database argument is a UUID.
+MoonFlare shares `@cf.SqlQuery` (`SqlQuery <+`) across both D1 and Durable Object SQLite:
 
-Insert a row and return its generated ID:
-
-```moonbit
-pub async fn create_user(env : AppEnv, name : String) -> Double raise Error {
-  let result = env
-    .db()
-    .prepare("INSERT INTO users (name) VALUES (?)")
-    .bind_one(name)
-    .run()
-  result.meta.last_row_id
-}
-```
-
-Read typed rows with `first_as` and `rows_as`:
+- Every `\{expr}` emits `?` and binds `expr.to_sql_value()` (`String`, `StringView`, `Int`, `Int64`, `UInt`, `Float`, `Double`, `Bool`, `Bytes`, `Json`, `SqlValue`, `Option[T]`).
+- `write_in(values)` emits `?, ?, ...` for non-empty arrays and `SELECT NULL WHERE 0` for empty arrays, preventing empty `IN ()` SQL errors.
+- `SqlQuery::append(other)` safely composes optional dynamic `WHERE` clauses.
+- `db.query_as(q)` and `db.first_as(q)` decode SQL `NULL` columns cleanly into `Option[T]` struct fields via `@cf.decode_sql_row`.
+- `SqlValue::Int(Int64)` enforces the IEEE-754 safe integer range (`±(2^53 - 1)` = `±9007199254740991`), because Cloudflare's JS SQLite bridge rejects JS `BigInt` and would silently round larger numbers. Store 64-bit snowflakes or IDs exceeding `2^53 - 1` as `TEXT`.
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
-pub(all) struct User {
-  id : Int
-  name : String
+pub(all) struct PublicCatalogRow {
+  slug : String
+  snowflake_id : String // Large > 2^53 IDs stored as TEXT
+  title : String
+  byline : String?      // SQL NULL decodes to None
+  word_count : Int
 }
 
-///|
-pub async fn find_user(env : AppEnv, id : Int) -> User? raise Error {
-  env
-    .db()
-    .prepare("SELECT id, name FROM users WHERE id = ?")
-    .bind_one(id)
-    .first_as()
+pub async fn find_articles(
+  db : @cf.D1Database,
+  slugs : Array[String],
+  min_words : Int?,
+) -> Array[PublicCatalogRow] raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+
+    $|SELECT slug, snowflake_id, title, byline, word_count
+    $|FROM public_articles
+    $|WHERE slug IN (\{q => q.write_in(slugs)})
+  match min_words {
+    Some(min_w) => {
+      let extra = @cf.SqlQuery::new()
+      extra <+ " AND word_count >= \{min_w}"
+      q.append(extra)
+    }
+    None => ()
+  }
+  q <+ " ORDER BY word_count DESC"
+  db.query_as(q)
 }
 
-///|
-pub async fn list_users(env : AppEnv) -> Array[User] raise Error {
-  let result = env
-    .db()
-    .prepare("SELECT id, name FROM users ORDER BY id")
-    .all()
-  result.rows_as()
+pub async fn find_by_slug(
+  db : @cf.D1Database,
+  slug : String,
+) -> PublicCatalogRow? raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+ "SELECT slug, snowflake_id, title, byline, word_count FROM public_articles WHERE slug = \{slug}"
+  db.first_as(q)
+}
+
+pub async fn insert_audit_log(
+  db : @cf.D1Database,
+  snowflake_id : String,
+  count : Int,
+) -> Double raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+
+    $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
+    $|VALUES (\{snowflake_id}, \{count}, \{@runtime.now_ms()})
+  let res = db.run_query(q)
+  res.meta.last_row_id
 }
 ```
 
-Run several statements in one batch:
+### Batch statements & `bind_params`
+
+Combine `db.prepare_query(q)` or heterogeneous `stmt.bind_params([...])` in a single `db.batch([...])` round trip:
 
 ```moonbit
-pub async fn create_users(env : AppEnv, first : String, second : String) -> Array[@cf.D1Result] raise Error {
-  let db = env.db()
-  db.batch([
-    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(first),
-    db.prepare("INSERT INTO users (name) VALUES (?)").bind_one(second),
-  ])
+pub async fn record_view_batch(
+  db : @cf.D1Database,
+  slug : String,
+) -> Array[@cf.D1Result] raise Error {
+  let update_stmt = db
+    .prepare("UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?")
+    .bind_params([@runtime.now_ms(), true, slug])
+  let insert_q = @cf.SqlQuery::new()
+  insert_q <+ "INSERT INTO view_events (slug, seen_at) VALUES (\{slug}, \{@runtime.now_ms()})"
+  db.batch([update_stmt, db.prepare_query(insert_q)])
 }
 ```
 
-`first_as` returns `None` when no row matches. Use `bind_one` for one value, `bind_values` for an array, `run` for writes, and `all` for rows. SQLite `INTEGER` values arrive as JSON numbers; pick a MoonBit type that fits the stored range (`users.id` uses `Int` here). See [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for the full statement and result API.
+Note on `LIKE` patterns: never put `\{term}` inside SQL quotes (`'%\{term}%'`); bind `let pattern = "%\{term}%"; q <+ "WHERE title LIKE \{pattern}"`.
 
 ## R2 Object Storage
 
 Official docs: [R2 Workers API reference](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/)
 
-Get a bucket with `env.uploads()` or `@cf.R2Bucket::from_env(env, "UPLOADS")`.
+Get a bucket with `env.uploads()` or `@cf.R2Bucket::from_env(env, "R2_BUCKET")`.
 
-### Streaming objects
+### Streaming objects & conditional `304 Not Modified`
 
-`R2ObjectBody::body()` returns a `@cf.ReadableStream`. Bridge it with `from_cf_sys` and pass it to `@http.Response::stream`; the object is not buffered in MoonBit memory:
+Use `R2Bucket::get_object(key)` for normal streaming reads, `R2Bucket::get_conditional(key, options)` for ETag / `If-None-Match` preconditions (`R2GetResult::Found`, `PreconditionFailed`, `Missing`), and `R2Bucket::put_stream(key, stream)` for unbuffered uploads:
 
 ```moonbit
-pub async fn serve_file(env : AppEnv, key : String) -> @http.Response raise Error {
-  match env.uploads().get(key) {
-    Some(obj) => {
-      let stream = @http.ReadableStream::from_cf_sys(obj.body())
-      @http.Response::stream(stream, content_type="application/octet-stream")
+pub async fn serve_asset_conditional(
+  req : @http.Request,
+  bucket : @cf.R2Bucket,
+  r2_key : String,
+) -> @http.Response raise Error {
+  match req.header("if-none-match") {
+    Some(if_none_match) => {
+      let opts = @cf.R2GetOptions::new(
+        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match).to_js_value(),
+      )
+      match bucket.get_conditional(r2_key, opts) {
+        @cf.R2GetResult::Found(body) => {
+          let stream = @http.ReadableStream::from_cf_sys(body.body())
+          @http.Response::stream(
+            stream,
+            content_type="application/octet-stream",
+            headers=[("etag", body.http_etag())],
+          )
+        }
+        @cf.R2GetResult::PreconditionFailed(meta) =>
+          @http.Response::new(b"", status=304, headers=[("etag", meta.http_etag())])
+        @cf.R2GetResult::Missing => @http.Response::not_found()
+      }
     }
-    None => @http.Response::not_found()
+    None =>
+      match bucket.get_object(r2_key) {
+        Some(body) => {
+          let stream = @http.ReadableStream::from_cf_sys(body.body())
+          @http.Response::stream(
+            stream,
+            content_type="application/octet-stream",
+            headers=[("etag", body.http_etag())],
+          )
+        }
+        None => @http.Response::not_found()
+      }
   }
 }
 ```
 
-Both `from_cf_sys` and `to_cf_sys` raise `@cf.CfError`. To upload a request stream, call `env.uploads().put(key, stream.to_cf_sys().as_js_value())`.
-
-### Put and get
+Upload an incoming `@http.ReadableStream` directly to R2 without buffering:
 
 ```moonbit
-pub async fn save_note(
-  env : AppEnv,
+let _ = bucket.put_stream(
+  "uploads/raw.html",
+  stream.to_cf_sys(),
+  options=@cf.R2PutOptions::new(
+    http_metadata=@cf.R2HTTPMetadata::new(
+      content_type="text/html; charset=utf-8",
+    ).to_js_value(),
+  ),
+)
+```
+
+### Typed put, get, list, and delete
+
+```moonbit
+pub async fn save_snapshot(
+  bucket : @cf.R2Bucket,
   key : String,
-  body : String,
-) -> String raise Error {
-  let stored = env.uploads().put_text(
-    "notes/" + key,
-    body,
+  snapshot : ReadableSnapshot,
+) -> String? raise Error {
+  let stored = bucket.put_value(
+    key,
+    snapshot,
     options=@cf.R2PutOptions::new(
-      http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
-      custom_metadata={ "author": "ada" },
+      http_metadata=@cf.R2HTTPMetadata::new(
+        content_type="application/json; charset=utf-8",
+      ).to_js_value(),
+      custom_metadata={ "source": "magpie" },
     ),
   )
-  stored.etag()
+  match stored {
+    Some(obj) => Some(obj.http_etag())
+    None => None
+  }
 }
 
-///|
-pub async fn read_note(env : AppEnv, key : String) -> String? raise Error {
-  env.uploads().get_text("notes/" + key)
-}
-```
-
-`put`, `put_text`, and `put_bytes` accept a typed `@cf.R2PutOptions` with `http_metadata`, `custom_metadata` (`Map[String, String]`), and `storage_class`. Use `@cf.R2HTTPMetadata::new(content_type=..., cache_control=...)` for HTTP metadata. `put` accepts any `JsValue` (strings via `js_from_string`, bytes via `js_from_bytes`, or a stream).
-
-### Metadata and delete
-
-```moonbit
-pub async fn delete_note(env : AppEnv, key : String) -> Unit raise Error {
-  env.uploads().delete("notes/" + key)
+pub async fn load_snapshot(
+  bucket : @cf.R2Bucket,
+  key : String,
+) -> ReadableSnapshot? raise Error {
+  bucket.get_as(key)
 }
 ```
 
-`R2Object` exposes `key()`, `size()`, `etag()`, `http_etag()`, `storage_class()`, `version()`, `http_metadata()`, and `custom_metadata()`. Use `delete_many` for bulk deletion. `R2Bucket::list` accepts typed `R2ListOptions` and returns Cloudflare's list JSON object (`objects`, `truncated`, `cursor`, and included metadata). Read a body once: `R2ObjectBody` exposes `text()`, `json()`, `read_bytes()`, `body()`, and `body_used()`, but consuming one body method exhausts the object.
+Ergonomic R2 helpers: `put_text`, `put_bytes`, `put_json`, `put_value`, `put_stream` (returning `R2Object?`), `get_object`, `get_conditional` (`R2GetResult`), `get_text`, `get_bytes`, `get_json`, `get_as`, `head`, `list(options?=R2ListOptions) -> R2Objects`, `delete_key(key)`, and `delete_keys(keys)`. `R2ObjectBody` exposes `text()`, `bytes()`, `array_buffer()`, `json()`, `blob()`, `body()`, and `body_used()`.
 
 ## Cache API
 
 Official docs: [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) · [Workers Caching purge](https://developers.cloudflare.com/workers/cache/purge/)
 
-Use `@cf.caches()` to read and store responses in the Cache API. Evict a cached URL from the current location with `delete_url`.
+Use `@cf.caches()` (`default_()` or `open(name)`) with `match_url`, `put_url`, and `delete_url`, and `@cf.cache().purge(...)` for tag-based cache invalidation:
 
 ```moonbit
-pub async fn cached_product(
-  req : @http.Request,
-  _env : AppEnv,
+pub async fn cached_article(
+  url : String,
+  render : async () -> String,
 ) -> @http.Response raise Error {
-  let url = req.url.raw
   let cache = @cf.caches().default_()
   match cache.match_url(url) {
-    Some(hit) => {
-      let headers = @http.Headers::new()
-      let content_type = hit.headers().get("content-type").unwrap_or("application/json")
-      headers.set("content-type", content_type)
-      headers.set("x-cache", "HIT")
-      @http.Response::new(
-        hit.read_bytes(),
+    Some(hit) =>
+      @http.Response::bytes(
+        hit.array_buffer(),
         status=hit.status().to_int(),
-        headers=headers,
+        content_type="text/html; charset=utf-8",
+        headers=[("x-cache", "HIT")],
       )
-    }
     None => {
-      let payload = "{\"name\":\"Widget\",\"stock\":12}"
+      let html = render()
       let response = @cf.Response::new(
-        body=@cf.js_from_string(payload),
+        body=@cf.js_from_string(html),
         init=@cf.ResponseInit::new(
-          headers={
-            "content-type": "application/json",
-            "cache-control": "public, max-age=60",
-          },
+          status=200.0,
+          headers=@cf.headers_init_to_js([
+            ("content-type", "text/html; charset=utf-8"),
+            ("cache-control", "public, max-age=300"),
+          ]),
         ),
       )
       cache.put_url(url, response)
-      @http.Response::json_str(payload).with_header("x-cache", "MISS")
+      @http.Response::html(html, headers=[("x-cache", "MISS")])
     }
   }
 }
-```
 
-```moonbit
-pub async fn evict_product(
-  url : String,
-) -> Bool raise @cf.CfError {
-  @cf.caches().default_().delete_url(url)
+pub async fn purge_session_tag(session_id : String) -> Bool raise @cf.CfError {
+  @cf.cache().purge(@cf.CachePurgeOptions::new(tags=["session:" + session_id])).success
 }
 ```
-
-Cache API deletion affects the current location. Workers Caching has a separate purge API scoped to the owning Worker and entrypoint, accessed with `@cf.cache().purge(@cf.CachePurgeOptions::new(...))`. Named caches use `@cf.caches().open("assets")`. MoonFlare handlers return `@http.Response`, so read a cached `@cf.Response` body and rebuild the response as shown above.
 
 ## Hyperdrive
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters are synchronous. Read `connection_string()` on the server and pass it to your Postgres driver. MoonFlare does not bundle a MoonBit Postgres driver today: use `@bindings.connect_tcp(hd.host(), hd.port().to_int())` to speak the Postgres wire protocol yourself, or call a JavaScript Postgres driver through `extern "js"` FFI (JS target only). Never return the connection string, `password()`, or other credentials in an HTTP response or log. `Hyperdrive::host()`, `port()`, `user()`, `database()`, `ip()`, and `connect()` are also available; see [pkg.generated.mbti](https://github.com/jmorrell/moonflare/blob/main/packages/cf_sys/pkg.generated.mbti) for full signatures.
+Hyperdrive getters (`connection_string()`, `host()`, `port()`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect with `@bindings.connect_tcp(hd.host(), hd.port().to_int())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
 
 ## Artifacts
 
 Official docs: [Artifacts Workers binding](https://developers.cloudflare.com/artifacts/api/workers-binding/)
 
-Configure `ARTIFACTS: bindings.artifacts({ namespace: "repos" })` and use `env.artifacts()`. `Artifacts` manages repositories (`create`, `get`, `list`, `delete`, `import_`) and returns an `@cf.ArtifactsRepo` handle for reading files and trees, inspecting git logs, and managing refs and tokens:
+Configure `ARTIFACTS: bindings.artifacts({ namespace: "repos" })` and use `env.artifacts()`:
 
 ```moonbit
 pub async fn read_readme(env : AppEnv, repo_name : String) -> @http.Response raise Error {
   let repo = env.artifacts().get(repo_name)
-  match repo.read_file(@cf.ArtifactsReadFileArgs::new(ref_="main", path="README.md")) {
-    Some(raw) => @http.Response::text(@runtime.decode_utf8_lossy(@cf.js_as_bytes(raw)))
+  match repo.read_file(@cf.json_to_js({ "ref": "main", "path": "README.md" })) {
+    Some(blob) => @http.Response::text(blob.text())
     None => @http.Response::not_found()
   }
 }
 ```
 
-`ArtifactsRepo` exposes `info`, `read_file`, `read_blob`, `read_tree`, `read_tree_by_hash`, `read_commit`, `log`, `list_refs`, `create_token`, `list_tokens`, `revoke_token`, and `fork`.
+`ArtifactsRepo` exposes `info`, `read_file`, `read_blob`, `read_tree`, `read_commit`, `log`, `list_refs`, `create_token`, `list_tokens`, `revoke_token`, and `fork`.
 
 ## Agent Memory
 
 Official docs: [Agent Memory Workers API](https://developers.cloudflare.com/agent-memory/api/workers-api/)
 
-Configure `MEMORY: bindings.agentMemory({ namespace: "assistant" })` and use `env.memory()`. Call `get_profile(id)` to obtain an `@cf.AgentMemoryProfile` handle scoped to a user or session, then store and recall memories:
+Configure `MEMORY: bindings.agentMemory({ namespace: "assistant" })` and call `get_profile(id)` to obtain an `@cf.AgentMemoryProfile` (`remember`, `recall`, `ingest`, `list`, `get`, `delete`, `get_summary`, `delete_session`):
 
 ```moonbit
 pub async fn recall_context(
   env : AppEnv,
   user_id : String,
   query : String,
-) -> Json raise Error {
+) -> String raise Error {
   let profile = env.memory().get_profile(user_id)
-  let recalled = profile.recall(query)
-  ToJson::to_json(recalled)
+  let recalled = profile.recall(
+    query,
+    options=@cf.AgentMemoryRecallOptions::new(
+      thinking_level=@cf.AgentMemoryThinkingLevel::Low,
+      response_length=@cf.AgentMemoryResponseLength::Short,
+    ),
+  )
+  recalled.answer
 }
 ```
-
-`AgentMemoryProfile` exposes `remember`, `recall`, `ingest`, `list`, `get`, `delete`, `get_summary`, and `delete_session`.
 
 ## Analytics SQL
 
 Official docs: [Analytics SQL binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/analytics-sql/)
 
-Configure `ANALYTICS_SQL: bindings.analyticsSql()` and use `env.analytics_sql()`. Call `query_sql(sql, params?=)` for quick queries or `query(q)` with `@cf.AnalyticsSQLQuery`:
+Configure `ANALYTICS_SQL: bindings.analyticsSql()` and call `query_sql(sql, params?=)` or `query(q)`:
 
 ```moonbit
 pub async fn recent_counts(env : AppEnv) -> Json raise Error {
   let res = env.analytics_sql().query_sql("SELECT count() AS total FROM events")
-  ToJson::to_json(res)
+  {
+    "rows": res.rows,
+    "data": Json::array(res.data.map(@runtime.js_val_to_json)),
+  }
 }
 ```
