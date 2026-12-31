@@ -32,6 +32,8 @@ pub fn parse_int(String) -> Int32?
 
 pub fn parse_json(String) -> @json.Json raise HostError
 
+pub fn run_async(async () -> Unit noraise) -> Unit
+
 pub fn run_js_promise(async () -> @cf_sys.JsValue) -> @cf_sys.JsValue
 
 pub async fn sleep_ms(Int32) -> Unit raise HostError

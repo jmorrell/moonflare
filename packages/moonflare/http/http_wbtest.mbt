@@ -162,7 +162,7 @@ test "Request::from_event parses meta and body" {
   let text_out : Ref[String] = { val: "", }
   let bytes_len : Ref[Int32] = { val: 0, }
   let json_ok : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     text_out.val = req.text() catch { _ => "" }
     let b = req.bytes() catch { _ => b"" }
     bytes_len.val = b.length()
@@ -351,7 +351,8 @@ test "CfProperties parses Cloudflare metadata and Request::cf" {
   assert_eq(cf.as_organization, Some("Cloudflare"))
   assert_eq(cf.http_protocol, Some("HTTP/2"))
   assert_eq(cf.tls_version, Some("TLSv1.3"))
-  assert_eq(@runtime.stringify_json(cf.raw), @runtime.stringify_json(cf_json))
+  assert_eq(@cf_sys.js_as_string(@cf_sys.js_object_get(cf.raw, "colo")), "SFO")
+  assert_eq(@runtime.stringify_json(@runtime.js_val_to_json(cf.raw)), @runtime.stringify_json(cf_json))
   let empty = CfProperties::from_json(@json.Json::null())
   assert_eq(empty.colo, None)
   assert_eq(empty.asn, None)
@@ -387,7 +388,7 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
   let payload : @runtime.EventPayload = { meta, body, }
   let req = Request::from_event(payload)
   let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1 } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     decoded.val = req.json_as() catch { _ => { name: "", count: -1 } }
   })
   assert_eq(decoded.val, value)
@@ -404,7 +405,7 @@ test "Request::form_data parses urlencoded bodies" {
     body=@runtime.encode_utf8("name=Alice+Smith&city=New%20York&tags=a&tags=b&empty="),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   let form = form_ref.val
@@ -434,7 +435,7 @@ test "Request::form_data parses multipart text and file fields" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   let form = form_ref.val
@@ -460,7 +461,7 @@ test "Request::form_data parses multipart text and file fields" {
     body=@runtime.encode_utf8(raw),
   )
   let quoted_form_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     quoted_form_ref.val = quoted_req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(quoted_form_ref.val.get_text("title"), Some("Hello World"))
@@ -534,7 +535,7 @@ test "Request::form_data handles mid-line boundary and quoted filename" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(
@@ -552,7 +553,7 @@ test "Request::form_data handles mid-line boundary and quoted filename" {
     body=@runtime.encode_utf8(raw2),
   )
   let form2_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     form2_ref.val = req2.form_data() catch { _ => { entries: [] } }
   })
   match form2_ref.val.get("file") {
@@ -577,7 +578,7 @@ test "Request::form_data rejects multipart missing closing boundary" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -592,7 +593,7 @@ test "Request::form_data rejects multipart missing closing boundary" {
 test "Request body_stream then bytes raises Body already used" {
   let streamed : Ref[Bool] = { val: false, }
   let failed : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     let req = Request::new(
       Method::Post,
       Url::parse("https://example.com/"),
@@ -624,7 +625,7 @@ test "Request text() then bytes() preserves original bytes with malformed UTF-8"
   )
   let text_ref : Ref[String] = { val: "", }
   let bytes_ref : Ref[Bytes] = { val: b"", }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     text_ref.val = req.text() catch { _ => "" }
     bytes_ref.val = req.bytes() catch { _ => b"" }
   })
@@ -653,7 +654,7 @@ test "Request::form_data accepts an optional multipart preamble" {
     body=@runtime.encode_utf8(raw),
   )
   let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     form_ref.val = req.form_data() catch { _ => { entries: [] } }
   })
   assert_eq(form_ref.val.get_text("field"), Some("value"))
@@ -671,7 +672,7 @@ test "Request::form_data rejects --boundary--junk closing delimiter" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -694,7 +695,7 @@ test "Request::form_data rejects a body with no opening boundary" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false
@@ -718,7 +719,7 @@ test "Request::form_data rejects an oversized Content-Length before reading" {
     body=@runtime.encode_utf8(raw),
   )
   let failed : Ref[Bool] = { val: false, }
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     failed.val = try {
       let _ = req.form_data()
       false

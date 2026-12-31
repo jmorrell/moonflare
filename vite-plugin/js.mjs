@@ -1,9 +1,8 @@
 /**
- * `moonflare/vite/js` — dedicated native-JS MoonFlare Vite plugin.
+ * `moonflare/vite` (`moonflare/vite/js`) — MoonFlare Vite plugin.
  *
- * Compiles MoonBit `.mbt` Cloudflare Workers exclusively to `--target js`
- * (zero Wasm toolchain, zero `wasm-opt`), emitting the zero-overhead native V8
- * interop entrypoint from `runtime-js/native-js-worker.mjs`.
+ * Compiles MoonBit `.mbt` Cloudflare Workers to `--target js`, emitting the
+ * zero-overhead native V8 interop entrypoint from `runtime-js/native-js-worker.mjs`.
  */
 
 import fs from "node:fs";
@@ -102,7 +101,7 @@ export function moonflareJs(options = {}) {
             configPath: cfgPath,
           });
         }
-        return compileMoonbitPackage({ pkgDir, target, release, wasmOpt: false });
+        return compileMoonbitPackage({ pkgDir, release });
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
@@ -275,4 +274,5 @@ export function moonflareJs(options = {}) {
   };
 }
 
+export const moonflare = moonflareJs;
 export default moonflareJs;

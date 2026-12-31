@@ -45,9 +45,24 @@ pub(open) trait WorkflowEntrypoint {
 /// The event delivered to a WorkflowEntrypoint `run` handler.
 pub(all) struct WorkflowEvent {
   payload : Json
+  raw_payload : @cf_sys.JsValue
   timestamp : String
   instance_id : String
   workflow_name : String
+}
+
+///|
+/// Return the raw lossless `@cf_sys.JsValue` payload delivered to the workflow.
+pub fn WorkflowEvent::payload_js(self : WorkflowEvent) -> @cf_sys.JsValue {
+  self.raw_payload
+}
+
+///|
+/// Decode the workflow payload losslessly into a `StructuredValue`.
+pub fn WorkflowEvent::payload_structured(
+  self : WorkflowEvent,
+) -> StructuredValue raise @runtime.HostError {
+  StructuredValue::from_js_value(self.raw_payload)
 }
 
 ///|
@@ -90,8 +105,25 @@ pub fn WorkflowStepConfig::new(
 /// An event returned by `step.wait_for_event`.
 pub(all) struct WorkflowStepEvent {
   payload : Json
+  raw_payload : @cf_sys.JsValue
   timestamp : String
   event_type : String
+}
+
+///|
+/// Return the raw lossless `@cf_sys.JsValue` event payload.
+pub fn WorkflowStepEvent::payload_js(
+  self : WorkflowStepEvent,
+) -> @cf_sys.JsValue {
+  self.raw_payload
+}
+
+///|
+/// Decode the event payload losslessly into a `StructuredValue`.
+pub fn WorkflowStepEvent::payload_structured(
+  self : WorkflowStepEvent,
+) -> StructuredValue raise @runtime.HostError {
+  StructuredValue::from_js_value(self.raw_payload)
 }
 
 ///|

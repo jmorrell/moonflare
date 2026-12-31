@@ -1,32 +1,9 @@
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
 }
 
-#cfg(target="js")
 import {
-  "jmorrell/cf_sys",
-}
-
-#cfg(target="wasm-gc")
-import {
-  "jmorrell/moonflare/internal/transport",
-}
-
-#cfg(target="js")
-import {
-  "jmorrell/moonflare/internal/transport",
   "moonbitlang/core/json",
 } for "wbtest"
-
-import {
-  "jmorrell/moonflare/internal/transport",
-} for "test"
-
-options(
-  targets: {
-    "router_trace_js.mbt": [ "js" ],
-    "router_trace_wasm_gc.mbt": [ "wasm-gc" ],
-    "router_js_wbtest.mbt": [ "js" ],
-  },
-)

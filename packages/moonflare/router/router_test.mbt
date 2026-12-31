@@ -12,7 +12,7 @@ struct TestEnv {
 test "router generic Router[E], sync handlers, and on_error(Error)" {
   let r1_ref : Ref[@http.Response?] = Ref(None)
   let r2_ref : Ref[@http.Response?] = Ref(None)
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     let app : @router.Router[TestEnv] = @router.Router::new()
     let _ = app
       .get("/hi/:name", fn(req, env, _ctx) {
@@ -121,7 +121,7 @@ test "router pre-parsed segments, precedence, slashes, and 405 allow" {
   let r_wild : Ref[@http.Response?] = Ref(None)
   let r_bare : Ref[@http.Response?] = Ref(None)
   let r_405 : Ref[@http.Response?] = Ref(None)
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     let app : @router.Router[@runtime.Env] = @router.Router::new()
     let _ = app
       .get("/users/*rest", fn(req, _env, _ctx) {
@@ -206,7 +206,7 @@ test "router mount prefix matching, boundary safety, query, and locals" {
   let r_boundary : Ref[@http.Response?] = Ref(None)
   let r_405 : Ref[@http.Response?] = Ref(None)
   let r_sub_nf : Ref[@http.Response?] = Ref(None)
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     let api : @router.Router[@runtime.Env] = @router.Router::new()
     let _ = api
       .use_middleware(async fn(req, env, ctx, next) {
@@ -357,7 +357,7 @@ test "router mount precedence and nested error propagation" {
   let r_api_fallback : Ref[@http.Response?] = Ref(None)
   let r_root_mount : Ref[@http.Response?] = Ref(None)
   let r_catchall_vs_mount : Ref[@http.Response?] = Ref(None)
-  @transport.run_async(async fn() noraise {
+  @runtime.run_async(async fn() noraise {
     let v1 : @router.Router[@runtime.Env] = @router.Router::new()
     let _ = v1
       .get("/ping", fn(req, _env, _ctx) {

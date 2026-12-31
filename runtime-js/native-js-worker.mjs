@@ -1,15 +1,39 @@
 /**
- * Zero-overhead native JS entrypoint adapter for MoonFlare `--target js`.
+ * Zero-overhead native JS entrypoint adapter for MoonFlare (`--target js`).
  *
- * Bridges Cloudflare Workers events (`fetch`, `scheduled`, `queue`, and
- * Durable Objects) directly to MoonBit's native JS handlers with no JSON
- * envelope, no PendingCall registry, and no host dispatcher shim.
+ * Bridges Cloudflare Workers events (`fetch`, `scheduled`, `queue`, `tail`,
+ * `email`, Durable Objects, WorkerEntrypoint, WorkflowEntrypoint, and
+ * PipelineTransformationEntrypoint) directly to MoonBit's native JS handlers.
  */
 
-import {
-  applyRetryableMethods,
-  resolveEntrypointBaseClass,
-} from "./ops/common.mjs";
+function resolveEntrypointBaseClass(baseClass) {
+  if (typeof baseClass === "function") return baseClass;
+  return class {
+    constructor(ctx, env) {
+      this.ctx = ctx;
+      this.env = env;
+    }
+  };
+}
+
+function applyRetryableMethods(cls, className, retryable, retryableMethods) {
+  if (!Array.isArray(retryableMethods) || retryableMethods.length === 0) return;
+  if (typeof retryable !== "function") {
+    throw new Error(
+      `[moonflare] Durable Object "${className}" declared retryableMethods (${retryableMethods.join(", ")}) but retryable() from "cloudflare:durable-objects" was not provided`,
+    );
+  }
+  const fns = retryableMethods.map((methodName) => {
+    const fn = cls.prototype[methodName];
+    if (typeof fn !== "function") {
+      throw new Error(
+        `[moonflare] Durable Object "${className}" cannot mark unknown method "${methodName}" as retryable`,
+      );
+    }
+    return fn;
+  });
+  retryable(...fns);
+}
 
 export function initNativeJsHandlers(mfInit) {
   let handlers = null;

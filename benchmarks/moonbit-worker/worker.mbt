@@ -90,6 +90,5 @@ async fn handle_fetch(
 ///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
-  @host_ffi.install()
   @http.on_fetch(handle_fetch)
 }

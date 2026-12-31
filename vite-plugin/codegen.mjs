@@ -626,7 +626,7 @@ export async function generateMoonflareTypes({
   moduleRoot,
   moduleName,
   force = false,
-  target,
+  target = "js",
   write = true,
   config: preloadedConfig = undefined,
   configPath: explicitConfigPath = undefined,

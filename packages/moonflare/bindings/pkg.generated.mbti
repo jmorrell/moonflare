@@ -17,9 +17,9 @@ pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_o
 
 pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
 
-pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json, timeout_ms? : Int32, redirect? : String) -> FetchResponse raise @runtime.HostError
+pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> FetchResponse raise @runtime.HostError
 
-pub async fn fetch_stream(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @json.Json, timeout_ms? : Int32, redirect? : String) -> StreamingFetchResponse raise @runtime.HostError
+pub async fn fetch_stream(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> StreamingFetchResponse raise @runtime.HostError
 
 pub fn on_durable_object_alarm(String, async (DurableObjectContext) -> Unit) -> Unit
 
@@ -141,6 +141,8 @@ pub struct DurableObjectStub {
 pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
 pub async fn DurableObjectStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
+pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
+pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
 
 pub(all) struct EmailMessage {
   from : String
@@ -184,8 +186,11 @@ pub(all) struct QueueMessage {
   attempts : Int32
   body : @json.Json
   body_bytes : Bytes?
+  raw_body : @cf_sys.JsValue
 }
 pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError
+pub fn QueueMessage::body_js(Self) -> @cf_sys.JsValue
+pub fn QueueMessage::body_structured(Self) -> StructuredValue raise @runtime.HostError
 
 pub(all) struct ScheduledEvent {
   cron : String
@@ -199,6 +204,8 @@ pub struct ServiceFetcher {
 pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
 pub fn ServiceFetcher::from_exports(@runtime.ExecutionContext, String, props? : @json.Json) -> Self
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
+pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
+pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
 
 pub struct SqlStorage {
   do_id : String
@@ -257,7 +264,9 @@ pub(all) enum StructuredValue {
   Map(Array[(StructuredValue, StructuredValue)])
   Set(Array[StructuredValue])
 }
+pub fn StructuredValue::from_js_value(@cf_sys.JsValue) -> Self raise @runtime.HostError
 pub fn StructuredValue::from_json(@json.Json) -> Self
+pub fn StructuredValue::to_js_value(Self) -> @cf_sys.JsValue raise @runtime.HostError
 
 pub struct SyncKvStorage {
   do_id : String
@@ -278,10 +287,11 @@ pub(all) struct TailEvent {
   script_name : String?
   outcome : String
   event_timestamp : Int64
-  logs : Array[@json.Json]
-  exceptions : Array[@json.Json]
-  raw : @json.Json
+  logs : Array[@cf_sys.TraceLog]
+  exceptions : Array[@cf_sys.TraceException]
+  raw : @cf_sys.JsValue
 }
+pub fn TailEvent::as_trace_item(Self) -> @cf_sys.TraceItem raise @cf_sys.CfError
 
 type TcpSocket
 pub async fn TcpSocket::close(Self) -> Unit raise @runtime.HostError
@@ -292,9 +302,15 @@ type WebSocket
 pub async fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
 pub async fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
 pub async fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
+pub async fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T?
+pub async fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @runtime.HostError
+pub async fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @runtime.HostError
 pub async fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
 pub async fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
 pub async fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError
+pub async fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @runtime.HostError
+pub async fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @runtime.HostError
+pub async fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @runtime.HostError
 
 pub(all) enum WebSocketMessage {
   Text(String)
@@ -307,15 +323,20 @@ pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostE
 
 pub(all) struct WorkflowEvent {
   payload : @json.Json
+  raw_payload : @cf_sys.JsValue
   timestamp : String
   instance_id : String
   workflow_name : String
 }
 pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise @json.JsonDecodeError
+pub fn WorkflowEvent::payload_js(Self) -> @cf_sys.JsValue
+pub fn WorkflowEvent::payload_structured(Self) -> StructuredValue raise @runtime.HostError
 
 type WorkflowStep
 pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json
 pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
+pub async fn WorkflowStep::do_step_js(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @cf_sys.JsValue) -> @cf_sys.JsValue
+pub async fn WorkflowStep::do_step_structured(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> StructuredValue) -> StructuredValue
 pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError
 pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @runtime.HostError
 pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : String) -> WorkflowStepEvent raise @runtime.HostError
@@ -336,10 +357,13 @@ pub(all) struct WorkflowStepContext {
 
 pub(all) struct WorkflowStepEvent {
   payload : @json.Json
+  raw_payload : @cf_sys.JsValue
   timestamp : String
   event_type : String
 }
 pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise @json.JsonDecodeError
+pub fn WorkflowStepEvent::payload_js(Self) -> @cf_sys.JsValue
+pub fn WorkflowStepEvent::payload_structured(Self) -> StructuredValue raise @runtime.HostError
 
 // Type aliases
 pub using @cf_sys {type SqlValue}

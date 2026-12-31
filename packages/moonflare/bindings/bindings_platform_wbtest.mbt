@@ -42,6 +42,7 @@ test "typed helpers body_as" {
     attempts: 1,
     body: { "event": "created" },
     body_bytes: None,
+    raw_body: @cf_sys.js_null(),
   }
   let body : Json = msg.body_as() catch { _ => Json::null() }
   assert_eq(body.stringify(), "{\"event\":\"created\"}")

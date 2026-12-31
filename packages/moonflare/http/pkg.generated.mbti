@@ -31,8 +31,10 @@ pub(all) struct CfProperties {
   as_organization : String?
   http_protocol : String?
   tls_version : String?
-  raw : @json.Json
+  raw : @cf_sys.JsValue
 }
+pub fn CfProperties::as_incoming(Self) -> @cf_sys.IncomingRequestCfProperties raise @cf_sys.CfError
+pub fn CfProperties::from_js_value(@cf_sys.JsValue) -> Self
 pub fn CfProperties::from_json(@json.Json) -> Self
 
 pub(all) struct Cors {
@@ -202,6 +204,7 @@ pub fn Url::query_entries(Self) -> Array[(String, String)]
 pub fn Url::query_get(Self, String) -> String?
 pub fn Url::query_get_all(Self, String) -> Array[String]
 pub fn Url::query_int(Self, String, Int32) -> Int32
+pub fn Url::raw_url(Self) -> @cf_sys.URL
 pub fn Url::try_parse(String) -> Self?
 
 // Type aliases

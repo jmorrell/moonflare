@@ -1,7 +1,7 @@
 {
   "name": "moonflare",
   "version": "0.1.0",
-  "description": "Write Cloudflare Workers in MoonBit — compile to JS or WasmGC from one codebase",
+  "description": "Write Cloudflare Workers in MoonBit targeting JavaScript on V8",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -14,16 +14,14 @@
   ],
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
-    "./wasm": "./runtime-js/wasm-host.mjs",
-    "./shim": "./runtime-js/shim.mjs",
-    "./vite/js": "./vite-plugin/js.mjs",
-    "./vite/wasm": "./vite-plugin/wasm.mjs"
+    "./vite": "./vite-plugin/js.mjs",
+    "./vite/js": "./vite-plugin/js.mjs"
   },
   "scripts": {
     "test": "vitest run",
     "test:workers": "vitest run tests/cloudflare-test.test.mjs",
-    "test:moon": "moon test --target js && moon test --target wasm-gc",
-    "check:moon": "moon check --target js && moon check --target wasm-gc",
+    "test:moon": "moon test --target js",
+    "check:moon": "moon check --target js",
     "gen:cf-sys": "node tools/cf-sys-gen/generate.ts",
     "check:cf-sys-gen": "tsc -p tools/cf-sys-gen/tsconfig.json --noEmit && node tools/cf-sys-gen/generate.ts --check",
     "bench:local": "node benchmarks/run-bench.mjs"

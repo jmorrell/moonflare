@@ -46,6 +46,8 @@ pub fn js_from_double(Double) -> @cf_sys.JsValue
 
 pub fn js_from_int(Int32) -> @cf_sys.JsValue
 
+pub fn js_from_int64(Int64) -> @cf_sys.JsValue
+
 pub fn js_from_string(String) -> @cf_sys.JsValue
 
 pub fn js_is_nullish(@cf_sys.JsValue) -> Bool
@@ -58,7 +60,13 @@ pub fn js_object_new() -> @cf_sys.JsValue
 
 pub fn js_object_set(@cf_sys.JsValue, String, @cf_sys.JsValue) -> Unit
 
+pub fn js_to_double_array(@cf_sys.JsValue) -> Array[Double] raise @cf_sys.CfError
+
+pub fn js_to_int64(@cf_sys.JsValue) -> Int64 raise @cf_sys.CfError
+
 pub fn js_to_json(@cf_sys.JsValue) -> @json.Json raise @cf_sys.CfError
+
+pub fn js_to_string_map(@cf_sys.JsValue) -> Map[String, String]
 
 pub fn js_undefined() -> @cf_sys.JsValue
 
@@ -89,6 +97,8 @@ pub async fn[T] with_exports_async(@cf_sys.JsValue, async () -> T) -> T
 // Types and methods
 
 // Type aliases
+pub using @cf_sys {type AbortSignal}
+
 pub using @cf_sys {type AgentMemoryGetSummaryOptions}
 
 pub using @cf_sys {type AgentMemoryGetSummaryResponse}
@@ -127,9 +137,25 @@ pub using @cf_sys {type AgentMemoryThinkingLevel}
 
 pub using @cf_sys {type Ai}
 
+pub using @cf_sys {type AiAsyncBatchResponse}
+
+pub using @cf_sys {type AiGateway}
+
+pub using @cf_sys {type AiModelsSearchObject}
+
+pub using @cf_sys {type AiModelsSearchParams}
+
 pub using @cf_sys {type AiSearchCreateJobParams}
 
 pub using @cf_sys {type AiSearchInstance}
+
+pub using @cf_sys {type AiSearchInstanceInfo}
+
+pub using @cf_sys {type AiSearchInstanceInfoCacheThreshold}
+
+pub using @cf_sys {type AiSearchInstanceInfoFusionMethod}
+
+pub using @cf_sys {type AiSearchInstanceInfoSyncInterval}
 
 pub using @cf_sys {type AiSearchInstancesOrderBy}
 
@@ -138,6 +164,12 @@ pub using @cf_sys {type AiSearchItem}
 pub using @cf_sys {type AiSearchItemChunksParams}
 
 pub using @cf_sys {type AiSearchItemContentResult}
+
+pub using @cf_sys {type AiSearchItemInfo}
+
+pub using @cf_sys {type AiSearchItemInfoNextAction}
+
+pub using @cf_sys {type AiSearchItemInfoStatus}
 
 pub using @cf_sys {type AiSearchItemLogsParams}
 
@@ -167,6 +199,8 @@ pub using @cf_sys {type AiSearchNamespace}
 
 pub using @cf_sys {type AiSearchOrderDirection}
 
+pub using @cf_sys {type AiSearchStatsResponse}
+
 pub using @cf_sys {type AiSearchUploadItemOptions}
 
 pub using @cf_sys {type AnalyticsEngineDataPoint}
@@ -185,17 +219,11 @@ pub using @cf_sys {type Artifacts}
 
 pub using @cf_sys {type ArtifactsCommitMetadata}
 
-pub using @cf_sys {type ArtifactsCreateRepoOptions}
-
 pub using @cf_sys {type ArtifactsCreateRepoResult}
 
 pub using @cf_sys {type ArtifactsCreateTokenResult}
 
-pub using @cf_sys {type ArtifactsForkOptions}
-
 pub using @cf_sys {type ArtifactsGitHeadRef}
-
-pub using @cf_sys {type ArtifactsGitIdentity}
 
 pub using @cf_sys {type ArtifactsGitRefEntry}
 
@@ -205,17 +233,9 @@ pub using @cf_sys {type ArtifactsListRefsOptions}
 
 pub using @cf_sys {type ArtifactsListRefsResult}
 
-pub using @cf_sys {type ArtifactsListReposOptions}
-
-pub using @cf_sys {type ArtifactsLogOptions}
-
-pub using @cf_sys {type ArtifactsReadFileArgs}
-
 pub using @cf_sys {type ArtifactsRepo}
 
 pub using @cf_sys {type ArtifactsRepoInfo}
-
-pub using @cf_sys {type ArtifactsRepoListEntry}
 
 pub using @cf_sys {type ArtifactsRepoListResult}
 
@@ -237,11 +257,15 @@ pub using @cf_sys {type ArtifactsTreeLookup}
 
 pub using @cf_sys {type ArtifactsTreePathEntry}
 
+pub using @cf_sys {type AutoRAG}
+
 pub using @cf_sys {type AwsCredentialBinding}
 
 pub using @cf_sys {type AwsCredentialBindingRequest}
 
 pub using @cf_sys {type AwsCredentialBindingResponse}
+
+pub using @cf_sys {type Blob}
 
 pub using @cf_sys {type BrowserRun}
 
@@ -257,17 +281,25 @@ pub using @cf_sys {type BrowserRunConnectOptions}
 
 pub using @cf_sys {type BrowserRunConnection}
 
+pub using @cf_sys {type BrowserRunDevToolsProtocol}
+
 pub using @cf_sys {type BrowserRunDevToolsTarget}
+
+pub using @cf_sys {type BrowserRunDevToolsVersion}
 
 pub using @cf_sys {type BrowserRunDevtools}
 
+pub using @cf_sys {type BrowserRunHistoryOptions}
+
 pub using @cf_sys {type BrowserRunLimits}
+
+pub using @cf_sys {type BrowserRunListSessionsOptions}
+
+pub using @cf_sys {type BrowserRunLiveView}
 
 pub using @cf_sys {type BrowserRunLiveViewMode}
 
 pub using @cf_sys {type BrowserRunLiveViewOptions}
-
-pub using @cf_sys {type BrowserRunQuickAction}
 
 pub using @cf_sys {type BrowserRunSession}
 
@@ -281,6 +313,8 @@ pub using @cf_sys {type CacheContext}
 
 pub using @cf_sys {type CachePurgeOptions}
 
+pub using @cf_sys {type CachePurgeResult}
+
 pub using @cf_sys {type CacheQueryOptions}
 
 pub using @cf_sys {type CacheStorage}
@@ -289,9 +323,21 @@ pub using @cf_sys {type CfError}
 
 pub using @cf_sys {type Container}
 
+pub using @cf_sys {type ContainerInfo}
+
+pub using @cf_sys {type ContainerSnapshot}
+
+pub using @cf_sys {type ContainerSnapshotOptions}
+
+pub using @cf_sys {type ContinentCode}
+
 pub using @cf_sys {type Crypto}
 
+pub using @cf_sys {type CryptoKey}
+
 pub using @cf_sys {type D1Database}
+
+pub using @cf_sys {type D1DatabaseSession}
 
 pub using @cf_sys {type D1ExecResult}
 
@@ -307,6 +353,8 @@ pub using @cf_sys {type EmailMessage}
 
 pub using @cf_sys {type EmailSendResult}
 
+pub using @cf_sys {type ExecProcess}
+
 pub using @cf_sys {type FederatedCredentialBinding}
 
 pub using @cf_sys {type Fetcher}
@@ -315,9 +363,21 @@ pub using @cf_sys {type Flagship}
 
 pub using @cf_sys {type FlagshipEvaluationDetails}
 
+pub using @cf_sys {type FormData}
+
+pub using @cf_sys {type ForwardableEmailMessage}
+
 pub using @cf_sys {type Headers}
 
+pub using @cf_sys {type HostedImagesBinding}
+
 pub using @cf_sys {type Hyperdrive}
+
+pub using @cf_sys {type HyperdriveDynamic}
+
+pub using @cf_sys {type HyperdriveDynamicApi}
+
+pub using @cf_sys {type HyperdriveDynamicConfig}
 
 pub using @cf_sys {type ImageFit}
 
@@ -345,13 +405,19 @@ pub using @cf_sys {type ImageTransformer}
 
 pub using @cf_sys {type ImagesBinding}
 
+pub using @cf_sys {type IncomingRequestCfProperties}
+
+pub using @cf_sys {type IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus}
+
 pub using @cf_sys {type InstanceStatus}
+
+pub using @cf_sys {type InstanceStatusStatus}
+
+pub using @cf_sys {type JsDate}
 
 pub using @cf_sys {type JsPromise}
 
 pub using @cf_sys {type JsValue}
-
-pub using @cf_sys {type K2ProduceError}
 
 pub using @cf_sys {type K2ProduceResult}
 
@@ -401,19 +467,41 @@ pub using @cf_sys {type Queue}
 
 pub using @cf_sys {type QueueContentType}
 
+pub using @cf_sys {type QueueMetrics}
+
+pub using @cf_sys {type QueueSendBatchOptions}
+
+pub using @cf_sys {type QueueSendBatchResponse}
+
 pub using @cf_sys {type QueueSendOptions}
 
+pub using @cf_sys {type QueueSendResponse}
+
 pub using @cf_sys {type R2Bucket}
+
+pub using @cf_sys {type R2Checksums}
+
+pub using @cf_sys {type R2Conditional}
+
+pub using @cf_sys {type R2GetOptions}
 
 pub using @cf_sys {type R2HTTPMetadata}
 
 pub using @cf_sys {type R2ListOptions}
 
+pub using @cf_sys {type R2MultipartOptions}
+
+pub using @cf_sys {type R2MultipartUpload}
+
 pub using @cf_sys {type R2Object}
 
 pub using @cf_sys {type R2ObjectBody}
 
+pub using @cf_sys {type R2Objects}
+
 pub using @cf_sys {type R2PutOptions}
+
+pub using @cf_sys {type R2UploadedPart}
 
 pub using @cf_sys {type RateLimit}
 
@@ -423,6 +511,8 @@ pub using @cf_sys {type RateLimitOutcome}
 
 pub using @cf_sys {type ReadableStream}
 
+pub using @cf_sys {type ReadableStreamDefaultReader}
+
 pub using @cf_sys {type RealtimeKitAddParticipantOptions}
 
 pub using @cf_sys {type RealtimeKitBinding}
@@ -430,8 +520,6 @@ pub using @cf_sys {type RealtimeKitBinding}
 pub using @cf_sys {type RealtimeKitCreateMeetingOptions}
 
 pub using @cf_sys {type RealtimeKitMeeting}
-
-pub using @cf_sys {type RealtimeKitMeetingStatus}
 
 pub using @cf_sys {type RealtimeKitParticipant}
 
@@ -442,6 +530,14 @@ pub using @cf_sys {type Request}
 pub using @cf_sys {type RequestInit}
 
 pub using @cf_sys {type RequestInitCache}
+
+pub using @cf_sys {type RequestInitCfProperties}
+
+pub using @cf_sys {type RequestInitCfPropertiesGrpcWeb}
+
+pub using @cf_sys {type RequestInitCfPropertiesOriginRangeRequests}
+
+pub using @cf_sys {type RequestInitCfPropertiesPolish}
 
 pub using @cf_sys {type RequestInitEncodeResponseBody}
 
@@ -455,9 +551,13 @@ pub using @cf_sys {type RpcStub}
 
 pub using @cf_sys {type RpcTarget}
 
+pub using @cf_sys {type ScriptVersion}
+
 pub using @cf_sys {type SecretsStoreSecret}
 
 pub using @cf_sys {type SendEmail}
+
+pub using @cf_sys {type Socket}
 
 pub using @cf_sys {type Span}
 
@@ -465,13 +565,67 @@ pub using @cf_sys {type SqlValue}
 
 pub using @cf_sys {type StreamBinding}
 
+pub using @cf_sys {type StreamDownloadType}
+
+pub using @cf_sys {type StreamLiveInputHandle}
+
+pub using @cf_sys {type StreamLiveInputs}
+
+pub using @cf_sys {type StreamScopedCaptions}
+
+pub using @cf_sys {type StreamScopedDownloads}
+
 pub using @cf_sys {type StreamVideoHandle}
 
+pub using @cf_sys {type StreamVideos}
+
+pub using @cf_sys {type StreamWatermarks}
+
 pub using @cf_sys {type SubtleCrypto}
+
+pub using @cf_sys {type SyncKvListOptions}
+
+pub using @cf_sys {type SyncKvStorage}
+
+pub using @cf_sys {type ToMarkdownService}
+
+pub using @cf_sys {type TraceDiagnosticChannelEvent}
+
+pub using @cf_sys {type TraceException}
+
+pub using @cf_sys {type TraceItem}
+
+pub using @cf_sys {type TraceItemAlarmEventInfo}
+
+pub using @cf_sys {type TraceItemEmailEventInfo}
+
+pub using @cf_sys {type TraceItemFetchEventInfo}
+
+pub using @cf_sys {type TraceItemFetchEventInfoRequest}
+
+pub using @cf_sys {type TraceItemFetchEventInfoResponse}
+
+pub using @cf_sys {type TraceItemJsRpcEventInfo}
+
+pub using @cf_sys {type TraceItemQueueEventInfo}
+
+pub using @cf_sys {type TraceItemScheduledEventInfo}
+
+pub using @cf_sys {type TraceItemTailEventInfo}
+
+pub using @cf_sys {type TraceItemTailEventInfoTailItem}
+
+pub using @cf_sys {type TraceLog}
+
+pub using @cf_sys {type TraceLogErrorInfo}
+
+pub using @cf_sys {type TracePreviewInfo}
 
 pub using @cf_sys {type Tracing}
 
 pub using @cf_sys {type TracingSpanContext}
+
+pub using @cf_sys {type TracingSpanLink}
 
 pub using @cf_sys {type TracingSpanStatus}
 
@@ -481,9 +635,15 @@ pub using @http {type TypedBox}
 
 pub using @http {type TypedKey}
 
+pub using @cf_sys {type URL}
+
+pub using @cf_sys {type URLSearchParams}
+
 pub using @cf_sys {type Vectorize}
 
 pub using @cf_sys {type VectorizeAsyncMutation}
+
+pub using @cf_sys {type VectorizeIndexInfo}
 
 pub using @cf_sys {type VectorizeMatch}
 
@@ -491,15 +651,21 @@ pub using @cf_sys {type VectorizeMatches}
 
 pub using @cf_sys {type VectorizeQueryOptions}
 
-pub using @cf_sys {type VectorizeReturnMetadata}
+pub using @cf_sys {type VectorizeVector}
 
 pub using @cf_sys {type WebSocket}
 
+pub using @cf_sys {type WebSocketAcceptOptions}
+
 pub using @cf_sys {type WorkerLoader}
+
+pub using @cf_sys {type WorkerStub}
 
 pub using @cf_sys {type WorkerVersionMetadata}
 
 pub using @cf_sys {type Workflow}
+
+pub using @cf_sys {type WorkflowBatchDeleteResult}
 
 pub using @cf_sys {type WorkflowInstance}
 
@@ -507,9 +673,17 @@ pub using @cf_sys {type WorkflowInstanceCreateOptions}
 
 pub using @cf_sys {type WorkflowInstanceLocationHint}
 
-pub using @cf_sys {type WorkflowSendEventOptions}
+pub using @cf_sys {type WorkflowInstanceRestartOptions}
+
+pub using @cf_sys {type WorkflowInstanceSubscribeOptions}
+
+pub using @cf_sys {type WorkflowInstanceSubscription}
+
+pub using @cf_sys {type WorkflowInstanceTerminateOptions}
 
 pub using @cf_sys {type WritableStream}
+
+pub using @cf_sys {type WritableStreamDefaultWriter}
 
 pub using @cf_sys {trait CryptoAlgorithm}
 

@@ -45,9 +45,17 @@ pub(all) struct TailEvent {
   script_name : String?
   outcome : String
   event_timestamp : Int64
-  logs : Array[Json]
-  exceptions : Array[Json]
-  raw : Json
+  logs : Array[@cf_sys.TraceLog]
+  exceptions : Array[@cf_sys.TraceException]
+  raw : @cf_sys.JsValue
+}
+
+///|
+/// Decode `raw` into the full generated `@cf_sys.TraceItem` struct.
+pub fn TailEvent::as_trace_item(
+  self : TailEvent,
+) -> @cf_sys.TraceItem raise @cf_sys.CfError {
+  @cf_sys.TraceItem::from_js_value(self.raw)
 }
 
 ///|

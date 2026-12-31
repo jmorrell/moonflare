@@ -70,8 +70,8 @@ function findBlockAfterKey(text, key) {
 
 /**
  * Evaluate a parsed `moon.pkg` `targets` entry expression against `target`.
- * Supports positive arrays (`["js"]`, `["wasm", "wasm-gc"]`), negative arrays
- * (`["not", "js"]`, `["not", "js", "native"]`), and nested boolean expressions
+ * Supports positive arrays (`["js"]`), negative arrays
+ * (`["not", "native"]`), and nested boolean expressions
  * (`["and", ...]`, `["or", ...]`).
  */
 function evalMoonPkgTargetExpr(expr, target) {
@@ -892,12 +892,12 @@ function detectHandlers({ cleanCombined, handlers }) {
  * Discover handlers, Durable Objects, WorkerEntrypoints, and Workflows for a
  * worker package.
  *
- * @param {string} [target] Compilation target (`js`, `wasm-gc`, `wasm`). When
+ * @param {string} [target="js"] Compilation target. When
  *   set, target-gated files/items (via `moon.pkg` `options(targets:)` and
- *   `#cfg(...)`) are excluded.
+ *   `#cfg(...)`) are excluded if they do not match `target`.
  * @returns {{ handlers, durableObjects, serviceEntrypoints, workflows, watchFiles, importedAliases }}
  */
-export function discoverPackage({ moduleRoot, moduleName, pkgDir, target }) {
+export function discoverPackage({ moduleRoot, moduleName, pkgDir, target = "js" }) {
   const watchFiles = [];
   const handlers = {
     explicit: false,

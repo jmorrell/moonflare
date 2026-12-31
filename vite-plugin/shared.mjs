@@ -1,13 +1,12 @@
 /**
- * Shared MoonBit toolchain helpers for the MoonFlare Vite plugins.
+ * Shared MoonBit toolchain helpers for the MoonFlare Vite plugin.
  *
  * Owns:
  *  - PATH/toolchain resolution (`withMoonPath`, `findDirUp`, `readModuleName`,
  *    `listMoonbitSources`)
- *  - target resolution (`resolveTarget`, `resolveWasmTarget`)
  *  - the zero-boilerplate `entry.mbt` wrapper generation
  *    (`createZeroBoilerplateWrapper`)
- *  - `moon build` orchestration + artifact discovery (`compileMoonbitPackage`)
+ *  - `moon build --target js` orchestration + artifact discovery (`compileMoonbitPackage`)
  */
 
 import { spawnSync } from "node:child_process";
@@ -22,12 +21,11 @@ import {
   renderServiceEntrypointMoonbitCode,
   renderWorkflowEntrypointMoonbitCode,
 } from "./durable-objects.mjs";
-import { optimizeWasm } from "./optimize.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, "..");
 export const RUNTIME_JS_DIR = path.join(REPO_ROOT, "runtime-js");
-export const VALID_TARGETS = ["js", "wasm-gc"];
+export const VALID_TARGETS = ["js"];
 export const MOON_BIN_DIR = path.join(os.homedir(), ".moon", "bin");
 
 /** Vite watch ignore globs for generated wrapper dirs and build output. */
@@ -878,7 +876,7 @@ function findLeadingAttrGroupStart(maskedOut, pos) {
 /**
  * Mask out top-level items gated by a `#cfg(...)` directive that does NOT match
  * `target`. Items whose predicate matches (or that have no `#cfg`) are kept.
- * This stops JS-only / Wasm-only declarations from leaking across targets,
+ * This stops non-JS target declarations from leaking into discovery,
  * including any preceding attributes (such as `#export_name(...)`) attached to
  * the same item.
  */
@@ -1181,16 +1179,6 @@ export function validateJsIdentifiers(specs, label) {
   }
 }
 
-export function resolveWasmTarget(options = {}) {
-  const target = String(options.target ?? "wasm-gc");
-  if (target !== "wasm-gc") {
-    throw new Error(
-      `[moonflare/vite/wasm] Unknown target "${target}". Expected "wasm-gc".`,
-    );
-  }
-  return target;
-}
-
 /**
  * Merge multiple `{ alias: packagePath }` maps while recording any alias that
  * maps to MORE THAN ONE distinct package path in `conflicts` instead of
@@ -1283,7 +1271,7 @@ export function createZeroBoilerplateWrapper({
   moduleRoot,
   moduleName,
   pkgDir,
-  target,
+  target = "js",
   handlers,
   durableObjects,
   serviceEntrypoints,
@@ -1359,7 +1347,7 @@ export function createZeroBoilerplateWrapper({
     userAlias,
   });
 
-  const initLines = ["  @host_ffi.install()"];
+  const initLines = [];
   if (handlers.register) initLines.push(`  @${userAlias}.register()`);
 
   const wrapEnv = (key, event) =>
@@ -1410,14 +1398,6 @@ export function createZeroBoilerplateWrapper({
   const helpersPrefix =
     helperBlocks.length > 0 ? `${helperBlocks.join("\n\n")}\n\n` : "";
 
-  const isCfSysPkg = (p) => p === "jmorrell/cf_sys" || p === "jmorrell/moonflare/cf";
-  const usesCfSys =
-    target !== "js" &&
-    (Object.values(importedAliases || {}).some(isCfSysPkg) ||
-      allSpecs.some((s) =>
-        Object.values(s.importMap || {}).some(isCfSysPkg),
-      ));
-
   const rawEntryBody = `${helpersPrefix}///|
 #export_name("mf_init")
 pub fn mf_init() -> Unit {
@@ -1456,11 +1436,6 @@ warnings = "-67"
 options(
   link: {
     "js": { "format": "esm" },
-    "wasm-gc": {
-      "export-memory-name": "memory",
-      "use-js-builtin-string": true,
-      "imported-string-constants": "wasm:js/string-constants",
-    },
   },
 )
 `,
@@ -1488,7 +1463,6 @@ options(
  */
 const WRAPPER_KNOWN_IMPORTS = {
   runtime: "jmorrell/moonflare/runtime",
-  host_ffi: "jmorrell/moonflare/host_ffi",
   http: "jmorrell/moonflare/http",
   bindings: "jmorrell/moonflare/bindings",
 };
@@ -1755,13 +1729,11 @@ function resolveWrapperImports(
 }
 
 /**
- * Compile a MoonBit package to `target` and locate the produced artifact.
+ * Compile a MoonBit package to `--target js` and locate the produced `.js` artifact.
  *
  * @param {object} opts
  * @param {string} opts.pkgDir The worker/package directory (where `.mbt` + `moon.pkg` live).
- * @param {string} opts.target One of `js` or `wasm-gc`.
  * @param {boolean} [opts.release] Pass `--release` to `moon build`.
- * @param {boolean} [opts.wasmOpt] Optimize Wasm with `wasm-opt -Oz`.
  */
 const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
@@ -1992,10 +1964,14 @@ export function withModuleBuildLock(lockRoot, fn, { timeoutMs = 120_000 } = {}) 
 
 export function compileMoonbitPackage({
   pkgDir,
-  target,
+  target = "js",
   release,
-  wasmOpt,
 }) {
+  if (target !== "js") {
+    throw new Error(
+      `[moonflare/vite] Unknown target "${target}". Expected "js".`,
+    );
+  }
   const moduleRoot = findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const buildRoot = findBuildRoot(pkgDir);
   const moduleName = readModuleName(moduleRoot);
@@ -2077,26 +2053,20 @@ export function compileMoonbitPackage({
         );
       }
 
-      const ext = target === "js" ? "js" : "wasm";
       const matches = [];
       for (const line of (res.stdout || "").split(/\r?\n/)) {
-        const m = line.match(
-          new RegExp(`^\\s+\\S.*?\\s+(?:js|wasm-gc|wasm)\\s+(\\S+\\.${ext})\\s*$`),
-        );
+        const m = line.match(/^\s+\S.*?\s+js\s+(\S+\.js)\s*$/);
         if (m && fs.existsSync(m[1].trim())) {
           matches.push(m[1].trim());
         }
       }
       if (matches.length === 0) {
         throw new Error(
-          `[moonflare/vite] Could not locate compiled .${ext} artifact from moon output:\n${res.stdout}`,
+          `[moonflare/vite] Could not locate compiled .js artifact from moon output:\n${res.stdout}`,
         );
       }
 
       const artifact = matches[matches.length - 1];
-      if (target !== "js" && wasmOpt) {
-        optimizeWasm(artifact, { enabled: true });
-      }
       return {
         artifact,
         moduleRoot,

@@ -313,6 +313,21 @@ pub(all) struct QueueMessage {
   attempts : Int
   body : Json
   body_bytes : Bytes?
+  raw_body : @cf_sys.JsValue
+}
+
+///|
+/// Return the raw lossless `@cf_sys.JsValue` body of this queue message.
+pub fn QueueMessage::body_js(self : QueueMessage) -> @cf_sys.JsValue {
+  self.raw_body
+}
+
+///|
+/// Decode this queue message body losslessly as a `StructuredValue`.
+pub fn QueueMessage::body_structured(
+  self : QueueMessage,
+) -> StructuredValue raise @runtime.HostError {
+  StructuredValue::from_js_value(self.raw_body)
 }
 
 ///|
