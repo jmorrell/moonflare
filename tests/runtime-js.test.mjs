@@ -28,10 +28,10 @@ describe("native-js-worker.mjs", () => {
     expect(response.headers.get("server-timing")).toBeNull();
   });
 
-  it("still adds server-timing to normal responses", async () => {
+  it("still adds server-timing to normal responses and preserves statusText", async () => {
     const mfInit = () => {
       globalThis.__mf_js_sink.fetch = async () =>
-        new Response("ok", { status: 200 });
+        new Response("ok", { status: 201, statusText: "Custom Created" });
     };
     const worker = createNativeJsWorker(mfInit, { addServerTiming: true });
     const response = await worker.fetch(
@@ -39,9 +39,30 @@ describe("native-js-worker.mjs", () => {
       {},
       {},
     );
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(201);
+    expect(response.statusText).toBe("Custom Created");
     expect(response.headers.get("server-timing")).toMatch(/^handler;dur=/);
     expect(await response.text()).toBe("ok");
+  });
+
+  it("passes the JS Durable Object instance (`this`) to DO handlers so MoonBit state stays instance-scoped", async () => {
+    const seenOwners = [];
+    const getHandlers = initNativeJsHandlers(() => {
+      globalThis.__mf_js_sink.doFetch = {
+        Room: async (_state, _request, _env, owner) => {
+          seenOwners.push(owner);
+          return new Response("ok");
+        },
+      };
+    });
+    const Room = createNativeDurableObjectClass("Room", getHandlers);
+    const a = new Room({ id: "1" }, {});
+    const b = new Room({ id: "2" }, {});
+    await a.fetch(new Request("https://example.com/"));
+    await b.fetch(new Request("https://example.com/"));
+    expect(seenOwners[0]).toBe(a);
+    expect(seenOwners[1]).toBe(b);
+    expect(seenOwners[0]).not.toBe(seenOwners[1]);
   });
 
   it("dispatches scheduled, queue, tail, and email handlers", async () => {

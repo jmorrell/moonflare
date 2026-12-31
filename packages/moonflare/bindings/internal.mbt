@@ -158,341 +158,47 @@ fn decode_json_array_checked(
 }
 
 ///|
-extern "js" fn js_set_sink_scheduled(
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (h) => { const s = globalThis.__mf_js_sink; if (s) s.scheduled = h; }
+fn[A, B] unsafe_js_cast(x : A) -> B = "%identity"
 
 ///|
-extern "js" fn js_set_sink_queue(
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (h) => { const s = globalThis.__mf_js_sink; if (s) s.queue = h; }
+extern "js" fn js_set_sink_raw(kind : String, handler : @cf_sys.JsValue) -> Unit =
+  #| (kind, h) => { const s = globalThis.__mf_js_sink; if (s) s[kind] = h; }
 
 ///|
-extern "js" fn js_set_sink_do_fetch(
+extern "js" fn js_set_class_sink_raw(
+  kind : String,
   class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
+  handler : @cf_sys.JsValue,
 ) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doFetch ||= Object.create(null))[cls] = h; }
+  #| (kind, cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s[kind] ||= Object.create(null))[cls] = h; }
 
 ///|
-extern "js" fn js_set_sink_do_alarm(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doAlarm ||= Object.create(null))[cls] = h; }
+fn[F] js_set_sink(kind : String, handler : F) -> Unit {
+  js_set_sink_raw(kind, unsafe_js_cast(handler))
+}
 
 ///|
-extern "js" fn js_set_sink_do_rpc(
-  class_name : String,
-  handler : (@cf_sys.JsValue, String, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doRpc ||= Object.create(null))[cls] = h; }
+fn[F] js_set_class_sink(kind : String, class_name : String, handler : F) -> Unit {
+  js_set_class_sink_raw(kind, class_name, unsafe_js_cast(handler))
+}
 
 ///|
-extern "js" fn js_set_sink_do_ws_message(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doWsMessage ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_do_ws_close(
-  class_name : String,
-  handler : (
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    Int32,
-    String,
-    Bool,
-    @cf_sys.JsValue,
-  ) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doWsClose ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_do_ws_error(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, String, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.doWsError ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_tail(
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (h) => { const s = globalThis.__mf_js_sink; if (s) s.tail = h; }
-
-///|
-extern "js" fn js_set_sink_email(
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (h) => { const s = globalThis.__mf_js_sink; if (s) s.email = h; }
-
-///|
-extern "js" fn js_set_sink_service_rpc(
-  class_name : String,
-  handler : (String, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.serviceRpc ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_service_fetch(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.serviceFetch ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_workflow_run(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.workflowRun ||= Object.create(null))[cls] = h; }
-
-///|
-extern "js" fn js_set_sink_pipeline_transform(
-  class_name : String,
-  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
-) -> Unit =
-  #| (cls, h) => { const s = globalThis.__mf_js_sink; if (s) (s.pipelineTransform ||= Object.create(null))[cls] = h; }
-
-///|
-fn register_js_scheduled(
+fn register_js_event(
+  kind : String,
   handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  js_set_sink_scheduled(fn(ctrl, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        ctrl,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_queue(
-  handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_queue(fn(batch, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        batch,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_do_fetch(
-  class_name : String,
-  handler : async (@cf_sys.JsValue, @cf_sys.JsValue, @runtime.Env) -> @cf_sys.JsValue raise Error,
-) -> Unit {
-  js_set_sink_do_fetch(class_name, fn(state, req, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, req, @runtime.Env::from_js(env))
-    })
-  })
-}
-
-///|
-fn register_js_do_alarm(
-  class_name : String,
-  handler : async (@cf_sys.JsValue, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_alarm(class_name, fn(state, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, @runtime.Env::from_js(env))
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_do_rpc(
-  class_name : String,
-  handler : async (@cf_sys.JsValue, String, @cf_sys.JsValue, @runtime.Env) -> @cf_sys.JsValue raise Error,
-) -> Unit {
-  js_set_sink_do_rpc(class_name, fn(state, method_name, args, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, method_name, args, @runtime.Env::from_js(env))
-    })
-  })
-}
-
-///|
-fn register_js_do_ws_message(
-  class_name : String,
-  handler : async (
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    @runtime.Env,
-  ) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_message(class_name, fn(state, ws, msg, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, ws, msg, @runtime.Env::from_js(env))
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_do_ws_close(
-  class_name : String,
-  handler : async (
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    Int32,
-    String,
-    Bool,
-    @runtime.Env,
-  ) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_close(class_name, fn(
-    state,
-    ws,
-    code,
-    reason,
-    was_clean,
-    env,
+  js_set_sink(kind, fn(
+    raw : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    ctx : @cf_sys.JsValue,
   ) {
     @runtime.run_js_promise(async fn() {
-      handler(state, ws, code, reason, was_clean, @runtime.Env::from_js(env))
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_do_ws_error(
-  class_name : String,
-  handler : async (@cf_sys.JsValue, @cf_sys.JsValue, String, @runtime.Env) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_do_ws_error(class_name, fn(state, ws, err_msg, env) {
-    @runtime.run_js_promise(async fn() {
-      handler(state, ws, err_msg, @runtime.Env::from_js(env))
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_tail(
-  handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_tail(fn(events, env, ctx) {
-    @runtime.run_js_promise(async fn() {
       handler(
-        events,
+        raw,
         @runtime.Env::from_js(env),
         @runtime.ExecutionContext::from_js(ctx),
       )
       @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_email(
-  handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
-) -> Unit {
-  js_set_sink_email(fn(message, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        message,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-      @cf_sys.js_undefined()
-    })
-  })
-}
-
-///|
-fn register_js_service_rpc(
-  class_name : String,
-  handler : async (
-    String,
-    @cf_sys.JsValue,
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> @cf_sys.JsValue raise Error,
-) -> Unit {
-  js_set_sink_service_rpc(class_name, fn(method_name, args, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        method_name,
-        args,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}
-
-///|
-fn register_js_service_fetch(
-  class_name : String,
-  handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> @cf_sys.JsValue raise Error,
-) -> Unit {
-  js_set_sink_service_fetch(class_name, fn(raw_req, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        raw_req,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
-    })
-  })
-}
-
-///|
-fn register_js_workflow_run_raw(
-  class_name : String,
-  handler : (
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> @cf_sys.JsValue,
-) -> Unit {
-  js_set_sink_workflow_run(class_name, fn(event, step, env, ctx) {
-    handler(
-      event,
-      step,
-      @runtime.Env::from_js(env),
-      @runtime.ExecutionContext::from_js(ctx),
-    )
-  })
-}
-
-///|
-fn register_js_pipeline_transform(
-  class_name : String,
-  handler : async (
-    @cf_sys.JsValue,
-    @cf_sys.JsValue,
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> @cf_sys.JsValue raise Error,
-) -> Unit {
-  js_set_sink_pipeline_transform(class_name, fn(records, metadata, env, ctx) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        records,
-        metadata,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
     })
   })
 }

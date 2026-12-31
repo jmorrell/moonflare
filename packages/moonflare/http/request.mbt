@@ -11,6 +11,16 @@ priv enum BodyState {
 }
 
 ///|
+/// Shared mutable body state cell so `Request::with_pathname` views (used by
+/// mounted sub-routers) share consumption state and buffered caches with the
+/// parent `Request`.
+priv struct BodyCell {
+  mut cached_text : String?
+  mut cached_bytes : Bytes?
+  mut state : BodyState
+}
+
+///|
 extern "js" fn js_req_method(raw : @cf_sys.JsValue) -> String =
   #| (r) => (r.method || "GET").toUpperCase()
 
@@ -94,7 +104,75 @@ extern "js" fn js_obj_headers_for_each(
 
 ///|
 extern "js" fn js_req_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
+  #| (r) => {
+  #|   try { return r.arrayBuffer().then((buf) => new Uint8Array(buf)); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
+
+///|
+extern "js" fn js_is_native_request(v : @cf_sys.JsValue) -> Bool =
+  #| (v) => typeof Request === "function" && v instanceof Request
+
+///|
+extern "js" fn js_req_pathname_matches(
+  raw : @cf_sys.JsValue,
+  pathname : String,
+) -> Bool =
+  #| (r, pathname) => {
+  #|   try {
+  #|     return new URL(r.url || "https://localhost/").pathname === pathname;
+  #|   } catch (_) {
+  #|     return false;
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_clone_native_request(
+  raw : @cf_sys.JsValue,
+  pathname : String,
+  buffered_body : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (raw, pathname, bufferedBody) => {
+  #|   try {
+  #|     const u = new URL(raw.url || "https://localhost/");
+  #|     u.pathname = pathname;
+  #|     if (bufferedBody !== undefined) {
+  #|       const method = (raw.method || "GET").toUpperCase();
+  #|       const init = { method, headers: raw.headers };
+  #|       if (method !== "GET" && method !== "HEAD" && bufferedBody.byteLength > 0) {
+  #|         init.body = bufferedBody;
+  #|       }
+  #|       return { ok: true, value: new Request(u.toString(), init) };
+  #|     }
+  #|     return { ok: true, value: new Request(u.toString(), raw) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_build_request(
+  url : String,
+  http_method : String,
+  header_pairs : @cf_sys.JsValue,
+  body : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (url, method, headerPairs, body) => {
+  #|   try {
+  #|     const m = method.toUpperCase();
+  #|     const headers = new Headers();
+  #|     for (let i = 0; i < headerPairs.length; i++) {
+  #|       headers.append(headerPairs[i][0], headerPairs[i][1]);
+  #|     }
+  #|     const init = { method: m, headers };
+  #|     if (m !== "GET" && m !== "HEAD" && body !== undefined && body.byteLength > 0) {
+  #|       init.body = body;
+  #|     }
+  #|     return { ok: true, value: new Request(url, init) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
 
 ///|
 fn parse_upper_method(m : String) -> Method {
@@ -134,10 +212,8 @@ pub struct Request {
   priv locals : Map[Int32, TypedBox]
   priv raw_req : @cf_sys.JsValue?
   priv fallback_headers : Headers?
-  priv mut cached_text : String?
-  priv mut cached_bytes : Bytes?
   priv fallback_cf : @cf_sys.JsValue
-  priv mut body_state : BodyState
+  priv body_cell : BodyCell
 }
 
 ///|
@@ -159,10 +235,8 @@ pub fn Request::new(
     locals: Map([]),
     raw_req: None,
     fallback_headers: Some(resolved_headers),
-    cached_text: None,
-    cached_bytes: Some(body),
     fallback_cf: @cf_sys.js_null(),
-    body_state: Unread,
+    body_cell: { cached_text: None, cached_bytes: Some(body), state: Unread },
   }
 }
 
@@ -176,10 +250,8 @@ pub fn Request::from_js(raw : @cf_sys.JsValue) -> Request {
     locals: Map([]),
     raw_req: Some(raw),
     fallback_headers: None,
-    cached_text: None,
-    cached_bytes: None,
     fallback_cf: @cf_sys.js_null(),
-    body_state: Unread,
+    body_cell: { cached_text: None, cached_bytes: None, state: Unread },
   }
 }
 
@@ -220,33 +292,109 @@ pub fn Request::from_event(
 }
 
 ///|
-/// Lazily read the request body as UTF-8 text (cached after first read).
-pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
-  if self.body_state == Streaming ||
-    self.body_state == Reading ||
-    self.body_state == Failed {
+/// Convert this `Request` into a native V8 `Request` suitable for forwarding
+/// directly to `fetch`, a Service binding, or a Durable Object stub (preserving
+/// method, headers, streaming body, and WebSocket upgrade headers).
+pub fn Request::to_js_request(
+  self : Request,
+) -> @cf_sys.JsValue raise @runtime.HostError {
+  if self.body_cell.state == Streaming ||
+    self.body_cell.state == Reading ||
+    self.body_cell.state == Failed {
     raise @runtime.HostError("Body already used")
   }
-  match self.cached_text {
+  match self.raw_req {
+    Some(raw) =>
+      if self.body_cell.state == Buffered {
+        let bytes = match self.body_cell.cached_bytes {
+          Some(b) => b
+          None =>
+            match self.body_cell.cached_text {
+              Some(s) => @runtime.encode_utf8(s)
+              None => b""
+            }
+        }
+        unwrap_http_envelope(
+          js_clone_native_request(
+            raw,
+            self.url.pathname,
+            @cf_sys.js_from_bytes(bytes),
+          ),
+        )
+      } else if js_is_native_request(raw) &&
+        js_req_pathname_matches(raw, self.url.pathname) {
+        if !@cf_sys.js_is_nullish(@cf_sys.js_object_get(raw, "body")) {
+          self.body_cell.state = Streaming
+        }
+        raw
+      } else {
+        let cloned = unwrap_http_envelope(
+          js_clone_native_request(
+            raw,
+            self.url.pathname,
+            @cf_sys.js_undefined(),
+          ),
+        )
+        if !@cf_sys.js_is_nullish(@cf_sys.js_object_get(raw, "body")) {
+          self.body_cell.state = Streaming
+        }
+        cloned
+      }
+    None => {
+      let full_url = if self.url.scheme.length() > 0 &&
+        self.url.host.length() > 0 {
+        "\{self.url.scheme}://\{self.url.host}\{self.url.pathname}\{self.url.search}"
+      } else {
+        "https://localhost\{self.url.pathname}\{self.url.search}"
+      }
+      let body_js = match self.body_cell.cached_bytes {
+        Some(b) => @cf_sys.js_from_bytes(b)
+        None =>
+          match self.body_cell.cached_text {
+            Some(s) => @cf_sys.js_from_bytes(@runtime.encode_utf8(s))
+            None => @cf_sys.js_undefined()
+          }
+      }
+      unwrap_http_envelope(
+        js_build_request(
+          full_url,
+          self.http_method.to_string(),
+          @cf_sys.headers_init_to_js(self.headers().entries()),
+          body_js,
+        ),
+      )
+    }
+  }
+}
+
+///|
+/// Lazily read the request body as UTF-8 text (cached after first read).
+pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
+  if self.body_cell.state == Streaming ||
+    self.body_cell.state == Reading ||
+    self.body_cell.state == Failed {
+    raise @runtime.HostError("Body already used")
+  }
+  match self.body_cell.cached_text {
     Some(s) => {
-      self.body_state = Buffered
+      self.body_cell.state = Buffered
       s
     }
     None =>
-      match self.cached_bytes {
+      match self.body_cell.cached_bytes {
         Some(b) => {
           let s = @runtime.decode_utf8_lossy(b)
-          self.cached_text = Some(s)
-          self.body_state = Buffered
+          self.body_cell.cached_text = Some(s)
+          self.body_cell.state = Buffered
           s
         }
         None => {
-          self.body_state = Reading
+          self.body_cell.state = Reading
           let b = self.read_raw_bytes()
-          self.cached_bytes = Some(b)
+          self.body_cell.cached_bytes = Some(b)
           let s = @runtime.decode_utf8_lossy(b)
-          self.cached_text = Some(s)
-          self.body_state = Buffered
+          self.body_cell.cached_text = Some(s)
+          self.body_cell.state = Buffered
           s
         }
       }
@@ -271,7 +419,7 @@ async fn Request::read_raw_bytes(
   match self.raw_req {
     Some(raw) => {
       errdefer {
-        self.body_state = Failed
+        self.body_cell.state = Failed
       }
       let v = @runtime.await_js(js_req_bytes_promise(raw))
       @cf_sys.js_as_bytes(v) catch {
@@ -285,29 +433,29 @@ async fn Request::read_raw_bytes(
 ///|
 /// Lazily read the raw request body bytes (cached after first read).
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
-  if self.body_state == Streaming ||
-    self.body_state == Reading ||
-    self.body_state == Failed {
+  if self.body_cell.state == Streaming ||
+    self.body_cell.state == Reading ||
+    self.body_cell.state == Failed {
     raise @runtime.HostError("Body already used")
   }
-  match self.cached_bytes {
+  match self.body_cell.cached_bytes {
     Some(b) => {
-      self.body_state = Buffered
+      self.body_cell.state = Buffered
       b
     }
     None =>
-      match self.cached_text {
+      match self.body_cell.cached_text {
         Some(s) => {
           let b = @runtime.encode_utf8(s)
-          self.cached_bytes = Some(b)
-          self.body_state = Buffered
+          self.body_cell.cached_bytes = Some(b)
+          self.body_cell.state = Buffered
           b
         }
         None => {
-          self.body_state = Reading
+          self.body_cell.state = Reading
           let b = self.read_raw_bytes()
-          self.cached_bytes = Some(b)
-          self.body_state = Buffered
+          self.body_cell.cached_bytes = Some(b)
+          self.body_cell.state = Buffered
           b
         }
       }
@@ -428,7 +576,8 @@ pub fn[T] Request::remove_local(self : Request, key : TypedKey[T]) -> Unit {
 
 ///|
 /// Return a request view with `url.pathname` replaced while preserving
-/// method, query, headers, body, and shared per-request locals.
+/// method, query, headers, shared body consumption state/caches, and shared
+/// per-request locals.
 pub fn Request::with_pathname(self : Request, pathname : String) -> Request {
   { ..self, url: { ..self.url, pathname, }, }
 }

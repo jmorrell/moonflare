@@ -71,7 +71,7 @@ fn js_trace_exceptions_prop(
 pub fn on_tail(
   handler : async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  register_js_tail(async fn(raw_events, env, ctx) {
+  register_js_event("tail", async fn(raw_events, env, ctx) {
     let len = @cf_sys.js_array_length(raw_events)
     let events : Array[TailEvent] = Array(capacity=len)
     for i = 0; i < len; i = i + 1 {
@@ -170,7 +170,7 @@ async fn email_raw_bytes_from_cf(
 pub fn on_email(
   handler : async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  register_js_email(async fn(raw_msg, env, ctx) {
+  register_js_event("email", async fn(raw_msg, env, ctx) {
     let fm = @cf_sys.ForwardableEmailMessage::from_js_value(raw_msg)
     let raw_bytes = email_raw_bytes_from_cf(fm)
     let raw_size = match (Some(fm.raw_size()) catch { _ => None }) {

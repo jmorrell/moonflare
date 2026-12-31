@@ -22,7 +22,7 @@ import {
   withModuleBuildLock,
 } from "./shared.mjs";
 import { generateMoonflareTypes } from "./codegen.mjs";
-import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
+import { validateCloudflareConfigExports } from "./durable-objects.mjs";
 
 export function moonflare(options = {}) {
   const target = "js"; // moonflare compiles exclusively to `--target js`
@@ -93,15 +93,17 @@ export function moonflare(options = {}) {
       for (const dep of workerConfig?.dependencies || []) watch(dep);
 
       const result = await withModuleBuildLock(buildRoot, async () => {
+        let discovery;
         if (cfgPath) {
-          await generateMoonflareTypes({
+          const gen = await generateMoonflareTypes({
             pkgDir,
             target,
             config: workerConfig,
             configPath: cfgPath,
           });
+          discovery = gen.discovery;
         }
-        return compileMoonbitPackage({ pkgDir, release });
+        return compileMoonbitPackage({ pkgDir, release, discovery });
       });
       for (const extraFile of result.watchFiles) {
         watch(extraFile);
@@ -131,7 +133,7 @@ export function moonflare(options = {}) {
       const allSvcNames = Array.from(svcSpecs.keys());
       const allWorkflowNames = Array.from(workflowSpecs.keys());
       const allPipelineNames = Array.from(pipelineSpecs.keys());
-      await validateCloudflareDurableObjectExports({
+      await validateCloudflareConfigExports({
         pkgDir,
         config: workerConfig,
         configPath: cfgPath,

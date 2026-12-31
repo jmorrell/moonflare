@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
 import { bindings } from "cf/config";
 import { build as esbuild } from "esbuild";
-import { validateCloudflareDurableObjectExports } from "../vite-plugin/durable-objects.mjs";
+import { validateCloudflareConfigExports } from "../vite-plugin/durable-objects.mjs";
 import { moonflare } from "../vite-plugin/index.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -545,13 +545,13 @@ describe("SQLite-backed Durable Objects (examples/cf-do-sqlite)", () => {
 
   it("fails loudly if cloudflare.config.ts declares a DO export missing its DurableObject trait impl", async () => {
     await expect(
-      validateCloudflareDurableObjectExports({
+      validateCloudflareConfigExports({
         pkgDir: DO_SQLITE_DIR,
         allDoNames: [],
       }),
     ).rejects.toThrow(/declares Durable Object export "Notes"/);
     await expect(
-      validateCloudflareDurableObjectExports({
+      validateCloudflareConfigExports({
         pkgDir: DO_SQLITE_DIR,
         allDoNames: ["Notes"],
       }),

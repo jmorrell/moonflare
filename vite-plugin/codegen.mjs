@@ -47,10 +47,10 @@ function toSnakeCase(name) {
 // key must not collide with.
 const RESERVED_METHOD_NAMES = new Set(["env", "from"]);
 const MOONBIT_KEYWORDS = new Set([
-  "as", "async", "break", "continue", "defer", "else", "enum", "error", "false",
-  "fn", "for", "guard", "if", "impl", "import", "let", "loop", "match", "mut",
-  "priv", "pub", "raise", "readonly", "return", "self", "struct", "trait", "true",
-  "type", "while",
+  "as", "async", "break", "catch", "continue", "defer", "else", "enum", "error",
+  "false", "fn", "for", "guard", "if", "impl", "import", "in", "is", "let",
+  "loop", "match", "mut", "priv", "pub", "raise", "readonly", "return", "self",
+  "struct", "test", "trait", "true", "try", "type", "using", "while",
 ]);
 
 function safeAccessorName(name) {
@@ -403,6 +403,21 @@ function renderAppExports(configExports, doNames, svcNames) {
   });
   if (liveExports.length === 0) return [];
 
+  // Guard against AppExports accessor name collisions (e.g. `FOO_BAR` and
+  // `FooBar` both snake_case to `foo_bar`).
+  const seenExports = new Map();
+  for (const entry of liveExports) {
+    const method = snakeCaseAccessor(entry.key);
+    const prev = seenExports.get(method);
+    if (prev && prev !== entry.key) {
+      throw new Error(
+        `[moonflare/vite] AppExports keys "${prev}" and "${entry.key}" both map to ` +
+          `method "${method}". Rename one of the exports to avoid a collision.`,
+      );
+    }
+    seenExports.set(method, entry.key);
+  }
+
   const items = [
     `struct AppExports {
   ctx : @runtime.ExecutionContext
@@ -616,6 +631,7 @@ export async function generateMoonflareTypes({
   config: preloadedConfig = undefined,
   configPath: explicitConfigPath = undefined,
   configContext = {},
+  discovery: precomputedDiscovery = undefined,
 }) {
   const root = moduleRoot || findDirUp(pkgDir, ["moon.mod", "moon.mod.json"]);
   const name = moduleName || readModuleName(root);
@@ -632,12 +648,15 @@ export async function generateMoonflareTypes({
   const workerName = loadedConfig?.worker?.name ?? null;
   const dependencies = loadedConfig?.dependencies ?? new Set();
 
-  const { durableObjects, serviceEntrypoints, importedAliases } = discoverPackage({
-    moduleRoot: root,
-    moduleName: name,
-    pkgDir,
-    target,
-  });
+  const discovery =
+    precomputedDiscovery ??
+    discoverPackage({
+      moduleRoot: root,
+      moduleName: name,
+      pkgDir,
+      target,
+    });
+  const { durableObjects, serviceEntrypoints, importedAliases } = discovery;
 
   const doNames = new Set(durableObjects.map((d) => d.name));
   const svcNames = new Set(serviceEntrypoints.map((s) => s.name));
@@ -689,6 +708,7 @@ export async function generateMoonflareTypes({
     workerName,
     durableObjects,
     serviceEntrypoints,
+    discovery,
     dependencies,
     warnings,
   };

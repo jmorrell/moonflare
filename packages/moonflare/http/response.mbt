@@ -1,68 +1,53 @@
 ///|
-extern "js" fn js_headers_new() -> @cf_sys.JsValue =
-  #| () => new Headers()
+fn unwrap_http_envelope(
+  envelope : @cf_sys.JsValue,
+) -> @cf_sys.JsValue raise @runtime.HostError {
+  if !@cf_sys.js_as_bool(@cf_sys.js_object_get(envelope, "ok")) {
+    let err = @cf_sys.js_object_get(envelope, "error")
+    let msg = if @cf_sys.js_is_nullish(err) {
+      "HTTP host call failed"
+    } else {
+      @cf_sys.js_as_string(err)
+    }
+    raise @runtime.HostError(msg)
+  }
+  @cf_sys.js_object_get(envelope, "value")
+}
 
 ///|
-extern "js" fn js_headers_append(
-  h : @cf_sys.JsValue,
-  k : String,
-  v : String,
-) -> Unit =
-  #| (h, k, v) => { h.append(k, v); }
-
-///|
-extern "js" fn js_response_text(
-  body : String,
+extern "js" fn js_build_response(
+  body : @cf_sys.JsValue,
   status : Int32,
-  content_type : String,
-) -> @cf_sys.JsValue =
-  #| (body, status, ct) => new Response(body, { status, headers: { "content-type": ct } })
-
-///|
-extern "js" fn js_response_text_headers(
-  body : String,
-  status : Int32,
-  headers : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
-  #| (body, status, headers) => new Response(body, { status, headers })
-
-///|
-extern "js" fn js_response_bytes(
-  body : Bytes,
-  status : Int32,
-  content_type : String,
-) -> @cf_sys.JsValue =
-  #| (body, status, ct) => new Response(body, { status, headers: { "content-type": ct } })
-
-///|
-extern "js" fn js_response_bytes_headers(
-  body : Bytes,
-  status : Int32,
-  headers : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
-  #| (body, status, headers) => new Response(body, { status, headers })
-
-///|
-extern "js" fn js_response_empty_headers(
-  status : Int32,
-  headers : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
-  #| (status, headers) => new Response(null, { status, headers })
-
-///|
-extern "js" fn js_response_stream_headers(
-  stream : @cf_sys.JsValue,
-  status : Int32,
-  headers : @cf_sys.JsValue,
-) -> @cf_sys.JsValue =
-  #| (stream, status, headers) => new Response(stream, { status, headers })
-
-///|
-extern "js" fn js_response_websocket_headers(
+  status_text : String,
+  content_type : @cf_sys.JsValue,
+  header_pairs : @cf_sys.JsValue,
   ws : @cf_sys.JsValue,
-  headers : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (ws, headers) => new Response(null, { status: 101, headers, webSocket: ws })
+  #| (body, status, statusText, contentType, headerPairs, ws) => {
+  #|   try {
+  #|     let headers;
+  #|     if (headerPairs !== undefined) {
+  #|       headers = new Headers();
+  #|       if (contentType !== undefined) headers.append("content-type", contentType);
+  #|       for (let i = 0; i < headerPairs.length; i++) {
+  #|         headers.append(headerPairs[i][0], headerPairs[i][1]);
+  #|       }
+  #|     } else if (contentType !== undefined) {
+  #|       headers = { "content-type": contentType };
+  #|     }
+  #|     if (ws !== undefined) {
+  #|       const init = { status: 101, webSocket: ws };
+  #|       if (headers !== undefined) init.headers = headers;
+  #|       return { ok: true, value: new Response(null, init) };
+  #|     }
+  #|     const init = { status };
+  #|     if (statusText) init.statusText = statusText;
+  #|     if (headers !== undefined) init.headers = headers;
+  #|     return { ok: true, value: new Response(body, init) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
+  #| }
 
 ///|
 extern "js" fn js_is_native_response(v : @cf_sys.JsValue) -> Bool =
@@ -73,12 +58,22 @@ extern "js" fn js_resp_has_fn(raw : @cf_sys.JsValue, name : String) -> Bool =
   #| (r, name) => Boolean(r && typeof r[name] === "function")
 
 ///|
+extern "js" fn js_resp_body_used(raw : @cf_sys.JsValue) -> Bool =
+  #| (r) => Boolean(r && r.bodyUsed)
+
+///|
 extern "js" fn js_resp_text_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (r) => r.text()
+  #| (r) => {
+  #|   try { return r.text(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_resp_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
+  #| (r) => {
+  #|   try { return r.arrayBuffer().then((buf) => new Uint8Array(buf)); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 /// Whether an HTTP status forbids a response body (and stream).
@@ -103,20 +98,40 @@ fn resolve_ct_and_headers(
 }
 
 ///|
+priv enum Body {
+  Empty
+  Text(String)
+  Bytes(Bytes)
+  Stream(ReadableStream)
+  WebSocket(@cf_sys.JsValue)
+  Native(@cf_sys.JsValue)
+}
+
+///|
 /// HTTP response representing both outgoing responses constructed in MoonBit
 /// and incoming native V8 `Response` objects (from `fetch`, Durable Objects,
 /// and Service bindings) with zero-copy streaming and 101 WebSocket support.
 pub struct Response {
   status : Int32
+  priv status_text : String
   priv content_type : String?
   priv extra_headers : Headers?
-  priv text_body : String?
-  priv bytes_body : Bytes?
-  priv stream_body : @cf_sys.JsValue?
-  priv ws_body : @cf_sys.JsValue?
-  priv raw_resp : @cf_sys.JsValue?
+  priv body : Body
   priv url : String
   priv redirected : Bool
+}
+
+///|
+fn Response::make(
+  body : Body,
+  status~ : Int32 = 200,
+  status_text~ : String = "",
+  content_type~ : String? = None,
+  extra_headers~ : Headers? = None,
+  url~ : String = "",
+  redirected~ : Bool = false,
+) -> Response {
+  { status, status_text, content_type, extra_headers, body, url, redirected }
 }
 
 ///|
@@ -125,30 +140,31 @@ pub fn Response::new(
   status~ : Int32 = 200,
   headers? : &ToHeaders,
 ) -> Response {
-  {
-    status,
-    content_type: None,
-    extra_headers: Some(
-      match headers {
-        Some(h) => Headers::from(h)
-        None => Headers::new()
-      },
-    ),
-    text_body: None,
-    bytes_body: Some(body),
-    stream_body: None,
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
+  let resolved_body = if body.length() == 0 {
+    Body::Empty
+  } else {
+    Body::Bytes(body)
   }
+  let extra_headers = Some(
+    match headers {
+      Some(h) => Headers::from(h)
+      None => Headers::new()
+    },
+  )
+  Response::make(resolved_body, status~, extra_headers~)
 }
 
 ///|
 /// Wrap a native V8 `Response` without eagerly buffering its body or copying
-/// headers (preserving streaming bodies and 101 WebSocket upgrades).
+/// headers (preserving streaming bodies, `statusText`, and 101 WebSocket upgrades).
 pub fn Response::from_js(raw : @cf_sys.JsValue) -> Response {
   let status = @cf_sys.js_as_int(@cf_sys.js_object_get(raw, "status"))
+  let raw_st = @cf_sys.js_object_get(raw, "statusText")
+  let status_text = if @cf_sys.js_is_nullish(raw_st) {
+    ""
+  } else {
+    @cf_sys.js_as_string(raw_st)
+  }
   let raw_url = @cf_sys.js_object_get(raw, "url")
   let url = if @cf_sys.js_is_nullish(raw_url) {
     ""
@@ -156,27 +172,7 @@ pub fn Response::from_js(raw : @cf_sys.JsValue) -> Response {
     @cf_sys.js_as_string(raw_url)
   }
   let redirected = @cf_sys.js_as_bool(@cf_sys.js_object_get(raw, "redirected"))
-  let raw_ws = @cf_sys.js_object_get(raw, "webSocket")
-  let ws_body = if @cf_sys.js_is_nullish(raw_ws) { None } else { Some(raw_ws) }
-  let raw_body = @cf_sys.js_object_get(raw, "body")
-  let stream_body = if is_null_body_status(status) ||
-    @cf_sys.js_is_nullish(raw_body) {
-    None
-  } else {
-    Some(raw_body)
-  }
-  {
-    status,
-    content_type: None,
-    extra_headers: None,
-    text_body: None,
-    bytes_body: None,
-    stream_body,
-    ws_body,
-    raw_resp: Some(raw),
-    url,
-    redirected,
-  }
+  Response::make(Body::Native(raw), status~, status_text~, url~, redirected~)
 }
 
 ///|
@@ -185,23 +181,17 @@ pub fn Response::from_stream_js(
   status~ : Int32 = 200,
   headers? : &ToHeaders,
 ) -> Response {
-  {
-    status,
-    content_type: None,
-    extra_headers: Some(
-      match headers {
-        Some(h) => Headers::from(h)
-        None => Headers::new()
-      },
-    ),
-    text_body: None,
-    bytes_body: None,
-    stream_body: Some(stream),
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  let extra_headers = Some(
+    match headers {
+      Some(h) => Headers::from(h)
+      None => Headers::new()
+    },
+  )
+  Response::make(
+    Body::Stream(ReadableStream::from_js(stream)),
+    status~,
+    extra_headers~,
+  )
 }
 
 ///|
@@ -209,23 +199,13 @@ pub fn Response::from_websocket_js(
   ws : @cf_sys.JsValue,
   headers? : &ToHeaders,
 ) -> Response {
-  {
-    status: 101,
-    content_type: None,
-    extra_headers: Some(
-      match headers {
-        Some(h) => Headers::from(h)
-        None => Headers::new()
-      },
-    ),
-    text_body: None,
-    bytes_body: None,
-    stream_body: None,
-    ws_body: Some(ws),
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  let extra_headers = Some(
+    match headers {
+      Some(h) => Headers::from(h)
+      None => Headers::new()
+    },
+  )
+  Response::make(Body::WebSocket(ws), status=101, extra_headers~)
 }
 
 ///|
@@ -237,18 +217,7 @@ pub fn Response::text(
   let (content_type, extra_headers) = resolve_ct_and_headers(
     "text/plain; charset=utf-8", headers,
   )
-  {
-    status,
-    content_type,
-    extra_headers,
-    text_body: Some(text),
-    bytes_body: None,
-    stream_body: None,
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  Response::make(Body::Text(text), status~, content_type~, extra_headers~)
 }
 
 ///|
@@ -260,18 +229,7 @@ pub fn Response::html(
   let (content_type, extra_headers) = resolve_ct_and_headers(
     "text/html; charset=utf-8", headers,
   )
-  {
-    status,
-    content_type,
-    extra_headers,
-    text_body: Some(html),
-    bytes_body: None,
-    stream_body: None,
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  Response::make(Body::Text(html), status~, content_type~, extra_headers~)
 }
 
 ///|
@@ -292,18 +250,7 @@ pub fn Response::json_str(
   let (content_type, extra_headers) = resolve_ct_and_headers(
     "application/json; charset=utf-8", headers,
   )
-  {
-    status,
-    content_type,
-    extra_headers,
-    text_body: Some(raw),
-    bytes_body: None,
-    stream_body: None,
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  Response::make(Body::Text(raw), status~, content_type~, extra_headers~)
 }
 
 ///|
@@ -314,18 +261,7 @@ pub fn Response::bytes(
   headers? : &ToHeaders,
 ) -> Response {
   let (ct, extra_headers) = resolve_ct_and_headers(content_type, headers)
-  {
-    status,
-    content_type: ct,
-    extra_headers,
-    text_body: None,
-    bytes_body: Some(value),
-    stream_body: None,
-    ws_body: None,
-    raw_resp: None,
-    url: "",
-    redirected: false,
-  }
+  Response::make(Body::Bytes(value), status~, content_type=ct, extra_headers~)
 }
 
 ///|
@@ -339,7 +275,7 @@ pub fn Response::redirect(
     None => Headers::new()
   }
   out.set("location", location)
-  Response::new(b"", status~, headers=out)
+  Response::make(Body::Empty, status~, extra_headers=Some(out))
 }
 
 ///|
@@ -377,6 +313,19 @@ pub fn Response::redirected(self : Response) -> Bool {
 }
 
 ///|
+/// Return `true` if this response's body is buffered in memory (empty, text,
+/// or bytes) and therefore readable synchronously via `body_text()` /
+/// `body_bytes()`. Returns `false` for streamed, WebSocket, and fetched/native
+/// responses — use `async` `read_text()`, `read_bytes()`, or `read_json()` for
+/// those.
+pub fn Response::is_buffered(self : Response) -> Bool {
+  match self.body {
+    Empty | Text(_) | Bytes(_) => true
+    Stream(_) | WebSocket(_) | Native(_) => false
+  }
+}
+
+///|
 fn Response::materialize_headers(self : Response) -> Headers {
   let out = Headers::new()
   match self.content_type {
@@ -389,9 +338,9 @@ fn Response::materialize_headers(self : Response) -> Headers {
         out.append(pair.0, pair.1)
       }
     None =>
-      match self.raw_resp {
-        Some(raw) => js_obj_headers_for_each(raw, fn(k, v) { out.append(k, v) })
-        None => ()
+      match self.body {
+        Native(raw) => js_obj_headers_for_each(raw, fn(k, v) { out.append(k, v) })
+        _ => ()
       }
   }
   out
@@ -404,7 +353,8 @@ pub fn Response::headers(self : Response) -> Headers {
 }
 
 ///|
-/// Return a copy of this response with an added/replaced header.
+/// Return a copy of this response with an added/replaced header, preserving
+/// `statusText` and the underlying body/stream/native handle.
 pub fn Response::with_header(
   self : Response,
   name : String,
@@ -412,18 +362,7 @@ pub fn Response::with_header(
 ) -> Response {
   let headers = self.materialize_headers()
   headers.set(name, value)
-  {
-    status: self.status,
-    content_type: None,
-    extra_headers: Some(headers),
-    text_body: self.text_body,
-    bytes_body: self.bytes_body,
-    stream_body: self.stream_body,
-    ws_body: self.ws_body,
-    raw_resp: None,
-    url: self.url,
-    redirected: self.redirected,
-  }
+  { ..self, content_type: None, extra_headers: Some(headers) }
 }
 
 ///|
@@ -436,18 +375,7 @@ pub fn Response::with_appended_header(
 ) -> Response {
   let headers = self.materialize_headers()
   headers.append(name, value)
-  {
-    status: self.status,
-    content_type: None,
-    extra_headers: Some(headers),
-    text_body: self.text_body,
-    bytes_body: self.bytes_body,
-    stream_body: self.stream_body,
-    ws_body: self.ws_body,
-    raw_resp: None,
-    url: self.url,
-    redirected: self.redirected,
-  }
+  { ..self, content_type: None, extra_headers: Some(headers) }
 }
 
 ///|
@@ -465,8 +393,8 @@ pub fn Response::header(self : Response, name : String) -> String? {
           }
       }
     None =>
-      match self.raw_resp {
-        Some(raw) => {
+      match self.body {
+        Native(raw) => {
           let v = js_obj_header_get(raw, name)
           if @cf_sys.js_is_nullish(v) {
             None
@@ -474,7 +402,7 @@ pub fn Response::header(self : Response, name : String) -> String? {
             Some(@cf_sys.js_as_string(v))
           }
         }
-        None =>
+        _ =>
           if name.equal_ignore_ascii_case("content-type") {
             self.content_type
           } else {
@@ -490,13 +418,13 @@ pub fn Response::headers_all(self : Response, name : String) -> Array[String] {
   match self.extra_headers {
     Some(_) => self.materialize_headers().get_all(name)
     None =>
-      match self.raw_resp {
-        Some(raw) => {
+      match self.body {
+        Native(raw) => {
           let out : Array[String] = []
           js_obj_headers_all(raw, name, fn(v) { out.push(v) })
           out
         }
-        None => self.materialize_headers().get_all(name)
+        _ => self.materialize_headers().get_all(name)
       }
   }
 }
@@ -504,57 +432,96 @@ pub fn Response::headers_all(self : Response, name : String) -> Array[String] {
 ///|
 /// Return the underlying native JS WebSocket, if this is a WebSocket upgrade.
 pub fn Response::websocket_js(self : Response) -> @cf_sys.JsValue? {
-  self.ws_body
+  match self.body {
+    WebSocket(ws) => Some(ws)
+    Native(raw) => {
+      let ws = @cf_sys.js_object_get(raw, "webSocket")
+      if @cf_sys.js_is_nullish(ws) {
+        None
+      } else {
+        Some(ws)
+      }
+    }
+    _ => None
+  }
 }
 
 ///|
 /// Return the underlying native JS `ReadableStream`, if this is a streaming
 /// response.
 pub fn Response::stream_js(self : Response) -> @cf_sys.JsValue? {
-  self.stream_body
+  match self.body {
+    Stream(s) => Some(s.raw_js())
+    Native(raw) =>
+      if is_null_body_status(self.status) {
+        None
+      } else {
+        let b = @cf_sys.js_object_get(raw, "body")
+        if @cf_sys.js_is_nullish(b) {
+          None
+        } else {
+          Some(b)
+        }
+      }
+    _ => None
+  }
 }
 
 ///|
 /// Return the response body as a `ReadableStream`, if present.
 pub fn Response::body(self : Response) -> ReadableStream? {
-  match self.stream_body {
-    Some(raw) => Some(ReadableStream::from_js(raw))
-    None =>
-      match self.bytes_body {
-        Some(b) if b.length() > 0 => Some(ReadableStream::from_bytes(b))
-        _ =>
-          match self.text_body {
-            Some(s) if s.length() > 0 =>
-              Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
-            _ => None
-          }
+  match self.body {
+    Stream(s) => Some(s)
+    Native(raw) =>
+      if is_null_body_status(self.status) {
+        None
+      } else {
+        let b = @cf_sys.js_object_get(raw, "body")
+        if @cf_sys.js_is_nullish(b) {
+          None
+        } else {
+          Some(ReadableStream::from_js(b))
+        }
       }
+    Bytes(b) if b.length() > 0 => Some(ReadableStream::from_bytes(b))
+    Text(s) if s.length() > 0 =>
+      Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+    _ => None
   }
 }
 
 ///|
-/// Return the response body as `Bytes` (synchronous, for in-memory responses).
+/// Return the response body as `Bytes` synchronously for in-memory responses
+/// (`Response::text`, `Response::bytes`, `Response::json`, `Response::new`).
+///
+/// NOTE: Returns empty `b""` for streamed (`Response::stream` / `Response::sse`)
+/// and fetched/native (`fetch`, `ServiceFetcher::fetch`,
+/// `DurableObjectStub::fetch`) responses because their bodies live in an async
+/// `ReadableStream`. Use `async` `Response::read_bytes()` to read those bodies,
+/// or check `Response::is_buffered()`.
 pub fn Response::body_bytes(self : Response) -> Bytes {
-  match self.bytes_body {
-    Some(b) => b
-    None =>
-      match self.text_body {
-        Some(s) => @runtime.encode_utf8(s)
-        None => b""
-      }
+  match self.body {
+    Bytes(b) => b
+    Text(s) => @runtime.encode_utf8(s)
+    Empty | Stream(_) | WebSocket(_) | Native(_) => b""
   }
 }
 
 ///|
-/// Return the response body decoded as UTF-8 text (synchronous, for in-memory responses).
+/// Return the response body decoded as UTF-8 text synchronously for in-memory
+/// responses (`Response::text`, `Response::bytes`, `Response::json`,
+/// `Response::new`).
+///
+/// NOTE: Returns `""` for streamed (`Response::stream` / `Response::sse`) and
+/// fetched/native (`fetch`, `ServiceFetcher::fetch`,
+/// `DurableObjectStub::fetch`) responses because their bodies live in an async
+/// `ReadableStream`. Use `async` `Response::read_text()` to read those bodies,
+/// or check `Response::is_buffered()`.
 pub fn Response::body_text(self : Response) -> String {
-  match self.text_body {
-    Some(s) => s
-    None =>
-      match self.bytes_body {
-        Some(b) => @runtime.decode_utf8_lossy(b)
-        None => ""
-      }
+  match self.body {
+    Text(s) => s
+    Bytes(b) => @runtime.decode_utf8_lossy(b)
+    Empty | Stream(_) | WebSocket(_) | Native(_) => ""
   }
 }
 
@@ -563,25 +530,24 @@ pub fn Response::body_text(self : Response) -> String {
 pub async fn Response::read_bytes(
   self : Response,
 ) -> Bytes raise @runtime.HostError {
-  match self.bytes_body {
-    Some(b) => b
-    None =>
-      match self.text_body {
-        Some(s) => @runtime.encode_utf8(s)
-        None =>
-          match self.raw_resp {
-            Some(raw) if js_resp_has_fn(raw, "arrayBuffer") => {
-              let v = @runtime.await_js(js_resp_bytes_promise(raw))
-              @cf_sys.js_as_bytes(v) catch {
-                @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-              }
-            }
-            _ =>
-              match self.stream_body {
-                Some(stream) => ReadableStream::from_js(stream).read_all()
-                None => b""
-              }
-          }
+  match self.body {
+    Empty | WebSocket(_) => b""
+    Bytes(b) => b
+    Text(s) => @runtime.encode_utf8(s)
+    Stream(s) => s.read_all()
+    Native(raw) =>
+      if js_resp_has_fn(raw, "arrayBuffer") {
+        let v = @runtime.await_js(js_resp_bytes_promise(raw))
+        @cf_sys.js_as_bytes(v) catch {
+          @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
+        }
+      } else {
+        let b = @cf_sys.js_object_get(raw, "body")
+        if @cf_sys.js_is_nullish(b) {
+          b""
+        } else {
+          ReadableStream::from_js(b).read_all()
+        }
       }
   }
 }
@@ -591,17 +557,16 @@ pub async fn Response::read_bytes(
 pub async fn Response::read_text(
   self : Response,
 ) -> String raise @runtime.HostError {
-  match self.text_body {
-    Some(s) => s
-    None =>
-      match self.bytes_body {
-        Some(b) => @runtime.decode_utf8_lossy(b)
-        None =>
-          match self.raw_resp {
-            Some(raw) if js_resp_has_fn(raw, "text") =>
-              @cf_sys.js_as_string(@runtime.await_js(js_resp_text_promise(raw)))
-            _ => @runtime.decode_utf8_lossy(self.read_bytes())
-          }
+  match self.body {
+    Empty | WebSocket(_) => ""
+    Text(s) => s
+    Bytes(b) => @runtime.decode_utf8_lossy(b)
+    Stream(s) => @runtime.decode_utf8_lossy(s.read_all())
+    Native(raw) =>
+      if js_resp_has_fn(raw, "text") {
+        @cf_sys.js_as_string(@runtime.await_js(js_resp_text_promise(raw)))
+      } else {
+        @runtime.decode_utf8_lossy(self.read_bytes())
       }
   }
 }
@@ -618,83 +583,95 @@ pub async fn Response::read_json(
 /// Asynchronously cancel any underlying streaming response body.
 #warnings("-67-24")
 pub async fn Response::cancel(self : Response) -> Unit raise @runtime.HostError {
-  match self.stream_body {
-    Some(stream) => cancel_js_stream(stream)
-    None => ()
+  match self.body {
+    Stream(s) => s.cancel()
+    Native(raw) => {
+      let b = @cf_sys.js_object_get(raw, "body")
+      if !@cf_sys.js_is_nullish(b) {
+        cancel_js_stream(b)
+      }
+    }
+    Empty | Text(_) | Bytes(_) | WebSocket(_) => ()
   }
 }
 
 ///|
 /// Convert directly into a native Cloudflare Workers JS `Response`.
-pub fn Response::to_js_response(self : Response) -> @cf_sys.JsValue {
+///
+/// Raises `HostError` if header names/values, HTTP status, or stream state are
+/// invalid (e.g., CRLF in a header value or wrapping an already-consumed body).
+pub fn Response::to_js_response(
+  self : Response,
+) -> @cf_sys.JsValue raise @runtime.HostError {
   // Zero-copy passthrough when forwarding an unmodified native V8 Response.
-  match self.raw_resp {
-    Some(raw) if self.extra_headers is None &&
+  match self.body {
+    Native(raw) if self.extra_headers is None &&
       self.content_type is None &&
       js_is_native_response(raw) => return raw
     _ => ()
   }
-  // Null-body statuses (204/205/304) must never carry a body or stream.
-  if is_null_body_status(self.status) {
-    match self.stream_body {
-      Some(s) => cancel_js_stream(s)
-      None => ()
-    }
-    let js_h = js_headers_new()
-    match self.content_type {
-      Some(ct) => js_headers_append(js_h, "content-type", ct)
-      None => ()
-    }
-    match self.extra_headers {
-      Some(h) =>
-        for pair in h.items {
-          js_headers_append(js_h, pair.0, pair.1)
-        }
-      None => ()
-    }
-    return js_response_empty_headers(self.status, js_h)
+  let ct_js = match self.content_type {
+    Some(ct) => @cf_sys.js_from_string(ct)
+    None => @cf_sys.js_undefined()
   }
-  // Fast path: single content-type header, no extra_headers allocation!
-  match (self.extra_headers, self.content_type) {
-    (None, Some(ct)) =>
-      match self.text_body {
-        Some(s) => return js_response_text(s, self.status, ct)
-        None =>
-          match self.bytes_body {
-            Some(b) => return js_response_bytes(b, self.status, ct)
-            None => ()
+  let pairs_js = match self.extra_headers {
+    Some(h) => @cf_sys.headers_init_to_js(h.items)
+    None => @cf_sys.js_undefined()
+  }
+  let null_body = is_null_body_status(self.status)
+  let (js_body, js_ws) : (@cf_sys.JsValue, @cf_sys.JsValue) = match self.body {
+    Empty => (@cf_sys.js_null(), @cf_sys.js_undefined())
+    Text(s) =>
+      if null_body {
+        (@cf_sys.js_null(), @cf_sys.js_undefined())
+      } else {
+        (@cf_sys.js_from_string(s), @cf_sys.js_undefined())
+      }
+    Bytes(b) =>
+      if null_body {
+        (@cf_sys.js_null(), @cf_sys.js_undefined())
+      } else {
+        (@cf_sys.js_from_bytes(b), @cf_sys.js_undefined())
+      }
+    Stream(s) =>
+      if null_body {
+        cancel_js_stream(s.raw_js())
+        (@cf_sys.js_null(), @cf_sys.js_undefined())
+      } else {
+        (s.raw_js(), @cf_sys.js_undefined())
+      }
+    WebSocket(ws) => (@cf_sys.js_null(), ws)
+    Native(raw) => {
+      let raw_ws = @cf_sys.js_object_get(raw, "webSocket")
+      if !@cf_sys.js_is_nullish(raw_ws) {
+        (@cf_sys.js_null(), raw_ws)
+      } else {
+        let raw_body = @cf_sys.js_object_get(raw, "body")
+        if null_body {
+          if !@cf_sys.js_is_nullish(raw_body) {
+            cancel_js_stream(raw_body)
           }
+          (@cf_sys.js_null(), @cf_sys.js_undefined())
+        } else if js_resp_body_used(raw) {
+          raise @runtime.HostError("Response body has already been consumed")
+        } else if @cf_sys.js_is_nullish(raw_body) {
+          (@cf_sys.js_null(), @cf_sys.js_undefined())
+        } else {
+          (raw_body, @cf_sys.js_undefined())
+        }
       }
-    _ => ()
+    }
   }
-  let js_h = js_headers_new()
-  match self.content_type {
-    Some(ct) => js_headers_append(js_h, "content-type", ct)
-    None => ()
-  }
-  match self.extra_headers {
-    Some(h) =>
-      for pair in h.items {
-        js_headers_append(js_h, pair.0, pair.1)
-      }
-    None => ()
-  }
-  match self.ws_body {
-    Some(ws) => return js_response_websocket_headers(ws, js_h)
-    None => ()
-  }
-  match self.stream_body {
-    Some(stream) => return js_response_stream_headers(stream, self.status, js_h)
-    None => ()
-  }
-  match self.text_body {
-    Some(s) => js_response_text_headers(s, self.status, js_h)
-    None =>
-      match self.bytes_body {
-        Some(b) => js_response_bytes_headers(b, self.status, js_h)
-        None => js_response_empty_headers(self.status, js_h)
-      }
-  }
+  unwrap_http_envelope(
+    js_build_response(
+      js_body,
+      self.status,
+      self.status_text,
+      ct_js,
+      pairs_js,
+      js_ws,
+    ),
+  )
 }
 
 ///|

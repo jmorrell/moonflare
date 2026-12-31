@@ -13,30 +13,41 @@ extern "js" fn js_stream_from_bytes(data : Bytes) -> @cf_sys.JsValue =
 ///|
 extern "js" fn js_stream_pair_create() -> @cf_sys.JsValue =
   #| () => {
-  #|   const ts = new TransformStream();
-  #|   return { readable: ts.readable, writer: ts.writable.getWriter() };
+  #|   try {
+  #|     const ts = new TransformStream();
+  #|     return { ok: true, value: { readable: ts.readable, writer: ts.writable.getWriter() } };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|   }
   #| }
 
 ///|
 extern "js" fn js_stream_get_reader(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
   #| (raw) => {
-  #|   const reader = raw.getReader();
-  #|   let map = globalThis.__mf_js_stream_readers;
-  #|   if (!map) {
-  #|     map = new WeakMap();
-  #|     Object.defineProperty(globalThis, "__mf_js_stream_readers", {
-  #|       value: map,
-  #|       enumerable: false,
-  #|       configurable: true,
-  #|     });
+  #|   try {
+  #|     const reader = raw.getReader();
+  #|     let map = globalThis.__mf_js_stream_readers;
+  #|     if (!map) {
+  #|       map = new WeakMap();
+  #|       Object.defineProperty(globalThis, "__mf_js_stream_readers", {
+  #|         value: map,
+  #|         enumerable: false,
+  #|         configurable: true,
+  #|       });
+  #|     }
+  #|     if (raw && typeof raw === "object") map.set(raw, reader);
+  #|     return { ok: true, value: reader };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
   #|   }
-  #|   if (raw && typeof raw === "object") map.set(raw, reader);
-  #|   return reader;
   #| }
 
 ///|
 extern "js" fn js_stream_read(reader : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (reader) => reader.read()
+  #| (reader) => {
+  #|   try { return reader.read(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_reader_release_lock(reader : @cf_sys.JsValue) -> Unit =
@@ -68,20 +79,30 @@ extern "js" fn js_writer_write(
   chunk : Bytes,
 ) -> @cf_sys.JsValue =
   #| (writer, chunk) => {
-  #|   const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
-  #|   return writer.write(bytes);
+  #|   try {
+  #|     const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+  #|     return writer.write(bytes);
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
   #| }
 
 ///|
 extern "js" fn js_writer_close(writer : @cf_sys.JsValue) -> @cf_sys.JsValue =
-  #| (writer) => writer.close()
+  #| (writer) => {
+  #|   try { return writer.close(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_writer_abort(
   writer : @cf_sys.JsValue,
   reason : String,
 ) -> @cf_sys.JsValue =
-  #| (writer, reason) => writer.abort(new Error(reason))
+  #| (writer, reason) => {
+  #|   try { return writer.abort(new Error(reason)); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 /// Streaming readable body wrapping a native V8 `ReadableStream`.
@@ -138,7 +159,7 @@ pub async fn ReadableStream::read(
   let reader = match self.reader {
     Some(r) => r
     None => {
-      let r = js_stream_get_reader(self.raw)
+      let r = unwrap_http_envelope(js_stream_get_reader(self.raw))
       self.reader = Some(r)
       r
     }
@@ -236,9 +257,9 @@ struct StreamWriter {
 
 ///|
 /// Create a connected readable/writable stream pair.
-#warnings("-67-24")
+#warnings("-67")
 pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError {
-  let pair = js_stream_pair_create()
+  let pair = unwrap_http_envelope(js_stream_pair_create())
   let readable = ReadableStream::from_js(
     @cf_sys.js_object_get(pair, "readable"),
   )
@@ -303,12 +324,12 @@ pub async fn StreamWriter::abort(
 pub fn Request::body_stream(
   self : Request,
 ) -> ReadableStream? raise @runtime.HostError {
-  match self.body_state {
+  match self.body_cell.state {
     Streaming => raise @runtime.HostError("Body already used")
     Reading => raise @runtime.HostError("Body already used")
     Failed => raise @runtime.HostError("Body read failed")
     Buffered =>
-      match self.cached_bytes {
+      match self.body_cell.cached_bytes {
         Some(bytes) =>
           if bytes.length() > 0 {
             Some(ReadableStream::from_bytes(bytes))
@@ -316,7 +337,7 @@ pub fn Request::body_stream(
             None
           }
         None =>
-          match self.cached_text {
+          match self.body_cell.cached_text {
             Some(s) =>
               if s.length() > 0 {
                 Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
@@ -333,15 +354,15 @@ pub fn Request::body_stream(
           if @cf_sys.js_is_nullish(body) {
             None
           } else {
-            self.body_state = Streaming
+            self.body_cell.state = Streaming
             Some(ReadableStream::from_js(body))
           }
         }
         None =>
-          match self.cached_bytes {
+          match self.body_cell.cached_bytes {
             Some(bytes) =>
               if bytes.length() > 0 {
-                self.body_state = Streaming
+                self.body_cell.state = Streaming
                 Some(ReadableStream::from_bytes(bytes))
               } else {
                 None

@@ -251,3 +251,42 @@ test "http Html <+ auto-escapes untrusted values and supports raw, loops, and ne
   assert_eq(resp2.header("x-doc"), Some("1"))
   assert_eq(resp2.body_text(), doc.to_string())
 }
+
+///|
+test "http Html ToHtml for Option, Array, StringView and Html::safe_url" {
+  let some_val : String? = Some("<b>yes</b>")
+  let none_val : String? = None
+  let list : Array[String] = ["a<", "b&"]
+  let sv : StringView = "hello <view>"[6:]
+  let doc = @http.Html::new()
+  doc <+ "<p>\{some_val}\{none_val}</p><p>\{list}</p><p>\{sv}</p>"
+  assert_eq(
+    doc.to_string(),
+    "<p>&lt;b&gt;yes&lt;/b&gt;</p><p>a&lt;b&amp;</p><p>&lt;view&gt;</p>",
+  )
+
+  // Safe URLs allowed
+  assert_eq(
+    @http.Html::safe_url("https://example.com/a?b=1#c"),
+    "https://example.com/a?b=1#c",
+  )
+  assert_eq(@http.Html::safe_url("HTTP://example.com"), "HTTP://example.com")
+  assert_eq(
+    @http.Html::safe_url("mailto:user@example.com"),
+    "mailto:user@example.com",
+  )
+  assert_eq(@http.Html::safe_url("/docs/intro"), "/docs/intro")
+  assert_eq(@http.Html::safe_url("#section-2"), "#section-2")
+  assert_eq(@http.Html::safe_url("?page=2"), "?page=2")
+  assert_eq(@http.Html::safe_url("relative/path:1"), "relative/path:1")
+
+  // Dangerous / malformed URLs blocked
+  for
+    bad in [
+      "", "   ", "javascript:alert(1)", "  JaVaScRiPt:alert(1)", "java\tscript:alert(1)",
+      "java\nscript:alert(1)", "vbscript:msgbox(1)", "data:text/html,<script>",
+      "//evil.example/phish", "\\\\evil.example\\share",
+    ] {
+    assert_eq(@http.Html::safe_url(bad), "#")
+  }
+}

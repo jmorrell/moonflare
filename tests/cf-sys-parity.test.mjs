@@ -276,10 +276,10 @@ pub async fn queue(
     "queue",
     ({ "queue": batch.queue_name, "messages": Json::array(items) } : Json).stringify(),
   )
+  batch.retry("m-json", delay_seconds=30)
+  batch.ack("m-u8")
   batch.ack_all()
   batch.retry_all()
-  batch.ack("m-u8")
-  batch.retry("m-json", delay_seconds=30)
 }
 
 ///|
@@ -580,10 +580,10 @@ describe("Compiled MoonBit JS cf_sys v2 + bindings E2E", () => {
       ],
     });
     expect(events).toEqual([
+      ["retry", "m-json", { delaySeconds: 30 }],
+      ["ack", "m-u8"],
       ["ackAll"],
       ["retryAll"],
-      ["ack", "m-u8"],
-      ["retry", "m-json", { delaySeconds: 30 }],
     ]);
   });
 

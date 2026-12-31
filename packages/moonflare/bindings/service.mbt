@@ -13,18 +13,22 @@ extern "js" fn js_service_resolve_export(
   props : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
   #| (ctx, exportName, props) => {
-  #|   const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
-  #|   const target = exportsObj ? exportsObj[exportName] : undefined;
-  #|   if (target == null) {
-  #|     throw new Error(`[moonflare] Missing Cloudflare export "${exportName}"`);
-  #|   }
-  #|   if (props !== undefined) {
-  #|     if (typeof target !== "function") {
-  #|       throw new Error(`[moonflare] Cloudflare export "${exportName}" is not callable for props`);
+  #|   try {
+  #|     const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+  #|     const target = exportsObj ? exportsObj[exportName] : undefined;
+  #|     if (target == null) {
+  #|       return { ok: false, error: `[moonflare] Missing Cloudflare export "${exportName}"` };
   #|     }
-  #|     return target({ props });
+  #|     if (props !== undefined) {
+  #|       if (typeof target !== "function") {
+  #|         return { ok: false, error: `[moonflare] Cloudflare export "${exportName}" is not callable for props` };
+  #|       }
+  #|       return { ok: true, value: target({ props }) };
+  #|     }
+  #|     return { ok: true, value: target };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
   #|   }
-  #|   return target;
   #| }
 
 ///|
@@ -54,7 +58,9 @@ fn ServiceFetcher::resolve_js(
             Some(p) => @runtime.json_to_js_val(p)
             None => @cf_sys.js_undefined()
           }
-          js_service_resolve_export(ctx.raw_js(), name, props_js)
+          unwrap_sync_envelope(
+            js_service_resolve_export(ctx.raw_js(), name, props_js),
+          )
         }
         None =>
           raise @runtime.HostError(
@@ -86,6 +92,21 @@ pub async fn ServiceFetcher::fetch(
   let fetcher = self.raw_fetcher()
   let init = build_request_init(http_method, headers, body)
   let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~) catch {
+    err => raise to_host_err(err)
+  }
+  @http.Response::from_js(resp.as_js_value())
+}
+
+///|
+/// Forward an incoming `@http.Request` (method, headers, streaming body,
+/// WebSocket upgrade) directly to this Service binding.
+pub async fn ServiceFetcher::fetch_request(
+  self : ServiceFetcher,
+  req : @http.Request,
+) -> @http.Response raise @runtime.HostError {
+  let fetcher = self.raw_fetcher()
+  let js_req = req.to_js_request()
+  let resp = fetcher.fetch(js_req) catch {
     err => raise to_host_err(err)
   }
   @http.Response::from_js(resp.as_js_value())
@@ -142,10 +163,20 @@ pub fn on_service_fetch(
   class_name : String,
   handler : async (@runtime.ExecutionContext, @runtime.Env, @http.Request) -> @http.Response raise Error,
 ) -> Unit {
-  register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
-    let req = @http.Request::from_js(raw_req)
-    let resp = handler(ctx, env, req)
-    resp.to_js_response()
+  js_set_class_sink("serviceFetch", class_name, fn(
+    raw_req : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    ctx : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let req = @http.Request::from_js(raw_req)
+      let resp = handler(
+        @runtime.ExecutionContext::from_js(ctx),
+        @runtime.Env::from_js(env),
+        req,
+      )
+      resp.to_js_response()
+    })
   })
 }
 
@@ -154,14 +185,21 @@ pub fn on_service_rpc(
   class_name : String,
   handler : async (@runtime.ExecutionContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
-  register_js_service_rpc(class_name, async fn(
-    method_name,
-    raw_args,
-    env,
-    ctx,
+  js_set_class_sink("serviceRpc", class_name, fn(
+    method_name : String,
+    raw_args : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    ctx : @cf_sys.JsValue,
   ) {
-    let args = decode_json_array_checked(raw_args)
-    let result = handler(ctx, env, method_name, args)
-    @runtime.json_to_js_val(result)
+    @runtime.run_js_promise(async fn() {
+      let args = decode_json_array_checked(raw_args)
+      let result = handler(
+        @runtime.ExecutionContext::from_js(ctx),
+        @runtime.Env::from_js(env),
+        method_name,
+        args,
+      )
+      @runtime.json_to_js_val(result)
+    })
   })
 }

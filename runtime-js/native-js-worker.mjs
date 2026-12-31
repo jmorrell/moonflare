@@ -6,14 +6,27 @@
  * PipelineTransformationEntrypoint) directly to MoonBit's native JS handlers.
  */
 
-function resolveEntrypointBaseClass(baseClass) {
-  if (typeof baseClass === "function") return baseClass;
+function createEntrypointBase(baseClass) {
+  if (typeof baseClass === "function") {
+    return class extends baseClass {
+      constructor(ctx, env) {
+        super(ctx, env);
+        this.ctx = ctx;
+        this.env = env;
+      }
+    };
+  }
   return class {
     constructor(ctx, env) {
       this.ctx = ctx;
       this.env = env;
     }
   };
+}
+
+function getClassHandler(getHandlers, bucket, className) {
+  const h = getHandlers();
+  return h[bucket] && h[bucket][className];
 }
 
 function applyRetryableMethods(cls, className, retryable, retryableMethods) {
@@ -90,7 +103,11 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
           response.status === 304
           ? null
           : response.body,
-        { status: response.status, headers },
+        {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        },
       );
     },
 
@@ -133,20 +150,13 @@ export function createNativeWorkerEntrypointClass(
   getHandlers,
   { baseClass, rpcMethods = [], hasFetch = false } = {},
 ) {
-  const Base = resolveEntrypointBaseClass(baseClass);
+  const Base = createEntrypointBase(baseClass);
 
-  class MoonFlareNativeWorkerEntrypoint extends Base {
-    constructor(ctx, env) {
-      super(ctx, env);
-      this.ctx = ctx;
-      this.env = env;
-    }
-  }
+  class MoonFlareNativeWorkerEntrypoint extends Base {}
 
   if (hasFetch) {
     MoonFlareNativeWorkerEntrypoint.prototype.fetch = async function (request) {
-      const h = getHandlers();
-      const fn = h.serviceFetch && h.serviceFetch[className];
+      const fn = getClassHandler(getHandlers, "serviceFetch", className);
       if (!fn) {
         return new Response(
           `No WorkerEntrypoint fetch handler registered for ${className}`,
@@ -161,8 +171,7 @@ export function createNativeWorkerEntrypointClass(
     MoonFlareNativeWorkerEntrypoint.prototype[methodName] = async function (
       ...args
     ) {
-      const h = getHandlers();
-      const fn = h.serviceRpc && h.serviceRpc[className];
+      const fn = getClassHandler(getHandlers, "serviceRpc", className);
       if (!fn) {
         throw new Error(
           `No WorkerEntrypoint RPC handler registered for ${className}.${methodName}`,
@@ -187,18 +196,11 @@ export function createNativeWorkflowEntrypointClass(
   ) {
     globalThis.__mf_NonRetryableError = NonRetryableError;
   }
-  const Base = resolveEntrypointBaseClass(baseClass);
+  const Base = createEntrypointBase(baseClass);
 
   class MoonFlareNativeWorkflowEntrypoint extends Base {
-    constructor(ctx, env) {
-      super(ctx, env);
-      this.ctx = ctx;
-      this.env = env;
-    }
-
     async run(event, step) {
-      const h = getHandlers();
-      const fn = h.workflowRun && h.workflowRun[className];
+      const fn = getClassHandler(getHandlers, "workflowRun", className);
       if (!fn) {
         throw new Error(
           `No WorkflowEntrypoint run handler registered for ${className}`,
@@ -216,18 +218,11 @@ export function createNativePipelineTransformationEntrypointClass(
   getHandlers,
   { baseClass } = {},
 ) {
-  const Base = resolveEntrypointBaseClass(baseClass);
+  const Base = createEntrypointBase(baseClass);
 
   class MoonFlareNativePipelineTransformationEntrypoint extends Base {
-    constructor(ctx, env) {
-      super(ctx, env);
-      this.ctx = ctx;
-      this.env = env;
-    }
-
     async run(records, metadata) {
-      const h = getHandlers();
-      const fn = h.pipelineTransform && h.pipelineTransform[className];
+      const fn = getClassHandler(getHandlers, "pipelineTransform", className);
       if (!fn) {
         throw new Error(
           `No PipelineTransformationEntrypoint run handler registered for ${className}`,
@@ -251,37 +246,33 @@ export function createNativeDurableObjectClass(
     retryableMethods = [],
   } = {},
 ) {
-  const Base = resolveEntrypointBaseClass(baseClass);
+  const Base = createEntrypointBase(baseClass);
 
   class MoonFlareNativeDurableObject extends Base {
     constructor(state, env) {
       super(state, env);
       this.state = state;
-      this.ctx = state;
-      this.env = env;
     }
 
     async fetch(request) {
-      const h = getHandlers();
-      const fn = h.doFetch && h.doFetch[className];
+      const fn = getClassHandler(getHandlers, "doFetch", className);
       if (!fn) {
         return new Response(
           `No Durable Object fetch handler registered for ${className}`,
           { status: 500 },
         );
       }
-      return await fn(this.state, request, this.env);
+      return await fn(this.state, request, this.env, this);
     }
 
     async alarm() {
-      const h = getHandlers();
-      const fn = h.doAlarm && h.doAlarm[className];
+      const fn = getClassHandler(getHandlers, "doAlarm", className);
       if (!fn) {
         throw new Error(
           `No Durable Object alarm handler registered for ${className}`,
         );
       }
-      await fn(this.state, this.env);
+      await fn(this.state, this.env, this);
     }
   }
 
@@ -289,14 +280,13 @@ export function createNativeDurableObjectClass(
     MoonFlareNativeDurableObject.prototype[methodName] = async function (
       ...args
     ) {
-      const h = getHandlers();
-      const fn = h.doRpc && h.doRpc[className];
+      const fn = getClassHandler(getHandlers, "doRpc", className);
       if (!fn) {
         throw new Error(
           `No Durable Object RPC handler registered for ${className}.${methodName}`,
         );
       }
-      return await fn(this.state, methodName, args, this.env);
+      return await fn(this.state, methodName, args, this.env, this);
     };
   }
 
@@ -305,9 +295,8 @@ export function createNativeDurableObjectClass(
       ws,
       message,
     ) {
-      const h = getHandlers();
-      const fn = h.doWsMessage && h.doWsMessage[className];
-      if (fn) await fn(this.state, ws, message, this.env);
+      const fn = getClassHandler(getHandlers, "doWsMessage", className);
+      if (fn) await fn(this.state, ws, message, this.env, this);
     };
     MoonFlareNativeDurableObject.prototype.webSocketClose = async function (
       ws,
@@ -315,19 +304,28 @@ export function createNativeDurableObjectClass(
       reason,
       wasClean,
     ) {
-      const h = getHandlers();
-      const fn = h.doWsClose && h.doWsClose[className];
-      if (fn) await fn(this.state, ws, code | 0, String(reason ?? ""), Boolean(wasClean), this.env);
+      const fn = getClassHandler(getHandlers, "doWsClose", className);
+      if (fn) {
+        await fn(
+          this.state,
+          ws,
+          code | 0,
+          String(reason ?? ""),
+          Boolean(wasClean),
+          this.env,
+          this,
+        );
+      }
     };
     MoonFlareNativeDurableObject.prototype.webSocketError = async function (
       ws,
       error,
     ) {
-      const h = getHandlers();
-      const fn = h.doWsError && h.doWsError[className];
+      const fn = getClassHandler(getHandlers, "doWsError", className);
       if (fn) {
-        const msg = error && error.message ? String(error.message) : String(error ?? "");
-        await fn(this.state, ws, msg, this.env);
+        const msg =
+          error && error.message ? String(error.message) : String(error ?? "");
+        await fn(this.state, ws, msg, this.env, this);
       }
     };
   }

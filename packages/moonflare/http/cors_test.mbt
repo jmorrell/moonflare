@@ -53,22 +53,41 @@ test "Cors explicit allowlist sets Vary Origin and rejects unknown origins" {
 }
 
 ///|
-test "Cors wildcard with credentials echoes request origin and sets Vary" {
-  let cors = @http.Cors::new(origins=["*"], credentials=true)
-  let headers = @http.Headers::new()
-  headers.set("origin", "https://client.example.com")
-  let req = @http.Request::new(
+test "Cors wildcard with credentials fails closed instead of reflecting arbitrary origins" {
+  let cors_default = @http.Cors::new(credentials=true)
+  let cors_explicit_star = @http.Cors::new(origins=["*"], credentials=true)
+  let cors_mixed = @http.Cors::new(
+    origins=["*", "https://trusted.example.com"],
+    credentials=true,
+  )
+  let evil_headers = @http.Headers::new()
+  evil_headers.set("origin", "https://evil.example.com")
+  let evil_req = @http.Request::new(
     @http.Method::Get,
     @http.Url::parse("https://api.example.com/me"),
-    headers~,
+    headers=evil_headers,
   )
-  let resp = @http.Response::text("ok").with_cors(req, cors)
+
+  for cors in [cors_default, cors_explicit_star, cors_mixed] {
+    let resp = @http.Response::text("ok").with_cors(evil_req, cors)
+    assert_eq(resp.header("access-control-allow-origin"), None)
+    assert_eq(resp.header("access-control-allow-credentials"), None)
+  }
+
+  let trusted_headers = @http.Headers::new()
+  trusted_headers.set("origin", "https://trusted.example.com")
+  let trusted_req = @http.Request::new(
+    @http.Method::Get,
+    @http.Url::parse("https://api.example.com/me"),
+    headers=trusted_headers,
+  )
+  let ok_resp = @http.Response::text("ok").with_cors(trusted_req, cors_mixed)
   assert_eq(
-    resp.header("access-control-allow-origin"),
-    Some("https://client.example.com"),
+    ok_resp.header("access-control-allow-origin"),
+    Some("https://trusted.example.com"),
   )
-  assert_eq(resp.header("access-control-allow-credentials"), Some("true"))
-  assert_eq(resp.header("vary"), Some("Origin"))
+  assert_eq(ok_resp.header("access-control-allow-credentials"), Some("true"))
+  assert_eq(ok_resp.header("vary"), Some("Origin"))
 }
 
 ///|

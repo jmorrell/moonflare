@@ -9,18 +9,25 @@ pub fn on_pipeline_transform(
     PipelineBatchMetadata,
   ) -> Array[Json] raise Error,
 ) -> Unit {
-  register_js_pipeline_transform(class_name, async fn(
-    raw_records,
-    raw_meta,
-    env,
-    ctx,
+  js_set_class_sink("pipelineTransform", class_name, fn(
+    raw_records : @cf_sys.JsValue,
+    raw_meta : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    ctx : @cf_sys.JsValue,
   ) {
-    let records = decode_json_array_checked(raw_records)
-    let metadata : PipelineBatchMetadata = {
-      pipeline_id: js_prop_str_or(raw_meta, "pipelineId", ""),
-      pipeline_name: js_prop_str_or(raw_meta, "pipelineName", ""),
-    }
-    let out = handler(ctx, env, records, metadata)
-    @runtime.json_to_js_val(Json::array(out))
+    @runtime.run_js_promise(async fn() {
+      let records = decode_json_array_checked(raw_records)
+      let metadata : PipelineBatchMetadata = {
+        pipeline_id: js_prop_str_or(raw_meta, "pipelineId", ""),
+        pipeline_name: js_prop_str_or(raw_meta, "pipelineName", ""),
+      }
+      let out = handler(
+        @runtime.ExecutionContext::from_js(ctx),
+        @runtime.Env::from_js(env),
+        records,
+        metadata,
+      )
+      @runtime.json_to_js_val(Json::array(out))
+    })
   })
 }

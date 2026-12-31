@@ -84,6 +84,7 @@ pub struct Html {
 }
 pub fn Html::new() -> Self
 pub fn Html::raw(String) -> HtmlRaw
+pub fn Html::safe_url(String) -> String
 pub fn Html::to_response(Self, status? : Int32, headers? : &ToHeaders) -> Response
 pub fn Html::to_string(Self) -> String
 pub fn Html::write_escaped(Self, String) -> Unit
@@ -147,6 +148,7 @@ pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
 pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
 pub async fn Request::text(Self) -> String raise @runtime.HostError
+pub fn Request::to_js_request(Self) -> @cf_sys.JsValue raise @runtime.HostError
 pub fn Request::with_pathname(Self, String) -> Self
 
 pub struct Response {
@@ -167,6 +169,7 @@ pub fn Response::headers(Self) -> Headers
 pub fn Response::headers_all(Self, String) -> Array[String]
 pub fn Response::html(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::html_doc(Html, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::is_buffered(Self) -> Bool
 pub fn Response::json(@json.Json, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::json_str(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn[T : @json.ToJson] Response::json_value(T, status? : Int32, headers? : &ToHeaders) -> Self
@@ -185,7 +188,7 @@ pub fn Response::stream(ReadableStream, status? : Int32, headers? : &ToHeaders, 
 pub fn Response::stream_js(Self) -> @cf_sys.JsValue?
 pub fn Response::text(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
-pub fn Response::to_js_response(Self) -> @cf_sys.JsValue
+pub fn Response::to_js_response(Self) -> @cf_sys.JsValue raise @runtime.HostError
 pub fn Response::url(Self) -> String
 pub fn Response::websocket_js(Self) -> @cf_sys.JsValue?
 pub fn Response::with_appended_header(Self, String, String) -> Self
@@ -259,3 +262,6 @@ pub impl ToHtml for Int32
 pub impl ToHtml for Int64
 pub impl ToHtml for Double
 pub impl ToHtml for String
+pub impl[T : ToHtml] ToHtml for T?
+pub impl[T : ToHtml] ToHtml for Array[T]
+pub impl ToHtml for StringView

@@ -125,53 +125,60 @@ fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @cf_sys.JsValue {
 
 ///|
 extern "js" fn js_new_workflow_promise(
-  executor : ((@cf_sys.JsValue) -> Unit, (String, Bool) -> Unit) -> Unit,
+  executor : (
+    (@cf_sys.JsValue) -> Unit,
+    (String, Bool) -> Unit,
+    (@cf_sys.JsValue) -> Unit,
+  ) -> Unit,
 ) -> @cf_sys.JsValue =
-  #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg, nonRetryable) => {
-  #|   if (nonRetryable) {
-  #|     const Ctor = globalThis && globalThis.__mf_NonRetryableError;
-  #|     if (typeof Ctor === "function") { reject(new Ctor(msg)); return; }
-  #|     const err = new Error(msg);
-  #|     err.name = "NonRetryableError";
-  #|     reject(err);
-  #|     return;
-  #|   }
-  #|   reject(new Error(msg));
-  #| }))
+  #| (exec) => new Promise((resolve, reject) => exec(
+  #|   resolve,
+  #|   (msg, nonRetryable) => {
+  #|     if (nonRetryable) {
+  #|       const Ctor = globalThis && globalThis.__mf_NonRetryableError;
+  #|       if (typeof Ctor === "function") { reject(new Ctor(msg)); return; }
+  #|       const err = new Error(msg);
+  #|       err.name = "NonRetryableError";
+  #|       reject(err);
+  #|       return;
+  #|     }
+  #|     reject(new Error(msg));
+  #|   },
+  #|   (e) => reject(e instanceof Error ? e : new Error(String(e))),
+  #| ))
 
 ///|
-extern "js" fn js_workflow_promise_then(
-  p : @cf_sys.JsValue,
-  on_ok : (@cf_sys.JsValue) -> Unit,
+extern "js" fn js_workflow_classify_error(
+  e : @cf_sys.JsValue,
   on_err : (String, Bool) -> Unit,
 ) -> Unit =
-  #| (p, ok, err) => {
-  #|   Promise.resolve(p).then(
-  #|     (v) => ok(v),
-  #|     (e) => {
-  #|       const Ctor = globalThis && globalThis.__mf_NonRetryableError;
-  #|       const rawMsg = e && e.message ? String(e.message) : String(e);
-  #|       const hasPrefix = rawMsg.startsWith("NonRetryableError:");
-  #|       const isNonRetryable = Boolean(
-  #|         (typeof Ctor === "function" && e instanceof Ctor) ||
-  #|         (e && e.name === "NonRetryableError") ||
-  #|         hasPrefix,
-  #|       );
-  #|       err(hasPrefix ? rawMsg.replace(/^NonRetryableError:\s*/, "") : rawMsg, isNonRetryable);
-  #|     },
+  #| (e, onErr) => {
+  #|   const Ctor = globalThis && globalThis.__mf_NonRetryableError;
+  #|   const rawMsg = e && e.message ? String(e.message) : String(e);
+  #|   const hasPrefix = rawMsg.startsWith("NonRetryableError:");
+  #|   const isNonRetryable = Boolean(
+  #|     (typeof Ctor === "function" && e instanceof Ctor) ||
+  #|     (e && e.name === "NonRetryableError") ||
+  #|     hasPrefix,
   #|   );
+  #|   onErr(hasPrefix ? rawMsg.replace(/^NonRetryableError:\s*/, "") : rawMsg, isNonRetryable);
   #| }
 
 ///|
 fn run_workflow_promise(
   work : async () -> @cf_sys.JsValue raise Error,
 ) -> @cf_sys.JsValue {
-  js_new_workflow_promise(fn(resolve, reject) {
-    @runtime.spawn_background(async fn() {
-      resolve(work()) catch {
-        NonRetryableError(msg) => reject(msg, true)
-        err => reject("\{err}", false)
-      }
+  js_new_workflow_promise(fn(resolve, reject, reject_raw) {
+    @cf_sys.run_with_reject_scope(reject_raw, fn() {
+      @runtime.run_async(async fn() noraise {
+        try {
+          let v = work()
+          resolve(v)
+        } catch {
+          NonRetryableError(msg) => reject(msg, true)
+          err => reject("\{err}", false)
+        }
+      })
     })
   })
 }
@@ -186,12 +193,14 @@ async fn await_workflow_promise(
   p : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue raise Error {
   workflow_suspend(fn(on_ok, on_err : (Error) -> Unit) {
-    js_workflow_promise_then(p, on_ok, fn(msg, is_non_retryable) {
-      if is_non_retryable {
-        on_err(NonRetryableError(msg))
-      } else {
-        on_err(@runtime.HostError(msg))
-      }
+    @cf_sys.promise_then_raw(p, on_ok, fn(e) {
+      js_workflow_classify_error(e, fn(msg, is_non_retryable) {
+        if is_non_retryable {
+          on_err(NonRetryableError(msg))
+        } else {
+          on_err(@runtime.HostError(msg))
+        }
+      })
     })
   })
 }
@@ -327,11 +336,21 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  register_js_workflow_run_raw(class_name, fn(raw_event, raw_step, env, ctx) {
+  js_set_class_sink("workflowRun", class_name, fn(
+    raw_event : @cf_sys.JsValue,
+    raw_step : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    ctx : @cf_sys.JsValue,
+  ) {
     run_workflow_promise(async fn() {
       let event = workflow_event_from_js(raw_event)
       let step : WorkflowStep = { raw: raw_step, }
-      let result = handler(ctx, env, event, step)
+      let result = handler(
+        @runtime.ExecutionContext::from_js(ctx),
+        @runtime.Env::from_js(env),
+        event,
+        step,
+      )
       @runtime.json_to_js_val(result)
     })
   })

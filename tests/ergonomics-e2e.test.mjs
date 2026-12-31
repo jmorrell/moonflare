@@ -12,6 +12,10 @@ const ROOT = path.resolve(__dirname, "..");
 
 const ERGONOMICS_WORKER_MBT = String.raw`
 ///|
+extern "js" fn js_boom_e2e(msg : String) -> Unit =
+  #| (msg) => { throw new Error(msg); }
+
+///|
 #derive(Eq, Debug, FromJson, ToJson)
 struct ItemRow {
   id : Int
@@ -138,6 +142,76 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
       self.ctx.accept_websocket(server)
       @bindings.websocket_upgrade_response(client)
     }
+    "/do/int64-and-null" => {
+      let sql = self.ctx.storage.sql
+      let _ = sql.exec("DELETE FROM items")
+      // 1. Safe Int64 boundary (2^53 - 1) round-trips losslessly via exec_query_raw
+      let q_safe = @bindings.SqlQuery::new()
+      q_safe <+ "INSERT INTO items (id, name, note) VALUES (\{9007199254740991L}, \{"max-safe"}, \{(None : String?)})"
+      let _ = sql.exec_query(q_safe)
+      let q_safe_read = @bindings.SqlQuery::new()
+      q_safe_read <+ "SELECT id, name, note FROM items WHERE name = \{"max-safe"}"
+      let raw_safe = sql.exec_query_raw(q_safe_read)
+      let safe_int64_ok = raw_safe.rows.length() == 1 &&
+        raw_safe.rows[0][0] == @bindings.SqlValue::Int(9007199254740991L)
+
+      // 2. M3: NULL column decodes into Option[String] (None) via rows_as / one_as
+      let q_null = @bindings.SqlQuery::new()
+      q_null <+ "INSERT INTO items (id, name, note) VALUES (\{42}, \{"null-row"}, \{(None : String?)})"
+      let _ = sql.exec_query(q_null)
+      let q_read = @bindings.SqlQuery::new()
+      q_read <+ "SELECT id, name, note FROM items WHERE id = \{42}"
+      let decoded_one : ItemRow? = sql.exec_query(q_read).one_as()
+      let decoded_all : Array[ItemRow] = sql.exec_query(q_read).rows_as()
+
+      // 3. H4: > 2^53 - 1 rejected cleanly on both exec_query and exec_raw
+      let q_unsafe = @bindings.SqlQuery::new()
+      q_unsafe <+ "SELECT \{9007199254740992L}"
+      let unsafe_err : Ref[String] = { val: "" }
+      let _ = try {
+        let _ = sql.exec_query(q_unsafe)
+        ()
+      } catch {
+        @runtime.HostError(msg) => unsafe_err.val = msg
+      }
+
+      let raw_unsafe_err : Ref[String] = { val: "" }
+      let _ = try {
+        let _ = sql.exec_raw("SELECT ?", params=[
+          @bindings.SqlValue::Int(-9007199254740992L),
+        ])
+        ()
+      } catch {
+        @runtime.HostError(msg) => raw_unsafe_err.val = msg
+      }
+
+      @http.Response::json({
+        "safe_int64_ok": safe_int64_ok,
+        "one_null_ok": match decoded_one {
+          Some(r) => r.id == 42 && r.name == "null-row" && r.note is None
+          None => false
+        },
+        "all_count": decoded_all.length(),
+        "unsafe_rejected": unsafe_err.val.contains("9007199254740991") &&
+          unsafe_err.val.contains("Text"),
+        "raw_unsafe_rejected": raw_unsafe_err.val.contains("9007199254740991") &&
+          raw_unsafe_err.val.contains("Text"),
+      })
+    }
+    "/do/forward" => {
+      if req.header("upgrade").unwrap_or("").to_lower() == "websocket" {
+        let (client, server) = @bindings.WebSocketPair::new()
+        self.ctx.accept_websocket(server)
+        @bindings.websocket_upgrade_response(client)
+      } else {
+        let body = req.text()
+        @http.Response::json({
+          "method": req.http_method.to_string(),
+          "header": req.header("x-forward-test").unwrap_or(""),
+          "body": body,
+        })
+      }
+    }
     _ => @http.Response::not_found()
   }
 }
@@ -262,7 +336,10 @@ pub async fn fetch(
       }
     }
     "/form" => {
-      let fd = req.form_data()
+      let fd = req.form_data() catch {
+        @runtime.HostError(msg) =>
+          return @http.Response::text(msg, status=413)
+      }
       let title = fd.get_text("title").unwrap_or("")
       let file_info : Json = match fd.get("upload") {
         Some(@http.FormField::File(name~, content_type~, data~)) =>
@@ -279,6 +356,90 @@ pub async fn fetch(
         "file": file_info,
         "entry_count": fd.entries().length(),
       })
+    }
+    "/bad-header-after-await" => {
+      let kv = @cf.KVNamespace::from_env(env, "KV")
+      let _ = kv.get_text("k-text")
+      @http.Response::redirect("https://a.com/\r\nbad")
+    }
+    "/js-throw-after-await" => {
+      let kv = @cf.KVNamespace::from_env(env, "KV")
+      let _ = kv.get_text("k-text")
+      js_boom_e2e("raw-boom-after-await")
+      @http.Response::text("unreachable")
+    }
+    "/r2-conditional" => {
+      let r2 = @cf.R2Bucket::from_env(env, "BUCKET")
+      let put_obj = r2.put_stream(
+        "cond.txt",
+        @cf.ReadableStream::from_bytes(b"hello-r2-stream"),
+      )
+      let actual_etag = match put_obj {
+        Some(obj) => obj.etag()
+        None => ""
+      }
+      let fail_opts = @cf.R2GetOptions::new(
+        only_if=@cf.R2Conditional::new(etag_matches="wrong-etag-value").to_js_value(),
+      )
+      let cond_fail_info : Json = match r2.get_conditional("cond.txt", fail_opts) {
+        @cf.R2GetResult::PreconditionFailed(meta) =>
+          { "kind": "precondition_failed", "key": meta.key(), "etag_match": meta.etag() == actual_etag }
+        @cf.R2GetResult::Found(_) => { "kind": "found" }
+        @cf.R2GetResult::Missing => { "kind": "missing" }
+      }
+      let get_obj_on_fail_is_none = r2.get_object("cond.txt", options=fail_opts) is None
+
+      let ok_opts = @cf.R2GetOptions::new(
+        only_if=@cf.R2Conditional::new(etag_matches=actual_etag).to_js_value(),
+      )
+      let cond_ok_text = match r2.get_conditional("cond.txt", ok_opts) {
+        @cf.R2GetResult::Found(body) => body.text()
+        _ => ""
+      }
+      let cond_missing = match r2.get_conditional("absent-cond.txt", ok_opts) {
+        @cf.R2GetResult::Missing => true
+        _ => false
+      }
+      @http.Response::json({
+        "cond_fail": cond_fail_info,
+        "get_obj_on_fail_is_none": get_obj_on_fail_is_none,
+        "cond_ok_text": cond_ok_text,
+        "cond_missing": cond_missing,
+      })
+    }
+    "/d1-int64" => {
+      let db = @cf.D1Database::from_env(env, "DB")
+      let _ = db
+        .prepare("CREATE TABLE IF NOT EXISTS big_ids (id INTEGER PRIMARY KEY, snowflake TEXT)")
+        .run()
+      let _ = db.prepare("DELETE FROM big_ids").run()
+      let q_safe = @cf.SqlQuery::new()
+      q_safe <+ "INSERT INTO big_ids (id, snowflake) VALUES (\{9007199254740991L}, \{"9007199254740993"})"
+      let _ = db.run_query(q_safe)
+      let q_read = @cf.SqlQuery::new()
+      q_read <+ "SELECT id, snowflake FROM big_ids WHERE snowflake = \{"9007199254740993"}"
+      let read_res = db.query(q_read)
+      let read_row = @cf.js_to_json(read_res.results[0])
+
+      let q_unsafe = @cf.SqlQuery::new()
+      q_unsafe <+ "SELECT \{9007199254740992L}"
+      let unsafe_err : Ref[String] = { val: "" }
+      let _ = try {
+        let _ = db.query(q_unsafe)
+        ()
+      } catch {
+        @cf.CfError::CfError(msg) => unsafe_err.val = msg
+      }
+      @http.Response::json({
+        "read_row": read_row,
+        "unsafe_rejected": unsafe_err.val.contains("9007199254740991") &&
+          unsafe_err.val.contains("Text"),
+      })
+    }
+    "/queue-log" => {
+      let kv = @cf.KVNamespace::from_env(env, "KV")
+      let raw = kv.get_text("q-log").unwrap_or("[]")
+      @http.Response::json_str(raw)
     }
     "/kv-r2" => {
       let kv = @cf.KVNamespace::from_env(env, "KV")
@@ -333,8 +494,46 @@ pub async fn fetch(
       let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch("https://do/ws", headers=[("Upgrade", "websocket")])
     }
+    "/do/int64-and-null" => {
+      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      stub.fetch("https://do/do/int64-and-null")
+    }
+    "/do/forward" => {
+      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      stub.fetch_request(req)
+    }
     _ => @http.Response::not_found()
   }
+}
+
+///|
+pub async fn queue(
+  batch : @bindings.MessageBatch,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit raise Error {
+  let kv = @cf.KVNamespace::from_env(env, "KV")
+  let prev = match kv.get_json("q-log") {
+    Some(Json::Array(arr)) => arr
+    _ => []
+  }
+  for m in batch.messages {
+    let label = match m.body {
+      Json::Object(obj) =>
+        match obj.get("label") {
+          Some(Json::String(s)) => s
+          _ => ""
+        }
+      _ => ""
+    }
+    prev.push({ "label": label, "attempts": m.attempts })
+    // H3: retry "bad" on attempt 1 BEFORE calling ack_all()!
+    if label == "bad" && m.attempts == 1 {
+      batch.retry(m.id)
+    }
+  }
+  kv.put_text("q-log", Json::array(prev).stringify())
+  batch.ack_all()
 }
 `;
 
@@ -437,12 +636,23 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
               DB: { type: "d1", id: "ergo-db" },
               KV: { type: "kv", id: "ergo-kv" },
               BUCKET: { type: "r2", name: "ergo-bucket" },
+              JOBS: { type: "queue", name: "ergo-jobs" },
               ERGO_DO: {
                 type: "durable-object",
                 worker: workerName,
                 exportName: "ErgoDo",
               },
             },
+            triggers: [
+              {
+                type: "queue",
+                name: "ergo-jobs",
+                maxBatchSize: 2,
+                maxBatchTimeout: 0,
+                maxRetries: 1,
+                retryDelay: 0,
+              },
+            ],
             exports: {
               ErgoDo: {
                 type: "durable-object",
@@ -602,6 +812,154 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
     ws.send("ping-direct");
     const ev = await msgPromise;
     expect(ev.data).toBe("do-echo:ping-direct");
+    ws.close(1000, "done");
+  });
+
+  it("H1: bad header after await and raw JS throw after await settle cleanly instead of hanging in workerd", async () => {
+    const settleOrTimeout = (promise) =>
+      Promise.race([
+        promise.then(
+          (r) => ({ ok: true, status: r.status }),
+          (e) => ({ ok: false, error: String(e) }),
+        ),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Request hung!")), 5_000),
+        ),
+      ]);
+
+    const badHdr = await settleOrTimeout(
+      mf.dispatchFetch("https://example.com/bad-header-after-await"),
+    );
+    expect(badHdr.ok ? badHdr.status >= 500 : Boolean(badHdr.error)).toBe(true);
+
+    const jsThrow = await settleOrTimeout(
+      mf.dispatchFetch("https://example.com/js-throw-after-await"),
+    );
+    expect(jsThrow.ok ? jsThrow.status >= 500 : Boolean(jsThrow.error)).toBe(true);
+  });
+
+  it("H2 + R2Bucket::put_stream: conditional onlyIf returns PreconditionFailed(R2Object) and get_object returns None in workerd", async () => {
+    const resp = await mf.dispatchFetch("https://example.com/r2-conditional");
+    const text = await resp.text();
+    expect(resp.status, text).toBe(200);
+    expect(JSON.parse(text)).toEqual({
+      cond_fail: {
+        kind: "precondition_failed",
+        key: "cond.txt",
+        etag_match: true,
+      },
+      get_obj_on_fail_is_none: true,
+      cond_ok_text: "hello-r2-stream",
+      cond_missing: true,
+    });
+  });
+
+  it("H3: Queue batch.retry(bad) followed by batch.ack_all() preserves retry in real workerd", async () => {
+    const producer = await mf.getQueueProducer("JOBS");
+    await producer.sendBatch([
+      { body: { label: "good" } },
+      { body: { label: "bad" } },
+    ]);
+
+    let deliveries = [];
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const r = await mf.dispatchFetch("https://example.com/queue-log");
+      deliveries = await r.json();
+      if (deliveries.some((d) => d.label === "bad" && d.attempts === 2)) {
+        break;
+      }
+      await new Promise((res) => setTimeout(res, 100));
+    }
+
+    const goodAttempts = deliveries
+      .filter((d) => d.label === "good")
+      .map((d) => d.attempts);
+    const badAttempts = deliveries
+      .filter((d) => d.label === "bad")
+      .map((d) => d.attempts);
+    expect(goodAttempts).toEqual([1]);
+    expect(badAttempts).toEqual([1, 2]);
+  }, 15_000);
+
+  it("H4 + M3: Int64 > 2^53 rejected cleanly on both D1 and DO SqlStorage, and DO rows_as/one_as decode NULL Option fields", async () => {
+    const d1Resp = await mf.dispatchFetch("https://example.com/d1-int64");
+    const d1Text = await d1Resp.text();
+    expect(d1Resp.status, d1Text).toBe(200);
+    expect(JSON.parse(d1Text)).toEqual({
+      read_row: { id: 9007199254740991, snowflake: "9007199254740993" },
+      unsafe_rejected: true,
+    });
+
+    const doResp = await mf.dispatchFetch("https://example.com/do/int64-and-null");
+    const doText = await doResp.text();
+    expect(doResp.status, doText).toBe(200);
+    expect(JSON.parse(doText)).toEqual({
+      safe_int64_ok: true,
+      one_null_ok: true,
+      all_count: 1,
+      unsafe_rejected: true,
+      raw_unsafe_rejected: true,
+    });
+  });
+
+  it("M1: chunked multipart body over 16 MiB (no Content-Length) is rejected cleanly in workerd", async () => {
+    const encoder = new TextEncoder();
+    const chunk = new Uint8Array(1024 * 1024); // 1 MiB
+    let count = 0;
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (count === 0) {
+          controller.enqueue(
+            encoder.encode(
+              '--b123\r\nContent-Disposition: form-data; name="file"; filename="huge.bin"\r\nContent-Type: application/octet-stream\r\n\r\n',
+            ),
+          );
+        }
+        count += 1;
+        if (count <= 18) {
+          controller.enqueue(chunk);
+        } else {
+          controller.enqueue(encoder.encode("\r\n--b123--\r\n"));
+          controller.close();
+        }
+      },
+    });
+    const resp = await mf.dispatchFetch("https://example.com/form", {
+      method: "POST",
+      headers: { "content-type": "multipart/form-data; boundary=b123" },
+      body: stream,
+      duplex: "half",
+    });
+    const body = await resp.text();
+    expect(resp.status).toBe(413);
+    expect(body).toContain("Multipart body too large");
+  });
+
+  it("DurableObjectStub::fetch_request forwards POST body/headers and WebSocket upgrades directly in workerd", async () => {
+    const postResp = await mf.dispatchFetch("https://example.com/do/forward", {
+      method: "POST",
+      headers: { "x-forward-test": "one-liner" },
+      body: "proxied-payload",
+    });
+    expect(postResp.status).toBe(200);
+    expect(await postResp.json()).toEqual({
+      method: "POST",
+      header: "one-liner",
+      body: "proxied-payload",
+    });
+
+    const wsResp = await mf.dispatchFetch("https://example.com/do/forward", {
+      headers: { Upgrade: "websocket" },
+    });
+    expect(wsResp.status).toBe(101);
+    const ws = wsResp.webSocket;
+    expect(ws).toBeTruthy();
+    ws.accept();
+    const msgPromise = waitForWsEvent(ws, "message");
+    ws.send("via-fetch-request");
+    const ev = await msgPromise;
+    expect(ev.data).toBe("do-echo:via-fetch-request");
     ws.close(1000, "done");
   });
 });

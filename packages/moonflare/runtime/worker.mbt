@@ -31,23 +31,17 @@ extern "js" fn js_env_var_raw(
   #| }
 
 ///|
-extern "js" fn js_promise_then(
-  p : @cf_sys.JsValue,
-  on_ok : (@cf_sys.JsValue) -> Unit,
-  on_err : (String) -> Unit,
-) -> Unit =
-  #| (p, ok, err) => {
-  #|   Promise.resolve(p).then(
-  #|     (v) => ok(v),
-  #|     (e) => err(e && e.message ? String(e.message) : String(e)),
-  #|   );
-  #| }
+extern "js" fn js_err_msg(e : @cf_sys.JsValue) -> String =
+  #| (e) => e && e.message ? String(e.message) : String(e)
 
 ///|
 extern "js" fn js_new_promise(
-  executor : ((@cf_sys.JsValue) -> Unit, (String) -> Unit) -> Unit,
+  executor : ((@cf_sys.JsValue) -> Unit, (@cf_sys.JsValue) -> Unit) -> Unit,
 ) -> @cf_sys.JsValue =
-  #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg) => reject(new Error(msg))))
+  #| (exec) => new Promise((resolve, reject) => exec(
+  #|   resolve,
+  #|   (e) => reject(e instanceof Error ? e : new Error(String(e))),
+  #| ))
 
 ///|
 extern "js" fn js_ctx_wait_until(
@@ -76,7 +70,9 @@ extern "js" fn js_ctx_is_stale(ctx : @cf_sys.JsValue) -> Bool =
 /// Await any JavaScript Promise directly via MoonBit's CPS `%async.suspend`.
 pub async fn await_js(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise HostError {
   suspend(fn(on_ok, on_err) {
-    js_promise_then(p, on_ok, fn(msg) { on_err(HostError(msg)) })
+    @cf_sys.promise_then_raw(p, on_ok, fn(e) {
+      on_err(HostError(js_err_msg(e)))
+    })
   })
 }
 
@@ -97,13 +93,15 @@ pub fn run_js_promise(
   work : async () -> @cf_sys.JsValue raise Error,
 ) -> @cf_sys.JsValue {
   js_new_promise(fn(resolve, reject) {
-    run_async(async fn() noraise {
-      try {
-        let v = work()
-        resolve(v)
-      } catch {
-        err => reject("\{err}")
-      }
+    @cf_sys.run_with_reject_scope(reject, fn() {
+      run_async(async fn() noraise {
+        try {
+          let v = work()
+          resolve(v)
+        } catch {
+          err => reject(@cf_sys.js_from_string("\{err}"))
+        }
+      })
     })
   })
 }

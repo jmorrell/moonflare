@@ -25,7 +25,6 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, "..");
 export const RUNTIME_JS_DIR = path.join(REPO_ROOT, "runtime-js");
-export const VALID_TARGETS = ["js"];
 export const MOON_BIN_DIR = path.join(os.homedir(), ".moon", "bin");
 
 /** Vite watch ignore globs for generated wrapper dirs and build output. */
@@ -262,66 +261,6 @@ function copyJsString(src, i) {
     i++;
   }
   return [i, s];
-}
-
-const REGEX_PREFIX_KEYWORDS = new Set([
-  "return",
-  "case",
-  "throw",
-  "in",
-  "of",
-  "typeof",
-  "void",
-  "delete",
-  "new",
-  "else",
-  "do",
-  "yield",
-  "await",
-]);
-
-function isRegexStart(s, slashIdx) {
-  let k = slashIdx - 1;
-  while (k >= 0 && /\s/.test(s[k])) k--;
-  if (k < 0) return true;
-  const prev = s[k];
-  if ("([{,;:=!?&|^~+-*%<>".includes(prev)) return true;
-  if (/[A-Za-z0-9_$]/.test(prev)) {
-    let start = k;
-    while (start > 0 && /[A-Za-z0-9_$]/.test(s[start - 1])) start--;
-    return REGEX_PREFIX_KEYWORDS.has(s.slice(start, k + 1));
-  }
-  return false;
-}
-
-function skipJsRegexLiteral(s, start) {
-  let i = start + 1;
-  let inClass = false;
-  const n = s.length;
-  while (i < n) {
-    const ch = s[i];
-    if (ch === "\\") {
-      i += 2;
-      continue;
-    }
-    if (
-      ch === "\n" ||
-      ch === "\r" ||
-      ch === "\u2028" ||
-      ch === "\u2029"
-    ) {
-      return start + 1;
-    }
-    if (ch === "[") inClass = true;
-    else if (ch === "]") inClass = false;
-    else if (ch === "/" && !inClass) {
-      i++;
-      while (i < n && /[A-Za-z]/.test(s[i])) i++;
-      return i;
-    }
-    i++;
-  }
-  return start + 1;
 }
 
 /**
@@ -959,11 +898,6 @@ export function scanBalancedParens(text, openIndex) {
   return -1;
 }
 
-/** Deprecated alias retained for any external importers. */
-export function stripComments(source) {
-  return stripMoonbitComments(source);
-}
-
 /**
  * Scan a string-literal-aware balanced delimiter body. Starting just after the
  * opening delimiter at `openIndex`, returns the text up to (and excluding) the
@@ -1001,12 +935,6 @@ export function extractBalancedBlock(text, openIndex, open = "{", close = "}") {
     }
     if (ch === '"' || ch === "'" || ch === "`") {
       const end = skipJsString(text, i);
-      out += text.slice(i, end);
-      i = end;
-      continue;
-    }
-    if (ch === "/" && text[i + 1] !== "/" && text[i + 1] !== "*" && isRegexStart(text, i)) {
-      const end = skipJsRegexLiteral(text, i);
       out += text.slice(i, end);
       i = end;
       continue;
@@ -1076,16 +1004,6 @@ export const MOONBIT_PRIMITIVES = new Set([
   "Set",
   "BigInt",
 ]);
-
-export function resolveTarget(options = {}) {
-  const target = String(options.target ?? process.env.MOONFLARE_TARGET ?? "js");
-  if (!VALID_TARGETS.includes(target)) {
-    throw new Error(
-      `[moonflare/vite] Unknown target "${target}". Expected one of: ${VALID_TARGETS.join(", ")}`,
-    );
-  }
-  return target;
-}
 
 /**
  * Merge auto-discovered Durable Objects / WorkerEntrypoints with any explicit
@@ -1966,6 +1884,7 @@ export function compileMoonbitPackage({
   pkgDir,
   target = "js",
   release,
+  discovery = undefined,
 }) {
   if (target !== "js") {
     throw new Error(
@@ -1985,7 +1904,7 @@ export function compileMoonbitPackage({
       pipelineEntrypoints = [],
       watchFiles: discoveredWatchFiles,
       importedAliases,
-    } = discoverPackage({ moduleRoot, moduleName, pkgDir, target });
+    } = discovery ?? discoverPackage({ moduleRoot, moduleName, pkgDir, target });
     const rawWatchFiles = [...discoveredWatchFiles];
     const workManifest = path.join(buildRoot, "moon.work");
     if (fs.existsSync(workManifest)) rawWatchFiles.push(workManifest);

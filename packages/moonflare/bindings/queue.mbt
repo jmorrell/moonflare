@@ -8,15 +8,16 @@ extern "js" fn js_queue_timestamp_ms(msg : @cf_sys.JsValue) -> Double =
 
 ///|
 extern "js" fn js_queue_ack_all(batch : @cf_sys.JsValue) -> Unit =
-  #| (b) => { if (typeof b.ackAll === "function") b.ackAll(); }
+  #| (b) => { if (b && typeof b.ackAll === "function") b.ackAll(); }
 
 ///|
 extern "js" fn js_queue_retry_all(batch : @cf_sys.JsValue) -> Unit =
-  #| (b) => { if (typeof b.retryAll === "function") b.retryAll(); }
+  #| (b) => { if (b && typeof b.retryAll === "function") b.retryAll(); }
 
 ///|
 extern "js" fn js_queue_ack_id(batch : @cf_sys.JsValue, id : String) -> Unit =
   #| (b, id) => {
+  #|   if (!b) return;
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
   #|   const found = msgs.find((m) => m && String(m.id) === id) || null;
   #|   if (found && typeof found.ack === "function") found.ack();
@@ -30,6 +31,7 @@ extern "js" fn js_queue_retry_id(
   delay : @cf_sys.JsValue,
 ) -> Unit =
   #| (b, id, delay) => {
+  #|   if (!b) return;
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
   #|   const found = msgs.find((m) => m && String(m.id) === id) || null;
   #|   const opts = delay != null ? { delaySeconds: delay } : undefined;
@@ -44,7 +46,7 @@ extern "js" fn js_queue_retry_id(
 pub fn on_queue(
   handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
-  register_js_queue(async fn(raw_batch, env, ctx) {
+  register_js_event("queue", async fn(raw_batch, env, ctx) {
     let queue_name = js_prop_str_or(raw_batch, "queue", "")
     let raw_msgs = @cf_sys.js_object_get(raw_batch, "messages")
     let len = @cf_sys.js_array_length(raw_msgs)
@@ -68,24 +70,7 @@ pub fn on_queue(
         raw_body,
       })
     }
-    let batch = MessageBatch::new(queue_name, messages)
+    let batch = MessageBatch::new(queue_name, messages, raw_batch)
     handler(batch, env, ctx)
-    if batch.ack_all_flag {
-      js_queue_ack_all(raw_batch)
-    }
-    if batch.retry_all_flag {
-      js_queue_retry_all(raw_batch)
-    }
-    for id in batch.acks {
-      js_queue_ack_id(raw_batch, id)
-    }
-    for r in batch.retries {
-      let (id, delay_seconds) = r
-      let delay_arg = match delay_seconds {
-        Some(d) => @cf_sys.js_from_int(d)
-        None => @cf_sys.js_undefined()
-      }
-      js_queue_retry_id(raw_batch, id, delay_arg)
-    }
   })
 }

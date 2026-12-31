@@ -302,7 +302,8 @@ test "Router default error fallback returns 500" {
     body.val = response_text(resp)
   })
   assert_eq(status.val, 500)
-  assert_true(body.val.contains("Internal Server Error"))
+  assert_eq(body.val, "Internal Server Error")
+  assert_false(body.val.contains("kaboom"))
 }
 
 ///|

@@ -292,32 +292,14 @@ export function renderDurableObjectMoonbitCode({
       preferredJsonAlias,
     };
 
-    const mapName = `mf_do_${cls}_instances`;
     const getterName = `mf_do_${cls}_get`;
 
     helperBlocks.push(`///|
-let ${mapName} : Map[String, (Int, @${userAlias}.${cls})] = Map([])
-
-///|
 async fn ${getterName}(
   ctx : @bindings.DurableObjectContext,
   env : @runtime.Env,
 ) -> @${userAlias}.${cls} raise Error {
-  match ${mapName}.get(ctx.do_id) {
-    Some((inc, inst)) if inc == ctx.incarnation => inst
-    _ => {
-      ctx.block_concurrency_while(async fn() {
-        match ${mapName}.get(ctx.do_id) {
-          Some((inc, inst)) if inc == ctx.incarnation => inst
-          _ => {
-            let inst : @${userAlias}.${cls} = @bindings.DurableObject::init(ctx, env)
-            ${mapName}.set(ctx.do_id, (ctx.incarnation, inst))
-            inst
-          }
-        }
-      })
-    }
-  }
+  ctx.get_or_init(async fn() { @bindings.DurableObject::init(ctx, env) })
 }`);
 
     if (spec.hasFetch) {
@@ -567,17 +549,3 @@ export async function validateCloudflareConfigExports({
     }
   }
 }
-
-/**
- * Backward-compatible alias: validate Durable Object (and WorkerEntrypoint)
- * exports declared in `cloudflare.config.*` against discovered classes.
- */
-export function validateCloudflareDurableObjectExports(opts) {
-  return validateCloudflareConfigExports(opts);
-}
-
-/**
- * Backward-compatible alias for callers that still use the older name.
- */
-export const validateExportedClassesAgainstConfig = validateCloudflareConfigExports;
-export const validateDurableObjectsAgainstConfig = validateCloudflareConfigExports;

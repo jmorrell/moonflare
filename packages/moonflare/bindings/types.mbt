@@ -127,26 +127,28 @@ pub fn SqlStorageRawResult::rows_json(
 }
 
 ///|
-/// Decode every row of a SQL result into a typed value.
+/// Decode every row of a SQL result into a typed value (handling SQLite `NULL`
+/// columns identically to D1 via `@cf_sys.decode_sql_row`).
 pub fn[T : FromJson] SqlStorageResult::rows_as(
   self : SqlStorageResult,
 ) -> Array[T] raise @json.JsonDecodeError {
-  let out : Array[T] = []
+  let out : Array[T] = Array(capacity=self.rows.length())
   for row in self.rows {
-    let item : T = @json.from_json(row)
+    let item : T = @cf_sys.decode_sql_row(row)
     out.push(item)
   }
   out
 }
 
 ///|
-/// Decode the first row of a SQL result into a typed value, if present.
+/// Decode the first row of a SQL result into a typed value, if present
+/// (handling SQLite `NULL` columns identically to D1 via `@cf_sys.decode_sql_row`).
 pub fn[T : FromJson] SqlStorageResult::one_as(
   self : SqlStorageResult,
 ) -> T? raise @json.JsonDecodeError {
   match self.one() {
     Some(row) => {
-      let item : T = @json.from_json(row)
+      let item : T = @cf_sys.decode_sql_row(row)
       Some(item)
     }
     None => None
@@ -276,36 +278,28 @@ pub fn QueueMessage::body_structured(
 ///|
 /// Batch of messages delivered to an `on_queue` consumer.
 ///
-/// After the handler completes, recorded batch-level (`ack_all`, `retry_all`)
-/// and per-message (`ack`, `retry`) actions are executed sequentially:
-/// `ack_all`, `retry_all`, per-message `ack`s, then per-message `retry`s.
+/// Calls to `ack`, `retry`, `ack_all`, and `retry_all` invoke the underlying
+/// Cloudflare Queues JS methods immediately in the exact order called,
+/// preserving workerd's precedence rules (e.g. `batch.retry(bad); batch.ack_all()`
+/// retries `bad` and acknowledges the remaining messages).
 pub(all) struct MessageBatch {
   queue_name : String
   messages : Array[QueueMessage]
-  priv mut ack_all_flag : Bool
-  priv mut retry_all_flag : Bool
-  priv acks : Array[String]
-  priv retries : Array[(String, Int32?)]
+  priv raw_batch : @cf_sys.JsValue
 }
 
 ///|
 fn MessageBatch::new(
   queue_name : String,
   messages : Array[QueueMessage],
+  raw_batch : @cf_sys.JsValue,
 ) -> MessageBatch {
-  {
-    queue_name,
-    messages,
-    ack_all_flag: false,
-    retry_all_flag: false,
-    acks: [],
-    retries: [],
-  }
+  { queue_name, messages, raw_batch }
 }
 
 ///|
 pub fn MessageBatch::ack(self : MessageBatch, id : String) -> Unit {
-  self.acks.push(id)
+  js_queue_ack_id(self.raw_batch, id)
 }
 
 ///|
@@ -314,17 +308,21 @@ pub fn MessageBatch::retry(
   id : String,
   delay_seconds? : Int32,
 ) -> Unit {
-  self.retries.push((id, delay_seconds))
+  let delay_arg = match delay_seconds {
+    Some(d) => @cf_sys.js_from_int(d)
+    None => @cf_sys.js_undefined()
+  }
+  js_queue_retry_id(self.raw_batch, id, delay_arg)
 }
 
 ///|
 pub fn MessageBatch::ack_all(self : MessageBatch) -> Unit {
-  self.ack_all_flag = true
+  js_queue_ack_all(self.raw_batch)
 }
 
 ///|
 pub fn MessageBatch::retry_all(self : MessageBatch) -> Unit {
-  self.retry_all_flag = true
+  js_queue_retry_all(self.raw_batch)
 }
 
 ///|

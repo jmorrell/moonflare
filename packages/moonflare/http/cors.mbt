@@ -15,6 +15,11 @@ pub(all) struct Cors {
 /// Build a `Cors` configuration.
 ///
 /// Defaults to allowing all origins (`["*"]`) and standard HTTP methods.
+///
+/// Security: when `credentials=true`, wildcard `"*"` entries in `origins` are
+/// ignored (fail-closed) rather than reflecting arbitrary `Origin` headers with
+/// `Access-Control-Allow-Credentials: true`. Pass explicit allowed origins
+/// (e.g. `origins=["https://app.example.com"]`) whenever `credentials=true`.
 pub fn Cors::new(
   origins~ : Array[String] = ["*"],
   methods~ : Array[String] = [
@@ -37,16 +42,16 @@ pub fn Cors::permissive() -> Cors {
 ///|
 fn cors_resolve_origin(self : Cors, req : Request) -> (String, Bool)? {
   let req_origin = req.header("origin")
-  let has_wildcard = self.origins.contains("*")
-  if has_wildcard {
-    if self.credentials {
-      match req_origin {
-        Some(origin) if origin.length() > 0 => Some((origin, true))
-        _ => None
-      }
-    } else {
-      Some(("*", false))
+  if self.credentials {
+    // Never reflect arbitrary origins via wildcard `"*"` when credentials are enabled.
+    match req_origin {
+      Some(origin) if origin.length() > 0 &&
+        origin != "*" &&
+        self.origins.contains(origin) => Some((origin, true))
+      _ => None
     }
+  } else if self.origins.contains("*") {
+    Some(("*", false))
   } else {
     match req_origin {
       Some(origin) =>

@@ -900,17 +900,18 @@ extern "js" fn js_create_test_helpers_with(
   #|     };
   #|   };
   #|   H.drainWaitUntil = async (ctx) => {
-  #|     let firstErr = null;
   #|     while (ctx && Array.isArray(ctx.__pending) && ctx.__pending.length > 0) {
   #|       const batch = ctx.__pending.splice(0, ctx.__pending.length);
-  #|       await H.NativePromise.all(batch.map((entry) => entry.promise));
-  #|       for (const entry of batch) {
-  #|         if (!entry.ok && firstErr == null) {
-  #|           firstErr = entry.err || "wait_until task rejected";
-  #|         }
-  #|       }
+  #|       await H.NativePromise.all(
+  #|         batch.map((entry) =>
+  #|           H.NativePromiseThen.call(entry.promise, () => {
+  #|             if (!entry.ok) {
+  #|               throw new Error(entry.err || "wait_until task rejected");
+  #|             }
+  #|           }),
+  #|         ),
+  #|       );
   #|     }
-  #|     if (firstErr != null) throw new Error(firstErr);
   #|   };
   #|   H.bytesToBase64 = (bytes) => {
   #|     if (bytes.length === 0) return "";

@@ -157,7 +157,7 @@ describe(".mbti parser", () => {
 });
 
 describe("renderDurableObjectMoonbitCode single-flight init", () => {
-  it("emits a double-checked block_concurrency_while instance getter", () => {
+  it("emits an instance-scoped ctx.get_or_init getter with no global map or incarnation counter", () => {
     const { durableObjects } = discoverPackage({
       moduleRoot: EXAMPLES_ROOT,
       moduleName: MODULE_NAME,
@@ -168,16 +168,10 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
       userAlias: "cf-do-sqlite",
     });
     const source = helperBlocks.join("\n\n");
-    expect(source).toContain("block_concurrency_while");
-    expect(source).toContain("mf_do_Notes_instances.get(ctx.do_id)");
-    // The getter double-checks the cache INSIDE block_concurrency_while AND
-    // compares incarnation so recreated DO instances re-run init().
-    const occurrences = source.split("mf_do_Notes_instances.get(ctx.do_id)").length - 1;
-    expect(occurrences).toBeGreaterThanOrEqual(2);
-    const incChecks = source.split("if inc == ctx.incarnation => inst").length - 1;
-    expect(incChecks).toBeGreaterThanOrEqual(2);
-    expect(source).toContain("mf_do_Notes_instances.set(ctx.do_id, (ctx.incarnation, inst))");
+    expect(source).toContain("ctx.get_or_init(");
     expect(source).toContain("@bindings.DurableObject::init(ctx, env)");
+    expect(source).not.toContain("mf_do_Notes_instances");
+    expect(source).not.toContain("ctx.incarnation");
   });
 
   it("uses generic @json.from_json / ToJson::to_json marshaling", () => {
@@ -352,6 +346,69 @@ describe("generateMoonflareTypes", () => {
       // accessor fallback is the generic namespace even though `NotesStub`
       // exists independently.
       expect(result.content).toContain("struct NotesStub {");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("escapes MoonBit keywords (test, try, catch, is, in, using) and rejects AppExports snake_case collisions", async () => {
+    const dir = createScratchPackage();
+    try {
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "kw-probe",',
+          '    entrypoint: "./worker.mbt",',
+          "    env: {",
+          '      TEST: bindings.text("a"),',
+          '      TRY: bindings.text("b"),',
+          '      CATCH: bindings.text("c"),',
+          '      IS: bindings.text("d"),',
+          '      IN: bindings.text("e"),',
+          '      USING: bindings.text("f"),',
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      const res = await generateMoonflareTypes({
+        pkgDir: dir,
+        moduleRoot: dir,
+        moduleName: "testprobe",
+      });
+      for (const kw of ["test_", "try_", "catch_", "is_", "in_", "using_"]) {
+        expect(res.content).toContain(`pub async fn AppEnv::${kw}(self : AppEnv)`);
+      }
+
+      // AppExports collision check (`FooBar` and `FOO_BAR` both map to `foo_bar`).
+      fs.writeFileSync(
+        path.join(dir, "cloudflare.config.ts"),
+        [
+          'import { defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "col-probe",',
+          '    entrypoint: "./worker.mbt",',
+          "    exports: {",
+          "      FooBar: exports.worker(),",
+          "      FOO_BAR: exports.worker(),",
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      await expect(
+        generateMoonflareTypes({
+          pkgDir: dir,
+          moduleRoot: dir,
+          moduleName: "testprobe",
+        }),
+      ).rejects.toThrow(/AppExports keys "FooBar" and "FOO_BAR" both map to method "foo_bar"/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

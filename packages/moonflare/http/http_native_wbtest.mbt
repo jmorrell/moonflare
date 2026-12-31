@@ -50,7 +50,7 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
     Some("text/event-stream; charset=utf-8"),
   )
   assert_eq(resp.header("cache-control"), Some("no-cache"))
-  match resp.stream_body {
+  match resp.stream_js() {
     Some(raw) => {
       let stream = ReadableStream::from_js(raw)
       let all = stream.read_all() catch { _ => b"" }
@@ -343,3 +343,194 @@ async test "Request::form_data delegates to native V8 request.formData() for Req
     _ => assert_true(false)
   }
 }
+
+///|
+extern "js" fn js_make_chunked_oversized_multipart_request(
+  cancel_flag : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (flag) => {
+  #|   // Streaming ReadableStream with NO Content-Length header producing > 16 MiB.
+  #|   let emitted = 0;
+  #|   const chunk = new Uint8Array(1024 * 1024); // 1 MiB per pull
+  #|   const stream = new ReadableStream({
+  #|     pull(controller) {
+  #|       if (emitted === 0) {
+  #|         controller.enqueue(new TextEncoder().encode("--b123\r\nContent-Disposition: form-data; name=\"big\"; filename=\"big.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n"));
+  #|       }
+  #|       emitted += 1;
+  #|       if (emitted <= 20) {
+  #|         controller.enqueue(chunk);
+  #|       } else {
+  #|         controller.enqueue(new TextEncoder().encode("\r\n--b123--\r\n"));
+  #|         controller.close();
+  #|       }
+  #|     },
+  #|     cancel() {
+  #|       flag.cancelled = true;
+  #|     },
+  #|   });
+  #|   return {
+  #|     method: "POST",
+  #|     url: "https://example.com/upload",
+  #|     headers: new Headers({ "content-type": "multipart/form-data; boundary=b123" }),
+  #|     body: stream,
+  #|     cf: null,
+  #|   };
+  #| }
+
+///|
+async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart without Content-Length, 1000-part cap, and boundary cap" {
+  // 1. Chunked multipart stream > 16 MiB without Content-Length
+  let flag = @cf_sys.js_object_new()
+  let chunked_req = Request::from_js(
+    js_make_chunked_oversized_multipart_request(flag),
+  )
+  let chunked_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = chunked_req.form_data()
+    ()
+  } catch {
+    @runtime.HostError(msg) => chunked_err.val = Some(msg)
+  }
+  assert_true(chunked_err.val.unwrap_or("").contains("too large"))
+  assert_eq(@cf_sys.js_as_bool(@cf_sys.js_object_get(flag, "cancelled")), true)
+
+  // 2. > 1000 parts rejected
+  let buf = StringBuilder()
+  for i = 0; i < 1001; i = i + 1 {
+    buf.write_string(
+      "--b\r\nContent-Disposition: form-data; name=\"f\{i}\"\r\n\r\nv\r\n",
+    )
+  }
+  buf.write_string("--b--\r\n")
+  let many_parts_req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers=[("content-type", "multipart/form-data; boundary=b")],
+    body=@runtime.encode_utf8(buf.to_string()),
+  )
+  let parts_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = many_parts_req.form_data()
+    ()
+  } catch {
+    @runtime.HostError(msg) => parts_err.val = Some(msg)
+  }
+  assert_true(parts_err.val.unwrap_or("").contains("1000"))
+
+  // 3. Oversized boundary (> 70 chars) rejected
+  let long_boundary = "a".repeat(71)
+  let bad_b_req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/upload"),
+    headers=[
+      ("content-type", "multipart/form-data; boundary=\{long_boundary}"),
+    ],
+    body=@runtime.encode_utf8("--\{long_boundary}--\r\n"),
+  )
+  let boundary_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = bad_b_req.form_data()
+    ()
+  } catch {
+    @runtime.HostError(msg) => boundary_err.val = Some(msg)
+  }
+  assert_true(boundary_err.val.unwrap_or("").contains("boundary"))
+}
+
+///|
+extern "js" fn js_make_native_response_with_status_text() -> @cf_sys.JsValue =
+  #| () => new Response("streamed-body", { status: 201, statusText: "Created Custom", headers: { "x-orig": "1" } })
+
+///|
+async test "H1/M5: Response::to_js_response guards invalid headers and consumed native bodies, preserves statusText" {
+  // Invalid CRLF header raises HostError cleanly instead of raw JS throw
+  let bad_redir = Response::redirect("https://a.com/\r\nbad")
+  let bad_err : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = bad_redir.to_js_response()
+    ()
+  } catch {
+    @runtime.HostError(_) => bad_err.val = true
+  }
+  assert_eq(bad_err.val, true)
+
+  // Native response with_header preserves statusText and headers
+  let native_resp = Response::from_js(js_make_native_response_with_status_text())
+  assert_eq(native_resp.is_buffered(), false)
+  let modified = native_resp.with_header("x-added", "yes")
+  let js_out = modified.to_js_response()
+  assert_eq(
+    @cf_sys.js_as_string(@cf_sys.js_object_get(js_out, "statusText")),
+    "Created Custom",
+  )
+
+  // Consuming a fetched response then wrapping with_header fails cleanly on to_js_response
+  let consumed_resp = Response::from_js(
+    js_make_native_response_with_status_text(),
+  )
+  let txt = consumed_resp.read_text()
+  assert_eq(txt, "streamed-body")
+  let wrapped = consumed_resp.with_header("x-after", "1")
+  let consumed_err : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = wrapped.to_js_response()
+    ()
+  } catch {
+    @runtime.HostError(msg) => consumed_err.val = msg.contains("consumed")
+  }
+  assert_eq(consumed_err.val, true)
+}
+
+///|
+extern "js" fn js_make_single_read_request() -> @cf_sys.JsValue =
+  #| () => new Request("https://example.com/api/items", { method: "POST", body: "hello-mount" })
+
+///|
+async test "M7: Request::with_pathname shares body_state and caches with parent" {
+  let req = Request::from_js(js_make_single_read_request())
+  let sub = req.with_pathname("/items")
+  // Sub-router reads body -> parent sees cached body without re-reading consumed stream
+  assert_eq(sub.text(), "hello-mount")
+  assert_eq(req.text(), "hello-mount")
+  assert_eq(@runtime.decode_utf8_lossy(req.bytes()), "hello-mount")
+
+  // Sub-router consumes stream -> parent sees Streaming and rejects double-read
+  let req2 = Request::from_js(js_make_single_read_request())
+  let sub2 = req2.with_pathname("/items")
+  let stream_opt = sub2.body_stream()
+  assert_true(stream_opt is Some(_))
+  let reused_err : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = req2.text()
+    ()
+  } catch {
+    @runtime.HostError(msg) => reused_err.val = msg.contains("Body already used")
+  }
+  assert_eq(reused_err.val, true)
+}
+
+///|
+async test "H1: JS throw after await inside run_js_promise rejects cleanly instead of hanging" {
+  let p = @runtime.run_js_promise(async fn() {
+    let _ = @runtime.await_js(js_resolved_promise())
+    js_throw_raw("post-await-boom")
+    @cf_sys.js_undefined()
+  })
+  let err_msg : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = @runtime.await_js(p)
+    ()
+  } catch {
+    @runtime.HostError(msg) => err_msg.val = Some(msg)
+  }
+  assert_eq(err_msg.val, Some("post-await-boom"))
+}
+
+///|
+extern "js" fn js_resolved_promise() -> @cf_sys.JsValue =
+  #| () => Promise.resolve(1)
+
+///|
+extern "js" fn js_throw_raw(msg : String) -> Unit =
+  #| (msg) => { throw new Error(msg); }

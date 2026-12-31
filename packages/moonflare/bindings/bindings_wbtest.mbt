@@ -338,7 +338,7 @@ extern "js" fn js_events_json(holder : @cf_sys.JsValue) -> String =
   #| (h) => JSON.stringify(h.events)
 
 ///|
-async test "native JS on_queue handles binary bodies and executes ack_all/retry_all/ack/retry sequentially" {
+async test "native JS on_queue handles binary bodies and executes ack/retry/ack_all/retry_all immediately in call order" {
   let sink_state = js_install_queue_sink()
   let seen_bodies : Ref[Array[(String, String, Bytes?)]] = { val: [], }
   on_queue((batch, _env, _ctx) => {
@@ -346,10 +346,11 @@ async test "native JS on_queue handles binary bodies and executes ack_all/retry_
     for m in batch.messages {
       seen_bodies.val.push((m.id, m.body.stringify(), m.body_bytes))
     }
+    // Call retry BEFORE ack_all so native call order is preserved (H3).
+    batch.retry("m-json", delay_seconds=30)
+    batch.ack("m-u8")
     batch.ack_all()
     batch.retry_all()
-    batch.ack("m-u8")
-    batch.retry("m-json", delay_seconds=30)
   })
   let holder = js_make_queue_parity_batch()
   let _ = @runtime.await_js(
@@ -369,8 +370,33 @@ async test "native JS on_queue handles binary bodies and executes ack_all/retry_
   assert_eq(seen_bodies.val[4], ("m-json", "{\"hello\":\"world\"}", None))
   assert_eq(
     js_events_json(holder),
-    "[[\"ackAll\"],[\"retryAll\"],[\"ack\",\"m-u8\"],[\"retry\",\"m-json\",{\"delaySeconds\":30}]]",
+    "[[\"retry\",\"m-json\",{\"delaySeconds\":30}],[\"ack\",\"m-u8\"],[\"ackAll\"],[\"retryAll\"]]",
   )
+
+  // Immediate execution also means earlier acks survive if the handler raises later.
+  let sink_state2 = js_install_queue_sink()
+  on_queue((batch, _env, _ctx) => {
+    batch.ack("m-u8")
+    raise @runtime.HostError("mid-batch boom")
+  })
+  let holder2 = js_make_queue_parity_batch()
+  let failed : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = @runtime.await_js(
+      js_invoke_registered_queue(
+        sink_state2,
+        @cf_sys.js_object_get(holder2, "batch"),
+        js_make_mock_env(),
+        @cf_sys.js_object_new(),
+      ),
+    )
+    ()
+  } catch {
+    @runtime.HostError(msg) => failed.val = msg.contains("mid-batch boom")
+  }
+  js_restore_queue_sink(sink_state2)
+  assert_eq(failed.val, true)
+  assert_eq(js_events_json(holder2), "[[\"ack\",\"m-u8\"]]")
 }
 
 ///|
@@ -490,4 +516,275 @@ async test "lossless StructuredValue across WebSocket attachments, Workflows, an
   let step : WorkflowStep = { raw: js_make_mock_wf_step(), }
   let step_res = step.do_step_structured("lossless", fn(_ctx) { payload })
   assert_eq(step_res, payload)
+}
+
+///|
+#derive(Eq, Debug, FromJson)
+priv struct NullableDoRow {
+  id : Int
+  name : String
+  note : String?
+}
+
+///|
+test "M3: SqlStorageResult::rows_as and one_as decode SQL NULL into Option fields identically to D1" {
+  let result : SqlStorageResult = {
+    rows: [
+      { "id": 1, "name": "alice", "note": null },
+      { "id": 2, "name": "bob", "note": "present" },
+    ],
+    column_names: ["id", "name", "note"],
+    rows_read: 2L,
+    rows_written: 0L,
+  }
+  let rows : Array[NullableDoRow] = result.rows_as()
+  assert_eq(rows, [
+    { id: 1, name: "alice", note: None },
+    { id: 2, name: "bob", note: Some("present") },
+  ])
+  let first : NullableDoRow? = result.one_as()
+  assert_eq(first, Some({ id: 1, name: "alice", note: None }))
+}
+
+///|
+extern "js" fn js_make_counting_do_env() -> @cf_sys.JsValue =
+  #| () => {
+  #|   let getCount = 0;
+  #|   let lastReq = null;
+  #|   const env = {
+  #|     MY_DO: {
+  #|       idFromName(n) { return { name: n }; },
+  #|       get(_id) {
+  #|         getCount += 1;
+  #|         const idNum = getCount;
+  #|         return {
+  #|           async echo(x) { return `${idNum}:${x}`; },
+  #|           async fetch(req) {
+  #|             lastReq = {
+  #|               url: req.url,
+  #|               method: req.method,
+  #|               hdr: req.headers.get("x-fwd"),
+  #|               body: await req.text(),
+  #|             };
+  #|             return new Response("forwarded-ok", { status: 201 });
+  #|           },
+  #|         };
+  #|       },
+  #|     },
+  #|     SVC: {
+  #|       async fetch(req) {
+  #|         return new Response(`svc:${req.method}:${new URL(req.url).pathname}:${req.headers.get("x-fwd")}:${await req.text()}`);
+  #|       },
+  #|     },
+  #|   };
+  #|   return { env, getCount: () => getCount, getLastReq: () => JSON.stringify(lastReq) };
+  #| }
+
+///|
+extern "js" fn js_call_int_fn(obj : @cf_sys.JsValue, name : String) -> Int32 =
+  #| (obj, name) => obj[name]() | 0
+
+///|
+extern "js" fn js_call_str_fn(obj : @cf_sys.JsValue, name : String) -> String =
+  #| (obj, name) => String(obj[name]())
+
+///|
+async test "M11 & Request forwarding: DurableObjectStub caches JS stub handle and forwards @http.Request" {
+  let holder = js_make_counting_do_env()
+  let env = @runtime.Env::from_js(@cf_sys.js_object_get(holder, "env"))
+  let stub = durable_object(env, "MY_DO").get_by_name("room-1")
+  assert_eq(stub.rpc("echo", args=[Json::string("a")]), Json::string("1:a"))
+  assert_eq(stub.rpc("echo", args=[Json::string("b")]), Json::string("1:b"))
+  // ns.get() must have been called exactly once for this stub!
+  assert_eq(js_call_int_fn(holder, "getCount"), 1)
+
+  let req = @http.Request::new(
+    @http.Method::Post,
+    @http.Url::parse("https://example.com/proxy/item"),
+    headers=[("x-fwd", "yes")],
+    body=@runtime.encode_utf8("payload-body"),
+  )
+  let do_resp = stub.fetch_request(req)
+  assert_eq(do_resp.status(), 201)
+  assert_eq(do_resp.read_text(), "forwarded-ok")
+  assert_eq(js_call_int_fn(holder, "getCount"), 1)
+  let req_json = js_call_str_fn(holder, "getLastReq")
+  assert_true(req_json.contains("\"method\":\"POST\""))
+  assert_true(req_json.contains("\"hdr\":\"yes\""))
+  assert_true(req_json.contains("\"body\":\"payload-body\""))
+
+  // ServiceFetcher::fetch_request with rewritten pathname
+  let sub_req = req.with_pathname("/rewritten")
+  let svc_resp = service(env, "SVC").fetch_request(sub_req)
+  assert_eq(svc_resp.read_text(), "svc:POST:/rewritten:yes:payload-body")
+}
+
+///|
+extern "js" fn js_make_bcw_probe_state() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const probe = { rejected: false, rejectionMsg: "" };
+  #|   const state = {
+  #|     id: { toString: () => "bcw-1", name: "bcw" },
+  #|     storage: {},
+  #|     async blockConcurrencyWhile(fn) {
+  #|       try {
+  #|         return await fn();
+  #|       } catch (err) {
+  #|         probe.rejected = true;
+  #|         probe.rejectionMsg = err && err.message ? String(err.message) : String(err);
+  #|         throw err;
+  #|       }
+  #|     },
+  #|   };
+  #|   return { state, probe };
+  #| }
+
+///|
+suberror CustomInitBoom {
+  CustomInitBoom(String)
+}
+
+///|
+impl Show for CustomInitBoom with output(self, logger) {
+  match self {
+    CustomInitBoom(msg) => logger.write_string("CustomInitBoom(\{msg})")
+  }
+}
+
+///|
+async test "M2 & H5: block_concurrency_while rejects JS promise on failure and get_or_init scopes instance to owner" {
+  let holder = js_make_bcw_probe_state()
+  let state = @cf_sys.js_object_get(holder, "state")
+  let probe = @cf_sys.js_object_get(holder, "probe")
+  let owner1 = @cf_sys.js_object_new()
+  let ctx1 = DurableObjectContext::from_js_state_owner("TestDo", state, owner1)
+
+  // Failure inside block_concurrency_while must reject the JS promise AND re-raise original error
+  let caught_custom : Ref[String?] = { val: None }
+  let _ = try {
+    let _ : Int = ctx1.block_concurrency_while(() => {
+      raise CustomInitBoom("init-broken")
+    })
+    ()
+  } catch {
+    CustomInitBoom(msg) => caught_custom.val = Some(msg)
+    err => raise err
+  }
+  assert_eq(caught_custom.val, Some("init-broken"))
+  assert_eq(@cf_sys.js_as_bool(@cf_sys.js_object_get(probe, "rejected")), true)
+  assert_true(
+    @cf_sys.js_as_string(@cf_sys.js_object_get(probe, "rejectionMsg")).contains(
+      "init-broken",
+    ),
+  )
+
+  // get_or_init caches per JS owner instance, and a new owner runs init fresh
+  let init_calls : Ref[Int] = { val: 0 }
+  let a = ctx1.get_or_init(fn() {
+    init_calls.val = init_calls.val + 1
+    init_calls.val
+  })
+  let b = ctx1.get_or_init(fn() {
+    init_calls.val = init_calls.val + 1
+    init_calls.val
+  })
+  assert_eq(a, 1)
+  assert_eq(b, 1)
+  assert_eq(init_calls.val, 1)
+
+  let owner2 = @cf_sys.js_object_new()
+  let ctx2 = DurableObjectContext::from_js_state_owner("TestDo", state, owner2)
+  let c = ctx2.get_or_init(fn() {
+    init_calls.val = init_calls.val + 1
+    init_calls.val
+  })
+  assert_eq(c, 2)
+}
+
+///|
+extern "js" fn js_make_sql_stub_state() -> @cf_sys.JsValue =
+  #| () => ({
+  #|   id: { toString: () => "sql-int64-do", name: null },
+  #|   storage: {
+  #|     sql: {
+  #|       exec(_q, ..._params) {
+  #|         return { toArray: () => [], raw: () => [][Symbol.iterator](), columnNames: [], rowsRead: 0, rowsWritten: 0 };
+  #|       },
+  #|     },
+  #|   },
+  #| })
+
+///|
+test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec_params" {
+  let ctx = DurableObjectContext::from_js_state(
+    "Int64Do",
+    js_make_sql_stub_state(),
+  )
+  // Boundary succeeds
+  let _ = ctx.storage.sql.exec_raw("SELECT ?", params=[
+    SqlValue::Int(9007199254740991L),
+  ])
+  // > 2^53-1 raises HostError mentioning Text
+  let q = SqlQuery::new()
+  q <+ "SELECT \{9007199254740992L}"
+  let err1 : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = ctx.storage.sql.exec_query(q)
+    ()
+  } catch {
+    @runtime.HostError(msg) => err1.val = Some(msg)
+  }
+  assert_true(err1.val.unwrap_or("").contains("Text"))
+
+  let err2 : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = ctx.storage.sql.exec_raw("SELECT ?", params=[
+      SqlValue::Int(-9007199254740992L),
+    ])
+    ()
+  } catch {
+    @runtime.HostError(msg) => err2.val = Some(msg)
+  }
+  assert_true(err2.val.unwrap_or("").contains("Text"))
+}
+
+///|
+extern "js" fn js_throw_in_wf(msg : String) -> Unit =
+  #| (msg) => { throw new Error(msg); }
+
+///|
+async test "H1: guarded export resolution and Workflow post-await JS throw reject cleanly" {
+  let empty_ctx = @runtime.ExecutionContext::from_js(@cf_sys.js_object_new())
+  let do_err : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = DurableObjectNamespace::from_exports(empty_ctx, "MissingDo").new_unique_id()
+    ()
+  } catch {
+    @runtime.HostError(msg) => do_err.val = msg.contains("MissingDo")
+  }
+  assert_eq(do_err.val, true)
+
+  let svc_err : Ref[Bool] = { val: false }
+  let _ = try {
+    let _ = ServiceFetcher::from_exports(empty_ctx, "MissingSvc").raw_fetcher()
+    ()
+  } catch {
+    @runtime.HostError(msg) => svc_err.val = msg.contains("MissingSvc")
+  }
+  assert_eq(svc_err.val, true)
+
+  // Workflow post-await raw JS throw settles as rejection instead of hanging
+  let wf_p = run_workflow_promise(async fn() {
+    let _ = await_workflow_promise(@cf_sys.js_from_int(1))
+    js_throw_in_wf("wf-post-await-boom")
+    @cf_sys.js_undefined()
+  })
+  let wf_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = @runtime.await_js(wf_p)
+    ()
+  } catch {
+    @runtime.HostError(msg) => wf_err.val = Some(msg)
+  }
+  assert_eq(wf_err.val, Some("wf-post-await-boom"))
 }

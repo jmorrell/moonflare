@@ -8,7 +8,7 @@ pub(all) enum FormField {
 
 ///|
 /// Parsed form data entries preserving document order, backed by V8's native
-/// `Request.prototype.formData()` / `@cf_sys.FormData`.
+/// `Response.prototype.formData()` / `@cf_sys.FormData`.
 pub(all) struct FormData {
   entries : Array[(String, FormField)]
 }
@@ -52,22 +52,127 @@ pub fn FormData::entries(self : FormData) -> Array[(String, FormField)] {
 }
 
 ///|
-/// Maximum multipart body size checked against `Content-Length` (16 MiB).
+/// Maximum multipart body size enforced on both `Content-Length` and chunked
+/// streaming reads (16 MiB).
 const MAX_MULTIPART_BYTES : Int64 = 16_777_216L
+
+///|
+/// Maximum number of form parts accepted by `FormData::from_cf_sys` / `form_data()`.
+const MAX_MULTIPART_PARTS : Int = 1000
+
+///|
+/// Maximum RFC 2046 multipart boundary length (70 bytes).
+const MAX_BOUNDARY_LEN : Int = 70
 
 ///|
 extern "js" fn js_is_string(v : @cf_sys.JsValue) -> Bool =
   #| (v) => typeof v === "string"
 
 ///|
+extern "js" fn js_read_bounded_form_data(
+  raw : @cf_sys.JsValue,
+  content_type : String,
+  max_bytes : Double,
+) -> @cf_sys.JsValue =
+  #| (raw, contentType, maxBytes) => (async () => {
+  #|   if (raw && raw.body != null && typeof raw.body.getReader === "function") {
+  #|     const reader = raw.body.getReader();
+  #|     const chunks = [];
+  #|     let total = 0;
+  #|     try {
+  #|       while (true) {
+  #|         const { done, value } = await reader.read();
+  #|         if (done) break;
+  #|         const bytes = value instanceof Uint8Array
+  #|           ? value
+  #|           : ArrayBuffer.isView(value)
+  #|             ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+  #|             : new Uint8Array(value);
+  #|         total += bytes.byteLength;
+  #|         if (total > maxBytes) {
+  #|           try { await reader.cancel(); } catch (_) {}
+  #|           throw new Error("Multipart body too large");
+  #|         }
+  #|         chunks.push(bytes);
+  #|       }
+  #|     } finally {
+  #|       try { reader.releaseLock(); } catch (_) {}
+  #|     }
+  #|     const merged = new Uint8Array(total);
+  #|     let offset = 0;
+  #|     for (let i = 0; i < chunks.length; i++) {
+  #|       merged.set(chunks[i], offset);
+  #|       offset += chunks[i].byteLength;
+  #|     }
+  #|     return await new Response(merged, {
+  #|       headers: { "content-type": contentType },
+  #|     }).formData();
+  #|   }
+  #|   if (raw && typeof raw.arrayBuffer === "function") {
+  #|     const buf = await raw.arrayBuffer();
+  #|     if (buf.byteLength > maxBytes) {
+  #|       throw new Error("Multipart body too large");
+  #|     }
+  #|     return await new Response(buf, {
+  #|       headers: { "content-type": contentType },
+  #|     }).formData();
+  #|   }
+  #|   return await raw.formData();
+  #| })()
+
+///|
+extern "js" fn js_parse_form_data_bytes(
+  bytes : Bytes,
+  content_type : String,
+) -> @cf_sys.JsValue =
+  #| (bytes, contentType) => {
+  #|   try {
+  #|     return new Response(bytes, { headers: { "content-type": contentType } }).formData();
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+fn extract_multipart_boundary(content_type : String) -> String? {
+  for raw_seg in content_type.split(";") {
+    let seg = raw_seg.to_owned().trim().to_owned()
+    if seg.to_lower().has_prefix("boundary=") {
+      let mut value = seg[9:].to_owned().trim().to_owned()
+      if value.length() >= 2 &&
+        value.has_prefix("\"") &&
+        value.has_suffix("\"") {
+        value = value[1:value.length() - 1].to_owned()
+      }
+      return Some(value)
+    }
+  }
+  None
+}
+
+///|
 /// Convert a native `@cf_sys.FormData` into a MoonBit `FormData`, decoding
 /// text fields and uploaded `File`/`Blob` payloads directly via V8.
+///
+/// Enforces a maximum of 1,000 parts to bound memory and CPU usage.
 pub async fn FormData::from_cf_sys(
   fd : @cf_sys.FormData,
 ) -> FormData raise @runtime.HostError {
   let raw_entries : Array[(String, @cf_sys.JsValue)] = []
-  fd.for_each(fn(val, name, _parent) { raw_entries.push((name, val)) }) catch {
+  let exceeded : Ref[Bool] = { val: false }
+  fd.for_each(fn(val, name, _parent) {
+    if raw_entries.length() >= MAX_MULTIPART_PARTS {
+      exceeded.val = true
+    } else {
+      raw_entries.push((name, val))
+    }
+  }) catch {
     @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
+  }
+  if exceeded.val {
+    raise @runtime.HostError(
+      "Multipart form exceeds maximum of \{MAX_MULTIPART_PARTS} parts",
+    )
   }
   let entries : Array[(String, FormField)] = Array(
     capacity=raw_entries.length(),
@@ -103,13 +208,19 @@ pub async fn FormData::from_cf_sys(
 
 ///|
 /// Parse the request body as `application/x-www-form-urlencoded` or
-/// `multipart/form-data` using V8's native `request.formData()`.
+/// `multipart/form-data` using V8's native `FormData` parser.
+///
+/// Enforces:
+/// - 16 MiB multipart body size cap (both on `Content-Length` and via bounded
+///   streaming reads for chunked requests without `Content-Length`)
+/// - 70-byte RFC 2046 multipart boundary length cap
+/// - 1,000-part maximum entry count
 pub async fn Request::form_data(
   self : Request,
 ) -> FormData raise @runtime.HostError {
-  if self.body_state == Streaming ||
-    self.body_state == Reading ||
-    self.body_state == Failed {
+  if self.body_cell.state == Streaming ||
+    self.body_cell.state == Reading ||
+    self.body_cell.state == Failed {
     raise @runtime.HostError("Body already used")
   }
   let content_type = self.header("content-type").unwrap_or("")
@@ -120,6 +231,11 @@ pub async fn Request::form_data(
     return { entries: [], }
   }
   if is_multipart {
+    match extract_multipart_boundary(content_type) {
+      Some(b) if b.length() == 0 || b.length() > MAX_BOUNDARY_LEN =>
+        raise @runtime.HostError("Invalid multipart boundary length")
+      _ => ()
+    }
     match self.header("content-length") {
       Some(cl) => {
         let trimmed = cl.trim().to_owned()
@@ -136,15 +252,26 @@ pub async fn Request::form_data(
     }
   }
   let cf_fd = match self.raw_req {
-    Some(raw) if self.body_state == Unread => {
-      self.body_state = Reading
+    Some(raw) if self.body_cell.state == Unread => {
+      self.body_cell.state = Reading
       errdefer {
-        self.body_state = Failed
+        self.body_cell.state = Failed
       }
-      let fd = @cf_sys.Request::from_js_value(raw).form_data() catch {
-        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
+      let fd = if is_multipart {
+        let raw_fd = @runtime.await_js(
+          js_read_bounded_form_data(
+            raw,
+            content_type,
+            MAX_MULTIPART_BYTES.to_double(),
+          ),
+        )
+        @cf_sys.FormData::from_js_value(raw_fd)
+      } else {
+        @cf_sys.Request::from_js_value(raw).form_data() catch {
+          @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
+        }
       }
-      self.body_state = Streaming
+      self.body_cell.state = Streaming
       fd
     }
     _ => {
@@ -152,20 +279,10 @@ pub async fn Request::form_data(
       if is_multipart && bytes.length().to_int64() > MAX_MULTIPART_BYTES {
         raise @runtime.HostError("Multipart body too large")
       }
-      let init = @cf_sys.RequestInit::new(
-        method_="POST",
-        headers=@cf_sys.headers_init_to_js([("content-type", content_type)]),
-        body=@cf_sys.js_from_bytes(bytes),
+      let raw_fd = @runtime.await_js(
+        js_parse_form_data_bytes(bytes, content_type),
       )
-      let native_req = @cf_sys.Request::new(
-        @cf_sys.js_from_string("http://mf.local/"),
-        init~,
-      ) catch {
-        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-      }
-      native_req.form_data() catch {
-        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-      }
+      @cf_sys.FormData::from_js_value(raw_fd)
     }
   }
   FormData::from_cf_sys(cf_fd)

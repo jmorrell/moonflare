@@ -510,7 +510,8 @@ pub async fn[E] Router::handle(
   let resp = self.run(req, env, ctx) catch {
     err => {
       trace_route_error(err)
-      return @http.Response::error("Internal Server Error: \{err}", status=500)
+      @runtime.log_error("Unhandled router error: \{err}")
+      return @http.Response::error("Internal Server Error", status=500)
     }
   }
   trace_5xx_status(resp.status)

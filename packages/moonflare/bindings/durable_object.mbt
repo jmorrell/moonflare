@@ -4,12 +4,16 @@ extern "js" fn js_do_namespace_from_exports(
   export_name : String,
 ) -> @cf_sys.JsValue =
   #| (ctx, exportName) => {
-  #|   const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
-  #|   const ns = exportsObj ? exportsObj[exportName] : undefined;
-  #|   if (ns == null) {
-  #|     throw new Error(`[moonflare] Missing Cloudflare Durable Object export "${exportName}"`);
+  #|   try {
+  #|     const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
+  #|     const ns = exportsObj ? exportsObj[exportName] : undefined;
+  #|     if (ns == null) {
+  #|       return { ok: false, error: `[moonflare] Missing Cloudflare Durable Object export "${exportName}"` };
+  #|     }
+  #|     return { ok: true, value: ns };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
   #|   }
-  #|   return ns;
   #| }
 
 ///|
@@ -57,7 +61,10 @@ extern "js" fn js_do_storage_get(
   storage : @cf_sys.JsValue,
   key : String,
 ) -> @cf_sys.JsValue =
-  #| (s, k) => s.get(k)
+  #| (s, k) => {
+  #|   try { return s.get(k); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_put(
@@ -65,40 +72,58 @@ extern "js" fn js_do_storage_put(
   key : String,
   value : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (s, k, v) => s.put(k, v)
+  #| (s, k, v) => {
+  #|   try { return s.put(k, v); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_delete(
   storage : @cf_sys.JsValue,
   key : String,
 ) -> @cf_sys.JsValue =
-  #| (s, k) => s.delete(k)
+  #| (s, k) => {
+  #|   try { return s.delete(k); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_list(
   storage : @cf_sys.JsValue,
   opts : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (s, opts) => s.list(opts).then((map) => Array.from(map.entries()))
+  #| (s, opts) => {
+  #|   try { return s.list(opts).then((map) => Array.from(map.entries())); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_set_alarm(
   storage : @cf_sys.JsValue,
   ms : Double,
 ) -> @cf_sys.JsValue =
-  #| (s, ms) => s.setAlarm(ms)
+  #| (s, ms) => {
+  #|   try { return s.setAlarm(ms); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_get_alarm(
   storage : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (s) => s.getAlarm()
+  #| (s) => {
+  #|   try { return s.getAlarm(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_storage_delete_alarm(
   storage : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (s) => s.deleteAlarm()
+  #| (s) => {
+  #|   try { return s.deleteAlarm(); }
+  #|   catch (err) { return Promise.reject(err); }
+  #| }
 
 ///|
 extern "js" fn js_do_sql_exec_sync(
@@ -196,20 +221,6 @@ extern "js" fn js_do_kv_list_sync(
 ///|
 extern "js" fn js_bigint_from_string(s : String) -> @cf_sys.JsValue =
   #| (s) => BigInt(s)
-
-///|
-extern "js" fn js_plain_obj_set(
-  obj : @cf_sys.JsValue,
-  key : String,
-  val : @cf_sys.JsValue,
-) -> Unit =
-  #| (o, k, v) => {
-  #|   if (k === "__proto__") {
-  #|     Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
-  #|   } else {
-  #|     o[k] = v;
-  #|   }
-  #| }
 
 ///|
 extern "js" fn js_map_new() -> @cf_sys.JsValue =
@@ -491,26 +502,29 @@ extern "js" fn js_do_state_wait_until(
   #| }
 
 ///|
-extern "js" fn js_do_state_incarnation(state : @cf_sys.JsValue) -> Int32 =
-  #| (state) => {
-  #|   if (state && typeof state === "object") {
-  #|     let map = globalThis.__mf_do_incarnations;
-  #|     if (!map) {
-  #|       map = new WeakMap();
-  #|       Object.defineProperty(globalThis, "__mf_do_incarnations", {
-  #|         value: map, enumerable: false, configurable: true,
-  #|       });
-  #|     }
-  #|     let id = map.get(state);
-  #|     if (id === undefined) {
-  #|       const next = ((globalThis.__mf_do_next_incarnation || 0) + 1) | 0;
-  #|       globalThis.__mf_do_next_incarnation = next === 0 ? 1 : next;
-  #|       id = globalThis.__mf_do_next_incarnation;
-  #|       map.set(state, id);
-  #|     }
-  #|     return id | 0;
+extern "js" fn js_do_has_cached_instance(owner : @cf_sys.JsValue) -> Bool =
+  #| (owner) => Boolean(owner && typeof owner === "object" && Object.prototype.hasOwnProperty.call(owner, "__mf_do_instance"))
+
+///|
+extern "js" fn js_do_get_cached_instance(
+  owner : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (owner) => owner.__mf_do_instance
+
+///|
+extern "js" fn js_do_set_cached_instance(
+  owner : @cf_sys.JsValue,
+  inst : @cf_sys.JsValue,
+) -> Unit =
+  #| (owner, inst) => {
+  #|   if (owner && typeof owner === "object") {
+  #|     Object.defineProperty(owner, "__mf_do_instance", {
+  #|       value: inst,
+  #|       writable: true,
+  #|       configurable: true,
+  #|       enumerable: false,
+  #|     });
   #|   }
-  #|   return 0;
   #| }
 
 ///|
@@ -556,7 +570,8 @@ fn resolve_do_namespace_js(
   match export_name {
     Some(name) =>
       match ctx {
-        Some(c) => js_do_namespace_from_exports(c.raw_js(), name)
+        Some(c) =>
+          unwrap_sync_envelope(js_do_namespace_from_exports(c.raw_js(), name))
         None =>
           raise @runtime.HostError(
             "Missing ExecutionContext for export binding",
@@ -564,6 +579,32 @@ fn resolve_do_namespace_js(
       }
     None => env.js_binding(binding)
   }
+}
+
+///|
+fn resolve_do_stub_js(
+  binding : String,
+  env : @runtime.Env,
+  ctx : @runtime.ExecutionContext?,
+  export_name : String?,
+  name : String?,
+  id : String?,
+  location_hint : String?,
+) -> @cf_sys.JsValue raise @runtime.HostError {
+  let ns = resolve_do_namespace_js(binding, env, ctx, export_name)
+  let name_arg = match name {
+    Some(n) => @cf_sys.js_from_string(n)
+    None => @cf_sys.js_undefined()
+  }
+  let id_arg = match id {
+    Some(i) => @cf_sys.js_from_string(i)
+    None => @cf_sys.js_undefined()
+  }
+  let location_arg = match location_hint {
+    Some(h) => @cf_sys.js_from_string(h)
+    None => @cf_sys.js_undefined()
+  }
+  unwrap_sync_envelope(js_do_resolve_stub(ns, name_arg, id_arg, location_arg))
 }
 
 ///|
@@ -575,6 +616,7 @@ pub struct DurableObjectStub {
   priv env : @runtime.Env
   priv ctx : @runtime.ExecutionContext?
   priv export_name : String?
+  priv mut cached_stub : @cf_sys.JsValue?
 }
 
 ///|
@@ -583,6 +625,19 @@ pub fn DurableObjectNamespace::get_by_name(
   name : String,
   location_hint? : String,
 ) -> DurableObjectStub {
+  let cached_stub : @cf_sys.JsValue? = Some(
+    resolve_do_stub_js(
+      self.binding,
+      self.env,
+      self.ctx,
+      self.export_name,
+      Some(name),
+      None,
+      location_hint,
+    ),
+  ) catch {
+    _ => None
+  }
   {
     binding: self.binding,
     name: Some(name),
@@ -591,6 +646,7 @@ pub fn DurableObjectNamespace::get_by_name(
     env: self.env,
     ctx: self.ctx,
     export_name: self.export_name,
+    cached_stub,
   }
 }
 
@@ -600,6 +656,19 @@ pub fn DurableObjectNamespace::get_by_id(
   id : String,
   location_hint? : String,
 ) -> DurableObjectStub {
+  let cached_stub : @cf_sys.JsValue? = Some(
+    resolve_do_stub_js(
+      self.binding,
+      self.env,
+      self.ctx,
+      self.export_name,
+      None,
+      Some(id),
+      location_hint,
+    ),
+  ) catch {
+    _ => None
+  }
   {
     binding: self.binding,
     name: None,
@@ -608,6 +677,7 @@ pub fn DurableObjectNamespace::get_by_id(
     env: self.env,
     ctx: self.ctx,
     export_name: self.export_name,
+    cached_stub,
   }
 }
 
@@ -635,25 +705,22 @@ pub async fn DurableObjectNamespace::new_unique_id(
 fn DurableObjectStub::resolve_stub_js(
   self : DurableObjectStub,
 ) -> @cf_sys.JsValue raise @runtime.HostError {
-  let ns = resolve_do_namespace_js(
-    self.binding,
-    self.env,
-    self.ctx,
-    self.export_name,
-  )
-  let name_arg = match self.name {
-    Some(n) => @cf_sys.js_from_string(n)
-    None => @cf_sys.js_undefined()
+  match self.cached_stub {
+    Some(stub) => stub
+    None => {
+      let stub = resolve_do_stub_js(
+        self.binding,
+        self.env,
+        self.ctx,
+        self.export_name,
+        self.name,
+        self.id,
+        self.location_hint,
+      )
+      self.cached_stub = Some(stub)
+      stub
+    }
   }
-  let id_arg = match self.id {
-    Some(i) => @cf_sys.js_from_string(i)
-    None => @cf_sys.js_undefined()
-  }
-  let location_arg = match self.location_hint {
-    Some(h) => @cf_sys.js_from_string(h)
-    None => @cf_sys.js_undefined()
-  }
-  unwrap_sync_envelope(js_do_resolve_stub(ns, name_arg, id_arg, location_arg))
 }
 
 ///|
@@ -669,6 +736,21 @@ pub async fn DurableObjectStub::fetch(
   let fetcher = @cf_sys.Fetcher::from_js_value(self.resolve_stub_js())
   let init = build_request_init(http_method, headers, body)
   let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~) catch {
+    err => raise to_host_err(err)
+  }
+  @http.Response::from_js(resp.as_js_value())
+}
+
+///|
+/// Forward an incoming `@http.Request` (method, headers, streaming body,
+/// WebSocket upgrade) directly to this Durable Object stub.
+pub async fn DurableObjectStub::fetch_request(
+  self : DurableObjectStub,
+  req : @http.Request,
+) -> @http.Response raise @runtime.HostError {
+  let fetcher = @cf_sys.Fetcher::from_js_value(self.resolve_stub_js())
+  let js_req = req.to_js_request()
+  let resp = fetcher.fetch(js_req) catch {
     err => raise to_host_err(err)
   }
   @http.Response::from_js(resp.as_js_value())
@@ -757,16 +839,15 @@ pub fn SqlStorage::exec(
 }
 
 ///|
-fn sql_value_to_js(value : SqlValue) -> @cf_sys.JsValue {
-  match value {
-    Null => @cf_sys.js_null()
-    // Cloudflare workerd's storage.sql.exec rejects JS BigInt parameters
-    // ("Cannot convert a BigInt value to a number"), so bind as JS Number.
-    Int(i) => @cf_sys.js_from_double(i.to_double())
-    Real(r) => @cf_sys.js_from_double(r)
-    Text(s) => @cf_sys.js_from_string(s)
-    Blob(b) => @cf_sys.js_from_bytes(b)
+fn sql_values_to_js_array(
+  params : Array[SqlValue],
+) -> @cf_sys.JsValue raise @runtime.HostError {
+  let arr = @cf_sys.js_array_new()
+  for v in params {
+    let jv = @cf_sys.sql_value_to_js(v) catch { err => raise to_host_err(err) }
+    @cf_sys.js_array_push(arr, jv)
   }
+  arr
 }
 
 ///|
@@ -796,7 +877,7 @@ pub fn SqlStorage::exec_raw(
   query : String,
   params~ : Array[SqlValue] = [],
 ) -> SqlStorageRawResult raise @runtime.HostError {
-  let js_params = @cf_sys.js_array_from_values(params.map(sql_value_to_js))
+  let js_params = sql_values_to_js_array(params)
   let res = unwrap_sync_envelope(
     js_do_sql_exec_sync(self.raw_storage, query, js_params, true),
   )
@@ -827,7 +908,7 @@ pub fn SqlStorage::exec_query(
   self : SqlStorage,
   q : @cf_sys.SqlQuery,
 ) -> SqlStorageResult raise @runtime.HostError {
-  let js_params = @cf_sys.js_array_from_values(q.params().map(sql_value_to_js))
+  let js_params = sql_values_to_js_array(q.params())
   self.exec_objects(q.sql(), js_params)
 }
 
@@ -893,7 +974,7 @@ fn structured_value_to_js(
     Object(map) => {
       let out = @cf_sys.js_object_new()
       for k, v in map {
-        js_plain_obj_set(out, k, structured_value_to_js(v))
+        @cf_sys.js_object_set(out, k, structured_value_to_js(v))
       }
       out
     }
@@ -1378,14 +1459,15 @@ pub struct DurableObjectContext {
   do_id : String
   do_name : String?
   storage : DurableObjectStorage
-  incarnation : Int32
   priv raw_state : @cf_sys.JsValue
+  priv raw_owner : @cf_sys.JsValue
 }
 
 ///|
-pub fn DurableObjectContext::from_js_state(
+fn DurableObjectContext::from_js_state_owner(
   class_name : String,
   state : @cf_sys.JsValue,
+  owner : @cf_sys.JsValue,
 ) -> DurableObjectContext {
   let do_id = js_do_state_id(state)
   let name_v = js_do_state_name(state)
@@ -1398,8 +1480,45 @@ pub fn DurableObjectContext::from_js_state(
   let sql : SqlStorage = { do_id, raw_storage, }
   let kv : SyncKvStorage = { do_id, raw_storage, }
   let storage : DurableObjectStorage = { do_id, sql, kv, raw_storage, }
-  let incarnation = js_do_state_incarnation(state)
-  { class_name, do_id, do_name, storage, incarnation, raw_state: state, }
+  let resolved_owner = if @cf_sys.js_is_nullish(owner) { state } else { owner }
+  {
+    class_name,
+    do_id,
+    do_name,
+    storage,
+    raw_state: state,
+    raw_owner: resolved_owner,
+  }
+}
+
+///|
+pub fn DurableObjectContext::from_js_state(
+  class_name : String,
+  state : @cf_sys.JsValue,
+) -> DurableObjectContext {
+  DurableObjectContext::from_js_state_owner(class_name, state, state)
+}
+
+///|
+/// Get or lazily initialize the MoonBit Durable Object instance scoped to this
+/// JS Durable Object's lifetime (`this`), using `block_concurrency_while` for
+/// single-flight initialization. When `workerd` evicts or resets the Durable
+/// Object, its JS host instance and cached MoonBit state are GC'd together.
+pub async fn[T] DurableObjectContext::get_or_init(
+  self : DurableObjectContext,
+  init : async () -> T raise Error,
+) -> T raise Error {
+  if js_do_has_cached_instance(self.raw_owner) {
+    return unsafe_js_cast(js_do_get_cached_instance(self.raw_owner))
+  }
+  self.block_concurrency_while(async fn() {
+    if js_do_has_cached_instance(self.raw_owner) {
+      return unsafe_js_cast(js_do_get_cached_instance(self.raw_owner))
+    }
+    let inst = init()
+    js_do_set_cached_instance(self.raw_owner, unsafe_js_cast(inst))
+    inst
+  })
 }
 
 ///|
@@ -1466,16 +1585,27 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
   let result : Ref[T?] = { val: None, }
   let err : Ref[Error?] = { val: None, }
   let promise = js_do_state_block_concurrency_while(self.raw_state, fn() {
-    @runtime.run_js_promise(async fn() noraise {
-      try {
-        result.val = Some(work())
-      } catch {
-        e => err.val = Some(e)
+    @runtime.run_js_promise(async fn() {
+      let outcome : Result[T, Error] = try Ok(work()) catch { e => Err(e) }
+      match outcome {
+        Ok(val) => {
+          result.val = Some(val)
+          @cf_sys.js_undefined()
+        }
+        Err(e) => {
+          err.val = Some(e)
+          raise e
+        }
       }
-      @cf_sys.js_undefined()
     })
   })
-  let _ = @runtime.await_js(promise)
+  let _ = @runtime.await_js(promise) catch {
+    host_err =>
+      match err.val {
+        Some(orig) => raise orig
+        None => raise host_err
+      }
+  }
   match err.val {
     Some(e) => raise e
     None => ()
@@ -1519,11 +1649,20 @@ pub fn on_durable_object_fetch_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, @http.Request) -> @http.Response raise Error,
 ) -> Unit {
-  register_js_do_fetch(class_name, async fn(state, raw_req, env) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    let req = @http.Request::from_js(raw_req)
-    let resp = handler(ctx, env, req)
-    resp.to_js_response()
+  js_set_class_sink("doFetch", class_name, fn(
+    state : @cf_sys.JsValue,
+    raw_req : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      let req = @http.Request::from_js(raw_req)
+      let resp = handler(ctx, @runtime.Env::from_js(env), req)
+      resp.to_js_response()
+    })
   })
 }
 
@@ -1542,9 +1681,18 @@ pub fn on_durable_object_alarm_with_env(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env) -> Unit raise Error,
 ) -> Unit {
-  register_js_do_alarm(class_name, async fn(state, env) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    handler(ctx, env)
+  js_set_class_sink("doAlarm", class_name, fn(
+    state : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      handler(ctx, @runtime.Env::from_js(env))
+      @cf_sys.js_undefined()
+    })
   })
 }
 
@@ -1553,11 +1701,21 @@ pub fn on_durable_object_rpc(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
-  register_js_do_rpc(class_name, async fn(state, method_name, raw_args, env) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    let args = decode_json_array_checked(raw_args)
-    let result = handler(ctx, env, method_name, args)
-    @runtime.json_to_js_val(result)
+  js_set_class_sink("doRpc", class_name, fn(
+    state : @cf_sys.JsValue,
+    method_name : String,
+    raw_args : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      let args = decode_json_array_checked(raw_args)
+      let result = handler(ctx, @runtime.Env::from_js(env), method_name, args)
+      @runtime.json_to_js_val(result)
+    })
   })
 }
 
@@ -1571,18 +1729,29 @@ pub fn on_durable_object_ws_message(
     WebSocketMessage,
   ) -> Unit raise Error,
 ) -> Unit {
-  register_js_do_ws_message(class_name, async fn(state, raw_ws, raw_msg, env) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    let ws = WebSocket::from_js(raw_ws)
-    let message = if js_ws_msg_is_string(raw_msg) {
-      WebSocketMessage::Text(@cf_sys.js_as_string(raw_msg))
-    } else {
-      let bytes = @cf_sys.js_as_bytes(raw_msg) catch {
-        err => raise to_host_err(err)
+  js_set_class_sink("doWsMessage", class_name, fn(
+    state : @cf_sys.JsValue,
+    raw_ws : @cf_sys.JsValue,
+    raw_msg : @cf_sys.JsValue,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      let ws = WebSocket::from_js(raw_ws)
+      let message = if js_ws_msg_is_string(raw_msg) {
+        WebSocketMessage::Text(@cf_sys.js_as_string(raw_msg))
+      } else {
+        let bytes = @cf_sys.js_as_bytes(raw_msg) catch {
+          err => raise to_host_err(err)
+        }
+        WebSocketMessage::Binary(bytes)
       }
-      WebSocketMessage::Binary(bytes)
-    }
-    handler(ctx, env, ws, message)
+      handler(ctx, @runtime.Env::from_js(env), ws, message)
+      @cf_sys.js_undefined()
+    })
   })
 }
 
@@ -1598,17 +1767,23 @@ pub fn on_durable_object_ws_close(
     Bool,
   ) -> Unit raise Error,
 ) -> Unit {
-  register_js_do_ws_close(class_name, async fn(
-    state,
-    raw_ws,
-    code,
-    reason,
-    was_clean,
-    env,
+  js_set_class_sink("doWsClose", class_name, fn(
+    state : @cf_sys.JsValue,
+    raw_ws : @cf_sys.JsValue,
+    code : Int32,
+    reason : String,
+    was_clean : Bool,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
   ) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    let ws = WebSocket::from_js(raw_ws)
-    handler(ctx, env, ws, code, reason, was_clean)
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      let ws = WebSocket::from_js(raw_ws)
+      handler(ctx, @runtime.Env::from_js(env), ws, code, reason, was_clean)
+      @cf_sys.js_undefined()
+    })
   })
 }
 
@@ -1617,9 +1792,20 @@ pub fn on_durable_object_ws_error(
   class_name : String,
   handler : async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit raise Error,
 ) -> Unit {
-  register_js_do_ws_error(class_name, async fn(state, raw_ws, err_msg, env) {
-    let ctx = DurableObjectContext::from_js_state(class_name, state)
-    let ws = WebSocket::from_js(raw_ws)
-    handler(ctx, env, ws, err_msg)
+  js_set_class_sink("doWsError", class_name, fn(
+    state : @cf_sys.JsValue,
+    raw_ws : @cf_sys.JsValue,
+    err_msg : String,
+    env : @cf_sys.JsValue,
+    owner : @cf_sys.JsValue,
+  ) {
+    @runtime.run_js_promise(async fn() {
+      let ctx = DurableObjectContext::from_js_state_owner(
+        class_name, state, owner,
+      )
+      let ws = WebSocket::from_js(raw_ws)
+      handler(ctx, @runtime.Env::from_js(env), ws, err_msg)
+      @cf_sys.js_undefined()
+    })
   })
 }
