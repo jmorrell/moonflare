@@ -15,20 +15,6 @@ extern "js" fn ffi_tracing_get_span(self : Tracing) -> JsValue =
   #| }
 
 ///|
-extern "js" fn ffi_tracing_enter_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue =
-  #| (self, name, callback, args) => {
-  #|   try { return { ok: true, value: self["enterSpan"](name, callback, ...args) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_tracing_start_active_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue =
-  #| (self, name, callback, args) => {
-  #|   try { return { ok: true, value: self["startActiveSpan"](name, callback, ...args) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_tracing_start_span(self : Tracing, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["startSpan"](name) }; }
@@ -39,13 +25,6 @@ extern "js" fn ffi_tracing_start_span(self : Tracing, name : String) -> JsValue 
 extern "js" fn ffi_tracing_get_active_span(self : Tracing) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["getActiveSpan"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_tracing_with_active_span_raw(self : Tracing, span : Span, callback : JsValue, args : JsValue) -> JsValue =
-  #| (self, span, callback, args) => {
-  #|   try { return { ok: true, value: self["withActiveSpan"](span, callback, ...args) }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -1329,13 +1308,6 @@ extern "js" fn ffi_headers_delete(self : Headers, name : String) -> JsValue =
   #| }
 
 ///|
-extern "js" fn ffi_headers_for_each_raw(self : Headers, callback : JsValue, this_arg : JsValue) -> JsValue =
-  #| (self, callback, this_arg) => {
-  #|   try { return { ok: true, value: (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_headers_entries_raw(self : Headers) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["entries"]() }; }
@@ -1884,13 +1856,6 @@ extern "js" fn ffi_form_data_values_raw(self : FormData) -> JsValue =
   #| }
 
 ///|
-extern "js" fn ffi_form_data_for_each_raw(self : FormData, callback : JsValue, this_arg : JsValue) -> JsValue =
-  #| (self, callback, this_arg) => {
-  #|   try { return { ok: true, value: (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
 extern "js" fn ffi_cast_abort_signal(v : JsValue) -> AbortSignal = #| (v) => v
 
 ///|
@@ -1914,20 +1879,6 @@ extern "js" fn ffi_abort_signal_get_reason(self : AbortSignal) -> JsValue =
 extern "js" fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onabort"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_abort_signal_add_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue =
-  #| (self, type_, handler, options) => {
-  #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_abort_signal_remove_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue =
-  #| (self, type_, handler, options) => {
-  #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -2039,20 +1990,6 @@ extern "js" fn ffi_web_socket_get_onclose(self : WebSocket) -> JsValue =
 extern "js" fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onerror"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_web_socket_add_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue =
-  #| (self, type_, handler, options) => {
-  #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
-
-///|
-extern "js" fn ffi_web_socket_remove_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue =
-  #| (self, type_, handler, options) => {
-  #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })() }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
   #| }
 
@@ -3101,13 +3038,6 @@ extern "js" fn ffi_cast_worker_loader(v : JsValue) -> WorkerLoader = #| (v) => v
 
 ///|
 extern "js" fn ffi_as_val_worker_loader(v : WorkerLoader) -> JsValue = #| (v) => v
-
-///|
-extern "js" fn ffi_worker_loader_get_raw(self : WorkerLoader, name : JsValue, get_code : JsValue) -> JsValue =
-  #| (self, name, get_code) => {
-  #|   try { return { ok: true, value: self["get"](name, get_code) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
-  #| }
 
 ///|
 extern "js" fn ffi_worker_loader_load_raw(self : WorkerLoader, code : JsValue) -> JsValue =

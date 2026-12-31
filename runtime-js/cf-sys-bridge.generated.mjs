@@ -365,20 +365,11 @@ export function createCfSysImports({
     "Tracing_get_Span"(self) {
       return runSync(() => self["Span"]);
     },
-    "Tracing_enter_span_raw"(self, name, callback, args) {
-      return runSync(() => self["enterSpan"](name, callback, ...args));
-    },
-    "Tracing_start_active_span_raw"(self, name, callback, args) {
-      return runSync(() => self["startActiveSpan"](name, callback, ...args));
-    },
     "Tracing_start_span"(self, name) {
       return runSync(() => self["startSpan"](name));
     },
     "Tracing_get_active_span"(self) {
       return runSync(() => self["getActiveSpan"]());
-    },
-    "Tracing_with_active_span_raw"(self, span, callback, args) {
-      return runSync(() => self["withActiveSpan"](span, callback, ...args));
     },
     "Span_get_isTraced"(self) {
       return runSync(() => self["isTraced"]);
@@ -851,9 +842,6 @@ export function createCfSysImports({
     "Headers_delete"(self, name) {
       return runSync(() => self["delete"](name));
     },
-    "Headers_for_each_raw"(self, callback, this_arg) {
-      return runSync(() => (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })());
-    },
     "Headers_entries_raw"(self) {
       return runSync(() => self["entries"]());
     },
@@ -1076,9 +1064,6 @@ export function createCfSysImports({
     "FormData_values_raw"(self) {
       return runSync(() => self["values"]());
     },
-    "FormData_for_each_raw"(self, callback, this_arg) {
-      return runSync(() => (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })());
-    },
     "AbortSignal_get_aborted"(self) {
       return runSync(() => self["aborted"]);
     },
@@ -1087,12 +1072,6 @@ export function createCfSysImports({
     },
     "AbortSignal_get_onabort"(self) {
       return runSync(() => self["onabort"]);
-    },
-    "AbortSignal_add_event_listener_raw"(self, type_, handler, options) {
-      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })());
-    },
-    "AbortSignal_remove_event_listener_raw"(self, type_, handler, options) {
-      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })());
     },
     "AbortSignal_dispatch_event_raw"(self, event) {
       return runSync(() => self["dispatchEvent"](event));
@@ -1138,12 +1117,6 @@ export function createCfSysImports({
     },
     "WebSocket_get_onerror"(self) {
       return runSync(() => self["onerror"]);
-    },
-    "WebSocket_add_event_listener_raw"(self, type_, handler, options) {
-      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })());
-    },
-    "WebSocket_remove_event_listener_raw"(self, type_, handler, options) {
-      return runSync(() => (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })());
     },
     "WebSocket_dispatch_event_raw"(self, event) {
       return runSync(() => self["dispatchEvent"](event));
@@ -1528,9 +1501,6 @@ export function createCfSysImports({
     },
     "ExecProcess_resize"(self, cols, rows) {
       return runSync(() => self["resize"](cols, rows));
-    },
-    "WorkerLoader_get_raw"(self, name, get_code) {
-      return runSync(() => self["get"](name, get_code));
     },
     "WorkerLoader_load_raw"(self, code) {
       return runSync(() => self["load"](code));

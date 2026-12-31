@@ -11,19 +11,10 @@ fn ffi_as_val_tracing(v : Tracing) -> JsValue = "cf_sys" "identity"
 fn ffi_tracing_get_span(self : Tracing) -> JsValue = "cf_sys" "Tracing_get_Span"
 
 ///|
-fn ffi_tracing_enter_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_enter_span_raw"
-
-///|
-fn ffi_tracing_start_active_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_start_active_span_raw"
-
-///|
 fn ffi_tracing_start_span(self : Tracing, name : String) -> JsValue = "cf_sys" "Tracing_start_span"
 
 ///|
 fn ffi_tracing_get_active_span(self : Tracing) -> JsValue = "cf_sys" "Tracing_get_active_span"
-
-///|
-fn ffi_tracing_with_active_span_raw(self : Tracing, span : Span, callback : JsValue, args : JsValue) -> JsValue = "cf_sys" "Tracing_with_active_span_raw"
 
 ///|
 fn ffi_cast_span(v : JsValue) -> Span = "cf_sys" "identity"
@@ -677,9 +668,6 @@ fn ffi_headers_append(self : Headers, name : String, value : String) -> JsValue 
 fn ffi_headers_delete(self : Headers, name : String) -> JsValue = "cf_sys" "Headers_delete"
 
 ///|
-fn ffi_headers_for_each_raw(self : Headers, callback : JsValue, this_arg : JsValue) -> JsValue = "cf_sys" "Headers_for_each_raw"
-
-///|
 fn ffi_headers_entries_raw(self : Headers) -> JsValue = "cf_sys" "Headers_entries_raw"
 
 ///|
@@ -932,9 +920,6 @@ fn ffi_form_data_keys_raw(self : FormData) -> JsValue = "cf_sys" "FormData_keys_
 fn ffi_form_data_values_raw(self : FormData) -> JsValue = "cf_sys" "FormData_values_raw"
 
 ///|
-fn ffi_form_data_for_each_raw(self : FormData, callback : JsValue, this_arg : JsValue) -> JsValue = "cf_sys" "FormData_for_each_raw"
-
-///|
 fn ffi_cast_abort_signal(v : JsValue) -> AbortSignal = "cf_sys" "identity"
 
 ///|
@@ -948,12 +933,6 @@ fn ffi_abort_signal_get_reason(self : AbortSignal) -> JsValue = "cf_sys" "AbortS
 
 ///|
 fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue = "cf_sys" "AbortSignal_get_onabort"
-
-///|
-fn ffi_abort_signal_add_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "AbortSignal_add_event_listener_raw"
-
-///|
-fn ffi_abort_signal_remove_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "AbortSignal_remove_event_listener_raw"
 
 ///|
 fn ffi_abort_signal_dispatch_event_raw(self : AbortSignal, event : JsValue) -> JsValue = "cf_sys" "AbortSignal_dispatch_event_raw"
@@ -1005,12 +984,6 @@ fn ffi_web_socket_get_onclose(self : WebSocket) -> JsValue = "cf_sys" "WebSocket
 
 ///|
 fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onerror"
-
-///|
-fn ffi_web_socket_add_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "WebSocket_add_event_listener_raw"
-
-///|
-fn ffi_web_socket_remove_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options : JsValue) -> JsValue = "cf_sys" "WebSocket_remove_event_listener_raw"
 
 ///|
 fn ffi_web_socket_dispatch_event_raw(self : WebSocket, event : JsValue) -> JsValue = "cf_sys" "WebSocket_dispatch_event_raw"
@@ -1545,9 +1518,6 @@ fn ffi_cast_worker_loader(v : JsValue) -> WorkerLoader = "cf_sys" "identity"
 
 ///|
 fn ffi_as_val_worker_loader(v : WorkerLoader) -> JsValue = "cf_sys" "identity"
-
-///|
-fn ffi_worker_loader_get_raw(self : WorkerLoader, name : JsValue, get_code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_get_raw"
 
 ///|
 fn ffi_worker_loader_load_raw(self : WorkerLoader, code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_load_raw"

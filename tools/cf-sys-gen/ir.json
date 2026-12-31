@@ -6959,80 +6959,6 @@
       ],
       "methods": [
         {
-          "jsName": "enterSpan",
-          "mbtName": "enter_span_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "name",
-              "mbtName": "name",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              }
-            },
-            {
-              "jsName": "callback",
-              "mbtName": "callback",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "args",
-              "mbtName": "args",
-              "optional": false,
-              "rest": true,
-              "type": {
-                "kind": "js_value"
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
-          "jsName": "startActiveSpan",
-          "mbtName": "start_active_span_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "name",
-              "mbtName": "name",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "string"
-              }
-            },
-            {
-              "jsName": "callback",
-              "mbtName": "callback",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "args",
-              "mbtName": "args",
-              "optional": false,
-              "rest": true,
-              "type": {
-                "kind": "js_value"
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "js_value"
-          }
-        },
-        {
           "jsName": "startSpan",
           "mbtName": "start_span",
           "params": [
@@ -7064,44 +6990,6 @@
             }
           },
           "doc": ""
-        },
-        {
-          "jsName": "withActiveSpan",
-          "mbtName": "with_active_span_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "span",
-              "mbtName": "span",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "handle",
-                "name": "Span"
-              }
-            },
-            {
-              "jsName": "callback",
-              "mbtName": "callback",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "args",
-              "mbtName": "args",
-              "optional": false,
-              "rest": true,
-              "type": {
-                "kind": "js_value"
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "js_value"
-          }
         }
       ]
     },
@@ -10206,37 +10094,6 @@
           "doc": "The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)"
         },
         {
-          "jsName": "forEach",
-          "mbtName": "for_each_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "callback",
-              "mbtName": "callback",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "thisArg",
-              "mbtName": "this_arg",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
-        },
-        {
           "jsName": "entries",
           "mbtName": "entries_raw",
           "doc": "",
@@ -11182,37 +11039,6 @@
           "returnType": {
             "kind": "js_value"
           }
-        },
-        {
-          "jsName": "forEach",
-          "mbtName": "for_each_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "callback",
-              "mbtName": "callback",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "thisArg",
-              "mbtName": "this_arg",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
         }
       ]
     },
@@ -11246,86 +11072,6 @@
         }
       ],
       "methods": [
-        {
-          "jsName": "addEventListener",
-          "mbtName": "add_event_listener_raw",
-          "doc": "The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)",
-          "params": [
-            {
-              "jsName": "type",
-              "mbtName": "type_",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "handler",
-              "mbtName": "handler",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
-        },
-        {
-          "jsName": "removeEventListener",
-          "mbtName": "remove_event_listener_raw",
-          "doc": "The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)",
-          "params": [
-            {
-              "jsName": "type",
-              "mbtName": "type_",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "handler",
-              "mbtName": "handler",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
-        },
         {
           "jsName": "dispatchEvent",
           "mbtName": "dispatch_event_raw",
@@ -11518,86 +11264,6 @@
         }
       ],
       "methods": [
-        {
-          "jsName": "addEventListener",
-          "mbtName": "add_event_listener_raw",
-          "doc": "The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)",
-          "params": [
-            {
-              "jsName": "type",
-              "mbtName": "type_",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "handler",
-              "mbtName": "handler",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
-        },
-        {
-          "jsName": "removeEventListener",
-          "mbtName": "remove_event_listener_raw",
-          "doc": "The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)",
-          "params": [
-            {
-              "jsName": "type",
-              "mbtName": "type_",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "handler",
-              "mbtName": "handler",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            },
-            {
-              "jsName": "options",
-              "mbtName": "options",
-              "optional": true,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "js_value"
-                }
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "void"
-          }
-        },
         {
           "jsName": "dispatchEvent",
           "mbtName": "dispatch_event_raw",
@@ -14520,38 +14186,6 @@
       "doc": "",
       "properties": [],
       "methods": [
-        {
-          "jsName": "get",
-          "mbtName": "get_raw",
-          "doc": "",
-          "params": [
-            {
-              "jsName": "name",
-              "mbtName": "name",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "option",
-                "inner": {
-                  "kind": "string"
-                }
-              }
-            },
-            {
-              "jsName": "getCode",
-              "mbtName": "get_code",
-              "optional": false,
-              "rest": false,
-              "type": {
-                "kind": "js_value"
-              }
-            }
-          ],
-          "returnType": {
-            "kind": "handle",
-            "name": "WorkerStub"
-          }
-        },
         {
           "jsName": "load",
           "mbtName": "load_raw",

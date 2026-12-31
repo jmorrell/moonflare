@@ -18,18 +18,6 @@ pub fn Tracing::span(self : Tracing) -> JsValue raise CfError {
 }
 
 ///|
-pub fn Tracing::enter_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_tracing_enter_span_raw(self, name, callback, args))
-  raw
-}
-
-///|
-pub fn Tracing::start_active_span_raw(self : Tracing, name : String, callback : JsValue, args : JsValue) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_tracing_start_active_span_raw(self, name, callback, args))
-  raw
-}
-
-///|
 pub fn Tracing::start_span(self : Tracing, name : String) -> Span raise CfError {
   let raw = unwrap_ffi_result(ffi_tracing_start_span(self, name))
   Span::from_js_value(raw)
@@ -44,12 +32,6 @@ pub fn Tracing::get_active_span(self : Tracing) -> Span? raise CfError {
   } else {
     Some(Span::from_js_value(v))
   }
-}
-
-///|
-pub fn Tracing::with_active_span_raw(self : Tracing, span : Span, callback : JsValue, args : JsValue) -> JsValue raise CfError {
-  let raw = unwrap_ffi_result(ffi_tracing_with_active_span_raw(self, span, callback, args))
-  raw
 }
 
 ///|
@@ -1430,13 +1412,6 @@ pub fn Headers::delete(self : Headers, name : String) -> Unit raise CfError {
 }
 
 ///|
-pub fn Headers::for_each_raw(self : Headers, callback : JsValue, this_arg? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_headers_for_each_raw(self, callback, js_opt_to_js(this_arg)))
-  let _ = raw
-  ()
-}
-
-///|
 pub fn Headers::entries_raw(self : Headers) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_headers_entries_raw(self))
   raw
@@ -2007,13 +1982,6 @@ pub fn FormData::values_raw(self : FormData) -> JsValue raise CfError {
 }
 
 ///|
-pub fn FormData::for_each_raw(self : FormData, callback : JsValue, this_arg? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_form_data_for_each_raw(self, callback, js_opt_to_js(this_arg)))
-  let _ = raw
-  ()
-}
-
-///|
 pub fn AbortSignal::from_js_value(v : JsValue) -> AbortSignal {
   ffi_cast_abort_signal(v)
 }
@@ -2041,22 +2009,6 @@ pub fn AbortSignal::reason(self : AbortSignal) -> JsValue raise CfError {
 pub fn AbortSignal::onabort(self : AbortSignal) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_abort_signal_get_onabort(self))
   raw
-}
-
-///|
-/// The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)
-pub fn AbortSignal::add_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_abort_signal_add_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
-  let _ = raw
-  ()
-}
-
-///|
-/// The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)
-pub fn AbortSignal::remove_event_listener_raw(self : AbortSignal, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_abort_signal_remove_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
-  let _ = raw
-  ()
 }
 
 ///|
@@ -2184,22 +2136,6 @@ pub fn WebSocket::onclose(self : WebSocket) -> JsValue raise CfError {
 pub fn WebSocket::onerror(self : WebSocket) -> JsValue raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_onerror(self))
   raw
-}
-
-///|
-/// The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)
-pub fn WebSocket::add_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_web_socket_add_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
-  let _ = raw
-  ()
-}
-
-///|
-/// The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)
-pub fn WebSocket::remove_event_listener_raw(self : WebSocket, type_ : JsValue, handler : JsValue, options? : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_web_socket_remove_event_listener_raw(self, type_, handler, js_opt_to_js(options)))
-  let _ = raw
-  ()
 }
 
 ///|
@@ -3364,12 +3300,6 @@ pub fn WorkerLoader::from_js_value(v : JsValue) -> WorkerLoader {
 ///|
 pub fn WorkerLoader::as_js_value(self : WorkerLoader) -> JsValue {
   ffi_as_val_worker_loader(self)
-}
-
-///|
-pub fn WorkerLoader::get_raw(self : WorkerLoader, name : String?, get_code : JsValue) -> WorkerStub raise CfError {
-  let raw = unwrap_ffi_result(ffi_worker_loader_get_raw(self, string_opt_to_js(name), get_code))
-  WorkerStub::from_js_value(raw)
 }
 
 ///|

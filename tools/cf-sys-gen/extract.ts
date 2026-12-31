@@ -100,10 +100,38 @@ function getPropertyNameText(nameNode: ts.PropertyName | ts.BindingName | undefi
   return nameNode && (ts.isIdentifier(nameNode) || ts.isStringLiteral(nameNode)) ? nameNode.text : null;
 }
 
+const EVENT_LISTENER_TYPE_NAMES = new Set([
+  "EventListener",
+  "EventListenerOrEventListenerObject",
+]);
+
 function unwrapTypeNode(typeNode: ts.TypeNode | undefined): ts.TypeNode | undefined {
   let t = typeNode;
   while (t && (ts.isParenthesizedTypeNode(t) || ts.isTypeOperatorNode(t))) t = t.type;
   return t;
+}
+
+function containsCallbackType(
+  typeNode: ts.TypeNode | undefined,
+  aliasMap: TypeAliasMap,
+  visited = new Set<string>(),
+): boolean {
+  const t = unwrapTypeNode(typeNode);
+  if (!t) return false;
+  if (ts.isFunctionTypeNode(t)) return true;
+  if (ts.isUnionTypeNode(t) || ts.isIntersectionTypeNode(t)) {
+    return t.types.some((m) => containsCallbackType(m, aliasMap, visited));
+  }
+  if (ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName)) {
+    const name = t.typeName.text;
+    if (EVENT_LISTENER_TYPE_NAMES.has(name)) return true;
+    if (visited.has(name)) return false;
+    const alias = aliasMap.get(name);
+    if (alias) {
+      return containsCallbackType(alias.type, aliasMap, new Set([...visited, name]));
+    }
+  }
+  return false;
 }
 
 function isNullishTypeNode(typeNode: ts.TypeNode | undefined): boolean {
@@ -670,7 +698,13 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
       methodsByJsName.set(jsName, list);
     }
   }
-  const methods = Array.from(methodsByJsName.entries()).map(([jsName, sigs]) => extractMethodGroup(ifaceName, jsName, sigs, ctx));
+  const methods = Array.from(methodsByJsName.entries()).flatMap(([jsName, sigs]) => {
+    const nonCallbackSigs = sigs.filter(
+      (sig) => !sig.parameters.some((p) => containsCallbackType(p.type, ctx.typeAliasMap)),
+    );
+    if (nonCallbackSigs.length === 0) return [];
+    return [extractMethodGroup(ifaceName, jsName, nonCallbackSigs, ctx)];
+  });
   return { name: ifaceName, doc: extractJsDoc(decls[0] || aliasDecl!), properties, methods };
 }
 
