@@ -55,7 +55,7 @@ export default defineConfig({
 
 `bindings.secret()` declares a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) whose value you set outside the config file. `bindings.text(...)` declares an inline string value. MoonFlare generates one accessor on `AppEnv` for each configured binding, so binding names and types are checked at compile time. Change the `env` parameter of your handler to `env : AppEnv` to use them:
 
-- `env.api_key()` returns `String` (async, raises `@runtime.HostError` if the secret is missing).
+- `env.api_key()` returns `String` (synchronous, raises `@cf.CfError` / `@runtime.CfError` if the secret is missing).
 - `env.db()` returns `@cf.D1Database`.
 - `env.uploads()` returns `@cf.R2Bucket`.
 - `env.kv()` returns `@cf.KVNamespace`.

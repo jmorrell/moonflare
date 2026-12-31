@@ -71,7 +71,7 @@ Generated directly from `@cloudflare/workers-types` + `@cloudflare/config` plus 
 :::tip[Which type do I use?]
 - Use `@http.Request` and `@http.Response` for incoming Worker/DO requests and for outbound `@bindings.fetch` / `@bindings.fetch_request`.
 - Reach for raw `@cf` Web types (`@cf.Request`, `@cf.Response`, `@cf.Headers`, `@cf.fetch`) when working directly with the Cache API, `BrowserRun`, `Headers::for_each`, or JS interop.
-- `@cf` operations raise `@cf.CfError`; `@runtime` and `@bindings` helpers raise `@runtime.HostError`.
+- All `@cf`, `@runtime`, `@http`, and `@bindings` operations raise the single unified `@cf.CfError` (also re-exported as `@runtime.CfError`), preserving Cloudflare/V8 JS error metadata (`name`, `stack`, `is_retryable`, `is_overloaded`, `cause`, and `raw`).
 :::
 
 ## Getting a binding handle
@@ -102,13 +102,33 @@ pub async fn[E : @cf_sys.EnvLike] read_session(
 
 ## Errors
 
-Binding operations raise `@cf.CfError`. Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@json.JsonDecodeError`. Log diagnostic details internally and return a generic message to HTTP clients:
+All `@cf`, `@runtime`, `@http`, and `@bindings` host operations raise the single unified **`@cf.CfError`** (identical to `@runtime.CfError` and `@cf_sys.CfError`). When caught from JavaScript/V8, `CfError` preserves rich error metadata:
+
+| Accessor | Signature | Meaning |
+| :--- | :--- | :--- |
+| `message` | `(Self) -> String` | Error message (`Show` / `\{err}` formats this) |
+| `name` | `(Self) -> String?` | JS `error.name` (e.g. `"TypeError"`, `"DurableObjectError"`) |
+| `stack` | `(Self) -> String?` | JS stack trace, if present |
+| `is_retryable` | `(Self) -> Bool` | `true` when Cloudflare marked `error.retryable === true` |
+| `is_overloaded` | `(Self) -> Bool` | `true` when Cloudflare marked `error.overloaded === true` |
+| `cause` | `(Self) -> String?` | Stringified `error.cause`, if present |
+| `raw` | `(Self) -> JsValue?` | Original caught JS error value (preserved when re-rejected to `workerd`) |
+
+Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@json.JsonDecodeError`. Log diagnostic details internally and return a generic message to HTTP clients:
 
 ```moonbit
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   let value = env.kv().get_text(key) catch {
-    CfError(msg) => {
-      @runtime.log_error("kv.failed", data=Json::string(msg))
+    err => {
+      @runtime.log_error(
+        "kv.failed",
+        data={
+          "message": err.message(),
+          "name": err.name().unwrap_or("Error"),
+          "retryable": err.is_retryable(),
+          "overloaded": err.is_overloaded(),
+        },
+      )
       return @http.Response::error("storage unavailable", status=500)
     }
   }

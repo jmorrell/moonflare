@@ -46,12 +46,12 @@ pub async fn fetch(
 | `param` | `(Self, String) -> String?` | Route parameter set by `@router.Router` |
 | `set_local` / `get_local` / `remove_local` | `(Self, TypedKey[T], T) -> Unit` / `(Self, TypedKey[T]) -> T?` / `(Self, TypedKey[T]) -> Unit` | Type-safe per-request locals shared across middleware and mounted sub-routers |
 | `with_pathname` | `(Self, String) -> Self` | Request view with replaced `url.pathname` and shared locals |
-| `text` | `async (Self) -> String raise @runtime.HostError` | UTF-8 decoded body |
-| `bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Raw body bytes |
-| `json` | `async (Self) -> @json.Json raise @runtime.HostError` | Parses the body as JSON |
+| `text` | `async (Self) -> String raise @cf.CfError` | UTF-8 decoded body |
+| `bytes` | `async (Self) -> Bytes raise @cf.CfError` | Raw body bytes |
+| `json` | `async (Self) -> @json.Json raise @cf.CfError` | Parses the body as JSON |
 | `json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Parses into a `#derive(FromJson)` struct |
-| `form_data` | `async (Self) -> FormData raise @runtime.HostError` | Native V8 `FormData` parser (`multipart/form-data` or `application/x-www-form-urlencoded`, 16 MiB + 1,000-part caps) |
-| `body_stream` | `(Self) -> ReadableStream? raise @runtime.HostError` | Streaming request body, if present |
+| `form_data` | `async (Self) -> FormData raise @cf.CfError` | Native V8 `FormData` parser (`multipart/form-data` or `application/x-www-form-urlencoded`, 16 MiB + 1,000-part caps) |
+| `body_stream` | `(Self) -> ReadableStream? raise @cf.CfError` | Streaming request body, if present |
 | `cf` | `(Self) -> CfProperties` | Cloudflare request metadata (`colo`, `country`, `city`, `region`, `asn`, `http_protocol`, `tls_version`, `raw : @cf.JsValue`, plus `as_incoming() -> @cf.IncomingRequestCfProperties`) |
 | `cookie` / `cookies` | `(Self, String) -> String?` / `(Self) -> Map[String, String]` | Parsed `Cookie` header values |
 
@@ -67,7 +67,7 @@ let colo = incoming.colo.unwrap_or("unknown")
 let country = incoming.country.unwrap_or("XX")
 ```
 
-**Body ownership.** `text()`, `bytes()`, `json()`, and `json_as()` buffer the body. After buffering, calling `body_stream()` replays the buffered bytes as a stream. Calling `body_stream()` or `form_data()` first switches the request into streaming mode, and later calls to `text()`, `bytes()`, or `json_as()` raise `HostError("Body already used")`. Use buffered accessors for small payloads and `body_stream()` for large or proxied uploads. See Cloudflare's [Reading POST bodies](https://developers.cloudflare.com/workers/examples/read-post/).
+**Body ownership.** `text()`, `bytes()`, `json()`, and `json_as()` buffer the body. After buffering, calling `body_stream()` replays the buffered bytes as a stream. Calling `body_stream()` or `form_data()` first switches the request into streaming mode, and later calls to `text()`, `bytes()`, or `json_as()` raise `@cf.CfError` (`"Body already used"`). Use buffered accessors for small payloads and `body_stream()` for large or proxied uploads. See Cloudflare's [Reading POST bodies](https://developers.cloudflare.com/workers/examples/read-post/).
 
 ### Native V8 `FormData`
 
@@ -79,8 +79,8 @@ pub async fn handle_import_upload(
   env : @runtime.Env,
 ) -> @http.Response raise Error {
   let form = req.form_data() catch {
-    @runtime.HostError(msg) =>
-      return @http.Response::json({ "error": "Invalid upload: \{msg}" }, status=400)
+    err =>
+      return @http.Response::json({ "error": "Invalid upload: \{err}" }, status=400)
   }
   let source_format = form.get_text("format").unwrap_or("html-bookmarks")
   let (filename, content_type, data) = match form.get("archive") {
@@ -131,8 +131,8 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | Function | Signature | Defaults |
 | :--- | :--- | :--- |
 | `Response::text` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/plain; charset=utf-8` |
-| `Response::html` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/html; charset=utf-8` |
-| `Response::html_doc` | `(Html, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `text/html; charset=utf-8` |
+| `Response::html` | `(Html, status? : Int, headers? : &ToHeaders) -> Response` | Safe-by-default auto-escaped HTML (`status=200`, `text/html; charset=utf-8`) |
+| `Response::html_raw` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | Explicit escape hatch for pre-rendered trusted HTML strings (`status=200`, `text/html; charset=utf-8`) |
 | `Response::json` | `(@json.Json, status? : Int, headers? : &ToHeaders) -> Response` | `status=200`, `application/json; charset=utf-8` |
 | `Response::json_str` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | Sends a pre-serialized JSON string |
 | `Response::json_value` | `[T : @json.ToJson] (T, status? : Int, headers? : &ToHeaders) -> Response` | Serializes a `#derive(ToJson)` value |
@@ -142,7 +142,7 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | `Response::not_found` | `(msg? : String) -> Response` | `status=404`, default message `"Not Found"` |
 | `Response::error` | `(String, status? : Int) -> Response` | `status=500` |
 | `Response::stream` | `(ReadableStream, status? : Int, headers? : &ToHeaders, content_type? : String) -> Response` | Streaming body |
-| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @runtime.HostError` | `text/event-stream; charset=utf-8` |
+| `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @cf.CfError` | `text/event-stream; charset=utf-8` |
 | `Response::with_header` / `with_appended_header` | `(Self, String, String) -> Self` | Sets/replaces or appends a header |
 | `Response::with_cookie` / `with_cors` | `(Self, SetCookie) -> Self` / `(Self, Request, Cors) -> Self` | Appends `Set-Cookie` or applies CORS |
 
@@ -152,12 +152,12 @@ When `@http.Response` comes from `@bindings.fetch`, `@bindings.fetch_request`, `
 
 | Method | Signature | Notes |
 | :--- | :--- | :--- |
-| `Response::read_text` | `async (Self) -> String raise @runtime.HostError` | Reads and UTF-8 decodes the body |
-| `Response::read_bytes` | `async (Self) -> Bytes raise @runtime.HostError` | Reads the full body as `Bytes` |
-| `Response::read_json` | `async (Self) -> @json.Json raise @runtime.HostError` | Reads and parses JSON |
+| `Response::read_text` | `async (Self) -> String raise @cf.CfError` | Reads and UTF-8 decodes the body |
+| `Response::read_bytes` | `async (Self) -> Bytes raise @cf.CfError` | Reads the full body as `Bytes` |
+| `Response::read_json` | `async (Self) -> @json.Json raise @cf.CfError` | Reads and parses JSON |
 | `Response::read_json_as` | `async [T : @json.FromJson] (Self) -> T raise Error` | Reads and decodes a `#derive(FromJson)` struct |
 | `Response::body` | `(Self) -> ReadableStream?` | Accesses the streaming body without buffering |
-| `Response::cancel` | `async (Self) -> Unit raise @runtime.HostError` | Releases an unread stream body |
+| `Response::cancel` | `async (Self) -> Unit raise @cf.CfError` | Releases an unread stream body |
 | `Response::ok` / `status` / `url` / `redirected` | `(Self) -> Bool` / `Int` / `String` / `Bool` | Response metadata |
 
 `body_text()` and `body_bytes()` remain available for synchronous inspection of in-memory buffered responses (for example inside `TestEnv` unit tests).
@@ -195,10 +195,11 @@ pub fn render_article_card(
     $|  <section>\{@http.Html::raw(sanitized_body_html)}</section>
     $|</article>
 
-  doc.to_response(headers=[("cache-control", "private, max-age=60")])
+  @http.Response::html(doc, headers=[("cache-control", "private, max-age=60")])
 }
 ```
 
+- Pass `doc : @http.Html` directly to `@http.Response::html(doc, ...)` (or call `doc.to_response(...)`) — `Response::html` is safe by default. Use `@http.Response::html_raw(str, ...)` only for pre-rendered, trusted HTML strings.
 - Always wrap untrusted link or image URLs with `@http.Html::safe_url(url)` inside quoted attributes (`href="\{safe_href}"`). It allows `http:`, `https:`, `mailto:`, `/path`, `#fragment`, `?query`, and relative paths, while rewriting `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation (such as `"java\tscript:"`) to `"#"`.
 - Use `@http.Html::raw(markup)` only for pre-sanitized or trusted static HTML.
 - See the full Magpie reader example in the [Cookbook](/moonflare/cookbook/#2-server-rendered-reader-html-httphtml).
@@ -208,17 +209,17 @@ pub fn render_article_card(
 Streaming uses native V8 [`ReadableStream`](https://developers.cloudflare.com/workers/runtime-apis/streams/readablestream/) with backpressure and cancellation:
 
 ```moonbit
-pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError
+pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @cf.CfError
 
-pub async fn ReadableStream::read(Self) -> Bytes? raise @runtime.HostError     // None at EOF
-pub async fn ReadableStream::read_all(Self) -> Bytes raise @runtime.HostError
-pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
+pub async fn ReadableStream::read(Self) -> Bytes? raise @cf.CfError     // None at EOF
+pub async fn ReadableStream::read_all(Self) -> Bytes raise @cf.CfError
+pub async fn ReadableStream::cancel(Self) -> Unit raise @cf.CfError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 
-pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::write_text(Self, String) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::close(Self) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @runtime.HostError
+pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @cf.CfError
+pub async fn StreamWriter::write_text(Self, String) -> Unit raise @cf.CfError
+pub async fn StreamWriter::close(Self) -> Unit raise @cf.CfError
+pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @cf.CfError
 ```
 
 `create_stream_pair()` returns a readable stream and its writer. Drive the writer from a background task and return `Response::stream`:

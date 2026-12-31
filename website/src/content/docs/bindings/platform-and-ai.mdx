@@ -51,7 +51,7 @@ Serve a file from the configured assets binding (returns a unified `@http.Respon
 pub async fn fetch_asset(env : @runtime.Env) -> @http.Response raise Error {
   let res = @bindings.assets(env).fetch("https://assets.example/index.html")
   if res.ok() {
-    @http.Response::html(res.read_text())
+    @http.Response::html_raw(res.read_text())
   } else {
     @http.Response::not_found()
   }

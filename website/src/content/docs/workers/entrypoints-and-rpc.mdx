@@ -83,7 +83,7 @@ pub async fn queue(
 
 `QueueMessage` exposes `id : String`, `timestamp_ms : Int64`, `attempts : Int`, `body : @json.Json`, `body_bytes : Bytes?`, and `raw_body : @cf.JsValue`, plus:
 - `QueueMessage::body_as[T : @json.FromJson](Self) -> T raise @json.JsonDecodeError`
-- `QueueMessage::body_structured(Self) -> @bindings.StructuredValue raise @runtime.HostError` (lossless V8 structured-clone values such as `Date`, `Bytes`, `BigInt`, `Map`, `Set`)
+- `QueueMessage::body_structured(Self) -> @bindings.StructuredValue raise @cf.CfError` (lossless V8 structured-clone values such as `Date`, `Bytes`, `BigInt`, `Map`, `Set`)
 - `QueueMessage::body_js(Self) -> @cf.JsValue`
 
 See Cloudflare's [Queues batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
@@ -127,23 +127,34 @@ pub fn tail(
 
 ### `email`
 
-Configure [inbound email routing](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) so matching mail invokes `email`:
+Configure [inbound email routing](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/) so matching mail invokes `email`. Envelope metadata (`from`, `to`, `headers`, `raw_size`) is available immediately without reading the MIME body stream, and `forward()` calls native `await message.forward(rcptTo, headers)` directly so you can forward to multiple recipients:
 
 ```moonbit
-pub fn email(
+pub async fn email(
   message : @bindings.EmailMessage,
-  _env : AppEnv,
+  env : AppEnv,
   _ctx : @runtime.ExecutionContext,
-) -> Unit {
+) -> Unit raise Error {
+  // Reject spam on envelope/headers without ever reading message.raw
+  if message.header("x-spam-flag") == Some("YES") {
+    message.set_reject("spam detected")
+    return
+  }
   if message.to.has_suffix("@example.com") {
     message.forward("inbox@example.com")
+    message.forward("archive@example.com", headers=[("x-copy", "1")])
+    // Lazily consume the MIME body only when archiving
+    let raw_mime = message.raw_bytes()
+    let _ = env.r2_bucket().put_bytes("mail/" + message.from + ".eml", raw_mime)
   } else {
     message.set_reject("unknown recipient")
   }
 }
 ```
 
-`EmailMessage` exposes `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw : Bytes`, `raw_size : Int`, `forward(Self, String) -> Unit`, `set_reject(Self, String) -> Unit`, and `as_cf(Self) -> @cf.ForwardableEmailMessage?`.
+`EmailMessage` exposes:
+- Synchronous metadata: `from : String`, `to : String`, `headers : Array[(String, String)]`, `raw_size : Int`, `header(Self, String) -> String?`, `set_reject(Self, String) -> Unit`, `raw_stream(Self) -> @http.ReadableStream`, and `as_cf(Self) -> @cf.ForwardableEmailMessage?`.
+- Async body & delivery actions: `raw_bytes(Self) -> Bytes raise @cf.CfError`, `forward(Self, String, headers? : &@http.ToHeaders) -> Unit raise @cf.CfError`, and `reply(Self, @cf.EmailMessage) -> Unit raise @cf.CfError`.
 
 Without Vite, wire handlers with `@bindings.on_scheduled`, `@bindings.on_queue`, `@bindings.on_tail`, `@bindings.on_email`, or `@http.on_fetch`.
 
@@ -282,12 +293,12 @@ Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports static
 
 | Method | Signature | Behavior |
 | :--- | :--- | :--- |
-| `Env::var_required` | `async (Self, String) -> String raise @runtime.HostError` | Raises `HostError` when missing |
-| `Env::var_opt` | `async (Self, String) -> String? raise @runtime.HostError` | Returns `None` when missing |
-| `Env::var_json` | `async (Self, String) -> @json.Json? raise @runtime.HostError` | Reads `bindings.json(...)` or parses a JSON string |
-| `Env::js_binding` / `raw_js` | `(Self, String) -> @cf.JsValue raise @runtime.HostError` / `(Self) -> @cf.JsValue` | Direct V8 binding object access |
+| `Env::var_required` | `(Self, String) -> String raise @cf.CfError` | Synchronous; raises `@cf.CfError` when missing |
+| `Env::var_opt` | `(Self, String) -> String?` | Synchronous; returns `None` when missing |
+| `Env::var_json` | `(Self, String) -> @json.Json? raise @cf.CfError` | Synchronous; reads `bindings.json(...)` or parses a JSON string |
+| `Env::js_binding` / `raw_js` | `(Self, String) -> @cf.JsValue raise @cf.CfError` / `(Self) -> @cf.JsValue` | Direct V8 binding object access |
 
-`GREETING: bindings.text("hello")` and `API_KEY: bindings.secret()` become typed async `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
+`GREETING: bindings.text("hello")` and `API_KEY: bindings.secret()` become typed synchronous `String` accessors on `AppEnv` (`env.greeting()`, `env.api_key()`), and `bindings.json({ beta: true })` becomes `env.feature_flags() -> Json?`.
 
 `ExecutionContext` maps to Cloudflare's [context](https://developers.cloudflare.com/workers/runtime-apis/context/):
 

@@ -134,8 +134,8 @@ pub async fn handle_import_upload(
     None => return @http.Response::json({ "error": "Unauthorized" }, status=401)
   }
   let form = req.form_data() catch {
-    @runtime.HostError(msg) =>
-      return @http.Response::json({ "error": "Invalid multipart upload: \{msg}" }, status=400)
+    err =>
+      return @http.Response::json({ "error": "Invalid multipart upload: \{err}" }, status=400)
   }
   let source_format = form.get_text("format").unwrap_or("html-bookmarks")
   let (filename, content_type, archive_bytes) = match form.get("archive") {
@@ -280,7 +280,8 @@ pub fn render_article_reader(article : ReaderArticle) -> @http.Response {
     $|</body>
     $|</html>
 
-  doc.to_response(
+  @http.Response::html(
+    doc,
     status=200,
     headers=[
       ("cache-control", "private, max-age=60"),
@@ -903,5 +904,36 @@ pub fn inspect_raw_cf_headers(
     @cf.QueueContentType::Unknown(raw) => "unknown:" + raw
   }
   (names, ct_label)
+}
+
+pub async fn handle_inbound_newsletter_email(
+  msg : @bindings.EmailMessage,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit raise Error {
+  if msg.header("x-spam-flag") == Some("YES") {
+    msg.set_reject("Spam rejected")
+    return
+  }
+  msg.forward("reading-list@magpie.app")
+  msg.forward("archive@magpie.app", headers=[("x-magpie-source", "email")])
+  let raw_mime = msg.raw_bytes()
+  let _ = @cf.R2Bucket::from_env(env, "R2_BUCKET").put_bytes(
+    "newsletters/\{@cf.crypto().random_uuid()}.eml",
+    raw_mime,
+  )
+}
+
+pub async fn fetch_article_with_retry(
+  env : @runtime.Env,
+  user_id : String,
+  article_id : String,
+) -> Json raise @cf.CfError {
+  let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(user_id)
+  stub.rpc("get_article", args=[ToJson::to_json(article_id)]) catch {
+    err if err.is_retryable() && !err.is_overloaded() =>
+      stub.rpc("get_article", args=[ToJson::to_json(article_id)])
+    err => raise err
+  }
 }
 ```

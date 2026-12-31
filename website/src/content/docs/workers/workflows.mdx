@@ -108,7 +108,7 @@ pub async fn EnrichArticleWorkflow::run(
 
 `WorkflowEvent` exposes `payload : @json.Json`, `raw_payload : @cf.JsValue`, `timestamp : String`, `instance_id : String`, and `workflow_name : String`, plus:
 - `event.payload_as[T : @json.FromJson]() -> T raise @json.JsonDecodeError`
-- `event.payload_structured() -> @bindings.StructuredValue raise @runtime.HostError` (lossless V8 structured-clone values)
+- `event.payload_structured() -> @bindings.StructuredValue raise @cf.CfError` (lossless V8 structured-clone values)
 - `event.payload_js() -> @cf.JsValue`
 
 ### `WorkflowStep`

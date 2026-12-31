@@ -59,7 +59,7 @@ export default defineConfig({
 Set `worker` to your own Worker's `name` (`magpie-worker`) so codegen emits a typed `UserArchiveNamespace` and `UserArchiveStub` on `AppEnv`:
 
 - `UserArchiveNamespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `UserArchiveStub`.
-- `UserArchiveNamespace::new_unique_id(jurisdiction?=)` is `async` and raises `HostError`.
+- `UserArchiveNamespace::new_unique_id(jurisdiction?=)` is synchronous and raises `@cf.CfError` (identical to `@runtime.CfError`).
 - `UserArchiveStub` exposes `fetch(url, http_method?=, headers?=, body?=) -> @http.Response` plus every eligible public, non-generic RPC method on `UserArchive`.
 
 Call an export without a self-binding through loopback [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports):
@@ -75,11 +75,11 @@ Call `@bindings.durable_object(env, "USER_ARCHIVE") -> @bindings.DurableObjectNa
 
 | Method | Signature |
 | :--- | :--- |
-| `DurableObjectStub::fetch` | `async (Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError` |
-| `DurableObjectStub::fetch_request` | `async (Self, @http.Request) -> @http.Response raise @runtime.HostError` |
-| `DurableObjectStub::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError` |
-| `DurableObjectStub::rpc_structured` | `async (Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError` |
-| `DurableObjectStub::rpc_js` | `async (Self, String, args? : Array[@cf.JsValue]) -> @cf.JsValue raise @runtime.HostError` |
+| `DurableObjectStub::fetch` | `async (Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf.CfError` |
+| `DurableObjectStub::fetch_request` | `async (Self, @http.Request) -> @http.Response raise @cf.CfError` |
+| `DurableObjectStub::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf.CfError` |
+| `DurableObjectStub::rpc_structured` | `async (Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf.CfError` |
+| `DurableObjectStub::rpc_js` | `async (Self, String, args? : Array[@cf.JsValue]) -> @cf.JsValue raise @cf.CfError` |
 
 </details>
 
@@ -95,7 +95,7 @@ pub impl @bindings.DurableObject for UserArchive with retryable_methods(_self) {
 }
 ```
 
-`moonflare()` validates that every entry matches an exported method on the struct and emits `import { retryable } from "cloudflare:durable-objects"` only when `retryable_methods` is non-empty. Only mark idempotent read or retry-safe methods as retryable. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
+`moonflare()` validates that every entry matches an exported method on the struct and emits `import { retryable } from "cloudflare:durable-objects"` only when `retryable_methods` is non-empty. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually, check `err.is_retryable() && !err.is_overloaded()` on `@cf.CfError` — MoonFlare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
 
 ## Storage
 
@@ -172,11 +172,11 @@ pub fn UserArchive::search_articles(
 
 | Method | Signature | Notes |
 | :--- | :--- | :--- |
-| `exec_query` | `(Self, @cf.SqlQuery) -> SqlStorageResult raise @runtime.HostError` | Parameterized `<+` query returning JSON rows + `one_as` / `rows_as` |
-| `exec_query_raw` | `(Self, @cf.SqlQuery) -> SqlStorageRawResult raise @runtime.HostError` | Parameterized `<+` query returning typed `Array[Array[@cf.SqlValue]]` |
-| `exec_params` | `(Self, String, Array[&@cf.ToSqlValue]) -> SqlStorageRawResult raise @runtime.HostError` | Heterogeneous `?` bind array (`["library", 42, true, (None : String?)]`) |
+| `exec_query` | `(Self, @cf.SqlQuery) -> SqlStorageResult raise @cf.CfError` | Parameterized `<+` query returning JSON rows + `one_as` / `rows_as` |
+| `exec_query_raw` | `(Self, @cf.SqlQuery) -> SqlStorageRawResult raise @cf.CfError` | Parameterized `<+` query returning typed `Array[Array[@cf.SqlValue]]` |
+| `exec_params` | `(Self, String, Array[&@cf.ToSqlValue]) -> SqlStorageRawResult raise @cf.CfError` | Heterogeneous `?` bind array (`["library", 42, true, (None : String?)]`) |
 | `exec` / `exec_raw` | `(Self, String, params?=...)` | Direct SQL strings (e.g. DDL migrations) |
-| `database_size` | `(Self) -> Int64 raise @runtime.HostError` | SQLite database size in bytes |
+| `database_size` | `(Self) -> Int64 raise @cf.CfError` | SQLite database size in bytes |
 
 ### Transactions and schema migrations (`transaction_sync` + `SyncKvStorage`)
 
@@ -306,7 +306,7 @@ pub impl @bindings.DurableObject for UserArchive with web_socket_message(self, w
 }
 ```
 
-`WebSocket` supports JSON (`serialize_attachment` / `serialize_attachment_value` / `deserialize_attachment` / `deserialize_attachment_as`), lossless V8 structured clone (`serialize_attachment_structured` / `deserialize_attachment_structured`), and raw JS (`serialize_attachment_js` / `deserialize_attachment_js`) attachments.
+`DurableObjectContext::{accept_websocket, get_websockets, get_tags, set_websocket_auto_response}` and all `WebSocket` / `WebSocketPair` methods are synchronous (matching `workerd` directly — no `async` required for helper functions that only broadcast or inspect sockets). `WebSocket` supports JSON (`serialize_attachment` / `serialize_attachment_value` / `deserialize_attachment` / `deserialize_attachment_as`), lossless V8 structured clone (`serialize_attachment_structured` / `deserialize_attachment_structured`), and raw JS (`serialize_attachment_js` / `deserialize_attachment_js`) attachments.
 
 ### Forwarding WebSocket upgrades from an outer Worker
 

@@ -199,7 +199,7 @@ moon test --target js --deny-warn
 test "handler greets by name" {
   let env = @testing.TestEnv::new().with_var("GREETING", "hello")
   let req = @testing.test_request("https://example.com/?name=Ada")
-  let resp = env.dispatch_request(async fn(req, env, _ctx) {
+  let resp = env.dispatch_request((req, env, _ctx) => {
     let name = req.query("name").unwrap_or("World")
     @http.Response::text(env.var_required("GREETING") + ", " + name)
   }, req)
@@ -251,7 +251,7 @@ test "durable object storage and SQL mocks" {
 | `TestEnv::do_context` | `(Self, @runtime.Env, String, class_name? : String, do_name? : String?) -> @bindings.DurableObjectContext` |
 | `TestEnv::do_storage_{put,get,list,delete,delete_all}` | In-memory DO KV store helpers |
 | `TestEnv::do_alarm_{set,get,delete}` | In-memory DO alarm helpers |
-| `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @runtime.HostError` |
+| `TestEnv::sql_exec` | `(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @cf.CfError` |
 | `TestEnv::run` / `run_async` | Run an async test body inside a scoped `TestEnv` |
 | `TestEnv::dispatch_request` | Dispatch an `@http.Request` through a fetch handler |
 | `test_request` / `test_json_request` | Construct test `@http.Request` values |

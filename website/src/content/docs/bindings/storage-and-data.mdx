@@ -315,7 +315,7 @@ pub async fn cached_article(
         ),
       )
       cache.put_url(url, response)
-      @http.Response::html(html, headers=[("x-cache", "MISS")])
+      @http.Response::html_raw(html, headers=[("x-cache", "MISS")])
     }
   }
 }

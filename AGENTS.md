@@ -60,7 +60,7 @@ moonfmt -w <path/to/file.mbt>
   node tools/cf-sys-gen/generate.ts --dump-ir=/tmp/ir.json # write IR JSON to file for debugging
   ```
 - Hand-written ergonomic layers live in:
-  - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, `CfError`, `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
+  - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, unified rich `CfError` (preserving JS `name`, `stack`, `retryable`, `overloaded`, `cause`, `raw` across sync and async FFI), `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
   - `packages/cf_sys/sql.mbt` — `SqlQuery <+`, `ToSqlValue`, `write_in`, `append`, `write_raw`, `decode_sql_row` (unified SQL `NULL` → `Option[T]`), `sql_value_to_js` (enforcing IEEE-754 safe integer range `±(2^53 - 1)` on `Int64`), and D1 `SqlQuery` / `bind_params` helpers.
   - `packages/cf_sys/extensions.mbt` — `SqlValue` and ergonomic typed helpers for KV, D1, R2 (`get_object`, `get_conditional -> R2GetResult`, `put_stream`, `get_as`, `put_value`, `delete_key`/`delete_keys`), Queue (`send_text`, `send_json`, `send_value`, `send_bytes`, `send_batch_values`), Vectorize (`query_vector`, `upsert_vectors`, `insert_vectors`), AI (`run_json`, `run_as`, `run_bytes`), Cache (`match_url`, `put_url`, `delete_url`), `RateLimit::is_allowed`, `Span::set_attr`, `WorkflowInstance::send_event_value`, `SendEmail::send_email`, etc.
 
@@ -137,7 +137,7 @@ All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`,
   let j : Json = ToJson::to_json(val)
   let out : T = @json.from_json(j)
   ```
-- **Error types:** `pub(all) suberror HostError { HostError(String) }`.
+- **Error types:** Unified `@cf_sys.CfError` (re-exported as `@cf.CfError` and `@runtime.CfError`) across the entire workspace — `HostError` has been removed. Construct with `CfError::from_message("...")`, `CfError::new(...)`, or `CfError::from_js(js_err)`; inspect metadata with `err.message()`, `err.name()`, `err.stack()`, `err.is_retryable()`, `err.is_overloaded()`, `err.cause()`, and `err.raw()`. Match with `CfError(msg, ..)` (or `@cf.CfError::CfError(msg, ..)` through a re-export).
 - **Error handling (`try?` was REMOVED in v1.0-rc2!):**
   Never write `try? expr`. Write `Some(expr) catch { _ => None }` or `expr catch { err => ... }`.
 - **Maps, Options & StringBuilders:**
@@ -147,7 +147,7 @@ All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`,
 - **`<+` Builders (`@http.Html` and `@cf.SqlQuery`):**
   - Use `$|` multiline strings with `<+` and closure interpolation (`\{q => q.write_in(ids)}`, `\{h => for item in items { h <+ "<li>\{item}</li>" }}`).
   - Never put `\{expr}` inside SQL string quotes (`'%\{x}%'`); bind `LIKE \{"%\{x}%"}` instead.
-  - Wrap untrusted HTML `href`/`src` URLs with `@http.Html::safe_url(url)`; opt in to trusted markup explicitly with `@http.Html::raw(...)`.
+  - Wrap untrusted HTML `href`/`src` URLs with `@http.Html::safe_url(url)`; opt in to trusted markup explicitly with `@http.Html::raw(...)`. Return auto-escaped responses via `@http.Response::html(doc)` (or `doc.to_response()`); use `@http.Response::html_raw(str)` only for trusted, pre-rendered HTML strings.
 - **Headers (`&@http.ToHeaders`):**
   - Pass `@http.Headers`, `Array[(String, String)]` (`[("x-a", "1")]`), or `Map[String, String]` (`{ "x-a": "1" }`) anywhere `headers? : &@http.ToHeaders` is accepted.
 - **Strings & StringViews:**

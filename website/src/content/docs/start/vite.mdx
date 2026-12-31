@@ -78,7 +78,7 @@ struct AppEnv {
 }
 
 ///|
-pub async fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.HostError {
+pub fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.CfError {
   self.env.var_required("GREETING")
 }
 
