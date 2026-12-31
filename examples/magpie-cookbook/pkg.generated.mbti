@@ -1,0 +1,236 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "jmorrell/moonflare_examples/magpie-cookbook"
+
+import {
+  "jmorrell/cf_sys",
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/runtime",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub async fn archive_article_assets_to_r2(@cf_sys.R2Bucket, String, String, @http.ReadableStream, ReadableSnapshot) -> (String?, String?)
+
+pub let auth_user_key : @http.TypedKey[SessionUser]
+
+pub fn build_magpie_router() -> @router.Router[@runtime.Env]
+
+pub async fn catalog_d1_operations(@cf_sys.D1Database, Array[String], Int32?) -> Array[PublicCatalogRow]
+
+pub async fn enqueue_reindex_jobs(@runtime.Env, Array[ReindexJob]) -> Unit
+
+pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+
+pub async fn fetch_link_preview(String, @runtime.Env) -> LinkPreview
+
+pub async fn find_public_article(@cf_sys.D1Database, String) -> ReaderArticle?
+
+pub async fn forward_user_sync_socket(@http.Request, @runtime.Env, String) -> @http.Response
+
+pub async fn generate_cover_image(@runtime.Env, String) -> Bytes
+
+pub async fn handle_import_upload(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+
+pub async fn handle_reindex_batch(@bindings.MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit
+
+pub fn handle_tail_events(Array[@bindings.TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit
+
+pub fn inspect_hyperdrive_target(@runtime.Env) -> (String, Int32, String) raise @cf_sys.CfError
+
+pub fn inspect_raw_cf_headers(@cf_sys.Headers, @cf_sys.QueueContentType) -> (Array[String], String) raise @cf_sys.CfError
+
+pub async fn invalidate_session_cache(String) -> Unit
+
+pub async fn kv_session_roundtrip(@cf_sys.KVNamespace, String, SessionUser, SessionMeta) -> (SessionUser?, SessionMeta?)
+
+pub async fn proxy_with_edge_metadata(@http.Request) -> @http.Response
+
+pub async fn read_and_prune_r2_prefix(@cf_sys.R2Bucket, String, String) -> (ReadableSnapshot?, Int32)
+
+pub fn register_manual_session_rpc() -> Unit
+
+pub fn render_article_reader(ReaderArticle) -> @http.Response
+
+pub fn render_highlight_card(ReaderHighlight) -> @http.Html
+
+pub async fn require_auth(@http.Request, @runtime.Env, @runtime.ExecutionContext, async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response) -> @http.Response
+
+pub async fn semantic_search_library(@runtime.Env, String, String) -> Array[@cf_sys.VectorizeMatch]
+
+pub async fn send_weekly_digest_rate_limited(@runtime.Env, String, String, Int32) -> String?
+
+pub async fn serve_cached_public_page(String, async () -> String) -> @http.Response
+
+pub async fn serve_r2_asset_conditional(@http.Request, @cf_sys.R2Bucket, String) -> @http.Response
+
+pub async fn start_and_check_enrichment(@runtime.Env, EnrichArticleParams) -> (String, String)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ArchivedArticle {
+  id : String
+  url : String
+  title : String
+  status : String
+  excerpt : String?
+  starred : Int32
+  updated_at : Int64
+}
+
+pub struct CachedSession {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+pub async fn CachedSession::invalidate(Self, String) -> Unit
+pub impl @bindings.WorkerEntrypoint for CachedSession
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EmbeddingResponse {
+  data : Array[Array[Double]]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EnrichArticleParams {
+  user_id : String
+  article_id : String
+  url : String
+  require_review : Bool
+}
+
+pub struct EnrichArticleWorkflow {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+pub async fn EnrichArticleWorkflow::run(Self, @bindings.WorkflowEvent, @bindings.WorkflowStep) -> @json.Json
+pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ExtractedArticleStep {
+  title : String
+  excerpt : String
+  r2_key : String
+  attempt : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LinkPreview {
+  title : String
+  site_name : String
+  excerpt : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PublicCatalogRow {
+  slug : String
+  snowflake_id : String
+  title : String
+  site_name : String
+  source_url : String
+  byline : String?
+  excerpt : String
+  word_count : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReadableSnapshot {
+  article_id : String
+  title : String
+  byline : String?
+  sanitized_html : String
+  word_count : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReaderArticle {
+  slug : String
+  title : String
+  site_name : String
+  source_url : String
+  byline : String?
+  excerpt : String
+  word_count : Int32
+  starred : Bool
+  tags : Array[String]
+  highlights : Array[ReaderHighlight]
+  sanitized_body_html : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReaderHighlight {
+  id : String
+  quote : String
+  note : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReindexJob {
+  user_id : String
+  article_id : String
+}
+
+pub struct ResizeImage {
+  ctx : @runtime.ExecutionContext
+  env : @runtime.Env
+}
+pub async fn ResizeImage::fetch(Self, @http.Request) -> @http.Response
+pub impl @bindings.WorkerEntrypoint for ResizeImage
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ResizeImageProps {
+  path : String
+  width : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReviewApproval {
+  approved_by : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SaveBookmarkRequest {
+  url : String
+  tags : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionMeta {
+  created_at_ms : Int64
+  ip_country : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionUser {
+  id : String
+  username : String
+  plan : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StoredHighlight {
+  id : String
+  article_id : String
+  quote : String
+  note : String?
+  created_at : Int64
+}
+
+pub struct UserArchive {
+  ctx : @bindings.DurableObjectContext
+  env : @runtime.Env
+  mut cached_total : Int32
+}
+pub fn UserArchive::find_articles_by_ids(Self, Array[String]) -> Array[ArchivedArticle] raise
+pub fn UserArchive::get_article(Self, String) -> ArchivedArticle? raise
+pub async fn UserArchive::save_article(Self, String, String, String, String?, Bool) -> ArchivedArticle
+pub fn UserArchive::search_articles(Self, status? : String, query_text? : String, starred_only? : Bool, limit? : Int32) -> Array[ArchivedArticle] raise
+pub fn UserArchive::storage_summary(Self, String) -> @json.Json raise
+pub impl @bindings.DurableObject for UserArchive
+
+// Type aliases
+
+// Traits

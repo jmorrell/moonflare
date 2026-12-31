@@ -9,7 +9,7 @@ export default defineConfig({
     starlight({
       title: "MoonFlare",
       description:
-        "Write Cloudflare Workers in MoonBit. Compile to native JS or WasmGC from one codebase.",
+        "Write Cloudflare Workers in MoonBit targeting JavaScript on V8 with Vite and Cloudflare's cf CLI.",
       social: [
         {
           icon: "github",
@@ -46,7 +46,13 @@ export default defineConfig({
               slug: "start/workers-for-moonbit",
             },
             { label: "Vite & Configuration", slug: "start/vite" },
-            { label: "JS vs. WasmGC", slug: "start/targets" },
+            { label: "Why JS-Only & Wasm", slug: "start/targets" },
+          ],
+        },
+        {
+          label: "Cookbook",
+          items: [
+            { label: "Magpie API Cookbook", slug: "cookbook" },
           ],
         },
         {

@@ -1,0 +1,907 @@
+---
+title: Magpie API Cookbook
+description: Compile-checked, real-world MoonFlare recipes modeled on Magpie — covering HTTP routing, auto-escaping Html, SQLite Durable Objects, D1/R2/KV/Cache, Workflows, Queues, AI, Vectorize, Service RPC, and Observability.
+---
+
+Every snippet on this page is extracted from the compile-checked MoonBit package [`examples/magpie-cookbook/`](https://github.com/jmorrell/moonflare/tree/main/examples/magpie-cookbook), built under `moon check --deny-warn --target js` and verified with `moon test --target js --deny-warn`.
+
+The domain is modeled on **Magpie** (a read-it-later archive and reader built on Cloudflare Workers): per-user SQLite Durable Objects (`UserArchive`), an article enrichment Workflow (`EnrichArticleWorkflow`), R2 content snapshots and conditional image serving, Workers AI embeddings + Vectorize semantic search, `WorkerEntrypoint` helpers (`ResizeImage`, `CachedSession`), and server-rendered reader pages built with `@http.Html <+`.
+
+---
+
+## 1. HTTP Router, Typed Auth Middleware, `FormData`, & Edge Metadata
+
+Source: [`examples/magpie-cookbook/router_api.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/router_api.mbt)
+
+**Why this pattern works well in MoonFlare:**
+- **`TypedBox` + `TypedKey[T]`** passes authenticated user structs from middleware into mounted sub-routers without stringly-typed maps or unsafe casts.
+- **`&@http.ToHeaders`** lets every response constructor and outbound `fetch` accept `@http.Headers`, `Array[(String, String)]`, or `Map[String, String]` literals directly.
+- **Unified `@http.Request` / `@http.Response`** flows seamlessly across Worker `fetch`, `DurableObjectStub::fetch_request`, `ServiceFetcher::fetch`, and outbound `@bindings.fetch` / `@bindings.fetch_request`.
+- **`Request::form_data()`** delegates to V8's native `FormData` parser with built-in 16 MiB body size and 1,000-part caps.
+
+### Typed Auth Middleware (`TypedKey`)
+
+```moonbit
+#derive(ToJson, FromJson, Eq, Debug)
+pub(all) struct SessionUser {
+  id : String
+  username : String
+  plan : String
+}
+
+extenum @http.TypedBox += {
+  MagpieUser(SessionUser)
+}
+
+pub let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
+  name="magpie_user",
+  box=user => MagpieUser(user),
+  unbox=boxed => match boxed {
+    MagpieUser(user) => Some(user)
+    _ => None
+  },
+)
+
+pub async fn require_auth(
+  req : @http.Request,
+  env : @runtime.Env,
+  ctx : @runtime.ExecutionContext,
+  next : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response,
+) -> @http.Response raise Error {
+  let token = match extract_bearer_token(req) {
+    Some(t) => t
+    None =>
+      return @http.Response::json(
+        { "error": "Unauthorized" },
+        status=401,
+        headers=[("cache-control", "private, no-store")],
+      )
+  }
+  let sessions = @cf.KVNamespace::from_env(env, "SESSIONS")
+  let user : SessionUser? = sessions.get_as("session:" + token)
+  match user {
+    None =>
+      @http.Response::json(
+        { "error": "Session expired" },
+        status=401,
+        headers=[("cache-control", "private, no-store")],
+      )
+    Some(u) => {
+      req.set_local(auth_user_key, u)
+      let resp = next(req, env, ctx)
+      resp
+        .with_header("cache-control", "private, no-store")
+        .with_header("vary", "Cookie, Authorization")
+    }
+  }
+}
+```
+
+### Mounted Sub-Router, DO Proxying, & Service Entrypoint Dispatch
+
+```moonbit
+let api : @router.Router[@runtime.Env] = (@router.Router::new() : @router.Router[@runtime.Env])
+  .use_middleware(require_auth)
+  .get("/me", fn(req, _env, _ctx) {
+    match req.get_local(auth_user_key) {
+      Some(u) => @http.Response::json_value(u)
+      None => @http.Response::json({ "error": "Unauthorized" }, status=401)
+    }
+  })
+  // Forward full @http.Request (including WebSocket upgrades) to the user's DO
+  .get("/library/*rest", async fn(req, env, _ctx) {
+    let user = match req.get_local(auth_user_key) {
+      Some(u) => u
+      None => return @http.Response::json({ "error": "Unauthorized" }, status=401)
+    }
+    let rest = req.param("rest").unwrap_or("")
+    let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(user.id)
+    stub.fetch_request(req.with_pathname("/" + rest))
+  })
+  // Call a WorkerEntrypoint via ctx.exports with per-call props
+  .get("/images/:image_id", async fn(req, _env, ctx) {
+    let user = match req.get_local(auth_user_key) {
+      Some(u) => u
+      None => return @http.Response::json({ "error": "Unauthorized" }, status=401)
+    }
+    let image_id = req.param("image_id").unwrap_or("")
+    let width = req.url.query_int("width", 800)
+    let r2_path = "users/\{user.id}/images/\{image_id}"
+    let resizer = @bindings.ServiceFetcher::from_exports(
+      ctx,
+      "ResizeImage",
+      props={ "path": r2_path, "width": width },
+    )
+    let resized = resizer.fetch("https://image.internal/")
+    let cache_header = if resized.ok() { "private, max-age=86400" } else { "private, no-store" }
+    resized
+      .with_header("cache-control", cache_header)
+      .with_header("vary", "Cookie, Authorization")
+  })
+  .post("/imports/upload", handle_import_upload)
+```
+
+### Multipart Uploads with Native V8 `FormData`
+
+```moonbit
+pub async fn handle_import_upload(
+  req : @http.Request,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> @http.Response raise Error {
+  let user = match req.get_local(auth_user_key) {
+    Some(u) => u
+    None => return @http.Response::json({ "error": "Unauthorized" }, status=401)
+  }
+  let form = req.form_data() catch {
+    @runtime.HostError(msg) =>
+      return @http.Response::json({ "error": "Invalid multipart upload: \{msg}" }, status=400)
+  }
+  let source_format = form.get_text("format").unwrap_or("html-bookmarks")
+  let (filename, content_type, archive_bytes) = match form.get("archive") {
+    Some(@http.FormField::File(name~, content_type~, data~)) => (name, content_type, data)
+    _ => return @http.Response::json({ "error": "Missing 'archive' file part" }, status=400)
+  }
+  let import_id = @cf.crypto().random_uuid()
+  let r2_key = "imports/\{user.id}/\{import_id}/\{filename}"
+  let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")
+  let _ = bucket.put_bytes(
+    r2_key,
+    archive_bytes,
+    options=@cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
+      custom_metadata={ "user_id": user.id, "format": source_format },
+    ),
+  )
+  @http.Response::json(
+    { "import_id": import_id, "format": source_format, "r2_key": r2_key, "bytes": archive_bytes.length() },
+    status=202,
+    headers=[("x-import-id", import_id)],
+  )
+}
+```
+
+### Outbound `fetch` with `RequestInitCfProperties` & Incoming `cf` Metadata
+
+```moonbit
+pub async fn fetch_link_preview(
+  target_url : String,
+  env : @runtime.Env,
+) -> LinkPreview raise Error {
+  let api_key = env.var_required("PREVIEW_API_KEY")
+  let resp = @bindings.fetch(
+    "https://preview.magpie.internal/v1/extract?url=" + target_url,
+    http_method="GET",
+    headers={
+      "authorization": "Bearer " + api_key,
+      "accept": "application/json",
+    },
+    cf=@cf.RequestInitCfProperties::new(
+      cache_everything=true,
+      cache_ttl=300.0,
+      polish=@cf.RequestInitCfPropertiesPolish::Lossy,
+    ),
+    timeout_ms=5000,
+    redirect="error",
+  )
+  if !resp.ok() {
+    let err_text = resp.read_text()
+    fail("Preview service returned \{resp.status}: \{err_text}")
+  }
+  resp.read_json_as()
+}
+```
+
+Inspecting typed incoming Cloudflare request properties (`@cf.IncomingRequestCfProperties`) and forwarding a request with `@bindings.fetch_request`:
+
+```moonbit
+let incoming = req.cf().as_incoming()
+let colo = incoming.colo.unwrap_or("unknown")
+let country = incoming.country.unwrap_or("XX")
+let upstream = @bindings.fetch_request(
+  req,
+  cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
+  timeout_ms=10_000,
+)
+let raw_bytes = upstream.read_bytes()
+```
+
+---
+
+## 2. Server-Rendered Reader HTML (`@http.Html <+`)
+
+Source: [`examples/magpie-cookbook/reader_html.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/reader_html.mbt)
+
+**Why this pattern works well in MoonFlare:**
+- Every `\{expr}` inside `doc <+ $|...` routes through `@http.ToHtml`, automatically HTML-escaping `String` and `StringView` values (`&`, `<`, `>`, `"`, `'`).
+- `Option[T]` renders nothing on `None`; `Array[T]` and nested `@http.Html` fragments compose naturally; closure interpolation `\{h => for ... { h <+ ... }}` streams directly into the same `StringBuilder`.
+- `Html::safe_url(url)` neutralizes `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, and control-character obfuscation inside `href` / `src` attributes.
+- `@http.Html::raw(...)` makes trusted HTML insertion loud and reviewable.
+
+```moonbit
+pub fn render_highlight_card(hl : ReaderHighlight) -> @http.Html {
+  let note_block : @http.Html? = match hl.note {
+    Some(text) => {
+      let p = @http.Html::new()
+      p <+ "<p class=\"note\">\{text}</p>"
+      Some(p)
+    }
+    None => None
+  }
+  let card = @http.Html::new()
+  card <+
+    $|<aside class="highlight" data-id="\{hl.id}">
+    $|  <blockquote>\{hl.quote}</blockquote>
+    $|  \{note_block}
+    $|</aside>
+  card
+}
+
+pub fn render_article_reader(article : ReaderArticle) -> @http.Response {
+  let safe_source = @http.Html::safe_url(article.source_url)
+  let reading_minutes = if article.word_count <= 0 { 1 } else { (article.word_count + 199) / 200 }
+  let byline_el : @http.Html? = match article.byline {
+    Some(author) => {
+      let span = @http.Html::new()
+      span <+ "<span class=\"byline\">By \{author}</span>"
+      Some(span)
+    }
+    None => None
+  }
+  let highlight_cards : Array[@http.Html] = article.highlights.map(render_highlight_card)
+
+  let doc = @http.Html::new()
+  doc <+
+    $|<!doctype html>
+    $|<html lang="en">
+    $|<head>
+    $|  <meta charset="utf-8" />
+    $|  <title>\{article.title} — Magpie</title>
+    $|</head>
+    $|<body data-starred="\{article.starred}">
+    $|  <article class="reader" data-slug="\{article.slug}">
+    $|    <header>
+    $|      <h1>\{article.title}</h1>
+    $|      <p class="meta">
+    $|        <a href="\{safe_source}" rel="noopener noreferrer">\{article.site_name}</a>
+    $|        \{byline_el}
+    $|        <span>\{article.word_count} words · \{reading_minutes} min read</span>
+    $|      </p>
+    $|      <p class="excerpt">\{article.excerpt}</p>
+    $|      <ul class="tags">\{h => for tag in article.tags { h <+ "<li>#\{tag}</li>" }}</ul>
+    $|    </header>
+    $|    <section class="prose">
+    $|      \{@http.Html::raw(article.sanitized_body_html)}
+    $|    </section>
+    $|    <section class="highlights">
+    $|      \{highlight_cards}
+    $|    </section>
+    $|  </article>
+    $|</body>
+    $|</html>
+
+  doc.to_response(
+    status=200,
+    headers=[
+      ("cache-control", "private, max-age=60"),
+      ("x-content-type-options", "nosniff"),
+    ],
+  )
+}
+```
+
+---
+
+## 3. Per-User SQLite Durable Object (`UserArchive`)
+
+Source: [`examples/magpie-cookbook/user_archive_do.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/user_archive_do.mbt)
+
+**Why this pattern works well in MoonFlare:**
+- `DurableObject::fetch` takes `@http.Request` and returns `@http.Response` directly — no wrapper types.
+- `SqlQuery <+` is shared verbatim between D1 and Durable Object `SqlStorage`: every `\{expr}` emits `?` and pushes a typed `SqlValue`, `write_in(ids)` handles empty arrays safely (`SELECT NULL WHERE 0`), `SqlQuery::append` composes dynamic `WHERE` filters without string concatenation, and `one_as` / `rows_as` decode SQL `NULL` columns cleanly into `Option[T]`.
+- `ctx.storage.transaction_sync` commits SQLite and synchronous `ctx.storage.kv` writes atomically.
+- Hibernatable WebSockets support lossless `StructuredValue` attachments (`Date`, `Bytes`, `BigInt`, `Map`, `Set`) across evictions.
+
+### Migrations, `SyncKvStorage`, `block_concurrency_while`, & `retryable_methods`
+
+```moonbit
+pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
+  ctx.storage.transaction_sync(() => {
+    let version : Int = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
+    if version < 1 {
+      let schema =
+        #| CREATE TABLE IF NOT EXISTS articles (
+        #|   id TEXT PRIMARY KEY NOT NULL,
+        #|   url TEXT UNIQUE NOT NULL,
+        #|   title TEXT NOT NULL,
+        #|   status TEXT NOT NULL DEFAULT 'library',
+        #|   excerpt TEXT,
+        #|   starred INTEGER NOT NULL DEFAULT 0,
+        #|   updated_at INTEGER NOT NULL
+        #| );
+        #| CREATE TABLE IF NOT EXISTS pending_search_sync (
+        #|   article_id TEXT PRIMARY KEY NOT NULL,
+        #|   queued_at INTEGER NOT NULL
+        #| );
+      let _ = ctx.storage.sql.exec(schema)
+      ctx.storage.kv.put_value("schema_version", 1)
+    }
+  })
+  let total = ctx.block_concurrency_while(async fn() {
+    let seeded : Int? = ctx.storage.get_as("cached_total")
+    match seeded {
+      Some(n) => n
+      None => {
+        let res = ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM articles")
+        let count = match res.one() {
+          Some(Object(row)) =>
+            match row.get("n") {
+              Some(Number(n, ..)) => n.to_int()
+              _ => 0
+            }
+          _ => 0
+        }
+        ctx.storage.put_value("cached_total", count)
+        count
+      }
+    }
+  })
+  { ctx, env, cached_total: total }
+}
+
+pub impl @bindings.DurableObject for UserArchive with fn retryable_methods(_self) {
+  ["get_article", "find_articles_by_ids", "search_articles"]
+}
+```
+
+### Parameterized `SqlQuery <+` (`write_in`, `append`, & `exec_params`)
+
+```moonbit
+pub fn UserArchive::find_articles_by_ids(
+  self : UserArchive,
+  ids : Array[String],
+) -> Array[ArchivedArticle] raise Error {
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|SELECT id, url, title, status, excerpt, starred, updated_at
+    $|FROM articles
+    $|WHERE id IN (\{q => q.write_in(ids)})
+    $|ORDER BY updated_at DESC
+  self.ctx.storage.sql.exec_query(q).rows_as()
+}
+
+pub fn UserArchive::search_articles(
+  self : UserArchive,
+  status? : String,
+  query_text? : String,
+  starred_only? : Bool,
+  limit? : Int,
+) -> Array[ArchivedArticle] raise Error {
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|SELECT id, url, title, status, excerpt, starred, updated_at
+    $|FROM articles
+    $|WHERE 1 = 1
+
+  match status {
+    Some(st) => {
+      let clause = @bindings.SqlQuery::new()
+      clause <+ " AND status = \{st}"
+      q.append(clause)
+    }
+    None => ()
+  }
+  match starred_only {
+    Some(true) => {
+      let clause = @bindings.SqlQuery::new()
+      clause <+ " AND starred = \{true}"
+      q.append(clause)
+    }
+    _ => ()
+  }
+  match query_text {
+    Some(term) if term.length() > 0 => {
+      let pattern = "%\{term}%"
+      let clause = @bindings.SqlQuery::new()
+      clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
+      q.append(clause)
+    }
+    _ => ()
+  }
+  let capped = match limit {
+    Some(n) if n > 0 && n <= 100 => n
+    _ => 25
+  }
+  q <+ " ORDER BY updated_at DESC LIMIT \{capped}"
+  self.ctx.storage.sql.exec_query(q).rows_as()
+}
+```
+
+### Unified `fetch`, WebSocket Hibernation with `StructuredValue`, & `alarm`
+
+```moonbit
+pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
+  match (req.http_method, req.url.pathname) {
+    (@http.Method::Get, "/ws") => {
+      let is_upgrade = match req.header("upgrade") {
+        Some(v) => v.to_lower() == "websocket"
+        None => false
+      }
+      if !is_upgrade {
+        return @http.Response::text("Expected Upgrade: websocket", status=426)
+      }
+      let device_id = req.query("device").unwrap_or("web")
+      let (client, server) = @bindings.WebSocketPair::new()
+      self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
+      self.ctx.set_websocket_auto_response("ping", "pong")
+      let attachment = @bindings.StructuredValue::Object({
+        "device_id": @bindings.StructuredValue::String(device_id),
+        "connected_at": @bindings.StructuredValue::Date(@runtime.now_ms()),
+        "nonce": @bindings.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
+      })
+      server.serialize_attachment_structured(attachment)
+      @bindings.websocket_upgrade_response(client)
+    }
+    (@http.Method::Get, "/articles") => {
+      let articles = self.search_articles(
+        status?=req.query("status"),
+        query_text?=req.query("q"),
+      )
+      @http.Response::json_value(articles)
+    }
+    _ => @http.Response::not_found()
+  }
+}
+
+pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
+  let pending_q = @bindings.SqlQuery::new()
+  pending_q <+ "SELECT article_id FROM pending_search_sync ORDER BY queued_at ASC LIMIT \{20}"
+  let raw = self.ctx.storage.sql.exec_query_raw(pending_q)
+  let ids : Array[String] = []
+  for row in raw.rows {
+    match row.get(0) {
+      Some(@cf.SqlValue::Text(id)) => ids.push(id)
+      _ => ()
+    }
+  }
+  if ids.length() == 0 {
+    self.ctx.storage.delete_alarm()
+    return
+  }
+  let queue = @cf.Queue::from_env(self.env, "REINDEX_QUEUE")
+  let jobs : Array[ReindexJob] = ids.map(fn(id) {
+    { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), article_id: id }
+  })
+  let _ = queue.send_batch_values(jobs)
+  let clear_q = @bindings.SqlQuery::new()
+  clear_q <+ "DELETE FROM pending_search_sync WHERE article_id IN (\{q => q.write_in(ids)})"
+  let _ = self.ctx.storage.sql.exec_query(clear_q)
+}
+```
+
+---
+
+## 4. Storage & Data: D1, R2 Conditional/Streaming, KV, Cache, & Hyperdrive
+
+Source: [`examples/magpie-cookbook/storage_and_data.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/storage_and_data.mbt)
+
+**Why this pattern works well in MoonFlare:**
+- **D1** shares the exact same `SqlQuery <+` builder as Durable Object SQLite (`db.query_as`, `db.first_as`, `db.run_query`, `db.prepare_query`, `stmt.bind_params`), and enforces IEEE-754 safe integer bounds (`±(2^53 - 1)`) on `Int64` so large snowflake IDs are explicitly stored as `TEXT` instead of silently rounding.
+- **R2** exposes `R2Bucket::get_conditional -> R2GetResult` (`Found`, `PreconditionFailed`, `Missing`) for zero-copy HTTP `304 Not Modified` ETag responses, `put_stream` for unbuffered uploads, and `put_value`/`get_as` for typed JSON snapshots.
+- **KV** pairs typed values and typed metadata in one call with `get_with_metadata_as`.
+
+### D1 Queries, `bind_params`, & `batch`
+
+```moonbit
+pub async fn catalog_d1_operations(
+  db : @cf.D1Database,
+  slugs : Array[String],
+  min_words : Int?,
+) -> Array[PublicCatalogRow] raise Error {
+  let q = @cf.SqlQuery::new()
+  q <+
+    $|SELECT slug, snowflake_id, title, site_name, source_url, byline, excerpt, word_count
+    $|FROM public_articles
+    $|WHERE slug IN (\{q => q.write_in(slugs)})
+  match min_words {
+    Some(min_w) => {
+      let extra = @cf.SqlQuery::new()
+      extra <+ " AND word_count >= \{min_w}"
+      q.append(extra)
+    }
+    None => ()
+  }
+  q <+ " ORDER BY word_count DESC"
+  let rows : Array[PublicCatalogRow] = db.query_as(q)
+
+  // Large 64-bit IDs (> 2^53 - 1) are stored as TEXT to avoid JS Number precision loss
+  let log_q = @cf.SqlQuery::new()
+  log_q <+
+    $|INSERT INTO catalog_audit (snowflake_id, matched_count, recorded_at)
+    $|VALUES (\{"9223372036854775801"}, \{rows.length()}, \{@runtime.now_ms()})
+  let _ = db.run_query(log_q)
+
+  let update_stmt = db
+    .prepare("UPDATE public_articles SET last_viewed_at = ?, featured = ? WHERE slug = ?")
+    .bind_params([@runtime.now_ms(), true, slugs.get(0)])
+  let insert_q = @cf.SqlQuery::new()
+  insert_q <+ "INSERT INTO view_events (slug, seen_at) VALUES (\{slugs.get(0)}, \{@runtime.now_ms()})"
+  let _ = db.batch([update_stmt, db.prepare_query(insert_q)])
+
+  rows
+}
+```
+
+### R2 Streaming Uploads & Conditional `304 Not Modified` Responses
+
+```moonbit
+pub async fn archive_article_assets_to_r2(
+  bucket : @cf.R2Bucket,
+  user_id : String,
+  article_id : String,
+  raw_html_stream : @http.ReadableStream,
+  snapshot : ReadableSnapshot,
+) -> (String?, String?) raise Error {
+  let raw_key = "users/\{user_id}/articles/\{article_id}/original.html"
+  let raw_obj = bucket.put_stream(
+    raw_key,
+    raw_html_stream.to_cf_sys(),
+    options=@cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(
+        content_type="text/html; charset=utf-8",
+        cache_control="private, max-age=86400",
+      ).to_js_value(),
+      custom_metadata={ "article_id": article_id },
+    ),
+  )
+
+  let snap_key = "users/\{user_id}/articles/\{article_id}/readable.json"
+  let snap_obj = bucket.put_value(
+    snap_key,
+    snapshot,
+    options=@cf.R2PutOptions::new(
+      http_metadata=@cf.R2HTTPMetadata::new(
+        content_type="application/json; charset=utf-8",
+      ).to_js_value(),
+    ),
+  )
+  (
+    raw_obj.map(fn(o) { o.http_etag() catch { _ => "" } }),
+    snap_obj.map(fn(o) { o.http_etag() catch { _ => "" } }),
+  )
+}
+
+pub async fn serve_r2_asset_conditional(
+  req : @http.Request,
+  bucket : @cf.R2Bucket,
+  r2_key : String,
+) -> @http.Response raise Error {
+  match req.header("if-none-match") {
+    Some(if_none_match) => {
+      let opts = @cf.R2GetOptions::new(
+        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match).to_js_value(),
+      )
+      match bucket.get_conditional(r2_key, opts) {
+        @cf.R2GetResult::Found(body) => {
+          let stream = @http.ReadableStream::from_cf_sys(body.body())
+          @http.Response::stream(
+            stream,
+            content_type="application/octet-stream",
+            headers=[("etag", body.http_etag()), ("cache-control", "private, max-age=86400")],
+          )
+        }
+        @cf.R2GetResult::PreconditionFailed(meta) =>
+          @http.Response::new(b"", status=304, headers=[
+            ("etag", meta.http_etag()),
+            ("cache-control", "private, max-age=86400"),
+          ])
+        @cf.R2GetResult::Missing => @http.Response::not_found()
+      }
+    }
+    None =>
+      match bucket.get_object(r2_key) {
+        Some(body) => {
+          let stream = @http.ReadableStream::from_cf_sys(body.body())
+          @http.Response::stream(
+            stream,
+            content_type="application/octet-stream",
+            headers=[("etag", body.http_etag())],
+          )
+        }
+        None => @http.Response::not_found()
+      }
+  }
+}
+```
+
+### KV Metadata, Edge Cache, & Tag Purge
+
+```moonbit
+pub async fn kv_session_roundtrip(
+  kv : @cf.KVNamespace,
+  token : String,
+  user : SessionUser,
+  meta : SessionMeta,
+) -> (SessionUser?, SessionMeta?) raise Error {
+  let key = "session:" + token
+  kv.put_value(
+    key,
+    user,
+    options=@cf.KVNamespacePutOptions::new(
+      expiration_ttl=3600.0,
+      metadata=@cf.json_to_js(ToJson::to_json(meta)),
+    ),
+  )
+  kv.get_with_metadata_as(key)
+}
+
+pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
+  let res = @cf.cache().purge(
+    @cf.CachePurgeOptions::new(tags=["session:" + session_id]),
+  )
+  if !res.success {
+    fail("Cache purge failed for session \{session_id}")
+  }
+}
+```
+
+---
+
+## 5. Workflows, Queues, AI + Vectorize, Service Entrypoints, & Observability
+
+Source: [`examples/magpie-cookbook/async_pipelines.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/async_pipelines.mbt)
+
+**Why this pattern works well in MoonFlare:**
+- **Workflows** combine typed `step.do_step_as`, `step.sleep`, `step.wait_for_event`, and real `cloudflare:workflows` `NonRetryableError` inside a `@cf.tracing().start_active_span_async(...)` span.
+- **Queues** call Cloudflare's native `ack` / `retry` / `ack_all` / `retry_all` immediately in call order, preserving per-message decisions.
+- **Workers AI + Vectorize + Images** work with typed structs (`Ai::run_as`, `Ai::run_bytes`, `Vectorize::upsert_vectors`, `Vectorize::query_vector`) and zero-copy streams (`ImagesBinding::input(obj.body())`).
+- **Observability & Escape Hatches** expose typed `TailEvent` (`TraceLog`, `TraceException`), `RateLimit::is_allowed`, `EmailMessage::new`, native JS callbacks (`Headers::for_each`), and forward-compatible `Unknown(String)` / `Other(String)` enum variants.
+
+### Durable Workflow (`EnrichArticleWorkflow`) + Tracing
+
+```moonbit
+pub async fn EnrichArticleWorkflow::run(
+  self : EnrichArticleWorkflow,
+  event : @bindings.WorkflowEvent,
+  step : @bindings.WorkflowStep,
+) -> Json raise Error {
+  let params : EnrichArticleParams = event.payload_as()
+
+  @cf.tracing().start_active_span_async("workflow.enrich_article", async fn(span) {
+    let _ = span
+      .set_attr("magpie.user_id", params.user_id)
+      .set_attr("magpie.article_id", params.article_id)
+
+    let extracted : ExtractedArticleStep = step.do_step_as(
+      "fetch-and-archive",
+      config=@bindings.WorkflowStepConfig::new(
+        retries_limit=3,
+        retries_delay="5 seconds",
+        retries_backoff="exponential",
+        timeout="30 seconds",
+      ),
+      async fn(step_ctx) {
+        if !params.url.has_prefix("https://") && !params.url.has_prefix("http://") {
+          raise @bindings.NonRetryableError("Unsupported URL scheme: \{params.url}")
+        }
+        let resp = @bindings.fetch(params.url, timeout_ms=10_000)
+        if resp.status == 404 || resp.status == 410 {
+          raise @bindings.NonRetryableError("Origin returned permanent HTTP \{resp.status}")
+        }
+        if !resp.ok() {
+          fail("Transient origin HTTP \{resp.status}")
+        }
+        let html = resp.read_text()
+        let r2_key = "users/\{params.user_id}/articles/\{params.article_id}/original.html"
+        let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
+        let _ = bucket.put_text(
+          r2_key,
+          html,
+          options=@cf.R2PutOptions::new(
+            http_metadata=@cf.R2HTTPMetadata::new(
+              content_type="text/html; charset=utf-8",
+            ).to_js_value(),
+          ),
+        )
+        {
+          title: "Captured: " + params.url,
+          excerpt: if html.length() > 160 { html[:160].to_owned() } else { html },
+          r2_key,
+          attempt: step_ctx.attempt,
+        }
+      },
+    )
+
+    step.sleep("index-cooldown", "2 seconds")
+
+    let mutation_id : String = step.do_step_as("embed-and-index", async fn(_step_ctx) {
+      let ai = @cf.Ai::from_env(self.env, "AI")
+      let emb : EmbeddingResponse = ai.run_as(
+        "@cf/baai/bge-base-en-v1.5",
+        inputs={ "text": [extracted.title + "\n" + extracted.excerpt] },
+      )
+      let vector = match emb.data.get(0) {
+        Some(v) => v
+        None => raise @bindings.NonRetryableError("AI returned empty embedding")
+      }
+      let vec = @cf.Vectorize::from_env(self.env, "ARTICLE_VECTORS")
+      let mutation = vec.upsert_vectors([
+        @cf.VectorizeVector::new(
+          id=params.article_id,
+          values=vector,
+          namespace_=params.user_id,
+          metadata=@cf.json_to_js({ "title": extracted.title, "r2_key": extracted.r2_key }),
+        ),
+      ])
+      mutation.mutation_id
+    })
+
+    let reviewed_by : String? = if params.require_review {
+      let approval_ev = step.wait_for_event("await-review", "article-approved", timeout="24 hours")
+      let approval : ReviewApproval = approval_ev.payload_as()
+      Some(approval.approved_by)
+    } else {
+      None
+    }
+
+    let _ = span.set_status({ code: @cf.TracingSpanStatusCode::Ok, message: None })
+    {
+      "article_id": params.article_id,
+      "r2_key": extracted.r2_key,
+      "mutation_id": mutation_id,
+      "reviewed_by": match reviewed_by {
+        Some(name) => Json::string(name)
+        None => Json::null()
+      },
+    }
+  })
+}
+```
+
+### Queues Consumer, Semantic Search, & `ResizeImage` `WorkerEntrypoint`
+
+```moonbit
+pub async fn handle_reindex_batch(
+  batch : @bindings.MessageBatch,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit {
+  let mut all_ok = true
+  for msg in batch.messages {
+    let job : ReindexJob? = Some(msg.body_as()) catch { _ => None }
+    match job {
+      None => batch.ack(msg.id)
+      Some(job) =>
+        try {
+          let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(job.user_id)
+          let _ = stub.rpc("get_article", args=[ToJson::to_json(job.article_id)])
+        } catch {
+          _ => {
+            all_ok = false
+            batch.retry(msg.id, delay_seconds=30)
+          }
+        }
+    }
+  }
+  if all_ok {
+    batch.ack_all()
+  }
+}
+
+pub async fn semantic_search_library(
+  env : @runtime.Env,
+  user_id : String,
+  query_text : String,
+) -> Array[@cf.VectorizeMatch] raise Error {
+  let ai = @cf.Ai::from_env(env, "AI")
+  let emb : EmbeddingResponse = ai.run_as(
+    "@cf/baai/bge-base-en-v1.5",
+    inputs={ "text": [query_text] },
+  )
+  let query_vec = match emb.data.get(0) {
+    Some(v) => v
+    None => return []
+  }
+  let vec = @cf.Vectorize::from_env(env, "ARTICLE_VECTORS")
+  vec.query_vector(
+    query_vec,
+    options=@cf.VectorizeQueryOptions::new(
+      top_k=10.0,
+      namespace_=user_id,
+      return_metadata=@cf.js_from_string("all"),
+    ),
+  ).matches
+}
+
+pub async fn ResizeImage::fetch(
+  self : ResizeImage,
+  _req : @http.Request,
+) -> @http.Response raise Error {
+  let props : ResizeImageProps = @json.from_json(self.ctx.props()) catch {
+    _ => return @http.Response::error("Invalid resize props", status=400)
+  }
+  let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
+  match bucket.get_object(props.path) {
+    None => @http.Response::not_found(msg="Image not found")
+    Some(obj) => {
+      let images = @cf.ImagesBinding::from_env(self.env, "IMAGES")
+      let out = images
+        .input(obj.body())
+        .transform(@cf.ImageTransform::new(width=props.width.to_double(), fit=@cf.ImageFit::ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0))
+      let stream = @http.ReadableStream::from_cf_sys(out.image())
+      @http.Response::stream(
+        stream,
+        content_type=out.content_type(),
+        headers=[("cache-control", "public, max-age=86400")],
+      )
+    }
+  }
+}
+```
+
+### Typed Tail Events, Rate Limiting, Email, & Raw `@cf` Callbacks
+
+```moonbit
+pub fn handle_tail_events(
+  events : Array[@bindings.TailEvent],
+  _env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit {
+  for ev in events {
+    let script = ev.script_name.unwrap_or("unknown")
+    for exc in ev.exceptions {
+      @runtime.log_error(
+        "magpie.tail.exception",
+        data={ "script": script, "outcome": ev.outcome, "name": exc.name, "message": exc.message },
+      )
+    }
+    for entry in ev.logs {
+      if entry.level == "error" {
+        @runtime.log_warn("magpie.tail.error_log", data={ "script": script, "timestamp": entry.timestamp })
+      }
+    }
+  }
+}
+
+pub async fn send_weekly_digest_rate_limited(
+  env : @runtime.Env,
+  user_id : String,
+  recipient : String,
+  article_count : Int,
+) -> String? raise Error {
+  let limiter = @cf.RateLimit::from_env(env, "DIGEST_LIMITER")
+  if !limiter.is_allowed("digest:" + user_id) {
+    return None
+  }
+  let raw_mime =
+    #|From: digest@magpie.app
+    #|Subject: Your weekly Magpie reading digest
+    #|Content-Type: text/plain; charset=utf-8
+    #|
+    #|You saved new articles this week. Open Magpie to keep reading!
+  let msg = @cf.EmailMessage::new(
+    "digest@magpie.app",
+    recipient,
+    raw_mime + "\r\nCount: \{article_count}\r\n",
+  )
+  let sent = @cf.SendEmail::from_env(env, "MAILER").send_email(msg)
+  Some(sent.message_id)
+}
+
+pub fn inspect_raw_cf_headers(
+  headers : @cf.Headers,
+  content_type : @cf.QueueContentType,
+) -> (Array[String], String) raise @cf.CfError {
+  let names : Array[String] = []
+  headers.for_each(fn(_value, name, _parent) { names.push(name) })
+  let ct_label = match content_type {
+    @cf.QueueContentType::Json => "json"
+    @cf.QueueContentType::Text => "text"
+    @cf.QueueContentType::Bytes => "bytes"
+    @cf.QueueContentType::V8 => "v8"
+    @cf.QueueContentType::Unknown(raw) => "unknown:" + raw
+  }
+  (names, ct_label)
+}
+```

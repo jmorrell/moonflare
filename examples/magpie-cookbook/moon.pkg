@@ -1,0 +1,12 @@
+import {
+  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/cf",
+  "jmorrell/moonflare/http",
+  "jmorrell/moonflare/router",
+  "jmorrell/moonflare/runtime",
+  "moonbitlang/core/json",
+}
+
+import {
+  "jmorrell/moonflare/testing",
+} for "wbtest"
