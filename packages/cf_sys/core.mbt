@@ -93,16 +93,6 @@ fn js_opt_to_js(opt : JsValue?) -> JsValue {
 }
 
 ///|
-fn[T : ToJson] to_json_opt_to_js(
-  opt : T?,
-) -> JsValue raise CfError {
-  match opt {
-    Some(v) => json_to_js(ToJson::to_json(v))
-    None => js_undefined()
-  }
-}
-
-///|
 /// Build a native JavaScript array from a list of `JsValue` handles.
 pub fn js_array_from_values(values : Array[JsValue]) -> JsValue {
   let arr = js_array_new()

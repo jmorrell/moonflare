@@ -78,11 +78,6 @@ export function safeMbtIdent(name: string): string {
   return RESERVED_MBT_IDENTS.has(s) ? `${s}_` : s;
 }
 
-function toRawMethodName(jsName: string): string {
-  const base = toSnakeCase(jsName).replace(/[^a-z0-9_]/g, "_");
-  return base === "raw" || base.endsWith("_raw") ? base : `${base}_raw`;
-}
-
 function pascalCaseIdent(text: string): string {
   const out = text.split(/[^A-Za-z0-9]+/).filter(Boolean).map((t) => t[0].toUpperCase() + t.slice(1)).join("");
   return !out ? "Value" : /^[0-9]/.test(out) ? `V${out}` : out;
@@ -297,7 +292,7 @@ function asOption(t: IrType): IrType {
   return t.inner.kind === "option" ? t.inner : t;
 }
 
-/** Option structs only emit `ToJson` / `to_js_value`, never `FromJson`. */
+/** Option structs only emit `to_js_value`, never `from_js_value`. */
 function widenOptionStructsToJsValue(t: IrType): IrType {
   if (t.kind === "option_struct") return { kind: "js_value" };
   if (t.kind === "array" || t.kind === "async") return { kind: t.kind, inner: widenOptionStructsToJsValue(t.inner) };
@@ -730,7 +725,7 @@ function extractMethodGroup(
     return { jsName, mbtName: safeMbtIdent(jsName), ...mapped[0] };
   }
 
-  // Multiple overloads or any `js_value` degradation -> collapse to ONE `<name>_raw`.
+  // Multiple overloads or any `js_value` degradation -> collapse to one method keeping its canonical name.
   const maxArity = Math.max(0, ...mapped.map((s) => s.params.length));
   const usedNames = new Set<string>();
   const params: ParamIr[] = Array.from({ length: maxArity }, (_, i) => {
@@ -758,7 +753,7 @@ function extractMethodGroup(
       ? mapped[0].returnType
       : { kind: "js_value" };
 
-  return { jsName, mbtName: toRawMethodName(jsName), doc: mapped.find((s) => s.doc)?.doc || "", params, returnType };
+  return { jsName, mbtName: safeMbtIdent(jsName), doc: mapped.find((s) => s.doc)?.doc || "", params, returnType };
 }
 
 function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractContext): InterfaceIr {

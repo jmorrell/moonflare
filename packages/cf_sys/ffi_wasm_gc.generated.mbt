@@ -29,13 +29,13 @@ fn ffi_span_get_is_traced(self : Span) -> JsValue = "cf_sys" "Span_get_isTraced"
 fn ffi_span_span_context(self : Span) -> JsValue = "cf_sys" "Span_span_context"
 
 ///|
-fn ffi_span_set_attribute_raw(self : Span, key : String, value : JsValue) -> JsValue = "cf_sys" "Span_set_attribute_raw"
+fn ffi_span_set_attribute(self : Span, key : String, value : JsValue) -> JsValue = "cf_sys" "Span_set_attribute"
 
 ///|
-fn ffi_span_set_attributes_raw(self : Span, attributes : JsValue) -> JsValue = "cf_sys" "Span_set_attributes_raw"
+fn ffi_span_set_attributes(self : Span, attributes : JsValue) -> JsValue = "cf_sys" "Span_set_attributes"
 
 ///|
-fn ffi_span_record_exception_raw(self : Span, exception : JsValue) -> JsValue = "cf_sys" "Span_record_exception_raw"
+fn ffi_span_record_exception(self : Span, exception : JsValue) -> JsValue = "cf_sys" "Span_record_exception"
 
 ///|
 fn ffi_span_update_name(self : Span, name : String) -> JsValue = "cf_sys" "Span_update_name"
@@ -62,13 +62,13 @@ fn ffi_as_val_images_binding(v : ImagesBinding) -> JsValue = "cf_sys" "identity"
 fn ffi_images_binding_get_hosted(self : ImagesBinding) -> JsValue = "cf_sys" "ImagesBinding_get_hosted"
 
 ///|
-fn ffi_images_binding_info_raw(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsPromise = "cf_sys" "ImagesBinding_info_raw"
+fn ffi_images_binding_info(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsPromise = "cf_sys" "ImagesBinding_info"
 
 ///|
 fn ffi_images_binding_input(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_input"
 
 ///|
-fn ffi_images_binding_text_raw(self : ImagesBinding, content : String, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_text_raw"
+fn ffi_images_binding_text(self : ImagesBinding, content : String, options : JsValue) -> JsValue = "cf_sys" "ImagesBinding_text"
 
 ///|
 fn ffi_cast_hosted_images_binding(v : JsValue) -> HostedImagesBinding = "cf_sys" "identity"
@@ -77,16 +77,16 @@ fn ffi_cast_hosted_images_binding(v : JsValue) -> HostedImagesBinding = "cf_sys"
 fn ffi_as_val_hosted_images_binding(v : HostedImagesBinding) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_hosted_images_binding_image_raw(self : HostedImagesBinding, image_id : String) -> JsValue = "cf_sys" "HostedImagesBinding_image_raw"
+fn ffi_hosted_images_binding_image(self : HostedImagesBinding, image_id : String) -> JsValue = "cf_sys" "HostedImagesBinding_image"
 
 ///|
-fn ffi_hosted_images_binding_upload_raw(self : HostedImagesBinding, image : JsValue, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_upload_raw"
+fn ffi_hosted_images_binding_upload(self : HostedImagesBinding, image : JsValue, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_upload"
 
 ///|
-fn ffi_hosted_images_binding_list_raw(self : HostedImagesBinding, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_list_raw"
+fn ffi_hosted_images_binding_list(self : HostedImagesBinding, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_list"
 
 ///|
-fn ffi_hosted_images_binding_create_direct_upload_raw(self : HostedImagesBinding, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_create_direct_upload_raw"
+fn ffi_hosted_images_binding_create_direct_upload(self : HostedImagesBinding, options : JsValue) -> JsPromise = "cf_sys" "HostedImagesBinding_create_direct_upload"
 
 ///|
 fn ffi_cast_image_transformer(v : JsValue) -> ImageTransformer = "cf_sys" "identity"
@@ -98,7 +98,7 @@ fn ffi_as_val_image_transformer(v : ImageTransformer) -> JsValue = "cf_sys" "ide
 fn ffi_image_transformer_transform(self : ImageTransformer, transform : JsValue) -> JsValue = "cf_sys" "ImageTransformer_transform"
 
 ///|
-fn ffi_image_transformer_draw_raw(self : ImageTransformer, image : JsValue, options : JsValue) -> JsValue = "cf_sys" "ImageTransformer_draw_raw"
+fn ffi_image_transformer_draw(self : ImageTransformer, image : JsValue, options : JsValue) -> JsValue = "cf_sys" "ImageTransformer_draw"
 
 ///|
 fn ffi_image_transformer_output(self : ImageTransformer, options : JsValue) -> JsPromise = "cf_sys" "ImageTransformer_output"
@@ -116,7 +116,7 @@ fn ffi_image_transformation_result_response(self : ImageTransformationResult, op
 fn ffi_image_transformation_result_content_type(self : ImageTransformationResult) -> JsValue = "cf_sys" "ImageTransformationResult_content_type"
 
 ///|
-fn ffi_image_transformation_result_image_raw(self : ImageTransformationResult, options : JsValue) -> JsValue = "cf_sys" "ImageTransformationResult_image_raw"
+fn ffi_image_transformation_result_image(self : ImageTransformationResult, options : JsValue) -> JsValue = "cf_sys" "ImageTransformationResult_image"
 
 ///|
 fn ffi_cast_kv_namespace(v : JsValue) -> KVNamespace = "cf_sys" "identity"
@@ -125,16 +125,16 @@ fn ffi_cast_kv_namespace(v : JsValue) -> KVNamespace = "cf_sys" "identity"
 fn ffi_as_val_kv_namespace(v : KVNamespace) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_kv_namespace_get_raw(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get_raw"
+fn ffi_kv_namespace_get(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get"
 
 ///|
 fn ffi_kv_namespace_list(self : KVNamespace, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_list"
 
 ///|
-fn ffi_kv_namespace_put_raw(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put_raw"
+fn ffi_kv_namespace_put(self : KVNamespace, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_put"
 
 ///|
-fn ffi_kv_namespace_get_with_metadata_raw(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get_with_metadata_raw"
+fn ffi_kv_namespace_get_with_metadata(self : KVNamespace, key : JsValue, options : JsValue) -> JsPromise = "cf_sys" "KVNamespace_get_with_metadata"
 
 ///|
 fn ffi_kv_namespace_delete(self : KVNamespace, key : String) -> JsPromise = "cf_sys" "KVNamespace_delete"
@@ -164,7 +164,7 @@ fn ffi_workflow_get(self : Workflow, id : String) -> JsPromise = "cf_sys" "Workf
 fn ffi_workflow_create(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create"
 
 ///|
-fn ffi_workflow_create_batch_raw(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create_batch_raw"
+fn ffi_workflow_create_batch(self : Workflow, options : JsValue) -> JsPromise = "cf_sys" "Workflow_create_batch"
 
 ///|
 fn ffi_workflow_delete_batch(self : Workflow, instance_ids : JsValue) -> JsPromise = "cf_sys" "Workflow_delete_batch"
@@ -197,7 +197,7 @@ fn ffi_workflow_instance_delete(self : WorkflowInstance) -> JsPromise = "cf_sys"
 fn ffi_workflow_instance_status(self : WorkflowInstance) -> JsPromise = "cf_sys" "WorkflowInstance_status"
 
 ///|
-fn ffi_workflow_instance_send_event_raw(self : WorkflowInstance, arg0 : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_send_event_raw"
+fn ffi_workflow_instance_send_event(self : WorkflowInstance, arg0 : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_send_event"
 
 ///|
 fn ffi_workflow_instance_subscribe(self : WorkflowInstance, options : JsValue) -> JsPromise = "cf_sys" "WorkflowInstance_subscribe"
@@ -209,7 +209,7 @@ fn ffi_cast_workflow_instance_subscription(v : JsValue) -> WorkflowInstanceSubsc
 fn ffi_as_val_workflow_instance_subscription(v : WorkflowInstanceSubscription) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_workflow_instance_subscription_next_raw(self : WorkflowInstanceSubscription) -> JsPromise = "cf_sys" "WorkflowInstanceSubscription_next_raw"
+fn ffi_workflow_instance_subscription_next(self : WorkflowInstanceSubscription) -> JsPromise = "cf_sys" "WorkflowInstanceSubscription_next"
 
 ///|
 fn ffi_cast_secrets_store_secret(v : JsValue) -> SecretsStoreSecret = "cf_sys" "identity"
@@ -227,7 +227,7 @@ fn ffi_cast_pipeline(v : JsValue) -> Pipeline = "cf_sys" "identity"
 fn ffi_as_val_pipeline(v : Pipeline) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_pipeline_send_raw(self : Pipeline, records : JsValue) -> JsPromise = "cf_sys" "Pipeline_send_raw"
+fn ffi_pipeline_send(self : Pipeline, records : JsValue) -> JsPromise = "cf_sys" "Pipeline_send"
 
 ///|
 fn ffi_cast_stream_binding(v : JsValue) -> StreamBinding = "cf_sys" "identity"
@@ -248,13 +248,13 @@ fn ffi_stream_binding_get_live_inputs(self : StreamBinding) -> JsValue = "cf_sys
 fn ffi_stream_binding_video(self : StreamBinding, id : String) -> JsValue = "cf_sys" "StreamBinding_video"
 
 ///|
-fn ffi_stream_binding_upload_raw(self : StreamBinding, url : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_upload_raw"
+fn ffi_stream_binding_upload(self : StreamBinding, url : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_upload"
 
 ///|
-fn ffi_stream_binding_create_direct_upload_raw(self : StreamBinding, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_create_direct_upload_raw"
+fn ffi_stream_binding_create_direct_upload(self : StreamBinding, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_create_direct_upload"
 
 ///|
-fn ffi_stream_binding_clip_raw(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_clip_raw"
+fn ffi_stream_binding_clip(self : StreamBinding, video_id : String, params : JsValue) -> JsPromise = "cf_sys" "StreamBinding_clip"
 
 ///|
 fn ffi_stream_binding_live_input(self : StreamBinding, id : String) -> JsValue = "cf_sys" "StreamBinding_live_input"
@@ -275,16 +275,16 @@ fn ffi_stream_video_handle_get_downloads(self : StreamVideoHandle) -> JsValue = 
 fn ffi_stream_video_handle_get_captions(self : StreamVideoHandle) -> JsValue = "cf_sys" "StreamVideoHandle_get_captions"
 
 ///|
-fn ffi_stream_video_handle_details_raw(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_details_raw"
+fn ffi_stream_video_handle_details(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_details"
 
 ///|
-fn ffi_stream_video_handle_update_raw(self : StreamVideoHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_update_raw"
+fn ffi_stream_video_handle_update(self : StreamVideoHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_update"
 
 ///|
 fn ffi_stream_video_handle_delete(self : StreamVideoHandle) -> JsPromise = "cf_sys" "StreamVideoHandle_delete"
 
 ///|
-fn ffi_stream_video_handle_generate_token_raw(self : StreamVideoHandle, options : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_generate_token_raw"
+fn ffi_stream_video_handle_generate_token(self : StreamVideoHandle, options : JsValue) -> JsPromise = "cf_sys" "StreamVideoHandle_generate_token"
 
 ///|
 fn ffi_cast_stream_videos(v : JsValue) -> StreamVideos = "cf_sys" "identity"
@@ -293,7 +293,7 @@ fn ffi_cast_stream_videos(v : JsValue) -> StreamVideos = "cf_sys" "identity"
 fn ffi_as_val_stream_videos(v : StreamVideos) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_stream_videos_list_raw(self : StreamVideos, params : JsValue) -> JsPromise = "cf_sys" "StreamVideos_list_raw"
+fn ffi_stream_videos_list(self : StreamVideos, params : JsValue) -> JsPromise = "cf_sys" "StreamVideos_list"
 
 ///|
 fn ffi_cast_stream_watermarks(v : JsValue) -> StreamWatermarks = "cf_sys" "identity"
@@ -302,13 +302,13 @@ fn ffi_cast_stream_watermarks(v : JsValue) -> StreamWatermarks = "cf_sys" "ident
 fn ffi_as_val_stream_watermarks(v : StreamWatermarks) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_stream_watermarks_generate_raw(self : StreamWatermarks, input : JsValue, params : JsValue) -> JsPromise = "cf_sys" "StreamWatermarks_generate_raw"
+fn ffi_stream_watermarks_generate(self : StreamWatermarks, input : JsValue, params : JsValue) -> JsPromise = "cf_sys" "StreamWatermarks_generate"
 
 ///|
-fn ffi_stream_watermarks_list_raw(self : StreamWatermarks) -> JsPromise = "cf_sys" "StreamWatermarks_list_raw"
+fn ffi_stream_watermarks_list(self : StreamWatermarks) -> JsPromise = "cf_sys" "StreamWatermarks_list"
 
 ///|
-fn ffi_stream_watermarks_get_raw(self : StreamWatermarks, watermark_id : String) -> JsPromise = "cf_sys" "StreamWatermarks_get_raw"
+fn ffi_stream_watermarks_get(self : StreamWatermarks, watermark_id : String) -> JsPromise = "cf_sys" "StreamWatermarks_get"
 
 ///|
 fn ffi_stream_watermarks_delete(self : StreamWatermarks, watermark_id : String) -> JsPromise = "cf_sys" "StreamWatermarks_delete"
@@ -320,10 +320,10 @@ fn ffi_cast_stream_live_inputs(v : JsValue) -> StreamLiveInputs = "cf_sys" "iden
 fn ffi_as_val_stream_live_inputs(v : StreamLiveInputs) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_stream_live_inputs_create_raw(self : StreamLiveInputs, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputs_create_raw"
+fn ffi_stream_live_inputs_create(self : StreamLiveInputs, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputs_create"
 
 ///|
-fn ffi_stream_live_inputs_list_raw(self : StreamLiveInputs, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputs_list_raw"
+fn ffi_stream_live_inputs_list(self : StreamLiveInputs, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputs_list"
 
 ///|
 fn ffi_cast_stream_live_input_handle(v : JsValue) -> StreamLiveInputHandle = "cf_sys" "identity"
@@ -341,16 +341,16 @@ fn ffi_stream_live_input_handle_get_outputs(self : StreamLiveInputHandle) -> JsV
 fn ffi_stream_live_input_handle_get_videos(self : StreamLiveInputHandle) -> JsValue = "cf_sys" "StreamLiveInputHandle_get_videos"
 
 ///|
-fn ffi_stream_live_input_handle_details_raw(self : StreamLiveInputHandle) -> JsPromise = "cf_sys" "StreamLiveInputHandle_details_raw"
+fn ffi_stream_live_input_handle_details(self : StreamLiveInputHandle) -> JsPromise = "cf_sys" "StreamLiveInputHandle_details"
 
 ///|
-fn ffi_stream_live_input_handle_update_raw(self : StreamLiveInputHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputHandle_update_raw"
+fn ffi_stream_live_input_handle_update(self : StreamLiveInputHandle, params : JsValue) -> JsPromise = "cf_sys" "StreamLiveInputHandle_update"
 
 ///|
 fn ffi_stream_live_input_handle_delete(self : StreamLiveInputHandle) -> JsPromise = "cf_sys" "StreamLiveInputHandle_delete"
 
 ///|
-fn ffi_stream_live_input_handle_rotate_keys_raw(self : StreamLiveInputHandle) -> JsPromise = "cf_sys" "StreamLiveInputHandle_rotate_keys_raw"
+fn ffi_stream_live_input_handle_rotate_keys(self : StreamLiveInputHandle) -> JsPromise = "cf_sys" "StreamLiveInputHandle_rotate_keys"
 
 ///|
 fn ffi_cast_stream_scoped_downloads(v : JsValue) -> StreamScopedDownloads = "cf_sys" "identity"
@@ -359,10 +359,10 @@ fn ffi_cast_stream_scoped_downloads(v : JsValue) -> StreamScopedDownloads = "cf_
 fn ffi_as_val_stream_scoped_downloads(v : StreamScopedDownloads) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_stream_scoped_downloads_generate_raw(self : StreamScopedDownloads, download_type : JsValue) -> JsPromise = "cf_sys" "StreamScopedDownloads_generate_raw"
+fn ffi_stream_scoped_downloads_generate(self : StreamScopedDownloads, download_type : JsValue) -> JsPromise = "cf_sys" "StreamScopedDownloads_generate"
 
 ///|
-fn ffi_stream_scoped_downloads_get_raw(self : StreamScopedDownloads) -> JsPromise = "cf_sys" "StreamScopedDownloads_get_raw"
+fn ffi_stream_scoped_downloads_get(self : StreamScopedDownloads) -> JsPromise = "cf_sys" "StreamScopedDownloads_get"
 
 ///|
 fn ffi_stream_scoped_downloads_delete(self : StreamScopedDownloads, download_type : JsValue) -> JsPromise = "cf_sys" "StreamScopedDownloads_delete"
@@ -374,13 +374,13 @@ fn ffi_cast_stream_scoped_captions(v : JsValue) -> StreamScopedCaptions = "cf_sy
 fn ffi_as_val_stream_scoped_captions(v : StreamScopedCaptions) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_stream_scoped_captions_upload_raw(self : StreamScopedCaptions, language : String, input : ReadableStream) -> JsPromise = "cf_sys" "StreamScopedCaptions_upload_raw"
+fn ffi_stream_scoped_captions_upload(self : StreamScopedCaptions, language : String, input : ReadableStream) -> JsPromise = "cf_sys" "StreamScopedCaptions_upload"
 
 ///|
-fn ffi_stream_scoped_captions_generate_raw(self : StreamScopedCaptions, language : String) -> JsPromise = "cf_sys" "StreamScopedCaptions_generate_raw"
+fn ffi_stream_scoped_captions_generate(self : StreamScopedCaptions, language : String) -> JsPromise = "cf_sys" "StreamScopedCaptions_generate"
 
 ///|
-fn ffi_stream_scoped_captions_list_raw(self : StreamScopedCaptions, language : JsValue) -> JsPromise = "cf_sys" "StreamScopedCaptions_list_raw"
+fn ffi_stream_scoped_captions_list(self : StreamScopedCaptions, language : JsValue) -> JsPromise = "cf_sys" "StreamScopedCaptions_list"
 
 ///|
 fn ffi_stream_scoped_captions_get(self : StreamScopedCaptions, language : String) -> JsPromise = "cf_sys" "StreamScopedCaptions_get"
@@ -398,10 +398,10 @@ fn ffi_as_val_r2_bucket(v : R2Bucket) -> JsValue = "cf_sys" "identity"
 fn ffi_r2_bucket_head(self : R2Bucket, key : String) -> JsPromise = "cf_sys" "R2Bucket_head"
 
 ///|
-fn ffi_r2_bucket_get_raw(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_get_raw"
+fn ffi_r2_bucket_get(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_get"
 
 ///|
-fn ffi_r2_bucket_put_raw(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_put_raw"
+fn ffi_r2_bucket_put(self : R2Bucket, key : String, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_put"
 
 ///|
 fn ffi_r2_bucket_create_multipart_upload(self : R2Bucket, key : String, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_create_multipart_upload"
@@ -410,7 +410,7 @@ fn ffi_r2_bucket_create_multipart_upload(self : R2Bucket, key : String, options 
 fn ffi_r2_bucket_resume_multipart_upload(self : R2Bucket, key : String, upload_id : String) -> JsValue = "cf_sys" "R2Bucket_resume_multipart_upload"
 
 ///|
-fn ffi_r2_bucket_delete_raw(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete_raw"
+fn ffi_r2_bucket_delete(self : R2Bucket, keys : JsValue) -> JsPromise = "cf_sys" "R2Bucket_delete"
 
 ///|
 fn ffi_r2_bucket_list(self : R2Bucket, options : JsValue) -> JsPromise = "cf_sys" "R2Bucket_list"
@@ -521,7 +521,7 @@ fn ffi_r2_object_body_bytes(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2Obje
 fn ffi_r2_object_body_text(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_text"
 
 ///|
-fn ffi_r2_object_body_json_raw(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_json_raw"
+fn ffi_r2_object_body_json(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_json"
 
 ///|
 fn ffi_r2_object_body_blob(self : R2ObjectBody) -> JsPromise = "cf_sys" "R2ObjectBody_blob"
@@ -539,7 +539,7 @@ fn ffi_r2_multipart_upload_get_key(self : R2MultipartUpload) -> JsValue = "cf_sy
 fn ffi_r2_multipart_upload_get_upload_id(self : R2MultipartUpload) -> JsValue = "cf_sys" "R2MultipartUpload_get_uploadId"
 
 ///|
-fn ffi_r2_multipart_upload_upload_part_raw(self : R2MultipartUpload, part_number : Double, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2MultipartUpload_upload_part_raw"
+fn ffi_r2_multipart_upload_upload_part(self : R2MultipartUpload, part_number : Double, value : JsValue, options : JsValue) -> JsPromise = "cf_sys" "R2MultipartUpload_upload_part"
 
 ///|
 fn ffi_r2_multipart_upload_abort(self : R2MultipartUpload) -> JsPromise = "cf_sys" "R2MultipartUpload_abort"
@@ -569,7 +569,7 @@ fn ffi_r2_checksums_get_sha384(self : R2Checksums) -> JsValue = "cf_sys" "R2Chec
 fn ffi_r2_checksums_get_sha512(self : R2Checksums) -> JsValue = "cf_sys" "R2Checksums_get_sha512"
 
 ///|
-fn ffi_r2_checksums_to_json_raw(self : R2Checksums) -> JsValue = "cf_sys" "R2Checksums_to_json_raw"
+fn ffi_r2_checksums_to_json(self : R2Checksums) -> JsValue = "cf_sys" "R2Checksums_to_json"
 
 ///|
 fn ffi_cast_d1_database(v : JsValue) -> D1Database = "cf_sys" "identity"
@@ -587,7 +587,7 @@ fn ffi_d1_database_batch(self : D1Database, statements : JsValue) -> JsPromise =
 fn ffi_d1_database_exec(self : D1Database, query : String) -> JsPromise = "cf_sys" "D1Database_exec"
 
 ///|
-fn ffi_d1_database_with_session_raw(self : D1Database, constraint_or_bookmark : JsValue) -> JsValue = "cf_sys" "D1Database_with_session_raw"
+fn ffi_d1_database_with_session(self : D1Database, constraint_or_bookmark : JsValue) -> JsValue = "cf_sys" "D1Database_with_session"
 
 ///|
 fn ffi_d1_database_dump(self : D1Database) -> JsPromise = "cf_sys" "D1Database_dump"
@@ -614,10 +614,10 @@ fn ffi_cast_d1_prepared_statement(v : JsValue) -> D1PreparedStatement = "cf_sys"
 fn ffi_as_val_d1_prepared_statement(v : D1PreparedStatement) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_d1_prepared_statement_bind_raw(self : D1PreparedStatement, values : JsValue) -> JsValue = "cf_sys" "D1PreparedStatement_bind_raw"
+fn ffi_d1_prepared_statement_bind(self : D1PreparedStatement, values : JsValue) -> JsValue = "cf_sys" "D1PreparedStatement_bind"
 
 ///|
-fn ffi_d1_prepared_statement_first_raw(self : D1PreparedStatement, col_name : JsValue) -> JsPromise = "cf_sys" "D1PreparedStatement_first_raw"
+fn ffi_d1_prepared_statement_first(self : D1PreparedStatement, col_name : JsValue) -> JsPromise = "cf_sys" "D1PreparedStatement_first"
 
 ///|
 fn ffi_d1_prepared_statement_run(self : D1PreparedStatement) -> JsPromise = "cf_sys" "D1PreparedStatement_run"
@@ -635,10 +635,10 @@ fn ffi_cast_fetcher(v : JsValue) -> Fetcher = "cf_sys" "identity"
 fn ffi_as_val_fetcher(v : Fetcher) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_fetcher_fetch_raw(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "Fetcher_fetch_raw"
+fn ffi_fetcher_fetch(self : Fetcher, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "Fetcher_fetch"
 
 ///|
-fn ffi_fetcher_connect_raw(self : Fetcher, address : JsValue, options : JsValue) -> JsValue = "cf_sys" "Fetcher_connect_raw"
+fn ffi_fetcher_connect(self : Fetcher, address : JsValue, options : JsValue) -> JsValue = "cf_sys" "Fetcher_connect"
 
 ///|
 fn ffi_cast_headers(v : JsValue) -> Headers = "cf_sys" "identity"
@@ -647,7 +647,7 @@ fn ffi_cast_headers(v : JsValue) -> Headers = "cf_sys" "identity"
 fn ffi_as_val_headers(v : Headers) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_headers_ctor_new_raw(init : JsValue) -> JsValue = "cf_sys" "Headers_ctor_new_raw"
+fn ffi_headers_ctor_new(init : JsValue) -> JsValue = "cf_sys" "Headers_ctor_new"
 
 ///|
 fn ffi_headers_get(self : Headers, name : String) -> JsValue = "cf_sys" "Headers_get"
@@ -713,7 +713,7 @@ fn ffi_request_get_keepalive(self : Request) -> JsValue = "cf_sys" "Request_get_
 fn ffi_request_get_cache(self : Request) -> JsValue = "cf_sys" "Request_get_cache"
 
 ///|
-fn ffi_request_ctor_new_raw(input : JsValue, init : JsValue) -> JsValue = "cf_sys" "Request_ctor_new_raw"
+fn ffi_request_ctor_new(input : JsValue, init : JsValue) -> JsValue = "cf_sys" "Request_ctor_new"
 
 ///|
 fn ffi_request_array_buffer(self : Request) -> JsPromise = "cf_sys" "Request_array_buffer"
@@ -725,7 +725,7 @@ fn ffi_request_bytes(self : Request) -> JsPromise = "cf_sys" "Request_bytes"
 fn ffi_request_text(self : Request) -> JsPromise = "cf_sys" "Request_text"
 
 ///|
-fn ffi_request_json_raw(self : Request) -> JsPromise = "cf_sys" "Request_json_raw"
+fn ffi_request_json(self : Request) -> JsPromise = "cf_sys" "Request_json"
 
 ///|
 fn ffi_request_form_data(self : Request) -> JsPromise = "cf_sys" "Request_form_data"
@@ -776,7 +776,7 @@ fn ffi_response_get_cf(self : Response) -> JsValue = "cf_sys" "Response_get_cf"
 fn ffi_response_get_type_(self : Response) -> JsValue = "cf_sys" "Response_get_type"
 
 ///|
-fn ffi_response_ctor_new_raw(body : JsValue, init : JsValue) -> JsValue = "cf_sys" "Response_ctor_new_raw"
+fn ffi_response_ctor_new(body : JsValue, init : JsValue) -> JsValue = "cf_sys" "Response_ctor_new"
 
 ///|
 fn ffi_response_static_error() -> JsValue = "cf_sys" "Response_static_error"
@@ -785,7 +785,7 @@ fn ffi_response_static_error() -> JsValue = "cf_sys" "Response_static_error"
 fn ffi_response_static_redirect(url : String, status : JsValue) -> JsValue = "cf_sys" "Response_static_redirect"
 
 ///|
-fn ffi_response_static_static_json_raw(any : JsValue, maybe_init : JsValue) -> JsValue = "cf_sys" "Response_static_static_json_raw"
+fn ffi_response_static_static_json(any : JsValue, maybe_init : JsValue) -> JsValue = "cf_sys" "Response_static_static_json"
 
 ///|
 fn ffi_response_array_buffer(self : Response) -> JsPromise = "cf_sys" "Response_array_buffer"
@@ -797,7 +797,7 @@ fn ffi_response_bytes(self : Response) -> JsPromise = "cf_sys" "Response_bytes"
 fn ffi_response_text(self : Response) -> JsPromise = "cf_sys" "Response_text"
 
 ///|
-fn ffi_response_json_raw(self : Response) -> JsPromise = "cf_sys" "Response_json_raw"
+fn ffi_response_json(self : Response) -> JsPromise = "cf_sys" "Response_json"
 
 ///|
 fn ffi_response_form_data(self : Response) -> JsPromise = "cf_sys" "Response_form_data"
@@ -821,7 +821,7 @@ fn ffi_blob_get_size(self : Blob) -> JsValue = "cf_sys" "Blob_get_size"
 fn ffi_blob_get_type_(self : Blob) -> JsValue = "cf_sys" "Blob_get_type"
 
 ///|
-fn ffi_blob_ctor_new_raw(bits : JsValue, options : JsValue) -> JsValue = "cf_sys" "Blob_ctor_new_raw"
+fn ffi_blob_ctor_new(bits : JsValue, options : JsValue) -> JsValue = "cf_sys" "Blob_ctor_new"
 
 ///|
 fn ffi_blob_slice(self : Blob, start : JsValue, end : JsValue, type_ : JsValue) -> JsValue = "cf_sys" "Blob_slice"
@@ -881,16 +881,16 @@ fn ffi_url_get_search_params(self : URL) -> JsValue = "cf_sys" "URL_get_searchPa
 fn ffi_url_get_hash(self : URL) -> JsValue = "cf_sys" "URL_get_hash"
 
 ///|
-fn ffi_url_ctor_new_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_ctor_new_raw"
+fn ffi_url_ctor_new(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_ctor_new"
 
 ///|
-fn ffi_url_static_can_parse_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_can_parse_raw"
+fn ffi_url_static_can_parse(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_can_parse"
 
 ///|
-fn ffi_url_static_parse_raw(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_parse_raw"
+fn ffi_url_static_parse(url : JsValue, base : JsValue) -> JsValue = "cf_sys" "URL_static_parse"
 
 ///|
-fn ffi_url_static_create_object_url_raw(object : JsValue) -> JsValue = "cf_sys" "URL_static_create_object_url_raw"
+fn ffi_url_static_create_object_url(object : JsValue) -> JsValue = "cf_sys" "URL_static_create_object_url"
 
 ///|
 fn ffi_url_static_revoke_object_url(object_url : String) -> JsValue = "cf_sys" "URL_static_revoke_object_url"
@@ -911,22 +911,22 @@ fn ffi_as_val_form_data(v : FormData) -> JsValue = "cf_sys" "identity"
 fn ffi_form_data_ctor_new() -> JsValue = "cf_sys" "FormData_ctor_new"
 
 ///|
-fn ffi_form_data_append_raw(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_append_raw"
+fn ffi_form_data_append(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_append"
 
 ///|
 fn ffi_form_data_delete(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_delete"
 
 ///|
-fn ffi_form_data_get_raw(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_get_raw"
+fn ffi_form_data_get(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_get"
 
 ///|
-fn ffi_form_data_get_all_raw(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_get_all_raw"
+fn ffi_form_data_get_all(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_get_all"
 
 ///|
 fn ffi_form_data_has(self : FormData, name : String) -> JsValue = "cf_sys" "FormData_has"
 
 ///|
-fn ffi_form_data_set_raw(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_set_raw"
+fn ffi_form_data_set(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue = "cf_sys" "FormData_set"
 
 ///|
 fn ffi_cast_abort_signal(v : JsValue) -> AbortSignal = "cf_sys" "identity"
@@ -944,7 +944,7 @@ fn ffi_abort_signal_get_reason(self : AbortSignal) -> JsValue = "cf_sys" "AbortS
 fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue = "cf_sys" "AbortSignal_get_onabort"
 
 ///|
-fn ffi_abort_signal_static_abort_raw(reason : JsValue) -> JsValue = "cf_sys" "AbortSignal_static_abort_raw"
+fn ffi_abort_signal_static_abort(reason : JsValue) -> JsValue = "cf_sys" "AbortSignal_static_abort"
 
 ///|
 fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue = "cf_sys" "AbortSignal_static_timeout"
@@ -953,7 +953,7 @@ fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue = "cf_sys" "AbortS
 fn ffi_abort_signal_static_any(signals : JsValue) -> JsValue = "cf_sys" "AbortSignal_static_any"
 
 ///|
-fn ffi_abort_signal_dispatch_event_raw(self : AbortSignal, event : JsValue) -> JsValue = "cf_sys" "AbortSignal_dispatch_event_raw"
+fn ffi_abort_signal_dispatch_event(self : AbortSignal, event : JsValue) -> JsValue = "cf_sys" "AbortSignal_dispatch_event"
 
 ///|
 fn ffi_abort_signal_throw_if_aborted(self : AbortSignal) -> JsValue = "cf_sys" "AbortSignal_throw_if_aborted"
@@ -995,25 +995,25 @@ fn ffi_web_socket_get_onclose(self : WebSocket) -> JsValue = "cf_sys" "WebSocket
 fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_get_onerror"
 
 ///|
-fn ffi_web_socket_ctor_new_raw(url : String, protocols : JsValue) -> JsValue = "cf_sys" "WebSocket_ctor_new_raw"
+fn ffi_web_socket_ctor_new(url : String, protocols : JsValue) -> JsValue = "cf_sys" "WebSocket_ctor_new"
 
 ///|
-fn ffi_web_socket_dispatch_event_raw(self : WebSocket, event : JsValue) -> JsValue = "cf_sys" "WebSocket_dispatch_event_raw"
+fn ffi_web_socket_dispatch_event(self : WebSocket, event : JsValue) -> JsValue = "cf_sys" "WebSocket_dispatch_event"
 
 ///|
 fn ffi_web_socket_accept(self : WebSocket, options : JsValue) -> JsValue = "cf_sys" "WebSocket_accept"
 
 ///|
-fn ffi_web_socket_send_raw(self : WebSocket, message : JsValue) -> JsValue = "cf_sys" "WebSocket_send_raw"
+fn ffi_web_socket_send(self : WebSocket, message : JsValue) -> JsValue = "cf_sys" "WebSocket_send"
 
 ///|
 fn ffi_web_socket_close(self : WebSocket, code : JsValue, reason : JsValue) -> JsValue = "cf_sys" "WebSocket_close"
 
 ///|
-fn ffi_web_socket_serialize_attachment_raw(self : WebSocket, attachment : JsValue) -> JsValue = "cf_sys" "WebSocket_serialize_attachment_raw"
+fn ffi_web_socket_serialize_attachment(self : WebSocket, attachment : JsValue) -> JsValue = "cf_sys" "WebSocket_serialize_attachment"
 
 ///|
-fn ffi_web_socket_deserialize_attachment_raw(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_deserialize_attachment_raw"
+fn ffi_web_socket_deserialize_attachment(self : WebSocket) -> JsValue = "cf_sys" "WebSocket_deserialize_attachment"
 
 ///|
 fn ffi_cast_readable_stream(v : JsValue) -> ReadableStream = "cf_sys" "identity"
@@ -1025,22 +1025,22 @@ fn ffi_as_val_readable_stream(v : ReadableStream) -> JsValue = "cf_sys" "identit
 fn ffi_readable_stream_get_locked(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_get_locked"
 
 ///|
-fn ffi_readable_stream_ctor_new_raw(underlying_source : JsValue, strategy : JsValue) -> JsValue = "cf_sys" "ReadableStream_ctor_new_raw"
+fn ffi_readable_stream_ctor_new(underlying_source : JsValue, strategy : JsValue) -> JsValue = "cf_sys" "ReadableStream_ctor_new"
 
 ///|
-fn ffi_readable_stream_cancel_raw(self : ReadableStream, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStream_cancel_raw"
+fn ffi_readable_stream_cancel(self : ReadableStream, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStream_cancel"
 
 ///|
-fn ffi_readable_stream_get_reader_raw(self : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_get_reader_raw"
+fn ffi_readable_stream_get_reader(self : ReadableStream, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_get_reader"
 
 ///|
-fn ffi_readable_stream_pipe_through_raw(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_pipe_through_raw"
+fn ffi_readable_stream_pipe_through(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue = "cf_sys" "ReadableStream_pipe_through"
 
 ///|
-fn ffi_readable_stream_pipe_to_raw(self : ReadableStream, destination : WritableStream, options : JsValue) -> JsPromise = "cf_sys" "ReadableStream_pipe_to_raw"
+fn ffi_readable_stream_pipe_to(self : ReadableStream, destination : WritableStream, options : JsValue) -> JsPromise = "cf_sys" "ReadableStream_pipe_to"
 
 ///|
-fn ffi_readable_stream_tee_raw(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_tee_raw"
+fn ffi_readable_stream_tee(self : ReadableStream) -> JsValue = "cf_sys" "ReadableStream_tee"
 
 ///|
 fn ffi_cast_readable_stream_default_reader(v : JsValue) -> ReadableStreamDefaultReader = "cf_sys" "identity"
@@ -1055,10 +1055,10 @@ fn ffi_readable_stream_default_reader_get_closed(self : ReadableStreamDefaultRea
 fn ffi_readable_stream_default_reader_ctor_new(stream : ReadableStream) -> JsValue = "cf_sys" "ReadableStreamDefaultReader_ctor_new"
 
 ///|
-fn ffi_readable_stream_default_reader_cancel_raw(self : ReadableStreamDefaultReader, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_cancel_raw"
+fn ffi_readable_stream_default_reader_cancel(self : ReadableStreamDefaultReader, reason : JsValue) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_cancel"
 
 ///|
-fn ffi_readable_stream_default_reader_read_raw(self : ReadableStreamDefaultReader) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_read_raw"
+fn ffi_readable_stream_default_reader_read(self : ReadableStreamDefaultReader) -> JsPromise = "cf_sys" "ReadableStreamDefaultReader_read"
 
 ///|
 fn ffi_readable_stream_default_reader_release_lock(self : ReadableStreamDefaultReader) -> JsValue = "cf_sys" "ReadableStreamDefaultReader_release_lock"
@@ -1073,10 +1073,10 @@ fn ffi_as_val_writable_stream(v : WritableStream) -> JsValue = "cf_sys" "identit
 fn ffi_writable_stream_get_locked(self : WritableStream) -> JsValue = "cf_sys" "WritableStream_get_locked"
 
 ///|
-fn ffi_writable_stream_ctor_new_raw(underlying_sink : JsValue, queuing_strategy : JsValue) -> JsValue = "cf_sys" "WritableStream_ctor_new_raw"
+fn ffi_writable_stream_ctor_new(underlying_sink : JsValue, queuing_strategy : JsValue) -> JsValue = "cf_sys" "WritableStream_ctor_new"
 
 ///|
-fn ffi_writable_stream_abort_raw(self : WritableStream, reason : JsValue) -> JsPromise = "cf_sys" "WritableStream_abort_raw"
+fn ffi_writable_stream_abort(self : WritableStream, reason : JsValue) -> JsPromise = "cf_sys" "WritableStream_abort"
 
 ///|
 fn ffi_writable_stream_close(self : WritableStream) -> JsPromise = "cf_sys" "WritableStream_close"
@@ -1103,13 +1103,13 @@ fn ffi_writable_stream_default_writer_get_desired_size(self : WritableStreamDefa
 fn ffi_writable_stream_default_writer_ctor_new(stream : WritableStream) -> JsValue = "cf_sys" "WritableStreamDefaultWriter_ctor_new"
 
 ///|
-fn ffi_writable_stream_default_writer_abort_raw(self : WritableStreamDefaultWriter, reason : JsValue) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_abort_raw"
+fn ffi_writable_stream_default_writer_abort(self : WritableStreamDefaultWriter, reason : JsValue) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_abort"
 
 ///|
 fn ffi_writable_stream_default_writer_close(self : WritableStreamDefaultWriter) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_close"
 
 ///|
-fn ffi_writable_stream_default_writer_write_raw(self : WritableStreamDefaultWriter, chunk : JsValue) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_write_raw"
+fn ffi_writable_stream_default_writer_write(self : WritableStreamDefaultWriter, chunk : JsValue) -> JsPromise = "cf_sys" "WritableStreamDefaultWriter_write"
 
 ///|
 fn ffi_writable_stream_default_writer_release_lock(self : WritableStreamDefaultWriter) -> JsValue = "cf_sys" "WritableStreamDefaultWriter_release_lock"
@@ -1127,7 +1127,7 @@ fn ffi_crypto_get_subtle(self : Crypto) -> JsValue = "cf_sys" "Crypto_get_subtle
 fn ffi_crypto_get_digest_stream(self : Crypto) -> JsValue = "cf_sys" "Crypto_get_DigestStream"
 
 ///|
-fn ffi_crypto_get_random_values_raw(self : Crypto, buffer : JsValue) -> JsValue = "cf_sys" "Crypto_get_random_values_raw"
+fn ffi_crypto_get_random_values(self : Crypto, buffer : JsValue) -> JsValue = "cf_sys" "Crypto_get_random_values"
 
 ///|
 fn ffi_crypto_random_uuid(self : Crypto) -> JsValue = "cf_sys" "Crypto_random_uuid"
@@ -1139,43 +1139,43 @@ fn ffi_cast_subtle_crypto(v : JsValue) -> SubtleCrypto = "cf_sys" "identity"
 fn ffi_as_val_subtle_crypto(v : SubtleCrypto) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_subtle_crypto_encrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, plain_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_encrypt_raw"
+fn ffi_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, plain_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_encrypt"
 
 ///|
-fn ffi_subtle_crypto_decrypt_raw(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, cipher_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_decrypt_raw"
+fn ffi_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, cipher_text : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_decrypt"
 
 ///|
-fn ffi_subtle_crypto_sign_raw(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_sign_raw"
+fn ffi_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_sign"
 
 ///|
-fn ffi_subtle_crypto_verify_raw(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, signature : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_verify_raw"
+fn ffi_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, signature : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_verify"
 
 ///|
-fn ffi_subtle_crypto_digest_raw(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_digest_raw"
+fn ffi_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_digest"
 
 ///|
-fn ffi_subtle_crypto_generate_key_raw(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_generate_key_raw"
+fn ffi_subtle_crypto_generate_key(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_generate_key"
 
 ///|
-fn ffi_subtle_crypto_derive_key_raw(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, derived_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_key_raw"
+fn ffi_subtle_crypto_derive_key(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, derived_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_key"
 
 ///|
-fn ffi_subtle_crypto_derive_bits_raw(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, length : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_bits_raw"
+fn ffi_subtle_crypto_derive_bits(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, length : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_derive_bits"
 
 ///|
-fn ffi_subtle_crypto_import_key_raw(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_import_key_raw"
+fn ffi_subtle_crypto_import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_import_key"
 
 ///|
-fn ffi_subtle_crypto_export_key_raw(self : SubtleCrypto, format : String, key : CryptoKey) -> JsPromise = "cf_sys" "SubtleCrypto_export_key_raw"
+fn ffi_subtle_crypto_export_key(self : SubtleCrypto, format : String, key : CryptoKey) -> JsPromise = "cf_sys" "SubtleCrypto_export_key"
 
 ///|
-fn ffi_subtle_crypto_wrap_key_raw(self : SubtleCrypto, format : String, key : CryptoKey, wrapping_key : CryptoKey, wrap_algorithm : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_wrap_key_raw"
+fn ffi_subtle_crypto_wrap_key(self : SubtleCrypto, format : String, key : CryptoKey, wrapping_key : CryptoKey, wrap_algorithm : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_wrap_key"
 
 ///|
-fn ffi_subtle_crypto_unwrap_key_raw(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : CryptoKey, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_unwrap_key_raw"
+fn ffi_subtle_crypto_unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : CryptoKey, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : JsValue) -> JsPromise = "cf_sys" "SubtleCrypto_unwrap_key"
 
 ///|
-fn ffi_subtle_crypto_timing_safe_equal_raw(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue = "cf_sys" "SubtleCrypto_timing_safe_equal_raw"
+fn ffi_subtle_crypto_timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue = "cf_sys" "SubtleCrypto_timing_safe_equal"
 
 ///|
 fn ffi_cast_crypto_key(v : JsValue) -> CryptoKey = "cf_sys" "identity"
@@ -1202,13 +1202,13 @@ fn ffi_cast_cache(v : JsValue) -> Cache = "cf_sys" "identity"
 fn ffi_as_val_cache(v : Cache) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_cache_delete_raw(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_delete_raw"
+fn ffi_cache_delete(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_delete"
 
 ///|
-fn ffi_cache_match_raw(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_match_raw"
+fn ffi_cache_match_(self : Cache, request : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Cache_match_"
 
 ///|
-fn ffi_cache_put_raw(self : Cache, request : JsValue, response : Response) -> JsPromise = "cf_sys" "Cache_put_raw"
+fn ffi_cache_put(self : Cache, request : JsValue, response : Response) -> JsPromise = "cf_sys" "Cache_put"
 
 ///|
 fn ffi_cast_cache_storage(v : JsValue) -> CacheStorage = "cf_sys" "identity"
@@ -1235,7 +1235,7 @@ fn ffi_ai_get_ai_gateway_log_id(self : Ai) -> JsValue = "cf_sys" "Ai_get_aiGatew
 fn ffi_ai_gateway(self : Ai, gateway_id : String) -> JsValue = "cf_sys" "Ai_gateway"
 
 ///|
-fn ffi_ai_websearch_raw(self : Ai, request : JsValue) -> JsPromise = "cf_sys" "Ai_websearch_raw"
+fn ffi_ai_websearch(self : Ai, request : JsValue) -> JsPromise = "cf_sys" "Ai_websearch"
 
 ///|
 fn ffi_ai_ai_search(self : Ai) -> JsValue = "cf_sys" "Ai_ai_search"
@@ -1244,13 +1244,13 @@ fn ffi_ai_ai_search(self : Ai) -> JsValue = "cf_sys" "Ai_ai_search"
 fn ffi_ai_autorag(self : Ai, autorag_id : String) -> JsValue = "cf_sys" "Ai_autorag"
 
 ///|
-fn ffi_ai_run_raw(self : Ai, model : JsValue, inputs : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Ai_run_raw"
+fn ffi_ai_run(self : Ai, model : JsValue, inputs : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Ai_run"
 
 ///|
 fn ffi_ai_models(self : Ai, params : JsValue) -> JsPromise = "cf_sys" "Ai_models"
 
 ///|
-fn ffi_ai_to_markdown_raw(self : Ai, files : JsValue, options : JsValue) -> JsValue = "cf_sys" "Ai_to_markdown_raw"
+fn ffi_ai_to_markdown(self : Ai, files : JsValue, options : JsValue) -> JsValue = "cf_sys" "Ai_to_markdown"
 
 ///|
 fn ffi_cast_ai_gateway(v : JsValue) -> AiGateway = "cf_sys" "identity"
@@ -1259,16 +1259,16 @@ fn ffi_cast_ai_gateway(v : JsValue) -> AiGateway = "cf_sys" "identity"
 fn ffi_as_val_ai_gateway(v : AiGateway) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_ai_gateway_patch_log_raw(self : AiGateway, log_id : String, data : JsValue) -> JsPromise = "cf_sys" "AiGateway_patch_log_raw"
+fn ffi_ai_gateway_patch_log(self : AiGateway, log_id : String, data : JsValue) -> JsPromise = "cf_sys" "AiGateway_patch_log"
 
 ///|
-fn ffi_ai_gateway_get_log_raw(self : AiGateway, log_id : String) -> JsPromise = "cf_sys" "AiGateway_get_log_raw"
+fn ffi_ai_gateway_get_log(self : AiGateway, log_id : String) -> JsPromise = "cf_sys" "AiGateway_get_log"
 
 ///|
-fn ffi_ai_gateway_run_raw(self : AiGateway, data : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiGateway_run_raw"
+fn ffi_ai_gateway_run(self : AiGateway, data : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiGateway_run"
 
 ///|
-fn ffi_ai_gateway_get_url_raw(self : AiGateway, provider : JsValue) -> JsPromise = "cf_sys" "AiGateway_get_url_raw"
+fn ffi_ai_gateway_get_url(self : AiGateway, provider : JsValue) -> JsPromise = "cf_sys" "AiGateway_get_url"
 
 ///|
 fn ffi_cast_auto_rag(v : JsValue) -> AutoRAG = "cf_sys" "identity"
@@ -1277,13 +1277,13 @@ fn ffi_cast_auto_rag(v : JsValue) -> AutoRAG = "cf_sys" "identity"
 fn ffi_as_val_auto_rag(v : AutoRAG) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_auto_rag_list_raw(self : AutoRAG) -> JsPromise = "cf_sys" "AutoRAG_list_raw"
+fn ffi_auto_rag_list(self : AutoRAG) -> JsPromise = "cf_sys" "AutoRAG_list"
 
 ///|
-fn ffi_auto_rag_search_raw(self : AutoRAG, params : JsValue) -> JsPromise = "cf_sys" "AutoRAG_search_raw"
+fn ffi_auto_rag_search(self : AutoRAG, params : JsValue) -> JsPromise = "cf_sys" "AutoRAG_search"
 
 ///|
-fn ffi_auto_rag_ai_search_raw(self : AutoRAG, params : JsValue) -> JsPromise = "cf_sys" "AutoRAG_ai_search_raw"
+fn ffi_auto_rag_ai_search(self : AutoRAG, params : JsValue) -> JsPromise = "cf_sys" "AutoRAG_ai_search"
 
 ///|
 fn ffi_cast_to_markdown_service(v : JsValue) -> ToMarkdownService = "cf_sys" "identity"
@@ -1292,10 +1292,10 @@ fn ffi_cast_to_markdown_service(v : JsValue) -> ToMarkdownService = "cf_sys" "id
 fn ffi_as_val_to_markdown_service(v : ToMarkdownService) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_to_markdown_service_transform_raw(self : ToMarkdownService, files : JsValue, options : JsValue) -> JsPromise = "cf_sys" "ToMarkdownService_transform_raw"
+fn ffi_to_markdown_service_transform(self : ToMarkdownService, files : JsValue, options : JsValue) -> JsPromise = "cf_sys" "ToMarkdownService_transform"
 
 ///|
-fn ffi_to_markdown_service_supported_raw(self : ToMarkdownService) -> JsPromise = "cf_sys" "ToMarkdownService_supported_raw"
+fn ffi_to_markdown_service_supported(self : ToMarkdownService) -> JsPromise = "cf_sys" "ToMarkdownService_supported"
 
 ///|
 fn ffi_cast_vectorize(v : JsValue) -> Vectorize = "cf_sys" "identity"
@@ -1334,10 +1334,10 @@ fn ffi_as_val_queue(v : Queue) -> JsValue = "cf_sys" "identity"
 fn ffi_queue_metrics(self : Queue) -> JsPromise = "cf_sys" "Queue_metrics"
 
 ///|
-fn ffi_queue_send_raw(self : Queue, message : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_raw"
+fn ffi_queue_send(self : Queue, message : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send"
 
 ///|
-fn ffi_queue_send_batch_raw(self : Queue, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_batch_raw"
+fn ffi_queue_send_batch(self : Queue, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Queue_send_batch"
 
 ///|
 fn ffi_cast_hyperdrive(v : JsValue) -> Hyperdrive = "cf_sys" "identity"
@@ -1400,7 +1400,7 @@ fn ffi_socket_get_protocol(self : Socket) -> JsValue = "cf_sys" "Socket_get_prot
 fn ffi_socket_close(self : Socket) -> JsPromise = "cf_sys" "Socket_close"
 
 ///|
-fn ffi_socket_start_tls_raw(self : Socket, options : JsValue) -> JsValue = "cf_sys" "Socket_start_tls_raw"
+fn ffi_socket_start_tls(self : Socket, options : JsValue) -> JsValue = "cf_sys" "Socket_start_tls"
 
 ///|
 fn ffi_cast_analytics_engine_dataset(v : JsValue) -> AnalyticsEngineDataset = "cf_sys" "identity"
@@ -1427,7 +1427,7 @@ fn ffi_cast_dispatch_namespace(v : JsValue) -> DispatchNamespace = "cf_sys" "ide
 fn ffi_as_val_dispatch_namespace(v : DispatchNamespace) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_dispatch_namespace_get_raw(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue = "cf_sys" "DispatchNamespace_get_raw"
+fn ffi_dispatch_namespace_get(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue = "cf_sys" "DispatchNamespace_get"
 
 ///|
 fn ffi_cast_email_message(v : JsValue) -> EmailMessage = "cf_sys" "identity"
@@ -1451,7 +1451,7 @@ fn ffi_cast_send_email(v : JsValue) -> SendEmail = "cf_sys" "identity"
 fn ffi_as_val_send_email(v : SendEmail) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_send_email_send_raw(self : SendEmail, message : JsValue) -> JsPromise = "cf_sys" "SendEmail_send_raw"
+fn ffi_send_email_send(self : SendEmail, message : JsValue) -> JsPromise = "cf_sys" "SendEmail_send"
 
 ///|
 fn ffi_cast_container(v : JsValue) -> Container = "cf_sys" "identity"
@@ -1466,13 +1466,13 @@ fn ffi_container_get_running(self : Container) -> JsValue = "cf_sys" "Container_
 fn ffi_container_get_images(self : Container) -> JsValue = "cf_sys" "Container_get_images"
 
 ///|
-fn ffi_container_start_raw(self : Container, options : JsValue) -> JsValue = "cf_sys" "Container_start_raw"
+fn ffi_container_start(self : Container, options : JsValue) -> JsValue = "cf_sys" "Container_start"
 
 ///|
 fn ffi_container_monitor(self : Container) -> JsPromise = "cf_sys" "Container_monitor"
 
 ///|
-fn ffi_container_destroy_raw(self : Container, error : JsValue) -> JsPromise = "cf_sys" "Container_destroy_raw"
+fn ffi_container_destroy(self : Container, error : JsValue) -> JsPromise = "cf_sys" "Container_destroy"
 
 ///|
 fn ffi_container_signal(self : Container, signo : Double) -> JsValue = "cf_sys" "Container_signal"
@@ -1496,7 +1496,7 @@ fn ffi_container_snapshot_container(self : Container, options : JsValue) -> JsPr
 fn ffi_container_intercept_outbound_https(self : Container, addr : String, binding : Fetcher) -> JsPromise = "cf_sys" "Container_intercept_outbound_https"
 
 ///|
-fn ffi_container_exec_raw(self : Container, cmd : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Container_exec_raw"
+fn ffi_container_exec(self : Container, cmd : JsValue, options : JsValue) -> JsPromise = "cf_sys" "Container_exec"
 
 ///|
 fn ffi_container_inspect(self : Container) -> JsPromise = "cf_sys" "Container_inspect"
@@ -1526,7 +1526,7 @@ fn ffi_exec_process_get_is_pty(self : ExecProcess) -> JsValue = "cf_sys" "ExecPr
 fn ffi_exec_process_get_exit_code(self : ExecProcess) -> JsPromise = "cf_sys" "ExecProcess_get_exitCode"
 
 ///|
-fn ffi_exec_process_output_raw(self : ExecProcess) -> JsPromise = "cf_sys" "ExecProcess_output_raw"
+fn ffi_exec_process_output(self : ExecProcess) -> JsPromise = "cf_sys" "ExecProcess_output"
 
 ///|
 fn ffi_exec_process_kill(self : ExecProcess, signal : JsValue) -> JsValue = "cf_sys" "ExecProcess_kill"
@@ -1541,7 +1541,7 @@ fn ffi_cast_worker_loader(v : JsValue) -> WorkerLoader = "cf_sys" "identity"
 fn ffi_as_val_worker_loader(v : WorkerLoader) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_worker_loader_load_raw(self : WorkerLoader, code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_load_raw"
+fn ffi_worker_loader_load(self : WorkerLoader, code : JsValue) -> JsValue = "cf_sys" "WorkerLoader_load"
 
 ///|
 fn ffi_cast_worker_stub(v : JsValue) -> WorkerStub = "cf_sys" "identity"
@@ -1550,10 +1550,10 @@ fn ffi_cast_worker_stub(v : JsValue) -> WorkerStub = "cf_sys" "identity"
 fn ffi_as_val_worker_stub(v : WorkerStub) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_worker_stub_get_entrypoint_raw(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue = "cf_sys" "WorkerStub_get_entrypoint_raw"
+fn ffi_worker_stub_get_entrypoint(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue = "cf_sys" "WorkerStub_get_entrypoint"
 
 ///|
-fn ffi_worker_stub_get_durable_object_class_raw(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue = "cf_sys" "WorkerStub_get_durable_object_class_raw"
+fn ffi_worker_stub_get_durable_object_class(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue = "cf_sys" "WorkerStub_get_durable_object_class"
 
 ///|
 fn ffi_cast_browser_run(v : JsValue) -> BrowserRun = "cf_sys" "identity"
@@ -1565,10 +1565,10 @@ fn ffi_as_val_browser_run(v : BrowserRun) -> JsValue = "cf_sys" "identity"
 fn ffi_browser_run_get_devtools(self : BrowserRun) -> JsValue = "cf_sys" "BrowserRun_get_devtools"
 
 ///|
-fn ffi_browser_run_fetch_raw(self : BrowserRun, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "BrowserRun_fetch_raw"
+fn ffi_browser_run_fetch(self : BrowserRun, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "BrowserRun_fetch"
 
 ///|
-fn ffi_browser_run_quick_action_raw(self : BrowserRun, action : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_quick_action_raw"
+fn ffi_browser_run_quick_action(self : BrowserRun, action : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_quick_action"
 
 ///|
 fn ffi_browser_run_acquire(self : BrowserRun, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_acquire"
@@ -1598,7 +1598,7 @@ fn ffi_browser_run_get_session(self : BrowserRun, session_id : String) -> JsProm
 fn ffi_browser_run_close_session(self : BrowserRun, session_id : String) -> JsPromise = "cf_sys" "BrowserRun_close_session"
 
 ///|
-fn ffi_browser_run_script_raw(self : BrowserRun, code : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_script_raw"
+fn ffi_browser_run_script(self : BrowserRun, code : String, options : JsValue) -> JsPromise = "cf_sys" "BrowserRun_script"
 
 ///|
 fn ffi_cast_browser_run_connection(v : JsValue) -> BrowserRunConnection = "cf_sys" "identity"
@@ -1652,19 +1652,19 @@ fn ffi_as_val_ai_search_namespace(v : AiSearchNamespace) -> JsValue = "cf_sys" "
 fn ffi_ai_search_namespace_get(self : AiSearchNamespace, name : String) -> JsValue = "cf_sys" "AiSearchNamespace_get"
 
 ///|
-fn ffi_ai_search_namespace_list_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_list_raw"
+fn ffi_ai_search_namespace_list(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_list"
 
 ///|
-fn ffi_ai_search_namespace_create_raw(self : AiSearchNamespace, config : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_create_raw"
+fn ffi_ai_search_namespace_create(self : AiSearchNamespace, config : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_create"
 
 ///|
 fn ffi_ai_search_namespace_delete(self : AiSearchNamespace, name : String) -> JsPromise = "cf_sys" "AiSearchNamespace_delete"
 
 ///|
-fn ffi_ai_search_namespace_search_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_search_raw"
+fn ffi_ai_search_namespace_search(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_search"
 
 ///|
-fn ffi_ai_search_namespace_chat_completions_raw(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_chat_completions_raw"
+fn ffi_ai_search_namespace_chat_completions(self : AiSearchNamespace, params : JsValue) -> JsPromise = "cf_sys" "AiSearchNamespace_chat_completions"
 
 ///|
 fn ffi_cast_ai_search_instance(v : JsValue) -> AiSearchInstance = "cf_sys" "identity"
@@ -1679,13 +1679,13 @@ fn ffi_ai_search_instance_get_items(self : AiSearchInstance) -> JsValue = "cf_sy
 fn ffi_ai_search_instance_get_jobs(self : AiSearchInstance) -> JsValue = "cf_sys" "AiSearchInstance_get_jobs"
 
 ///|
-fn ffi_ai_search_instance_search_raw(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_search_raw"
+fn ffi_ai_search_instance_search(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_search"
 
 ///|
-fn ffi_ai_search_instance_chat_completions_raw(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_chat_completions_raw"
+fn ffi_ai_search_instance_chat_completions(self : AiSearchInstance, params : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_chat_completions"
 
 ///|
-fn ffi_ai_search_instance_update_raw(self : AiSearchInstance, config : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_update_raw"
+fn ffi_ai_search_instance_update(self : AiSearchInstance, config : JsValue) -> JsPromise = "cf_sys" "AiSearchInstance_update"
 
 ///|
 fn ffi_ai_search_instance_info(self : AiSearchInstance) -> JsPromise = "cf_sys" "AiSearchInstance_info"
@@ -1700,13 +1700,13 @@ fn ffi_cast_ai_search_items(v : JsValue) -> AiSearchItems = "cf_sys" "identity"
 fn ffi_as_val_ai_search_items(v : AiSearchItems) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_ai_search_items_list_raw(self : AiSearchItems, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_list_raw"
+fn ffi_ai_search_items_list(self : AiSearchItems, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_list"
 
 ///|
-fn ffi_ai_search_items_upload_raw(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_raw"
+fn ffi_ai_search_items_upload(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload"
 
 ///|
-fn ffi_ai_search_items_upload_and_poll_raw(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_and_poll_raw"
+fn ffi_ai_search_items_upload_and_poll(self : AiSearchItems, name : String, content : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AiSearchItems_upload_and_poll"
 
 ///|
 fn ffi_ai_search_items_get(self : AiSearchItems, item_id : String) -> JsValue = "cf_sys" "AiSearchItems_get"
@@ -1730,10 +1730,10 @@ fn ffi_ai_search_item_download(self : AiSearchItem) -> JsPromise = "cf_sys" "AiS
 fn ffi_ai_search_item_sync(self : AiSearchItem) -> JsPromise = "cf_sys" "AiSearchItem_sync"
 
 ///|
-fn ffi_ai_search_item_logs_raw(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_logs_raw"
+fn ffi_ai_search_item_logs(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_logs"
 
 ///|
-fn ffi_ai_search_item_chunks_raw(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_chunks_raw"
+fn ffi_ai_search_item_chunks(self : AiSearchItem, params : JsValue) -> JsPromise = "cf_sys" "AiSearchItem_chunks"
 
 ///|
 fn ffi_cast_ai_search_item_content_result(v : JsValue) -> AiSearchItemContentResult = "cf_sys" "identity"
@@ -1760,7 +1760,7 @@ fn ffi_cast_ai_search_jobs(v : JsValue) -> AiSearchJobs = "cf_sys" "identity"
 fn ffi_as_val_ai_search_jobs(v : AiSearchJobs) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_ai_search_jobs_list_raw(self : AiSearchJobs, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJobs_list_raw"
+fn ffi_ai_search_jobs_list(self : AiSearchJobs, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJobs_list"
 
 ///|
 fn ffi_ai_search_jobs_create(self : AiSearchJobs, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJobs_create"
@@ -1778,7 +1778,7 @@ fn ffi_as_val_ai_search_job(v : AiSearchJob) -> JsValue = "cf_sys" "identity"
 fn ffi_ai_search_job_info(self : AiSearchJob) -> JsPromise = "cf_sys" "AiSearchJob_info"
 
 ///|
-fn ffi_ai_search_job_logs_raw(self : AiSearchJob, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJob_logs_raw"
+fn ffi_ai_search_job_logs(self : AiSearchJob, params : JsValue) -> JsPromise = "cf_sys" "AiSearchJob_logs"
 
 ///|
 fn ffi_ai_search_job_cancel(self : AiSearchJob) -> JsPromise = "cf_sys" "AiSearchJob_cancel"
@@ -1811,7 +1811,7 @@ fn ffi_agent_memory_profile_delete(self : AgentMemoryProfile, memory_id : String
 fn ffi_agent_memory_profile_remember(self : AgentMemoryProfile, memory : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_remember"
 
 ///|
-fn ffi_agent_memory_profile_ingest_raw(self : AgentMemoryProfile, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_ingest_raw"
+fn ffi_agent_memory_profile_ingest(self : AgentMemoryProfile, messages : JsValue, options : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_ingest"
 
 ///|
 fn ffi_agent_memory_profile_get_summary(self : AgentMemoryProfile, options : JsValue) -> JsPromise = "cf_sys" "AgentMemoryProfile_get_summary"
@@ -1841,16 +1841,16 @@ fn ffi_cast_artifacts(v : JsValue) -> Artifacts = "cf_sys" "identity"
 fn ffi_as_val_artifacts(v : Artifacts) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_artifacts_create_raw(self : Artifacts, name : String, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_create_raw"
+fn ffi_artifacts_create(self : Artifacts, name : String, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_create"
 
 ///|
 fn ffi_artifacts_get(self : Artifacts, name : String) -> JsPromise = "cf_sys" "Artifacts_get"
 
 ///|
-fn ffi_artifacts_import_raw(self : Artifacts, params : JsValue) -> JsPromise = "cf_sys" "Artifacts_import_raw"
+fn ffi_artifacts_import_(self : Artifacts, params : JsValue) -> JsPromise = "cf_sys" "Artifacts_import_"
 
 ///|
-fn ffi_artifacts_list_raw(self : Artifacts, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_list_raw"
+fn ffi_artifacts_list(self : Artifacts, opts : JsValue) -> JsPromise = "cf_sys" "Artifacts_list"
 
 ///|
 fn ffi_artifacts_delete(self : Artifacts, name : String) -> JsPromise = "cf_sys" "Artifacts_delete"
@@ -1862,7 +1862,7 @@ fn ffi_cast_artifacts_repo(v : JsValue) -> ArtifactsRepo = "cf_sys" "identity"
 fn ffi_as_val_artifacts_repo(v : ArtifactsRepo) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_artifacts_repo_create_token_raw(self : ArtifactsRepo, scope : JsValue, ttl : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_create_token_raw"
+fn ffi_artifacts_repo_create_token(self : ArtifactsRepo, scope : JsValue, ttl : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_create_token"
 
 ///|
 fn ffi_artifacts_repo_list_tokens(self : ArtifactsRepo) -> JsPromise = "cf_sys" "ArtifactsRepo_list_tokens"
@@ -1877,22 +1877,22 @@ fn ffi_artifacts_repo_info(self : ArtifactsRepo) -> JsPromise = "cf_sys" "Artifa
 fn ffi_artifacts_repo_read_blob(self : ArtifactsRepo, hash : String) -> JsPromise = "cf_sys" "ArtifactsRepo_read_blob"
 
 ///|
-fn ffi_artifacts_repo_read_tree_raw(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_tree_raw"
+fn ffi_artifacts_repo_read_tree(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_tree"
 
 ///|
 fn ffi_artifacts_repo_read_commit(self : ArtifactsRepo, hash : String) -> JsPromise = "cf_sys" "ArtifactsRepo_read_commit"
 
 ///|
-fn ffi_artifacts_repo_read_file_raw(self : ArtifactsRepo, args : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_file_raw"
+fn ffi_artifacts_repo_read_file(self : ArtifactsRepo, args : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_read_file"
 
 ///|
-fn ffi_artifacts_repo_log_raw(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_log_raw"
+fn ffi_artifacts_repo_log(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_log"
 
 ///|
 fn ffi_artifacts_repo_list_refs(self : ArtifactsRepo, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_list_refs"
 
 ///|
-fn ffi_artifacts_repo_fork_raw(self : ArtifactsRepo, name : String, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_fork_raw"
+fn ffi_artifacts_repo_fork(self : ArtifactsRepo, name : String, opts : JsValue) -> JsPromise = "cf_sys" "ArtifactsRepo_fork"
 
 ///|
 fn ffi_cast_flagship(v : JsValue) -> Flagship = "cf_sys" "identity"
@@ -1901,37 +1901,37 @@ fn ffi_cast_flagship(v : JsValue) -> Flagship = "cf_sys" "identity"
 fn ffi_as_val_flagship(v : Flagship) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_flagship_get_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_raw"
+fn ffi_flagship_get(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get"
 
 ///|
-fn ffi_flagship_get_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_value_raw"
+fn ffi_flagship_get_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_value"
 
 ///|
-fn ffi_flagship_get_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_details_raw"
+fn ffi_flagship_get_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_details"
 
 ///|
-fn ffi_flagship_get_boolean_value_raw(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_value_raw"
+fn ffi_flagship_get_boolean_value(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_value"
 
 ///|
-fn ffi_flagship_get_string_value_raw(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_value_raw"
+fn ffi_flagship_get_string_value(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_value"
 
 ///|
-fn ffi_flagship_get_number_value_raw(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_value_raw"
+fn ffi_flagship_get_number_value(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_value"
 
 ///|
-fn ffi_flagship_get_object_value_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_value_raw"
+fn ffi_flagship_get_object_value(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_value"
 
 ///|
-fn ffi_flagship_get_boolean_details_raw(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_details_raw"
+fn ffi_flagship_get_boolean_details(self : Flagship, flag_key : String, default_value : Bool, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_boolean_details"
 
 ///|
-fn ffi_flagship_get_string_details_raw(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_details_raw"
+fn ffi_flagship_get_string_details(self : Flagship, flag_key : String, default_value : String, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_string_details"
 
 ///|
-fn ffi_flagship_get_number_details_raw(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_details_raw"
+fn ffi_flagship_get_number_details(self : Flagship, flag_key : String, default_value : Double, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_number_details"
 
 ///|
-fn ffi_flagship_get_object_details_raw(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_details_raw"
+fn ffi_flagship_get_object_details(self : Flagship, flag_key : String, default_value : JsValue, context : JsValue) -> JsPromise = "cf_sys" "Flagship_get_object_details"
 
 ///|
 fn ffi_cast_media_binding(v : JsValue) -> MediaBinding = "cf_sys" "identity"
@@ -2066,7 +2066,7 @@ fn ffi_cast_k2_producer(v : JsValue) -> K2Producer = "cf_sys" "identity"
 fn ffi_as_val_k2_producer(v : K2Producer) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_k2_producer_send_raw(self : K2Producer, records : JsValue) -> JsPromise = "cf_sys" "K2Producer_send_raw"
+fn ffi_k2_producer_send(self : K2Producer, records : JsValue) -> JsPromise = "cf_sys" "K2Producer_send"
 
 ///|
 fn ffi_cast_otlp_ingester(v : JsValue) -> OtlpIngester = "cf_sys" "identity"
@@ -2075,7 +2075,7 @@ fn ffi_cast_otlp_ingester(v : JsValue) -> OtlpIngester = "cf_sys" "identity"
 fn ffi_as_val_otlp_ingester(v : OtlpIngester) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_otlp_ingester_ingest_raw(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest_raw"
+fn ffi_otlp_ingester_ingest(self : OtlpIngester, payload : JsValue, options : JsValue) -> JsPromise = "cf_sys" "OtlpIngester_ingest"
 
 ///|
 fn ffi_cast_federated_credential_binding(v : JsValue) -> FederatedCredentialBinding = "cf_sys" "identity"
@@ -2084,7 +2084,7 @@ fn ffi_cast_federated_credential_binding(v : JsValue) -> FederatedCredentialBind
 fn ffi_as_val_federated_credential_binding(v : FederatedCredentialBinding) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_federated_credential_binding_fetch_raw(self : FederatedCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "FederatedCredentialBinding_fetch_raw"
+fn ffi_federated_credential_binding_fetch(self : FederatedCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "FederatedCredentialBinding_fetch"
 
 ///|
 fn ffi_cast_aws_credential_binding(v : JsValue) -> AwsCredentialBinding = "cf_sys" "identity"
@@ -2093,10 +2093,10 @@ fn ffi_cast_aws_credential_binding(v : JsValue) -> AwsCredentialBinding = "cf_sy
 fn ffi_as_val_aws_credential_binding(v : AwsCredentialBinding) -> JsValue = "cf_sys" "identity"
 
 ///|
-fn ffi_aws_credential_binding_fetch_raw(self : AwsCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_fetch_raw"
+fn ffi_aws_credential_binding_fetch(self : AwsCredentialBinding, input : JsValue, init : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_fetch"
 
 ///|
-fn ffi_aws_credential_binding_handle_raw(self : AwsCredentialBinding, request : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_handle_raw"
+fn ffi_aws_credential_binding_handle(self : AwsCredentialBinding, request : JsValue) -> JsPromise = "cf_sys" "AwsCredentialBinding_handle"
 
 ///|
 fn ffi_cast_aws_credential_binding_response(v : JsValue) -> AwsCredentialBindingResponse = "cf_sys" "identity"

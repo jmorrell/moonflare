@@ -7074,7 +7074,7 @@
         },
         {
           "jsName": "setAttribute",
-          "mbtName": "set_attribute_raw",
+          "mbtName": "set_attribute",
           "doc": "",
           "params": [
             {
@@ -7103,7 +7103,7 @@
         },
         {
           "jsName": "setAttributes",
-          "mbtName": "set_attributes_raw",
+          "mbtName": "set_attributes",
           "doc": "",
           "params": [
             {
@@ -7123,7 +7123,7 @@
         },
         {
           "jsName": "recordException",
-          "mbtName": "record_exception_raw",
+          "mbtName": "record_exception",
           "doc": "",
           "params": [
             {
@@ -7254,7 +7254,7 @@
       "methods": [
         {
           "jsName": "info",
-          "mbtName": "info_raw",
+          "mbtName": "info",
           "doc": "Get image metadata (type, width and height)",
           "params": [
             {
@@ -7324,7 +7324,7 @@
         },
         {
           "jsName": "text",
-          "mbtName": "text_raw",
+          "mbtName": "text",
           "doc": "Begin applying a series of transformations to text",
           "params": [
             {
@@ -7360,7 +7360,7 @@
       "methods": [
         {
           "jsName": "image",
-          "mbtName": "image_raw",
+          "mbtName": "image",
           "doc": "Get a handle for a hosted image",
           "params": [
             {
@@ -7379,7 +7379,7 @@
         },
         {
           "jsName": "upload",
-          "mbtName": "upload_raw",
+          "mbtName": "upload",
           "doc": "Upload a new hosted image",
           "params": [
             {
@@ -7413,7 +7413,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "List hosted images with pagination",
           "params": [
             {
@@ -7438,7 +7438,7 @@
         },
         {
           "jsName": "createDirectUpload",
-          "mbtName": "create_direct_upload_raw",
+          "mbtName": "create_direct_upload",
           "doc": "Create a Direct Creator Upload link, letting an end user upload an image straight to Cloudflare without exposing an API token",
           "params": [
             {
@@ -7491,7 +7491,7 @@
         },
         {
           "jsName": "draw",
-          "mbtName": "draw_raw",
+          "mbtName": "draw",
           "doc": "Draw an image on this transformer, returning a transform handle. You can then apply more transformations, draw, or retrieve the output.",
           "params": [
             {
@@ -7587,7 +7587,7 @@
         },
         {
           "jsName": "image",
-          "mbtName": "image_raw",
+          "mbtName": "image",
           "doc": "The bytes of the response",
           "params": [
             {
@@ -7617,7 +7617,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "",
           "params": [
             {
@@ -7678,7 +7678,7 @@
         },
         {
           "jsName": "put",
-          "mbtName": "put_raw",
+          "mbtName": "put",
           "doc": "",
           "params": [
             {
@@ -7722,7 +7722,7 @@
         },
         {
           "jsName": "getWithMetadata",
-          "mbtName": "get_with_metadata_raw",
+          "mbtName": "get_with_metadata",
           "doc": "",
           "params": [
             {
@@ -7890,7 +7890,7 @@
         },
         {
           "jsName": "createBatch",
-          "mbtName": "create_batch_raw",
+          "mbtName": "create_batch",
           "doc": "Create a batch of instances and return handles for the created instances and any per-instance errors. `createBatch` is limited at 100 instances at a time or when the RPC limit for the batch (1MiB) is reached.",
           "params": [
             {
@@ -8055,7 +8055,7 @@
         },
         {
           "jsName": "sendEvent",
-          "mbtName": "send_event_raw",
+          "mbtName": "send_event",
           "doc": "Send an event to this instance.",
           "params": [
             {
@@ -8111,7 +8111,7 @@
       "methods": [
         {
           "jsName": "next",
-          "mbtName": "next_raw",
+          "mbtName": "next",
           "doc": "",
           "params": [],
           "returnType": {
@@ -8149,7 +8149,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send_raw",
+          "mbtName": "send",
           "doc": "The Pipeline interface represents the type of a binding to a Pipeline",
           "params": [
             {
@@ -8226,7 +8226,7 @@
         },
         {
           "jsName": "upload",
-          "mbtName": "upload_raw",
+          "mbtName": "upload",
           "doc": "Uploads a new video from a provided URL.",
           "params": [
             {
@@ -8260,7 +8260,7 @@
         },
         {
           "jsName": "createDirectUpload",
-          "mbtName": "create_direct_upload_raw",
+          "mbtName": "create_direct_upload",
           "doc": "Creates a direct upload that allows video uploads without an API key.",
           "params": [
             {
@@ -8282,7 +8282,7 @@
         },
         {
           "jsName": "clip",
-          "mbtName": "clip_raw",
+          "mbtName": "clip",
           "doc": "Creates a new video by clipping a time range from an existing video.",
           "params": [
             {
@@ -8367,7 +8367,7 @@
       "methods": [
         {
           "jsName": "details",
-          "mbtName": "details_raw",
+          "mbtName": "details",
           "doc": "Get a full videos details",
           "params": [],
           "returnType": {
@@ -8379,7 +8379,7 @@
         },
         {
           "jsName": "update",
-          "mbtName": "update_raw",
+          "mbtName": "update",
           "doc": "Update details for a single video.",
           "params": [
             {
@@ -8413,7 +8413,7 @@
         },
         {
           "jsName": "generateToken",
-          "mbtName": "generate_token_raw",
+          "mbtName": "generate_token",
           "doc": "Creates a signed URL token for a video.",
           "params": [
             {
@@ -8445,7 +8445,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "Lists all videos in a users account.",
           "params": [
             {
@@ -8477,7 +8477,7 @@
       "methods": [
         {
           "jsName": "generate",
-          "mbtName": "generate_raw",
+          "mbtName": "generate",
           "doc": "Generate a new watermark profile",
           "params": [
             {
@@ -8508,7 +8508,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "Lists all watermark profiles for an account.",
           "params": [],
           "returnType": {
@@ -8520,7 +8520,7 @@
         },
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "Retrieves details for a single watermark profile.",
           "params": [
             {
@@ -8571,7 +8571,7 @@
       "methods": [
         {
           "jsName": "create",
-          "mbtName": "create_raw",
+          "mbtName": "create",
           "doc": "Creates a live input.",
           "params": [
             {
@@ -8596,7 +8596,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "Lists the live inputs in the account, newest first by default.",
           "params": [
             {
@@ -8653,7 +8653,7 @@
       "methods": [
         {
           "jsName": "details",
-          "mbtName": "details_raw",
+          "mbtName": "details",
           "doc": "Gets a live input's full details, including ingest credentials and connection status.",
           "params": [],
           "returnType": {
@@ -8665,7 +8665,7 @@
         },
         {
           "jsName": "update",
-          "mbtName": "update_raw",
+          "mbtName": "update",
           "doc": "Updates a live input.",
           "params": [
             {
@@ -8699,7 +8699,7 @@
         },
         {
           "jsName": "rotateKeys",
-          "mbtName": "rotate_keys_raw",
+          "mbtName": "rotate_keys",
           "doc": "Replaces the live input's RTMPS stream keys, SRT passphrases and WebRTC publish URL. New connections with old credentials fail immediately, and active broadcasts using stale credentials are disconnected shortly after rotation.",
           "params": [],
           "returnType": {
@@ -8718,7 +8718,7 @@
       "methods": [
         {
           "jsName": "generate",
-          "mbtName": "generate_raw",
+          "mbtName": "generate",
           "doc": "Generates a download for a video when a video is ready to view. Available types are `default` and `audio`. Defaults to `default` when omitted.",
           "params": [
             {
@@ -8744,7 +8744,7 @@
         },
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "Lists the downloads created for a video.",
           "params": [],
           "returnType": {
@@ -8789,7 +8789,7 @@
       "methods": [
         {
           "jsName": "upload",
-          "mbtName": "upload_raw",
+          "mbtName": "upload",
           "doc": "Uploads the caption or subtitle file to the endpoint for a specific BCP47 language. One caption or subtitle file per language is allowed.",
           "params": [
             {
@@ -8821,7 +8821,7 @@
         },
         {
           "jsName": "generate",
-          "mbtName": "generate_raw",
+          "mbtName": "generate",
           "doc": "Generate captions or subtitles for the provided language via AI.",
           "params": [
             {
@@ -8843,7 +8843,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "Lists the captions or subtitles. Use the language parameter to filter by a specific language.",
           "params": [
             {
@@ -8946,7 +8946,7 @@
         },
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "",
           "params": [
             {
@@ -8980,7 +8980,7 @@
         },
         {
           "jsName": "put",
-          "mbtName": "put_raw",
+          "mbtName": "put",
           "doc": "",
           "params": [
             {
@@ -9088,7 +9088,7 @@
         },
         {
           "jsName": "delete",
-          "mbtName": "delete_raw",
+          "mbtName": "delete",
           "doc": "",
           "params": [
             {
@@ -9440,7 +9440,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json_raw",
+          "mbtName": "json",
           "doc": "",
           "params": [],
           "returnType": {
@@ -9489,7 +9489,7 @@
       "methods": [
         {
           "jsName": "uploadPart",
-          "mbtName": "upload_part_raw",
+          "mbtName": "upload_part",
           "doc": "",
           "params": [
             {
@@ -9620,7 +9620,7 @@
       "methods": [
         {
           "jsName": "toJSON",
-          "mbtName": "to_json_raw",
+          "mbtName": "to_json",
           "doc": "",
           "params": [],
           "returnType": {
@@ -9709,7 +9709,7 @@
         },
         {
           "jsName": "withSession",
-          "mbtName": "with_session_raw",
+          "mbtName": "with_session",
           "doc": "Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads.",
           "params": [
             {
@@ -9820,7 +9820,7 @@
       "methods": [
         {
           "jsName": "bind",
-          "mbtName": "bind_raw",
+          "mbtName": "bind",
           "doc": "",
           "params": [
             {
@@ -9843,7 +9843,7 @@
         },
         {
           "jsName": "first",
-          "mbtName": "first_raw",
+          "mbtName": "first",
           "doc": "",
           "params": [
             {
@@ -9926,7 +9926,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch_raw",
+          "mbtName": "fetch",
           "doc": "",
           "params": [
             {
@@ -9962,7 +9962,7 @@
         },
         {
           "jsName": "connect",
-          "mbtName": "connect_raw",
+          "mbtName": "connect",
           "doc": "",
           "params": [
             {
@@ -10001,7 +10001,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -10290,7 +10290,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -10361,7 +10361,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json_raw",
+          "mbtName": "json",
           "doc": "",
           "params": [],
           "returnType": {
@@ -10514,7 +10514,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -10594,7 +10594,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "static_json_raw",
+          "mbtName": "static_json",
           "doc": "",
           "params": [
             {
@@ -10664,7 +10664,7 @@
         },
         {
           "jsName": "json",
-          "mbtName": "json_raw",
+          "mbtName": "json",
           "doc": "",
           "params": [],
           "returnType": {
@@ -10736,7 +10736,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -10970,7 +10970,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -11004,7 +11004,7 @@
       "staticMethods": [
         {
           "jsName": "canParse",
-          "mbtName": "can_parse_raw",
+          "mbtName": "can_parse",
           "doc": "The **`URL.canParse()`** static method of the URL interface returns a boolean indicating whether or not an absolute URL, or a relative URL combined with a base URL, are parsable and valid. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/canParse_static)",
           "params": [
             {
@@ -11035,7 +11035,7 @@
         },
         {
           "jsName": "parse",
-          "mbtName": "parse_raw",
+          "mbtName": "parse",
           "doc": "The **`URL.parse()`** static method of the URL interface returns a newly created URL object representing the URL defined by the parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/parse_static)",
           "params": [
             {
@@ -11070,7 +11070,7 @@
         },
         {
           "jsName": "createObjectURL",
-          "mbtName": "create_object_url_raw",
+          "mbtName": "create_object_url",
           "doc": "The **`createObjectURL()`** static method of the URL interface creates a string containing a blob URL pointing to the object given in the parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/createObjectURL_static)",
           "params": [
             {
@@ -11147,7 +11147,7 @@
       "methods": [
         {
           "jsName": "append",
-          "mbtName": "append_raw",
+          "mbtName": "append",
           "doc": "The **`append()`** method of the FormData interface appends a new value onto an existing key inside a FormData object, or adds the key if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/append)",
           "params": [
             {
@@ -11206,7 +11206,7 @@
         },
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "The **`get()`** method of the FormData interface returns the first value associated with a given key from within a FormData object. If you expect multiple values and want all of them, use the getAll() method instead. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/get)",
           "params": [
             {
@@ -11225,7 +11225,7 @@
         },
         {
           "jsName": "getAll",
-          "mbtName": "get_all_raw",
+          "mbtName": "get_all",
           "doc": "The **`getAll()`** method of the FormData interface returns all the values associated with a given key from within a FormData object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/getAll)",
           "params": [
             {
@@ -11263,7 +11263,7 @@
         },
         {
           "jsName": "set",
-          "mbtName": "set_raw",
+          "mbtName": "set",
           "doc": "The **`set()`** method of the FormData interface sets a new value for an existing key inside a FormData object, or adds the key/value if it does not already exist. [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData/set)",
           "params": [
             {
@@ -11335,7 +11335,7 @@
       "staticMethods": [
         {
           "jsName": "abort",
-          "mbtName": "abort_raw",
+          "mbtName": "abort",
           "doc": "The **`AbortSignal.abort()`** static method returns an AbortSignal that is already set as aborted (and which does not trigger an abort event). [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/abort_static)",
           "params": [
             {
@@ -11404,7 +11404,7 @@
       "methods": [
         {
           "jsName": "dispatchEvent",
-          "mbtName": "dispatch_event_raw",
+          "mbtName": "dispatch_event",
           "doc": "The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)",
           "params": [
             {
@@ -11529,7 +11529,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -11563,7 +11563,7 @@
       "methods": [
         {
           "jsName": "dispatchEvent",
-          "mbtName": "dispatch_event_raw",
+          "mbtName": "dispatch_event",
           "doc": "The **`dispatchEvent()`** method of the EventTarget sends an Event to the object, (synchronously) invoking the affected event listeners in the appropriate order. The normal event processing rules (including the capturing and optional bubbling phase) also apply to events dispatched manually with dispatchEvent(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/dispatchEvent)",
           "params": [
             {
@@ -11605,7 +11605,7 @@
         },
         {
           "jsName": "send",
-          "mbtName": "send_raw",
+          "mbtName": "send",
           "doc": "The **`WebSocket.send()`** method enqueues the specified data to be transmitted to the server over the WebSocket connection, increasing the value of bufferedAmount by the number of bytes needed to contain the data. If the data can't be sent (for example, because it needs to be buffered but the buffer is full), the socket is closed automatically. The browser will throw an exception if you call send() when the connection is in the CONNECTING state. If you call send() when the connection is in the CLOSING or CLOSED states, the browser will silently discard the data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/send)",
           "params": [
             {
@@ -11658,7 +11658,7 @@
         },
         {
           "jsName": "serializeAttachment",
-          "mbtName": "serialize_attachment_raw",
+          "mbtName": "serialize_attachment",
           "doc": "",
           "params": [
             {
@@ -11677,7 +11677,7 @@
         },
         {
           "jsName": "deserializeAttachment",
-          "mbtName": "deserialize_attachment_raw",
+          "mbtName": "deserialize_attachment",
           "doc": "",
           "params": [],
           "returnType": {
@@ -11702,7 +11702,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -11739,7 +11739,7 @@
       "methods": [
         {
           "jsName": "cancel",
-          "mbtName": "cancel_raw",
+          "mbtName": "cancel",
           "doc": "The **`cancel()`** method of the ReadableStream interface returns a Promise that resolves when the stream is canceled. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/cancel)",
           "params": [
             {
@@ -11764,7 +11764,7 @@
         },
         {
           "jsName": "getReader",
-          "mbtName": "get_reader_raw",
+          "mbtName": "get_reader",
           "doc": "The **`getReader()`** method of the ReadableStream interface creates a reader and locks the stream to it. While the stream is locked, no other reader can be acquired until this one is released. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/getReader)",
           "params": [
             {
@@ -11786,7 +11786,7 @@
         },
         {
           "jsName": "pipeThrough",
-          "mbtName": "pipe_through_raw",
+          "mbtName": "pipe_through",
           "doc": "The **`pipeThrough()`** method of the ReadableStream interface provides a chainable way of piping the current stream through a transform stream or any other writable/readable pair. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeThrough)",
           "params": [
             {
@@ -11818,7 +11818,7 @@
         },
         {
           "jsName": "pipeTo",
-          "mbtName": "pipe_to_raw",
+          "mbtName": "pipe_to",
           "doc": "The **`pipeTo()`** method of the ReadableStream interface pipes the current ReadableStream to a given WritableStream and returns a Promise that fulfills when the piping process completes successfully, or rejects if any errors were encountered. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/pipeTo)",
           "params": [
             {
@@ -11853,7 +11853,7 @@
         },
         {
           "jsName": "tee",
-          "mbtName": "tee_raw",
+          "mbtName": "tee",
           "doc": "The **`tee()`** method of the ReadableStream interface tees the current readable stream, returning a two-element array containing the two resulting branches as new ReadableStream instances. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStream/tee)",
           "params": [],
           "returnType": {
@@ -11904,7 +11904,7 @@
       "methods": [
         {
           "jsName": "cancel",
-          "mbtName": "cancel_raw",
+          "mbtName": "cancel",
           "doc": "",
           "params": [
             {
@@ -11929,7 +11929,7 @@
         },
         {
           "jsName": "read",
-          "mbtName": "read_raw",
+          "mbtName": "read",
           "doc": "The **`read()`** method of the ReadableStreamDefaultReader interface returns a Promise providing access to the next chunk in the stream's internal queue. [MDN Reference](https://developer.mozilla.org/docs/Web/API/ReadableStreamDefaultReader/read)",
           "params": [],
           "returnType": {
@@ -11966,7 +11966,7 @@
       "ctors": [
         {
           "jsName": "new",
-          "mbtName": "new_raw",
+          "mbtName": "new",
           "doc": "",
           "params": [
             {
@@ -12003,7 +12003,7 @@
       "methods": [
         {
           "jsName": "abort",
-          "mbtName": "abort_raw",
+          "mbtName": "abort",
           "doc": "The **`abort()`** method of the WritableStream interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStream/abort)",
           "params": [
             {
@@ -12114,7 +12114,7 @@
       "methods": [
         {
           "jsName": "abort",
-          "mbtName": "abort_raw",
+          "mbtName": "abort",
           "doc": "The **`abort()`** method of the WritableStreamDefaultWriter interface aborts the stream, signaling that the producer can no longer successfully write to the stream and it is to be immediately moved to an error state, with any queued writes discarded. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/abort)",
           "params": [
             {
@@ -12151,7 +12151,7 @@
         },
         {
           "jsName": "write",
-          "mbtName": "write_raw",
+          "mbtName": "write",
           "doc": "The **`write()`** method of the WritableStreamDefaultWriter interface writes a passed chunk of data to a WritableStream and its underlying sink, then returns a Promise that resolves to indicate the success or failure of the write operation. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)",
           "params": [
             {
@@ -12210,7 +12210,7 @@
       "methods": [
         {
           "jsName": "getRandomValues",
-          "mbtName": "get_random_values_raw",
+          "mbtName": "get_random_values",
           "doc": "The **`Crypto.getRandomValues()`** method lets you get cryptographically strong random values. The array given as the parameter is filled with random numbers (random in its cryptographic meaning). [MDN Reference](https://developer.mozilla.org/docs/Web/API/Crypto/getRandomValues)",
           "params": [
             {
@@ -12245,7 +12245,7 @@
       "methods": [
         {
           "jsName": "encrypt",
-          "mbtName": "encrypt_raw",
+          "mbtName": "encrypt",
           "doc": "The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)",
           "params": [
             {
@@ -12286,7 +12286,7 @@
         },
         {
           "jsName": "decrypt",
-          "mbtName": "decrypt_raw",
+          "mbtName": "decrypt",
           "doc": "The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as \"ciphertext\"). It returns a Promise which will be fulfilled with the decrypted data (also known as \"plaintext\"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)",
           "params": [
             {
@@ -12327,7 +12327,7 @@
         },
         {
           "jsName": "sign",
-          "mbtName": "sign_raw",
+          "mbtName": "sign",
           "doc": "The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)",
           "params": [
             {
@@ -12368,7 +12368,7 @@
         },
         {
           "jsName": "verify",
-          "mbtName": "verify_raw",
+          "mbtName": "verify",
           "doc": "The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)",
           "params": [
             {
@@ -12418,7 +12418,7 @@
         },
         {
           "jsName": "digest",
-          "mbtName": "digest_raw",
+          "mbtName": "digest",
           "doc": "The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)",
           "params": [
             {
@@ -12449,7 +12449,7 @@
         },
         {
           "jsName": "generateKey",
-          "mbtName": "generate_key_raw",
+          "mbtName": "generate_key",
           "doc": "The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)",
           "params": [
             {
@@ -12492,7 +12492,7 @@
         },
         {
           "jsName": "deriveKey",
-          "mbtName": "derive_key_raw",
+          "mbtName": "derive_key",
           "doc": "The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)",
           "params": [
             {
@@ -12555,7 +12555,7 @@
         },
         {
           "jsName": "deriveBits",
-          "mbtName": "derive_bits_raw",
+          "mbtName": "derive_bits",
           "doc": "The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)",
           "params": [
             {
@@ -12599,7 +12599,7 @@
         },
         {
           "jsName": "importKey",
-          "mbtName": "import_key_raw",
+          "mbtName": "import_key",
           "doc": "The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)",
           "params": [
             {
@@ -12661,7 +12661,7 @@
         },
         {
           "jsName": "exportKey",
-          "mbtName": "export_key_raw",
+          "mbtName": "export_key",
           "doc": "The **`exportKey()`** method of the SubtleCrypto interface exports a key: that is, it takes as input a CryptoKey object and gives you the key in an external, portable format. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/exportKey)",
           "params": [
             {
@@ -12693,7 +12693,7 @@
         },
         {
           "jsName": "wrapKey",
-          "mbtName": "wrap_key_raw",
+          "mbtName": "wrap_key",
           "doc": "The **`wrapKey()`** method of the SubtleCrypto interface \"wraps\" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)",
           "params": [
             {
@@ -12744,7 +12744,7 @@
         },
         {
           "jsName": "unwrapKey",
-          "mbtName": "unwrap_key_raw",
+          "mbtName": "unwrap_key",
           "doc": "The **`unwrapKey()`** method of the SubtleCrypto interface \"unwraps\" a key. This means that it takes as its input a key that has been exported and then encrypted (also called \"wrapped\"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)",
           "params": [
             {
@@ -12825,7 +12825,7 @@
         },
         {
           "jsName": "timingSafeEqual",
-          "mbtName": "timing_safe_equal_raw",
+          "mbtName": "timing_safe_equal",
           "doc": "",
           "params": [
             {
@@ -12902,7 +12902,7 @@
       "methods": [
         {
           "jsName": "delete",
-          "mbtName": "delete_raw",
+          "mbtName": "delete",
           "doc": "",
           "params": [
             {
@@ -12937,7 +12937,7 @@
         },
         {
           "jsName": "match",
-          "mbtName": "match_raw",
+          "mbtName": "match_",
           "doc": "",
           "params": [
             {
@@ -12976,7 +12976,7 @@
         },
         {
           "jsName": "put",
-          "mbtName": "put_raw",
+          "mbtName": "put",
           "doc": "",
           "params": [
             {
@@ -13087,7 +13087,7 @@
         },
         {
           "jsName": "websearch",
-          "mbtName": "websearch_raw",
+          "mbtName": "websearch",
           "doc": "",
           "params": [
             {
@@ -13140,7 +13140,7 @@
         },
         {
           "jsName": "run",
-          "mbtName": "run_raw",
+          "mbtName": "run",
           "doc": "",
           "params": [
             {
@@ -13213,7 +13213,7 @@
         },
         {
           "jsName": "toMarkdown",
-          "mbtName": "to_markdown_raw",
+          "mbtName": "to_markdown",
           "doc": "",
           "params": [
             {
@@ -13254,7 +13254,7 @@
       "methods": [
         {
           "jsName": "patchLog",
-          "mbtName": "patch_log_raw",
+          "mbtName": "patch_log",
           "doc": "",
           "params": [
             {
@@ -13285,7 +13285,7 @@
         },
         {
           "jsName": "getLog",
-          "mbtName": "get_log_raw",
+          "mbtName": "get_log",
           "doc": "",
           "params": [
             {
@@ -13307,7 +13307,7 @@
         },
         {
           "jsName": "run",
-          "mbtName": "run_raw",
+          "mbtName": "run",
           "doc": "",
           "params": [
             {
@@ -13342,7 +13342,7 @@
         },
         {
           "jsName": "getUrl",
-          "mbtName": "get_url_raw",
+          "mbtName": "get_url",
           "doc": "",
           "params": [
             {
@@ -13374,7 +13374,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "",
           "params": [],
           "returnType": {
@@ -13386,7 +13386,7 @@
         },
         {
           "jsName": "search",
-          "mbtName": "search_raw",
+          "mbtName": "search",
           "doc": "",
           "params": [
             {
@@ -13408,7 +13408,7 @@
         },
         {
           "jsName": "aiSearch",
-          "mbtName": "ai_search_raw",
+          "mbtName": "ai_search",
           "doc": "",
           "params": [
             {
@@ -13437,7 +13437,7 @@
       "methods": [
         {
           "jsName": "transform",
-          "mbtName": "transform_raw",
+          "mbtName": "transform",
           "doc": "",
           "params": [
             {
@@ -13471,7 +13471,7 @@
         },
         {
           "jsName": "supported",
-          "mbtName": "supported_raw",
+          "mbtName": "supported",
           "doc": "",
           "params": [],
           "returnType": {
@@ -13707,7 +13707,7 @@
         },
         {
           "jsName": "send",
-          "mbtName": "send_raw",
+          "mbtName": "send",
           "doc": "",
           "params": [
             {
@@ -13743,7 +13743,7 @@
         },
         {
           "jsName": "sendBatch",
-          "mbtName": "send_batch_raw",
+          "mbtName": "send_batch",
           "doc": "",
           "params": [
             {
@@ -13937,7 +13937,7 @@
         },
         {
           "jsName": "startTls",
-          "mbtName": "start_tls_raw",
+          "mbtName": "start_tls",
           "doc": "",
           "params": [
             {
@@ -14028,7 +14028,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "",
           "params": [
             {
@@ -14111,7 +14111,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send_raw",
+          "mbtName": "send",
           "doc": "",
           "params": [
             {
@@ -14158,7 +14158,7 @@
       "methods": [
         {
           "jsName": "start",
-          "mbtName": "start_raw",
+          "mbtName": "start",
           "doc": "",
           "params": [
             {
@@ -14192,7 +14192,7 @@
         },
         {
           "jsName": "destroy",
-          "mbtName": "destroy_raw",
+          "mbtName": "destroy",
           "doc": "",
           "params": [
             {
@@ -14392,7 +14392,7 @@
         },
         {
           "jsName": "exec",
-          "mbtName": "exec_raw",
+          "mbtName": "exec",
           "doc": "",
           "params": [
             {
@@ -14517,7 +14517,7 @@
       "methods": [
         {
           "jsName": "output",
-          "mbtName": "output_raw",
+          "mbtName": "output",
           "doc": "",
           "params": [],
           "returnType": {
@@ -14586,7 +14586,7 @@
       "methods": [
         {
           "jsName": "load",
-          "mbtName": "load_raw",
+          "mbtName": "load",
           "doc": "",
           "params": [
             {
@@ -14613,7 +14613,7 @@
       "methods": [
         {
           "jsName": "getEntrypoint",
-          "mbtName": "get_entrypoint_raw",
+          "mbtName": "get_entrypoint",
           "doc": "",
           "params": [
             {
@@ -14648,7 +14648,7 @@
         },
         {
           "jsName": "getDurableObjectClass",
-          "mbtName": "get_durable_object_class_raw",
+          "mbtName": "get_durable_object_class",
           "doc": "",
           "params": [
             {
@@ -14699,7 +14699,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch_raw",
+          "mbtName": "fetch",
           "doc": "Send a raw HTTP request to the Browser Run API. Used by libraries like `@cloudflare/puppeteer` to acquire and connect to a browser instance.",
           "params": [
             {
@@ -14735,7 +14735,7 @@
         },
         {
           "jsName": "quickAction",
-          "mbtName": "quick_action_raw",
+          "mbtName": "quick_action",
           "doc": "Take a screenshot of a web page.",
           "params": [
             {
@@ -15015,7 +15015,7 @@
         },
         {
           "jsName": "script",
-          "mbtName": "script_raw",
+          "mbtName": "script",
           "doc": "Run a script against a new browser session.",
           "params": [
             {
@@ -15349,7 +15349,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "List instances in the bound namespace.",
           "params": [
             {
@@ -15375,7 +15375,7 @@
         },
         {
           "jsName": "create",
-          "mbtName": "create_raw",
+          "mbtName": "create",
           "doc": "Create a new instance within the bound namespace.",
           "params": [
             {
@@ -15420,7 +15420,7 @@
         },
         {
           "jsName": "search",
-          "mbtName": "search_raw",
+          "mbtName": "search",
           "doc": "Search across multiple instances within the bound namespace. Fans out to the specified instance_ids and merges results.",
           "params": [
             {
@@ -15442,7 +15442,7 @@
         },
         {
           "jsName": "chatCompletions",
-          "mbtName": "chat_completions_raw",
+          "mbtName": "chat_completions",
           "doc": "Generate chat completions across multiple instances within the bound namespace (streaming). Fans out to the specified instance_ids, merges context, and generates a response.",
           "params": [
             {
@@ -15490,7 +15490,7 @@
       "methods": [
         {
           "jsName": "search",
-          "mbtName": "search_raw",
+          "mbtName": "search",
           "doc": "Search the AI Search instance for relevant chunks.",
           "params": [
             {
@@ -15512,7 +15512,7 @@
         },
         {
           "jsName": "chatCompletions",
-          "mbtName": "chat_completions_raw",
+          "mbtName": "chat_completions",
           "doc": "Generate chat completions with AI Search context (streaming).",
           "params": [
             {
@@ -15534,7 +15534,7 @@
         },
         {
           "jsName": "update",
-          "mbtName": "update_raw",
+          "mbtName": "update",
           "doc": "Update the instance configuration.",
           "params": [
             {
@@ -15590,7 +15590,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "List items in this instance.",
           "params": [
             {
@@ -15616,7 +15616,7 @@
         },
         {
           "jsName": "upload",
-          "mbtName": "upload_raw",
+          "mbtName": "upload",
           "doc": "Upload a file as an item. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
           "params": [
             {
@@ -15661,7 +15661,7 @@
         },
         {
           "jsName": "uploadAndPoll",
-          "mbtName": "upload_and_poll_raw",
+          "mbtName": "upload_and_poll",
           "doc": "Upload a file and poll until processing completes. Behaves as an upsert: if an item with the same filename already exists, it is overwritten and re-indexed.",
           "params": [
             {
@@ -15793,7 +15793,7 @@
         },
         {
           "jsName": "logs",
-          "mbtName": "logs_raw",
+          "mbtName": "logs",
           "doc": "Retrieve processing logs for this item (cursor-based pagination).",
           "params": [
             {
@@ -15819,7 +15819,7 @@
         },
         {
           "jsName": "chunks",
-          "mbtName": "chunks_raw",
+          "mbtName": "chunks",
           "doc": "List indexed chunks for this item (offset-based pagination).",
           "params": [
             {
@@ -15892,7 +15892,7 @@
       "methods": [
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "List jobs for this instance.",
           "params": [
             {
@@ -15985,7 +15985,7 @@
         },
         {
           "jsName": "logs",
-          "mbtName": "logs_raw",
+          "mbtName": "logs",
           "doc": "Get logs for this job.",
           "params": [
             {
@@ -16153,7 +16153,7 @@
         },
         {
           "jsName": "ingest",
-          "mbtName": "ingest_raw",
+          "mbtName": "ingest",
           "doc": "Extract memories from a conversation.",
           "params": [
             {
@@ -16338,7 +16338,7 @@
       "methods": [
         {
           "jsName": "create",
-          "mbtName": "create_raw",
+          "mbtName": "create",
           "doc": "Create a new repository with an initial access token.",
           "params": [
             {
@@ -16396,7 +16396,7 @@
         },
         {
           "jsName": "import",
-          "mbtName": "import_raw",
+          "mbtName": "import_",
           "doc": "Import a repository from an external git remote.",
           "params": [
             {
@@ -16419,7 +16419,7 @@
         },
         {
           "jsName": "list",
-          "mbtName": "list_raw",
+          "mbtName": "list",
           "doc": "List repositories with cursor-based pagination.",
           "params": [
             {
@@ -16474,7 +16474,7 @@
       "methods": [
         {
           "jsName": "createToken",
-          "mbtName": "create_token_raw",
+          "mbtName": "create_token",
           "doc": "Create an access token for this repo.",
           "params": [
             {
@@ -16586,7 +16586,7 @@
         },
         {
           "jsName": "readTree",
-          "mbtName": "read_tree_raw",
+          "mbtName": "read_tree",
           "doc": "Read a tree resolved by optional ref, directory path, recursion flag, and cursor pagination. Passing no argument or `undefined` lists the `HEAD` root tree.",
           "params": [
             {
@@ -16637,7 +16637,7 @@
         },
         {
           "jsName": "readFile",
-          "mbtName": "read_file_raw",
+          "mbtName": "read_file",
           "doc": "Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .",
           "params": [
             {
@@ -16663,7 +16663,7 @@
         },
         {
           "jsName": "log",
-          "mbtName": "log_raw",
+          "mbtName": "log",
           "doc": "List commits along the first-parent chain, newest first.",
           "params": [
             {
@@ -16719,7 +16719,7 @@
         },
         {
           "jsName": "fork",
-          "mbtName": "fork_raw",
+          "mbtName": "fork",
           "doc": "Fork this repo to a new repo.",
           "params": [
             {
@@ -16761,7 +16761,7 @@
       "methods": [
         {
           "jsName": "get",
-          "mbtName": "get_raw",
+          "mbtName": "get",
           "doc": "Get a flag value without type checking.",
           "params": [
             {
@@ -16807,7 +16807,7 @@
         },
         {
           "jsName": "getValue",
-          "mbtName": "get_value_raw",
+          "mbtName": "get_value",
           "doc": "Get a flag value, inferring its expected type from the default value.",
           "params": [
             {
@@ -16850,7 +16850,7 @@
         },
         {
           "jsName": "getDetails",
-          "mbtName": "get_details_raw",
+          "mbtName": "get_details",
           "doc": "Get a flag value with full evaluation details, inferring its expected type from the default value.",
           "params": [
             {
@@ -16894,7 +16894,7 @@
         },
         {
           "jsName": "getBooleanValue",
-          "mbtName": "get_boolean_value_raw",
+          "mbtName": "get_boolean_value",
           "doc": "Get a boolean flag value.",
           "params": [
             {
@@ -16937,7 +16937,7 @@
         },
         {
           "jsName": "getStringValue",
-          "mbtName": "get_string_value_raw",
+          "mbtName": "get_string_value",
           "doc": "Get a string flag value.",
           "params": [
             {
@@ -16980,7 +16980,7 @@
         },
         {
           "jsName": "getNumberValue",
-          "mbtName": "get_number_value_raw",
+          "mbtName": "get_number_value",
           "doc": "Get a number flag value.",
           "params": [
             {
@@ -17023,7 +17023,7 @@
         },
         {
           "jsName": "getObjectValue",
-          "mbtName": "get_object_value_raw",
+          "mbtName": "get_object_value",
           "doc": "Get an object flag value.",
           "params": [
             {
@@ -17066,7 +17066,7 @@
         },
         {
           "jsName": "getBooleanDetails",
-          "mbtName": "get_boolean_details_raw",
+          "mbtName": "get_boolean_details",
           "doc": "Get a boolean flag value with full evaluation details.",
           "params": [
             {
@@ -17110,7 +17110,7 @@
         },
         {
           "jsName": "getStringDetails",
-          "mbtName": "get_string_details_raw",
+          "mbtName": "get_string_details",
           "doc": "Get a string flag value with full evaluation details.",
           "params": [
             {
@@ -17154,7 +17154,7 @@
         },
         {
           "jsName": "getNumberDetails",
-          "mbtName": "get_number_details_raw",
+          "mbtName": "get_number_details",
           "doc": "Get a number flag value with full evaluation details.",
           "params": [
             {
@@ -17198,7 +17198,7 @@
         },
         {
           "jsName": "getObjectDetails",
-          "mbtName": "get_object_details_raw",
+          "mbtName": "get_object_details",
           "doc": "Get an object flag value with full evaluation details.",
           "params": [
             {
@@ -17628,7 +17628,7 @@
       "methods": [
         {
           "jsName": "send",
-          "mbtName": "send_raw",
+          "mbtName": "send",
           "doc": "Atomically appends a batch of opaque records to the stream.",
           "params": [
             {
@@ -17658,7 +17658,7 @@
       "methods": [
         {
           "jsName": "ingest",
-          "mbtName": "ingest_raw",
+          "mbtName": "ingest",
           "doc": "Ingests one OTLP traces export request.",
           "params": [
             {
@@ -17701,7 +17701,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch_raw",
+          "mbtName": "fetch",
           "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
           "params": [
             {
@@ -17744,7 +17744,7 @@
       "methods": [
         {
           "jsName": "fetch",
-          "mbtName": "fetch_raw",
+          "mbtName": "fetch",
           "doc": "Sends the request with the binding's credential and returns the response. Only HTTPS requests to the hosts the binding allows are sent.",
           "params": [
             {
@@ -17780,7 +17780,7 @@
         },
         {
           "jsName": "handle",
-          "mbtName": "handle_raw",
+          "mbtName": "handle",
           "doc": "An AWS SDK v3 request handler. Pass the SDK's request as a plain object: `handle({ ...request })`.",
           "params": [
             {

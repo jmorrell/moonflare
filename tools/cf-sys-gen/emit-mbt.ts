@@ -79,16 +79,13 @@ function toJsValueExpr(expr: string, t: IrType, wrapDirect = true): string {
         case "bytes":
         case "string": return `js_array_from_values(${expr}.map(fn(__v) { js_from_${t.inner.kind}(__v) }))`;
         case "option": return `{ let __a = js_array_new(); for __v in ${expr} { js_array_push(__a, match __v { Some(v) => ${toJsValueExpr("v", t.inner.inner)}; None => js_null() }) }; __a }`;
-        default: return `json_to_js(ToJson::to_json(${expr}))`;
+        default: return `{ let __a = js_array_new(); for __v in ${expr} { js_array_push(__a, ${toJsValueExpr("__v", t.inner)}) }; __a }`;
       }
     case "option":
       if (!wrapDirect) {
         const inner = t.inner.kind;
         if (inner === "json" || inner === "string") return `${inner}_opt_to_js(${expr})`;
         if (inner === "js_value") return `js_opt_to_js(${expr})`;
-        if (inner === "array" || inner === "bool" || inner === "double" || inner === "int") {
-          return `to_json_opt_to_js(${expr})`;
-        }
       }
       return `match ${expr} { Some(v) => ${toJsValueExpr("v", t.inner)}; None => js_undefined() }`;
     default: return expr;
@@ -154,19 +151,6 @@ function computeRaisingStructs(optionStructs: OptionStructIr[], inputDataStructs
   return raising;
 }
 
-function typeSupportsJson(t: IrType, dataByName: ReadonlyMap<string, DataStructIr>, visited = new Set<string>()): boolean {
-  if (t.kind === "array" || t.kind === "option") return typeSupportsJson(t.inner, dataByName, visited);
-  if (t.kind === "bytes" || t.kind === "js_value" || t.kind === "handle" || t.kind === "async" || t.kind === "date") return false;
-  if (t.kind === "data") {
-    if (visited.has(t.name)) return false;
-    const st = dataByName.get(t.name);
-    if (!st) return false;
-    const next = new Set([...visited, t.name]);
-    return st.fields.every((f) => typeSupportsJson(f.type, dataByName, next));
-  }
-  return true;
-}
-
 function unmarshalJsValue(expr: string, t: IrType): string {
   switch (t.kind) {
     case "void": return `{ let _ = ${expr}\n  () }`;
@@ -209,18 +193,6 @@ export function buildJsInvokeExpr(callee: string, m: CallableIr, isNew = false):
 // MoonBit emitters
 // ---------------------------------------------------------------------------
 
-function emitToJsonImpl(out: string[], name: string, fields: Array<{ jsName: string; mbtName: string; type: IrType }>): void {
-  out.push("///|", `pub impl ToJson for ${name} with to_json(self) {`, "  let m : Map[String, Json] = Map([])");
-  for (const f of fields) {
-    out.push(
-      ...(f.type.kind === "option"
-        ? [`  match self.${f.mbtName} {`, `    Some(v) => m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(v))`, "    None => ()", "  }"]
-        : [`  m.set(${JSON.stringify(f.jsName)}, ToJson::to_json(self.${f.mbtName}))`]),
-    );
-  }
-  out.push("  Json::object(m)", "}", "");
-}
-
 /** Emit `packages/cf_sys/types.generated.mbt`. */
 export function emitSharedTypes(ir: Ir): string {
   const out = [GENERATED_HEADER, `// Source: ${ir.sourceDts}`, ""];
@@ -234,24 +206,7 @@ export function emitSharedTypes(ir: Ir): string {
     const id = isStr ? "s" : "n";
     out.push(...docLines(en.doc || `TypeScript literal union \`${en.name}\`.`), "#derive(Eq, Debug)", `pub(all) enum ${en.name} {`);
     for (const m of en.members) out.push(`  ${m.name}`);
-    out.push("}", "", "///|", `pub impl ToJson for ${en.name} with to_json(self) {`, "  match self {");
-    for (const m of en.members) {
-      out.push(`    ${en.name}::${m.name} => ${isStr ? `Json::string(${JSON.stringify(m.value)})` : `Json::number(${formatMbtDouble(m.value)})`}`);
-    }
-    out.push("  }", "}", "", "///|", `pub impl @json.FromJson for ${en.name} with from_json(json, path) {`, "  match json {", `    ${isStr ? "String(s)" : "Number(n, ..)"} => {`);
-    en.members.forEach((m, i) => {
-      const val = isStr ? JSON.stringify(m.value) : formatMbtDouble(m.value);
-      out.push(`      ${i === 0 ? "if" : "} else if"} ${id} == ${val} {`, `        ${en.name}::${m.name}`);
-    });
-    out.push(
-      "      } else {",
-      `        raise @json.JsonDecodeError((path, "Unknown ${en.name} value: \\{${id}}"))`,
-      "      }",
-      "    }",
-      `    _ => raise @json.JsonDecodeError((path, "Expected ${en.base} for ${en.name}"))`,
-      "  }", "}", "",
-    );
-    out.push("///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
+    out.push("}", "", "///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
     for (const m of en.members) {
       out.push(`    ${en.name}::${m.name} => ${isStr ? `js_from_string(${JSON.stringify(m.value)})` : `js_from_double(${formatMbtDouble(m.value)})`}`);
     }
@@ -263,7 +218,6 @@ export function emitSharedTypes(ir: Ir): string {
     out.push("  } else {", `    raise CfError("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
   }
 
-  const dataByName = new Map(ir.dataStructs.map((s) => [s.name, s]));
   const inputDataNames = collectInputDataStructs(ir);
   const inputDataStructs = ir.dataStructs.filter((s) => inputDataNames.has(s.name));
   const raising = computeRaisingStructs(ir.optionStructs, inputDataStructs);
@@ -295,26 +249,6 @@ export function emitSharedTypes(ir: Ir): string {
       }
       out.push("  obj", "}", "");
     }
-    if (st.fields.every((f) => typeSupportsJson(f.type, dataByName))) {
-      emitToJsonImpl(out, st.name, st.fields);
-      out.push("///|", `pub impl @json.FromJson for ${st.name} with from_json(__json, __path) {`, "  match __json {", "    Object(__m) => {");
-      for (const f of st.fields) {
-        const key = JSON.stringify(f.jsName);
-        out.push(`      let ${f.mbtName} : ${mbtType(f.type)} = match __m.get(${key}) {`);
-        out.push(
-          ...(f.type.kind === "option"
-            ? ["        Some(Null) | None => None", `        Some(v) => Some(@json.from_json(v, path=__path.add_key(${key})))`]
-            : [`        Some(v) => @json.from_json(v, path=__path.add_key(${key}))`, `        None => raise @json.JsonDecodeError((__path, "Missing field '${f.jsName}' on ${st.name}"))`]),
-          "      }",
-        );
-      }
-      out.push(
-        st.fields.length ? `      { ${st.fields.map((f) => f.mbtName).join(", ")}, }` : "      {  }",
-        "    }",
-        `    _ => raise @json.JsonDecodeError((__path, "Expected JSON object for ${st.name}"))`,
-        "  }", "}", "",
-      );
-    }
   }
 
   for (const eb of ir.envBindings) {
@@ -335,7 +269,6 @@ export function emitSharedTypes(ir: Ir): string {
       out.push(`) -> ${st.name} {`);
     }
     out.push("  {", ...st.fields.map((f) => `    ${f.mbtName},`), "  }", "}", "");
-    if (st.fields.every((f) => typeSupportsJson(f.type, dataByName))) emitToJsonImpl(out, st.name, st.fields);
     out.push("///|", `pub fn ${st.name}::to_js_value(self : ${st.name}) -> JsValue${raising.has(st.name) ? " raise CfError" : ""} {`, "  let obj = js_object_new()");
     for (const f of st.fields) {
       out.push(

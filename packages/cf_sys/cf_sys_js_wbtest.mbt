@@ -134,20 +134,20 @@ test "dataStruct from_js_value decodes D1Result, VectorizeVector, and R2Objects 
 
 ///|
 test "generated constructors and static methods work on global Web APIs" {
-  let headers = Headers::new_raw()
+  let headers = Headers::new()
   headers.append("x-test", "1")
   assert_eq(headers.get("x-test"), Some("1"))
 
   let fd = FormData::new()
   assert_true(!js_is_nullish(fd.as_js_value()))
 
-  let resp = Response::static_json_raw(js_from_string("ok"))
+  let resp = Response::static_json(js_from_string("ok"))
   assert_eq(resp.status(), 200.0)
   let redir = Response::redirect("https://example.com/", status=302.0)
   assert_eq(redir.status(), 302.0)
   let err_resp = Response::error()
   assert_eq(js_as_string(err_resp.type_()), "error")
 
-  let aborted = AbortSignal::abort_raw(reason=js_from_string("stop"))
+  let aborted = AbortSignal::abort(reason=js_from_string("stop"))
   assert_eq(aborted.aborted(), true)
 }
