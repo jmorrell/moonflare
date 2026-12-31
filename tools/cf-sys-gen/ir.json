@@ -11610,6 +11610,52 @@
             "kind": "void"
           },
           "doc": "The **`delete()`** method of the Headers interface deletes a header from the current Headers object. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Headers/delete)"
+        },
+        {
+          "jsName": "forEach",
+          "mbtName": "for_each",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "handle",
+                    "name": "Headers"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "thisArg",
+              "mbtName": "this_arg",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
         }
       ]
     },
@@ -12780,6 +12826,52 @@
           "doc": "The **`URLSearchParams.sort()`** method sorts all key/value pairs contained in this object in place and returns undefined. Key/value pairs are sorted by the values of the UTF-16 code units of the keys. This method uses a stable sorting algorithm (i.e., the relative order between key/value pairs with equal keys will be preserved). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/sort)"
         },
         {
+          "jsName": "forEach",
+          "mbtName": "for_each",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "handle",
+                    "name": "URLSearchParams"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "thisArg",
+              "mbtName": "this_arg",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
           "jsName": "toString",
           "mbtName": "to_string",
           "params": [],
@@ -12962,6 +13054,52 @@
           "returnType": {
             "kind": "void"
           }
+        },
+        {
+          "jsName": "forEach",
+          "mbtName": "for_each",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "callback",
+              "mbtName": "callback",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "js_value"
+                  },
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "handle",
+                    "name": "FormData"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "thisArg",
+              "mbtName": "this_arg",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
         }
       ]
     },
@@ -13064,6 +13202,102 @@
         }
       ],
       "methods": [
+        {
+          "jsName": "addEventListener",
+          "mbtName": "add_event_listener",
+          "doc": "The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "js_value"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "removeEventListener",
+          "mbtName": "remove_event_listener",
+          "doc": "The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "js_value"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
         {
           "jsName": "dispatchEvent",
           "mbtName": "dispatch_event",
@@ -13223,6 +13457,102 @@
         }
       ],
       "methods": [
+        {
+          "jsName": "addEventListener",
+          "mbtName": "add_event_listener",
+          "doc": "The **`addEventListener()`** method of the EventTarget interface sets up a function that will be called whenever the specified event is delivered to the target. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/addEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "js_value"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "removeEventListener",
+          "mbtName": "remove_event_listener",
+          "doc": "The **`removeEventListener()`** method of the EventTarget interface removes an event listener previously registered with EventTarget.addEventListener() from the target. The event listener to be removed is identified using a combination of the event type, the event listener function itself, and various optional options that may affect the matching process; see Matching event listeners for removal. [MDN Reference](https://developer.mozilla.org/docs/Web/API/EventTarget/removeEventListener)",
+          "params": [
+            {
+              "jsName": "type",
+              "mbtName": "type_",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "handler",
+              "mbtName": "handler",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [
+                  {
+                    "kind": "js_value"
+                  }
+                ],
+                "ret": {
+                  "kind": "void"
+                }
+              }
+            },
+            {
+              "jsName": "options",
+              "mbtName": "options",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
         {
           "jsName": "dispatchEvent",
           "mbtName": "dispatch_event",
@@ -16562,6 +16892,42 @@
       "doc": "",
       "properties": [],
       "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "string"
+                }
+              }
+            },
+            {
+              "jsName": "getCode",
+              "mbtName": "get_code",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "fn",
+                "params": [],
+                "ret": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "WorkerStub"
+          },
+          "doc": ""
+        },
         {
           "jsName": "load",
           "mbtName": "load",

@@ -11,17 +11,16 @@ license = "MIT"
 keywords = [
   "cloudflare-workers",
   "moonbit",
-  "wasm",
-  "wasm-gc",
+  "js",
   "serverless",
   "edge",
 ]
 
 preferred_target = "js"
 
-supported_targets = "js+wasm-gc"
+supported_targets = "js"
 
-description = "Write Cloudflare Workers in MoonBit and compile to JS or WasmGC from one codebase"
+description = "Write Cloudflare Workers in MoonBit targeting JavaScript on V8"
 
 import {
   "jmorrell/cf_sys@0.1.0",

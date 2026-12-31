@@ -1,6 +1,6 @@
 /**
- * Stage 3a: Emit MoonBit shared types, target-agnostic wrappers, thin JS/WasmGC
- * FFI declarations, and the `moonflare/cf` re-export file.
+ * Stage 3: Emit JS-only MoonBit types, direct JS bindings, and the
+ * `moonflare/cf` re-export file.
  */
 
 import { toSnakeCase } from "./extract.ts";
@@ -28,6 +28,7 @@ function formatMbtDouble(value: string | number): string {
 }
 
 function mbtType(t: IrType): string {
+  if (t.kind === "fn") return `(${t.params.map(mbtType).join(", ")}) -> ${mbtType(t.ret)}`;
   if (t.kind === "array") return `Array[${mbtType(t.inner)}]`;
   if (t.kind === "option") return `${mbtType(t.inner)}?`;
   if (t.kind === "async") return mbtType(t.inner);
@@ -41,19 +42,21 @@ function mbtParamDecl(p: ParamIr): string {
 }
 
 function mbtFfiParamType(t: IrType): string {
+  if (t.kind === "fn") return mbtType(t);
   if (t.kind === "string" || t.kind === "bool" || t.kind === "double" || t.kind === "int") {
     return SCALAR_MBT[t.kind];
   }
   return t.kind === "handle" ? t.name : "JsValue";
 }
 
-function toJsValueExpr(expr: string, t: IrType, wrapDirect = true): string {
+function toJsValueExpr(expr: string, t: IrType, wrapDirect = true, nullWhenNone = false): string {
   switch (t.kind) {
     case "void": return "js_undefined()";
     case "string":
     case "bool":
     case "double":
     case "int": return wrapDirect ? `js_from_${t.kind}(${expr})` : expr;
+    case "fn": return expr;
     case "bytes": return `js_from_bytes(${expr})`;
     case "int64": return `js_from_int64(${expr})`;
     case "date": return `${expr}.as_js_value()`;
@@ -82,6 +85,9 @@ function toJsValueExpr(expr: string, t: IrType, wrapDirect = true): string {
         default: return `{ let __a = js_array_new(); for __v in ${expr} { js_array_push(__a, ${toJsValueExpr("__v", t.inner)}) }; __a }`;
       }
     case "option":
+      if (nullWhenNone) {
+        return `match ${expr} { Some(v) => ${toJsValueExpr("v", t.inner)}; None => js_null() }`;
+      }
       if (!wrapDirect) {
         const inner = t.inner.kind;
         if (inner === "json" || inner === "string") return `${inner}_opt_to_js(${expr})`;
@@ -95,7 +101,7 @@ function toJsValueExpr(expr: string, t: IrType, wrapDirect = true): string {
 function canRaiseToJs(t: IrType, raising: ReadonlySet<string>): boolean {
   if (t.kind === "json") return true;
   if (t.kind === "option_struct" || t.kind === "data") return raising.has(t.name);
-  if (t.kind === "enum" || t.kind === "date" || t.kind === "int64") return false;
+  if (t.kind === "enum" || t.kind === "date" || t.kind === "int64" || t.kind === "fn") return false;
   if (t.kind === "option") return canRaiseToJs(t.inner, raising);
   if (t.kind === "array") {
     const k = t.inner.kind;
@@ -289,107 +295,119 @@ export function emitSharedTypes(ir: Ir): string {
   return `${out.join("\n")}\n`;
 }
 
-function emitSharedCallable(out: string[], sig: string, params: string[], ffi: string, args: string[], ret: IrType, doc: string): void {
-  const isAsync = ret.kind === "async";
-  const inner = ret.kind === "async" ? ret.inner : ret;
+function emitJsCallable(
+  out: string[],
+  opts: {
+    sig: string;
+    params: string[];
+    ffi: string;
+    ffiParams: string[];
+    jsParams: string[];
+    callExpr: string;
+    args: string[];
+    ret: IrType;
+    doc: string;
+  },
+): void {
+  const isAsync = opts.ret.kind === "async";
+  const inner = opts.ret.kind === "async" ? opts.ret.inner : opts.ret;
   out.push(
-    ...docLines(doc),
-    `pub ${isAsync ? "async " : ""}fn ${sig}(${params.join(", ")}) -> ${mbtType(inner)} raise CfError {`,
-    `  let raw = ${isAsync ? "await_promise" : "unwrap_ffi_result"}(${ffi}(${args.join(", ")}))`,
+    "///|",
+    `extern "js" fn ${opts.ffi}(${opts.ffiParams.join(", ")}) -> ${isAsync ? "JsPromise" : "JsValue"} =`,
+    `  #| (${opts.jsParams.join(", ")}) => {`,
+    ...(isAsync
+      ? [`  #|   try { return Promise.resolve(${opts.callExpr}); }`, "  #|   catch (e) { return Promise.reject(e); }"]
+      : [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }"]),
+    "  #| }",
+    "",
+    ...docLines(opts.doc),
+    `pub ${isAsync ? "async " : ""}fn ${opts.sig}(${opts.params.join(", ")}) -> ${mbtType(inner)} raise CfError {`,
+    `  let raw = ${isAsync ? "await_promise" : "unwrap_ffi_result"}(${opts.ffi}(${opts.args.join(", ")}))`,
     `  ${unmarshalJsValue("raw", inner)}`,
-    "}", "",
+    "}",
+    "",
   );
 }
 
-/** Emit target-agnostic `packages/cf_sys/bindings.generated.mbt`. */
-export function emitSharedBindings(ir: Ir): string {
-  const out = [GENERATED_HEADER, "// Target-agnostic public wrappers calling target FFI stubs.", ""];
+/** Emit direct JS-only `packages/cf_sys/bindings.generated.mbt`. */
+export function emitJsBindings(ir: Ir): string {
+  const out = [GENERATED_HEADER, '// Direct V8 JS bindings (`--target js`).', ""];
+  const argExpr = (p: ParamIr) => toJsValueExpr(p.mbtName, p.type, false, !p.optional && p.type.kind === "option");
+
   for (const iface of ir.interfaces) {
     const t = iface.name;
     const s = toSnakeCase(t);
     out.push(
+      "///|", `extern "js" fn ffi_cast_${s}(v : JsValue) -> ${t} = #| (v) => v`, "",
       "///|", `pub fn ${t}::from_js_value(v : JsValue) -> ${t} {`, `  ffi_cast_${s}(v)`, "}", "",
+      "///|", `extern "js" fn ffi_as_val_${s}(v : ${t}) -> JsValue = #| (v) => v`, "",
       "///|", `pub fn ${t}::as_js_value(self : ${t}) -> JsValue {`, `  ffi_as_val_${s}(self)`, "}", "",
     );
     for (const p of iface.properties) {
-      emitSharedCallable(out, `${t}::${p.mbtName}`, [`self : ${t}`], `ffi_${s}_get_${p.mbtName}`, ["self"], p.type, p.doc);
+      emitJsCallable(out, {
+        sig: `${t}::${p.mbtName}`,
+        params: [`self : ${t}`],
+        ffi: `ffi_${s}_get_${p.mbtName}`,
+        ffiParams: [`self : ${t}`],
+        jsParams: ["self"],
+        callExpr: `self[${JSON.stringify(p.jsName)}]`,
+        args: ["self"],
+        ret: p.type,
+        doc: p.doc,
+      });
     }
     for (const c of iface.ctors || []) {
-      emitSharedCallable(out, `${t}::${c.mbtName}`, c.params.map(mbtParamDecl), `ffi_${s}_ctor_${c.mbtName}`, c.params.map((p) => toJsValueExpr(p.mbtName, p.type, false)), c.returnType, c.doc);
+      emitJsCallable(out, {
+        sig: `${t}::${c.mbtName}`,
+        params: c.params.map(mbtParamDecl),
+        ffi: `ffi_${s}_ctor_${c.mbtName}`,
+        ffiParams: c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`),
+        jsParams: c.params.map((p) => p.mbtName),
+        callExpr: buildJsInvokeExpr(`globalThis[${JSON.stringify(t)}]`, c, true),
+        args: c.params.map(argExpr),
+        ret: c.returnType,
+        doc: c.doc,
+      });
     }
     for (const sm of iface.staticMethods || []) {
-      emitSharedCallable(out, `${t}::${sm.mbtName}`, sm.params.map(mbtParamDecl), `ffi_${s}_static_${sm.mbtName}`, sm.params.map((p) => toJsValueExpr(p.mbtName, p.type, false)), sm.returnType, sm.doc);
+      emitJsCallable(out, {
+        sig: `${t}::${sm.mbtName}`,
+        params: sm.params.map(mbtParamDecl),
+        ffi: `ffi_${s}_static_${sm.mbtName}`,
+        ffiParams: sm.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`),
+        jsParams: sm.params.map((p) => p.mbtName),
+        callExpr: buildJsInvokeExpr(`globalThis[${JSON.stringify(t)}][${JSON.stringify(sm.jsName)}]`, sm),
+        args: sm.params.map(argExpr),
+        ret: sm.returnType,
+        doc: sm.doc,
+      });
     }
     for (const m of iface.methods) {
-      emitSharedCallable(out, `${t}::${m.mbtName}`, [`self : ${t}`, ...m.params.map(mbtParamDecl)], `ffi_${s}_${m.mbtName}`, ["self", ...m.params.map((p) => toJsValueExpr(p.mbtName, p.type, false))], m.returnType, m.doc);
+      emitJsCallable(out, {
+        sig: `${t}::${m.mbtName}`,
+        params: [`self : ${t}`, ...m.params.map(mbtParamDecl)],
+        ffi: `ffi_${s}_${m.mbtName}`,
+        ffiParams: [`self : ${t}`, ...m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`)],
+        jsParams: ["self", ...m.params.map((p) => p.mbtName)],
+        callExpr: buildJsInvokeExpr(`self[${JSON.stringify(m.jsName)}]`, m),
+        args: ["self", ...m.params.map(argExpr)],
+        ret: m.returnType,
+        doc: m.doc,
+      });
     }
   }
   for (const g of ir.globalFunctions) {
-    emitSharedCallable(out, g.mbtName, g.params.map(mbtParamDecl), `ffi_global_fn_${g.mbtName}`, g.params.map((p) => toJsValueExpr(p.mbtName, p.type, false)), g.returnType, g.doc);
-  }
-  return `${out.join("\n")}\n`;
-}
-
-function emitJsExtern(out: string[], ffi: string, ffiParams: string[], jsParams: string[], callExpr: string, isAsync: boolean): void {
-  out.push(
-    "///|",
-    `extern "js" fn ${ffi}(${ffiParams.join(", ")}) -> ${isAsync ? "JsPromise" : "JsValue"} =`,
-    `  #| (${jsParams.join(", ")}) => {`,
-    ...(isAsync
-      ? [`  #|   try { return Promise.resolve(${callExpr}); }`, "  #|   catch (e) { return Promise.reject(e); }"]
-      : [`  #|   try { return { ok: true, value: ${callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }"]),
-    "  #| }", "",
-  );
-}
-
-/** Emit `packages/cf_sys/ffi_js.generated.mbt` (`js` target only). */
-export function emitJsFfi(ir: Ir): string {
-  const out = [GENERATED_HEADER, '// Target: js (direct V8 extern "js" declarations).', ""];
-  for (const iface of ir.interfaces) {
-    const t = iface.name;
-    const s = toSnakeCase(t);
-    out.push("///|", `extern "js" fn ffi_cast_${s}(v : JsValue) -> ${t} = #| (v) => v`, "", "///|", `extern "js" fn ffi_as_val_${s}(v : ${t}) -> JsValue = #| (v) => v`, "");
-    for (const p of iface.properties) {
-      emitJsExtern(out, `ffi_${s}_get_${p.mbtName}`, [`self : ${t}`], ["self"], `self[${JSON.stringify(p.jsName)}]`, p.type.kind === "async");
-    }
-    for (const c of iface.ctors || []) {
-      emitJsExtern(out, `ffi_${s}_ctor_${c.mbtName}`, c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`), c.params.map((p) => p.mbtName), buildJsInvokeExpr(`globalThis[${JSON.stringify(t)}]`, c, true), false);
-    }
-    for (const sm of iface.staticMethods || []) {
-      emitJsExtern(out, `ffi_${s}_static_${sm.mbtName}`, sm.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`), sm.params.map((p) => p.mbtName), buildJsInvokeExpr(`globalThis[${JSON.stringify(t)}][${JSON.stringify(sm.jsName)}]`, sm), sm.returnType.kind === "async");
-    }
-    for (const m of iface.methods) {
-      emitJsExtern(out, `ffi_${s}_${m.mbtName}`, [`self : ${t}`, ...m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`)], ["self", ...m.params.map((p) => p.mbtName)], buildJsInvokeExpr(`self[${JSON.stringify(m.jsName)}]`, m), m.returnType.kind === "async");
-    }
-  }
-  for (const g of ir.globalFunctions) {
-    emitJsExtern(out, `ffi_global_fn_${g.mbtName}`, g.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`), g.params.map((p) => p.mbtName), buildJsInvokeExpr(`globalThis[${JSON.stringify(g.jsName)}]`, g), g.returnType.kind === "async");
-  }
-  return `${out.join("\n")}\n`;
-}
-
-/** Emit `packages/cf_sys/ffi_wasm_gc.generated.mbt` (`wasm-gc` target only). */
-export function emitWasmGcFfi(ir: Ir): string {
-  const out = [GENERATED_HEADER, '// Target: wasm-gc (thin "cf_sys" import declarations).', ""];
-  const push = (sig: string, ret: IrType, importName: string) =>
-    out.push("///|", `fn ${sig} -> ${ret.kind === "async" ? "JsPromise" : "JsValue"} = "cf_sys" ${JSON.stringify(importName)}`, "");
-  for (const iface of ir.interfaces) {
-    const t = iface.name;
-    const s = toSnakeCase(t);
-    out.push("///|", `fn ffi_cast_${s}(v : JsValue) -> ${t} = "cf_sys" "identity"`, "", "///|", `fn ffi_as_val_${s}(v : ${t}) -> JsValue = "cf_sys" "identity"`, "");
-    for (const p of iface.properties) push(`ffi_${s}_get_${p.mbtName}(self : ${t})`, p.type, `${t}_get_${p.jsName}`);
-    for (const c of iface.ctors || []) {
-      push(`ffi_${s}_ctor_${c.mbtName}(${c.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`).join(", ")})`, c.returnType, `${t}_ctor_${c.mbtName}`);
-    }
-    for (const sm of iface.staticMethods || []) {
-      push(`ffi_${s}_static_${sm.mbtName}(${sm.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`).join(", ")})`, sm.returnType, `${t}_static_${sm.mbtName}`);
-    }
-    for (const m of iface.methods) {
-      push(`ffi_${s}_${m.mbtName}(${[`self : ${t}`, ...m.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`)].join(", ")})`, m.returnType, `${t}_${m.mbtName}`);
-    }
-  }
-  for (const g of ir.globalFunctions) {
-    push(`ffi_global_fn_${g.mbtName}(${g.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`).join(", ")})`, g.returnType, `global_${g.mbtName}`);
+    emitJsCallable(out, {
+      sig: g.mbtName,
+      params: g.params.map(mbtParamDecl),
+      ffi: `ffi_global_fn_${g.mbtName}`,
+      ffiParams: g.params.map((p) => `${p.mbtName} : ${mbtFfiParamType(p.type)}`),
+      jsParams: g.params.map((p) => p.mbtName),
+      callExpr: buildJsInvokeExpr(`globalThis[${JSON.stringify(g.jsName)}]`, g),
+      args: g.params.map(argExpr),
+      ret: g.returnType,
+      doc: g.doc,
+    });
   }
   return `${out.join("\n")}\n`;
 }

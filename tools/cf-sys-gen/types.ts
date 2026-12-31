@@ -4,7 +4,7 @@
  * Pipeline:
  *   1. `manifest.json` (`Manifest`) — pure allowlist of interfaces, structs, and entrypoints.
  *   2. `ir.json` (`Ir`) — language-neutral IR extracted from `.d.ts` files.
- *   3. Emitters — shared MoonBit types/wrappers, thin JS & WasmGC FFI files, and WasmGC bridge.
+ *   3. Emitters — JS-only MoonBit types, direct JS bindings, and `moonflare/cf` re-exports.
  */
 
 export interface ExtraSourceDtsSpec {
@@ -67,7 +67,8 @@ export interface Manifest {
 export type IrType =
   | { kind: "void" | "string" | "bool" | "double" | "int" | "int64" | "bytes" | "date" | "json" | "js_value" | "string_map" }
   | { kind: "handle" | "data" | "enum" | "option_struct"; name: string }
-  | { kind: "array" | "option" | "async"; inner: IrType };
+  | { kind: "array" | "option" | "async"; inner: IrType }
+  | { kind: "fn"; params: IrType[]; ret: IrType };
 
 export interface ParamIr {
   jsName: string;

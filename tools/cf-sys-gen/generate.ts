@@ -10,8 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { emitJsBridge } from "./emit-bridge.ts";
-import { emitJsFfi, emitMoonflareCfReexport, emitSharedBindings, emitSharedTypes, emitWasmGcFfi } from "./emit-mbt.ts";
+import { emitJsBindings, emitMoonflareCfReexport, emitSharedTypes } from "./emit-mbt.ts";
 import { extractIr } from "./extract.ts";
 import type { Manifest } from "./types.ts";
 
@@ -25,11 +24,8 @@ function generateAll(manifest: Manifest) {
   const outputs = [
     out("tools/cf-sys-gen/ir.json", `${JSON.stringify(ir, null, 2)}\n`),
     out("packages/cf_sys/types.generated.mbt", emitSharedTypes(ir)),
-    out("packages/cf_sys/bindings.generated.mbt", emitSharedBindings(ir)),
-    out("packages/cf_sys/ffi_js.generated.mbt", emitJsFfi(ir)),
-    out("packages/cf_sys/ffi_wasm_gc.generated.mbt", emitWasmGcFfi(ir)),
+    out("packages/cf_sys/bindings.generated.mbt", emitJsBindings(ir)),
     out("packages/moonflare/cf/cf.generated.mbt", emitMoonflareCfReexport(ir)),
-    out("runtime-js/cf-sys-bridge.generated.mjs", emitJsBridge(ir)),
   ];
   const methodCount = ir.interfaces.reduce((sum, i) => sum + i.methods.length + i.properties.length, 0);
   const summary = `Extracted ${ir.interfaces.length} interfaces (${methodCount} methods/getters), ${ir.enums.length} enum(s), ${ir.dataStructs.length} data structs, ${ir.optionStructs.length} option structs, ${ir.singletons.length} singleton(s)`;
@@ -62,5 +58,5 @@ if (checkMode) {
     fs.mkdirSync(path.dirname(o.absPath), { recursive: true });
     fs.writeFileSync(o.absPath, o.content, "utf8");
   }
-  console.log(`[cf-sys-gen] ${summary} -> packages/cf_sys/ + runtime-js/cf-sys-bridge.generated.mjs`);
+  console.log(`[cf-sys-gen] ${summary} -> packages/cf_sys/ + packages/moonflare/cf/`);
 }

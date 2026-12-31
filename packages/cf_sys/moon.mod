@@ -12,11 +12,11 @@ keywords = [
   "cloudflare-workers",
   "moonbit",
   "bindings",
-  "wasm-gc",
+  "js",
 ]
 
 preferred_target = "js"
 
-supported_targets = "js+wasm-gc"
+supported_targets = "js"
 
-description = "Standalone Cloudflare Workers binding types for MoonBit (js + wasm-gc) with zero runtime dependency"
+description = "Standalone Cloudflare Workers binding types for MoonBit (js) with zero runtime dependency"

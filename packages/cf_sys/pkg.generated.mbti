@@ -71,10 +71,6 @@ pub fn js_undefined() -> JsValue
 
 pub fn json_to_js(@json.Json) -> JsValue raise CfError
 
-pub fn readable_stream_from_handle(Int32) -> ReadableStream raise CfError
-
-pub fn readable_stream_to_handle(ReadableStream) -> Int32 raise CfError
-
 pub fn string_map_to_js(Map[String, String]) -> JsValue
 
 pub fn tracing() -> Tracing raise CfError
@@ -109,12 +105,14 @@ pub impl Show for CfError
 pub type AbortSignal
 pub fn AbortSignal::abort(reason? : JsValue) -> Self raise CfError
 pub fn AbortSignal::aborted(Self) -> Bool raise CfError
+pub fn AbortSignal::add_event_listener(Self, String, (JsValue) -> Unit, options? : JsValue) -> Unit raise CfError
 pub fn AbortSignal::any(Array[Self]) -> Self raise CfError
 pub fn AbortSignal::as_js_value(Self) -> JsValue
 pub fn AbortSignal::dispatch_event(Self, JsValue) -> Bool raise CfError
 pub fn AbortSignal::from_js_value(JsValue) -> Self
 pub fn AbortSignal::onabort(Self) -> JsValue raise CfError
 pub fn AbortSignal::reason(Self) -> JsValue raise CfError
+pub fn AbortSignal::remove_event_listener(Self, String, (JsValue) -> Unit, options? : JsValue) -> Unit raise CfError
 pub fn AbortSignal::throw_if_aborted(Self) -> Unit raise CfError
 pub fn AbortSignal::timeout(Double) -> Self raise CfError
 
@@ -1361,6 +1359,7 @@ pub type FormData
 pub fn FormData::append(Self, String, JsValue, filename? : JsValue) -> Unit raise CfError
 pub fn FormData::as_js_value(Self) -> JsValue
 pub fn FormData::delete(Self, String) -> Unit raise CfError
+pub fn FormData::for_each(Self, (JsValue, String, Self) -> Unit, this_arg? : JsValue) -> Unit raise CfError
 pub fn FormData::from_js_value(JsValue) -> Self
 pub fn FormData::get(Self, String) -> JsValue raise CfError
 pub fn FormData::get_all(Self, String) -> JsValue raise CfError
@@ -1387,6 +1386,7 @@ pub type Headers
 pub fn Headers::append(Self, String, String) -> Unit raise CfError
 pub fn Headers::as_js_value(Self) -> JsValue
 pub fn Headers::delete(Self, String) -> Unit raise CfError
+pub fn Headers::for_each(Self, (String, String, Self) -> Unit, this_arg? : JsValue) -> Unit raise CfError
 pub fn Headers::from_js_value(JsValue) -> Self
 pub fn Headers::get(Self, String) -> String? raise CfError
 pub fn Headers::get_all(Self, String) -> Array[String] raise CfError
@@ -2655,6 +2655,8 @@ pub async fn[T] Tracing::enter_span_async(Self, String, async (Span) -> T) -> T
 pub fn Tracing::from_js_value(JsValue) -> Self
 pub fn Tracing::get_active_span(Self) -> Span? raise CfError
 pub fn Tracing::span(Self) -> JsValue raise CfError
+pub fn[T] Tracing::start_active_span(Self, String, (Span) -> T raise) -> T raise
+pub async fn[T] Tracing::start_active_span_async(Self, String, async (Span) -> T) -> T
 pub fn Tracing::start_span(Self, String) -> Span raise CfError
 pub fn[T] Tracing::with_active_span(Self, Span, () -> T raise) -> T raise
 pub async fn[T] Tracing::with_active_span_async(Self, Span, async () -> T) -> T
@@ -2720,6 +2722,7 @@ pub type URLSearchParams
 pub fn URLSearchParams::append(Self, String, String) -> Unit raise CfError
 pub fn URLSearchParams::as_js_value(Self) -> JsValue
 pub fn URLSearchParams::delete(Self, String, value? : String) -> Unit raise CfError
+pub fn URLSearchParams::for_each(Self, (String, String, Self) -> Unit, this_arg? : JsValue) -> Unit raise CfError
 pub fn URLSearchParams::from_js_value(JsValue) -> Self
 pub fn URLSearchParams::get(Self, String) -> String? raise CfError
 pub fn URLSearchParams::get_all(Self, String) -> Array[String] raise CfError
@@ -2793,6 +2796,7 @@ pub fn VectorizeVector::to_js_value(Self) -> JsValue
 #external
 pub type WebSocket
 pub fn WebSocket::accept(Self, options? : WebSocketAcceptOptions) -> Unit raise CfError
+pub fn WebSocket::add_event_listener(Self, String, (JsValue) -> Unit, options? : JsValue) -> Unit raise CfError
 pub fn WebSocket::as_js_value(Self) -> JsValue
 pub fn WebSocket::binary_type(Self) -> String raise CfError
 pub fn WebSocket::buffered_amount(Self) -> Double raise CfError
@@ -2808,6 +2812,7 @@ pub fn WebSocket::onmessage(Self) -> JsValue raise CfError
 pub fn WebSocket::onopen(Self) -> JsValue raise CfError
 pub fn WebSocket::protocol(Self) -> String? raise CfError
 pub fn WebSocket::ready_state(Self) -> Double raise CfError
+pub fn WebSocket::remove_event_listener(Self, String, (JsValue) -> Unit, options? : JsValue) -> Unit raise CfError
 pub fn WebSocket::send(Self, JsValue) -> Unit raise CfError
 pub fn WebSocket::serialize_attachment(Self, JsValue) -> Unit raise CfError
 pub fn WebSocket::url(Self) -> String? raise CfError
@@ -2823,6 +2828,7 @@ pub type WorkerLoader
 pub fn WorkerLoader::as_js_value(Self) -> JsValue
 pub fn[E : EnvLike] WorkerLoader::from_env(E, String) -> Self raise CfError
 pub fn WorkerLoader::from_js_value(JsValue) -> Self
+pub fn WorkerLoader::get(Self, String?, () -> JsValue) -> WorkerStub raise CfError
 pub fn WorkerLoader::load(Self, JsValue) -> WorkerStub raise CfError
 
 #external

@@ -243,3 +243,130 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
   assert_eq(msg.from(), "a@example.com")
   assert_eq(msg.to(), "b@example.com")
 }
+
+///|
+extern "js" fn test_make_abort_controller() -> JsValue =
+  #| () => new AbortController()
+
+///|
+extern "js" fn test_abort_controller_abort(ctrl : JsValue, reason : String) -> Unit =
+  #| (ctrl, reason) => ctrl.abort(reason)
+
+///|
+extern "js" fn test_make_mock_worker_loader() -> JsValue =
+  #| () => ({
+  #|   get(name, getCode) {
+  #|     const code = getCode();
+  #|     return {
+  #|       __capturedName: name,
+  #|       __capturedCode: code,
+  #|     };
+  #|   },
+  #| })
+
+///|
+extern "js" fn test_make_mock_tracing() -> JsValue =
+  #| () => {
+  #|   const events = [];
+  #|   let active = undefined;
+  #|   const mkSpan = (name) => ({
+  #|     name,
+  #|     ended: false,
+  #|     end() { this.ended = true; },
+  #|   });
+  #|   const runNamed = (tag, name, cb) => {
+  #|     const span = mkSpan(name);
+  #|     const prev = active;
+  #|     active = span;
+  #|     events.push(`${tag}:${name}`);
+  #|     try { return cb(span); }
+  #|     finally { active = prev; span.end(); }
+  #|   };
+  #|   return {
+  #|     events,
+  #|     enterSpan(name, cb) { return runNamed("enter", name, cb); },
+  #|     startActiveSpan(name, cb) { return runNamed("startActive", name, cb); },
+  #|     startSpan(name) { return mkSpan(name); },
+  #|     getActiveSpan() { return active; },
+  #|     withActiveSpan(span, cb) {
+  #|       const prev = active;
+  #|       active = span;
+  #|       events.push(`with:${span.name}`);
+  #|       try { return cb(); }
+  #|       finally { active = prev; }
+  #|     },
+  #|   };
+  #| }
+
+///|
+test "JS callback methods work natively (forEach, EventTarget listeners, WorkerLoader, Tracing::start_active_span)" {
+  // Headers::for_each
+  let headers = Headers::new()
+  headers.append("x-a", "1")
+  headers.append("x-b", "2")
+  let seen_headers : Array[String] = []
+  headers.for_each(fn(val, key, _parent) { seen_headers.push("\{key}=\{val}") })
+  assert_eq(seen_headers, ["x-a=1", "x-b=2"])
+
+  // URLSearchParams::for_each
+  let sp = URL::new(js_from_string("https://example.com/?k=v1&k=v2")).search_params()
+  let seen_params : Array[String] = []
+  sp.for_each(fn(val, key, _parent) { seen_params.push("\{key}=\{val}") })
+  assert_eq(seen_params, ["k=v1", "k=v2"])
+
+  // FormData::for_each
+  let fd = FormData::new()
+  fd.append("field", js_from_string("hello"))
+  let seen_fd : Array[String] = []
+  fd.for_each(fn(val, key, _parent) {
+    seen_fd.push("\{key}=\{js_as_string(val)}")
+  })
+  assert_eq(seen_fd, ["field=hello"])
+
+  // AbortSignal::add_event_listener + remove_event_listener preserve JS closure identity
+  let ctrl1 = test_make_abort_controller()
+  let sig1 = AbortSignal::from_js_value(js_object_get(ctrl1, "signal"))
+  let fired1 : Ref[Int] = { val: 0 }
+  let on_abort1 = fn(_ev : JsValue) { fired1.val = fired1.val + 1 }
+  sig1.add_event_listener("abort", on_abort1)
+  sig1.remove_event_listener("abort", on_abort1)
+  test_abort_controller_abort(ctrl1, "removed")
+  assert_eq(fired1.val, 0)
+
+  let ctrl2 = test_make_abort_controller()
+  let sig2 = AbortSignal::from_js_value(js_object_get(ctrl2, "signal"))
+  let fired2 : Ref[Int] = { val: 0 }
+  sig2.add_event_listener("abort", fn(_ev : JsValue) {
+    fired2.val = fired2.val + 1
+  })
+  test_abort_controller_abort(ctrl2, "fired")
+  assert_eq(fired2.val, 1)
+
+  // WorkerLoader::get with None (passes null) and callback
+  let loader = WorkerLoader::from_js_value(test_make_mock_worker_loader())
+  let stub = loader.get(None, fn() { js_from_string("worker-code") })
+  assert_true(js_is_nullish(js_object_get(stub.as_js_value(), "__capturedName")))
+  assert_eq(
+    js_as_string(js_object_get(stub.as_js_value(), "__capturedCode")),
+    "worker-code",
+  )
+
+  // Tracing::start_active_span + enter_span + with_active_span
+  let tr_raw = test_make_mock_tracing()
+  let tr = Tracing::from_js_value(tr_raw)
+  let v1 = tr.start_active_span("op.start", (span) => {
+    assert_eq(js_as_string(js_object_get(span.as_js_value(), "name")), "op.start")
+    42
+  })
+  assert_eq(v1, 42)
+  let v2 = tr.enter_span("op.enter", fn(_span) { "ok" })
+  assert_eq(v2, "ok")
+  let manual = tr.start_span("op.manual")
+  let v3 = tr.with_active_span(manual, fn() { true })
+  assert_eq(v3, true)
+  let events_js = js_object_get(tr_raw, "events")
+  assert_eq(js_array_length(events_js), 3)
+  assert_eq(js_as_string(js_array_get(events_js, 0)), "startActive:op.start")
+  assert_eq(js_as_string(js_array_get(events_js, 1)), "enter:op.enter")
+  assert_eq(js_as_string(js_array_get(events_js, 2)), "with:op.manual")
+}
