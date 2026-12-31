@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { moonflareJs } from "../vite-plugin/js.mjs";
+import { moonflare } from "../vite-plugin/index.mjs";
 import {
   parseMbti,
   discoverPackage,
@@ -58,10 +58,10 @@ function linkRootNodeModules(dir) {
   return dir;
 }
 
-describe("moonflare/vite/js plugin", () => {
-  it("moonflareJs returns a native-JS Vite plugin", () => {
-    const plugin = moonflareJs();
-    expect(plugin.name).toBe("moonflare:js");
+describe("moonflare/vite plugin", () => {
+  it("moonflare returns a native-JS Vite plugin", () => {
+    const plugin = moonflare();
+    expect(plugin.name).toBe("moonflare");
     expect(plugin.enforce).toBe("pre");
     expect(typeof plugin.load).toBe("function");
     expect(typeof plugin.config).toBe("function");
@@ -69,7 +69,7 @@ describe("moonflare/vite/js plugin", () => {
   });
 
   it("load() ignores non-.mbt ids", async () => {
-    const jsPlugin = moonflareJs();
+    const jsPlugin = moonflare();
     const ctx = { addWatchFile() {} };
     expect(await jsPlugin.load.call(ctx, "/x/y.js")).toBeNull();
     expect(await jsPlugin.load.call(ctx, "/x/y.ts")).toBeNull();
@@ -2494,8 +2494,8 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       );
     }
 
-    // 4. Dual-plugin HMR scoping: moonflareJs returns undefined for an unowned sibling .mbt file.
-    const jsPlugin = moonflareJs();
+    // 4. Dual-plugin HMR scoping: moonflare returns undefined for an unowned sibling .mbt file.
+    const jsPlugin = moonflare();
     const sent = [];
     const hmrRes = jsPlugin.handleHotUpdate({
       file: "/tmp/other-pkg/compute.mbt",
@@ -4897,7 +4897,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       ).not.toThrow();
 
       const ctx = { addWatchFile() {} };
-      const jsOut = await moonflareJs({ release: false }).load.call(
+      const jsOut = await moonflare({ release: false }).load.call(
         ctx,
         path.join(appDir, "worker.mbt"),
       );
@@ -5010,7 +5010,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       expect(discovered.durableObjects[0].retryableMethods).toEqual(["get_count"]);
 
       const ctx = { addWatchFile() {} };
-      const jsOut = await moonflareJs({ release: false }).load.call(
+      const jsOut = await moonflare({ release: false }).load.call(
         ctx,
         path.join(appDir, "worker.mbt"),
       );
@@ -5128,7 +5128,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       );
 
       const ctx = { addWatchFile() {} };
-      const jsOut = await moonflareJs({ release: false }).load.call(
+      const jsOut = await moonflare({ release: false }).load.call(
         ctx,
         path.join(appDir, "worker.mbt"),
       );
@@ -5195,7 +5195,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
       );
 
       const ctx = { addWatchFile() {} };
-      const jsOut = await moonflareJs({ release: false }).load.call(
+      const jsOut = await moonflare({ release: false }).load.call(
         ctx,
         path.join(appDir, "worker.mbt"),
       );

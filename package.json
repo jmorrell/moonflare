@@ -14,8 +14,7 @@
   ],
   "exports": {
     "./js": "./runtime-js/native-js-worker.mjs",
-    "./vite": "./vite-plugin/js.mjs",
-    "./vite/js": "./vite-plugin/js.mjs"
+    "./vite": "./vite-plugin/index.mjs"
   },
   "scripts": {
     "test": "vitest run",

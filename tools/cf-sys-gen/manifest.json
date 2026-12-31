@@ -247,6 +247,9 @@
     "RealtimeKitParticipant",
     "K2ProduceResult"
   ],
+  "partialDataStructs": [
+    "IncomingRequestCfProperties"
+  ],
   "interfaces": [
     "Tracing",
     "Span",

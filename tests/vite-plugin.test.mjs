@@ -3,7 +3,7 @@ import { Miniflare } from "miniflare";
 import { bindings } from "cf/config";
 import { build as esbuild } from "esbuild";
 import { validateCloudflareDurableObjectExports } from "../vite-plugin/durable-objects.mjs";
-import { moonflareJs } from "../vite-plugin/js.mjs";
+import { moonflare } from "../vite-plugin/index.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -787,7 +787,7 @@ describe("SqlStorage::exec_raw (Miniflare 5 / workerd SQLite DO)", () => {
           );
 
           const workerMbt = path.join(appDir, "worker.mbt");
-          const plugin = moonflareJs({ release: false });
+          const plugin = moonflare({ release: false });
           const pluginCtx = { addWatchFile() {} };
           const entrySource = await plugin.load.call(pluginCtx, workerMbt);
           expect(entrySource).toBeTruthy();
@@ -1217,7 +1217,7 @@ describe("DurableObjectStorage & JSON/Structured bridge Miniflare 5 E2E (JS)", (
           );
 
           const workerMbt = path.join(appDir, "worker.mbt");
-          const plugin = moonflareJs({ release: false });
+          const plugin = moonflare({ release: false });
           const pluginCtx = { addWatchFile() {} };
           const entrySource = await plugin.load.call(pluginCtx, workerMbt);
           expect(entrySource).toBeTruthy();

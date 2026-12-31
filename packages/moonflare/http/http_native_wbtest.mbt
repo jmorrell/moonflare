@@ -279,8 +279,35 @@ test "Request::cf decodes IncomingRequestCfProperties directly with zero JSON.st
   assert_eq(cf.http_protocol, Some("HTTP/2"))
   assert_eq(cf.tls_version, Some("TLSv1.3"))
   let incoming = cf.as_incoming()
-  assert_eq(incoming.colo, "YVR")
+  assert_eq(incoming.colo, Some("YVR"))
   assert_eq(incoming.continent, Some(@cf_sys.ContinentCode::NA))
   assert_eq(req.url.raw_url().pathname(), "/cf")
   assert_eq(req.query_all("k"), ["1", "2"])
+}
+
+///|
+extern "js" fn js_mock_request_with_minimal_cf() -> @cf_sys.JsValue =
+  #| () => ({
+  #|   method: "GET",
+  #|   url: "https://example.com/cf-minimal",
+  #|   headers: new Headers(),
+  #|   body: null,
+  #|   cf: { colo: "SFO" },
+  #| })
+
+///|
+test "CfProperties::as_incoming succeeds on minimal partial cf object without raising CfError" {
+  let req = Request::from_js(js_mock_request_with_minimal_cf())
+  let cf = req.cf()
+  assert_eq(cf.colo, Some("SFO"))
+  assert_eq(cf.http_protocol, None)
+  assert_eq(cf.tls_version, None)
+  let incoming = cf.as_incoming()
+  assert_eq(incoming.colo, Some("SFO"))
+  assert_eq(incoming.http_protocol, None)
+  assert_eq(incoming.tls_version, None)
+  assert_eq(incoming.bot_management is None, true)
+  assert_eq(incoming.client_trust_score, None)
+  assert_eq(incoming.tls_client_auth is None, true)
+  assert_eq(incoming.edge_request_keep_alive_status, None)
 }

@@ -97,7 +97,7 @@ pub fn CfProperties::from_js_value(raw : @cf_sys.JsValue) -> CfProperties {
   match typed {
     Some(p) =>
       {
-        colo: Some(p.colo),
+        colo: p.colo,
         country: p.country,
         city: p.city,
         region: p.region,
@@ -105,8 +105,8 @@ pub fn CfProperties::from_js_value(raw : @cf_sys.JsValue) -> CfProperties {
         timezone: p.timezone,
         asn: p.asn.map(fn(n) { n.to_int() }),
         as_organization: p.as_organization,
-        http_protocol: Some(p.http_protocol),
-        tls_version: Some(p.tls_version),
+        http_protocol: p.http_protocol,
+        tls_version: p.tls_version,
         raw,
       }
     None =>

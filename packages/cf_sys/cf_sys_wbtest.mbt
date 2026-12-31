@@ -224,10 +224,10 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
   assert_eq(fetch_info.response.map(fn(r) { r.status }), Some(200.0))
 
   let cf = IncomingRequestCfProperties::from_js_value(test_make_incoming_cf())
-  assert_eq(cf.colo, "YVR")
+  assert_eq(cf.colo, Some("YVR"))
   assert_eq(cf.country, Some("CA"))
   assert_eq(cf.continent, Some(ContinentCode::NA))
-  assert_eq(cf.edge_request_keep_alive_status, IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1)
+  assert_eq(cf.edge_request_keep_alive_status, Some(IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1))
 
   let cf_init = RequestInitCfProperties::new(
     cache_everything=true,

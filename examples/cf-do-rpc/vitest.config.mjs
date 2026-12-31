@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { moonflareJs } from "../../vite-plugin/js.mjs";
+import { moonflare } from "../../vite-plugin/index.mjs";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const root = fs.existsSync(path.join(dir, "node_modules"))
@@ -14,7 +14,7 @@ export default defineConfig({
   root,
   cacheDir: path.join(root, "node_modules", ".vite-cf-do-rpc"),
   plugins: [
-    moonflareJs(),
+    moonflare(),
     cloudflareTest({
       config: path.join(dir, "cloudflare.config.ts"),
       miniflare: {

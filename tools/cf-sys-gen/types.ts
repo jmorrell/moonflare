@@ -3,7 +3,7 @@
  *
  * Pipeline:
  *   1. `manifest.json` (`Manifest`) — pure allowlist of interfaces, structs, and entrypoints.
- *   2. `ir.json` (`Ir`) — language-neutral IR extracted from `.d.ts` files.
+ *   2. In-memory IR (`Ir`, dumpable via `--dump-ir`) — language-neutral IR extracted from `.d.ts` files.
  *   3. Emitters — JS-only MoonBit types, direct JS bindings, and `moonflare/cf` re-exports.
  */
 
@@ -59,11 +59,12 @@ export interface Manifest {
   globalFunctions?: GlobalFunctionSpec[];
   envBindings?: EnvBindingIr[];
   dataStructs?: string[];
+  partialDataStructs?: string[];
   optionStructs?: string[];
   interfaces: string[];
 }
 
-/** Discriminated union for every type representable in `ir.json` and emitters. */
+/** Discriminated union for every type representable in the IR and emitters. */
 export type IrType =
   | { kind: "void" | "string" | "bool" | "double" | "int" | "int64" | "bytes" | "date" | "json" | "js_value" | "string_map" }
   | { kind: "handle" | "data" | "enum" | "option_struct"; name: string }
@@ -128,7 +129,7 @@ export interface InterfaceIr {
   methods: CallableIr[];
 }
 
-/** Root shape of `tools/cf-sys-gen/ir.json`. */
+/** Root shape of the extracted IR (available via `--dump-ir`). */
 export interface Ir {
   version: 1;
   sourceDts: string;

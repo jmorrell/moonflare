@@ -1,5 +1,5 @@
 /**
- * `moonflare/vite` (`moonflare/vite/js`) — MoonFlare Vite plugin.
+ * `moonflare/vite` — MoonFlare Vite plugin.
  *
  * Compiles MoonBit `.mbt` Cloudflare Workers to `--target js`, emitting the
  * zero-overhead native V8 interop entrypoint from `runtime-js/native-js-worker.mjs`.
@@ -24,8 +24,8 @@ import {
 import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareDurableObjectExports } from "./durable-objects.mjs";
 
-export function moonflareJs(options = {}) {
-  const target = "js"; // moonflareJs compiles exclusively to `--target js`
+export function moonflare(options = {}) {
+  const target = "js"; // moonflare compiles exclusively to `--target js`
   const explicitDurableObjects = Array.isArray(options.durableObjects)
     ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
     : [];
@@ -38,7 +38,7 @@ export function moonflareJs(options = {}) {
   const ownedPkgDirs = new Set();
 
   return {
-    name: "moonflare:js",
+    name: "moonflare",
     enforce: "pre",
 
     config(userConfig, { command }) {
@@ -274,5 +274,4 @@ export function moonflareJs(options = {}) {
   };
 }
 
-export const moonflare = moonflareJs;
-export default moonflareJs;
+export default moonflare;

@@ -55,6 +55,7 @@ interface ExtractContext {
   typeAliasMap: TypeAliasMap;
   handleSet: ReadonlySet<string>;
   dataStructSet: ReadonlySet<string>;
+  partialDataStructSet: ReadonlySet<string>;
   optionStructSet: ReadonlySet<string>;
   enumMap: Map<string, EnumIr>;
   enumNames: Record<string, string>;
@@ -748,13 +749,14 @@ function extractDataStruct(name: string, sourceDts: string, ctx: ExtractContext)
     }
   }
 
+  const forceAllOptional = ctx.partialDataStructSet.has(name);
   const fields = order.map((jsName) => {
     const occs = occsByName.get(jsName)!;
-    let optional = occs.length < branches.length;
+    let optional = forceAllOptional || occs.length < branches.length;
     let merged: IrType | null = null;
     for (const occ of occs) {
       if (occ.member.questionToken) optional = true;
-      if (occ.forceOptional !== undefined) optional = occ.forceOptional;
+      if (occ.forceOptional !== undefined) optional = forceAllOptional || occ.forceOptional;
       merged = mergeDataFieldTypes(merged, normalizeStructFieldType(resolveTypeNode(occ.member.type, name, ctx, jsName), true));
     }
     const base = normalizeStructFieldType(merged ?? { kind: "js_value" }, true);
@@ -973,6 +975,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     typeAliasMap,
     handleSet: new Set(manifest.interfaces),
     dataStructSet: new Set(manifest.dataStructs || []),
+    partialDataStructSet: new Set(manifest.partialDataStructs || []),
     optionStructSet: new Set(manifest.optionStructs || []),
     enumMap: new Map(),
     enumNames: manifest.enumNames || {},

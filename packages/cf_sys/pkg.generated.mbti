@@ -1576,15 +1576,15 @@ pub(all) struct IncomingRequestCfProperties {
   as_organization : String?
   client_accept_encoding : String?
   client_tcp_rtt : Double?
-  colo : String
-  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus
-  http_protocol : String
-  request_priority : String
-  tls_version : String
-  tls_cipher : String
+  colo : String?
+  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus?
+  http_protocol : String?
+  request_priority : String?
+  tls_version : String?
+  tls_cipher : String?
   tls_exported_authenticator : JsValue?
-  bot_management : JsValue
-  client_trust_score : Double
+  bot_management : JsValue?
+  client_trust_score : Double?
   host_metadata : JsValue?
   country : String?
   is_eu_country : String?
@@ -1597,7 +1597,7 @@ pub(all) struct IncomingRequestCfProperties {
   region : String?
   region_code : String?
   metro_code : String?
-  tls_client_auth : JsValue
+  tls_client_auth : JsValue?
 }
 pub fn IncomingRequestCfProperties::from_js_value(JsValue) -> Self raise CfError
 

@@ -1974,15 +1974,15 @@ pub(all) struct IncomingRequestCfProperties {
   as_organization : String?
   client_accept_encoding : String?
   client_tcp_rtt : Double?
-  colo : String
-  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus
-  http_protocol : String
-  request_priority : String
-  tls_version : String
-  tls_cipher : String
+  colo : String?
+  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus?
+  http_protocol : String?
+  request_priority : String?
+  tls_version : String?
+  tls_cipher : String?
   tls_exported_authenticator : JsValue?
-  bot_management : JsValue
-  client_trust_score : Double
+  bot_management : JsValue?
+  client_trust_score : Double?
   host_metadata : JsValue?
   country : String?
   is_eu_country : String?
@@ -1995,7 +1995,7 @@ pub(all) struct IncomingRequestCfProperties {
   region : String?
   region_code : String?
   metro_code : String?
-  tls_client_auth : JsValue
+  tls_client_auth : JsValue?
 }
 
 ///|
@@ -2019,45 +2019,41 @@ pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingReques
     let __f = js_object_get(v, "clientTcpRtt")
     if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  let colo : String = {
+  let colo : String? = {
     let __f = js_object_get(v, "colo")
-    if js_is_nullish(__f) { raise CfError("Missing field 'colo' on IncomingRequestCfProperties") }
-    js_as_string(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus = {
+  let edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus? = {
     let __f = js_object_get(v, "edgeRequestKeepAliveStatus")
-    if js_is_nullish(__f) { raise CfError("Missing field 'edgeRequestKeepAliveStatus' on IncomingRequestCfProperties") }
-    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(__f)
+    if js_is_nullish(__f) { None } else { Some(IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(__f)) }
   }
-  let http_protocol : String = {
+  let http_protocol : String? = {
     let __f = js_object_get(v, "httpProtocol")
-    if js_is_nullish(__f) { raise CfError("Missing field 'httpProtocol' on IncomingRequestCfProperties") }
-    js_as_string(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let request_priority : String = {
+  let request_priority : String? = {
     let __f = js_object_get(v, "requestPriority")
-    if js_is_nullish(__f) { raise CfError("Missing field 'requestPriority' on IncomingRequestCfProperties") }
-    js_as_string(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let tls_version : String = {
+  let tls_version : String? = {
     let __f = js_object_get(v, "tlsVersion")
-    if js_is_nullish(__f) { raise CfError("Missing field 'tlsVersion' on IncomingRequestCfProperties") }
-    js_as_string(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let tls_cipher : String = {
+  let tls_cipher : String? = {
     let __f = js_object_get(v, "tlsCipher")
-    if js_is_nullish(__f) { raise CfError("Missing field 'tlsCipher' on IncomingRequestCfProperties") }
-    js_as_string(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
   let tls_exported_authenticator : JsValue? = {
     let __f = js_object_get(v, "tlsExportedAuthenticator")
     if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  let bot_management : JsValue = js_object_get(v, "botManagement")
-  let client_trust_score : Double = {
+  let bot_management : JsValue? = {
+    let __f = js_object_get(v, "botManagement")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let client_trust_score : Double? = {
     let __f = js_object_get(v, "clientTrustScore")
-    if js_is_nullish(__f) { raise CfError("Missing field 'clientTrustScore' on IncomingRequestCfProperties") }
-    js_as_double(__f)
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
   let host_metadata : JsValue? = {
     let __f = js_object_get(v, "hostMetadata")
@@ -2107,7 +2103,10 @@ pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingReques
     let __f = js_object_get(v, "metroCode")
     if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let tls_client_auth : JsValue = js_object_get(v, "tlsClientAuth")
+  let tls_client_auth : JsValue? = {
+    let __f = js_object_get(v, "tlsClientAuth")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
   { asn, as_organization, client_accept_encoding, client_tcp_rtt, colo, edge_request_keep_alive_status, http_protocol, request_priority, tls_version, tls_cipher, tls_exported_authenticator, bot_management, client_trust_score, host_metadata, country, is_eu_country, continent, city, postal_code, latitude, longitude, timezone, region, region_code, metro_code, tls_client_auth, }
 }
 

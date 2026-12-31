@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { moonflareJs } from "../../vite-plugin/js.mjs";
+import { moonflare } from "../../vite-plugin/index.mjs";
 
 export default defineConfig({
-  plugins: [moonflareJs(), cloudflare()],
+  plugins: [moonflare(), cloudflare()],
 });
