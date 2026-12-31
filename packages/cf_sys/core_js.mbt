@@ -155,6 +155,11 @@ fn unwrap_sync_envelope(
 }
 
 ///|
+fn unwrap_ffi_result(v : JsValue) -> JsValue raise CfError {
+  unwrap_sync_envelope(v)
+}
+
+///|
 extern "js" fn js_env_binding_try(
   env : JsValue,
   name : String,

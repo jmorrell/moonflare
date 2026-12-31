@@ -312,6 +312,11 @@ fn check_sync_result(v : JsValue) -> JsValue raise CfError {
 }
 
 ///|
+fn unwrap_ffi_result(v : JsValue) -> JsValue raise CfError {
+  check_sync_result(v)
+}
+
+///|
 pub fn json_to_js(j : Json) -> JsValue raise CfError {
   check_sync_result(wasm_json_parse(j.stringify()))
 }
