@@ -60,21 +60,10 @@ pub async fn CounterStub::fetch(
   self : CounterStub,
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
-  body~ : Bytes = b"",
-) -> @bindings.FetchResponse raise @runtime.HostError {
-  self.stub.fetch(url, http_method~, headers~, body~)
-}
-
-///|
-pub async fn CounterStub::fetch_http(
-  self : CounterStub,
-  url : String,
-  http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
 ) -> @http.Response raise @runtime.HostError {
-  self.stub.fetch_http(url, http_method~, headers~, body~)
+  self.stub.fetch(url, http_method~, headers?, body~)
 }
 
 ///|
@@ -102,15 +91,10 @@ pub async fn GreeterClient::fetch(
   self : GreeterClient,
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
 ) -> @http.Response raise @runtime.HostError {
-  let resp = self.svc.fetch(url, http_method~, headers~, body~)
-  let out_headers = @http.Headers::new()
-  for pair in resp.headers {
-    out_headers.append(pair.0, pair.1)
-  }
-  @http.Response::new(resp.body, status=resp.status, headers=out_headers)
+  self.svc.fetch(url, http_method~, headers?, body~)
 }
 
 ///|

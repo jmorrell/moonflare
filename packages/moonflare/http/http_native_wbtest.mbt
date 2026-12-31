@@ -12,7 +12,9 @@ async test "ReadableStream from_bytes read, read_all, and cancel on js" {
   let all = s2.read_all() catch { _ => b"" }
   assert_eq(@runtime.decode_utf8_lossy(all), "streamed")
   let s3 = ReadableStream::from_bytes(@runtime.encode_utf8("cancelled"))
-  s3.cancel() catch { _ => () }
+  s3.cancel() catch {
+    _ => ()
+  }
   let after_cancel = s3.read() catch { _ => None }
   assert_true(after_cancel is None)
 }
@@ -132,7 +134,7 @@ async test "Request bytes then body_stream replays buffered body on js" {
 }
 
 ///|
-extern "js" fn js_mock_raw_request(bytes : Bytes) -> @runtime.JsAny =
+extern "js" fn js_mock_raw_request(bytes : Bytes) -> @cf_sys.JsValue =
   #| (bytes) => ({
   #|   method: "POST",
   #|   url: "https://example.com/",
@@ -157,7 +159,7 @@ async test "Request from_js preserves raw bytes when text() precedes bytes()" {
 }
 
 ///|
-extern "js" fn js_mock_request_with_repeated_headers() -> @runtime.JsAny =
+extern "js" fn js_mock_request_with_repeated_headers() -> @cf_sys.JsValue =
   #| () => {
   #|   const headers = new Headers();
   #|   headers.append("X-Foo", "a");
@@ -177,7 +179,7 @@ extern "js" fn js_mock_request_with_repeated_headers() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_mock_request_no_get_set_cookie() -> @runtime.JsAny =
+extern "js" fn js_mock_request_no_get_set_cookie() -> @cf_sys.JsValue =
   #| () => ({
   #|   method: "GET",
   #|   url: "https://example.com/",
@@ -200,7 +202,7 @@ extern "js" fn js_mock_request_no_get_set_cookie() -> @runtime.JsAny =
   #| })
 
 ///|
-extern "js" fn js_mock_request_null_headers() -> @runtime.JsAny =
+extern "js" fn js_mock_request_null_headers() -> @cf_sys.JsValue =
   #| () => ({
   #|   method: "GET",
   #|   url: "https://example.com/",
@@ -241,7 +243,7 @@ test "Request from_js handles repeated headers, getSetCookie, and query_all" {
 }
 
 ///|
-extern "js" fn js_mock_request_with_full_cf() -> @runtime.JsAny =
+extern "js" fn js_mock_request_with_full_cf() -> @cf_sys.JsValue =
   #| () => ({
   #|   method: "GET",
   #|   url: "https://example.com/cf?k=1&k=2",
@@ -310,4 +312,34 @@ test "CfProperties::as_incoming succeeds on minimal partial cf object without ra
   assert_eq(incoming.client_trust_score, None)
   assert_eq(incoming.tls_client_auth is None, true)
   assert_eq(incoming.edge_request_keep_alive_status, None)
+}
+
+///|
+extern "js" fn js_make_native_multipart_request() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const fd = new FormData();
+  #|   fd.append("user", "alice");
+  #|   fd.append("tag", "one");
+  #|   fd.append("tag", "two");
+  #|   fd.append("upload", new File([new Uint8Array([0x00, 0xde, 0xad, 0xff])], "bin.dat", { type: "application/octet-stream" }));
+  #|   return new Request("https://example.com/upload", { method: "POST", body: fd });
+  #| }
+
+///|
+async test "Request::form_data delegates to native V8 request.formData() for Request::from_js" {
+  let req = Request::from_js(js_make_native_multipart_request())
+  let form = req.form_data()
+  assert_eq(form.get_text("user"), Some("alice"))
+  assert_eq(form.get_all("tag"), [
+    FormField::Text("one"),
+    FormField::Text("two"),
+  ])
+  match form.get("upload") {
+    Some(FormField::File(name~, content_type~, data~)) => {
+      assert_eq(name, "bin.dat")
+      assert_eq(content_type, "application/octet-stream")
+      assert_eq(data, b"\x00\xde\xad\xff")
+    }
+    _ => assert_true(false)
+  }
 }

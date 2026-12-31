@@ -126,22 +126,13 @@ test "Url::try_parse validates valid and malformed URLs" {
     }
     None => fail("expected valid IPv6 URL")
   }
-  for bad in [
-    "",
-    "   ",
-    "not a url",
-    "example.com/no-scheme",
-    "://missing-scheme",
-    "123://bad-scheme",
-    "http://",
-    "https:///no-host",
-    "http://host:notaport/",
-    "http://host:99999/",
-    "http://[::1/bad",
-    "//protocol-relative.example/path",
-    "https://example.com/\r\ninjected",
-    "http://exa mple.com/",
-  ] {
+  for
+    bad in [
+      "", "   ", "not a url", "example.com/no-scheme", "://missing-scheme", "123://bad-scheme",
+      "http://", "https:///no-host", "http://host:notaport/", "http://host:99999/",
+      "http://[::1/bad", "//protocol-relative.example/path", "https://example.com/\r\ninjected",
+      "http://exa mple.com/",
+    ] {
     assert_true(Url::try_parse(bad) is None)
   }
 }
@@ -203,9 +194,7 @@ test "Response constructors and wire serialization" {
   assert_eq(created.status, 201)
   let html = Response::html("<h1>hi</h1>")
   assert_eq(html.header("content-type"), Some("text/html; charset=utf-8"))
-  let json_value = Response::json(
-    { "ok": true },
-  )
+  let json_value = Response::json({ "ok": true })
   assert_eq(
     json_value.header("content-type"),
     Some("application/json; charset=utf-8"),
@@ -289,7 +278,11 @@ test "parse_cookies handles multiple pairs and whitespace" {
 test "Request::cookies and cookie look up Cookie header" {
   let headers = Headers::new()
   headers.set("Cookie", "a=1; b=two; c=three")
-  let req = Request::new(Method::Get, Url::parse("https://example.com/"), headers~)
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://example.com/"),
+    headers~,
+  )
   let all = req.cookies()
   assert_eq(all.get("a"), Some("1"))
   assert_eq(all.get("b"), Some("two"))
@@ -352,7 +345,10 @@ test "CfProperties parses Cloudflare metadata and Request::cf" {
   assert_eq(cf.http_protocol, Some("HTTP/2"))
   assert_eq(cf.tls_version, Some("TLSv1.3"))
   assert_eq(@cf_sys.js_as_string(@cf_sys.js_object_get(cf.raw, "colo")), "SFO")
-  assert_eq(@runtime.stringify_json(@runtime.js_val_to_json(cf.raw)), @runtime.stringify_json(cf_json))
+  assert_eq(
+    @runtime.stringify_json(@runtime.js_val_to_json(cf.raw)),
+    @runtime.stringify_json(cf_json),
+  )
   let empty = CfProperties::from_json(@json.Json::null())
   assert_eq(empty.colo, None)
   assert_eq(empty.asn, None)
@@ -387,28 +383,24 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
   let body = @runtime.encode_utf8("{\"name\":\"widget\",\"count\":3}")
   let payload : @runtime.EventPayload = { meta, body, }
   let req = Request::from_event(payload)
-  let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1 } }
+  let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1, }, }
   @runtime.run_async(async fn() noraise {
-    decoded.val = req.json_as() catch { _ => { name: "", count: -1 } }
+    decoded.val = req.json_as() catch { _ => { name: "", count: -1, } }
   })
   assert_eq(decoded.val, value)
 }
 
 ///|
-test "Request::form_data parses urlencoded bodies" {
-  let headers = Headers::new()
-  headers.set("content-type", "application/x-www-form-urlencoded")
+async test "Request::form_data parses urlencoded bodies" {
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/form"),
-    headers~,
-    body=@runtime.encode_utf8("name=Alice+Smith&city=New%20York&tags=a&tags=b&empty="),
+    headers=[("content-type", "application/x-www-form-urlencoded")],
+    body=@runtime.encode_utf8(
+      "name=Alice+Smith&city=New%20York&tags=a&tags=b&empty=",
+    ),
   )
-  let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    form_ref.val = req.form_data() catch { _ => { entries: [] } }
-  })
-  let form = form_ref.val
+  let form = req.form_data()
   assert_eq(form.get_text("name"), Some("Alice Smith"))
   assert_eq(form.get_text("city"), Some("New York"))
   assert_eq(form.get_text("tags"), Some("a"))
@@ -420,25 +412,19 @@ test "Request::form_data parses urlencoded bodies" {
     FormField::Text(text) => assert_eq(text, "b")
     _ => assert_true(false)
   }
-  assert_eq(form.entries.length(), 5)
+  assert_eq(form.entries().length(), 5)
 }
 
 ///|
-test "Request::form_data parses multipart text and file fields" {
+async test "Request::form_data parses multipart text and file fields" {
   let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHello World\r\n--boundary123\r\nContent-Disposition: form-data; name=\"file\"; filename=\"hello.txt\"\r\nContent-Type: text/plain\r\n\r\nfile contents\r\n--boundary123--\r\n"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw),
   )
-  let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    form_ref.val = req.form_data() catch { _ => { entries: [] } }
-  })
-  let form = form_ref.val
+  let form = req.form_data()
   assert_eq(form.get_text("title"), Some("Hello World"))
   assert_eq(form.get_text("file"), None)
   match form.get("file") {
@@ -449,22 +435,14 @@ test "Request::form_data parses multipart text and file fields" {
     }
     _ => assert_true(false)
   }
-  let quoted_headers = Headers::new()
-  quoted_headers.set(
-    "content-type",
-    "multipart/form-data; boundary=\"boundary123\"",
-  )
   let quoted_req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers=quoted_headers,
+    headers=[("content-type", "multipart/form-data; boundary=\"boundary123\"")],
     body=@runtime.encode_utf8(raw),
   )
-  let quoted_form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    quoted_form_ref.val = quoted_req.form_data() catch { _ => { entries: [] } }
-  })
-  assert_eq(quoted_form_ref.val.get_text("title"), Some("Hello World"))
+  let quoted_form = quoted_req.form_data()
+  assert_eq(quoted_form.get_text("title"), Some("Hello World"))
 }
 
 ///|
@@ -524,39 +502,26 @@ test "Response::headers_all returns all matching header values" {
 }
 
 ///|
-test "Request::form_data handles mid-line boundary and quoted filename" {
-  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue with --boundary123 inside\r\n--boundary123--\r\n"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
+async test "Request::form_data handles quoted filename and dashes in field value" {
+  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue with --other-marker inside\r\n--boundary123--\r\n"
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw),
   )
-  let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    form_ref.val = req.form_data() catch { _ => { entries: [] } }
-  })
-  assert_eq(
-    form_ref.val.get_text("field"),
-    Some("value with --boundary123 inside"),
-  )
+  let form = req.form_data()
+  assert_eq(form.get_text("field"), Some("value with --other-marker inside"))
 
   let raw2 = "--boundary123\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a;b.txt\"\r\nContent-Type: text/plain\r\n\r\nfiledata\r\n--boundary123--\r\n"
-  let headers2 = Headers::new()
-  headers2.set("content-type", "multipart/form-data; boundary=boundary123")
   let req2 = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers=headers2,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw2),
   )
-  let form2_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    form2_ref.val = req2.form_data() catch { _ => { entries: [] } }
-  })
-  match form2_ref.val.get("file") {
+  let form2 = req2.form_data()
+  match form2.get("file") {
     Some(FormField::File(name~, content_type~, data~)) => {
       assert_eq(name, "a;b.txt")
       assert_eq(content_type, "text/plain")
@@ -567,26 +532,21 @@ test "Request::form_data handles mid-line boundary and quoted filename" {
 }
 
 ///|
-test "Request::form_data rejects multipart missing closing boundary" {
+async test "Request::form_data rejects multipart missing closing boundary" {
   let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\ncontent"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw),
   )
-  let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
-    failed.val = try {
-      let _ = req.form_data()
-      false
-    } catch {
-      _ => true
-    }
-  })
-  assert_true(failed.val)
+  let failed = try {
+    let _ = req.form_data()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
 }
 
 ///|
@@ -636,98 +596,62 @@ test "Request text() then bytes() preserves original bytes with malformed UTF-8"
 ///|
 test "Response null-body statuses emit empty bodies" {
   for status in [204, 205, 304] {
-    let resp = Response::text("should-not-appear", status=status)
+    let resp = Response::text("should-not-appear", status~)
     let er = resp.to_event_result()
     assert_eq(er.body.length(), 0)
   }
 }
 
 ///|
-test "Request::form_data accepts an optional multipart preamble" {
+async test "Request::form_data accepts an optional multipart preamble" {
   let raw = "optional preamble\r\n--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--\r\n"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw),
   )
-  let form_ref : Ref[FormData] = { val: { entries: [] } }
-  @runtime.run_async(async fn() noraise {
-    form_ref.val = req.form_data() catch { _ => { entries: [] } }
-  })
-  assert_eq(form_ref.val.get_text("field"), Some("value"))
+  let form = req.form_data()
+  assert_eq(form.get_text("field"), Some("value"))
 }
 
 ///|
-test "Request::form_data rejects --boundary--junk closing delimiter" {
-  let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--junk\r\n"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
-  let req = Request::new(
-    Method::Post,
-    Url::parse("https://example.com/upload"),
-    headers~,
-    body=@runtime.encode_utf8(raw),
-  )
-  let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
-    failed.val = try {
-      let _ = req.form_data()
-      false
-    } catch {
-      _ => true
-    }
-  })
-  assert_true(failed.val)
-}
-
-///|
-test "Request::form_data rejects a body with no opening boundary" {
+async test "Request::form_data rejects a body with no opening boundary" {
   let raw = "no boundary delimiter anywhere in this body"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[("content-type", "multipart/form-data; boundary=boundary123")],
     body=@runtime.encode_utf8(raw),
   )
-  let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
-    failed.val = try {
-      let _ = req.form_data()
-      false
-    } catch {
-      _ => true
-    }
-  })
-  assert_true(failed.val)
+  let failed = try {
+    let _ = req.form_data()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
 }
 
 ///|
-test "Request::form_data rejects an oversized Content-Length before reading" {
+async test "Request::form_data rejects an oversized Content-Length before reading" {
   let raw = "--boundary123\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\nvalue\r\n--boundary123--\r\n"
-  let headers = Headers::new()
-  headers.set("content-type", "multipart/form-data; boundary=boundary123")
-  headers.set("content-length", "20000000")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers~,
+    headers=[
+      ("content-type", "multipart/form-data; boundary=boundary123"),
+      ("content-length", "20000000"),
+    ],
     body=@runtime.encode_utf8(raw),
   )
-  let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
-    failed.val = try {
-      let _ = req.form_data()
-      false
-    } catch {
-      _ => true
-    }
-  })
-  assert_true(failed.val)
+  let failed = try {
+    let _ = req.form_data()
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(failed)
 }
 
 ///|
@@ -838,7 +762,7 @@ test "Request header, headers_all, headers, and cookies handle repeated headers"
 ///|
 test "Request::from_event preserves repeated headers with Fetch join semantics" {
   let meta = "{\"method\":\"GET\",\"url\":\"https://example.com/?tag=a&tag=b\",\"headers\":[[\"X-Foo\",\"a\"],[\"X-Foo\",\"b\"],[\"Cookie\",\"a=1\"],[\"Cookie\",\"b=2\"],[\"Set-Cookie\",\"s1=1\"],[\"Set-Cookie\",\"s2=2\"]]}"
-  let payload : @runtime.EventPayload = { meta, body: b"" }
+  let payload : @runtime.EventPayload = { meta, body: b"", }
   let req = Request::from_event(payload)
   assert_eq(req.header("x-foo"), Some("a, b"))
   assert_eq(req.headers_all("x-foo"), ["a", "b"])

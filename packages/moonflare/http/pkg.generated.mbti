@@ -53,10 +53,13 @@ pub fn Cors::preflight(Self, Request) -> Response?
 pub(all) struct FormData {
   entries : Array[(String, FormField)]
 }
+pub fn FormData::entries(Self) -> Array[(String, FormField)]
+pub async fn FormData::from_cf_sys(@cf_sys.FormData) -> Self raise @runtime.HostError
 pub fn FormData::get(Self, String) -> FormField?
 pub fn FormData::get_all(Self, String) -> Array[FormField]
 pub fn FormData::get_text(Self, String) -> String?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FormField {
   Text(String)
   File(name~ : String, content_type~ : String, data~ : Bytes)
@@ -66,13 +69,32 @@ type Headers
 pub fn Headers::append(Self, String, String) -> Unit
 pub fn Headers::delete(Self, String) -> Unit
 pub fn Headers::entries(Self) -> Array[(String, String)]
+pub fn Headers::from(&ToHeaders) -> Self
 pub fn Headers::get(Self, String) -> String?
 pub fn Headers::get_all(Self, String) -> Array[String]
 pub fn Headers::has(Self, String) -> Bool
 pub fn Headers::new() -> Self
 pub fn Headers::set(Self, String, String) -> Unit
+pub impl ToHeaders for Headers
 pub impl @json.FromJson for Headers
 pub impl @json.ToJson for Headers
+
+pub struct Html {
+  // private fields
+}
+pub fn Html::new() -> Self
+pub fn Html::raw(String) -> HtmlRaw
+pub fn Html::to_response(Self, status? : Int32, headers? : &ToHeaders) -> Response
+pub fn Html::to_string(Self) -> String
+pub fn Html::write_escaped(Self, String) -> Unit
+pub fn Html::write_string(Self, String) -> Unit
+pub fn[T : ToHtml] Html::write_string_interpolation(Self, T) -> Unit
+pub impl ToHtml for Html
+
+pub struct HtmlRaw {
+  raw : String
+}
+pub impl ToHtml for HtmlRaw
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Method {
@@ -117,7 +139,7 @@ pub fn Request::headers(Self) -> Headers
 pub fn Request::headers_all(Self, String) -> Array[String]
 pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
-pub fn Request::new(Method, Url, headers? : Headers, body? : Bytes) -> Self
+pub fn Request::new(Method, Url, headers? : &ToHeaders, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
 pub fn Request::query(Self, String) -> String?
 pub fn Request::query_all(Self, String) -> Array[String]
@@ -131,27 +153,40 @@ pub struct Response {
   status : Int32
   // private fields
 }
+pub fn Response::body(Self) -> ReadableStream?
 pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
-pub fn Response::bytes(Bytes, status? : Int32, content_type? : String) -> Self
+pub fn Response::bytes(Bytes, status? : Int32, content_type? : String, headers? : &ToHeaders) -> Self
+pub async fn Response::cancel(Self) -> Unit raise @runtime.HostError
 pub fn Response::error(String, status? : Int32) -> Self
-pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : Headers) -> Self
-pub fn Response::from_websocket_js(@cf_sys.JsValue, headers? : Headers) -> Self
+pub fn Response::from_js(@cf_sys.JsValue) -> Self
+pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::from_websocket_js(@cf_sys.JsValue, headers? : &ToHeaders) -> Self
 pub fn Response::header(Self, String) -> String?
+pub fn Response::headers(Self) -> Headers
 pub fn Response::headers_all(Self, String) -> Array[String]
-pub fn Response::html(String, status? : Int32) -> Self
-pub fn Response::json(@json.Json, status? : Int32) -> Self
-pub fn Response::json_str(String, status? : Int32) -> Self
-pub fn[T : @json.ToJson] Response::json_value(T, status? : Int32) -> Self
-pub fn Response::new(Bytes, status? : Int32, headers? : Headers) -> Self
+pub fn Response::html(String, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::html_doc(Html, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::json(@json.Json, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::json_str(String, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn[T : @json.ToJson] Response::json_value(T, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::new(Bytes, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::not_found(msg? : String) -> Self
-pub fn Response::redirect(String, status? : Int32) -> Self
-pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : Headers) -> Self raise @runtime.HostError
-pub fn Response::stream(ReadableStream, status? : Int32, headers? : Headers, content_type? : String) -> Self
+pub fn Response::ok(Self) -> Bool
+pub async fn Response::read_bytes(Self) -> Bytes raise @runtime.HostError
+pub async fn Response::read_json(Self) -> @json.Json raise @runtime.HostError
+pub async fn[T : @json.FromJson] Response::read_json_as(Self) -> T
+pub async fn Response::read_text(Self) -> String raise @runtime.HostError
+pub fn Response::redirect(String, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::redirected(Self) -> Bool
+pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders) -> Self raise @runtime.HostError
+pub fn Response::status(Self) -> Int32
+pub fn Response::stream(ReadableStream, status? : Int32, headers? : &ToHeaders, content_type? : String) -> Self
 pub fn Response::stream_js(Self) -> @cf_sys.JsValue?
-pub fn Response::text(String, status? : Int32) -> Self
+pub fn Response::text(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
 pub fn Response::to_js_response(Self) -> @cf_sys.JsValue
+pub fn Response::url(Self) -> String
 pub fn Response::websocket_js(Self) -> @cf_sys.JsValue?
 pub fn Response::with_appended_header(Self, String, String) -> Self
 pub fn Response::with_cookie(Self, SetCookie) -> Self
@@ -210,3 +245,17 @@ pub fn Url::try_parse(String) -> Self?
 // Type aliases
 
 // Traits
+pub(open) trait ToHeaders {
+  fn to_header_pairs(Self) -> Array[(String, String)]
+}
+pub impl ToHeaders for Array[(String, String)]
+pub impl ToHeaders for Map[String, String]
+
+pub(open) trait ToHtml {
+  fn write_html(Self, Html) -> Unit
+}
+pub impl ToHtml for Bool
+pub impl ToHtml for Int32
+pub impl ToHtml for Int64
+pub impl ToHtml for Double
+pub impl ToHtml for String

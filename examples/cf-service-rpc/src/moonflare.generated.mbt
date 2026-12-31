@@ -29,10 +29,10 @@ pub async fn MathServiceClient::fetch(
   self : MathServiceClient,
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @bindings.FetchResponse raise @runtime.HostError {
-  self.svc.fetch(url, http_method~, headers~, body~)
+) -> @http.Response raise @runtime.HostError {
+  self.svc.fetch(url, http_method~, headers?, body~)
 }
 
 ///|

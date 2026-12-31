@@ -1,13 +1,8 @@
 ///|
-extern "js" fn js_tail_timestamp_ms(event : @runtime.JsAny) -> Double =
+extern "js" fn js_tail_timestamp_ms(event : @cf_sys.JsValue) -> Double =
   #| (e) => {
   #|   if (!e || typeof e !== "object") return 0;
-  #|   const v =
-  #|     e.eventTimestamp !== undefined && e.eventTimestamp !== null
-  #|       ? e.eventTimestamp
-  #|       : e.event_timestamp !== undefined && e.event_timestamp !== null
-  #|         ? e.event_timestamp
-  #|         : e.timestamp;
+  #|   const v = e.eventTimestamp ?? e.event_timestamp ?? e.timestamp;
   #|   if (v instanceof Date) return v.getTime();
   #|   if (typeof v === "number") return v;
   #|   if (typeof v === "string") {
@@ -20,31 +15,18 @@ extern "js" fn js_tail_timestamp_ms(event : @runtime.JsAny) -> Double =
   #| }
 
 ///|
-extern "js" fn js_tail_script_name(event : @runtime.JsAny) -> @runtime.JsAny =
-  #| (e) => {
-  #|   if (!e || typeof e !== "object") return null;
-  #|   const v =
-  #|     e.scriptName !== undefined && e.scriptName !== null
-  #|       ? e.scriptName
-  #|       : e.script_name !== undefined && e.script_name !== null
-  #|         ? e.script_name
-  #|         : null;
-  #|   return v === null ? null : String(v);
-  #| }
-
-///|
-fn js_trace_logs_prop(obj : @runtime.JsAny) -> Array[@cf_sys.TraceLog] {
-  let raw = @js_ffi.js_obj_prop(obj, "logs")
-  let out : Array[@cf_sys.TraceLog] = []
-  let len = @js_ffi.js_array_len(raw)
+fn js_trace_logs_prop(obj : @cf_sys.JsValue) -> Array[@cf_sys.TraceLog] {
+  let raw = @cf_sys.js_object_get(obj, "logs")
+  let len = @cf_sys.js_array_length(raw)
+  let out : Array[@cf_sys.TraceLog] = Array(capacity=len)
   for i = 0; i < len; i = i + 1 {
-    let entry = @js_ffi.js_array_get(raw, i)
+    let entry = @cf_sys.js_array_get(raw, i)
     let log : @cf_sys.TraceLog = @cf_sys.TraceLog::from_js_value(entry) catch {
       _ =>
         {
           timestamp: js_prop_int64_or(entry, "timestamp", 0L).to_double(),
           level: js_prop_str_or(entry, "level", ""),
-          message: @js_ffi.js_obj_prop(entry, "message"),
+          message: @cf_sys.js_object_get(entry, "message"),
           error_info: None,
         }
     }
@@ -55,22 +37,22 @@ fn js_trace_logs_prop(obj : @runtime.JsAny) -> Array[@cf_sys.TraceLog] {
 
 ///|
 fn js_trace_exceptions_prop(
-  obj : @runtime.JsAny,
+  obj : @cf_sys.JsValue,
 ) -> Array[@cf_sys.TraceException] {
-  let raw = @js_ffi.js_obj_prop(obj, "exceptions")
-  let out : Array[@cf_sys.TraceException] = []
-  let len = @js_ffi.js_array_len(raw)
+  let raw = @cf_sys.js_object_get(obj, "exceptions")
+  let len = @cf_sys.js_array_length(raw)
+  let out : Array[@cf_sys.TraceException] = Array(capacity=len)
   for i = 0; i < len; i = i + 1 {
-    let entry = @js_ffi.js_array_get(raw, i)
+    let entry = @cf_sys.js_array_get(raw, i)
     let exc : @cf_sys.TraceException = @cf_sys.TraceException::from_js_value(
       entry,
     ) catch {
       _ => {
-        let raw_stack = @js_ffi.js_obj_prop(entry, "stack")
-        let stack = if @js_ffi.js_is_nullish(raw_stack) {
+        let raw_stack = @cf_sys.js_object_get(entry, "stack")
+        let stack = if @cf_sys.js_is_nullish(raw_stack) {
           None
         } else {
-          Some(@js_ffi.js_as_string(raw_stack))
+          Some(@cf_sys.js_as_string(raw_stack))
         }
         {
           timestamp: js_prop_int64_or(entry, "timestamp", 0L).to_double(),
@@ -87,35 +69,30 @@ fn js_trace_exceptions_prop(
 
 ///|
 pub fn on_tail(
-  handler : async (
-    Array[TailEvent],
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> Unit raise Error,
+  handler : async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
   register_js_tail(async fn(raw_events, env, ctx) {
-    let events : Array[TailEvent] = []
-    let len = @js_ffi.js_array_len(raw_events)
+    let len = @cf_sys.js_array_length(raw_events)
+    let events : Array[TailEvent] = Array(capacity=len)
     for i = 0; i < len; i = i + 1 {
-      let item = @js_ffi.js_array_get(raw_events, i)
-      let script_name = match js_tail_script_name(item) {
-        v =>
-          if @js_ffi.js_is_nullish(v) {
-            None
-          } else {
-            Some(@js_ffi.js_as_string(v))
-          }
+      let item = @cf_sys.js_array_get(raw_events, i)
+      let sn = @cf_sys.js_object_get(item, "scriptName")
+      let sn2 = if @cf_sys.js_is_nullish(sn) {
+        @cf_sys.js_object_get(item, "script_name")
+      } else {
+        sn
       }
-      let outcome = js_prop_str_or(item, "outcome", "")
-      let event_timestamp = js_tail_timestamp_ms(item).to_int64()
-      let logs = js_trace_logs_prop(item)
-      let exceptions = js_trace_exceptions_prop(item)
+      let script_name = if @cf_sys.js_is_nullish(sn2) {
+        None
+      } else {
+        Some(@cf_sys.js_as_string(sn2))
+      }
       events.push({
         script_name,
-        outcome,
-        event_timestamp,
-        logs,
-        exceptions,
+        outcome: js_prop_str_or(item, "outcome", ""),
+        event_timestamp: js_tail_timestamp_ms(item).to_int64(),
+        logs: js_trace_logs_prop(item),
+        exceptions: js_trace_exceptions_prop(item),
         raw: item,
       })
     }
@@ -124,117 +101,109 @@ pub fn on_tail(
 }
 
 ///|
-extern "js" fn js_email_headers_pairs(msg : @runtime.JsAny) -> @runtime.JsAny =
-  #| (m) => {
+extern "js" fn js_email_headers_fallback(
+  msg : @cf_sys.JsValue,
+  push : (String, String) -> Unit,
+) -> Unit =
+  #| (m, push) => {
   #|   const h = m && m.headers;
-  #|   const out = [];
-  #|   if (!h) return out;
+  #|   if (!h) return;
   #|   if (typeof h.entries === "function") {
-  #|     for (const [k, v] of h.entries()) out.push([String(k), String(v)]);
-  #|     return out;
-  #|   }
-  #|   if (Array.isArray(h)) {
+  #|     for (const [k, v] of h.entries()) push(String(k), String(v));
+  #|   } else if (Array.isArray(h)) {
   #|     for (const entry of h) {
-  #|       if (Array.isArray(entry) && entry.length >= 2) {
-  #|         out.push([String(entry[0]), String(entry[1])]);
-  #|       } else if (entry && typeof entry === "object") {
+  #|       if (Array.isArray(entry) && entry.length >= 2) push(String(entry[0]), String(entry[1]));
+  #|       else if (entry && typeof entry === "object") {
   #|         const k = entry.k ?? entry.key ?? entry.name;
   #|         const v = entry.v ?? entry.value;
-  #|         if (k !== undefined) out.push([String(k), String(v ?? "")]);
+  #|         if (k !== undefined) push(String(k), String(v ?? ""));
   #|       }
   #|     }
-  #|     return out;
-  #|   }
-  #|   if (typeof h.forEach === "function") {
-  #|     h.forEach((v, k) => out.push([String(k), String(v)]));
-  #|     return out;
-  #|   }
-  #|   if (typeof h === "object") {
+  #|   } else if (typeof h === "object") {
   #|     for (const [k, v] of Object.entries(h)) {
-  #|       if (v !== undefined && v !== null) out.push([String(k), String(v)]);
+  #|       if (v !== undefined && v !== null) push(String(k), String(v));
   #|     }
   #|   }
-  #|   return out;
   #| }
 
 ///|
-fn js_email_headers(msg : @runtime.JsAny) -> Array[(String, String)] {
-  let pairs = js_email_headers_pairs(msg)
+fn email_headers_from_cf(
+  fm : @cf_sys.ForwardableEmailMessage,
+) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
-  let len = @js_ffi.js_array_len(pairs)
-  for i = 0; i < len; i = i + 1 {
-    let pair = @js_ffi.js_array_get(pairs, i)
-    out.push((
-      @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 0)),
-      @js_ffi.js_as_string(@js_ffi.js_array_get(pair, 1)),
-    ))
+  let ok = try {
+    let h = fm.headers()
+    h.for_each(fn(v, k, _parent) { out.push((k, v)) })
+    true
+  } catch {
+    _ => false
+  }
+  if !ok {
+    js_email_headers_fallback(fm.as_js_value(), fn(k, v) { out.push((k, v)) })
   }
   out
 }
 
 ///|
-extern "js" fn js_email_raw_bytes(msg : @runtime.JsAny) -> @runtime.JsAny =
-  #| (m) => Promise.resolve().then(async () => {
-  #|   const raw = m && m.raw;
-  #|   if (raw === null || raw === undefined) return new Uint8Array(0);
-  #|   if (raw instanceof Uint8Array) return raw;
-  #|   if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
-  #|   if (ArrayBuffer.isView(raw)) {
-  #|     return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-  #|   }
-  #|   if (typeof raw === "string") return new TextEncoder().encode(raw);
-  #|   const buf = await new Response(raw).arrayBuffer();
-  #|   return new Uint8Array(buf);
-  #| })
-
-///|
-extern "js" fn js_email_apply(
-  msg : @runtime.JsAny,
-  reject : @runtime.JsAny,
-  forward : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (m, reject, forward) => Promise.resolve().then(async () => {
-  #|   if (!m) return;
-  #|   if (reject !== null && reject !== undefined && typeof m.setReject === "function") {
-  #|     m.setReject(String(reject));
-  #|   }
-  #|   if (forward !== null && forward !== undefined && typeof m.forward === "function") {
-  #|     await m.forward(String(forward));
-  #|   }
-  #| })
+async fn email_raw_bytes_from_cf(
+  fm : @cf_sys.ForwardableEmailMessage,
+) -> Bytes raise @runtime.HostError {
+  let raw_val = @cf_sys.js_object_get(fm.as_js_value(), "raw")
+  if @cf_sys.js_is_nullish(raw_val) {
+    return b""
+  }
+  let direct : Bytes? = Some(@cf_sys.js_as_bytes(raw_val)) catch { _ => None }
+  match direct {
+    Some(b) => b
+    None => {
+      let resp = @cf_sys.Response::new(body=raw_val) catch {
+        err => raise to_host_err(err)
+      }
+      resp.array_buffer() catch {
+        err => raise to_host_err(err)
+      }
+    }
+  }
+}
 
 ///|
 pub fn on_email(
-  handler : async (
-    EmailMessage,
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> Unit raise Error,
+  handler : async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
 ) -> Unit {
   register_js_email(async fn(raw_msg, env, ctx) {
-    let raw_bytes = @js_ffi.js_as_bytes(
-      @runtime.await_js(js_email_raw_bytes(raw_msg)),
-    )
-    let raw_size = js_prop_int_or(raw_msg, "rawSize", raw_bytes.length())
+    let fm = @cf_sys.ForwardableEmailMessage::from_js_value(raw_msg)
+    let raw_bytes = email_raw_bytes_from_cf(fm)
+    let raw_size = match (Some(fm.raw_size()) catch { _ => None }) {
+      Some(n) => n.to_int()
+      None => raw_bytes.length()
+    }
     let msg : EmailMessage = {
-      from: js_prop_str_or(raw_msg, "from", ""),
-      to: js_prop_str_or(raw_msg, "to", ""),
-      headers: js_email_headers(raw_msg),
+      from: fm.from() catch {
+        _ => ""
+      },
+      to: fm.to() catch {
+        _ => ""
+      },
+      headers: email_headers_from_cf(fm),
       raw: raw_bytes,
       raw_size,
+      raw_message: Some(fm),
       reject_reason: None,
       forward_to: None,
     }
     handler(msg, env, ctx)
-    let reject_arg = match msg.reject_reason {
-      Some(reason) => @js_ffi.js_str(reason)
-      None => @js_ffi.js_undefined()
+    match msg.reject_reason {
+      Some(reason) =>
+        fm.set_reject(reason) catch {
+          err => raise to_host_err(err)
+        }
+      None => ()
     }
-    let forward_arg = match msg.forward_to {
-      Some(rcpt) => @js_ffi.js_str(rcpt)
-      None => @js_ffi.js_undefined()
+    match msg.forward_to {
+      Some(rcpt) => {
+        let _ = fm.forward(rcpt) catch { err => raise to_host_err(err) }
+      }
+      None => ()
     }
-    let _ = @runtime.await_js(js_email_apply(raw_msg, reject_arg, forward_arg))
-    ()
   })
 }

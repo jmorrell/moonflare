@@ -5,7 +5,7 @@ extern "js" fn js_console_log_event(event : String) -> Unit =
 ///|
 extern "js" fn js_console_log_event_data(
   event : String,
-  data : JsAny,
+  data : @cf_sys.JsValue,
 ) -> Unit =
   #| (event, data) => { console.log(event, data); }
 
@@ -16,7 +16,7 @@ extern "js" fn js_console_warn_event(event : String) -> Unit =
 ///|
 extern "js" fn js_console_warn_event_data(
   event : String,
-  data : JsAny,
+  data : @cf_sys.JsValue,
 ) -> Unit =
   #| (event, data) => { console.warn(event, data); }
 
@@ -27,7 +27,7 @@ extern "js" fn js_console_error_event(event : String) -> Unit =
 ///|
 extern "js" fn js_console_error_event_data(
   event : String,
-  data : JsAny,
+  data : @cf_sys.JsValue,
 ) -> Unit =
   #| (event, data) => { console.error(event, data); }
 

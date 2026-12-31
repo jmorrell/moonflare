@@ -27,6 +27,14 @@ pub fn headers_init_to_js(Array[(String, String)]) -> JsValue
 
 pub fn js_array_from_values(Array[JsValue]) -> JsValue
 
+pub fn js_array_get(JsValue, Int32) -> JsValue
+
+pub fn js_array_length(JsValue) -> Int32
+
+pub fn js_array_new() -> JsValue
+
+pub fn js_array_push(JsValue, JsValue) -> Unit
+
 pub fn js_as_bool(JsValue) -> Bool
 
 pub fn js_as_bytes(JsValue) -> Bytes raise CfError
@@ -50,6 +58,8 @@ pub fn js_from_int64(Int64) -> JsValue
 pub fn js_from_string(String) -> JsValue
 
 pub fn js_is_nullish(JsValue) -> Bool
+
+pub fn js_is_undefined(JsValue) -> Bool
 
 pub fn js_null() -> JsValue
 

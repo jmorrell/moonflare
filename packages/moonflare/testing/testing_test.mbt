@@ -19,13 +19,10 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       let seeded = do_ctx.storage.get("seed").unwrap_or(Json::null())
       do_ctx.storage.put("seen", Json::string(greeting))
       let sql_res = do_ctx.storage.sql.exec("SELECT count")
-      let sql_raw = do_ctx.storage.sql.exec_raw(
-        "SELECT count",
-        params=[
-          @bindings.SqlValue::Int(1L),
-          @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
-        ],
-      )
+      let sql_raw = do_ctx.storage.sql.exec_raw("SELECT count", params=[
+        @bindings.SqlValue::Int(1L),
+        @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
+      ])
       assert_eq(sql_raw.one(), Some([@bindings.SqlValue::Int(3L)]))
       let upstream = @bindings.fetch(
         "https://api.example.com/echo",
@@ -38,7 +35,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
           "seeded": seeded,
           "rows": sql_res.rows.length(),
           "raw_first": sql_raw.rows_json()[0],
-          "echo": upstream.text(),
+          "echo": upstream.read_text(),
         },
         status=201,
       )
@@ -88,7 +85,7 @@ test "testing black-box: test_request, DO storage helpers, and alarms" {
 
 ///|
 test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes rows across targets" {
-  let seen_params : Ref[Array[Json]] = { val: [] }
+  let seen_params : Ref[Array[Json]] = { val: [], }
   let env = @testing.TestEnv::new()
     .with_do_storage("sql-do")
     .with_sql_handler(fn(_query, params) {
@@ -178,9 +175,18 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     "date": @bindings.StructuredValue::Date(1735689600123L),
     "pre1970": @bindings.StructuredValue::Date(-86400000L),
     "map": @bindings.StructuredValue::Map([
-      (@bindings.StructuredValue::BigInt(7N), @bindings.StructuredValue::String("seven")),
-      (@bindings.StructuredValue::BigInt(huge_pos), @bindings.StructuredValue::BigInt(huge_neg)),
-      (@bindings.StructuredValue::Date(0L), @bindings.StructuredValue::Bytes(b"\xca\xfe")),
+      (
+        @bindings.StructuredValue::BigInt(7N),
+        @bindings.StructuredValue::String("seven"),
+      ),
+      (
+        @bindings.StructuredValue::BigInt(huge_pos),
+        @bindings.StructuredValue::BigInt(huge_neg),
+      ),
+      (
+        @bindings.StructuredValue::Date(0L),
+        @bindings.StructuredValue::Bytes(b"\xca\xfe"),
+      ),
     ]),
     "set": @bindings.StructuredValue::Set([
       @bindings.StructuredValue::String("x"),
@@ -221,16 +227,25 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     assert_eq(storage.get_structured("sv:async"), Some(structured))
     kv.put_structured("sv:sync", structured)
     assert_eq(kv.get_structured("sv:sync"), Some(structured))
-    kv.put_structured("sv:date", @bindings.StructuredValue::Date(1735689600123L))
+    kv.put_structured(
+      "sv:date",
+      @bindings.StructuredValue::Date(1735689600123L),
+    )
     kv.put_structured("sv:nan", @bindings.StructuredValue::Number(0.0 / 0.0))
     kv.put_structured("sv:inf", @bindings.StructuredValue::Number(1.0 / 0.0))
-    kv.put_structured("sv:big", @bindings.StructuredValue::BigInt(9007199254740993N))
+    kv.put_structured(
+      "sv:big",
+      @bindings.StructuredValue::BigInt(9007199254740993N),
+    )
     kv.put_structured("sv:map", @bindings.StructuredValue::Map([]))
     kv.put_structured("sv:set", @bindings.StructuredValue::Set([]))
     kv.put("k_str", Json::string("plain"))
 
     // Date -> ISO-8601 & NaN/Infinity -> null on JSON get
-    assert_eq(storage.get("sv:date"), Some(Json::string("2025-01-01T00:00:00.123Z")))
+    assert_eq(
+      storage.get("sv:date"),
+      Some(Json::string("2025-01-01T00:00:00.123Z")),
+    )
     assert_eq(storage.get("sv:nan"), Some(Json::null()))
     assert_eq(storage.get("sv:inf"), Some(Json::null()))
 
@@ -287,15 +302,29 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     storage.put("item:4", Json::number(4.0))
     storage.put("item:5", Json::number(5.0))
     assert_eq(
-      storage.list(prefix="item:", start="item:2", end="item:5").map(fn(e) { e.0 }),
+      storage
+      .list(prefix="item:", start="item:2", end="item:5")
+      .map(fn(e) { e.0 }),
       ["item:2", "item:3", "item:4"],
     )
     assert_eq(
-      storage.list(prefix="item:", start_after="item:2", end="item:5", reverse=true, limit=2, allow_concurrency=true, no_cache=true).map(fn(e) { e.0 }),
+      storage
+      .list(
+        prefix="item:",
+        start_after="item:2",
+        end="item:5",
+        reverse=true,
+        limit=2,
+        allow_concurrency=true,
+        no_cache=true,
+      )
+      .map(fn(e) { e.0 }),
       ["item:4", "item:3"],
     )
     assert_eq(
-      kv.list(prefix="item:", start_after="item:1", end="item:4").map(fn(e) { e.0 }),
+      kv
+      .list(prefix="item:", start_after="item:1", end="item:4")
+      .map(fn(e) { e.0 }),
       ["item:2", "item:3"],
     )
     assert_eq(

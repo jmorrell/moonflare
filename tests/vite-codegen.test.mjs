@@ -383,10 +383,10 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
       "Self",
       "String",
       "http_method? : String",
-      "headers? : Array[(String, String)]",
+      "headers? : &@http.ToHeaders",
       "body? : Bytes",
     ]);
-    expect(serviceFetch.returnType).toBe("FetchResponse");
+    expect(serviceFetch.returnType).toBe("@http.Response");
 
     const stubFetch = parsed.methods.find(
       (m) => m.struct === "DurableObjectStub" && m.name === "fetch",
@@ -395,7 +395,7 @@ describe(".mbti parser parses all public functions in packages/moonflare/binding
       "Self",
       "String",
       "http_method? : String",
-      "headers? : Array[(String, String)]",
+      "headers? : &@http.ToHeaders",
       "body? : Bytes",
     ]);
 
@@ -2345,9 +2345,10 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       expect(gen.content).toContain("pub fn AppEnv::spread_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
       expect(gen.content).toContain("pub fn AppEnv::comp_svc(self : AppEnv) -> @bindings.ServiceFetcher");
       expect(gen.content).toContain("pub fn AppEnv::comp_do(self : AppEnv) -> @bindings.DurableObjectNamespace");
-      // Local DO still gets typed namespace + fetch_http on stub.
+      // Local DO still gets typed namespace + fetch on stub returning @http.Response.
       expect(gen.content).toContain("pub fn AppEnv::local_do(self : AppEnv) -> NotesNamespace");
-      expect(gen.content).toContain("pub async fn NotesStub::fetch_http(");
+      expect(gen.content).toContain("pub async fn NotesStub::fetch(");
+      expect(gen.content).toContain(") -> @http.Response raise @runtime.HostError");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

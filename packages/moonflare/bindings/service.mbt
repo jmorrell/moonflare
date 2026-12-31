@@ -1,34 +1,17 @@
 ///|
-extern "js" fn js_service_fetch(
-  svc : @runtime.JsAny,
-  url : String,
-  http_method : String,
-  headers : @runtime.JsAny,
-  body : Bytes,
-) -> @runtime.JsAny =
-  #| (svc, url, method, headers, body) => {
-  #|   const m = method.toUpperCase();
-  #|   const init = { method: m, headers };
-  #|   if (m !== "GET" && m !== "HEAD" && body && body.byteLength > 0) {
-  #|     init.body = body;
-  #|   }
-  #|   return svc.fetch(url, init);
-  #| }
-
-///|
 extern "js" fn js_service_rpc(
-  svc : @runtime.JsAny,
+  svc : @cf_sys.JsValue,
   method_name : String,
-  args : @runtime.JsAny,
-) -> @runtime.JsAny =
+  args : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (svc, methodName, args) => Promise.resolve().then(() => svc[methodName](...args))
 
 ///|
 extern "js" fn js_service_resolve_export(
-  ctx : @runtime.JsAny,
+  ctx : @cf_sys.JsValue,
   export_name : String,
-  props : @runtime.JsAny,
-) -> @runtime.JsAny =
+  props : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (ctx, exportName, props) => {
   #|   const exportsObj = (ctx && ctx.exports) || (globalThis.__mf_cf_workers && globalThis.__mf_cf_workers.exports);
   #|   const target = exportsObj ? exportsObj[exportName] : undefined;
@@ -60,48 +43,52 @@ pub fn ServiceFetcher::from_exports(
 }
 
 ///|
-fn ServiceFetcher::resolve_js(self : ServiceFetcher) -> @runtime.JsAny raise @runtime.HostError {
+fn ServiceFetcher::resolve_js(
+  self : ServiceFetcher,
+) -> @cf_sys.JsValue raise @runtime.HostError {
   match self.export_name {
     Some(name) =>
       match self.export_ctx {
         Some(ctx) => {
           let props_js = match self.props {
             Some(p) => @runtime.json_to_js_val(p)
-            None => @js_ffi.js_undefined()
+            None => @cf_sys.js_undefined()
           }
           js_service_resolve_export(ctx.raw_js(), name, props_js)
         }
         None =>
-          raise @runtime.HostError("Missing ExecutionContext for export binding")
+          raise @runtime.HostError(
+            "Missing ExecutionContext for export binding",
+          )
       }
     None => self.env.js_binding(self.binding)
   }
 }
 
 ///|
+/// Return the underlying `@cf_sys.Fetcher` handle for this service binding.
+pub fn ServiceFetcher::raw_fetcher(
+  self : ServiceFetcher,
+) -> @cf_sys.Fetcher raise @runtime.HostError {
+  @cf_sys.Fetcher::from_js_value(self.resolve_js())
+}
+
+///|
+/// Send an HTTP request to this Service binding via `@cf_sys.Fetcher::fetch`
+/// and return the native streaming `@http.Response`.
 pub async fn ServiceFetcher::fetch(
   self : ServiceFetcher,
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> FetchResponse raise @runtime.HostError {
-  let svc = self.resolve_js()
-  let resp = @runtime.await_js(
-    js_service_fetch(
-      svc,
-      url,
-      http_method,
-      js_pairs_to_js_headers(headers),
-      body,
-    ),
-  )
-  let bytes = @js_ffi.js_as_bytes(@runtime.await_js(js_resp_bytes(resp)))
-  {
-    status: js_resp_status(resp),
-    headers: js_headers_to_pairs(js_resp_headers(resp)),
-    body: bytes,
+) -> @http.Response raise @runtime.HostError {
+  let fetcher = self.raw_fetcher()
+  let init = build_request_init(http_method, headers, body)
+  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~) catch {
+    err => raise to_host_err(err)
   }
+  @http.Response::from_js(resp.as_js_value())
 }
 
 ///|
@@ -113,11 +100,9 @@ pub async fn ServiceFetcher::rpc_js(
   args~ : Array[@cf_sys.JsValue] = [],
 ) -> @cf_sys.JsValue raise @runtime.HostError {
   let svc = self.resolve_js()
-  let js_args = @js_ffi.js_array_new()
-  for arg in args {
-    @js_ffi.js_array_push(js_args, arg)
-  }
-  @runtime.await_js(js_service_rpc(svc, method_name, js_args))
+  @runtime.await_js(
+    js_service_rpc(svc, method_name, @cf_sys.js_array_from_values(args)),
+  )
 }
 
 ///|
@@ -155,11 +140,7 @@ pub async fn ServiceFetcher::rpc(
 ///|
 pub fn on_service_fetch(
   class_name : String,
-  handler : async (
-    @runtime.ExecutionContext,
-    @runtime.Env,
-    @http.Request,
-  ) -> @http.Response raise Error,
+  handler : async (@runtime.ExecutionContext, @runtime.Env, @http.Request) -> @http.Response raise Error,
 ) -> Unit {
   register_js_service_fetch(class_name, async fn(raw_req, env, ctx) {
     let req = @http.Request::from_js(raw_req)
@@ -171,12 +152,7 @@ pub fn on_service_fetch(
 ///|
 pub fn on_service_rpc(
   class_name : String,
-  handler : async (
-    @runtime.ExecutionContext,
-    @runtime.Env,
-    String,
-    Array[Json],
-  ) -> Json raise Error,
+  handler : async (@runtime.ExecutionContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
   register_js_service_rpc(class_name, async fn(
     method_name,
@@ -184,13 +160,7 @@ pub fn on_service_rpc(
     env,
     ctx,
   ) {
-    let args : Array[Json] = []
-    let len = @js_ffi.js_array_len(raw_args)
-    for i = 0; i < len; i = i + 1 {
-      args.push(
-        @runtime.js_val_to_json_checked(@js_ffi.js_array_get(raw_args, i)),
-      )
-    }
+    let args = decode_json_array_checked(raw_args)
     let result = handler(ctx, env, method_name, args)
     @runtime.json_to_js_val(result)
   })

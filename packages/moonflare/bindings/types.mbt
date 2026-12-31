@@ -1,47 +1,4 @@
 ///|
-pub(all) struct FetchResponse {
-  status : Int
-  headers : Array[(String, String)]
-  body : Bytes
-}
-
-///|
-pub fn FetchResponse::text(self : FetchResponse) -> String {
-  @runtime.decode_utf8_lossy(self.body)
-}
-
-///|
-pub fn FetchResponse::json(
-  self : FetchResponse,
-) -> Json raise @runtime.HostError {
-  @runtime.parse_json(self.text())
-}
-
-///|
-pub fn FetchResponse::ok(self : FetchResponse) -> Bool {
-  self.status >= 200 && self.status < 300
-}
-
-///|
-pub fn FetchResponse::header(self : FetchResponse, name : String) -> String? {
-  for pair in self.headers {
-    let (k, v) = pair
-    if k.equal_ignore_ascii_case(name) {
-      return Some(v)
-    }
-  }
-  None
-}
-
-///|
-pub(all) struct DurableObjectRequest {
-  http_method : String
-  url : String
-  headers : Array[(String, String)]
-  body : Bytes
-}
-
-///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
 /// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
 /// with `pub using @pkg { type MyDo }`).
@@ -50,46 +7,32 @@ pub(all) struct DurableObjectRequest {
 /// implementations; override only what you need, and define any Workers RPC
 /// methods as normal `pub [async] fn MyDo::...`.
 pub(open) trait DurableObject {
-  async init(DurableObjectContext, @runtime.Env) -> Self raise Error
-  async fetch(Self, DurableObjectRequest) -> DurableObjectResponse raise Error = _
-  async alarm(Self) -> Unit raise Error = _
-  async web_socket_message(
-    Self,
-    WebSocket,
-    WebSocketMessage,
-  ) -> Unit raise Error = _
-  async web_socket_close(
-    Self,
-    WebSocket,
-    Int,
-    String,
-    Bool,
-  ) -> Unit raise Error = _
-  async web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
-  retryable_methods(Self) -> Array[String] = _
+  async fn init(DurableObjectContext, @runtime.Env) -> Self raise Error
+  async fn fetch(Self, @http.Request) -> @http.Response raise Error = _
+  async fn alarm(Self) -> Unit raise Error = _
+  async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit raise Error = _
+  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit raise Error = _
+  async fn web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
+  fn retryable_methods(Self) -> Array[String] = _
 }
 
 ///|
-impl DurableObject with fetch(_self, _req) {
-  DurableObjectResponse::new(
-    @runtime.encode_utf8("Durable Object does not implement fetch()"),
-    status=501,
-    headers=[("content-type", "text/plain; charset=utf-8")],
-  )
+impl DurableObject with fn fetch(_self, _req) {
+  @http.Response::text("Durable Object does not implement fetch()", status=501)
 }
 
 ///|
-impl DurableObject with alarm(_self) {
+impl DurableObject with fn alarm(_self) {
   ()
 }
 
 ///|
-impl DurableObject with web_socket_message(_self, _ws, _msg) {
+impl DurableObject with fn web_socket_message(_self, _ws, _msg) {
   ()
 }
 
 ///|
-impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
+impl DurableObject with fn web_socket_close(_self, ws, code, reason, _was_clean) {
   // Acknowledge close frames per Cloudflare Hibernation best practices.
   // Reserved status codes (1004, 1005, 1006, 1015) cannot be sent back in close().
   if code == 1004 ||
@@ -98,7 +41,9 @@ impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
     code == 1015 ||
     code < 1000 ||
     code >= 5000 {
-    ws.close(code=1000, reason="") catch { _ => () }
+    ws.close(code=1000, reason="") catch {
+      _ => ()
+    }
   } else {
     ws.close(code~, reason~) catch {
       _ => ws.close(code=1000, reason="") catch { _ => () }
@@ -107,12 +52,12 @@ impl DurableObject with web_socket_close(_self, ws, code, reason, _was_clean) {
 }
 
 ///|
-impl DurableObject with web_socket_error(_self, _ws, _error) {
+impl DurableObject with fn web_socket_error(_self, _ws, _error) {
   ()
 }
 
 ///|
-impl DurableObject with retryable_methods(_self) {
+impl DurableObject with fn retryable_methods(_self) {
   []
 }
 
@@ -150,9 +95,7 @@ pub(all) struct SqlStorageRawResult {
 }
 
 ///|
-pub fn SqlStorageRawResult::one(
-  self : SqlStorageRawResult,
-) -> Array[SqlValue]? {
+pub fn SqlStorageRawResult::one(self : SqlStorageRawResult) -> Array[SqlValue]? {
   if self.rows.length() > 0 {
     Some(self.rows[0])
   } else {
@@ -310,7 +253,7 @@ pub fn[T : ToJson] SyncKvStorage::put_value(
 pub(all) struct QueueMessage {
   id : String
   timestamp_ms : Int64
-  attempts : Int
+  attempts : Int32
   body : Json
   body_bytes : Bytes?
   raw_body : @cf_sys.JsValue
@@ -334,17 +277,15 @@ pub fn QueueMessage::body_structured(
 /// Batch of messages delivered to an `on_queue` consumer.
 ///
 /// After the handler completes, recorded batch-level (`ack_all`, `retry_all`)
-/// and per-message (`ack`, `retry`) actions are executed sequentially in
-/// identical order on both JS and WasmGC: `ack_all`, `retry_all`, per-message
-/// `ack`s, then per-message `retry`s (so per-message calls are never silently
-/// dropped when combined with `ack_all` or `retry_all`).
+/// and per-message (`ack`, `retry`) actions are executed sequentially:
+/// `ack_all`, `retry_all`, per-message `ack`s, then per-message `retry`s.
 pub(all) struct MessageBatch {
   queue_name : String
   messages : Array[QueueMessage]
   priv mut ack_all_flag : Bool
   priv mut retry_all_flag : Bool
   priv acks : Array[String]
-  priv retries : Array[(String, Int?)]
+  priv retries : Array[(String, Int32?)]
 }
 
 ///|
@@ -371,7 +312,7 @@ pub fn MessageBatch::ack(self : MessageBatch, id : String) -> Unit {
 pub fn MessageBatch::retry(
   self : MessageBatch,
   id : String,
-  delay_seconds? : Int,
+  delay_seconds? : Int32,
 ) -> Unit {
   self.retries.push((id, delay_seconds))
 }

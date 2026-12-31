@@ -1,70 +1,8 @@
 ///|
 #derive(FromJson)
 priv struct WsDoTestRow {
-  id : Int
+  id : Int32
   name : String
-}
-
-///|
-test "bindings: DurableObjectResponse::from_http preserves response fields" {
-  let headers = @http.Headers::new()
-  headers.set("content-type", "text/plain")
-  headers.set("x-custom", "yes")
-  let resp = @http.Response::new(
-    @runtime.encode_utf8("created"),
-    status=201,
-    headers~,
-  )
-  let do_resp = DurableObjectResponse::from_http(resp)
-  assert_eq(do_resp.status, 201)
-  assert_eq(@runtime.decode_utf8_lossy(do_resp.body), "created")
-  let mut found_custom = false
-  let mut found_content_type = false
-  for pair in do_resp.headers {
-    if pair.0 == "x-custom" && pair.1 == "yes" {
-      found_custom = true
-    }
-    if pair.0 == "content-type" && pair.1 == "text/plain" {
-      found_content_type = true
-    }
-  }
-  assert_eq(found_custom, true)
-  assert_eq(found_content_type, true)
-}
-
-///|
-test "bindings: DurableObjectResponse::new and websocket accessor" {
-  let r = DurableObjectResponse::new(
-    @runtime.encode_utf8("hello"),
-    status=201,
-    headers=[("x-a", "b")],
-  )
-  assert_eq(r.status, 201)
-  assert_eq(@runtime.decode_utf8_lossy(r.body), "hello")
-  assert_eq(r.headers.length(), 1)
-  match r.websocket() {
-    None => ()
-    Some(_) => fail("DurableObjectResponse::new must not carry a websocket")
-  }
-}
-
-///|
-test "bindings: from_http never honors spoofed x-moonflare-websocket-handle" {
-  let headers = @http.Headers::new()
-  headers.set("x-moonflare-websocket-handle", "99999")
-  headers.set("content-type", "text/plain")
-  let resp = @http.Response::new(
-    @runtime.encode_utf8("ok"),
-    status=200,
-    headers~,
-  )
-  let do_resp = DurableObjectResponse::from_http(resp)
-  assert_eq(do_resp.status, 200)
-  match do_resp.websocket() {
-    None => ()
-    Some(_) =>
-      fail("spoofed x-moonflare-websocket-handle must not produce a websocket")
-  }
 }
 
 ///|
@@ -160,16 +98,17 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
   assert_eq(SqlValue::from_json(Json::number(3.14)), SqlValue::Real(3.14))
   assert_eq(SqlValue::from_json(Json::number(1.0e20)), SqlValue::Real(1.0e20))
   assert_eq(SqlValue::from_json(Json::string("hi")), SqlValue::Text("hi"))
+  assert_eq(SqlValue::from_json({ "k": 1 }), SqlValue::Text("{\"k\":1}"))
   assert_eq(
-    SqlValue::from_json({ "k": 1 }),
-    SqlValue::Text("{\"k\":1}"),
-  )
-  assert_eq(
-    SqlValue::from_json(Json::number(9223372036854775807.0, repr="9223372036854775807")),
+    SqlValue::from_json(
+      Json::number(9223372036854775807.0, repr="9223372036854775807"),
+    ),
     SqlValue::Int(9223372036854775807L),
   )
   assert_eq(
-    SqlValue::from_json(Json::number(-9223372036854775808.0, repr="-9223372036854775808")),
+    SqlValue::from_json(
+      Json::number(-9223372036854775808.0, repr="-9223372036854775808"),
+    ),
     SqlValue::Int(-9223372036854775808L),
   )
 }

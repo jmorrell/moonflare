@@ -42,7 +42,7 @@ pub async fn SseWriter::send(
   data : String,
   event? : String,
   id? : String,
-  retry? : Int,
+  retry? : Int32,
 ) -> Unit raise @runtime.HostError {
   let buf = StringBuilder()
   match event {
@@ -102,17 +102,10 @@ pub async fn SseWriter::comment(
 
 ///|
 /// Close the underlying event stream.
-pub async fn SseWriter::close(self : SseWriter) -> Unit raise @runtime.HostError {
+pub async fn SseWriter::close(
+  self : SseWriter,
+) -> Unit raise @runtime.HostError {
   self.writer.close()
-}
-
-///|
-fn copy_headers_for_stream(headers : Headers) -> Headers {
-  let out = Headers::new()
-  for pair in headers.items {
-    out.append(pair.0, pair.1)
-  }
-  out
 }
 
 ///|
@@ -121,12 +114,15 @@ fn copy_headers_for_stream(headers : Headers) -> Headers {
 /// is closed when it finishes, or aborted with the error reason if it raises.
 pub async fn Response::sse(
   producer : async (SseWriter) -> Unit raise Error,
-  status~ : Int = 200,
-  headers~ : Headers = Headers::new(),
+  status~ : Int32 = 200,
+  headers? : &ToHeaders,
 ) -> Response raise @runtime.HostError {
   let (stream, writer) = create_stream_pair()
   let sse = SseWriter::new(writer)
-  let response_headers = copy_headers_for_stream(headers)
+  let response_headers = match headers {
+    Some(h) => Headers::from(h)
+    None => Headers::new()
+  }
   response_headers.set("cache-control", "no-cache")
   let response = Response::stream(
     stream,

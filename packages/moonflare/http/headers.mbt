@@ -1,4 +1,11 @@
 ///|
+/// Conversion trait accepted anywhere HTTP headers can be supplied
+/// (`Headers`, `Array[(String, String)]`, or `Map[String, String]`).
+pub(open) trait ToHeaders {
+  fn to_header_pairs(Self) -> Array[(String, String)]
+}
+
+///|
 /// Case-insensitive HTTP header collection preserving insertion order.
 struct Headers {
   mut items : Array[(String, String)]
@@ -8,6 +15,43 @@ struct Headers {
 pub fn Headers::new() -> Headers {
   let items : Array[(String, String)] = []
   { items, }
+}
+
+///|
+/// Construct a `Headers` collection from any `ToHeaders` value.
+pub fn Headers::from(headers : &ToHeaders) -> Headers {
+  let out = Headers::new()
+  for pair in headers.to_header_pairs() {
+    out.append(pair.0, pair.1)
+  }
+  out
+}
+
+///|
+fn headers_from_opt(headers : &ToHeaders?) -> Headers? {
+  match headers {
+    Some(h) => Some(Headers::from(h))
+    None => None
+  }
+}
+
+///|
+pub impl ToHeaders for Headers with fn to_header_pairs(self) {
+  self.items.copy()
+}
+
+///|
+pub impl ToHeaders for Array[(String, String)] with fn to_header_pairs(self) {
+  self.copy()
+}
+
+///|
+pub impl ToHeaders for Map[String, String] with fn to_header_pairs(self) {
+  let out : Array[(String, String)] = Array(capacity=self.length())
+  for k, v in self {
+    out.push((k, v))
+  }
+  out
 }
 
 ///|
@@ -71,10 +115,7 @@ pub fn Headers::delete(self : Headers, name : String) -> Unit {
 ///|
 /// Check whether any header with `name` exists.
 pub fn Headers::has(self : Headers, name : String) -> Bool {
-  match self.get(name) {
-    Some(_) => true
-    None => false
-  }
+  self.get(name) is Some(_)
 }
 
 ///|
@@ -85,7 +126,7 @@ pub fn Headers::entries(self : Headers) -> Array[(String, String)] {
 
 ///|
 /// Serialize headers to the wire protocol JSON array of `[name, value]` pairs.
-pub impl ToJson for Headers with to_json(self) {
+pub impl ToJson for Headers with fn to_json(self) {
   let out : Array[@json.Json] = []
   for pair in self.items {
     out.push([pair.0, pair.1])
@@ -95,7 +136,7 @@ pub impl ToJson for Headers with to_json(self) {
 
 ///|
 /// Deserialize headers from the wire protocol JSON array of `[name, value]` pairs.
-pub impl @json.FromJson for Headers with from_json(value, path) {
+pub impl @json.FromJson for Headers with fn from_json(value, path) {
   let headers = Headers::new()
   match value {
     Array(entries) =>

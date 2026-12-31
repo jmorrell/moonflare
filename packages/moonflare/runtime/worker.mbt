@@ -1,10 +1,25 @@
 ///|
+pub(all) struct EventPayload {
+  meta : String
+  body : Bytes
+}
+
+///|
+pub(all) struct EventResult {
+  meta : String
+  body : Bytes
+}
+
+///|
 async fn[T, E : Error] suspend(
   f : ((T) -> Unit, (E) -> Unit) -> Unit,
 ) -> T raise E = "%async.suspend"
 
 ///|
-extern "js" fn js_env_var_raw(env : JsAny, name : String) -> JsAny =
+extern "js" fn js_env_var_raw(
+  env : @cf_sys.JsValue,
+  name : String,
+) -> @cf_sys.JsValue =
   #| (env, name) => {
   #|   if (!env || typeof env !== "object") return null;
   #|   const v = env[name];
@@ -17,8 +32,8 @@ extern "js" fn js_env_var_raw(env : JsAny, name : String) -> JsAny =
 
 ///|
 extern "js" fn js_promise_then(
-  p : JsAny,
-  on_ok : (JsAny) -> Unit,
+  p : @cf_sys.JsValue,
+  on_ok : (@cf_sys.JsValue) -> Unit,
   on_err : (String) -> Unit,
 ) -> Unit =
   #| (p, ok, err) => {
@@ -30,21 +45,15 @@ extern "js" fn js_promise_then(
 
 ///|
 extern "js" fn js_new_promise(
-  executor : ((JsAny) -> Unit, (String) -> Unit) -> Unit,
-) -> JsAny =
+  executor : ((@cf_sys.JsValue) -> Unit, (String) -> Unit) -> Unit,
+) -> @cf_sys.JsValue =
   #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg) => reject(new Error(msg))))
 
 ///|
-extern "js" fn js_global_wait_until(promise : JsAny) -> Unit =
-  #| (p) => {
-  #|   const mod = globalThis && globalThis.__mf_cf_workers;
-  #|   if (mod && typeof mod.waitUntil === "function") {
-  #|     mod.waitUntil(p);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
+extern "js" fn js_ctx_wait_until(
+  ctx : @cf_sys.JsValue,
+  promise : @cf_sys.JsValue,
+) -> Unit =
   #| (ctx, p) => {
   #|   if (ctx && typeof ctx.waitUntil === "function") {
   #|     ctx.waitUntil(p);
@@ -52,22 +61,7 @@ extern "js" fn js_ctx_wait_until(ctx : JsAny, promise : JsAny) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_ctx_props_raw(ctx : JsAny) -> JsAny =
-  #| (ctx) => {
-  #|   if (!ctx || ctx.props === undefined) return null;
-  #|   return ctx.props;
-  #| }
-
-///|
-extern "js" fn js_env_raw_value(env : JsAny, name : String) -> JsAny =
-  #| (env, name) => {
-  #|   if (!env || typeof env !== "object") return null;
-  #|   const v = env[name];
-  #|   return v === undefined ? null : v;
-  #| }
-
-///|
-extern "js" fn js_ctx_pass_through(ctx : JsAny) -> Unit =
+extern "js" fn js_ctx_pass_through(ctx : @cf_sys.JsValue) -> Unit =
   #| (ctx) => {
   #|   if (ctx && typeof ctx.passThroughOnException === "function") {
   #|     ctx.passThroughOnException();
@@ -75,8 +69,12 @@ extern "js" fn js_ctx_pass_through(ctx : JsAny) -> Unit =
   #| }
 
 ///|
+extern "js" fn js_ctx_is_stale(ctx : @cf_sys.JsValue) -> Bool =
+  #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
+
+///|
 /// Await any JavaScript Promise directly via MoonBit's CPS `%async.suspend`.
-pub async fn await_js(p : JsAny) -> JsAny raise HostError {
+pub async fn await_js(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise HostError {
   suspend(fn(on_ok, on_err) {
     js_promise_then(p, on_ok, fn(msg) { on_err(HostError(msg)) })
   })
@@ -95,7 +93,9 @@ pub fn run_async(f : async () -> Unit noraise) -> Unit {
 
 ///|
 /// Run a MoonBit async function and expose its completion as a native JS Promise.
-pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
+pub fn run_js_promise(
+  work : async () -> @cf_sys.JsValue raise Error,
+) -> @cf_sys.JsValue {
   js_new_promise(fn(resolve, reject) {
     run_async(async fn() noraise {
       try {
@@ -109,81 +109,57 @@ pub fn run_js_promise(work : async () -> JsAny raise Error) -> JsAny {
 }
 
 ///|
-/// Run `f` as a detached background task on the native JS target. There is no
-/// task cancellation on the JS target, so this simply runs `f` detached, with
-/// errors swallowed (handle them inside `f`).
+/// Run `f` as a detached background task on the native JS target.
 pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
-  run_async(async fn() noraise {
-    let _ = try {
-      f()
-    } catch {
-      _ => ()
-    }
-  })
+  run_async(async fn() noraise { let _ = f() catch { _ => () } })
 }
 
 ///|
-/// Native Cloudflare Workers `env` handle on the `js` target.
+/// Native Cloudflare Workers `env` handle.
 struct Env {
-  raw : JsAny
+  raw : @cf_sys.JsValue
 }
 
 ///|
 pub fn Env::new() -> Env {
-  { raw: @js_ffi.js_obj_new() }
+  { raw: @cf_sys.js_object_new(), }
 }
 
 ///|
-pub fn Env::from_js(raw : JsAny) -> Env {
+pub fn Env::from_js(raw : @cf_sys.JsValue) -> Env {
   { raw, }
 }
 
 ///|
-pub fn Env::raw_js(self : Env) -> JsAny {
+pub fn Env::raw_js(self : Env) -> @cf_sys.JsValue {
   self.raw
 }
 
 ///|
 /// Look up a Cloudflare binding object on `env[name]`, raising `HostError` if missing.
-pub fn Env::js_binding(self : Env, name : String) -> JsAny raise HostError {
-  let err_msg : Ref[String?] = { val: None }
-  let res = js_env_binding_try(self.raw, name, fn(msg) {
-    err_msg.val = Some(msg)
-  })
-  match err_msg.val {
-    Some(msg) => raise HostError(msg)
-    None => res
+pub fn Env::js_binding(
+  self : Env,
+  name : String,
+) -> @cf_sys.JsValue raise HostError {
+  @cf_sys.EnvLike::get_binding_js(self.raw, name) catch {
+    @cf_sys.CfError(msg) => raise HostError(msg)
   }
 }
 
 ///|
-pub impl @cf_sys.EnvLike for Env with get_binding_js(self, name) {
+pub impl @cf_sys.EnvLike for Env with fn get_binding_js(self, name) {
   @cf_sys.EnvLike::get_binding_js(self.raw, name)
 }
-
-///|
-extern "js" fn js_env_binding_try(
-  env : JsAny,
-  name : String,
-  set_err : (String) -> Unit,
-) -> JsAny =
-  #| (env, name, setErr) => {
-  #|   if (!env || typeof env !== "object" || env[name] == null) {
-  #|     setErr(`Missing Cloudflare binding: ${name}`);
-  #|     return null;
-  #|   }
-  #|   return env[name];
-  #| }
 
 ///|
 /// Read a plain text environment variable or secret directly from `env[name]`.
 #warnings("-67-24")
 pub async fn Env::var_opt(self : Env, name : String) -> String? raise HostError {
   let v = js_env_var_raw(self.raw, name)
-  if @js_ffi.js_is_nullish(v) {
+  if @cf_sys.js_is_nullish(v) {
     None
   } else {
-    Some(@js_ffi.js_as_string(v))
+    Some(@cf_sys.js_as_string(v))
   }
 }
 
@@ -203,8 +179,8 @@ pub async fn Env::var_required(
 /// Read a JSON environment variable / `bindings.json(...)` binding.
 #warnings("-67-24")
 pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
-  let v = js_env_raw_value(self.raw, name)
-  if @js_ffi.js_is_nullish(v) {
+  let v = @cf_sys.js_object_get(self.raw, name)
+  if @cf_sys.js_is_nullish(v) {
     None
   } else {
     let converted = js_val_to_json_checked(v)
@@ -222,35 +198,35 @@ pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
 }
 
 ///|
-/// Native Cloudflare Workers `ExecutionContext` handle on the `js` target.
+/// Native Cloudflare Workers `ExecutionContext` handle.
 struct ExecutionContext {
-  raw : JsAny
+  raw : @cf_sys.JsValue
   fallback_props : Json
 }
 
 ///|
 pub fn ExecutionContext::new(
-  _task_id : Int,
+  _task_id : Int32,
   props~ : Json = Json::null(),
 ) -> ExecutionContext {
-  { raw: @js_ffi.js_undefined(), fallback_props: props }
+  { raw: @cf_sys.js_undefined(), fallback_props: props, }
 }
 
 ///|
-pub fn ExecutionContext::from_js(raw : JsAny) -> ExecutionContext {
-  { raw, fallback_props: Json::null() }
+pub fn ExecutionContext::from_js(raw : @cf_sys.JsValue) -> ExecutionContext {
+  { raw, fallback_props: Json::null(), }
 }
 
 ///|
-pub fn ExecutionContext::raw_js(self : ExecutionContext) -> JsAny {
+pub fn ExecutionContext::raw_js(self : ExecutionContext) -> @cf_sys.JsValue {
   self.raw
 }
 
 ///|
 /// Read the `ctx.props` metadata attached to a loopback `WorkerEntrypoint` call.
 pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
-  let v = js_ctx_props_raw(self.raw)
-  if @js_ffi.js_is_nullish(v) {
+  let v = @cf_sys.js_object_get(self.raw, "props")
+  if @cf_sys.js_is_nullish(v) {
     self.fallback_props
   } else {
     js_val_to_json(v)
@@ -258,18 +234,12 @@ pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
 }
 
 ///|
-extern "js" fn js_ctx_is_stale(ctx : JsAny) -> Bool =
-  #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
-
-///|
 /// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
 /// without needing an `ExecutionContext`.
 pub fn wait_until(work : async () -> Unit noraise) -> Unit {
-  let promise = run_js_promise(async fn() {
-    work()
-    @js_ffi.js_undefined()
-  })
-  js_global_wait_until(promise)
+  @cf_sys.wait_until(work) catch {
+    _ => ()
+  }
 }
 
 ///|
@@ -283,7 +253,7 @@ pub fn ExecutionContext::wait_until(
   }
   let promise = run_js_promise(async fn() {
     work()
-    @js_ffi.js_undefined()
+    @cf_sys.js_undefined()
   })
   js_ctx_wait_until(self.raw, promise)
 }

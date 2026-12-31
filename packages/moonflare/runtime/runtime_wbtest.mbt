@@ -1,5 +1,5 @@
 ///|
-extern "js" fn js_make_test_env() -> JsAny =
+extern "js" fn js_make_test_env() -> @cf_sys.JsValue =
   #| () => ({
   #|   API_KEY: "secret-123",
   #|   PORT: 8080,
@@ -12,11 +12,11 @@ extern "js" fn js_make_test_env() -> JsAny =
   #| })
 
 ///|
-extern "js" fn js_make_resolved_promise(val : String) -> JsAny =
+extern "js" fn js_make_resolved_promise(val : String) -> @cf_sys.JsValue =
   #| (v) => Promise.resolve(v)
 
 ///|
-extern "js" fn js_make_rejected_promise(msg : String) -> JsAny =
+extern "js" fn js_make_rejected_promise(msg : String) -> @cf_sys.JsValue =
   #| (m) => Promise.reject(new Error(m))
 
 ///|
@@ -61,7 +61,7 @@ test "native JS json_to_js_val and js_val_to_json roundtrip" {
 }
 
 ///|
-extern "js" fn js_special_json_values() -> JsAny =
+extern "js" fn js_special_json_values() -> @cf_sys.JsValue =
   #| () => ({
   #|   date: new Date("2025-01-02T03:04:05.678Z"),
   #|   invalidDate: new Date(NaN),
@@ -74,7 +74,7 @@ extern "js" fn js_special_json_values() -> JsAny =
   #| })
 
 ///|
-extern "js" fn js_non_json_case(kind : String) -> JsAny =
+extern "js" fn js_non_json_case(kind : String) -> @cf_sys.JsValue =
   #| (kind) => {
   #|   switch (kind) {
   #|     case "u8": return new Uint8Array([1, 2, 3]);
@@ -132,7 +132,7 @@ test "native JS js_val_to_json_checked rejects non-JSON structured-clone values 
   ]
   for pair in cases {
     let (kind, expected_hint) = pair
-    let err_msg : Ref[String?] = { val: None }
+    let err_msg : Ref[String?] = { val: None, }
     let _ = Some(js_val_to_json_checked(js_non_json_case(kind))) catch {
       HostError(msg) => {
         err_msg.val = Some(msg)
@@ -158,7 +158,7 @@ test "native JS await_js bridges resolved and rejected promises" {
     }
     v
   })
-  assert_eq(@js_ffi.js_is_nullish(p), false)
+  assert_eq(@cf_sys.js_is_nullish(p), false)
 }
 
 ///|
@@ -169,7 +169,7 @@ test "now_ms returns positive Unix timestamp and sleep_ms resolves" {
   let _ = run_js_promise(async fn() {
     sleep_ms(1)
     done.val = true
-    @js_ffi.js_undefined()
+    @cf_sys.js_undefined()
   })
   // `t1 >= t0` holds synchronously as well
   assert_true(now_ms() >= t0)

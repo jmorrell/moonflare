@@ -1,5 +1,5 @@
 ///|
-extern "js" fn js_make_mock_env() -> @runtime.JsAny =
+extern "js" fn js_make_mock_env() -> @cf_sys.JsValue =
   #| () => ({})
 
 ///|
@@ -10,7 +10,7 @@ test "native JS binding handles construct cleanly" {
 }
 
 ///|
-extern "js" fn js_make_mock_tcp_socket() -> @runtime.JsAny =
+extern "js" fn js_make_mock_tcp_socket() -> @cf_sys.JsValue =
   #| () => ({
   #|   socket: {
   #|     readable: {},
@@ -33,11 +33,11 @@ test "native JS TcpSocket stores socket state locally (no global map)" {
   assert_eq(js_has_mf_tcp_sockets(), false)
   let state = js_make_mock_tcp_socket()
   let sock : TcpSocket = { state, }
-  assert_eq(@js_ffi.js_is_nullish(sock.state), false)
+  assert_eq(@cf_sys.js_is_nullish(sock.state), false)
 }
 
 ///|
-extern "js" fn js_install_test_fetch() -> @runtime.JsAny =
+extern "js" fn js_install_test_fetch() -> @cf_sys.JsValue =
   #| () => {
   #|   const previous = globalThis.fetch;
   #|   const calls = [];
@@ -62,9 +62,13 @@ extern "js" fn js_install_test_fetch() -> @runtime.JsAny =
   #|           reject(signal.reason || new Error("aborted"));
   #|           return;
   #|         }
+  #|         const keepalive = setTimeout(() => {}, 1000);
   #|         signal.addEventListener(
   #|           "abort",
-  #|           () => reject(signal.reason || new Error("aborted")),
+  #|           () => {
+  #|             clearTimeout(keepalive);
+  #|             reject(signal.reason || new Error("aborted"));
+  #|           },
   #|           { once: true },
   #|         );
   #|       });
@@ -101,7 +105,7 @@ extern "js" fn js_install_test_fetch() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_restore_test_fetch(state : @runtime.JsAny) -> Unit =
+extern "js" fn js_restore_test_fetch(state : @cf_sys.JsValue) -> Unit =
   #| (state) => {
   #|   globalThis.fetch = state.previous;
   #|   delete globalThis.__mf_test_fetch_calls;
@@ -112,115 +116,85 @@ extern "js" fn js_test_fetch_log() -> String =
   #| () => JSON.stringify(globalThis.__mf_test_fetch_calls || [])
 
 ///|
-test "native JS fetch_stream returns metadata, streams body, and supports timeout/redirect" {
-  let p = @runtime.run_js_promise(async fn() {
-    let fetch_state = js_install_test_fetch()
-    let stream_resp = fetch_stream(
-      "https://example.com/stream",
-      timeout_ms=250,
-      redirect="manual",
-      headers=[("x-req", "1")],
-    ) catch {
-      _ => {
-        status: 0,
-        url: "",
-        redirected: false,
-        headers: @http.Headers::new(),
-        body: @http.ReadableStream::from_bytes(b""),
-      }
-    }
-    assert_eq(stream_resp.status, 200)
-    assert_eq(stream_resp.url, "https://example.com/stream")
-    assert_eq(stream_resp.redirected, false)
-    assert_eq(stream_resp.ok(), true)
-    assert_eq(stream_resp.header("x-test"), Some("yes"))
-    assert_eq(stream_resp.header("missing"), None)
-    let stream_text = stream_resp.text() catch { _ => "" }
-    assert_eq(stream_text, "hello streamed")
-    let log1 = js_test_fetch_log()
-    assert_eq(log1.contains("\"redirect\":\"manual\""), true)
-    assert_eq(log1.contains("\"hasSignal\":true"), true)
-    assert_eq(log1.contains("[\"x-req\",\"1\"]"), true)
-    let bytes_resp = fetch_stream("https://example.com/redir/bytes") catch {
-      _ => {
-        status: 0,
-        url: "",
-        redirected: false,
-        headers: @http.Headers::new(),
-        body: @http.ReadableStream::from_bytes(b""),
-      }
-    }
-    assert_eq(bytes_resp.redirected, true)
-    let bytes = bytes_resp.bytes() catch { _ => b"" }
-    assert_eq(@runtime.decode_utf8_lossy(bytes), "abcdef")
-    let json_resp = fetch_stream("https://example.com/json") catch {
-      _ => {
-        status: 0,
-        url: "",
-        redirected: false,
-        headers: @http.Headers::new(),
-        body: @http.ReadableStream::from_bytes(b""),
-      }
-    }
-    let parsed = json_resp.json() catch { _ => Json::null() }
-    let json_ok : Ref[Bool] = { val: false, }
-    match parsed {
-      Object(obj) =>
-        match obj.get("ok") {
-          Some(True) => json_ok.val = true
-          _ => ()
-        }
-      _ => ()
-    }
-    assert_eq(json_ok.val, true)
-    let cancel_ok : Ref[Bool] = { val: false, }
-    let cancel_resp = fetch_stream("https://example.com/stream") catch {
-      _ => {
-        status: 0,
-        url: "",
-        redirected: false,
-        headers: @http.Headers::new(),
-        body: @http.ReadableStream::from_bytes(b""),
-      }
-    }
-    cancel_resp.cancel() catch {
-      _ => ()
-    }
-    cancel_ok.val = true
-    assert_eq(cancel_ok.val, true)
-    let buffered = fetch(
-      "https://example.com/buffered",
-      timeout_ms=50,
-      redirect="error",
-    ) catch {
-      _ => { status: 0, headers: [], body: b"", }
-    }
-    assert_eq(buffered.status, 200)
-    assert_eq(buffered.text(), "buffered-body")
-    let log2 = js_test_fetch_log()
-    assert_eq(log2.contains("\"redirect\":\"error\""), true)
-    let timed_out : Ref[Bool] = { val: false, }
-    let _timeout_resp = fetch_stream("https://example.com/hang", timeout_ms=10) catch {
-      @runtime.HostError(_) => {
-        timed_out.val = true
-        {
-          status: 0,
-          url: "",
-          redirected: false,
-          headers: @http.Headers::new(),
-          body: @http.ReadableStream::from_bytes(b""),
-        }
-      }
-    }
-    assert_eq(timed_out.val, true)
-    js_restore_test_fetch(fetch_state)
-    @js_ffi.js_undefined()
+async test "native JS fetch returns streaming @http.Response with metadata, body consumers, cancel, cf options, and timeout/redirect" {
+  let fetch_state = js_install_test_fetch()
+  defer js_restore_test_fetch(fetch_state)
+  let stream_resp = fetch(
+    "https://example.com/stream",
+    timeout_ms=250,
+    redirect="manual",
+    headers=[("x-req", "1")],
+  )
+  assert_eq(stream_resp.status(), 200)
+  assert_eq(stream_resp.url(), "https://example.com/stream")
+  assert_eq(stream_resp.redirected(), false)
+  assert_eq(stream_resp.ok(), true)
+  assert_eq(stream_resp.header("x-test"), Some("yes"))
+  assert_eq(stream_resp.header("missing"), None)
+  assert_eq(stream_resp.headers().get("x-test"), Some("yes"))
+  let stream_text = stream_resp.read_text()
+  assert_eq(stream_text, "hello streamed")
+  let log1 = js_test_fetch_log()
+  assert_eq(log1.contains("\"redirect\":\"manual\""), true)
+  assert_eq(log1.contains("\"hasSignal\":true"), true)
+  assert_eq(log1.contains("[\"x-req\",\"1\"]"), true)
+
+  let bytes_resp = fetch("https://example.com/redir/bytes", headers={
+    "x-map": "2",
   })
-  assert_eq(@js_ffi.js_is_nullish(p), false)
+  assert_eq(bytes_resp.redirected(), true)
+  let bytes = bytes_resp.read_bytes()
+  assert_eq(@runtime.decode_utf8_lossy(bytes), "abcdef")
+  let log_map = js_test_fetch_log()
+  assert_eq(log_map.contains("[\"x-map\",\"2\"]"), true)
+
+  let json_resp = fetch("https://example.com/json")
+  let parsed = json_resp.read_json()
+  let json_ok : Ref[Bool] = { val: false, }
+  match parsed {
+    Object(obj) =>
+      match obj.get("ok") {
+        Some(True) => json_ok.val = true
+        _ => ()
+      }
+    _ => ()
+  }
+  assert_eq(json_ok.val, true)
+
+  let cancel_resp = fetch("https://example.com/stream")
+  assert_true(cancel_resp.body() is Some(_))
+  cancel_resp.cancel()
+
+  let cf_opts = @cf_sys.RequestInitCfProperties::new(
+    cache_everything=true,
+    cache_ttl=120.0,
+    polish=@cf_sys.RequestInitCfPropertiesPolish::Lossless,
+  )
+  let buffered = fetch(
+    "https://example.com/buffered",
+    timeout_ms=50,
+    redirect="error",
+    cf=cf_opts,
+  )
+  assert_eq(buffered.status(), 200)
+  assert_eq(buffered.read_text(), "buffered-body")
+  let log2 = js_test_fetch_log()
+  assert_eq(log2.contains("\"redirect\":\"error\""), true)
+  assert_true(log2.contains("\"cacheEverything\":true"))
+  assert_true(log2.contains("\"cacheTtl\":120"))
+  assert_true(log2.contains("\"polish\":\"lossless\""))
+
+  let timed_out = try {
+    let _ = fetch("https://example.com/hang", timeout_ms=10)
+    false
+  } catch {
+    @runtime.HostError(_) => true
+  }
+  assert_eq(timed_out, true)
 }
 
 ///|
-extern "js" fn js_capture_console_install() -> @runtime.JsAny =
+extern "js" fn js_capture_console_install() -> @cf_sys.JsValue =
   #| () => {
   #|   const calls = [];
   #|   const prev = { log: console.log, warn: console.warn, error: console.error };
@@ -231,7 +205,7 @@ extern "js" fn js_capture_console_install() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_capture_console_restore(state : @runtime.JsAny) -> Unit =
+extern "js" fn js_capture_console_restore(state : @cf_sys.JsValue) -> Unit =
   #| (state) => {
   #|   console.log = state.prev.log;
   #|   console.warn = state.prev.warn;
@@ -239,17 +213,14 @@ extern "js" fn js_capture_console_restore(state : @runtime.JsAny) -> Unit =
   #| }
 
 ///|
-extern "js" fn js_capture_console_json(state : @runtime.JsAny) -> String =
+extern "js" fn js_capture_console_json(state : @cf_sys.JsValue) -> String =
   #| (state) => JSON.stringify(state.calls)
 
 ///|
 test "native JS structured logging forwards to console with and without data" {
   let state = js_capture_console_install()
   @runtime.log_info("hello")
-  @runtime.log_info(
-    "with-data",
-    data={ "n": 3 },
-  )
+  @runtime.log_info("with-data", data={ "n": 3 })
   @runtime.log_warn("warned")
   @runtime.log_warn("warn-data", data=Json::string("w"))
   @runtime.log_error("failed")
@@ -257,13 +228,12 @@ test "native JS structured logging forwards to console with and without data" {
   let captured = js_capture_console_json(state)
   js_capture_console_restore(state)
   assert_eq(
-    captured,
-    "[[\"log\",\"hello\"],[\"log\",\"with-data\",{\"n\":3}],[\"warn\",\"warned\"],[\"warn\",\"warn-data\",\"w\"],[\"error\",\"failed\"],[\"error\",\"failed-data\",[\"boom\"]]]",
+    captured, "[[\"log\",\"hello\"],[\"log\",\"with-data\",{\"n\":3}],[\"warn\",\"warned\"],[\"warn\",\"warn-data\",\"w\"],[\"error\",\"failed\"],[\"error\",\"failed-data\",[\"boom\"]]]",
   )
 }
 
 ///|
-extern "js" fn js_make_mock_tcp_reader_socket() -> @runtime.JsAny =
+extern "js" fn js_make_mock_tcp_reader_socket() -> @cf_sys.JsValue =
   #| () => {
   #|   const backing = new Uint8Array([99, 10, 20, 30, 40, 88]).buffer;
   #|   const u8Slice = new Uint8Array(backing, 1, 3); // [10, 20, 30]
@@ -298,7 +268,7 @@ extern "js" fn js_make_mock_tcp_reader_socket() -> @runtime.JsAny =
 
 ///|
 async test "native JS TcpSocket::read preserves sliced Uint8Array, DataView, TypedArray, and ArrayBuffer" {
-  let sock : TcpSocket = { state: js_make_mock_tcp_reader_socket() }
+  let sock : TcpSocket = { state: js_make_mock_tcp_reader_socket(), }
   assert_eq(sock.read(), Some(b"\x0a\x14\x1e"))
   assert_eq(sock.read(), Some(b"\x14\x1e\x28"))
   assert_eq(sock.read(), Some(b"\x01\x02\x03\x04"))
@@ -307,7 +277,7 @@ async test "native JS TcpSocket::read preserves sliced Uint8Array, DataView, Typ
 }
 
 ///|
-extern "js" fn js_make_queue_parity_batch() -> @runtime.JsAny =
+extern "js" fn js_make_queue_parity_batch() -> @cf_sys.JsValue =
   #| () => {
   #|   const events = [];
   #|   const backing = new Uint8Array([0xff, 0x10, 0x20, 0x30, 0xee]).buffer;
@@ -335,7 +305,7 @@ extern "js" fn js_make_queue_parity_batch() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_install_queue_sink() -> @runtime.JsAny =
+extern "js" fn js_install_queue_sink() -> @cf_sys.JsValue =
   #| () => {
   #|   const prev = globalThis.__mf_js_sink;
   #|   const sink = {};
@@ -344,7 +314,7 @@ extern "js" fn js_install_queue_sink() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_restore_queue_sink(state : @runtime.JsAny) -> Unit =
+extern "js" fn js_restore_queue_sink(state : @cf_sys.JsValue) -> Unit =
   #| (state) => {
   #|   if (state.prev === undefined) delete globalThis.__mf_js_sink;
   #|   else globalThis.__mf_js_sink = state.prev;
@@ -352,11 +322,11 @@ extern "js" fn js_restore_queue_sink(state : @runtime.JsAny) -> Unit =
 
 ///|
 extern "js" fn js_invoke_registered_queue(
-  state : @runtime.JsAny,
-  batch : @runtime.JsAny,
-  env : @runtime.JsAny,
-  ctx : @runtime.JsAny,
-) -> @runtime.JsAny =
+  state : @cf_sys.JsValue,
+  batch : @cf_sys.JsValue,
+  env : @cf_sys.JsValue,
+  ctx : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (state, batch, env, ctx) => {
   #|   const entry = state.sink && state.sink.queue;
   #|   if (typeof entry !== "function") throw new Error("No JS queue handler registered");
@@ -364,13 +334,13 @@ extern "js" fn js_invoke_registered_queue(
   #| }
 
 ///|
-extern "js" fn js_events_json(holder : @runtime.JsAny) -> String =
+extern "js" fn js_events_json(holder : @cf_sys.JsValue) -> String =
   #| (h) => JSON.stringify(h.events)
 
 ///|
 async test "native JS on_queue handles binary bodies and executes ack_all/retry_all/ack/retry sequentially" {
   let sink_state = js_install_queue_sink()
-  let seen_bodies : Ref[Array[(String, String, Bytes?)]] = { val: [] }
+  let seen_bodies : Ref[Array[(String, String, Bytes?)]] = { val: [], }
   on_queue((batch, _env, _ctx) => {
     assert_eq(batch.queue_name, "bin-queue")
     for m in batch.messages {
@@ -385,9 +355,9 @@ async test "native JS on_queue handles binary bodies and executes ack_all/retry_
   let _ = @runtime.await_js(
     js_invoke_registered_queue(
       sink_state,
-      @js_ffi.js_obj_prop(holder, "batch"),
+      @cf_sys.js_object_get(holder, "batch"),
       js_make_mock_env(),
-      @js_ffi.js_obj_new(),
+      @cf_sys.js_object_new(),
     ),
   )
   js_restore_queue_sink(sink_state)
@@ -396,10 +366,7 @@ async test "native JS on_queue handles binary bodies and executes ack_all/retry_
   assert_eq(seen_bodies.val[1], ("m-ab", "null", Some(b"\xde\xad")))
   assert_eq(seen_bodies.val[2], ("m-view", "null", Some(b"\x10\x20\x30")))
   assert_eq(seen_bodies.val[3], ("m-empty", "null", Some(b"")))
-  assert_eq(
-    seen_bodies.val[4],
-    ("m-json", "{\"hello\":\"world\"}", None),
-  )
+  assert_eq(seen_bodies.val[4], ("m-json", "{\"hello\":\"world\"}", None))
   assert_eq(
     js_events_json(holder),
     "[[\"ackAll\"],[\"retryAll\"],[\"ack\",\"m-u8\"],[\"retry\",\"m-json\",{\"delaySeconds\":30}]]",
@@ -407,29 +374,12 @@ async test "native JS on_queue handles binary bodies and executes ack_all/retry_
 }
 
 ///|
-async test "fetch passes typed @cf_sys.RequestInitCfProperties directly" {
-  let fetch_state = js_install_test_fetch()
-  let cf_opts = @cf_sys.RequestInitCfProperties::new(
-    cache_everything=true,
-    cache_ttl=120.0,
-    polish=@cf_sys.RequestInitCfPropertiesPolish::Lossless,
-  )
-  let resp = fetch("https://example.com/buffered", cf=cf_opts)
-  assert_eq(resp.status, 200)
-  let log = js_test_fetch_log()
-  js_restore_test_fetch(fetch_state)
-  assert_true(log.contains("\"cacheEverything\":true"))
-  assert_true(log.contains("\"cacheTtl\":120"))
-  assert_true(log.contains("\"polish\":\"lossless\""))
-}
-
-///|
 extern "js" fn js_invoke_registered_tail(
-  state : @runtime.JsAny,
-  events : @runtime.JsAny,
-  env : @runtime.JsAny,
-  ctx : @runtime.JsAny,
-) -> @runtime.JsAny =
+  state : @cf_sys.JsValue,
+  events : @cf_sys.JsValue,
+  env : @cf_sys.JsValue,
+  ctx : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (state, events, env, ctx) => {
   #|   const entry = state.sink && state.sink.tail;
   #|   if (typeof entry !== "function") throw new Error("No JS tail handler registered");
@@ -437,7 +387,7 @@ extern "js" fn js_invoke_registered_tail(
   #| }
 
 ///|
-extern "js" fn js_make_tail_events() -> @runtime.JsAny =
+extern "js" fn js_make_tail_events() -> @cf_sys.JsValue =
   #| () => ([{
   #|   event: { request: { method: "GET", url: "https://example.com/", headers: {} } },
   #|   eventTimestamp: 1700000000000,
@@ -455,14 +405,14 @@ extern "js" fn js_make_tail_events() -> @runtime.JsAny =
 ///|
 async test "on_tail delivers typed TraceLog, TraceException, and raw JsValue" {
   let sink_state = js_install_queue_sink()
-  let captured : Ref[Array[TailEvent]] = { val: [] }
-  on_tail((events, _env, _ctx) => { captured.val = events })
+  let captured : Ref[Array[TailEvent]] = { val: [], }
+  on_tail((events, _env, _ctx) => captured.val = events)
   let _ = @runtime.await_js(
     js_invoke_registered_tail(
       sink_state,
       js_make_tail_events(),
       js_make_mock_env(),
-      @js_ffi.js_obj_new(),
+      @cf_sys.js_object_new(),
     ),
   )
   js_restore_queue_sink(sink_state)
@@ -481,7 +431,7 @@ async test "on_tail delivers typed TraceLog, TraceException, and raw JsValue" {
 }
 
 ///|
-extern "js" fn js_make_mock_ws() -> @runtime.JsAny =
+extern "js" fn js_make_mock_ws() -> @cf_sys.JsValue =
   #| () => {
   #|   let att = null;
   #|   return {
@@ -491,7 +441,7 @@ extern "js" fn js_make_mock_ws() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_make_mock_rpc_env() -> @runtime.JsAny =
+extern "js" fn js_make_mock_rpc_env() -> @cf_sys.JsValue =
   #| () => ({
   #|   SVC: {
   #|     async echo(x) { return x; },
@@ -507,7 +457,7 @@ extern "js" fn js_make_mock_rpc_env() -> @runtime.JsAny =
   #| })
 
 ///|
-extern "js" fn js_make_mock_wf_step() -> @runtime.JsAny =
+extern "js" fn js_make_mock_wf_step() -> @cf_sys.JsValue =
   #| () => ({
   #|   async do(name, cb) {
   #|     return await cb({ step: { name, count: 1 }, attempt: 1 });
@@ -537,7 +487,7 @@ async test "lossless StructuredValue across WebSocket attachments, Workflows, an
   assert_eq(do_res, payload)
 
   // WorkflowStep::do_step_structured
-  let step : WorkflowStep = { raw: js_make_mock_wf_step() }
+  let step : WorkflowStep = { raw: js_make_mock_wf_step(), }
   let step_res = step.do_step_structured("lossless", fn(_ctx) { payload })
   assert_eq(step_res, payload)
 }

@@ -126,6 +126,13 @@ function resolveCfSysAlias(importedAliases) {
   return cfSysDirect;
 }
 
+function resolveHttpAlias(importedAliases) {
+  for (const [alias, pkgPath] of Object.entries(importedAliases || {})) {
+    if (pkgPath === "jmorrell/moonflare/http") return alias;
+  }
+  return null;
+}
+
 function renderAppEnvAccessor({
   entry,
   doNames,
@@ -309,33 +316,22 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const ownerAlias = spec.pkgAlias;
   const ownerAliases = spec.importMap || importedAliases || {};
   const preferredJsonAlias = sharedJsonAlias;
-  const hasHttpImport =
-    importedAliases?.http === "jmorrell/moonflare/http";
-  const hasUserFetchHttpRpc = spec.rpcMethods.some((m) => m.name === "fetch_http");
+  const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
     `struct ${stubName} {
   stub : @bindings.DurableObjectStub
 }`,
-    `pub async fn ${stubName}::fetch(
-  self : ${stubName},
-  url : String,
-  http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
-  body~ : Bytes = b"",
-) -> @bindings.FetchResponse raise @runtime.HostError {
-  self.stub.fetch(url, http_method~, headers~, body~)
-}`,
   ];
-  if (hasHttpImport && !hasUserFetchHttpRpc) {
+  if (httpAlias) {
     items.push(
-      `pub async fn ${stubName}::fetch_http(
+      `pub async fn ${stubName}::fetch(
   self : ${stubName},
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@${httpAlias}.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
-  self.stub.fetch_http(url, http_method~, headers~, body~)
+) -> @${httpAlias}.Response raise @runtime.HostError {
+  self.stub.fetch(url, http_method~, headers?, body~)
 }`,
     );
   }
@@ -363,36 +359,25 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   const ownerAlias = spec.pkgAlias;
   const ownerAliases = spec.importMap || importedAliases || {};
   const preferredJsonAlias = sharedJsonAlias;
-  const fetchMethod = spec.hasFetch
-    ? `pub async fn ${clientName}::fetch(
-  self : ${clientName},
-  url : String,
-  http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
-  body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
-  let resp = self.svc.fetch(url, http_method~, headers~, body~)
-  let out_headers = @http.Headers::new()
-  for pair in resp.headers {
-    out_headers.append(pair.0, pair.1)
-  }
-  @http.Response::new(resp.body, status=resp.status, headers=out_headers)
-}`
-    : `pub async fn ${clientName}::fetch(
-  self : ${clientName},
-  url : String,
-  http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
-  body~ : Bytes = b"",
-) -> @bindings.FetchResponse raise @runtime.HostError {
-  self.svc.fetch(url, http_method~, headers~, body~)
-}`;
+  const httpAlias = resolveHttpAlias(importedAliases);
   const items = [
     `struct ${clientName} {
   svc : @bindings.ServiceFetcher
 }`,
-    fetchMethod,
   ];
+  if (httpAlias) {
+    items.push(
+      `pub async fn ${clientName}::fetch(
+  self : ${clientName},
+  url : String,
+  http_method~ : String = "GET",
+  headers? : &@${httpAlias}.ToHeaders,
+  body~ : Bytes = b"",
+) -> @${httpAlias}.Response raise @runtime.HostError {
+  self.svc.fetch(url, http_method~, headers?, body~)
+}`,
+    );
+  }
   for (const method of spec.rpcMethods) {
     if (method.name === "fetch") continue; // avoid duplicate `fetch` on `<Svc>Client`
     items.push(

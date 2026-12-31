@@ -1,16 +1,5 @@
 ///|
-test "bindings: from_http preserves streaming body on js" {
-  let bytes = @runtime.encode_utf8("streamed-chunk")
-  let resp = @http.Response::stream(@http.ReadableStream::from_bytes(bytes))
-  let do_resp = DurableObjectResponse::from_http(resp)
-  match do_resp.stream_js {
-    Some(_) => ()
-    None => fail("streaming body must be preserved")
-  }
-}
-
-///|
-extern "js" fn js_make_mock_sql_state() -> @runtime.JsAny =
+extern "js" fn js_make_mock_sql_state() -> @cf_sys.JsValue =
   #| () => {
   #|   const calls = [];
   #|   return {
@@ -106,14 +95,14 @@ extern "js" fn js_make_mock_sql_state() -> @runtime.JsAny =
   #| }
 
 ///|
-extern "js" fn js_make_no_sql_state() -> @runtime.JsAny =
+extern "js" fn js_make_no_sql_state() -> @cf_sys.JsValue =
   #| () => ({
   #|   id: { toString: () => "no-sql-do", name: null },
   #|   storage: {},
   #| })
 
 ///|
-extern "js" fn js_mock_sql_calls_json(state : @runtime.JsAny) -> String =
+extern "js" fn js_mock_sql_calls_json(state : @cf_sys.JsValue) -> String =
   #| (state) => JSON.stringify(state.calls)
 
 ///|
@@ -141,16 +130,13 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
   // Bind all 5 SqlValue param types and verify exact JS types + lossless decoding
   // of Null, Int (safe + BigInt Int64::MAX/MIN), Real (3.14 + 1e20), Text, and
   // Blob (Uint8Array, ArrayBuffer, and non-zero byteOffset subarray).
-  let raw_res = ctx.storage.sql.exec_raw(
-    "SELECT TYPES",
-    params=[
-      SqlValue::Null,
-      SqlValue::Int(42L),
-      SqlValue::Real(3.14),
-      SqlValue::Text("hi"),
-      SqlValue::Blob(b"\xde\xbe\xef\xff"),
-    ],
-  )
+  let raw_res = ctx.storage.sql.exec_raw("SELECT TYPES", params=[
+    SqlValue::Null,
+    SqlValue::Int(42L),
+    SqlValue::Real(3.14),
+    SqlValue::Text("hi"),
+    SqlValue::Blob(b"\xde\xbe\xef\xff"),
+  ])
   assert_eq(raw_res.rows_read, 5_000_000_000L)
   assert_eq(raw_res.rows_written, 3_000_000_000L)
   assert_eq(
@@ -211,7 +197,7 @@ test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on
   assert_eq(ok_res.rows_read, 2L)
   assert_eq(ok_res.rows_written, 0L)
   // Row containing Uint8Array / ArrayBuffer must fail loudly and point to exec_raw.
-  let blob_err : Ref[String?] = { val: None }
+  let blob_err : Ref[String?] = { val: None, }
   let _ = Some(ctx.storage.sql.exec("SELECT TYPES")) catch {
     @runtime.HostError(msg) => {
       blob_err.val = Some(msg)
@@ -225,7 +211,7 @@ test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on
 }
 
 ///|
-extern "js" fn js_make_rich_do_storage_state() -> @runtime.JsAny =
+extern "js" fn js_make_rich_do_storage_state() -> @cf_sys.JsValue =
   #| () => {
   #|   const map = new Map();
   #|   const listCalls = [];
@@ -273,7 +259,7 @@ extern "js" fn js_make_rich_do_storage_state() -> @runtime.JsAny =
 
 ///|
 extern "js" fn js_rich_state_get_type(
-  state : @runtime.JsAny,
+  state : @cf_sys.JsValue,
   key : String,
 ) -> String =
   #| (state, key) => {
@@ -288,9 +274,7 @@ extern "js" fn js_rich_state_get_type(
   #| }
 
 ///|
-extern "js" fn js_rich_state_seed_raw(
-  state : @runtime.JsAny,
-) -> Unit =
+extern "js" fn js_rich_state_seed_raw(state : @cf_sys.JsValue) -> Unit =
   #| (state) => {
   #|   state.map.set("raw_ab", new Uint8Array([0xaa, 0xbb, 0xcc]).buffer);
   #|   const backing = new Uint8Array([9, 1, 2, 3, 9]);
@@ -306,7 +290,7 @@ extern "js" fn js_rich_state_seed_raw(
   #| }
 
 ///|
-extern "js" fn js_rich_state_calls_json(state : @runtime.JsAny) -> String =
+extern "js" fn js_rich_state_calls_json(state : @cf_sys.JsValue) -> String =
   #| (state) => JSON.stringify({ list: state.listCalls, kvList: state.kvListCalls })
 
 ///|
@@ -343,7 +327,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   assert_eq(kv.get_bytes("raw_sub"), Some(b"\x01\x02\x03"))
 
   // Type mismatch: get() on binary fails loudly; get_bytes() on string/null fails loudly
-  let json_on_bin_err : Ref[String?] = { val: None }
+  let json_on_bin_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get("bin:all")) catch {
     @runtime.HostError(msg) => {
       json_on_bin_err.val = Some(msg)
@@ -353,7 +337,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   assert_true(json_on_bin_err.val.unwrap_or("").contains("get_bytes"))
 
   kv.put("txt", Json::string("hello"))
-  let bin_on_txt_err : Ref[String?] = { val: None }
+  let bin_on_txt_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get_bytes("txt")) catch {
     @runtime.HostError(msg) => {
       bin_on_txt_err.val = Some(msg)
@@ -362,7 +346,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   }
   assert_true(bin_on_txt_err.val.unwrap_or("").contains("expected binary"))
 
-  let bin_on_null_err : Ref[String?] = { val: None }
+  let bin_on_null_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get_bytes("is_null")) catch {
     @runtime.HostError(msg) => {
       bin_on_null_err.val = Some(msg)
@@ -411,7 +395,10 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   assert_eq(js_rich_state_get_type(state, "s:big"), "bigint")
   kv.put_structured("s:huge", StructuredValue::BigInt(huge_pos))
   assert_eq(js_rich_state_get_type(state, "s:huge"), "bigint")
-  assert_eq(kv.get_structured("s:huge"), Some(StructuredValue::BigInt(huge_pos)))
+  assert_eq(
+    kv.get_structured("s:huge"),
+    Some(StructuredValue::BigInt(huge_pos)),
+  )
   kv.put_structured("s:date", StructuredValue::Date(1735689600000L))
   assert_eq(js_rich_state_get_type(state, "s:date"), "Date")
   kv.put_structured("s:map", StructuredValue::Map([]))
@@ -426,7 +413,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
 
   // Non-JSON structured values fail loudly when read via JSON get()
   for k in ["s:big", "s:huge", "s:map", "s:set"] {
-    let err : Ref[String?] = { val: None }
+    let err : Ref[String?] = { val: None, }
     let _ = Some(kv.get(k)) catch {
       @runtime.HostError(msg) => {
         err.val = Some(msg)
@@ -450,7 +437,7 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
     Some(StructuredValue::BigInt(huge_neg)),
   )
 
-  let bad_date_err : Ref[Bool] = { val: false }
+  let bad_date_err : Ref[Bool] = { val: false, }
   let _ = Some(kv.get_structured("raw_bad_date")) catch {
     @runtime.HostError(msg) => {
       bad_date_err.val = msg.contains("Invalid Date")
@@ -466,7 +453,13 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   kv.put("p:4", Json::number(4.0))
   let page1 = kv.list(prefix="p:", start="p:2", end="p:4")
   assert_eq(page1.map(fn(e) { e.0 }), ["p:2", "p:3"])
-  let page2 = kv.list(prefix="p:", start_after="p:1", end="p:4", reverse=true, limit=2)
+  let page2 = kv.list(
+    prefix="p:",
+    start_after="p:1",
+    end="p:4",
+    reverse=true,
+    limit=2,
+  )
   assert_eq(page2.map(fn(e) { e.0 }), ["p:3", "p:2"])
   let calls_json = js_rich_state_calls_json(state)
   assert_true(calls_json.contains("\"startAfter\":\"p:1\""))

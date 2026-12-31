@@ -1,21 +1,33 @@
 ///|
-extern "js" fn js_req_method(raw : @runtime.JsAny) -> String =
+/// Body consumption state tracked on `Request` to prevent double-consumption
+/// and to make `bytes()` → `body_stream()` replay consistent.
+#derive(Eq)
+priv enum BodyState {
+  Unread
+  Reading
+  Buffered
+  Streaming
+  Failed
+}
+
+///|
+extern "js" fn js_req_method(raw : @cf_sys.JsValue) -> String =
   #| (r) => (r.method || "GET").toUpperCase()
 
 ///|
-extern "js" fn js_req_url(raw : @runtime.JsAny) -> String =
+extern "js" fn js_req_url(raw : @cf_sys.JsValue) -> String =
   #| (r) => r.url || "https://localhost/"
 
 ///|
-extern "js" fn js_req_header(
-  raw : @runtime.JsAny,
+extern "js" fn js_obj_header_get(
+  raw : @cf_sys.JsValue,
   name : String,
-) -> @runtime.JsAny =
-  #| (r, name) => r.headers ? r.headers.get(name) : null
+) -> @cf_sys.JsValue =
+  #| (r, name) => r && r.headers && typeof r.headers.get === "function" ? r.headers.get(name) : null
 
 ///|
-extern "js" fn js_req_headers_all(
-  raw : @runtime.JsAny,
+extern "js" fn js_obj_headers_all(
+  raw : @cf_sys.JsValue,
   name : String,
   push : (String) -> Unit,
 ) -> Unit =
@@ -52,8 +64,8 @@ extern "js" fn js_req_headers_all(
   #| }
 
 ///|
-extern "js" fn js_req_headers_for_each(
-  raw : @runtime.JsAny,
+extern "js" fn js_obj_headers_for_each(
+  raw : @cf_sys.JsValue,
   push : (String, String) -> Unit,
 ) -> Unit =
   #| (r, push) => {
@@ -81,7 +93,7 @@ extern "js" fn js_req_headers_for_each(
   #| }
 
 ///|
-extern "js" fn js_req_bytes_promise(raw : @runtime.JsAny) -> @runtime.JsAny =
+extern "js" fn js_req_bytes_promise(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
   #| (r) => r.arrayBuffer().then((buf) => new Uint8Array(buf))
 
 ///|
@@ -99,13 +111,28 @@ fn parse_upper_method(m : String) -> Method {
 }
 
 ///|
-/// Incoming HTTP request backed directly by V8's native `Request` on the `js` target.
+/// Combine repeated header values according to RFC Fetch `Headers.get`
+/// semantics: `cookie` joins with `"; "`, all other headers join with `", "`.
+fn combine_header_values(name : String, values : Array[String]) -> String? {
+  if values.length() == 0 {
+    None
+  } else if values.length() == 1 {
+    Some(values[0])
+  } else if name.equal_ignore_ascii_case("cookie") {
+    Some(values.join("; "))
+  } else {
+    Some(values.join(", "))
+  }
+}
+
+///|
+/// Incoming HTTP request backed directly by V8's native `Request`.
 pub struct Request {
   http_method : Method
   url : Url
   priv mut params : Map[String, String]?
-  priv locals : Map[Int, TypedBox]
-  priv raw_req : @runtime.JsAny?
+  priv locals : Map[Int32, TypedBox]
+  priv raw_req : @cf_sys.JsValue?
   priv fallback_headers : Headers?
   priv mut cached_text : String?
   priv mut cached_bytes : Bytes?
@@ -118,16 +145,20 @@ pub struct Request {
 pub fn Request::new(
   http_method : Method,
   url : Url,
-  headers~ : Headers = Headers::new(),
+  headers? : &ToHeaders,
   body~ : Bytes = b"",
 ) -> Request {
+  let resolved_headers = match headers {
+    Some(h) => Headers::from(h)
+    None => Headers::new()
+  }
   {
     http_method,
     url,
     params: None,
     locals: Map([]),
     raw_req: None,
-    fallback_headers: Some(headers),
+    fallback_headers: Some(resolved_headers),
     cached_text: None,
     cached_bytes: Some(body),
     fallback_cf: @cf_sys.js_null(),
@@ -137,7 +168,7 @@ pub fn Request::new(
 
 ///|
 /// Wrap a native Cloudflare Workers JS `Request` without reading headers or body eagerly.
-pub fn Request::from_js(raw : @runtime.JsAny) -> Request {
+pub fn Request::from_js(raw : @cf_sys.JsValue) -> Request {
   {
     http_method: parse_upper_method(js_req_method(raw)),
     url: Url::parse(js_req_url(raw)),
@@ -182,7 +213,7 @@ pub fn Request::from_event(
         headers~,
         body=payload.body,
       )
-      { ..req, fallback_cf: cf }
+      { ..req, fallback_cf: cf, }
     }
     _ => raise @runtime.HostError("Invalid request metadata JSON")
   }
@@ -191,7 +222,8 @@ pub fn Request::from_event(
 ///|
 /// Lazily read the request body as UTF-8 text (cached after first read).
 pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
-  if self.body_state == Streaming || self.body_state == Reading ||
+  if self.body_state == Streaming ||
+    self.body_state == Reading ||
     self.body_state == Failed {
     raise @runtime.HostError("Body already used")
   }
@@ -238,29 +270,23 @@ async fn Request::read_raw_bytes(
 ) -> Bytes raise @runtime.HostError {
   match self.raw_req {
     Some(raw) => {
-      errdefer { self.body_state = Failed }
-      @js_ffi.js_as_bytes(@runtime.await_js(js_req_bytes_promise(raw)))
+      errdefer {
+        self.body_state = Failed
+      }
+      let v = @runtime.await_js(js_req_bytes_promise(raw))
+      @cf_sys.js_as_bytes(v) catch {
+        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
+      }
     }
     None => b""
   }
 }
 
 ///|
-fn Request::has_buffered_body(self : Request) -> Bool {
-  self.body_state == Buffered ||
-    (self.raw_req is None && self.cached_bytes is Some(_))
-}
-
-///|
-fn Request::cache_buffered_body(self : Request, bytes : Bytes) -> Unit {
-  self.cached_bytes = Some(bytes)
-  self.body_state = Buffered
-}
-
-///|
 /// Lazily read the raw request body bytes (cached after first read).
 pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
-  if self.body_state == Streaming || self.body_state == Reading ||
+  if self.body_state == Streaming ||
+    self.body_state == Reading ||
     self.body_state == Failed {
     raise @runtime.HostError("Body already used")
   }
@@ -294,11 +320,11 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
 pub fn Request::header(self : Request, name : String) -> String? {
   match self.raw_req {
     Some(raw) => {
-      let v = js_req_header(raw, name)
-      if @js_ffi.js_is_nullish(v) {
+      let v = js_obj_header_get(raw, name)
+      if @cf_sys.js_is_nullish(v) {
         None
       } else {
-        Some(@js_ffi.js_as_string(v))
+        Some(@cf_sys.js_as_string(v))
       }
     }
     None =>
@@ -311,16 +337,11 @@ pub fn Request::header(self : Request, name : String) -> String? {
 
 ///|
 /// Return all values for a request header by name (case-insensitive).
-///
-/// For native JS `Request::from_js`, `set-cookie` values are read individually
-/// via `Headers.getSetCookie()`; other repeated headers reflect the entries
-/// exposed by the underlying `Headers` object (note that Web Fetch `Headers`
-/// combines non-`set-cookie` duplicates on insertion).
 pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
   match self.raw_req {
     Some(raw) => {
       let out : Array[String] = []
-      js_req_headers_all(raw, name, fn(v) { out.push(v) })
+      js_obj_headers_all(raw, name, fn(v) { out.push(v) })
       out
     }
     None =>
@@ -337,7 +358,7 @@ pub fn Request::headers_all(self : Request, name : String) -> Array[String] {
 pub fn Request::headers(self : Request) -> Headers {
   let out = Headers::new()
   match self.raw_req {
-    Some(raw) => js_req_headers_for_each(raw, fn(k, v) { out.append(k, v) })
+    Some(raw) => js_obj_headers_for_each(raw, fn(k, v) { out.append(k, v) })
     None =>
       match self.fallback_headers {
         Some(h) =>
@@ -352,7 +373,10 @@ pub fn Request::headers(self : Request) -> Headers {
 
 ///|
 /// Set route parameters captured by the router.
-pub fn Request::set_params(self : Request, params : Map[String, String]) -> Unit {
+pub fn Request::set_params(
+  self : Request,
+  params : Map[String, String],
+) -> Unit {
   self.params = Some(params)
 }
 
@@ -372,15 +396,58 @@ pub fn Request::query(self : Request, name : String) -> String? {
 }
 
 ///|
-extern "js" fn js_req_cf(raw : @runtime.JsAny) -> @runtime.JsAny =
-  #| (raw) => (raw && raw.cf) ? raw.cf : null
+/// Look up all decoded values for a query parameter from the request URL.
+pub fn Request::query_all(self : Request, name : String) -> Array[String] {
+  self.url.query_get_all(name)
+}
+
+///|
+/// Store a typed value in this request's per-request locals map.
+pub fn[T] Request::set_local(
+  self : Request,
+  key : TypedKey[T],
+  value : T,
+) -> Unit {
+  self.locals.set(key.id, (key.box)(value))
+}
+
+///|
+/// Look up a typed value from this request's per-request locals map.
+pub fn[T] Request::get_local(self : Request, key : TypedKey[T]) -> T? {
+  match self.locals.get(key.id) {
+    Some(boxed) => (key.unbox)(boxed)
+    None => None
+  }
+}
+
+///|
+/// Remove a typed value from this request's per-request locals map.
+pub fn[T] Request::remove_local(self : Request, key : TypedKey[T]) -> Unit {
+  self.locals.remove(key.id)
+}
+
+///|
+/// Return a request view with `url.pathname` replaced while preserving
+/// method, query, headers, body, and shared per-request locals.
+pub fn Request::with_pathname(self : Request, pathname : String) -> Request {
+  { ..self, url: { ..self.url, pathname, }, }
+}
 
 ///|
 /// Access Cloudflare's `request.cf` metadata directly from the native request
 /// with zero `JSON.stringify` overhead.
 pub fn Request::cf(self : Request) -> CfProperties {
   match self.raw_req {
-    Some(raw) => CfProperties::from_js_value(js_req_cf(raw))
+    Some(raw) => {
+      let v = @cf_sys.js_object_get(raw, "cf")
+      CfProperties::from_js_value(
+        if @cf_sys.js_is_nullish(v) {
+          @cf_sys.js_null()
+        } else {
+          v
+        },
+      )
+    }
     None => CfProperties::from_js_value(self.fallback_cf)
   }
 }

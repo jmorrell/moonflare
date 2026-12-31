@@ -17,17 +17,15 @@ pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_o
 
 pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
 
-pub async fn fetch(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> FetchResponse raise @runtime.HostError
-
-pub async fn fetch_stream(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> StreamingFetchResponse raise @runtime.HostError
+pub async fn fetch(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @runtime.HostError
 
 pub fn on_durable_object_alarm(String, async (DurableObjectContext) -> Unit) -> Unit
 
 pub fn on_durable_object_alarm_with_env(String, async (DurableObjectContext, @runtime.Env) -> Unit) -> Unit
 
-pub fn on_durable_object_fetch(String, async (DurableObjectContext, DurableObjectRequest) -> DurableObjectResponse) -> Unit
+pub fn on_durable_object_fetch(String, async (DurableObjectContext, @http.Request) -> @http.Response) -> Unit
 
-pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @runtime.Env, DurableObjectRequest) -> DurableObjectResponse) -> Unit
+pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @runtime.Env, @http.Request) -> @http.Response) -> Unit
 
 pub fn on_durable_object_rpc(String, async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
@@ -55,7 +53,7 @@ pub fn on_workflow_run(String, async (@runtime.ExecutionContext, @runtime.Env, W
 
 pub fn service(@runtime.Env, String) -> ServiceFetcher
 
-pub fn websocket_upgrade_response(WebSocket, headers? : @http.Headers) -> @http.Response
+pub fn websocket_upgrade_response(WebSocket, headers? : &@http.ToHeaders) -> @http.Response
 
 // Errors
 #derive(@debug.Debug)
@@ -92,24 +90,6 @@ pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) 
 pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
 pub async fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
-pub(all) struct DurableObjectRequest {
-  http_method : String
-  url : String
-  headers : Array[(String, String)]
-  body : Bytes
-}
-
-pub struct DurableObjectResponse {
-  status : Int32
-  headers : Array[(String, String)]
-  body : Bytes
-  // private fields
-}
-pub fn DurableObjectResponse::from_http(@http.Response) -> Self
-pub fn DurableObjectResponse::new(Bytes, status? : Int32, headers? : Array[(String, String)]) -> Self
-pub fn DurableObjectResponse::websocket(Self) -> WebSocket?
-pub fn DurableObjectResponse::websocket_upgrade(WebSocket, headers? : @http.Headers) -> Self
-
 pub struct DurableObjectStorage {
   do_id : String
   sql : SqlStorage
@@ -138,8 +118,7 @@ pub struct DurableObjectStub {
   location_hint : String?
   // private fields
 }
-pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
-pub async fn DurableObjectStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
 pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
@@ -152,18 +131,9 @@ pub(all) struct EmailMessage {
   raw_size : Int32
   // private fields
 }
+pub fn EmailMessage::as_cf(Self) -> @cf_sys.ForwardableEmailMessage?
 pub fn EmailMessage::forward(Self, String) -> Unit
 pub fn EmailMessage::set_reject(Self, String) -> Unit
-
-pub(all) struct FetchResponse {
-  status : Int32
-  headers : Array[(String, String)]
-  body : Bytes
-}
-pub fn FetchResponse::header(Self, String) -> String?
-pub fn FetchResponse::json(Self) -> @json.Json raise @runtime.HostError
-pub fn FetchResponse::ok(Self) -> Bool
-pub fn FetchResponse::text(Self) -> String
 
 pub(all) struct MessageBatch {
   queue_name : String
@@ -201,8 +171,9 @@ pub struct ServiceFetcher {
   binding : String
   // private fields
 }
-pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> FetchResponse raise @runtime.HostError
+pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
 pub fn ServiceFetcher::from_exports(@runtime.ExecutionContext, String, props? : @json.Json) -> Self
+pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @runtime.HostError
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
 pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
 pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
@@ -235,20 +206,6 @@ pub fn SqlStorageResult::one(Self) -> @json.Json?
 pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise @json.JsonDecodeError
 pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
-
-pub(all) struct StreamingFetchResponse {
-  status : Int32
-  url : String
-  redirected : Bool
-  headers : @http.Headers
-  body : @http.ReadableStream
-}
-pub async fn StreamingFetchResponse::bytes(Self) -> Bytes raise @runtime.HostError
-pub async fn StreamingFetchResponse::cancel(Self) -> Unit raise @runtime.HostError
-pub fn StreamingFetchResponse::header(Self, String) -> String?
-pub async fn StreamingFetchResponse::json(Self) -> @json.Json raise @runtime.HostError
-pub fn StreamingFetchResponse::ok(Self) -> Bool
-pub async fn StreamingFetchResponse::text(Self) -> String raise @runtime.HostError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StructuredValue {
@@ -299,18 +256,19 @@ pub async fn TcpSocket::read(Self) -> Bytes? raise @runtime.HostError
 pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @runtime.HostError
 
 type WebSocket
-pub async fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
-pub async fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
-pub async fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
-pub async fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T?
-pub async fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @runtime.HostError
-pub async fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @runtime.HostError
-pub async fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
-pub async fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
-pub async fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError
-pub async fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @runtime.HostError
-pub async fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @runtime.HostError
-pub async fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @runtime.HostError
+pub fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
+pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
+pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
+pub fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T? raise
+pub fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @runtime.HostError
+pub fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @runtime.HostError
+pub fn WebSocket::raw(Self) -> @cf_sys.WebSocket
+pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
+pub fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
+pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError
+pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @runtime.HostError
+pub fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @runtime.HostError
+pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @runtime.HostError
 
 pub(all) enum WebSocketMessage {
   Text(String)
@@ -319,7 +277,7 @@ pub(all) enum WebSocketMessage {
 
 pub struct WebSocketPair {
 }
-pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError
+pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError
 
 pub(all) struct WorkflowEvent {
   payload : @json.Json
@@ -371,7 +329,7 @@ pub using @cf_sys {type SqlValue}
 // Traits
 pub(open) trait DurableObject {
   async fn init(DurableObjectContext, @runtime.Env) -> Self
-  async fn fetch(Self, DurableObjectRequest) -> DurableObjectResponse = _
+  async fn fetch(Self, @http.Request) -> @http.Response = _
   async fn alarm(Self) -> Unit = _
   async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
   async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _

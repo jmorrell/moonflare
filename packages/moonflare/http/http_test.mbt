@@ -11,7 +11,8 @@ test "http Method Show and parse" {
 ///|
 test "http Url::try_parse and query helpers" {
   assert_true(@http.Url::try_parse("not a url") is None)
-  let url = match @http.Url::try_parse("https://example.com/items?page=3&q=hi%20there") {
+  let url = match
+    @http.Url::try_parse("https://example.com/items?page=3&q=hi%20there") {
     Some(u) => u
     None => fail("expected valid URL")
   }
@@ -37,8 +38,9 @@ test "http Headers ToJson/FromJson roundtrip" {
 
 ///|
 test "http Response constructors and cookies" {
-  let res = @http.Response::json({ "ok": true }, status=201)
-    .with_cookie(@http.SetCookie::new("sid", "abc", http_only=true, secure=true))
+  let res = @http.Response::json({ "ok": true }, status=201).with_cookie(
+    @http.SetCookie::new("sid", "abc", http_only=true, secure=true),
+  )
   assert_eq(res.status, 201)
   assert_eq(res.body_text(), "{\"ok\":true}")
   assert_true(res.header("set-cookie") is Some(_))
@@ -47,20 +49,20 @@ test "http Response constructors and cookies" {
 ///|
 #derive(Eq, Debug)
 struct AuthUser {
-  id : Int
+  id : Int32
   role : String
 }
 
 ///|
 extenum @http.TypedBox += {
-  BoxInt(Int)
+  BoxInt(Int32)
   BoxStr(String)
   BoxUser(AuthUser)
 }
 
 ///|
 test "http TypedKey and Request locals store distinct typed values" {
-  let user_id_key : @http.TypedKey[Int] = @http.TypedKey::new(
+  let user_id_key : @http.TypedKey[Int32] = @http.TypedKey::new(
     name="user_id",
     box=v => BoxInt(v),
     unbox=b => {
@@ -99,7 +101,7 @@ test "http TypedKey and Request locals store distinct typed values" {
       }
     },
   )
-  let wrong_unbox_key : @http.TypedKey[Int] = @http.TypedKey::new(
+  let wrong_unbox_key : @http.TypedKey[Int32] = @http.TypedKey::new(
     name="wrong_unbox",
     box=v => BoxStr(v.to_string()),
     unbox=b => {
@@ -123,13 +125,13 @@ test "http TypedKey and Request locals store distinct typed values" {
   req.set_local(user_id_key, 42)
   req.set_local(trace_key, "trace-1")
   req.set_local(tenant_key, "acme")
-  req.set_local(user_key, { id: 7, role: "admin" })
+  req.set_local(user_key, { id: 7, role: "admin", })
   req.set_local(wrong_unbox_key, 99)
 
   assert_eq(req.get_local(user_id_key), Some(42))
   assert_eq(req.get_local(trace_key), Some("trace-1"))
   assert_eq(req.get_local(tenant_key), Some("acme"))
-  assert_eq(req.get_local(user_key), Some({ id: 7, role: "admin" }))
+  assert_eq(req.get_local(user_key), Some({ id: 7, role: "admin", }))
   assert_eq(req.get_local(wrong_unbox_key), None)
 
   // Overwriting and removing affect only the targeted key.
@@ -152,7 +154,7 @@ test "http Request::with_pathname preserves metadata and shares locals" {
       }
     },
   )
-  let from_sub : @http.TypedKey[Int] = @http.TypedKey::new(
+  let from_sub : @http.TypedKey[Int32] = @http.TypedKey::new(
     name="from_sub",
     box=v => BoxInt(v),
     unbox=b => {
@@ -183,4 +185,69 @@ test "http Request::with_pathname preserves metadata and shares locals" {
   sub_req.set_local(from_sub, 77)
   assert_eq(req.url.pathname, "/api/v1/users/42")
   assert_eq(req.get_local(from_sub), Some(77))
+}
+
+///|
+test "http ToHeaders works with Headers, Array pairs, and Map" {
+  let h = @http.Headers::new()
+  h.set("x-from", "headers")
+  h.append("set-cookie", "a=1")
+  h.append("set-cookie", "b=2")
+  let r1 = @http.Response::text("one", headers=h)
+  assert_eq(r1.header("x-from"), Some("headers"))
+  assert_eq(r1.header("content-type"), Some("text/plain; charset=utf-8"))
+  assert_eq(r1.headers_all("set-cookie"), ["a=1", "b=2"])
+
+  let r2 = @http.Response::text("two", status=201, headers=[
+    ("x-a", "1"),
+    ("x-b", "2"),
+  ])
+  assert_eq(r2.status(), 201)
+  assert_eq(r2.ok(), true)
+  assert_eq(r2.header("x-a"), Some("1"))
+  assert_eq(r2.header("x-b"), Some("2"))
+
+  let r3 = @http.Response::json({ "ok": true }, headers={
+    "x-map": "yes",
+    "cache-control": "no-store",
+  })
+  assert_eq(r3.header("x-map"), Some("yes"))
+  assert_eq(r3.header("cache-control"), Some("no-store"))
+  assert_eq(r3.header("content-type"), Some("application/json; charset=utf-8"))
+
+  // Explicit content-type header overrides default without duplicating.
+  let r4 = @http.Response::text("a,b", headers=[("content-type", "text/csv")])
+  assert_eq(r4.headers_all("content-type"), ["text/csv"])
+}
+
+///|
+test "http Html <+ auto-escapes untrusted values and supports raw, loops, and nested Html" {
+  let title = "<script>alert(\"xss\" & '1')</script>"
+  let trusted_html = "<em>safe</em>"
+  let items = ["one & two", "<b>three</b>"]
+  let badge = @http.Html::new()
+  badge <+ "<span>\{42} / \{100L} / \{1.5} / \{true}</span>"
+
+  let doc = @http.Html::new()
+  doc <+
+    $|<!doctype html>
+    $|<h1>\{title}</h1>
+    $|<div>\{@http.Html::raw(trusted_html)}</div>
+    $|<div>\{badge}</div>
+    $|<ul>\{h => for item in items { h <+ "<li>\{item}</li>" }}</ul>
+  assert_eq(
+    doc.to_string(),
+    "<!doctype html>\n<h1>&lt;script&gt;alert(&quot;xss&quot; &amp; &#39;1&#39;)&lt;/script&gt;</h1>\n<div><em>safe</em></div>\n<div><span>42 / 100 / 1.5 / true</span></div>\n<ul><li>one &amp; two</li><li>&lt;b&gt;three&lt;/b&gt;</li></ul>",
+  )
+
+  let resp1 = doc.to_response(status=201, headers=[("x-view", "ssr")])
+  assert_eq(resp1.status(), 201)
+  assert_eq(resp1.header("content-type"), Some("text/html; charset=utf-8"))
+  assert_eq(resp1.header("x-view"), Some("ssr"))
+  assert_eq(resp1.body_text(), doc.to_string())
+
+  let resp2 = @http.Response::html_doc(doc, headers={ "x-doc": "1" })
+  assert_eq(resp2.status(), 200)
+  assert_eq(resp2.header("x-doc"), Some("1"))
+  assert_eq(resp2.body_text(), doc.to_string())
 }

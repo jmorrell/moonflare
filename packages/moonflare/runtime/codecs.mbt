@@ -1,6 +1,6 @@
 ///|
-/// Opaque handle to any JavaScript value (only available on the `js` target).
-pub type JsAny = @cf_sys.JsValue
+/// Re-export `@cf_sys.JsValue` as the single JS value type across MoonFlare.
+pub using @cf_sys {type JsValue}
 
 ///|
 extern "js" fn js_encode_utf8(s : String) -> Bytes =
@@ -17,12 +17,12 @@ extern "js" fn js_decode_utf8(b : Bytes) -> String =
   #| }
 
 ///|
-extern "js" fn js_stringify(v : JsAny) -> String =
+extern "js" fn js_stringify(v : @cf_sys.JsValue) -> String =
   #| (v) => JSON.stringify(v)
 
 ///|
 extern "js" fn js_conv_to_json(
-  v : JsAny,
+  v : @cf_sys.JsValue,
   mk_null : () -> Json,
   mk_bool : (Bool) -> Json,
   mk_num : (Double) -> Json,
@@ -69,7 +69,7 @@ extern "js" fn js_conv_to_json(
 
 ///|
 extern "js" fn js_conv_to_json_checked(
-  v : JsAny,
+  v : @cf_sys.JsValue,
   mk_null : () -> Json,
   mk_bool : (Bool) -> Json,
   mk_num : (Double) -> Json,
@@ -203,7 +203,7 @@ extern "js" fn js_conv_to_json_checked(
 extern "js" fn js_json_parse_try(
   raw : String,
   set_err : (String) -> Unit,
-) -> JsAny =
+) -> @cf_sys.JsValue =
   #| (raw, setErr) => {
   #|   try {
   #|     return JSON.parse(raw);
@@ -215,24 +215,24 @@ extern "js" fn js_json_parse_try(
 
 ///|
 /// Convert a MoonBit `Json` value directly into a native JS value.
-pub fn json_to_js_val(value : Json) -> JsAny {
+pub fn json_to_js_val(value : Json) -> @cf_sys.JsValue {
   match value {
-    Null => @js_ffi.js_null()
-    True => @js_ffi.js_bool(true)
-    False => @js_ffi.js_bool(false)
-    Number(n, ..) => @js_ffi.js_num(n)
-    String(s) => @js_ffi.js_str(s)
+    Null => @cf_sys.js_null()
+    True => @cf_sys.js_from_bool(true)
+    False => @cf_sys.js_from_bool(false)
+    Number(n, ..) => @cf_sys.js_from_double(n)
+    String(s) => @cf_sys.js_from_string(s)
     Array(arr) => {
-      let out = @js_ffi.js_array_with_len(arr.length())
-      for i = 0; i < arr.length(); i = i + 1 {
-        @js_ffi.js_array_set(out, i, json_to_js_val(arr[i]))
+      let out = @cf_sys.js_array_new()
+      for item in arr {
+        @cf_sys.js_array_push(out, json_to_js_val(item))
       }
       out
     }
     Object(map) => {
-      let out = @js_ffi.js_obj_new()
+      let out = @cf_sys.js_object_new()
       for k, v in map {
-        @js_ffi.js_obj_set(out, k, json_to_js_val(v))
+        @cf_sys.js_object_set(out, k, json_to_js_val(v))
       }
       out
     }
@@ -241,7 +241,7 @@ pub fn json_to_js_val(value : Json) -> JsAny {
 
 ///|
 /// Convert any native JS value directly into a MoonBit `Json` value.
-pub fn js_val_to_json(value : JsAny) -> Json {
+pub fn js_val_to_json(value : @cf_sys.JsValue) -> Json {
   js_conv_to_json(
     value,
     fn() { Json::null() },
@@ -263,7 +263,7 @@ pub fn js_val_to_json(value : JsAny) -> Json {
 /// `ArrayBuffer.isView` / `TypedArray` / `Uint8Array`, `Map`, `Set`, `BigInt`)
 /// or circular references. `Date` converts to an ISO-8601 string (or `null`
 /// for invalid dates) and `NaN` / `Infinity` / `-Infinity` convert to `null`.
-pub fn js_val_to_json_checked(value : JsAny) -> Json raise HostError {
+pub fn js_val_to_json_checked(value : @cf_sys.JsValue) -> Json raise HostError {
   let err_msg : Ref[String?] = { val: None, }
   let out = js_conv_to_json_checked(
     value,

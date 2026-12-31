@@ -35,8 +35,7 @@ pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> 
 pub async fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
 type ChatRoomStub
-pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
-pub async fn ChatRoomStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
 pub async fn ChatRoomStub::get_users(Self) -> Array[String]
 

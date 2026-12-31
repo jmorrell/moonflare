@@ -26,7 +26,9 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
       Some(String(s)) => s
       _ => ""
     }
-    do_ctx.storage.put("last", Json::string(greeting_text)) catch { _ => () }
+    do_ctx.storage.put("last", Json::string(greeting_text)) catch {
+      _ => ()
+    }
     let last = match (do_ctx.storage.get("last") catch { _ => None }) {
       Some(String(s)) => s
       _ => ""
@@ -45,14 +47,14 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
       http_method="POST",
       body=@runtime.encode_utf8(payload_name),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
     @http.Response::json(
       {
         "greeting": greeting_text,
         "seeded": seeded,
         "last": last,
-        "upstream": upstream.text(),
+        "upstream": upstream.read_text(),
         "payload_name": payload_name,
       },
       status=201,
@@ -61,7 +63,10 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
   let req = test_json_request("https://example.com/run", { "name": "bob" })
   let resp = test_env.dispatch_request(handler, req)
   assert_eq(resp.status, 201)
-  assert_eq(resp.header("content-type"), Some("application/json; charset=utf-8"))
+  assert_eq(
+    resp.header("content-type"),
+    Some("application/json; charset=utf-8"),
+  )
   let body = @runtime.parse_json(resp.body_text()) catch { _ => Json::null() }
   match body {
     Object(obj) => {
@@ -74,8 +79,12 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
     _ => assert_true(false)
   }
   assert_eq(test_env.do_storage_get("DO", "last"), Some(Json::string("hello")))
-  assert_eq(test_env.do_storage_get("DO", "seed"), Some(Json::string("initial")))
+  assert_eq(
+    test_env.do_storage_get("DO", "seed"),
+    Some(Json::string("initial")),
+  )
 }
+
 ///|
 test "TestEnv run with fetch mock and router" {
   let test_env = TestEnv::new()
@@ -96,12 +105,12 @@ test "TestEnv run with fetch mock and router" {
       http_method="POST",
       body=@runtime.encode_utf8("echo"),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
     @http.Response::json({
       "route": route_text,
       "upstream_status": upstream.status,
-      "upstream_body": upstream.text(),
+      "upstream_body": upstream.read_text(),
     })
   })
   let handler = async fn(
@@ -127,15 +136,14 @@ test "TestEnv run with fetch mock and router" {
 
 ///|
 test "TestEnv outbound fetch mock (body echo)" {
-  let env = TestEnv::new()
-    .with_fetch_mock(fn(url, _method, _headers, body) {
-      if url.contains("echo") {
-        (200, [("content-type", "text/plain")], body)
-      } else {
-        (404, [], b"")
-      }
-    })
-  let upstream : Ref[String] = { val: "" }
+  let env = TestEnv::new().with_fetch_mock(fn(url, _method, _headers, body) {
+    if url.contains("echo") {
+      (200, [("content-type", "text/plain")], body)
+    } else {
+      (404, [], b"")
+    }
+  })
+  let upstream : Ref[String] = { val: "", }
   env.run(async fn(env, ctx) {
     let _ = (env, ctx)
     let resp = @bindings.fetch(
@@ -143,12 +151,13 @@ test "TestEnv outbound fetch mock (body echo)" {
       http_method="POST",
       body=@runtime.encode_utf8("hello"),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
-    upstream.val = resp.text()
+    upstream.val = resp.read_text()
   })
   assert_eq(upstream.val, "hello")
 }
+
 ///|
 test "TestEnv DO storage + alarms via TestEnv helpers (all targets)" {
   let env = TestEnv::new().with_do_storage("do-1")
@@ -173,11 +182,10 @@ test "TestEnv DO storage + alarms via TestEnv helpers (all targets)" {
 
 ///|
 test "TestEnv SQL mock configured + unconfigured raises (all targets)" {
-  let env = TestEnv::new()
-    .with_sql_rows("SELECT 1", [{ "one": 1 }])
+  let env = TestEnv::new().with_sql_rows("SELECT 1", [{ "one": 1 }])
   let rows = env.sql_exec("do-1", "SELECT 1", []) catch { _ => [] }
   assert_eq(rows.length(), 1)
-  let raised : Ref[Bool] = { val: false }
+  let raised : Ref[Bool] = { val: false, }
   let _ = env.sql_exec("do-1", "SELECT nope", []) catch {
     @runtime.HostError(_) => {
       raised.val = true
@@ -189,10 +197,9 @@ test "TestEnv SQL mock configured + unconfigured raises (all targets)" {
 
 ///|
 async test "TestEnv run_async awaits work" {
-  let env = TestEnv::new()
-    .with_do_storage("DO")
+  let env = TestEnv::new().with_do_storage("DO")
   env.do_storage_put("DO", "k", Json::string("v"))
-  let got : Ref[Json?] = { val: None }
+  let got : Ref[Json?] = { val: None, }
   env.run_async(async fn(e, ctx) {
     let _ = ctx
     let do_ctx = env.do_context(e, "DO")
@@ -202,13 +209,13 @@ async test "TestEnv run_async awaits work" {
   }
   assert_eq(got.val, Some(Json::string("v")))
 }
+
 ///|
 async test "TestEnv run_async drains nested wait_until (all targets)" {
-  let env = TestEnv::new()
-    .with_do_storage("DO")
+  let env = TestEnv::new().with_do_storage("DO")
   env.do_storage_put("DO", "k", Json::string("v"))
-  let outer : Ref[Bool] = { val: false }
-  let inner : Ref[Bool] = { val: false }
+  let outer : Ref[Bool] = { val: false, }
+  let inner : Ref[Bool] = { val: false, }
   env.run_async(async fn(e, ctx) {
     let do_ctx = env.do_context(e, "DO")
     let _ = do_ctx.storage.get("k") catch { _ => None }
@@ -226,16 +233,18 @@ async test "TestEnv run_async drains nested wait_until (all targets)" {
   assert_eq(outer.val, true)
   assert_eq(inner.val, true)
 }
+
 ///|
 async test "TestEnv run_async extracts state even when work raises (all targets)" {
-  let env = TestEnv::new()
-    .with_do_storage("DO")
-  let mutated : Ref[Bool] = { val: false }
-  let raised : Ref[Bool] = { val: false }
+  let env = TestEnv::new().with_do_storage("DO")
+  let mutated : Ref[Bool] = { val: false, }
+  let raised : Ref[Bool] = { val: false, }
   env.run_async(async fn(e, ctx) {
     let _ = ctx
     let do_ctx = env.do_context(e, "DO")
-    do_ctx.storage.put("k", Json::string("v")) catch { _ => () }
+    do_ctx.storage.put("k", Json::string("v")) catch {
+      _ => ()
+    }
     mutated.val = true
     raise @runtime.HostError("boom")
   }) catch {
@@ -250,17 +259,21 @@ async test "TestEnv run_async extracts state even when work raises (all targets)
 test "TestEnv DO storage via do_context binding (all targets)" {
   let test_env = TestEnv::new().with_do_storage("do-1")
   test_env.do_storage_put("do-1", "seed", Json::string("s"))
-  let got : Ref[Json?] = { val: None }
-  let deleted : Ref[Bool] = { val: false }
-  let alarm : Ref[Int64?] = { val: None }
+  let got : Ref[Json?] = { val: None, }
+  let deleted : Ref[Bool] = { val: false, }
+  let alarm : Ref[Int64?] = { val: None, }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
     let do_ctx = test_env.do_context(env, "do-1")
     let storage = do_ctx.storage
     got.val = storage.get("seed") catch { _ => None }
-    storage.put("k", Json::string("v")) catch { _ => () }
+    storage.put("k", Json::string("v")) catch {
+      _ => ()
+    }
     deleted.val = storage.delete("seed") catch { _ => false }
-    storage.set_alarm(123L) catch { _ => () }
+    storage.set_alarm(123L) catch {
+      _ => ()
+    }
     alarm.val = storage.get_alarm() catch { _ => None }
   })
   assert_eq(got.val, Some(Json::string("s")))
@@ -276,21 +289,21 @@ test "TestEnv DO SQL via do_context binding (all targets)" {
   let test_env = TestEnv::new()
     .with_do_storage("do-1")
     .with_sql_rows("SELECT 1", [{ "one": 1 }])
-  let rows_count : Ref[Int] = { val: 0 }
-  let raised : Ref[Bool] = { val: false }
+  let rows_count : Ref[Int32] = { val: 0, }
+  let raised : Ref[Bool] = { val: false, }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
     let _ = env.var_opt("_") catch { _ => None }
     let do_ctx = test_env.do_context(env, "do-1")
     let sql = do_ctx.storage.sql
     let res = sql.exec("SELECT 1") catch {
-      _ => { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
+      _ => { rows: [], column_names: [], rows_read: 0L, rows_written: 0L, }
     }
     rows_count.val = res.rows.length()
     let _ = sql.exec("SELECT nope") catch {
       @runtime.HostError(_) => {
         raised.val = true
-        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
+        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L, }
       }
     }
   })
@@ -301,10 +314,10 @@ test "TestEnv DO SQL via do_context binding (all targets)" {
 ///|
 test "TestEnv DO sync KV and transaction_sync commit + rollback (both targets)" {
   let test_env = TestEnv::new().with_do_storage("do-sync")
-  let committed_val : Ref[Json?] = { val: None }
-  let rolled_back_val : Ref[Json?] = { val: Some(Json::string("stale")) }
-  let listed_count : Ref[Int] = { val: 0 }
-  let caught_err : Ref[Bool] = { val: false }
+  let committed_val : Ref[Json?] = { val: None, }
+  let rolled_back_val : Ref[Json?] = { val: Some(Json::string("stale")), }
+  let listed_count : Ref[Int32] = { val: 0, }
+  let caught_err : Ref[Bool] = { val: false, }
   test_env.run(async fn(env, _ctx) {
     let _ = env.var_opt("_") catch { _ => None }
     let do_ctx = test_env.do_context(env, "do-sync")
@@ -335,7 +348,7 @@ test "TestEnv DO sync KV and transaction_sync commit + rollback (both targets)" 
 ///|
 test "TestEnv DO block_concurrency_while via do_context (all targets)" {
   let test_env = TestEnv::new().with_do_storage("do-1")
-  let result : Ref[Int] = { val: 0 }
+  let result : Ref[Int32] = { val: 0, }
   test_env.run(async fn(env, ctx) {
     let _ = ctx
     let do_ctx = test_env.do_context(env, "do-1")
@@ -357,7 +370,9 @@ test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
   test_env.run(async fn(env, ctx) {
     let _ = ctx
     let do_ctx = test_env.do_context(env, "do-1")
-    do_ctx.storage.delete_alarm() catch { _ => () }
+    do_ctx.storage.delete_alarm() catch {
+      _ => ()
+    }
   })
   assert_eq(test_env.do_alarm_get("do-1"), None)
 }
@@ -365,24 +380,55 @@ test "TestEnv delete_alarm clears do_alarm_get after run (all targets)" {
 ///|
 test "TestEnv unconfigured DO storage, alarm, and SQL ops raise HostError (all targets)" {
   let test_env = TestEnv::new().with_sql_rows("SELECT 1", [{ "one": 1 }])
-  let errs : Ref[Int] = { val: 0 }
+  let errs : Ref[Int32] = { val: 0, }
   test_env.run(async fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "unconfigured-do")
     let storage = do_ctx.storage
-    let _ = storage.get("k") catch { @runtime.HostError(_) => { errs.val += 1; None } }
-    storage.put("k", Json::string("v")) catch { @runtime.HostError(_) => errs.val += 1 }
-    let _ = storage.delete("k") catch { @runtime.HostError(_) => { errs.val += 1; false } }
-    let _ = storage.list() catch { @runtime.HostError(_) => { errs.val += 1; [] } }
-    storage.set_alarm(123L) catch { @runtime.HostError(_) => errs.val += 1 }
-    let _ = storage.get_alarm() catch { @runtime.HostError(_) => { errs.val += 1; None } }
-    storage.delete_alarm() catch { @runtime.HostError(_) => errs.val += 1 }
+    let _ = storage.get("k") catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        None
+      }
+    }
+    storage.put("k", Json::string("v")) catch {
+      @runtime.HostError(_) => errs.val += 1
+    }
+    let _ = storage.delete("k") catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        false
+      }
+    }
+    let _ = storage.list() catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        []
+      }
+    }
+    storage.set_alarm(123L) catch {
+      @runtime.HostError(_) => errs.val += 1
+    }
+    let _ = storage.get_alarm() catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        None
+      }
+    }
+    storage.delete_alarm() catch {
+      @runtime.HostError(_) => errs.val += 1
+    }
     let _ = storage.sql.exec("SELECT 1") catch {
       @runtime.HostError(_) => {
         errs.val += 1
-        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L }
+        { rows: [], column_names: [], rows_read: 0L, rows_written: 0L, }
       }
     }
-    let _ = storage.sql.database_size() catch { @runtime.HostError(_) => { errs.val += 1; 0L } }
+    let _ = storage.sql.database_size() catch {
+      @runtime.HostError(_) => {
+        errs.val += 1
+        0L
+      }
+    }
   })
   assert_eq(errs.val, 9)
   assert_eq(test_env.do_alarm_get("unconfigured-do"), None)
@@ -390,12 +436,13 @@ test "TestEnv unconfigured DO storage, alarm, and SQL ops raise HostError (all t
 
 ///|
 async test "TestEnv unconfigured DO put in run_async does not poison env (all targets)" {
-  let test_env = TestEnv::new()
-    .with_do_storage("DO")
-  let put_err : Ref[Bool] = { val: false }
+  let test_env = TestEnv::new().with_do_storage("DO")
+  let put_err : Ref[Bool] = { val: false, }
   test_env.run_async(async fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "DO")
-    do_ctx.storage.put("before", Json::string("saved")) catch { _ => () }
+    do_ctx.storage.put("before", Json::string("saved")) catch {
+      _ => ()
+    }
     let missing_ctx = test_env.do_context(env, "missing-do")
     missing_ctx.storage.put("x", Json::string("y")) catch {
       @runtime.HostError(_) => put_err.val = true
@@ -404,9 +451,12 @@ async test "TestEnv unconfigured DO put in run_async does not poison env (all ta
     _ => assert_true(false)
   }
   assert_eq(put_err.val, true)
-  assert_eq(test_env.do_storage_get("DO", "before"), Some(Json::string("saved")))
+  assert_eq(
+    test_env.do_storage_get("DO", "before"),
+    Some(Json::string("saved")),
+  )
   // Subsequent run_async must not block or fail.
-  let after_read : Ref[Json?] = { val: None }
+  let after_read : Ref[Json?] = { val: None, }
   test_env.run_async(async fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "DO")
     after_read.val = do_ctx.storage.get("before") catch { _ => None }
@@ -415,13 +465,13 @@ async test "TestEnv unconfigured DO put in run_async does not poison env (all ta
   }
   assert_eq(after_read.val, Some(Json::string("saved")))
 }
+
 ///|
 test "TestEnv negative DO storage list limit rejected (all targets)" {
-  let test_env = TestEnv::new()
-    .with_do_storage("do-1")
+  let test_env = TestEnv::new().with_do_storage("do-1")
   test_env.do_storage_put("do-1", "a", Json::number(1.0))
 
-  let do_neg_err : Ref[Bool] = { val: false }
+  let do_neg_err : Ref[Bool] = { val: false, }
 
   test_env.run(async fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "do-1")
@@ -435,11 +485,17 @@ test "TestEnv negative DO storage list limit rejected (all targets)" {
 
   assert_eq(do_neg_err.val, true)
 }
+
 ///|
 test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
   let seen_methods : Array[String] = []
-  let seen_bodies : Array[Int] = []
-  let env = TestEnv::new().with_fetch_mock(fn(_url, http_method, _headers, body) {
+  let seen_bodies : Array[Int32] = []
+  let env = TestEnv::new().with_fetch_mock(fn(
+    _url,
+    http_method,
+    _headers,
+    body,
+  ) {
     seen_methods.push(http_method)
     seen_bodies.push(body.length())
     (200, [], b"ok")
@@ -450,21 +506,21 @@ test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
       http_method="get",
       body=@runtime.encode_utf8("ignored"),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
     let _ = @bindings.fetch(
       "https://example.com/b",
       http_method="head",
       body=@runtime.encode_utf8("ignored"),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
     let _ = @bindings.fetch(
       "https://example.com/c",
       http_method="post",
       body=@runtime.encode_utf8("kept"),
     ) catch {
-      _ => { status: 0, headers: [], body: b"" }
+      _ => @http.Response::new(b"", status=0)
     }
   })
   assert_eq(seen_methods, ["GET", "HEAD", "POST"])
@@ -473,13 +529,14 @@ test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
 
 ///|
 async test "TestEnv nested run_async rejected without deadlock (all targets)" {
-  let env1 = TestEnv::new()
-    .with_do_storage("DO")
+  let env1 = TestEnv::new().with_do_storage("DO")
   let env2 = TestEnv::new()
-  let nested_err : Ref[Bool] = { val: false }
+  let nested_err : Ref[Bool] = { val: false, }
   env1.run_async(async fn(e, _ctx) {
     let do_ctx = env1.do_context(e, "DO")
-    do_ctx.storage.put("outer", Json::string("ok")) catch { _ => () }
+    do_ctx.storage.put("outer", Json::string("ok")) catch {
+      _ => ()
+    }
     env2.run_async(async fn(e2, _c2) {
       let _ = e2.var_opt("_") catch { _ => None }
     }) catch {
@@ -492,11 +549,12 @@ async test "TestEnv nested run_async rejected without deadlock (all targets)" {
   assert_eq(nested_err.val, true)
   assert_eq(env1.do_storage_get("DO", "outer"), Some(Json::string("ok")))
 }
+
 ///|
 test "TestEnv run_async inside sync run rejected immediately (all targets)" {
   let env1 = TestEnv::new()
   let env2 = TestEnv::new()
-  let nested_err : Ref[Bool] = { val: false }
+  let nested_err : Ref[Bool] = { val: false, }
   env1.run(async fn(_env, _ctx) {
     env2.run_async(async fn(e2, _c2) {
       let _ = e2.var_opt("_") catch { _ => None }
@@ -507,17 +565,20 @@ test "TestEnv run_async inside sync run rejected immediately (all targets)" {
   })
   assert_eq(nested_err.val, true)
 }
+
 ///|
 test "TestEnv DO SQL column_names empty for non-object array rows (all targets)" {
   let env = TestEnv::new()
     .with_do_storage("do-arr")
-    .with_sql_rows("SELECT ARR", [Json::array([Json::number(1.0), Json::number(2.0)])])
-  let cols : Ref[Array[String]] = { val: ["sentinel"] }
+    .with_sql_rows("SELECT ARR", [
+      Json::array([Json::number(1.0), Json::number(2.0)]),
+    ])
+  let cols : Ref[Array[String]] = { val: ["sentinel"], }
   env.run(async fn(e, _ctx) {
     let _ = e.var_opt("_") catch { _ => None }
     let do_ctx = env.do_context(e, "do-arr")
     let res = do_ctx.storage.sql.exec("SELECT ARR") catch {
-      _ => { rows: [], column_names: ["err"], rows_read: 0L, rows_written: 0L }
+      _ => { rows: [], column_names: ["err"], rows_read: 0L, rows_written: 0L, }
     }
     cols.val = res.column_names
   })
@@ -528,7 +589,7 @@ test "TestEnv DO SQL column_names empty for non-object array rows (all targets)"
 async test "TestEnv nested run_async inside ctx.wait_until rejected without deadlock (all targets)" {
   let env1 = TestEnv::new()
   let env2 = TestEnv::new()
-  let nested_err : Ref[Bool] = { val: false }
+  let nested_err : Ref[Bool] = { val: false, }
   env1.run_async(async fn(e, ctx) {
     let _ = e.var_opt("_") catch { _ => None }
     ctx.wait_until(async fn() noraise {

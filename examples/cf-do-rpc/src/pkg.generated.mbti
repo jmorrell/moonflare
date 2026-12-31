@@ -2,7 +2,6 @@
 package "jmorrell/moonflare_examples/cf-do-rpc/src"
 
 import {
-  "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare_examples/cf-do-rpc/counter",
@@ -31,8 +30,7 @@ pub fn CounterNamespace::get_by_name(Self, String, location_hint? : String) -> C
 pub async fn CounterNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
 
 type CounterStub
-pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @bindings.FetchResponse raise @runtime.HostError
-pub async fn CounterStub::fetch_http(Self, String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
 pub async fn CounterStub::get_count(Self) -> Int32
 pub async fn CounterStub::get_stats(Self, String) -> @json.Json
 pub async fn CounterStub::increment(Self, Int32) -> Int32

@@ -1,173 +1,117 @@
 ///|
-extern "js" fn js_ws_pair() -> @runtime.JsAny =
+/// A message received on a Durable Object WebSocket.
+pub(all) enum WebSocketMessage {
+  Text(String)
+  Binary(Bytes)
+}
+
+///|
+/// Constructor namespace for Cloudflare Workers `WebSocketPair`.
+pub struct WebSocketPair {}
+
+///|
+extern "js" fn js_ws_pair() -> @cf_sys.JsValue =
   #| () => {
-  #|   try {
-  #|     return new WebSocketPair();
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
+  #|   try { return { ok: true, value: new WebSocketPair() }; }
+  #|   catch (err) { return { ok: false, error: err && err.message ? String(err.message) : String(err) }; }
   #| }
 
 ///|
-extern "js" fn js_ws_accept(ws : @runtime.JsAny) -> @runtime.JsAny =
-  #| (ws) => {
-  #|   try {
-  #|     ws.accept();
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_send_text(
-  ws : @runtime.JsAny,
-  text : String,
-) -> @runtime.JsAny =
-  #| (ws, text) => {
-  #|   try {
-  #|     ws.send(text);
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_send_bytes(
-  ws : @runtime.JsAny,
-  data : Bytes,
-) -> @runtime.JsAny =
-  #| (ws, data) => {
-  #|   try {
-  #|     ws.send(data);
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_close(
-  ws : @runtime.JsAny,
-  code : Int,
-  reason : String,
-) -> @runtime.JsAny =
-  #| (ws, code, reason) => {
-  #|   try {
-  #|     ws.close(code, reason);
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_serialize_attachment(
-  ws : @runtime.JsAny,
-  value : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (ws, value) => {
-  #|   try {
-  #|     ws.serializeAttachment(value);
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_deserialize_attachment(
-  ws : @runtime.JsAny,
-) -> @runtime.JsAny =
-  #| (ws) => {
-  #|   try {
-  #|     return ws.deserializeAttachment();
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
-  #| }
-
-///|
-extern "js" fn js_ws_msg_is_string(msg : @runtime.JsAny) -> Bool =
+extern "js" fn js_ws_msg_is_string(msg : @cf_sys.JsValue) -> Bool =
   #| (msg) => typeof msg === "string"
 
 ///|
-/// A Cloudflare Workers WebSocket backed directly by the native JS object.
+/// A Cloudflare Workers WebSocket backed directly by `@cf_sys.WebSocket`.
 struct WebSocket {
-  raw : @runtime.JsAny
+  raw : @cf_sys.WebSocket
 }
 
 ///|
-fn WebSocket::from_js(raw : @runtime.JsAny) -> WebSocket {
-  { raw, }
+fn WebSocket::from_js(raw : @cf_sys.JsValue) -> WebSocket {
+  { raw: @cf_sys.WebSocket::from_js_value(raw), }
 }
 
 ///|
-fn WebSocket::raw_js(self : WebSocket) -> @runtime.JsAny {
+/// Return the underlying `@cf_sys.WebSocket` handle.
+pub fn WebSocket::raw(self : WebSocket) -> @cf_sys.WebSocket {
   self.raw
 }
 
 ///|
-pub async fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError {
+fn WebSocket::raw_js(self : WebSocket) -> @cf_sys.JsValue {
+  self.raw.as_js_value()
+}
+
+///|
+pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError {
   let _marker = WebSocketPair::{ }
-  let pair = @runtime.await_js(js_ws_pair())
+  let pair = unwrap_sync_envelope(js_ws_pair())
   (
-    WebSocket::{ raw: @js_ffi.js_array_get(pair, 0) },
-    WebSocket::{ raw: @js_ffi.js_array_get(pair, 1) },
+    WebSocket::from_js(@cf_sys.js_array_get(pair, 0)),
+    WebSocket::from_js(@cf_sys.js_array_get(pair, 1)),
   )
 }
 
 ///|
-pub async fn WebSocket::accept(
-  self : WebSocket,
-) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_ws_accept(self.raw))
-  ()
+pub fn WebSocket::accept(self : WebSocket) -> Unit raise @runtime.HostError {
+  self.raw.accept() catch {
+    err => raise to_host_err(err)
+  }
 }
 
 ///|
-pub async fn WebSocket::send_text(
+pub fn WebSocket::send_text(
   self : WebSocket,
   text : String,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_ws_send_text(self.raw, text))
-  ()
+  self.raw.send(@cf_sys.js_from_string(text)) catch {
+    err => raise to_host_err(err)
+  }
 }
 
 ///|
-pub async fn WebSocket::send_bytes(
+pub fn WebSocket::send_bytes(
   self : WebSocket,
   data : Bytes,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_ws_send_bytes(self.raw, data))
-  ()
+  self.raw.send(@cf_sys.js_from_bytes(data)) catch {
+    err => raise to_host_err(err)
+  }
 }
 
 ///|
-pub async fn WebSocket::close(
+pub fn WebSocket::close(
   self : WebSocket,
-  code~ : Int = 1000,
+  code~ : Int32 = 1000,
   reason~ : String = "",
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_ws_close(self.raw, code, reason))
-  ()
+  self.raw.close(code=code.to_double(), reason~) catch {
+    err => raise to_host_err(err)
+  }
 }
 
 ///|
 /// Attach an arbitrary lossless `@cf_sys.JsValue` (structured-cloneable on V8)
 /// to this hibernatable WebSocket (`ws.serializeAttachment(value)`).
-pub async fn WebSocket::serialize_attachment_js(
+pub fn WebSocket::serialize_attachment_js(
   self : WebSocket,
   value : @cf_sys.JsValue,
 ) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(js_ws_serialize_attachment(self.raw, value))
-  ()
+  self.raw.serialize_attachment(value) catch {
+    err => raise to_host_err(err)
+  }
 }
 
 ///|
 /// Read the raw `@cf_sys.JsValue` attachment previously stored on this
 /// WebSocket (`ws.deserializeAttachment()`), returning `None` if absent.
-pub async fn WebSocket::deserialize_attachment_js(
+pub fn WebSocket::deserialize_attachment_js(
   self : WebSocket,
 ) -> @cf_sys.JsValue? raise @runtime.HostError {
-  let value = @runtime.await_js(js_ws_deserialize_attachment(self.raw))
-  if @js_ffi.js_is_nullish(value) {
+  let value = self.raw.deserialize_attachment() catch {
+    err => raise to_host_err(err)
+  }
+  if @cf_sys.js_is_nullish(value) {
     None
   } else {
     Some(value)
@@ -177,7 +121,7 @@ pub async fn WebSocket::deserialize_attachment_js(
 ///|
 /// Attach a lossless `StructuredValue` (`BigInt`, `Bytes`, `Date`, `Map`,
 /// `Set`, etc.) to this hibernatable WebSocket.
-pub async fn WebSocket::serialize_attachment_structured(
+pub fn WebSocket::serialize_attachment_structured(
   self : WebSocket,
   value : StructuredValue,
 ) -> Unit raise @runtime.HostError {
@@ -186,7 +130,7 @@ pub async fn WebSocket::serialize_attachment_structured(
 
 ///|
 /// Read a lossless `StructuredValue` attachment from this hibernatable WebSocket.
-pub async fn WebSocket::deserialize_attachment_structured(
+pub fn WebSocket::deserialize_attachment_structured(
   self : WebSocket,
 ) -> StructuredValue? raise @runtime.HostError {
   match self.deserialize_attachment_js() {
@@ -196,7 +140,7 @@ pub async fn WebSocket::deserialize_attachment_structured(
 }
 
 ///|
-pub async fn WebSocket::serialize_attachment(
+pub fn WebSocket::serialize_attachment(
   self : WebSocket,
   value : Json,
 ) -> Unit raise @runtime.HostError {
@@ -204,7 +148,7 @@ pub async fn WebSocket::serialize_attachment(
 }
 
 ///|
-pub async fn WebSocket::deserialize_attachment(
+pub fn WebSocket::deserialize_attachment(
   self : WebSocket,
 ) -> Json? raise @runtime.HostError {
   match self.deserialize_attachment_js() {
@@ -215,7 +159,7 @@ pub async fn WebSocket::deserialize_attachment(
 
 ///|
 /// Encode a typed value as JSON and attach it to this hibernatable WebSocket.
-pub async fn[T : ToJson] WebSocket::serialize_attachment_value(
+pub fn[T : ToJson] WebSocket::serialize_attachment_value(
   self : WebSocket,
   value : T,
 ) -> Unit raise @runtime.HostError {
@@ -224,7 +168,7 @@ pub async fn[T : ToJson] WebSocket::serialize_attachment_value(
 
 ///|
 /// Read and decode a typed JSON attachment from this hibernatable WebSocket.
-pub async fn[T : FromJson] WebSocket::deserialize_attachment_as(
+pub fn[T : FromJson] WebSocket::deserialize_attachment_as(
   self : WebSocket,
 ) -> T? raise Error {
   match self.deserialize_attachment() {
@@ -234,9 +178,11 @@ pub async fn[T : FromJson] WebSocket::deserialize_attachment_as(
 }
 
 ///|
-fn websocket_upgrade_response_impl(
+/// Build the HTTP 101 Switching Protocols response that upgrades a connection
+/// to the given client-side WebSocket.
+pub fn websocket_upgrade_response(
   client : WebSocket,
-  headers : @http.Headers,
+  headers? : &@http.ToHeaders,
 ) -> @http.Response {
-  @http.Response::from_websocket_js(client.raw_js(), headers~)
+  @http.Response::from_websocket_js(client.raw_js(), headers?)
 }

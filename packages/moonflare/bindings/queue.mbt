@@ -1,5 +1,5 @@
 ///|
-extern "js" fn js_queue_timestamp_ms(msg : @runtime.JsAny) -> Double =
+extern "js" fn js_queue_timestamp_ms(msg : @cf_sys.JsValue) -> Double =
   #| (m) => {
   #|   const ts = m && m.timestamp;
   #|   if (ts instanceof Date) return ts.getTime();
@@ -7,59 +7,36 @@ extern "js" fn js_queue_timestamp_ms(msg : @runtime.JsAny) -> Double =
   #| }
 
 ///|
-extern "js" fn js_queue_body_bytes(msg : @runtime.JsAny) -> @runtime.JsAny =
-  #| (m) => {
-  #|   const b = m && m.body;
-  #|   if (b instanceof Uint8Array) return b;
-  #|   if (b instanceof ArrayBuffer) return new Uint8Array(b);
-  #|   if (ArrayBuffer.isView(b)) {
-  #|     return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
-  #|   }
-  #|   return null;
-  #| }
-
-///|
-extern "js" fn js_queue_ack_all(batch : @runtime.JsAny) -> Unit =
+extern "js" fn js_queue_ack_all(batch : @cf_sys.JsValue) -> Unit =
   #| (b) => { if (typeof b.ackAll === "function") b.ackAll(); }
 
 ///|
-extern "js" fn js_queue_retry_all(batch : @runtime.JsAny) -> Unit =
+extern "js" fn js_queue_retry_all(batch : @cf_sys.JsValue) -> Unit =
   #| (b) => { if (typeof b.retryAll === "function") b.retryAll(); }
 
 ///|
-extern "js" fn js_queue_ack_id(batch : @runtime.JsAny, id : String) -> Unit =
+extern "js" fn js_queue_ack_id(batch : @cf_sys.JsValue, id : String) -> Unit =
   #| (b, id) => {
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
-  #|   let found = null;
-  #|   for (const m of msgs) {
-  #|     if (m && String(m.id) === id) { found = m; break; }
-  #|   }
-  #|   if (found && typeof found.ack === "function") {
-  #|     found.ack();
-  #|   } else if (typeof b.ack === "function") {
-  #|     b.ack(found || id);
-  #|   }
+  #|   const found = msgs.find((m) => m && String(m.id) === id) || null;
+  #|   if (found && typeof found.ack === "function") found.ack();
+  #|   else if (typeof b.ack === "function") b.ack(found || id);
   #| }
 
 ///|
 extern "js" fn js_queue_retry_id(
-  batch : @runtime.JsAny,
+  batch : @cf_sys.JsValue,
   id : String,
-  delay : @runtime.JsAny,
+  delay : @cf_sys.JsValue,
 ) -> Unit =
   #| (b, id, delay) => {
   #|   const msgs = Array.isArray(b.messages) ? b.messages : [];
-  #|   let found = null;
-  #|   for (const m of msgs) {
-  #|     if (m && String(m.id) === id) { found = m; break; }
-  #|   }
+  #|   const found = msgs.find((m) => m && String(m.id) === id) || null;
   #|   const opts = delay != null ? { delaySeconds: delay } : undefined;
   #|   if (found && typeof found.retry === "function") {
-  #|     if (opts) found.retry(opts);
-  #|     else found.retry();
+  #|     if (opts) found.retry(opts); else found.retry();
   #|   } else if (typeof b.retry === "function") {
-  #|     if (opts) b.retry(found || id, opts);
-  #|     else b.retry(found || id);
+  #|     if (opts) b.retry(found || id, opts); else b.retry(found || id);
   #|   }
   #| }
 
@@ -69,19 +46,18 @@ pub fn on_queue(
 ) -> Unit {
   register_js_queue(async fn(raw_batch, env, ctx) {
     let queue_name = js_prop_str_or(raw_batch, "queue", "")
-    let raw_msgs = @js_ffi.js_obj_prop(raw_batch, "messages")
-    let messages : Array[QueueMessage] = []
-    let len = @js_ffi.js_array_len(raw_msgs)
+    let raw_msgs = @cf_sys.js_object_get(raw_batch, "messages")
+    let len = @cf_sys.js_array_length(raw_msgs)
+    let messages : Array[QueueMessage] = Array(capacity=len)
     for i = 0; i < len; i = i + 1 {
-      let item = @js_ffi.js_array_get(raw_msgs, i)
-      let raw_body = @js_ffi.js_obj_prop(item, "body")
-      let raw_body_bytes = js_queue_body_bytes(item)
-      let (body, body_bytes) : (Json, Bytes?) = if @js_ffi.js_is_nullish(
-          raw_body_bytes,
-        ) {
-        (@runtime.js_val_to_json(raw_body), None)
-      } else {
-        (Json::null(), Some(@js_ffi.js_as_bytes(raw_body_bytes)))
+      let item = @cf_sys.js_array_get(raw_msgs, i)
+      let raw_body = @cf_sys.js_object_get(item, "body")
+      let binary_body : Bytes? = Some(@cf_sys.js_as_bytes(raw_body)) catch {
+        _ => None
+      }
+      let (body, body_bytes) : (Json, Bytes?) = match binary_body {
+        Some(b) => (Json::null(), Some(b))
+        None => (@runtime.js_val_to_json(raw_body), None)
       }
       messages.push({
         id: js_prop_str_or(item, "id", ""),
@@ -94,10 +70,6 @@ pub fn on_queue(
     }
     let batch = MessageBatch::new(queue_name, messages)
     handler(batch, env, ctx)
-    // Match WasmGC (`runtime-js/shim.mjs`) sequential execution: execute
-    // batch-level and per-message actions independently in identical order so
-    // combining `ack`/`retry` with `ack_all`/`retry_all` behaves identically
-    // across JS and WasmGC.
     if batch.ack_all_flag {
       js_queue_ack_all(raw_batch)
     }
@@ -110,8 +82,8 @@ pub fn on_queue(
     for r in batch.retries {
       let (id, delay_seconds) = r
       let delay_arg = match delay_seconds {
-        Some(d) => @js_ffi.js_int(d)
-        None => @js_ffi.js_undefined()
+        Some(d) => @cf_sys.js_from_int(d)
+        None => @cf_sys.js_undefined()
       }
       js_queue_retry_id(raw_batch, id, delay_arg)
     }

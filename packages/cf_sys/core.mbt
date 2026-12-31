@@ -84,6 +84,10 @@ pub extern "js" fn js_is_nullish(v : JsValue) -> Bool =
   #| (v) => v === null || v === undefined
 
 ///|
+pub extern "js" fn js_is_undefined(v : JsValue) -> Bool =
+  #| (v) => v === undefined
+
+///|
 pub extern "js" fn js_as_string(v : JsValue) -> String =
   #| (v) => v === null || v === undefined ? "" : String(v)
 
@@ -284,20 +288,20 @@ pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
 }
 
 ///|
-extern "js" fn js_array_new() -> JsValue = #| () => []
+pub extern "js" fn js_array_new() -> JsValue = #| () => []
 
 ///|
-extern "js" fn js_array_push(arr : JsValue, v : JsValue) -> Unit =
+pub extern "js" fn js_array_push(arr : JsValue, v : JsValue) -> Unit =
   #| (arr, v) => {
   #|   arr.push(v)
   #| }
 
 ///|
-extern "js" fn js_array_length(arr : JsValue) -> Int32 =
+pub extern "js" fn js_array_length(arr : JsValue) -> Int32 =
   #| (arr) => arr && typeof arr.length === "number" ? arr.length : 0
 
 ///|
-extern "js" fn js_array_get(arr : JsValue, index : Int32) -> JsValue =
+pub extern "js" fn js_array_get(arr : JsValue, index : Int32) -> JsValue =
   #| (arr, index) => arr[index]
 
 ///|

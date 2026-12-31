@@ -2,7 +2,10 @@
 pub struct PlatformTraitProbeEntrypoint {}
 
 ///|
-pub impl WorkerEntrypoint for PlatformTraitProbeEntrypoint with init(_ctx, _env) {
+pub impl WorkerEntrypoint for PlatformTraitProbeEntrypoint with fn init(
+  _ctx,
+  _env,
+) {
   PlatformTraitProbeEntrypoint::{ }
 }
 
@@ -22,6 +25,7 @@ test "email message mutation helpers" {
     headers: [("subject", "hello")],
     raw: b"raw",
     raw_size: 3,
+    raw_message: None,
     reject_reason: None,
     forward_to: None,
   }

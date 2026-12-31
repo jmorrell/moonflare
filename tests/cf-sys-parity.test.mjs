@@ -105,7 +105,7 @@ pub async fn fetch(
           "country": cf.country.unwrap_or(""),
           "city": cf.city.unwrap_or(""),
           "incoming_colo": incoming.colo.unwrap_or(""),
-          "upstream_cf": upstream.json(),
+          "upstream_cf": upstream.read_json(),
         })
       }
       "/d1-blob" => {

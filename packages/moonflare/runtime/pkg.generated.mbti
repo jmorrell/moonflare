@@ -83,6 +83,6 @@ pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 // Type aliases
-pub using @cf_sys {type JsValue as JsAny}
+pub using @cf_sys {type JsValue}
 
 // Traits

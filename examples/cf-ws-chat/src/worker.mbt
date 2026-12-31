@@ -8,12 +8,12 @@ pub struct ChatRoom {
 }
 
 ///|
-pub impl @bindings.DurableObject for ChatRoom with init(ctx, _env) {
+pub impl @bindings.DurableObject for ChatRoom with fn init(ctx, _env) {
   { ctx, }
 }
 
 ///|
-const MAX_TAG_LEN : Int = 256
+const MAX_TAG_LEN : Int32 = 256
 
 ///|
 fn extract_user(raw_url : String) -> String {
@@ -55,7 +55,7 @@ fn extract_user(raw_url : String) -> String {
 }
 
 ///|
-fn is_websocket_upgrade_http(req : @http.Request) -> Bool {
+fn is_websocket_upgrade(req : @http.Request) -> Bool {
   match req.header("upgrade") {
     Some(v) => v.to_lower() == "websocket"
     None => false
@@ -63,33 +63,19 @@ fn is_websocket_upgrade_http(req : @http.Request) -> Bool {
 }
 
 ///|
-fn is_websocket_upgrade_do(req : @bindings.DurableObjectRequest) -> Bool {
-  for pair in req.headers {
-    let (k, v) = pair
-    if k.to_lower() == "upgrade" && v.to_lower() == "websocket" {
-      return true
-    }
-  }
-  false
-}
-
-///|
 fn upgrade_required_response() -> @http.Response {
-  @http.Response::text("Expected Upgrade: websocket", status=426).with_header(
-    "upgrade",
-    "websocket",
-  )
+  @http.Response::text("Expected Upgrade: websocket", status=426, headers=[
+    ("upgrade", "websocket"),
+  ])
 }
 
 ///|
 /// Upgrade an incoming HTTP request into a hibernating WebSocket connection.
-pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
-  if !(is_websocket_upgrade_do(req)) {
-    return @bindings.DurableObjectResponse::from_http(
-      upgrade_required_response(),
-    )
+pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
+  if !is_websocket_upgrade(req) {
+    return upgrade_required_response()
   }
-  let user = extract_user(req.url)
+  let user = extract_user(req.url.raw)
   let (client, server) = @bindings.WebSocketPair::new()
   try {
     self.ctx.accept_websocket(server, tags=[user])
@@ -102,7 +88,7 @@ pub impl @bindings.DurableObject for ChatRoom with fetch(self, req) {
       raise @runtime.HostError(msg)
     }
   }
-  @bindings.DurableObjectResponse::websocket_upgrade(client)
+  @bindings.websocket_upgrade_response(client)
 }
 
 ///|
@@ -136,7 +122,7 @@ async fn ChatRoom::sender_of(
 ///|
 /// Broadcast an incoming message to every connected socket in the room,
 /// prefixing text frames with the restored sender identity.
-pub impl @bindings.DurableObject for ChatRoom with web_socket_message(
+pub impl @bindings.DurableObject for ChatRoom with fn web_socket_message(
   self,
   ws,
   message,
@@ -163,7 +149,7 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_message(
 ///|
 /// Acknowledge the close frame so the handshake completes promptly, then
 /// release the connection (Hibernation close must not hang).
-pub impl @bindings.DurableObject for ChatRoom with web_socket_close(
+pub impl @bindings.DurableObject for ChatRoom with fn web_socket_close(
   _self,
   ws,
   code,
@@ -190,16 +176,14 @@ pub impl @bindings.DurableObject for ChatRoom with web_socket_close(
 /// Workers RPC: the number of currently connected WebSockets.
 pub async fn ChatRoom::get_connection_count(
   self : ChatRoom,
-) -> Int raise Error {
+) -> Int32 raise Error {
   self.ctx.get_websockets().length()
 }
 
 ///|
 /// Workers RPC: list the restored user identities of all connected sockets
 /// (verifying WebSocket Hibernation attachment and tag persistence).
-pub async fn ChatRoom::get_users(
-  self : ChatRoom,
-) -> Array[String] raise Error {
+pub async fn ChatRoom::get_users(self : ChatRoom) -> Array[String] raise Error {
   let users : Array[String] = []
   for ws in self.ctx.get_websockets() {
     users.push(self.sender_of(ws))
@@ -208,18 +192,15 @@ pub async fn ChatRoom::get_users(
 }
 
 ///|
-/// Forward the WebSocket handshake headers that `stub.fetch_http` must
+/// Forward the WebSocket handshake headers that `stub.fetch` must
 /// re-send for a 101 upgrade to succeed.
 fn ws_headers(req : @http.Request) -> Array[(String, String)] {
   let out : Array[(String, String)] = []
-  for name in [
-    "upgrade",
-    "connection",
-    "sec-websocket-key",
-    "sec-websocket-version",
-    "sec-websocket-protocol",
-    "origin",
-  ] {
+  for
+    name in [
+      "upgrade", "connection", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol",
+      "origin",
+    ] {
     match req.header(name) {
       Some(v) => out.push((name, v))
       None => ()
@@ -253,13 +234,13 @@ pub async fn fetch(
             "users": Json::array(user_json),
           })
         } else if rest.length() > 0 {
-          if !(is_websocket_upgrade_http(req)) {
+          if !is_websocket_upgrade(req) {
             return upgrade_required_response()
           }
-          env.rooms().get_by_name(rest).fetch_http(
-            req.url.raw,
-            headers=ws_headers(req),
-          )
+          env
+          .rooms()
+          .get_by_name(rest)
+          .fetch(req.url.raw, headers=ws_headers(req))
         } else {
           @http.Response::not_found()
         }

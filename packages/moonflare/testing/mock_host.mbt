@@ -3,7 +3,7 @@
 /// module load (preferring `node:timers` when available) so user tests that
 /// stub `globalThis.setImmediate`, `setTimeout`, or `queueMicrotask` before or
 /// during a `TestEnv` scope can never poison or deadlock internal scheduling.
-extern "js" fn js_capture_native_timers() -> @runtime.JsAny =
+extern "js" fn js_capture_native_timers() -> @cf_sys.JsValue =
   #| () => {
   #|   const NativePromise = globalThis.Promise;
   #|   const NativePromiseThen = NativePromise.prototype.then;
@@ -34,15 +34,15 @@ extern "js" fn js_capture_native_timers() -> @runtime.JsAny =
   #| }
 
 ///|
-let js_native_timers : @runtime.JsAny = js_capture_native_timers()
+let js_native_timers : @cf_sys.JsValue = js_capture_native_timers()
 
 ///|
 /// Creates the module-private JS helpers, scope mutex, and `AsyncLocalStorage`
 /// reentrancy tracker without touching `globalThis.__mf_test` or
 /// `globalThis.__mf_test_scope_lock`.
 extern "js" fn js_create_test_helpers_with(
-  timers : @runtime.JsAny,
-) -> @runtime.JsAny =
+  timers : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (timers) => {
   #|   const NativePromise = timers.NativePromise;
   #|   const NativePromiseThen = timers.NativePromiseThen;
@@ -412,9 +412,14 @@ extern "js" fn js_create_test_helpers_with(
   #|         const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
   #|         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   #|         const headersObj = H.makeHeadersObj(responseHeaders);
+  #|         const status = res ? res.status | 0 : 404;
   #|         return Promise.resolve({
-  #|           status: res ? res.status | 0 : 404,
+  #|           status,
+  #|           ok: status >= 200 && status < 300,
+  #|           url: String(url),
+  #|           redirected: false,
   #|           headers: headersObj,
+  #|           body: null,
   #|           arrayBuffer() {
   #|             const c = H.checkScope(scopeToken, alsToken);
   #|             if (c) return c;
@@ -1068,57 +1073,57 @@ extern "js" fn js_create_test_helpers_with(
   #| }
 
 ///|
-fn js_create_test_helpers() -> @runtime.JsAny {
+fn js_create_test_helpers() -> @cf_sys.JsValue {
   js_create_test_helpers_with(js_native_timers)
 }
 
 ///|
-let js_helpers_singleton : @runtime.JsAny = js_create_test_helpers()
+let js_helpers_singleton : @cf_sys.JsValue = js_create_test_helpers()
 
 ///|
-fn js_helpers() -> @runtime.JsAny {
+fn js_helpers() -> @cf_sys.JsValue {
   js_helpers_singleton
 }
 
 ///|
 extern "js" fn js_make_scope_pair(
-  env : @runtime.JsAny,
-  ctx : @runtime.JsAny,
-) -> @runtime.JsAny =
+  env : @cf_sys.JsValue,
+  ctx : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (env, ctx) => ({ env, ctx })
 
 ///|
-extern "js" fn js_check_can_start_sync(h : @runtime.JsAny) -> String =
+extern "js" fn js_check_can_start_sync(h : @cf_sys.JsValue) -> String =
   #| (H) => H.checkCanStartSync()
 
 ///|
-extern "js" fn js_check_can_start_async(h : @runtime.JsAny) -> String =
+extern "js" fn js_check_can_start_async(h : @cf_sys.JsValue) -> String =
   #| (H) => H.checkCanStartAsync()
 
 ///|
 extern "js" fn js_build_test_env(
-  h : @runtime.JsAny,
+  h : @cf_sys.JsValue,
   spec_json : String,
-  sql_cb : (String, String) -> @runtime.JsAny,
-  fetch_cb : (String, String, String, Bytes) -> @runtime.JsAny,
-  scope_token : @runtime.JsAny,
-  als_token : @runtime.JsAny,
-) -> @runtime.JsAny =
+  sql_cb : (String, String) -> @cf_sys.JsValue,
+  fetch_cb : (String, String, String, Bytes) -> @cf_sys.JsValue,
+  scope_token : @cf_sys.JsValue,
+  als_token : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (H, specJson, sqlCb, fetchCb, scopeToken, alsToken) =>
   #|   H.buildEnv(specJson, sqlCb, fetchCb, scopeToken, alsToken)
 
 ///|
 extern "js" fn js_make_test_ctx(
-  h : @runtime.JsAny,
-  scope_token : @runtime.JsAny,
-  als_token : @runtime.JsAny,
-) -> @runtime.JsAny =
+  h : @cf_sys.JsValue,
+  scope_token : @cf_sys.JsValue,
+  als_token : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (H, scopeToken, alsToken) => H.makeTestCtx(scopeToken, alsToken)
 
 ///|
 extern "js" fn js_env_attach_ctx(
-  env : @runtime.JsAny,
-  ctx : @runtime.JsAny,
+  env : @cf_sys.JsValue,
+  ctx : @cf_sys.JsValue,
 ) -> Unit =
   #| (env, ctx) => { env.__mf_active_ctx = ctx; }
 
@@ -1127,7 +1132,7 @@ extern "js" fn js_make_fetch_result(
   status : Int32,
   headers_json : String,
   body : Bytes,
-) -> @runtime.JsAny =
+) -> @cf_sys.JsValue =
   #| (status, headersJson, body) => ({
   #|   status: status | 0,
   #|   headers: JSON.parse(headersJson),
@@ -1140,9 +1145,9 @@ extern "js" fn js_make_fetch_result(
 /// restoration, state extraction, and continuation cancellation in a JS-side
 /// `finally` block even if the MoonBit closure panics or a JS exception escapes.
 extern "js" fn js_run_sync_scope(
-  h : @runtime.JsAny,
-  build_scope : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
-  work : (@runtime.JsAny, @runtime.JsAny) -> Unit,
+  h : @cf_sys.JsValue,
+  build_scope : (@cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
+  work : (@cf_sys.JsValue, @cf_sys.JsValue) -> Unit,
   on_extract : (String) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit =
@@ -1212,11 +1217,11 @@ extern "js" fn js_run_sync_scope(
 /// - ALWAYS extracts mutated state, restores descriptors, cancels abandoned
 ///   continuations, decrements depth, and releases lock.
 extern "js" fn js_run_async_scope(
-  h : @runtime.JsAny,
-  build_scope : (@runtime.JsAny, @runtime.JsAny) -> @runtime.JsAny,
-  start_work : (@runtime.JsAny, @runtime.JsAny, (Bool) -> Unit) -> Unit,
+  h : @cf_sys.JsValue,
+  build_scope : (@cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
+  start_work : (@cf_sys.JsValue, @cf_sys.JsValue, (Bool) -> Unit) -> Unit,
   on_extract : (String) -> Unit,
-) -> @runtime.JsAny =
+) -> @cf_sys.JsValue =
   #| (H, buildScope, startWork, onExtract) => (async () => {
   #|   const earlyErr = H.checkCanStartAsync();
   #|   if (earlyErr) throw new Error(earlyErr);
@@ -1400,7 +1405,7 @@ extern "js" fn js_run_async_scope(
 
 ///|
 /// Count unresolved `wait_until` entries still pending on the JS test context.
-extern "js" fn js_pending_unresolved(ctx : @runtime.JsAny) -> Int32 =
+extern "js" fn js_pending_unresolved(ctx : @cf_sys.JsValue) -> Int32 =
   #| (ctx) => {
   #|   if (!ctx || !Array.isArray(ctx.__pending)) return 0;
   #|   let n = 0;
@@ -1413,7 +1418,7 @@ extern "js" fn js_pending_unresolved(ctx : @runtime.JsAny) -> Int32 =
 ///|
 /// Return the first rejected `wait_until` error message on the JS test context,
 /// or `""` when none rejected.
-extern "js" fn js_pending_first_error(ctx : @runtime.JsAny) -> String =
+extern "js" fn js_pending_first_error(ctx : @cf_sys.JsValue) -> String =
   #| (ctx) => {
   #|   if (!ctx || !Array.isArray(ctx.__pending)) return "";
   #|   for (const entry of ctx.__pending) {
@@ -1430,10 +1435,10 @@ extern "js" fn js_pending_first_error(ctx : @runtime.JsAny) -> String =
 /// `@bindings.DurableObjectContext::from_js_state` can construct a real DO
 /// context on the JS target.
 extern "js" fn js_make_do_state(
-  env : @runtime.JsAny,
+  env : @cf_sys.JsValue,
   do_id : String,
-  do_name : @runtime.JsAny,
-) -> @runtime.JsAny =
+  do_name : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (env, doId, doName) => {
   #|   const storage = env.__mf_make_do_storage(String(doId));
   #|   return {
@@ -1535,10 +1540,10 @@ fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
 /// callbacks) for a TestEnv run on the JS target using the given helpers `h`.
 fn TestEnv::build_js_env_with(
   self : TestEnv,
-  h : @runtime.JsAny,
-  scope_token : @runtime.JsAny,
-  als_token : @runtime.JsAny,
-) -> @runtime.JsAny {
+  h : @cf_sys.JsValue,
+  scope_token : @cf_sys.JsValue,
+  als_token : @cf_sys.JsValue,
+) -> @cf_sys.JsValue {
   let sql_cb = fn(query : String, params_json : String) {
     let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
@@ -1558,16 +1563,9 @@ fn TestEnv::build_js_env_with(
     }
     let headers = env_json_pairs(parsed_headers)
     let (status, resp_headers, resp_body) = self.call_fetch_mock(
-      url,
-      http_method,
-      headers,
-      body,
+      url, http_method, headers, body,
     )
-    js_make_fetch_result(
-      status,
-      js_pairs_json_string(resp_headers),
-      resp_body,
-    )
+    js_make_fetch_result(status, js_pairs_json_string(resp_headers), resp_body)
   }
   js_build_test_env(
     h,
@@ -1582,9 +1580,9 @@ fn TestEnv::build_js_env_with(
 ///|
 fn TestEnv::build_js_env(
   self : TestEnv,
-  scope_token : @runtime.JsAny,
-  als_token : @runtime.JsAny,
-) -> @runtime.JsAny {
+  scope_token : @cf_sys.JsValue,
+  als_token : @cf_sys.JsValue,
+) -> @cf_sys.JsValue {
   self.build_js_env_with(js_helpers(), scope_token, als_token)
 }
 
@@ -1603,14 +1601,14 @@ pub fn TestEnv::run(
   if start_err.length() > 0 {
     raise @runtime.HostError(start_err)
   }
-  let completed : Ref[Bool] = { val: false }
-  let work_err : Ref[Error?] = { val: None }
-  let err_msg : Ref[String?] = { val: None }
-  let ctx_ref : Ref[@runtime.JsAny?] = { val: None }
+  let completed : Ref[Bool] = { val: false, }
+  let work_err : Ref[Error?] = { val: None, }
+  let err_msg : Ref[String?] = { val: None, }
+  let ctx_ref : Ref[@cf_sys.JsValue?] = { val: None, }
   let build_scope = fn(
-    scope_token : @runtime.JsAny,
-    als_token : @runtime.JsAny,
-  ) -> @runtime.JsAny {
+    scope_token : @cf_sys.JsValue,
+    als_token : @cf_sys.JsValue,
+  ) -> @cf_sys.JsValue {
     let js_env = self.build_js_env(scope_token, als_token)
     let ctx_js = js_make_test_ctx(h, scope_token, als_token)
     js_env_attach_ctx(js_env, ctx_js)
@@ -1701,19 +1699,19 @@ pub async fn TestEnv::run_async(
   if start_err.length() > 0 {
     raise @runtime.HostError(start_err)
   }
-  let work_err : Ref[Error?] = { val: None }
+  let work_err : Ref[Error?] = { val: None, }
   let build_scope = fn(
-    scope_token : @runtime.JsAny,
-    als_token : @runtime.JsAny,
-  ) -> @runtime.JsAny {
+    scope_token : @cf_sys.JsValue,
+    als_token : @cf_sys.JsValue,
+  ) -> @cf_sys.JsValue {
     let js_env = self.build_js_env(scope_token, als_token)
     let ctx_js = js_make_test_ctx(h, scope_token, als_token)
     js_env_attach_ctx(js_env, ctx_js)
     js_make_scope_pair(js_env, ctx_js)
   }
   let start_work = fn(
-    js_env : @runtime.JsAny,
-    ctx_js : @runtime.JsAny,
+    js_env : @cf_sys.JsValue,
+    ctx_js : @cf_sys.JsValue,
     on_done : (Bool) -> Unit,
   ) {
     let env = @runtime.Env::from_js(js_env)
@@ -1730,12 +1728,9 @@ pub async fn TestEnv::run_async(
     })
   }
   let _ = @runtime.await_js(
-    js_run_async_scope(
-      h,
-      build_scope,
-      start_work,
-      fn(extracted) { self.load_js_state_json(extracted) },
-    ),
+    js_run_async_scope(h, build_scope, start_work, fn(extracted) {
+      self.load_js_state_json(extracted)
+    }),
   )
   match work_err.val {
     Some(e) => raise e
@@ -1758,7 +1753,7 @@ pub fn TestEnv::do_context(
   let _ = self
   let do_name_js = match do_name {
     Some(n) => @runtime.json_to_js_val(Json::string(n))
-    None => @js_ffi.js_undefined()
+    None => @cf_sys.js_undefined()
   }
   let state = js_make_do_state(env.raw_js(), do_id, do_name_js)
   @bindings.DurableObjectContext::from_js_state(class_name, state)
@@ -1768,14 +1763,10 @@ pub fn TestEnv::do_context(
 /// Dispatch a single HTTP request through a Worker handler using this TestEnv.
 pub fn TestEnv::dispatch_request(
   self : TestEnv,
-  handler : async (
-    @http.Request,
-    @runtime.Env,
-    @runtime.ExecutionContext,
-  ) -> @http.Response raise Error,
+  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
   req : @http.Request,
 ) -> @http.Response raise Error {
-  let response : Ref[@http.Response?] = { val: None }
+  let response : Ref[@http.Response?] = { val: None, }
   self.run(async fn(env, ctx) {
     let resp = handler(req, env, ctx)
     response.val = Some(resp)

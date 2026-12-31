@@ -1,8 +1,8 @@
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/bindings",
-  "jmorrell/moonflare/internal/js_ffi",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/string",
 }

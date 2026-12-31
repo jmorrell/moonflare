@@ -1,11 +1,11 @@
 ///|
-/// Handle to Cloudflare's `WorkflowStep` object (JS target).
+/// Handle to Cloudflare's `WorkflowStep` object.
 struct WorkflowStep {
-  raw : @runtime.JsAny
+  raw : @cf_sys.JsValue
 }
 
 ///|
-extern "js" fn js_workflow_event_timestamp(event : @runtime.JsAny) -> String =
+extern "js" fn js_workflow_event_timestamp(event : @cf_sys.JsValue) -> String =
   #| (ev) => {
   #|   const ts = ev && ev.timestamp;
   #|   if (ts instanceof Date) return ts.toISOString();
@@ -14,16 +14,15 @@ extern "js" fn js_workflow_event_timestamp(event : @runtime.JsAny) -> String =
 
 ///|
 extern "js" fn js_workflow_step_do(
-  step : @runtime.JsAny,
+  step : @cf_sys.JsValue,
   name : String,
-  config : @runtime.JsAny,
-  callback : (@runtime.JsAny) -> @runtime.JsAny,
-) -> @runtime.JsAny =
+  config : @cf_sys.JsValue,
+  callback : (@cf_sys.JsValue) -> @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (step, name, config, callback) => {
   #|   try {
   #|     const fn = (stepCtx) => callback(stepCtx);
-  #|     if (config == null) return step.do(name, fn);
-  #|     return step.do(name, config, fn);
+  #|     return config == null ? step.do(name, fn) : step.do(name, config, fn);
   #|   } catch (err) {
   #|     return Promise.reject(err);
   #|   }
@@ -31,49 +30,40 @@ extern "js" fn js_workflow_step_do(
 
 ///|
 extern "js" fn js_workflow_step_sleep(
-  step : @runtime.JsAny,
+  step : @cf_sys.JsValue,
   name : String,
   duration : String,
-) -> @runtime.JsAny =
+) -> @cf_sys.JsValue =
   #| (step, name, duration) => {
-  #|   try {
-  #|     return step.sleep(name, duration);
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
+  #|   try { return step.sleep(name, duration); } catch (err) { return Promise.reject(err); }
   #| }
 
 ///|
 extern "js" fn js_workflow_step_sleep_until(
-  step : @runtime.JsAny,
+  step : @cf_sys.JsValue,
   name : String,
   timestamp_iso : String,
-) -> @runtime.JsAny =
+) -> @cf_sys.JsValue =
   #| (step, name, timestampIso) => {
-  #|   try {
-  #|     return step.sleepUntil(name, new Date(timestampIso));
-  #|   } catch (err) {
-  #|     return Promise.reject(err);
-  #|   }
+  #|   try { return step.sleepUntil(name, new Date(timestampIso)); } catch (err) { return Promise.reject(err); }
   #| }
 
 ///|
 extern "js" fn js_workflow_step_wait_for_event(
-  step : @runtime.JsAny,
+  step : @cf_sys.JsValue,
   name : String,
   event_type : String,
-  timeout : @runtime.JsAny,
-) -> @runtime.JsAny =
+  timeout : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
   #| (step, name, eventType, timeout) => {
   #|   try {
   #|     const opts = { type: eventType };
   #|     if (timeout != null) opts.timeout = timeout;
   #|     return Promise.resolve(step.waitForEvent(name, opts)).then((ev) => ({
   #|       payload: ev && ev.payload !== undefined ? ev.payload : null,
-  #|       timestamp:
-  #|         ev && ev.timestamp instanceof Date
-  #|           ? ev.timestamp.toISOString()
-  #|           : String(ev && ev.timestamp != null ? ev.timestamp : ""),
+  #|       timestamp: ev && ev.timestamp instanceof Date
+  #|         ? ev.timestamp.toISOString()
+  #|         : String(ev && ev.timestamp != null ? ev.timestamp : ""),
   #|       type: String(ev && ev.type != null ? ev.type : eventType),
   #|     }));
   #|   } catch (err) {
@@ -82,8 +72,8 @@ extern "js" fn js_workflow_step_wait_for_event(
   #| }
 
 ///|
-fn workflow_event_from_js(raw_event : @runtime.JsAny) -> WorkflowEvent {
-  let raw_payload = @js_ffi.js_obj_prop(raw_event, "payload")
+fn workflow_event_from_js(raw_event : @cf_sys.JsValue) -> WorkflowEvent {
+  let raw_payload = @cf_sys.js_object_get(raw_event, "payload")
   let payload = @runtime.js_val_to_json_checked(raw_payload) catch {
     _ => Json::null()
   }
@@ -97,36 +87,37 @@ fn workflow_event_from_js(raw_event : @runtime.JsAny) -> WorkflowEvent {
 }
 
 ///|
-fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @runtime.JsAny {
-  let out = @js_ffi.js_obj_new()
-  let retries = @js_ffi.js_obj_new()
+fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @cf_sys.JsValue {
+  let out = @cf_sys.js_object_new()
+  let retries = @cf_sys.js_object_new()
   let mut has_retries = false
   match config.retries_limit {
     Some(limit) => {
-      @js_ffi.js_obj_set(retries, "limit", @js_ffi.js_int(limit))
+      @cf_sys.js_object_set(retries, "limit", @cf_sys.js_from_int(limit))
       has_retries = true
     }
     None => ()
   }
   match config.retries_delay {
     Some(delay) => {
-      @js_ffi.js_obj_set(retries, "delay", @js_ffi.js_str(delay))
+      @cf_sys.js_object_set(retries, "delay", @cf_sys.js_from_string(delay))
       has_retries = true
     }
     None => ()
   }
   match config.retries_backoff {
     Some(backoff) => {
-      @js_ffi.js_obj_set(retries, "backoff", @js_ffi.js_str(backoff))
+      @cf_sys.js_object_set(retries, "backoff", @cf_sys.js_from_string(backoff))
       has_retries = true
     }
     None => ()
   }
   if has_retries {
-    @js_ffi.js_obj_set(out, "retries", retries)
+    @cf_sys.js_object_set(out, "retries", retries)
   }
   match config.timeout {
-    Some(timeout) => @js_ffi.js_obj_set(out, "timeout", @js_ffi.js_str(timeout))
+    Some(timeout) =>
+      @cf_sys.js_object_set(out, "timeout", @cf_sys.js_from_string(timeout))
     None => ()
   }
   out
@@ -134,15 +125,12 @@ fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @runtime.JsAny {
 
 ///|
 extern "js" fn js_new_workflow_promise(
-  executor : ((@runtime.JsAny) -> Unit, (String, Bool) -> Unit) -> Unit,
-) -> @runtime.JsAny =
+  executor : ((@cf_sys.JsValue) -> Unit, (String, Bool) -> Unit) -> Unit,
+) -> @cf_sys.JsValue =
   #| (exec) => new Promise((resolve, reject) => exec(resolve, (msg, nonRetryable) => {
   #|   if (nonRetryable) {
   #|     const Ctor = globalThis && globalThis.__mf_NonRetryableError;
-  #|     if (typeof Ctor === "function") {
-  #|       reject(new Ctor(msg));
-  #|       return;
-  #|     }
+  #|     if (typeof Ctor === "function") { reject(new Ctor(msg)); return; }
   #|     const err = new Error(msg);
   #|     err.name = "NonRetryableError";
   #|     reject(err);
@@ -153,8 +141,8 @@ extern "js" fn js_new_workflow_promise(
 
 ///|
 extern "js" fn js_workflow_promise_then(
-  p : @runtime.JsAny,
-  on_ok : (@runtime.JsAny) -> Unit,
+  p : @cf_sys.JsValue,
+  on_ok : (@cf_sys.JsValue) -> Unit,
   on_err : (String, Bool) -> Unit,
 ) -> Unit =
   #| (p, ok, err) => {
@@ -169,24 +157,18 @@ extern "js" fn js_workflow_promise_then(
   #|         (e && e.name === "NonRetryableError") ||
   #|         hasPrefix,
   #|       );
-  #|       const msg = hasPrefix
-  #|         ? rawMsg.replace(/^NonRetryableError:\s*/, "")
-  #|         : rawMsg;
-  #|       err(msg, isNonRetryable);
+  #|       err(hasPrefix ? rawMsg.replace(/^NonRetryableError:\s*/, "") : rawMsg, isNonRetryable);
   #|     },
   #|   );
   #| }
 
 ///|
 fn run_workflow_promise(
-  work : async () -> @runtime.JsAny raise Error,
-) -> @runtime.JsAny {
+  work : async () -> @cf_sys.JsValue raise Error,
+) -> @cf_sys.JsValue {
   js_new_workflow_promise(fn(resolve, reject) {
     @runtime.spawn_background(async fn() {
-      try {
-        let v = work()
-        resolve(v)
-      } catch {
+      resolve(work()) catch {
         NonRetryableError(msg) => reject(msg, true)
         err => reject("\{err}", false)
       }
@@ -201,8 +183,8 @@ async fn[T, E : Error] workflow_suspend(
 
 ///|
 async fn await_workflow_promise(
-  p : @runtime.JsAny,
-) -> @runtime.JsAny raise Error {
+  p : @cf_sys.JsValue,
+) -> @cf_sys.JsValue raise Error {
   workflow_suspend(fn(on_ok, on_err : (Error) -> Unit) {
     js_workflow_promise_then(p, on_ok, fn(msg, is_non_retryable) {
       if is_non_retryable {
@@ -224,16 +206,17 @@ pub async fn WorkflowStep::do_step_js(
 ) -> @cf_sys.JsValue raise Error {
   let config_js = match config {
     Some(cfg) => workflow_step_config_to_js(cfg)
-    None => @js_ffi.js_undefined()
+    None => @cf_sys.js_undefined()
   }
   await_workflow_promise(
     js_workflow_step_do(self.raw, name, config_js, fn(js_ctx) {
       run_workflow_promise(async fn() {
-        let step_obj = @js_ffi.js_obj_prop(js_ctx, "step")
-        let step_name = js_prop_str_or(step_obj, "name", name)
-        let step_count = js_prop_int_or(step_obj, "count", 0)
-        let attempt = js_prop_int_or(js_ctx, "attempt", 1)
-        let step_ctx : WorkflowStepContext = { step_name, step_count, attempt }
+        let step_obj = @cf_sys.js_object_get(js_ctx, "step")
+        let step_ctx : WorkflowStepContext = {
+          step_name: js_prop_str_or(step_obj, "name", name),
+          step_count: js_prop_int_or(step_obj, "count", 0),
+          attempt: js_prop_int_or(js_ctx, "attempt", 1),
+        }
         callback(step_ctx)
       })
     }),
@@ -277,14 +260,13 @@ pub async fn[T : ToJson + @json.FromJson] WorkflowStep::do_step_as(
   callback : async (WorkflowStepContext) -> T raise Error,
 ) -> T raise Error {
   let result = self.do_step(name, config?, async fn(ctx) -> Json raise Error {
-    let value = callback(ctx)
-    ToJson::to_json(value)
+    ToJson::to_json(callback(ctx))
   })
   @json.from_json(result)
 }
 
 ///|
-/// Sleep for a duration inside a Workflow (JS target).
+/// Sleep for a duration inside a Workflow.
 pub async fn WorkflowStep::sleep(
   self : WorkflowStep,
   name : String,
@@ -295,7 +277,7 @@ pub async fn WorkflowStep::sleep(
 }
 
 ///|
-/// Sleep until an ISO timestamp inside a Workflow (JS target).
+/// Sleep until an ISO timestamp inside a Workflow.
 pub async fn WorkflowStep::sleep_until(
   self : WorkflowStep,
   name : String,
@@ -308,7 +290,7 @@ pub async fn WorkflowStep::sleep_until(
 }
 
 ///|
-/// Wait for a named event inside a Workflow (JS target).
+/// Wait for a named event inside a Workflow.
 pub async fn WorkflowStep::wait_for_event(
   self : WorkflowStep,
   name : String,
@@ -316,14 +298,13 @@ pub async fn WorkflowStep::wait_for_event(
   timeout? : String,
 ) -> WorkflowStepEvent raise @runtime.HostError {
   let timeout_js = match timeout {
-    Some(t) => @js_ffi.js_str(t)
-    None => @js_ffi.js_undefined()
+    Some(t) => @cf_sys.js_from_string(t)
+    None => @cf_sys.js_undefined()
   }
   let raw = @runtime.await_js(
     js_workflow_step_wait_for_event(self.raw, name, event_type, timeout_js),
   )
-  let event_type_value = js_prop_str_or(raw, "type", event_type)
-  let raw_payload = @js_ffi.js_obj_prop(raw, "payload")
+  let raw_payload = @cf_sys.js_object_get(raw, "payload")
   let payload = @runtime.js_val_to_json_checked(raw_payload) catch {
     _ => Json::null()
   }
@@ -331,7 +312,7 @@ pub async fn WorkflowStep::wait_for_event(
     payload,
     raw_payload,
     timestamp: js_prop_str_or(raw, "timestamp", ""),
-    event_type: event_type_value,
+    event_type: js_prop_str_or(raw, "type", event_type),
   }
 }
 
@@ -346,15 +327,10 @@ pub fn on_workflow_run(
     WorkflowStep,
   ) -> Json raise Error,
 ) -> Unit {
-  register_js_workflow_run_raw(class_name, fn(
-    raw_event,
-    raw_step,
-    env,
-    ctx,
-  ) {
+  register_js_workflow_run_raw(class_name, fn(raw_event, raw_step, env, ctx) {
     run_workflow_promise(async fn() {
       let event = workflow_event_from_js(raw_event)
-      let step : WorkflowStep = { raw: raw_step }
+      let step : WorkflowStep = { raw: raw_step, }
       let result = handler(ctx, env, event, step)
       @runtime.json_to_js_val(result)
     })
