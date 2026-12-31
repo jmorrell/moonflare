@@ -188,7 +188,7 @@ async test "native JS fetch returns streaming @http.Response with metadata, body
     let _ = fetch("https://example.com/hang", timeout_ms=10)
     false
   } catch {
-    @runtime.HostError(_) => true
+    _ => true
   }
   assert_eq(timed_out, true)
 }
@@ -377,7 +377,7 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
   let sink_state2 = js_install_queue_sink()
   on_queue((batch, _env, _ctx) => {
     batch.ack("m-u8")
-    raise @runtime.HostError("mid-batch boom")
+    raise @cf_sys.CfError::from_message("mid-batch boom")
   })
   let holder2 = js_make_queue_parity_batch()
   let failed : Ref[Bool] = { val: false }
@@ -392,7 +392,7 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
     )
     ()
   } catch {
-    @runtime.HostError(msg) => failed.val = msg.contains("mid-batch boom")
+    err => failed.val = err.message().contains("mid-batch boom")
   }
   js_restore_queue_sink(sink_state2)
   assert_eq(failed.val, true)
@@ -724,7 +724,7 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
   let _ = ctx.storage.sql.exec_raw("SELECT ?", params=[
     SqlValue::Int(9007199254740991L),
   ])
-  // > 2^53-1 raises HostError mentioning Text
+  // > 2^53-1 raises CfError mentioning Text
   let q = SqlQuery::new()
   q <+ "SELECT \{9007199254740992L}"
   let err1 : Ref[String?] = { val: None }
@@ -732,7 +732,7 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
     let _ = ctx.storage.sql.exec_query(q)
     ()
   } catch {
-    @runtime.HostError(msg) => err1.val = Some(msg)
+    err => err1.val = Some(err.message())
   }
   assert_true(err1.val.unwrap_or("").contains("Text"))
 
@@ -743,7 +743,7 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
     ])
     ()
   } catch {
-    @runtime.HostError(msg) => err2.val = Some(msg)
+    err => err2.val = Some(err.message())
   }
   assert_true(err2.val.unwrap_or("").contains("Text"))
 }
@@ -760,7 +760,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
     let _ = DurableObjectNamespace::from_exports(empty_ctx, "MissingDo").new_unique_id()
     ()
   } catch {
-    @runtime.HostError(msg) => do_err.val = msg.contains("MissingDo")
+    err => do_err.val = err.message().contains("MissingDo")
   }
   assert_eq(do_err.val, true)
 
@@ -769,7 +769,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
     let _ = ServiceFetcher::from_exports(empty_ctx, "MissingSvc").raw_fetcher()
     ()
   } catch {
-    @runtime.HostError(msg) => svc_err.val = msg.contains("MissingSvc")
+    err => svc_err.val = err.message().contains("MissingSvc")
   }
   assert_eq(svc_err.val, true)
 
@@ -784,7 +784,7 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
     let _ = @runtime.await_js(wf_p)
     ()
   } catch {
-    @runtime.HostError(msg) => wf_err.val = Some(msg)
+    err => wf_err.val = Some(err.message())
   }
   assert_eq(wf_err.val, Some("wf-post-await-boom"))
 }

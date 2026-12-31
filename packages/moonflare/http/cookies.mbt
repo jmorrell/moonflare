@@ -226,42 +226,42 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
 }
 
 ///|
-/// Serialize this cookie strictly, raising `HostError` on an invalid name,
+/// Serialize this cookie strictly, raising `CfError` on an invalid name,
 /// value, domain, path, `expires`, or `SameSite` value instead of sanitizing.
 pub fn SetCookie::to_header_value_checked(
   self : SetCookie,
-) -> String raise @runtime.HostError {
+) -> String raise @cf_sys.CfError {
   if self.name.length() == 0 || self.name != sanitize_cookie_name(self.name) {
-    raise @runtime.HostError("Invalid cookie name")
+    raise @cf_sys.CfError::from_message("Invalid cookie name")
   }
   if self.value != sanitize_cookie_value(self.value) {
-    raise @runtime.HostError("Invalid cookie value")
+    raise @cf_sys.CfError::from_message("Invalid cookie value")
   }
   match self.domain {
     Some(d) =>
       if d != sanitize_cookie_attr(d) {
-        raise @runtime.HostError("Invalid cookie domain")
+        raise @cf_sys.CfError::from_message("Invalid cookie domain")
       }
     None => ()
   }
   match self.path {
     Some(p) =>
       if p != sanitize_cookie_attr(p) {
-        raise @runtime.HostError("Invalid cookie path")
+        raise @cf_sys.CfError::from_message("Invalid cookie path")
       }
     None => ()
   }
   match self.expires {
     Some(e) =>
       if e != sanitize_cookie_attr(e) {
-        raise @runtime.HostError("Invalid cookie expires")
+        raise @cf_sys.CfError::from_message("Invalid cookie expires")
       }
     None => ()
   }
   match self.same_site {
     Some(ss) =>
       if !(valid_same_site(ss)) {
-        raise @runtime.HostError("Invalid SameSite value")
+        raise @cf_sys.CfError::from_message("Invalid SameSite value")
       }
     None => ()
   }

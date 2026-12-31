@@ -166,9 +166,9 @@ pub async fn handle_import_upload(
     None => return @http.Response::json({ "error": "Unauthorized" }, status=401)
   }
   let form = req.form_data() catch {
-    @runtime.HostError(msg) =>
+    err =>
       return @http.Response::json(
-        { "error": "Invalid multipart upload: \{msg}" },
+        { "error": "Invalid multipart upload: \{err}" },
         status=400,
       )
   }

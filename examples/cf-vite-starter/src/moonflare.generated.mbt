@@ -15,6 +15,6 @@ pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
 }
 
 ///|
-pub async fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.HostError {
+pub fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.CfError {
   self.env.var_required("GREETING")
 }

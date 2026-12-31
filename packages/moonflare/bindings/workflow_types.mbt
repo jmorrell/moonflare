@@ -61,7 +61,7 @@ pub fn WorkflowEvent::payload_js(self : WorkflowEvent) -> @cf_sys.JsValue {
 /// Decode the workflow payload losslessly into a `StructuredValue`.
 pub fn WorkflowEvent::payload_structured(
   self : WorkflowEvent,
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   StructuredValue::from_js_value(self.raw_payload)
 }
 
@@ -122,7 +122,7 @@ pub fn WorkflowStepEvent::payload_js(
 /// Decode the event payload losslessly into a `StructuredValue`.
 pub fn WorkflowStepEvent::payload_structured(
   self : WorkflowStepEvent,
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   StructuredValue::from_js_value(self.raw_payload)
 }
 

@@ -13,13 +13,13 @@ import {
 // Values
 pub fn assets(@runtime.Env, binding? : String) -> ServiceFetcher
 
-pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_open? : Bool) -> TcpSocket raise @runtime.HostError
+pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_open? : Bool) -> TcpSocket raise @cf_sys.CfError
 
 pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
 
-pub async fn fetch(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @runtime.HostError
+pub async fn fetch(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @cf_sys.CfError
 
-pub async fn fetch_request(@http.Request, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @runtime.HostError
+pub async fn fetch_request(@http.Request, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @cf_sys.CfError
 
 pub fn on_durable_object_alarm(String, async (DurableObjectContext) -> Unit) -> Unit
 
@@ -74,13 +74,13 @@ pub struct DurableObjectContext {
   storage : DurableObjectStorage
   // private fields
 }
-pub async fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @runtime.HostError
+pub fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @cf_sys.CfError
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
 pub fn DurableObjectContext::from_js_state(String, @cf_sys.JsValue) -> Self
 pub async fn[T] DurableObjectContext::get_or_init(Self, async () -> T) -> T
-pub async fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @runtime.HostError
-pub async fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @runtime.HostError
-pub async fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @runtime.HostError
+pub fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @cf_sys.CfError
+pub fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @cf_sys.CfError
+pub fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @cf_sys.CfError
 pub fn DurableObjectContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 pub struct DurableObjectNamespace {
@@ -90,7 +90,7 @@ pub struct DurableObjectNamespace {
 pub fn DurableObjectNamespace::from_exports(@runtime.ExecutionContext, String) -> Self
 pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
-pub async fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
+pub fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 pub struct DurableObjectStorage {
   do_id : String
@@ -98,19 +98,19 @@ pub struct DurableObjectStorage {
   kv : SyncKvStorage
   // private fields
 }
-pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @runtime.HostError
-pub async fn DurableObjectStorage::delete_alarm(Self) -> Unit raise @runtime.HostError
-pub async fn DurableObjectStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
-pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @runtime.HostError
+pub async fn DurableObjectStorage::delete(Self, String) -> Bool raise @cf_sys.CfError
+pub async fn DurableObjectStorage::delete_alarm(Self) -> Unit raise @cf_sys.CfError
+pub async fn DurableObjectStorage::get(Self, String) -> @json.Json? raise @cf_sys.CfError
+pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @cf_sys.CfError
 pub async fn[T : @json.FromJson] DurableObjectStorage::get_as(Self, String) -> T?
-pub async fn DurableObjectStorage::get_bytes(Self, String) -> Bytes? raise @runtime.HostError
-pub async fn DurableObjectStorage::get_structured(Self, String) -> StructuredValue? raise @runtime.HostError
-pub async fn DurableObjectStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32, allow_concurrency? : Bool, no_cache? : Bool) -> Array[(String, @json.Json)] raise @runtime.HostError
-pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
-pub async fn DurableObjectStorage::put_bytes(Self, String, Bytes) -> Unit raise @runtime.HostError
-pub async fn DurableObjectStorage::put_structured(Self, String, StructuredValue) -> Unit raise @runtime.HostError
-pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
-pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @runtime.HostError
+pub async fn DurableObjectStorage::get_bytes(Self, String) -> Bytes? raise @cf_sys.CfError
+pub async fn DurableObjectStorage::get_structured(Self, String) -> StructuredValue? raise @cf_sys.CfError
+pub async fn DurableObjectStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32, allow_concurrency? : Bool, no_cache? : Bool) -> Array[(String, @json.Json)] raise @cf_sys.CfError
+pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @cf_sys.CfError
+pub async fn DurableObjectStorage::put_bytes(Self, String, Bytes) -> Unit raise @cf_sys.CfError
+pub async fn DurableObjectStorage::put_structured(Self, String, StructuredValue) -> Unit raise @cf_sys.CfError
+pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit raise @cf_sys.CfError
+pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @cf_sys.CfError
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
 
 pub struct DurableObjectStub {
@@ -120,22 +120,25 @@ pub struct DurableObjectStub {
   location_hint : String?
   // private fields
 }
-pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
-pub async fn DurableObjectStub::fetch_request(Self, @http.Request) -> @http.Response raise @runtime.HostError
-pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
-pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
-pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
+pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn DurableObjectStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
+pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
+pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf_sys.CfError
 
-pub(all) struct EmailMessage {
+pub struct EmailMessage {
   from : String
   to : String
   headers : Array[(String, String)]
-  raw : Bytes
   raw_size : Int32
   // private fields
 }
 pub fn EmailMessage::as_cf(Self) -> @cf_sys.ForwardableEmailMessage?
-pub fn EmailMessage::forward(Self, String) -> Unit
+pub async fn EmailMessage::forward(Self, String, headers? : &@http.ToHeaders) -> Unit raise @cf_sys.CfError
+pub fn EmailMessage::header(Self, String) -> String?
+pub async fn EmailMessage::raw_bytes(Self) -> Bytes raise @cf_sys.CfError
+pub fn EmailMessage::raw_stream(Self) -> @http.ReadableStream
+pub async fn EmailMessage::reply(Self, @cf_sys.EmailMessage) -> Unit raise @cf_sys.CfError
 pub fn EmailMessage::set_reject(Self, String) -> Unit
 
 pub(all) struct MessageBatch {
@@ -163,7 +166,7 @@ pub(all) struct QueueMessage {
 }
 pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError
 pub fn QueueMessage::body_js(Self) -> @cf_sys.JsValue
-pub fn QueueMessage::body_structured(Self) -> StructuredValue raise @runtime.HostError
+pub fn QueueMessage::body_structured(Self) -> StructuredValue raise @cf_sys.CfError
 
 pub(all) struct ScheduledEvent {
   cron : String
@@ -174,24 +177,24 @@ pub struct ServiceFetcher {
   binding : String
   // private fields
 }
-pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
-pub async fn ServiceFetcher::fetch_request(Self, @http.Request) -> @http.Response raise @runtime.HostError
+pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn ServiceFetcher::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
 pub fn ServiceFetcher::from_exports(@runtime.ExecutionContext, String, props? : @json.Json) -> Self
-pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @runtime.HostError
-pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @runtime.HostError
-pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @runtime.HostError
-pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @runtime.HostError
+pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @cf_sys.CfError
+pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
+pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
+pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf_sys.CfError
 
 pub struct SqlStorage {
   do_id : String
   // private fields
 }
-pub fn SqlStorage::database_size(Self) -> Int64 raise @runtime.HostError
-pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @runtime.HostError
-pub fn SqlStorage::exec_params(Self, String, Array[&@cf_sys.ToSqlValue]) -> SqlStorageRawResult raise @runtime.HostError
-pub fn SqlStorage::exec_query(Self, @cf_sys.SqlQuery) -> SqlStorageResult raise @runtime.HostError
-pub fn SqlStorage::exec_query_raw(Self, @cf_sys.SqlQuery) -> SqlStorageRawResult raise @runtime.HostError
-pub fn SqlStorage::exec_raw(Self, String, params? : Array[@cf_sys.SqlValue]) -> SqlStorageRawResult raise @runtime.HostError
+pub fn SqlStorage::database_size(Self) -> Int64 raise @cf_sys.CfError
+pub fn SqlStorage::exec(Self, String, params? : Array[@json.Json]) -> SqlStorageResult raise @cf_sys.CfError
+pub fn SqlStorage::exec_params(Self, String, Array[&@cf_sys.ToSqlValue]) -> SqlStorageRawResult raise @cf_sys.CfError
+pub fn SqlStorage::exec_query(Self, @cf_sys.SqlQuery) -> SqlStorageResult raise @cf_sys.CfError
+pub fn SqlStorage::exec_query_raw(Self, @cf_sys.SqlQuery) -> SqlStorageRawResult raise @cf_sys.CfError
+pub fn SqlStorage::exec_raw(Self, String, params? : Array[@cf_sys.SqlValue]) -> SqlStorageRawResult raise @cf_sys.CfError
 
 pub(all) struct SqlStorageRawResult {
   rows : Array[Array[@cf_sys.SqlValue]]
@@ -228,24 +231,24 @@ pub(all) enum StructuredValue {
   Map(Array[(StructuredValue, StructuredValue)])
   Set(Array[StructuredValue])
 }
-pub fn StructuredValue::from_js_value(@cf_sys.JsValue) -> Self raise @runtime.HostError
+pub fn StructuredValue::from_js_value(@cf_sys.JsValue) -> Self raise @cf_sys.CfError
 pub fn StructuredValue::from_json(@json.Json) -> Self
-pub fn StructuredValue::to_js_value(Self) -> @cf_sys.JsValue raise @runtime.HostError
+pub fn StructuredValue::to_js_value(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub struct SyncKvStorage {
   do_id : String
   // private fields
 }
-pub fn SyncKvStorage::delete(Self, String) -> Bool raise @runtime.HostError
-pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @runtime.HostError
+pub fn SyncKvStorage::delete(Self, String) -> Bool raise @cf_sys.CfError
+pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @cf_sys.CfError
 pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
-pub fn SyncKvStorage::get_bytes(Self, String) -> Bytes? raise @runtime.HostError
-pub fn SyncKvStorage::get_structured(Self, String) -> StructuredValue? raise @runtime.HostError
-pub fn SyncKvStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32) -> Array[(String, @json.Json)] raise @runtime.HostError
-pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @runtime.HostError
-pub fn SyncKvStorage::put_bytes(Self, String, Bytes) -> Unit raise @runtime.HostError
-pub fn SyncKvStorage::put_structured(Self, String, StructuredValue) -> Unit raise @runtime.HostError
-pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @runtime.HostError
+pub fn SyncKvStorage::get_bytes(Self, String) -> Bytes? raise @cf_sys.CfError
+pub fn SyncKvStorage::get_structured(Self, String) -> StructuredValue? raise @cf_sys.CfError
+pub fn SyncKvStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32) -> Array[(String, @json.Json)] raise @cf_sys.CfError
+pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @cf_sys.CfError
+pub fn SyncKvStorage::put_bytes(Self, String, Bytes) -> Unit raise @cf_sys.CfError
+pub fn SyncKvStorage::put_structured(Self, String, StructuredValue) -> Unit raise @cf_sys.CfError
+pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @cf_sys.CfError
 
 pub(all) struct TailEvent {
   script_name : String?
@@ -258,24 +261,24 @@ pub(all) struct TailEvent {
 pub fn TailEvent::as_trace_item(Self) -> @cf_sys.TraceItem raise @cf_sys.CfError
 
 type TcpSocket
-pub async fn TcpSocket::close(Self) -> Unit raise @runtime.HostError
-pub async fn TcpSocket::read(Self) -> Bytes? raise @runtime.HostError
-pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @runtime.HostError
+pub async fn TcpSocket::close(Self) -> Unit raise @cf_sys.CfError
+pub async fn TcpSocket::read(Self) -> Bytes? raise @cf_sys.CfError
+pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @cf_sys.CfError
 
 type WebSocket
-pub fn WebSocket::accept(Self) -> Unit raise @runtime.HostError
-pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @runtime.HostError
-pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @runtime.HostError
+pub fn WebSocket::accept(Self) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @cf_sys.CfError
 pub fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T? raise
-pub fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @runtime.HostError
-pub fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @runtime.HostError
+pub fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @cf_sys.CfError
+pub fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @cf_sys.CfError
 pub fn WebSocket::raw(Self) -> @cf_sys.WebSocket
-pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @runtime.HostError
-pub fn WebSocket::send_text(Self, String) -> Unit raise @runtime.HostError
-pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @runtime.HostError
-pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @runtime.HostError
-pub fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @runtime.HostError
-pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @runtime.HostError
+pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::send_text(Self, String) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @cf_sys.CfError
+pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @cf_sys.CfError
 
 pub(all) enum WebSocketMessage {
   Text(String)
@@ -284,7 +287,7 @@ pub(all) enum WebSocketMessage {
 
 pub struct WebSocketPair {
 }
-pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError
+pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @cf_sys.CfError
 
 pub(all) struct WorkflowEvent {
   payload : @json.Json
@@ -295,16 +298,16 @@ pub(all) struct WorkflowEvent {
 }
 pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 pub fn WorkflowEvent::payload_js(Self) -> @cf_sys.JsValue
-pub fn WorkflowEvent::payload_structured(Self) -> StructuredValue raise @runtime.HostError
+pub fn WorkflowEvent::payload_structured(Self) -> StructuredValue raise @cf_sys.CfError
 
 type WorkflowStep
 pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json
 pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
 pub async fn WorkflowStep::do_step_js(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @cf_sys.JsValue) -> @cf_sys.JsValue
 pub async fn WorkflowStep::do_step_structured(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> StructuredValue) -> StructuredValue
-pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @runtime.HostError
-pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @runtime.HostError
-pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : String) -> WorkflowStepEvent raise @runtime.HostError
+pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @cf_sys.CfError
+pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @cf_sys.CfError
+pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : String) -> WorkflowStepEvent raise @cf_sys.CfError
 
 pub(all) struct WorkflowStepConfig {
   retries_limit : Int32?
@@ -328,7 +331,7 @@ pub(all) struct WorkflowStepEvent {
 }
 pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 pub fn WorkflowStepEvent::payload_js(Self) -> @cf_sys.JsValue
-pub fn WorkflowStepEvent::payload_structured(Self) -> StructuredValue raise @runtime.HostError
+pub fn WorkflowStepEvent::payload_structured(Self) -> StructuredValue raise @cf_sys.CfError
 
 // Type aliases
 pub using @cf_sys {type SqlQuery}

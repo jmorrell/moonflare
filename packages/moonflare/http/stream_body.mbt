@@ -17,7 +17,7 @@ extern "js" fn js_stream_pair_create() -> @cf_sys.JsValue =
   #|     const ts = new TransformStream();
   #|     return { ok: true, value: { readable: ts.readable, writer: ts.writable.getWriter() } };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -38,7 +38,7 @@ extern "js" fn js_stream_get_reader(raw : @cf_sys.JsValue) -> @cf_sys.JsValue =
   #|     if (raw && typeof raw === "object") map.set(raw, reader);
   #|     return { ok: true, value: reader };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -155,7 +155,7 @@ pub fn ReadableStream::from_bytes(data : Bytes) -> ReadableStream {
 /// is never left locked.
 pub async fn ReadableStream::read(
   self : ReadableStream,
-) -> Bytes? raise @runtime.HostError {
+) -> Bytes? raise @cf_sys.CfError {
   let reader = match self.reader {
     Some(r) => r
     None => {
@@ -174,9 +174,7 @@ pub async fn ReadableStream::read(
     self.reader = None
     None
   } else {
-    let bytes = @cf_sys.js_as_bytes(@cf_sys.js_object_get(res, "value")) catch {
-      @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-    }
+    let bytes = @cf_sys.js_as_bytes(@cf_sys.js_object_get(res, "value"))
     Some(bytes)
   }
 }
@@ -208,7 +206,7 @@ fn concat_bytes_chunks(chunks : Array[Bytes]) -> Bytes {
 /// Drain the entire stream into a single `Bytes` buffer.
 pub async fn ReadableStream::read_all(
   self : ReadableStream,
-) -> Bytes raise @runtime.HostError {
+) -> Bytes raise @cf_sys.CfError {
   let chunks : Array[Bytes] = []
   while true {
     match self.read() {
@@ -241,7 +239,7 @@ extern "js" fn js_stream_cancel_immediate(
 #warnings("-67-24")
 pub async fn ReadableStream::cancel(
   self : ReadableStream,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let reader = self.reader.unwrap_or(@cf_sys.js_undefined())
   self.reader = None
   js_stream_cancel_immediate(self.raw, reader)
@@ -258,7 +256,7 @@ struct StreamWriter {
 ///|
 /// Create a connected readable/writable stream pair.
 #warnings("-67")
-pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError {
+pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @cf_sys.CfError {
   let pair = unwrap_http_envelope(js_stream_pair_create())
   let readable = ReadableStream::from_js(
     @cf_sys.js_object_get(pair, "readable"),
@@ -275,9 +273,9 @@ pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runti
 pub async fn StreamWriter::write_bytes(
   self : StreamWriter,
   chunk : Bytes,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   if self.closed {
-    raise @runtime.HostError("StreamWriter is closed")
+    raise @cf_sys.CfError::from_message("StreamWriter is closed")
   }
   let _ = @runtime.await_js(js_writer_write(self.raw, chunk))
   ()
@@ -288,7 +286,7 @@ pub async fn StreamWriter::write_bytes(
 pub async fn StreamWriter::write_text(
   self : StreamWriter,
   text : String,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.write_bytes(@runtime.encode_utf8(text))
 }
 
@@ -296,7 +294,7 @@ pub async fn StreamWriter::write_text(
 /// Close the stream writer.
 pub async fn StreamWriter::close(
   self : StreamWriter,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   if self.closed {
     return
   }
@@ -310,7 +308,7 @@ pub async fn StreamWriter::close(
 pub async fn StreamWriter::abort(
   self : StreamWriter,
   reason~ : String = "aborted",
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   if self.closed {
     return
   }
@@ -323,11 +321,11 @@ pub async fn StreamWriter::abort(
 /// Return the incoming request body as a streaming readable, if present.
 pub fn Request::body_stream(
   self : Request,
-) -> ReadableStream? raise @runtime.HostError {
+) -> ReadableStream? raise @cf_sys.CfError {
   match self.body_cell.state {
-    Streaming => raise @runtime.HostError("Body already used")
-    Reading => raise @runtime.HostError("Body already used")
-    Failed => raise @runtime.HostError("Body read failed")
+    Streaming => raise @cf_sys.CfError::from_message("Body already used")
+    Reading => raise @cf_sys.CfError::from_message("Body already used")
+    Failed => raise @cf_sys.CfError::from_message("Body read failed")
     Buffered =>
       match self.body_cell.cached_bytes {
         Some(bytes) =>

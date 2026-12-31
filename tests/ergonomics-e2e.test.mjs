@@ -172,7 +172,7 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
         let _ = sql.exec_query(q_unsafe)
         ()
       } catch {
-        @runtime.HostError(msg) => unsafe_err.val = msg
+        err => unsafe_err.val = err.message()
       }
 
       let raw_unsafe_err : Ref[String] = { val: "" }
@@ -182,7 +182,7 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
         ])
         ()
       } catch {
-        @runtime.HostError(msg) => raw_unsafe_err.val = msg
+        err => raw_unsafe_err.val = err.message()
       }
 
       @http.Response::json({
@@ -197,6 +197,38 @@ pub impl @bindings.DurableObject for ErgoDo with fetch(self, req) {
         "raw_unsafe_rejected": raw_unsafe_err.val.contains("9007199254740991") &&
           raw_unsafe_err.val.contains("Text"),
       })
+    }
+    "/do/sql-error-meta" => {
+      let captured : Ref[@cf.CfError?] = { val: None }
+      let _ = try {
+        let _ = self.ctx.storage.sql.exec("SELECT * FROM definitely_missing_table_xyz")
+        ()
+      } catch {
+        err => captured.val = Some(err)
+      }
+      match captured.val {
+        Some(err) =>
+          @http.Response::json({
+            "message": err.message(),
+            "has_name": err.name() is Some(_),
+            "name": err.name().unwrap_or(""),
+            "has_stack": err.stack() is Some(_),
+            "has_raw": err.raw() is Some(_),
+            "retryable": err.is_retryable(),
+            "overloaded": err.is_overloaded(),
+          })
+        None => @http.Response::error("expected sql error", status=500)
+      }
+    }
+    "/do/sync-ws-meta" => {
+      let (client, server) = @bindings.WebSocketPair::new()
+      self.ctx.accept_websocket(server, tags=["sync-tag"])
+      self.ctx.set_websocket_auto_response("ping", "pong")
+      let count = self.ctx.get_websockets(tag="sync-tag").length()
+      let tags = self.ctx.get_tags(server)
+      server.close(code=1000, reason="done")
+      let _ = client
+      @http.Response::json({ "count": count, "tags": tags })
     }
     "/do/forward" => {
       if req.header("upgrade").unwrap_or("").to_lower() == "websocket" {
@@ -311,8 +343,9 @@ pub async fn fetch(
              $|<h1>\{title}</h1>
              $|<div>\{@http.Html::raw(trusted)}</div>
              $|<ul>\{h => for item in items { h <+ "<li>\{item}</li>" }}</ul>
-      doc.to_response(headers=[("x-html", "escaped")])
+      @http.Response::html(doc, headers=[("x-html", "escaped")])
     }
+    "/html-raw" => @http.Response::html_raw("<p>raw-trusted</p>", status=201)
     "/headers" => {
       let mode = req.query("mode").unwrap_or("array")
       match mode {
@@ -337,8 +370,8 @@ pub async fn fetch(
     }
     "/form" => {
       let fd = req.form_data() catch {
-        @runtime.HostError(msg) =>
-          return @http.Response::text(msg, status=413)
+        err =>
+          return @http.Response::text(err.message(), status=413)
       }
       let title = fd.get_text("title").unwrap_or("")
       let file_info : Json = match fd.get("upload") {
@@ -428,7 +461,7 @@ pub async fn fetch(
         let _ = db.query(q_unsafe)
         ()
       } catch {
-        @cf.CfError::CfError(msg) => unsafe_err.val = msg
+        err => unsafe_err.val = err.message()
       }
       @http.Response::json({
         "read_row": read_row,
@@ -502,9 +535,71 @@ pub async fn fetch(
       let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch_request(req)
     }
+    "/do/sql-error-meta" => {
+      let stub = @bindings.durable_object(env, "ERGO_DO").get_by_name("main")
+      stub.fetch("https://do/do/sql-error-meta")
+    }
+    "/do/sync-ws-meta" => {
+      let ns = @bindings.durable_object(env, "ERGO_DO")
+      let uid = ns.new_unique_id()
+      let resp = ns.get_by_id(uid).fetch("https://do/do/sync-ws-meta")
+      let payload = resp.read_json()
+      @http.Response::json({
+        "uid_len": uid.length(),
+        "do_payload": payload,
+      })
+    }
+    "/cf-error-meta" => {
+      let p = js_reject_cf_meta_error()
+      let caught : Ref[@cf.CfError?] = { val: None }
+      let _ = try {
+        let _ = @runtime.await_js(p)
+        ()
+      } catch {
+        err => caught.val = Some(err)
+      }
+      let roundtrip_p = @runtime.run_js_promise(async fn() {
+        let _ = @runtime.await_js(js_reject_cf_meta_error())
+        @cf.js_undefined()
+      })
+      let rt_caught : Ref[@cf.CfError?] = { val: None }
+      let _ = try {
+        let _ = @runtime.await_js(roundtrip_p)
+        ()
+      } catch {
+        err => rt_caught.val = Some(err)
+      }
+      match (caught.val, rt_caught.val) {
+        (Some(err), Some(rt)) =>
+          @http.Response::json({
+            "message": err.message(),
+            "name": err.name().unwrap_or(""),
+            "has_stack": err.stack() is Some(_),
+            "retryable": err.is_retryable(),
+            "overloaded": err.is_overloaded(),
+            "cause": err.cause().unwrap_or(""),
+            "has_raw": err.raw() is Some(_),
+            "rt_retryable": rt.is_retryable(),
+            "rt_overloaded": rt.is_overloaded(),
+            "rt_name": rt.name().unwrap_or(""),
+            "rt_has_stack": rt.stack() is Some(_),
+          })
+        _ => @http.Response::error("expected CfError", status=500)
+      }
+    }
     _ => @http.Response::not_found()
   }
 }
+
+///|
+extern "js" fn js_reject_cf_meta_error() -> @cf.JsValue =
+  #| () => {
+  #|   const err = new Error("shard overloaded", { cause: new Error("hot partition") });
+  #|   err.name = "DurableObjectError";
+  #|   err.retryable = true;
+  #|   err.overloaded = true;
+  #|   return Promise.reject(err);
+  #| }
 
 ///|
 pub async fn queue(
@@ -961,5 +1056,47 @@ describe("MoonFlare ergonomics E2E (Miniflare 5 / workerd)", () => {
     const ev = await msgPromise;
     expect(ev.data).toBe("do-echo:via-fetch-request");
     ws.close(1000, "done");
+  });
+
+  it("Pre-1.0 polish: Response::html_raw, sync DO new_unique_id/WS methods, and rich CfError metadata in real workerd", async () => {
+    const rawHtmlResp = await mf.dispatchFetch("https://example.com/html-raw");
+    expect(rawHtmlResp.status).toBe(201);
+    expect(rawHtmlResp.headers.get("content-type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(await rawHtmlResp.text()).toBe("<p>raw-trusted</p>");
+
+    const syncWsResp = await mf.dispatchFetch("https://example.com/do/sync-ws-meta");
+    const syncWsText = await syncWsResp.text();
+    expect(syncWsResp.status, syncWsText).toBe(200);
+    const syncWsJson = JSON.parse(syncWsText);
+    expect(syncWsJson.uid_len).toBe(64);
+    expect(syncWsJson.do_payload).toEqual({ count: 1, tags: ["sync-tag"] });
+
+    const sqlErrResp = await mf.dispatchFetch("https://example.com/do/sql-error-meta");
+    const sqlErrText = await sqlErrResp.text();
+    expect(sqlErrResp.status, sqlErrText).toBe(200);
+    const sqlErrJson = JSON.parse(sqlErrText);
+    expect(sqlErrJson.message).toMatch(/no such table: definitely_missing_table_xyz/i);
+    expect(sqlErrJson.has_name).toBe(true);
+    expect(sqlErrJson.has_stack).toBe(true);
+    expect(sqlErrJson.has_raw).toBe(true);
+
+    const cfErrResp = await mf.dispatchFetch("https://example.com/cf-error-meta");
+    const cfErrText = await cfErrResp.text();
+    expect(cfErrResp.status, cfErrText).toBe(200);
+    expect(JSON.parse(cfErrText)).toEqual({
+      message: "shard overloaded",
+      name: "DurableObjectError",
+      has_stack: true,
+      retryable: true,
+      overloaded: true,
+      cause: "hot partition",
+      has_raw: true,
+      rt_retryable: true,
+      rt_overloaded: true,
+      rt_name: "DurableObjectError",
+      rt_has_stack: true,
+    });
   });
 });

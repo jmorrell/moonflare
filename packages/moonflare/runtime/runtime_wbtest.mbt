@@ -20,37 +20,26 @@ extern "js" fn js_make_rejected_promise(msg : String) -> @cf_sys.JsValue =
   #| (m) => Promise.reject(new Error(m))
 
 ///|
-test "native JS Env::var_opt reads direct JS properties" {
-  let found : Ref[String?] = { val: None, }
-  let missing : Ref[String?] = { val: Some("x"), }
-  let port : Ref[String?] = { val: None, }
-  let debug : Ref[String?] = { val: None, }
-  let false_flag : Ref[String?] = { val: None, }
-  let zero : Ref[String?] = { val: None, }
-  let obj_binding : Ref[String?] = { val: Some("x"), }
-  let fn_binding : Ref[String?] = { val: Some("x"), }
-  let null_val : Ref[String?] = { val: Some("x"), }
-  run_async(async fn() noraise {
-    let env = Env::from_js(js_make_test_env())
-    found.val = env.var_opt("API_KEY") catch { _ => None }
-    missing.val = env.var_opt("MISSING") catch { _ => Some("err") }
-    port.val = env.var_opt("PORT") catch { _ => None }
-    debug.val = env.var_opt("DEBUG") catch { _ => None }
-    false_flag.val = env.var_opt("FALSE_FLAG") catch { _ => None }
-    zero.val = env.var_opt("ZERO") catch { _ => None }
-    obj_binding.val = env.var_opt("KV_BINDING") catch { _ => Some("err") }
-    fn_binding.val = env.var_opt("FN_BINDING") catch { _ => Some("err") }
-    null_val.val = env.var_opt("NULL_VAL") catch { _ => Some("err") }
-  })
-  assert_eq(found.val, Some("secret-123"))
-  assert_eq(missing.val, None)
-  assert_eq(port.val, Some("8080"))
-  assert_eq(debug.val, Some("true"))
-  assert_eq(false_flag.val, Some("false"))
-  assert_eq(zero.val, Some("0"))
-  assert_eq(obj_binding.val, None)
-  assert_eq(fn_binding.val, None)
-  assert_eq(null_val.val, None)
+test "native JS Env::var_opt reads direct JS properties synchronously" {
+  let env = Env::from_js(js_make_test_env())
+  assert_eq(env.var_opt("API_KEY"), Some("secret-123"))
+  assert_eq(env.var_opt("MISSING"), None)
+  assert_eq(env.var_opt("PORT"), Some("8080"))
+  assert_eq(env.var_opt("DEBUG"), Some("true"))
+  assert_eq(env.var_opt("FALSE_FLAG"), Some("false"))
+  assert_eq(env.var_opt("ZERO"), Some("0"))
+  assert_eq(env.var_opt("KV_BINDING"), None)
+  assert_eq(env.var_opt("FN_BINDING"), None)
+  assert_eq(env.var_opt("NULL_VAL"), None)
+  assert_eq(env.var_required("API_KEY"), "secret-123")
+  let missing_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = env.var_required("MISSING")
+    ()
+  } catch {
+    err => missing_err.val = Some(err.message())
+  }
+  assert_eq(missing_err.val, Some("Missing required env var: MISSING"))
 }
 
 ///|
@@ -134,17 +123,32 @@ test "native JS js_val_to_json_checked rejects non-JSON structured-clone values 
     let (kind, expected_hint) = pair
     let err_msg : Ref[String?] = { val: None, }
     let _ = Some(js_val_to_json_checked(js_non_json_case(kind))) catch {
-      HostError(msg) => {
-        err_msg.val = Some(msg)
+      err => {
+        err_msg.val = Some(err.message())
         None
       }
     }
     match err_msg.val {
       Some(msg) => assert_true(msg.contains(expected_hint))
-      None => fail("expected HostError for non-JSON kind: \{kind}")
+      None => fail("expected CfError for non-JSON kind: \{kind}")
     }
   }
 }
+
+///|
+extern "js" fn js_make_rich_rejected_promise(
+  msg : String,
+  name : String,
+  retryable : Bool,
+  overloaded : Bool,
+) -> @cf_sys.JsValue =
+  #| (msg, name, retryable, overloaded) => {
+  #|   const err = new Error(msg);
+  #|   err.name = name;
+  #|   if (retryable) err.retryable = true;
+  #|   if (overloaded) err.overloaded = true;
+  #|   return Promise.reject(err);
+  #| }
 
 ///|
 test "native JS await_js bridges resolved and rejected promises" {
@@ -154,11 +158,39 @@ test "native JS await_js bridges resolved and rejected promises" {
       let _ = await_js(js_make_rejected_promise("boom"))
       ""
     } catch {
-      HostError(msg) => msg
+      err => err.message()
     }
     v
   })
   assert_eq(@cf_sys.js_is_nullish(p), false)
+}
+
+///|
+async test "native JS await_js and run_js_promise preserve CfError metadata roundtrip" {
+  let p = run_js_promise(async fn() {
+    let _ = await_js(
+      js_make_rich_rejected_promise("do overloaded", "OverloadedError", true, true),
+    )
+    @cf_sys.js_undefined()
+  })
+  let caught : Ref[CfError?] = { val: None }
+  let _ = try {
+    let _ = await_js(p)
+    ()
+  } catch {
+    err => caught.val = Some(err)
+  }
+  match caught.val {
+    Some(err) => {
+      assert_eq(err.message(), "do overloaded")
+      assert_eq(err.name(), Some("OverloadedError"))
+      assert_true(err.stack() is Some(_))
+      assert_eq(err.is_retryable(), true)
+      assert_eq(err.is_overloaded(), true)
+      assert_true(err.raw() is Some(_))
+    }
+    None => fail("expected CfError from rejected run_js_promise")
+  }
 }
 
 ///|

@@ -1600,7 +1600,7 @@ pub fn TestEnv::run(
   let h = js_helpers()
   let start_err = js_check_can_start_sync(h)
   if start_err.length() > 0 {
-    raise @runtime.HostError(start_err)
+    raise @cf_sys.CfError::from_message(start_err)
   }
   let completed : Ref[Bool] = { val: false, }
   let work_err : Ref[Error?] = { val: None, }
@@ -1639,25 +1639,25 @@ pub fn TestEnv::run(
     None => ()
   }
   match err_msg.val {
-    Some(msg) => raise @runtime.HostError(msg)
+    Some(msg) => raise @cf_sys.CfError::from_message(msg)
     None => ()
   }
   match ctx_ref.val {
     Some(ctx_js) => {
       let bg_err = js_pending_first_error(ctx_js)
       if bg_err.length() > 0 {
-        raise @runtime.HostError(bg_err)
+        raise @cf_sys.CfError::from_message(bg_err)
       }
       let pending = js_pending_unresolved(ctx_js)
       if !completed.val || pending > 0 {
-        raise @runtime.HostError(
+        raise @cf_sys.CfError::from_message(
           "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
         )
       }
     }
     None =>
       if !completed.val {
-        raise @runtime.HostError(
+        raise @cf_sys.CfError::from_message(
           "TestEnv::run detected unresolved async work (a native Promise or ctx.wait_until suspended the task). Use TestEnv::run_async for genuinely async test blocks.",
         )
       }
@@ -1698,7 +1698,7 @@ pub async fn TestEnv::run_async(
   let h = js_helpers()
   let start_err = js_check_can_start_async(h)
   if start_err.length() > 0 {
-    raise @runtime.HostError(start_err)
+    raise @cf_sys.CfError::from_message(start_err)
   }
   let work_err : Ref[Error?] = { val: None, }
   let build_scope = fn(
@@ -1775,6 +1775,8 @@ pub fn TestEnv::dispatch_request(
   match response.val {
     Some(resp) => resp
     None =>
-      raise @runtime.HostError("TestEnv handler did not return a response")
+      raise @cf_sys.CfError::from_message(
+        "TestEnv handler did not return a response",
+      )
   }
 }

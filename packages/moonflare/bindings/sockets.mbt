@@ -63,7 +63,7 @@ pub async fn connect_tcp(
   port : Int32,
   secure_transport~ : String = "off",
   allow_half_open~ : Bool = false,
-) -> TcpSocket raise @runtime.HostError {
+) -> TcpSocket raise @cf_sys.CfError {
   let raw = @runtime.await_js(
     js_tcp_connect(hostname, port, secure_transport, allow_half_open),
   )
@@ -74,7 +74,7 @@ pub async fn connect_tcp(
 pub async fn TcpSocket::write(
   self : TcpSocket,
   data : Bytes,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(js_tcp_write(self.state, data))
   ()
 }
@@ -82,20 +82,19 @@ pub async fn TcpSocket::write(
 ///|
 pub async fn TcpSocket::read(
   self : TcpSocket,
-) -> Bytes? raise @runtime.HostError {
+) -> Bytes? raise @cf_sys.CfError {
   let raw = @runtime.await_js(js_tcp_read(self.state))
   if @cf_sys.js_is_nullish(raw) {
     None
   } else {
-    let bytes = @cf_sys.js_as_bytes(raw) catch { err => raise to_host_err(err) }
-    Some(bytes)
+    Some(@cf_sys.js_as_bytes(raw))
   }
 }
 
 ///|
 pub async fn TcpSocket::close(
   self : TcpSocket,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(js_tcp_close(self.state))
   ()
 }

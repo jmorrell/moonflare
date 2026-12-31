@@ -6,7 +6,7 @@ let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEn
   .get("/", fn(_req, _env, _ctx) {
     @http.Response::text("Hello from MoonFlare + cf + Vite!")
   })
-  .get("/json", async fn(_req, env, _ctx) {
+  .get("/json", (_req, env, _ctx) => {
     let greeting = env.greeting()
     @http.Response::json({ "ok": true, "greeting": greeting })
   })

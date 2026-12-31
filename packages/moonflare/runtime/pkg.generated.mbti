@@ -3,12 +3,11 @@ package "jmorrell/moonflare/runtime"
 
 import {
   "jmorrell/cf_sys",
-  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn await_js(@cf_sys.JsValue) -> @cf_sys.JsValue raise HostError
+pub async fn await_js(@cf_sys.JsValue) -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub fn decode_utf8_lossy(Bytes) -> String
 
@@ -16,7 +15,7 @@ pub fn encode_utf8(String) -> Bytes
 
 pub fn js_val_to_json(@cf_sys.JsValue) -> @json.Json
 
-pub fn js_val_to_json_checked(@cf_sys.JsValue) -> @json.Json raise HostError
+pub fn js_val_to_json_checked(@cf_sys.JsValue) -> @json.Json raise @cf_sys.CfError
 
 pub fn json_to_js_val(@json.Json) -> @cf_sys.JsValue
 
@@ -30,13 +29,13 @@ pub fn now_ms() -> Int64
 
 pub fn parse_int(String) -> Int32?
 
-pub fn parse_json(String) -> @json.Json raise HostError
+pub fn parse_json(String) -> @json.Json raise @cf_sys.CfError
 
 pub fn run_async(async () -> Unit noraise) -> Unit
 
 pub fn run_js_promise(async () -> @cf_sys.JsValue) -> @cf_sys.JsValue
 
-pub async fn sleep_ms(Int32) -> Unit raise HostError
+pub async fn sleep_ms(Int32) -> Unit raise @cf_sys.CfError
 
 pub fn spawn_background(async () -> Unit) -> Unit
 
@@ -45,23 +44,16 @@ pub fn stringify_json(@json.Json) -> String
 pub fn wait_until(async () -> Unit noraise) -> Unit
 
 // Errors
-#derive(@debug.Debug)
-pub(all) suberror HostError {
-  HostError(String)
-}
-pub fn HostError::message(Self) -> String
-pub fn HostError::to_string(Self) -> String
-pub impl Show for HostError
 
 // Types and methods
 type Env
 pub fn Env::from_js(@cf_sys.JsValue) -> Self
-pub fn Env::js_binding(Self, String) -> @cf_sys.JsValue raise HostError
+pub fn Env::js_binding(Self, String) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub fn Env::new() -> Self
 pub fn Env::raw_js(Self) -> @cf_sys.JsValue
-pub async fn Env::var_json(Self, String) -> @json.Json? raise HostError
-pub async fn Env::var_opt(Self, String) -> String? raise HostError
-pub async fn Env::var_required(Self, String) -> String raise HostError
+pub fn Env::var_json(Self, String) -> @json.Json? raise @cf_sys.CfError
+pub fn Env::var_opt(Self, String) -> String?
+pub fn Env::var_required(Self, String) -> String raise @cf_sys.CfError
 pub impl @cf_sys.EnvLike for Env
 
 pub(all) struct EventPayload {
@@ -83,6 +75,8 @@ pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 // Type aliases
+pub using @cf_sys {type CfError}
+
 pub using @cf_sys {type JsValue}
 
 // Traits

@@ -2,6 +2,7 @@
 package "jmorrell/moonflare_examples/cf-ws-chat/src"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
@@ -25,17 +26,17 @@ pub fn AppExports::from(@runtime.ExecutionContext) -> Self
 pub struct ChatRoom {
   ctx : @bindings.DurableObjectContext
 }
-pub async fn ChatRoom::get_connection_count(Self) -> Int32
-pub async fn ChatRoom::get_users(Self) -> Array[String]
+pub fn ChatRoom::get_connection_count(Self) -> Int32 raise
+pub fn ChatRoom::get_users(Self) -> Array[String] raise
 pub impl @bindings.DurableObject for ChatRoom
 
 type ChatRoomNamespace
 pub fn ChatRoomNamespace::get_by_id(Self, String, location_hint? : String) -> ChatRoomStub
 pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> ChatRoomStub
-pub async fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @runtime.HostError
+pub fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 type ChatRoomStub
-pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn ChatRoomStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
 pub async fn ChatRoomStub::get_users(Self) -> Array[String]
 

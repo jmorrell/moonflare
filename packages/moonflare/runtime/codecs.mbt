@@ -21,16 +21,12 @@ extern "js" fn js_stringify(v : @cf_sys.JsValue) -> String =
   #| (v) => JSON.stringify(v)
 
 ///|
-extern "js" fn js_json_parse_try(
-  raw : String,
-  set_err : (String) -> Unit,
-) -> @cf_sys.JsValue =
-  #| (raw, setErr) => {
+extern "js" fn js_json_parse_try(raw : String) -> @cf_sys.JsValue =
+  #| (raw) => {
   #|   try {
-  #|     return JSON.parse(raw);
+  #|     return { ok: true, value: JSON.parse(raw) };
   #|   } catch (e) {
-  #|     setErr(e && e.message ? e.message : String(e));
-  #|     return null;
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -48,14 +44,12 @@ pub fn js_val_to_json(value : @cf_sys.JsValue) -> Json {
 
 ///|
 /// Strictly convert a native JS value into a MoonBit `Json` value, raising
-/// `HostError` on non-JSON structured-clone values (`ArrayBuffer`,
+/// `CfError` on non-JSON structured-clone values (`ArrayBuffer`,
 /// `ArrayBuffer.isView` / `TypedArray` / `Uint8Array`, `Map`, `Set`, `BigInt`)
 /// or circular references. `Date` converts to an ISO-8601 string (or `null`
 /// for invalid dates) and `NaN` / `Infinity` / `-Infinity` convert to `null`.
-pub fn js_val_to_json_checked(value : @cf_sys.JsValue) -> Json raise HostError {
-  @cf_sys.js_to_json_checked(value) catch {
-    @cf_sys.CfError(msg) => raise HostError(msg)
-  }
+pub fn js_val_to_json_checked(value : @cf_sys.JsValue) -> Json raise CfError {
+  @cf_sys.js_to_json_checked(value)
 }
 
 ///|
@@ -78,13 +72,23 @@ pub fn encode_utf8(s : String) -> Bytes {
 
 ///|
 /// Parse JSON using V8's native `JSON.parse` on JS (avoids bundling moonbitlang/core/json + strconv).
-pub fn parse_json(raw : String) -> Json raise HostError {
-  let err_msg : Ref[String?] = { val: None, }
-  let parsed = js_json_parse_try(raw, fn(msg) { err_msg.val = Some(msg) })
-  match err_msg.val {
-    Some(msg) => raise HostError("Invalid JSON: \{msg}")
-    None => js_val_to_json(parsed)
+pub fn parse_json(raw : String) -> Json raise CfError {
+  let env = js_json_parse_try(raw)
+  if !@cf_sys.js_as_bool(@cf_sys.js_object_get(env, "ok")) {
+    let parsed_err = @cf_sys.CfError::from_js(
+      @cf_sys.js_object_get(env, "error"),
+    )
+    raise @cf_sys.CfError::new(
+      "Invalid JSON: \{parsed_err.message()}",
+      name?=parsed_err.name(),
+      stack?=parsed_err.stack(),
+      retryable=parsed_err.is_retryable(),
+      overloaded=parsed_err.is_overloaded(),
+      cause?=parsed_err.cause(),
+      raw?=parsed_err.raw(),
+    )
   }
+  js_val_to_json(@cf_sys.js_object_get(env, "value"))
 }
 
 ///|

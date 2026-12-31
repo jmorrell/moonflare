@@ -43,7 +43,7 @@ pub async fn SseWriter::send(
   event? : String,
   id? : String,
   retry? : Int32,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let buf = StringBuilder()
   match event {
     Some(event_name) => {
@@ -56,7 +56,7 @@ pub async fn SseWriter::send(
   match id {
     Some(id_value) => {
       if contains_nul(id_value) {
-        raise @runtime.HostError("SSE id must not contain NUL")
+        raise @cf_sys.CfError::from_message("SSE id must not contain NUL")
       }
       buf.write_string("id: ")
       buf.write_string(strip_crlf(id_value))
@@ -67,7 +67,7 @@ pub async fn SseWriter::send(
   match retry {
     Some(retry_ms) => {
       if retry_ms < 0 {
-        raise @runtime.HostError("SSE retry must be non-negative")
+        raise @cf_sys.CfError::from_message("SSE retry must be non-negative")
       }
       buf.write_string("retry: ")
       buf.write_string(retry_ms.to_string())
@@ -89,7 +89,7 @@ pub async fn SseWriter::send(
 pub async fn SseWriter::comment(
   self : SseWriter,
   text : String,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let buf = StringBuilder()
   for raw_line in normalize_newlines(text).split("\n") {
     buf.write_string(": ")
@@ -104,7 +104,7 @@ pub async fn SseWriter::comment(
 /// Close the underlying event stream.
 pub async fn SseWriter::close(
   self : SseWriter,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.writer.close()
 }
 
@@ -116,7 +116,7 @@ pub async fn Response::sse(
   producer : async (SseWriter) -> Unit raise Error,
   status~ : Int32 = 200,
   headers? : &ToHeaders,
-) -> Response raise @runtime.HostError {
+) -> Response raise @cf_sys.CfError {
   let (stream, writer) = create_stream_pair()
   let sse = SseWriter::new(writer)
   let response_headers = match headers {

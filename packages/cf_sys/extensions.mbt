@@ -742,7 +742,7 @@ pub async fn Ai::run_bytes(
         let resp = Response::from_js_value(raw)
         resp.array_buffer()
       } else {
-        raise CfError(
+        raise CfError::from_message(
           "[cf_sys] Ai::run_bytes received non-binary value (expected Uint8Array, ArrayBuffer, ArrayBufferView, ReadableStream, or Response)",
         )
       }
@@ -869,7 +869,9 @@ pub async fn AwsCredentialBinding::handle_response(
   let raw = self.handle(request)
   let resp = js_object_get(raw, "response")
   if js_is_nullish(resp) {
-    raise CfError("AwsCredentialBinding::handle returned no response property")
+    raise CfError::from_message(
+      "AwsCredentialBinding::handle returned no response property",
+    )
   }
   AwsCredentialBindingResponse::from_js_value(resp)
 }

@@ -24,6 +24,8 @@ pub async fn enqueue_reindex_jobs(@runtime.Env, Array[ReindexJob]) -> Unit
 
 pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
 
+pub async fn fetch_article_with_retry(@runtime.Env, String, String) -> @json.Json raise @cf_sys.CfError
+
 pub async fn fetch_link_preview(String, @runtime.Env) -> LinkPreview
 
 pub async fn find_public_article(@cf_sys.D1Database, String) -> ReaderArticle?
@@ -33,6 +35,8 @@ pub async fn forward_user_sync_socket(@http.Request, @runtime.Env, String) -> @h
 pub async fn generate_cover_image(@runtime.Env, String) -> Bytes
 
 pub async fn handle_import_upload(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+
+pub async fn handle_inbound_newsletter_email(@bindings.EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit
 
 pub async fn handle_reindex_batch(@bindings.MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit
 

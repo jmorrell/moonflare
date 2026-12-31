@@ -65,7 +65,7 @@ pub async fn fetch(
   cf? : @cf_sys.RequestInitCfProperties,
   timeout_ms? : Int32,
   redirect? : String,
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let cf_arg = match cf {
     Some(props) => props.to_js_value()
     None => @cf_sys.js_undefined()
@@ -100,7 +100,7 @@ pub async fn fetch_request(
   cf? : @cf_sys.RequestInitCfProperties,
   timeout_ms? : Int,
   redirect? : String,
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let js_req = req.to_js_request()
   let cf_arg = match cf {
     Some(props) => props.to_js_value()

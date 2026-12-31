@@ -12,7 +12,7 @@ extern "js" fn js_do_namespace_from_exports(
   #|     }
   #|     return { ok: true, value: ns };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -29,7 +29,7 @@ extern "js" fn js_do_resolve_stub(
   #|     const opts = locationHint != null ? { locationHint: String(locationHint) } : undefined;
   #|     return { ok: true, value: opts ? ns.get(doId, opts) : ns.get(doId) };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -46,15 +46,19 @@ extern "js" fn js_do_new_unique_id(
   ns : @cf_sys.JsValue,
   jurisdiction : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue =
-  #| (ns, jurisdiction) => Promise.resolve().then(() => {
-  #|   if (typeof ns.newUniqueId !== "function") {
-  #|     throw new Error("[moonflare] Durable Object namespace does not implement newUniqueId()");
+  #| (ns, jurisdiction) => {
+  #|   try {
+  #|     if (typeof ns.newUniqueId !== "function") {
+  #|       return { ok: false, error: "[moonflare] Durable Object namespace does not implement newUniqueId()" };
+  #|     }
+  #|     const id = jurisdiction != null
+  #|       ? ns.newUniqueId({ jurisdiction: String(jurisdiction) })
+  #|       : ns.newUniqueId();
+  #|     return { ok: true, value: String(id) };
+  #|   } catch (err) {
+  #|     return { ok: false, error: err };
   #|   }
-  #|   const id = jurisdiction != null
-  #|     ? ns.newUniqueId({ jurisdiction: String(jurisdiction) })
-  #|     : ns.newUniqueId();
-  #|   return String(id);
-  #| })
+  #| }
 
 ///|
 extern "js" fn js_do_storage_get(
@@ -151,7 +155,7 @@ extern "js" fn js_do_sql_exec_sync(
   #|       },
   #|     };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -195,7 +199,7 @@ extern "js" fn js_do_sql_database_size_sync(
   #|     }
   #|     return { ok: true, value: Number(s.sql.databaseSize || 0) };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -214,7 +218,7 @@ extern "js" fn js_do_kv_list_sync(
   #|     else entries = [];
   #|     return { ok: true, value: entries };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -410,12 +414,12 @@ extern "js" fn js_do_state_accept_websocket(
   #| (state, ws, tags) => {
   #|   try {
   #|     if (typeof state.acceptWebSocket !== "function") {
-  #|       return Promise.reject(new Error("[moonflare] Durable Object state does not implement acceptWebSocket()"));
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement acceptWebSocket()" };
   #|     }
   #|     state.acceptWebSocket(ws, tags);
-  #|     return Promise.resolve();
+  #|     return { ok: true, value: undefined };
   #|   } catch (err) {
-  #|     return Promise.reject(err);
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -427,12 +431,12 @@ extern "js" fn js_do_state_get_websockets(
   #| (state, tag) => {
   #|   try {
   #|     if (typeof state.getWebSockets !== "function") {
-  #|       return Promise.reject(new Error("[moonflare] Durable Object state does not implement getWebSockets()"));
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement getWebSockets()" };
   #|     }
   #|     const list = tag != null ? state.getWebSockets(String(tag)) : state.getWebSockets();
-  #|     return Promise.resolve(Array.from(list || []));
+  #|     return { ok: true, value: Array.from(list || []) };
   #|   } catch (err) {
-  #|     return Promise.reject(err);
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -444,11 +448,11 @@ extern "js" fn js_do_state_get_tags(
   #| (state, ws) => {
   #|   try {
   #|     if (typeof state.getTags !== "function") {
-  #|       return Promise.reject(new Error("[moonflare] Durable Object state does not implement getTags()"));
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement getTags()" };
   #|     }
-  #|     return Promise.resolve(Array.from(state.getTags(ws) || []));
+  #|     return { ok: true, value: Array.from(state.getTags(ws) || []) };
   #|   } catch (err) {
-  #|     return Promise.reject(err);
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -461,7 +465,7 @@ extern "js" fn js_do_state_set_ws_auto_response(
   #| (state, request, response) => {
   #|   try {
   #|     if (typeof state.setWebSocketAutoResponse !== "function") {
-  #|       return Promise.reject(new Error("[moonflare] Durable Object state does not implement setWebSocketAutoResponse()"));
+  #|       return { ok: false, error: "[moonflare] Durable Object state does not implement setWebSocketAutoResponse()" };
   #|     }
   #|     const PairCtor = typeof WebSocketRequestResponsePair === "function"
   #|       ? WebSocketRequestResponsePair
@@ -470,9 +474,9 @@ extern "js" fn js_do_state_set_ws_auto_response(
   #|       ? new PairCtor(request, response)
   #|       : { request, response };
   #|     state.setWebSocketAutoResponse(pair);
-  #|     return Promise.resolve();
+  #|     return { ok: true, value: undefined };
   #|   } catch (err) {
-  #|     return Promise.reject(err);
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -566,14 +570,14 @@ fn resolve_do_namespace_js(
   env : @runtime.Env,
   ctx : @runtime.ExecutionContext?,
   export_name : String?,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match export_name {
     Some(name) =>
       match ctx {
         Some(c) =>
           unwrap_sync_envelope(js_do_namespace_from_exports(c.raw_js(), name))
         None =>
-          raise @runtime.HostError(
+          raise @cf_sys.CfError::from_message(
             "Missing ExecutionContext for export binding",
           )
       }
@@ -590,7 +594,7 @@ fn resolve_do_stub_js(
   name : String?,
   id : String?,
   location_hint : String?,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let ns = resolve_do_namespace_js(binding, env, ctx, export_name)
   let name_arg = match name {
     Some(n) => @cf_sys.js_from_string(n)
@@ -682,10 +686,10 @@ pub fn DurableObjectNamespace::get_by_id(
 }
 
 ///|
-pub async fn DurableObjectNamespace::new_unique_id(
+pub fn DurableObjectNamespace::new_unique_id(
   self : DurableObjectNamespace,
   jurisdiction? : String,
-) -> String raise @runtime.HostError {
+) -> String raise @cf_sys.CfError {
   let ns = resolve_do_namespace_js(
     self.binding,
     self.env,
@@ -697,14 +701,14 @@ pub async fn DurableObjectNamespace::new_unique_id(
     None => @cf_sys.js_undefined()
   }
   @cf_sys.js_as_string(
-    @runtime.await_js(js_do_new_unique_id(ns, jurisdiction_arg)),
+    unwrap_sync_envelope(js_do_new_unique_id(ns, jurisdiction_arg)),
   )
 }
 
 ///|
 fn DurableObjectStub::resolve_stub_js(
   self : DurableObjectStub,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match self.cached_stub {
     Some(stub) => stub
     None => {
@@ -732,12 +736,10 @@ pub async fn DurableObjectStub::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let fetcher = @cf_sys.Fetcher::from_js_value(self.resolve_stub_js())
   let init = build_request_init(http_method, headers, body)
-  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~) catch {
-    err => raise to_host_err(err)
-  }
+  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~)
   @http.Response::from_js(resp.as_js_value())
 }
 
@@ -747,12 +749,10 @@ pub async fn DurableObjectStub::fetch(
 pub async fn DurableObjectStub::fetch_request(
   self : DurableObjectStub,
   req : @http.Request,
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let fetcher = @cf_sys.Fetcher::from_js_value(self.resolve_stub_js())
   let js_req = req.to_js_request()
-  let resp = fetcher.fetch(js_req) catch {
-    err => raise to_host_err(err)
-  }
+  let resp = fetcher.fetch(js_req)
   @http.Response::from_js(resp.as_js_value())
 }
 
@@ -763,7 +763,7 @@ pub async fn DurableObjectStub::rpc_js(
   self : DurableObjectStub,
   method_name : String,
   args~ : Array[@cf_sys.JsValue] = [],
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let stub = self.resolve_stub_js()
   @runtime.await_js(
     js_service_rpc(stub, method_name, @cf_sys.js_array_from_values(args)),
@@ -777,7 +777,7 @@ pub async fn DurableObjectStub::rpc_structured(
   self : DurableObjectStub,
   method_name : String,
   args~ : Array[StructuredValue] = [],
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   let js_args : Array[@cf_sys.JsValue] = Array(capacity=args.length())
   for a in args {
     js_args.push(a.to_js_value())
@@ -792,7 +792,7 @@ pub async fn DurableObjectStub::rpc(
   self : DurableObjectStub,
   method_name : String,
   args~ : Array[Json] = [],
-) -> Json raise @runtime.HostError {
+) -> Json raise @cf_sys.CfError {
   let js_args : Array[@cf_sys.JsValue] = Array(capacity=args.length())
   for a in args {
     js_args.push(@runtime.json_to_js_val(a))
@@ -813,7 +813,7 @@ fn SqlStorage::exec_objects(
   self : SqlStorage,
   query : String,
   js_params : @cf_sys.JsValue,
-) -> SqlStorageResult raise @runtime.HostError {
+) -> SqlStorageResult raise @cf_sys.CfError {
   let res = unwrap_sync_envelope(
     js_do_sql_exec_sync(self.raw_storage, query, js_params, false),
   )
@@ -831,7 +831,7 @@ pub fn SqlStorage::exec(
   self : SqlStorage,
   query : String,
   params~ : Array[Json] = [],
-) -> SqlStorageResult raise @runtime.HostError {
+) -> SqlStorageResult raise @cf_sys.CfError {
   let js_params = @cf_sys.js_array_from_values(
     params.map(@runtime.json_to_js_val),
   )
@@ -841,11 +841,10 @@ pub fn SqlStorage::exec(
 ///|
 fn sql_values_to_js_array(
   params : Array[SqlValue],
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let arr = @cf_sys.js_array_new()
   for v in params {
-    let jv = @cf_sys.sql_value_to_js(v) catch { err => raise to_host_err(err) }
-    @cf_sys.js_array_push(arr, jv)
+    @cf_sys.js_array_push(arr, @cf_sys.sql_value_to_js(v))
   }
   arr
 }
@@ -876,7 +875,7 @@ pub fn SqlStorage::exec_raw(
   self : SqlStorage,
   query : String,
   params~ : Array[SqlValue] = [],
-) -> SqlStorageRawResult raise @runtime.HostError {
+) -> SqlStorageRawResult raise @cf_sys.CfError {
   let js_params = sql_values_to_js_array(params)
   let res = unwrap_sync_envelope(
     js_do_sql_exec_sync(self.raw_storage, query, js_params, true),
@@ -907,7 +906,7 @@ pub fn SqlStorage::exec_raw(
 pub fn SqlStorage::exec_query(
   self : SqlStorage,
   q : @cf_sys.SqlQuery,
-) -> SqlStorageResult raise @runtime.HostError {
+) -> SqlStorageResult raise @cf_sys.CfError {
   let js_params = sql_values_to_js_array(q.params())
   self.exec_objects(q.sql(), js_params)
 }
@@ -919,7 +918,7 @@ pub fn SqlStorage::exec_query(
 pub fn SqlStorage::exec_query_raw(
   self : SqlStorage,
   q : @cf_sys.SqlQuery,
-) -> SqlStorageRawResult raise @runtime.HostError {
+) -> SqlStorageRawResult raise @cf_sys.CfError {
   self.exec_raw(q.sql(), params=q.params())
 }
 
@@ -930,7 +929,7 @@ pub fn SqlStorage::exec_params(
   self : SqlStorage,
   sql : String,
   params : Array[&@cf_sys.ToSqlValue],
-) -> SqlStorageRawResult raise @runtime.HostError {
+) -> SqlStorageRawResult raise @cf_sys.CfError {
   let typed : Array[SqlValue] = Array(capacity=params.length())
   for p in params {
     typed.push(p.to_sql_value())
@@ -942,7 +941,7 @@ pub fn SqlStorage::exec_params(
 /// Return the synchronous SQLite database size in bytes.
 pub fn SqlStorage::database_size(
   self : SqlStorage,
-) -> Int64 raise @runtime.HostError {
+) -> Int64 raise @cf_sys.CfError {
   let v = unwrap_sync_envelope(js_do_sql_database_size_sync(self.raw_storage))
   @cf_sys.js_as_double(v).to_int64()
 }
@@ -950,7 +949,7 @@ pub fn SqlStorage::database_size(
 ///|
 fn structured_value_to_js(
   value : StructuredValue,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match value {
     Null => @cf_sys.js_null()
     Bool(b) => @cf_sys.js_from_bool(b)
@@ -960,7 +959,7 @@ fn structured_value_to_js(
     Bytes(b) => @cf_sys.js_from_bytes(b)
     Date(ms) => {
       if ms < -8_640_000_000_000_000L || ms > 8_640_000_000_000_000L {
-        raise @runtime.HostError("Out-of-range Date timestamp: \{ms}")
+        raise @cf_sys.CfError::from_message("Out-of-range Date timestamp: \{ms}")
       }
       @cf_sys.JsDate::from_epoch_ms(ms.to_double()).as_js_value()
     }
@@ -1002,7 +1001,7 @@ fn structured_value_to_js(
 ///|
 fn js_val_to_structured_value(
   value : @cf_sys.JsValue,
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   let err_msg : Ref[String?] = { val: None, }
   let out = js_conv_to_structured_value(
     value,
@@ -1034,7 +1033,7 @@ fn js_val_to_structured_value(
     fn(msg) { err_msg.val = Some(msg) },
   )
   match err_msg.val {
-    Some(msg) => raise @runtime.HostError(msg)
+    Some(msg) => raise @cf_sys.CfError::from_message(msg)
     None => out
   }
 }
@@ -1043,7 +1042,7 @@ fn js_val_to_structured_value(
 /// Convert a `StructuredValue` losslessly into a native V8 `@cf_sys.JsValue`.
 pub fn StructuredValue::to_js_value(
   self : StructuredValue,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   structured_value_to_js(self)
 }
 
@@ -1051,7 +1050,7 @@ pub fn StructuredValue::to_js_value(
 /// Decode a native V8 `@cf_sys.JsValue` losslessly into a `StructuredValue`.
 pub fn StructuredValue::from_js_value(
   value : @cf_sys.JsValue,
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   js_val_to_structured_value(value)
 }
 
@@ -1107,7 +1106,7 @@ fn build_storage_list_opts(
 ///|
 fn decode_kv_entries(
   entries : @cf_sys.JsValue,
-) -> Array[(String, Json)] raise @runtime.HostError {
+) -> Array[(String, Json)] raise @cf_sys.CfError {
   let len = @cf_sys.js_array_length(entries)
   let out : Array[(String, Json)] = Array(capacity=len)
   for i = 0; i < len; i = i + 1 {
@@ -1130,10 +1129,10 @@ pub struct SyncKvStorage {
 ///|
 fn SyncKvStorage::raw_kv(
   self : SyncKvStorage,
-) -> @cf_sys.SyncKvStorage raise @runtime.HostError {
+) -> @cf_sys.SyncKvStorage raise @cf_sys.CfError {
   let kv = @cf_sys.js_object_get(self.raw_storage, "kv")
   if @cf_sys.js_is_nullish(kv) {
-    raise @runtime.HostError(
+    raise @cf_sys.CfError::from_message(
       "[moonflare] Durable Object synchronous KV (storage.kv) requires a SQLite-backed Durable Object",
     )
   }
@@ -1144,11 +1143,9 @@ fn SyncKvStorage::raw_kv(
 fn SyncKvStorage::get_raw(
   self : SyncKvStorage,
   key : String,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let kv = self.raw_kv()
-  kv.get(key) catch {
-    err => raise to_host_err(err)
-  }
+  kv.get(key)
 }
 
 ///|
@@ -1156,18 +1153,16 @@ fn SyncKvStorage::put_raw(
   self : SyncKvStorage,
   key : String,
   value : @cf_sys.JsValue,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let kv = self.raw_kv()
-  kv.put(key, value) catch {
-    err => raise to_host_err(err)
-  }
+  kv.put(key, value)
 }
 
 ///|
 pub fn SyncKvStorage::get(
   self : SyncKvStorage,
   key : String,
-) -> Json? raise @runtime.HostError {
+) -> Json? raise @cf_sys.CfError {
   let v = self.get_raw(key)
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1181,17 +1176,17 @@ pub fn SyncKvStorage::put(
   self : SyncKvStorage,
   key : String,
   value : Json,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.put_raw(key, @runtime.json_to_js_val(value))
 }
 
 ///|
 /// Synchronously read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from
-/// SQLite DO `storage.kv`. Raises `HostError` if the stored value is non-binary.
+/// SQLite DO `storage.kv`. Raises `CfError` if the stored value is non-binary.
 pub fn SyncKvStorage::get_bytes(
   self : SyncKvStorage,
   key : String,
-) -> Bytes? raise @runtime.HostError {
+) -> Bytes? raise @cf_sys.CfError {
   let v = self.get_raw(key)
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1207,7 +1202,7 @@ pub fn SyncKvStorage::put_bytes(
   self : SyncKvStorage,
   key : String,
   value : Bytes,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.put_raw(key, @cf_sys.js_from_bytes(value))
 }
 
@@ -1216,7 +1211,7 @@ pub fn SyncKvStorage::put_bytes(
 pub fn SyncKvStorage::get_structured(
   self : SyncKvStorage,
   key : String,
-) -> StructuredValue? raise @runtime.HostError {
+) -> StructuredValue? raise @cf_sys.CfError {
   let v = self.get_raw(key)
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1231,7 +1226,7 @@ pub fn SyncKvStorage::put_structured(
   self : SyncKvStorage,
   key : String,
   value : StructuredValue,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.put_raw(key, structured_value_to_js(value))
 }
 
@@ -1239,11 +1234,9 @@ pub fn SyncKvStorage::put_structured(
 pub fn SyncKvStorage::delete(
   self : SyncKvStorage,
   key : String,
-) -> Bool raise @runtime.HostError {
+) -> Bool raise @cf_sys.CfError {
   let kv = self.raw_kv()
-  kv.delete(key) catch {
-    err => raise to_host_err(err)
-  }
+  kv.delete(key)
 }
 
 ///|
@@ -1255,7 +1248,7 @@ pub fn SyncKvStorage::list(
   end? : String,
   reverse? : Bool,
   limit? : Int32,
-) -> Array[(String, Json)] raise @runtime.HostError {
+) -> Array[(String, Json)] raise @cf_sys.CfError {
   let kv = self.raw_kv()
   let opts = build_storage_list_opts(
     prefix,
@@ -1283,7 +1276,7 @@ pub struct DurableObjectStorage {
 pub async fn DurableObjectStorage::get(
   self : DurableObjectStorage,
   key : String,
-) -> Json? raise @runtime.HostError {
+) -> Json? raise @cf_sys.CfError {
   let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1297,7 +1290,7 @@ pub async fn DurableObjectStorage::put(
   self : DurableObjectStorage,
   key : String,
   value : Json,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(
     js_do_storage_put(self.raw_storage, key, @runtime.json_to_js_val(value)),
   )
@@ -1306,11 +1299,11 @@ pub async fn DurableObjectStorage::put(
 
 ///|
 /// Read raw binary `Bytes` (`Uint8Array` / `ArrayBuffer`) from Durable Object
-/// storage. Raises `HostError` if the stored value is non-binary.
+/// storage. Raises `CfError` if the stored value is non-binary.
 pub async fn DurableObjectStorage::get_bytes(
   self : DurableObjectStorage,
   key : String,
-) -> Bytes? raise @runtime.HostError {
+) -> Bytes? raise @cf_sys.CfError {
   let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1325,7 +1318,7 @@ pub async fn DurableObjectStorage::put_bytes(
   self : DurableObjectStorage,
   key : String,
   value : Bytes,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(
     js_do_storage_put(self.raw_storage, key, @cf_sys.js_from_bytes(value)),
   )
@@ -1337,7 +1330,7 @@ pub async fn DurableObjectStorage::put_bytes(
 pub async fn DurableObjectStorage::get_structured(
   self : DurableObjectStorage,
   key : String,
-) -> StructuredValue? raise @runtime.HostError {
+) -> StructuredValue? raise @cf_sys.CfError {
   let v = @runtime.await_js(js_do_storage_get(self.raw_storage, key))
   if @cf_sys.js_is_undefined(v) {
     None
@@ -1352,7 +1345,7 @@ pub async fn DurableObjectStorage::put_structured(
   self : DurableObjectStorage,
   key : String,
   value : StructuredValue,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(
     js_do_storage_put(self.raw_storage, key, structured_value_to_js(value)),
   )
@@ -1363,7 +1356,7 @@ pub async fn DurableObjectStorage::put_structured(
 pub async fn DurableObjectStorage::delete(
   self : DurableObjectStorage,
   key : String,
-) -> Bool raise @runtime.HostError {
+) -> Bool raise @cf_sys.CfError {
   @cf_sys.js_as_bool(
     @runtime.await_js(js_do_storage_delete(self.raw_storage, key)),
   )
@@ -1380,7 +1373,7 @@ pub async fn DurableObjectStorage::list(
   limit? : Int32,
   allow_concurrency? : Bool,
   no_cache? : Bool,
-) -> Array[(String, Json)] raise @runtime.HostError {
+) -> Array[(String, Json)] raise @cf_sys.CfError {
   let opts = build_storage_list_opts(
     prefix, start, start_after, end, reverse, limit, allow_concurrency, no_cache,
   )
@@ -1392,7 +1385,7 @@ pub async fn DurableObjectStorage::list(
 pub async fn DurableObjectStorage::set_alarm(
   self : DurableObjectStorage,
   scheduled_time_ms : Int64,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(
     js_do_storage_set_alarm(self.raw_storage, scheduled_time_ms.to_double()),
   )
@@ -1402,7 +1395,7 @@ pub async fn DurableObjectStorage::set_alarm(
 ///|
 pub async fn DurableObjectStorage::get_alarm(
   self : DurableObjectStorage,
-) -> Int64? raise @runtime.HostError {
+) -> Int64? raise @cf_sys.CfError {
   let v = @runtime.await_js(js_do_storage_get_alarm(self.raw_storage))
   if @cf_sys.js_is_nullish(v) {
     None
@@ -1414,7 +1407,7 @@ pub async fn DurableObjectStorage::get_alarm(
 ///|
 pub async fn DurableObjectStorage::delete_alarm(
   self : DurableObjectStorage,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(js_do_storage_delete_alarm(self.raw_storage))
   ()
 }
@@ -1447,7 +1440,7 @@ pub fn[T] DurableObjectStorage::transaction_sync(
   match result.val {
     Some(value) => value
     None =>
-      raise @runtime.HostError(
+      raise @cf_sys.CfError::from_message(
         "Durable Object storage.transactionSync did not complete",
       )
   }
@@ -1522,28 +1515,28 @@ pub async fn[T] DurableObjectContext::get_or_init(
 }
 
 ///|
-pub async fn DurableObjectContext::accept_websocket(
+pub fn DurableObjectContext::accept_websocket(
   self : DurableObjectContext,
   ws : WebSocket,
   tags~ : Array[String] = [],
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let tags_js = @cf_sys.js_array_from_values(tags.map(@cf_sys.js_from_string))
-  let _ = @runtime.await_js(
+  let _ = unwrap_sync_envelope(
     js_do_state_accept_websocket(self.raw_state, ws.raw_js(), tags_js),
   )
   ()
 }
 
 ///|
-pub async fn DurableObjectContext::get_websockets(
+pub fn DurableObjectContext::get_websockets(
   self : DurableObjectContext,
   tag? : String,
-) -> Array[WebSocket] raise @runtime.HostError {
+) -> Array[WebSocket] raise @cf_sys.CfError {
   let tag_arg = match tag {
     Some(t) => @cf_sys.js_from_string(t)
     None => @cf_sys.js_undefined()
   }
-  let list = @runtime.await_js(
+  let list = unwrap_sync_envelope(
     js_do_state_get_websockets(self.raw_state, tag_arg),
   )
   let len = @cf_sys.js_array_length(list)
@@ -1555,23 +1548,23 @@ pub async fn DurableObjectContext::get_websockets(
 }
 
 ///|
-pub async fn DurableObjectContext::get_tags(
+pub fn DurableObjectContext::get_tags(
   self : DurableObjectContext,
   ws : WebSocket,
-) -> Array[String] raise @runtime.HostError {
-  let list = @runtime.await_js(
+) -> Array[String] raise @cf_sys.CfError {
+  let list = unwrap_sync_envelope(
     js_do_state_get_tags(self.raw_state, ws.raw_js()),
   )
   decode_string_array(list)
 }
 
 ///|
-pub async fn DurableObjectContext::set_websocket_auto_response(
+pub fn DurableObjectContext::set_websocket_auto_response(
   self : DurableObjectContext,
   request : String,
   response : String,
-) -> Unit raise @runtime.HostError {
-  let _ = @runtime.await_js(
+) -> Unit raise @cf_sys.CfError {
+  let _ = unwrap_sync_envelope(
     js_do_state_set_ws_auto_response(self.raw_state, request, response),
   )
   ()
@@ -1613,7 +1606,7 @@ pub async fn[T] DurableObjectContext::block_concurrency_while(
   match result.val {
     Some(value) => value
     None =>
-      raise @runtime.HostError(
+      raise @cf_sys.CfError::from_message(
         "Durable Object blockConcurrencyWhile did not complete",
       )
   }
@@ -1744,10 +1737,7 @@ pub fn on_durable_object_ws_message(
       let message = if js_ws_msg_is_string(raw_msg) {
         WebSocketMessage::Text(@cf_sys.js_as_string(raw_msg))
       } else {
-        let bytes = @cf_sys.js_as_bytes(raw_msg) catch {
-          err => raise to_host_err(err)
-        }
-        WebSocketMessage::Binary(bytes)
+        WebSocketMessage::Binary(@cf_sys.js_as_bytes(raw_msg))
       }
       handler(ctx, @runtime.Env::from_js(env), ws, message)
       @cf_sys.js_undefined()

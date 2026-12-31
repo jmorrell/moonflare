@@ -1,3 +1,7 @@
 import {
   "jmorrell/cf_sys",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

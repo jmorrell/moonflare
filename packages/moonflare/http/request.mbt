@@ -146,7 +146,7 @@ extern "js" fn js_clone_native_request(
   #|     }
   #|     return { ok: true, value: new Request(u.toString(), raw) };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -170,7 +170,7 @@ extern "js" fn js_build_request(
   #|     }
   #|     return { ok: true, value: new Request(url, init) };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -259,7 +259,7 @@ pub fn Request::from_js(raw : @cf_sys.JsValue) -> Request {
 /// Build a `Request` from a serialized fetch event payload (compatibility helper).
 pub fn Request::from_event(
   payload : @runtime.EventPayload,
-) -> Request raise @runtime.HostError {
+) -> Request raise @cf_sys.CfError {
   let parsed = @runtime.parse_json(payload.meta)
   match parsed {
     @json.Json::Object(obj) => {
@@ -287,7 +287,7 @@ pub fn Request::from_event(
       )
       { ..req, fallback_cf: cf, }
     }
-    _ => raise @runtime.HostError("Invalid request metadata JSON")
+    _ => raise @cf_sys.CfError::from_message("Invalid request metadata JSON")
   }
 }
 
@@ -297,11 +297,11 @@ pub fn Request::from_event(
 /// method, headers, streaming body, and WebSocket upgrade headers).
 pub fn Request::to_js_request(
   self : Request,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   if self.body_cell.state == Streaming ||
     self.body_cell.state == Reading ||
     self.body_cell.state == Failed {
-    raise @runtime.HostError("Body already used")
+    raise @cf_sys.CfError::from_message("Body already used")
   }
   match self.raw_req {
     Some(raw) =>
@@ -369,11 +369,11 @@ pub fn Request::to_js_request(
 
 ///|
 /// Lazily read the request body as UTF-8 text (cached after first read).
-pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
+pub async fn Request::text(self : Request) -> String raise @cf_sys.CfError {
   if self.body_cell.state == Streaming ||
     self.body_cell.state == Reading ||
     self.body_cell.state == Failed {
-    raise @runtime.HostError("Body already used")
+    raise @cf_sys.CfError::from_message("Body already used")
   }
   match self.body_cell.cached_text {
     Some(s) => {
@@ -405,7 +405,7 @@ pub async fn Request::text(self : Request) -> String raise @runtime.HostError {
 /// Lazily parse the request body as JSON.
 pub async fn Request::json(
   self : Request,
-) -> @json.Json raise @runtime.HostError {
+) -> @json.Json raise @cf_sys.CfError {
   @runtime.parse_json(self.text())
 }
 
@@ -415,16 +415,14 @@ pub async fn Request::json(
 /// the body state is marked `Failed` (never left `Unread`).
 async fn Request::read_raw_bytes(
   self : Request,
-) -> Bytes raise @runtime.HostError {
+) -> Bytes raise @cf_sys.CfError {
   match self.raw_req {
     Some(raw) => {
       errdefer {
         self.body_cell.state = Failed
       }
       let v = @runtime.await_js(js_req_bytes_promise(raw))
-      @cf_sys.js_as_bytes(v) catch {
-        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-      }
+      @cf_sys.js_as_bytes(v)
     }
     None => b""
   }
@@ -432,11 +430,11 @@ async fn Request::read_raw_bytes(
 
 ///|
 /// Lazily read the raw request body bytes (cached after first read).
-pub async fn Request::bytes(self : Request) -> Bytes raise @runtime.HostError {
+pub async fn Request::bytes(self : Request) -> Bytes raise @cf_sys.CfError {
   if self.body_cell.state == Streaming ||
     self.body_cell.state == Reading ||
     self.body_cell.state == Failed {
-    raise @runtime.HostError("Body already used")
+    raise @cf_sys.CfError::from_message("Body already used")
   }
   match self.body_cell.cached_bytes {
     Some(b) => {

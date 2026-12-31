@@ -286,7 +286,7 @@ pub async fn serve_cached_public_page(
         ),
       )
       cache.put_url(url, cf_resp)
-      @http.Response::html(html, headers=[("x-cache", "MISS")])
+      @http.Response::html_raw(html, headers=[("x-cache", "MISS")])
     }
   }
 }

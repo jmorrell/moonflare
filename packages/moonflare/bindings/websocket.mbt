@@ -13,7 +13,7 @@ pub struct WebSocketPair {}
 extern "js" fn js_ws_pair() -> @cf_sys.JsValue =
   #| () => {
   #|   try { return { ok: true, value: new WebSocketPair() }; }
-  #|   catch (err) { return { ok: false, error: err && err.message ? String(err.message) : String(err) }; }
+  #|   catch (err) { return { ok: false, error: err }; }
   #| }
 
 ///|
@@ -43,7 +43,7 @@ fn WebSocket::raw_js(self : WebSocket) -> @cf_sys.JsValue {
 }
 
 ///|
-pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError {
+pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @cf_sys.CfError {
   let _marker = WebSocketPair::{ }
   let pair = unwrap_sync_envelope(js_ws_pair())
   (
@@ -53,30 +53,24 @@ pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @runtime.HostError {
 }
 
 ///|
-pub fn WebSocket::accept(self : WebSocket) -> Unit raise @runtime.HostError {
-  self.raw.accept() catch {
-    err => raise to_host_err(err)
-  }
+pub fn WebSocket::accept(self : WebSocket) -> Unit raise @cf_sys.CfError {
+  self.raw.accept()
 }
 
 ///|
 pub fn WebSocket::send_text(
   self : WebSocket,
   text : String,
-) -> Unit raise @runtime.HostError {
-  self.raw.send(@cf_sys.js_from_string(text)) catch {
-    err => raise to_host_err(err)
-  }
+) -> Unit raise @cf_sys.CfError {
+  self.raw.send(@cf_sys.js_from_string(text))
 }
 
 ///|
 pub fn WebSocket::send_bytes(
   self : WebSocket,
   data : Bytes,
-) -> Unit raise @runtime.HostError {
-  self.raw.send(@cf_sys.js_from_bytes(data)) catch {
-    err => raise to_host_err(err)
-  }
+) -> Unit raise @cf_sys.CfError {
+  self.raw.send(@cf_sys.js_from_bytes(data))
 }
 
 ///|
@@ -84,10 +78,8 @@ pub fn WebSocket::close(
   self : WebSocket,
   code~ : Int32 = 1000,
   reason~ : String = "",
-) -> Unit raise @runtime.HostError {
-  self.raw.close(code=code.to_double(), reason~) catch {
-    err => raise to_host_err(err)
-  }
+) -> Unit raise @cf_sys.CfError {
+  self.raw.close(code=code.to_double(), reason~)
 }
 
 ///|
@@ -96,10 +88,8 @@ pub fn WebSocket::close(
 pub fn WebSocket::serialize_attachment_js(
   self : WebSocket,
   value : @cf_sys.JsValue,
-) -> Unit raise @runtime.HostError {
-  self.raw.serialize_attachment(value) catch {
-    err => raise to_host_err(err)
-  }
+) -> Unit raise @cf_sys.CfError {
+  self.raw.serialize_attachment(value)
 }
 
 ///|
@@ -107,10 +97,8 @@ pub fn WebSocket::serialize_attachment_js(
 /// WebSocket (`ws.deserializeAttachment()`), returning `None` if absent.
 pub fn WebSocket::deserialize_attachment_js(
   self : WebSocket,
-) -> @cf_sys.JsValue? raise @runtime.HostError {
-  let value = self.raw.deserialize_attachment() catch {
-    err => raise to_host_err(err)
-  }
+) -> @cf_sys.JsValue? raise @cf_sys.CfError {
+  let value = self.raw.deserialize_attachment()
   if @cf_sys.js_is_nullish(value) {
     None
   } else {
@@ -124,7 +112,7 @@ pub fn WebSocket::deserialize_attachment_js(
 pub fn WebSocket::serialize_attachment_structured(
   self : WebSocket,
   value : StructuredValue,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.serialize_attachment_js(value.to_js_value())
 }
 
@@ -132,7 +120,7 @@ pub fn WebSocket::serialize_attachment_structured(
 /// Read a lossless `StructuredValue` attachment from this hibernatable WebSocket.
 pub fn WebSocket::deserialize_attachment_structured(
   self : WebSocket,
-) -> StructuredValue? raise @runtime.HostError {
+) -> StructuredValue? raise @cf_sys.CfError {
   match self.deserialize_attachment_js() {
     Some(v) => Some(StructuredValue::from_js_value(v))
     None => None
@@ -143,14 +131,14 @@ pub fn WebSocket::deserialize_attachment_structured(
 pub fn WebSocket::serialize_attachment(
   self : WebSocket,
   value : Json,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.serialize_attachment_js(@runtime.json_to_js_val(value))
 }
 
 ///|
 pub fn WebSocket::deserialize_attachment(
   self : WebSocket,
-) -> Json? raise @runtime.HostError {
+) -> Json? raise @cf_sys.CfError {
   match self.deserialize_attachment_js() {
     Some(value) => Some(@runtime.js_val_to_json_checked(value))
     None => None
@@ -162,7 +150,7 @@ pub fn WebSocket::deserialize_attachment(
 pub fn[T : ToJson] WebSocket::serialize_attachment_value(
   self : WebSocket,
   value : T,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.serialize_attachment(ToJson::to_json(value))
 }
 

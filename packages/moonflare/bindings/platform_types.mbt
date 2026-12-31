@@ -47,21 +47,25 @@ pub fn TailEvent::as_trace_item(
 }
 
 ///|
-/// Incoming Email Routing message backed by `@cf_sys.ForwardableEmailMessage`.
-pub(all) struct EmailMessage {
+/// Incoming Email Routing message backed directly by
+/// `@cf_sys.ForwardableEmailMessage`.
+///
+/// Envelope metadata (`from`, `to`, `headers`, `raw_size`) is available
+/// synchronously without reading the MIME body stream. Call `raw_stream()` or
+/// `raw_bytes()` only when the handler actually needs the message body.
+pub struct EmailMessage {
   from : String
   to : String
   headers : Array[(String, String)]
-  raw : Bytes
   raw_size : Int32
   priv raw_message : @cf_sys.ForwardableEmailMessage?
-  priv mut reject_reason : String?
-  priv mut forward_to : String?
+  priv fallback_raw : Bytes?
+  priv mut cached_raw_bytes : Bytes?
 }
 
 ///|
 /// Access the underlying `@cf_sys.ForwardableEmailMessage`, when delivered by
-/// Cloudflare Email Routing (enabling `.reply(...)`, `.can_be_forwarded()`, etc.).
+/// Cloudflare Email Routing (enabling `.can_be_forwarded()`, etc.).
 pub fn EmailMessage::as_cf(
   self : EmailMessage,
 ) -> @cf_sys.ForwardableEmailMessage? {
@@ -69,11 +73,12 @@ pub fn EmailMessage::as_cf(
 }
 
 ///|
-pub fn EmailMessage::set_reject(self : EmailMessage, reason : String) -> Unit {
-  self.reject_reason = Some(reason)
-}
-
-///|
-pub fn EmailMessage::forward(self : EmailMessage, rcpt_to : String) -> Unit {
-  self.forward_to = Some(rcpt_to)
+/// Look up the first header value matching `name` (case-insensitive).
+pub fn EmailMessage::header(self : EmailMessage, name : String) -> String? {
+  for pair in self.headers {
+    if pair.0.equal_ignore_ascii_case(name) {
+      return Some(pair.1)
+    }
+  }
+  None
 }

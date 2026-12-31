@@ -2,6 +2,7 @@
 package "jmorrell/moonflare/testing"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
@@ -30,7 +31,7 @@ pub fn TestEnv::do_storage_put(Self, String, String, @json.Json) -> Unit
 pub fn TestEnv::new() -> Self
 pub fn TestEnv::run(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit raise
 pub async fn TestEnv::run_async(Self, async (@runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
-pub fn TestEnv::sql_exec(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @runtime.HostError
+pub fn TestEnv::sql_exec(Self, String, String, Array[@json.Json]) -> Array[@json.Json] raise @cf_sys.CfError
 pub fn TestEnv::with_do_storage(Self, String) -> Self
 pub fn TestEnv::with_fetch_mock(Self, (String, String, Array[(String, String)], Bytes) -> (Int32, Array[(String, String)], Bytes)) -> Self
 pub fn TestEnv::with_sql_handler(Self, (String, Array[@json.Json]) -> Array[@json.Json]) -> Self

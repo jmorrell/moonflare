@@ -226,7 +226,7 @@ export function emitSharedTypes(ir: Ir): string {
     if (isStr) out.push(`    ${en.name}::${fallbackName}(s) => js_from_string(s)`);
     out.push("  }", "}", "", "///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`);
     if (isStr) {
-      out.push("  if js_is_nullish(v) {", `    raise CfError("Expected string for ${en.name}")`, "  }");
+      out.push("  if js_is_nullish(v) {", `    raise CfError::from_message("Expected string for ${en.name}")`, "  }");
     }
     out.push(`  let ${id} = ${isStr ? "js_as_string(v)" : "js_as_double(v)"}`);
     en.members.forEach((m, i) => {
@@ -236,7 +236,7 @@ export function emitSharedTypes(ir: Ir): string {
     if (isStr) {
       out.push("  } else {", `    ${en.name}::${fallbackName}(${id})`, "  }", "}", "");
     } else {
-      out.push("  } else {", `    raise CfError("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
+      out.push("  } else {", `    raise CfError::from_message("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
     }
   }
 
@@ -248,7 +248,7 @@ export function emitSharedTypes(ir: Ir): string {
     out.push(...docLines(st.doc || `Cloudflare \`${st.name}\` data structure.`), `pub(all) struct ${st.name} {`);
     for (const f of st.fields) out.push(`  ${f.mbtName} : ${mbtType(f.type)}`);
     out.push("}", "");
-    out.push("///|", `pub fn ${st.name}::from_js_value(v : JsValue) -> ${st.name} raise CfError {`, `  if js_is_nullish(v) {`, `    raise CfError("Expected object for ${st.name}")`, "  }");
+    out.push("///|", `pub fn ${st.name}::from_js_value(v : JsValue) -> ${st.name} raise CfError {`, `  if js_is_nullish(v) {`, `    raise CfError::from_message("Expected object for ${st.name}")`, "  }");
     for (const f of st.fields) {
       const key = JSON.stringify(f.jsName);
       if (f.type.kind === "option") {
@@ -256,7 +256,7 @@ export function emitSharedTypes(ir: Ir): string {
       } else if (f.type.kind === "js_value") {
         out.push(`  let ${f.mbtName} : JsValue = js_object_get(v, ${key})`);
       } else {
-        out.push(`  let ${f.mbtName} : ${mbtType(f.type)} = {`, `    let __f = js_object_get(v, ${key})`, `    if js_is_nullish(__f) { raise CfError("Missing field '${f.jsName}' on ${st.name}") }`, `    ${unmarshalJsValue("__f", f.type)}`, "  }");
+        out.push(`  let ${f.mbtName} : ${mbtType(f.type)} = {`, `    let __f = js_object_get(v, ${key})`, `    if js_is_nullish(__f) { raise CfError::from_message("Missing field '${f.jsName}' on ${st.name}") }`, `    ${unmarshalJsValue("__f", f.type)}`, "  }");
       }
     }
     out.push(st.fields.length ? `  { ${st.fields.map((f) => f.mbtName).join(", ")}, }` : "  {  }", "}", "");
@@ -333,7 +333,7 @@ function emitJsCallable(
     `  #| (${opts.jsParams.join(", ")}) => {`,
     ...(isAsync
       ? [`  #|   try { return Promise.resolve(${opts.callExpr}); }`, "  #|   catch (e) { return Promise.reject(e); }"]
-      : [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }"]),
+      : [`  #|   try { return { ok: true, value: ${opts.callExpr} }; }`, "  #|   catch (e) { return { ok: false, error: e }; }"]),
     "  #| }",
     "",
     ...docLines(opts.doc),

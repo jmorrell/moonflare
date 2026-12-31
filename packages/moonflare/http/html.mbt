@@ -187,11 +187,14 @@ pub fn Html::to_response(
   status~ : Int32 = 200,
   headers? : &ToHeaders,
 ) -> Response {
-  Response::html(self.to_string(), status~, headers?)
+  Response::html_raw(self.to_string(), status~, headers?)
 }
 
 ///|
-pub fn Response::html_doc(
+/// Build an auto-escaped HTML response (`text/html; charset=utf-8`) from an
+/// `Html` template builder. Use `Response::html_raw(String)` only for trusted,
+/// pre-rendered HTML strings.
+pub fn Response::html(
   doc : Html,
   status~ : Int32 = 200,
   headers? : &ToHeaders,

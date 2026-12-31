@@ -790,7 +790,7 @@ test "H4: sql_value_to_js enforces IEEE-754 safe integer bounds and rejects Int6
       let _ = sql_value_to_js(SqlValue::Int(bad))
       ()
     } catch {
-      CfError(msg) => err.val = Some(msg)
+      CfError(msg, ..) => err.val = Some(msg)
     }
     match err.val {
       Some(msg) => {
@@ -844,4 +844,146 @@ test "SqlQuery::append and ToSqlValue impls for Json, UInt, Float, StringView" {
     SqlValue::Real(1.5),
     SqlValue::Text("{\"k\":\"v\"}"),
   ])
+}
+
+///|
+extern "js" fn test_make_rich_cf_js_error(
+  msg : String,
+  name : String,
+  retryable : Bool,
+  overloaded : Bool,
+  cause_msg : String,
+) -> JsValue =
+  #| (msg, name, retryable, overloaded, causeMsg) => {
+  #|   const cause = causeMsg ? new Error(causeMsg) : undefined;
+  #|   const err = cause ? new Error(msg, { cause }) : new Error(msg);
+  #|   err.name = name;
+  #|   if (retryable) err.retryable = true;
+  #|   if (overloaded) err.overloaded = true;
+  #|   return err;
+  #| }
+
+///|
+extern "js" fn test_make_throwing_kv(err : JsValue) -> JsValue =
+  #| (err) => ({
+  #|   get() { throw err; },
+  #| })
+
+///|
+extern "js" fn test_make_throwing_headers_target(err : JsValue) -> JsValue =
+  #| (err) => ({
+  #|   get() { throw err; },
+  #| })
+
+///|
+extern "js" fn test_js_strict_eq(a : JsValue, b : JsValue) -> Bool =
+  #| (a, b) => a === b
+
+///|
+extern "js" fn test_js_is_error(v : JsValue) -> Bool =
+  #| (v) => v instanceof Error
+
+///|
+async test "CfError preserves JS error metadata across sync and async bindings" {
+  // 1. Direct CfError::from_js + roundtrip to_js_error identity preservation
+  let js_err = test_make_rich_cf_js_error(
+    "Durable Object reset",
+    "DurableObjectError",
+    true,
+    true,
+    "code updated",
+  )
+  let cf_err = CfError::from_js(js_err)
+  assert_eq(cf_err.message(), "Durable Object reset")
+  assert_eq(cf_err.name(), Some("DurableObjectError"))
+  assert_true(cf_err.stack() is Some(_))
+  assert_eq(cf_err.is_retryable(), true)
+  assert_eq(cf_err.is_overloaded(), true)
+  assert_eq(cf_err.cause(), Some("code updated"))
+  match cf_err.raw() {
+    Some(raw) => assert_true(test_js_strict_eq(raw, js_err))
+    None => fail("expected raw JS error handle")
+  }
+  assert_true(test_js_strict_eq(cf_err.to_js_error(), js_err))
+
+  // 2. MoonBit-constructed CfError::new reconstructs JS Error with metadata
+  let constructed = CfError::new(
+    "overloaded shard",
+    name="OverloadError",
+    stack="OverloadError: overloaded shard\n    at shard:1:1",
+    retryable=true,
+    overloaded=true,
+    cause="hot key",
+  )
+  let reconstructed = constructed.to_js_error()
+  assert_true(test_js_is_error(reconstructed))
+  assert_eq(js_as_string(js_object_get(reconstructed, "message")), "overloaded shard")
+  assert_eq(js_as_string(js_object_get(reconstructed, "name")), "OverloadError")
+  assert_eq(js_as_bool(js_object_get(reconstructed, "retryable")), true)
+  assert_eq(js_as_bool(js_object_get(reconstructed, "overloaded")), true)
+  assert_eq(js_as_string(js_object_get(reconstructed, "cause")), "hot key")
+
+  // 3. Generated sync binding (Headers::get) preserves metadata from caught JS error
+  let sync_err = test_make_rich_cf_js_error(
+    "sync host boom",
+    "TypeError",
+    true,
+    false,
+    "bad header",
+  )
+  let mock_headers = Headers::from_js_value(test_make_throwing_headers_target(sync_err))
+  let caught_sync : Ref[CfError?] = { val: None }
+  let _ = try {
+    let _ = mock_headers.get("x-test")
+    ()
+  } catch {
+    err => caught_sync.val = Some(err)
+  }
+  match caught_sync.val {
+    Some(err) => {
+      assert_eq(err.message(), "sync host boom")
+      assert_eq(err.name(), Some("TypeError"))
+      assert_true(err.stack() is Some(_))
+      assert_eq(err.is_retryable(), true)
+      assert_eq(err.is_overloaded(), false)
+      assert_eq(err.cause(), Some("bad header"))
+      match err.raw() {
+        Some(raw) => assert_true(test_js_strict_eq(raw, sync_err))
+        None => fail("expected raw JS error on sync binding failure")
+      }
+    }
+    None => fail("expected sync binding to raise CfError")
+  }
+
+  // 4. Generated async binding (KVNamespace::get) preserves metadata from rejected JS error
+  let async_err = test_make_rich_cf_js_error(
+    "async overloaded",
+    "Error",
+    true,
+    true,
+    "kv throttle",
+  )
+  let mock_kv = KVNamespace::from_js_value(test_make_throwing_kv(async_err))
+  let caught_async : Ref[CfError?] = { val: None }
+  let _ = try {
+    let _ = mock_kv.get(js_from_string("k"))
+    ()
+  } catch {
+    err => caught_async.val = Some(err)
+  }
+  match caught_async.val {
+    Some(err) => {
+      assert_eq(err.message(), "async overloaded")
+      assert_eq(err.name(), Some("Error"))
+      assert_true(err.stack() is Some(_))
+      assert_eq(err.is_retryable(), true)
+      assert_eq(err.is_overloaded(), true)
+      assert_eq(err.cause(), Some("kv throttle"))
+      match err.raw() {
+        Some(raw) => assert_true(test_js_strict_eq(raw, async_err))
+        None => fail("expected raw JS error on async binding failure")
+      }
+    }
+    None => fail("expected async binding to raise CfError")
+  }
 }

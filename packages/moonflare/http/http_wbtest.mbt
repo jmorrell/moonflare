@@ -192,7 +192,7 @@ test "Response constructors and wire serialization" {
   assert_eq(text.body_text(), "hello")
   let created = Response::text("created", status=201)
   assert_eq(created.status, 201)
-  let html = Response::html("<h1>hi</h1>")
+  let html = Response::html_raw("<h1>hi</h1>")
   assert_eq(html.header("content-type"), Some("text/html; charset=utf-8"))
   let json_value = Response::json({ "ok": true })
   assert_eq(

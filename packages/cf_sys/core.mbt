@@ -1,15 +1,221 @@
 ///|
-/// Error raised by `cf_sys` host calls and JSON conversions.
-#derive(Debug)
+/// Rich error raised by `cf_sys` and MoonFlare host/runtime calls, preserving
+/// Cloudflare / V8 JS error metadata (`name`, `stack`, `retryable`,
+/// `overloaded`, `cause`, and the original `raw` JS value when caught from JS).
 pub(all) suberror CfError {
-  CfError(String)
+  CfError(
+    String,
+    name~ : String?,
+    stack~ : String?,
+    retryable~ : Bool,
+    overloaded~ : Bool,
+    cause~ : String?,
+    raw~ : JsValue?,
+  )
+}
+
+///|
+/// Construct a `CfError` with a message and optional JS error metadata.
+pub fn CfError::new(
+  message : String,
+  name? : String,
+  stack? : String,
+  retryable~ : Bool = false,
+  overloaded~ : Bool = false,
+  cause? : String,
+  raw? : JsValue,
+) -> CfError {
+  CfError(message, name~, stack~, retryable~, overloaded~, cause~, raw~)
+}
+
+///|
+/// Construct a plain `CfError` from a message string.
+pub fn CfError::from_message(message : String) -> CfError {
+  CfError(
+    message,
+    name=None,
+    stack=None,
+    retryable=false,
+    overloaded=false,
+    cause=None,
+    raw=None,
+  )
+}
+
+///|
+extern "js" fn js_extract_cf_error(
+  e : JsValue,
+  mk : (
+    String,
+    String?,
+    String?,
+    Bool,
+    Bool,
+    String?,
+    JsValue?,
+  ) -> CfError,
+  some_str : (String) -> String?,
+  none_str : () -> String?,
+  some_js : (JsValue) -> JsValue?,
+  none_js : () -> JsValue?,
+) -> CfError =
+  #| (e, mk, someStr, noneStr, someJs, noneJs) => {
+  #|   if (e === null || e === undefined) {
+  #|     return mk(String(e), noneStr(), noneStr(), false, false, noneStr(), noneJs());
+  #|   }
+  #|   if (typeof e === "string") {
+  #|     return mk(e, noneStr(), noneStr(), false, false, noneStr(), noneJs());
+  #|   }
+  #|   const isObj = typeof e === "object" || typeof e === "function";
+  #|   let message;
+  #|   if (isObj) {
+  #|     if (typeof e.message === "string" && e.message.length > 0) {
+  #|       message = e.message;
+  #|     } else if (e.message !== undefined && e.message !== null && String(e.message).length > 0) {
+  #|       message = String(e.message);
+  #|     } else {
+  #|       message = String(e);
+  #|     }
+  #|   } else {
+  #|     message = String(e);
+  #|   }
+  #|   const name = isObj && typeof e.name === "string" && e.name.length > 0
+  #|     ? someStr(e.name)
+  #|     : noneStr();
+  #|   const stack = isObj && typeof e.stack === "string" && e.stack.length > 0
+  #|     ? someStr(e.stack)
+  #|     : noneStr();
+  #|   const retryable = Boolean(isObj && e.retryable);
+  #|   const overloaded = Boolean(isObj && e.overloaded);
+  #|   let cause = noneStr();
+  #|   if (isObj && e.cause !== undefined && e.cause !== null) {
+  #|     const c = e.cause;
+  #|     if (typeof c === "string") {
+  #|       cause = someStr(c);
+  #|     } else if (typeof c === "object" && c.message !== undefined && c.message !== null && String(c.message).length > 0) {
+  #|       cause = someStr(String(c.message));
+  #|     } else if (typeof c === "object") {
+  #|       try { cause = someStr(JSON.stringify(c)); }
+  #|       catch { cause = someStr(String(c)); }
+  #|     } else {
+  #|       cause = someStr(String(c));
+  #|     }
+  #|   }
+  #|   return mk(message, name, stack, retryable, overloaded, cause, someJs(e));
+  #| }
+
+///|
+extern "js" fn js_cf_error_to_js(
+  message : String,
+  name : JsValue,
+  stack : JsValue,
+  retryable : Bool,
+  overloaded : Bool,
+  cause : JsValue,
+  raw : JsValue,
+) -> JsValue =
+  #| (message, name, stack, retryable, overloaded, cause, raw) => {
+  #|   if (raw !== undefined && raw !== null && raw instanceof Error) {
+  #|     return raw;
+  #|   }
+  #|   const err = cause !== undefined ? new Error(message, { cause }) : new Error(message);
+  #|   if (name !== undefined) err.name = name;
+  #|   if (stack !== undefined) err.stack = stack;
+  #|   if (retryable) err.retryable = true;
+  #|   if (overloaded) err.overloaded = true;
+  #|   return err;
+  #| }
+
+///|
+/// Construct a `CfError` from a caught JavaScript exception or rejected Promise
+/// value, preserving `.name`, `.stack`, `.retryable`, `.overloaded`, `.cause`,
+/// and the original JS error object (`raw`).
+pub fn CfError::from_js(value : JsValue) -> CfError {
+  js_extract_cf_error(
+    value,
+    fn(msg, name, stack, retryable, overloaded, cause, raw) {
+      CfError(msg, name~, stack~, retryable~, overloaded~, cause~, raw~)
+    },
+    fn(s) { Some(s) },
+    fn() { None },
+    fn(v) { Some(v) },
+    fn() { None },
+  )
+}
+
+///|
+/// Convert this `CfError` back into a native JavaScript `Error` value,
+/// returning the original JS `Error` instance untouched when `raw` holds one
+/// or reconstructing an `Error` with `.name`, `.stack`, `.retryable`,
+/// `.overloaded`, and `.cause` preserved.
+pub fn CfError::to_js_error(self : CfError) -> JsValue {
+  match self {
+    CfError(msg, name~, stack~, retryable~, overloaded~, cause~, raw~) =>
+      js_cf_error_to_js(
+        msg,
+        string_opt_to_js(name),
+        string_opt_to_js(stack),
+        retryable,
+        overloaded,
+        string_opt_to_js(cause),
+        js_opt_to_js(raw),
+      )
+  }
 }
 
 ///|
 /// Return the underlying error message.
 pub fn CfError::message(self : CfError) -> String {
   match self {
-    CfError(msg) => msg
+    CfError(msg, ..) => msg
+  }
+}
+
+///|
+/// Return the JS error name (e.g. `"TypeError"`, `"RangeError"`), if present.
+pub fn CfError::name(self : CfError) -> String? {
+  match self {
+    CfError(_, name~, ..) => name
+  }
+}
+
+///|
+/// Return the JS stack trace, if present.
+pub fn CfError::stack(self : CfError) -> String? {
+  match self {
+    CfError(_, stack~, ..) => stack
+  }
+}
+
+///|
+/// Return whether Cloudflare marked this error as retryable (`err.retryable === true`).
+pub fn CfError::is_retryable(self : CfError) -> Bool {
+  match self {
+    CfError(_, retryable~, ..) => retryable
+  }
+}
+
+///|
+/// Return whether Cloudflare marked this error as overloaded (`err.overloaded === true`).
+pub fn CfError::is_overloaded(self : CfError) -> Bool {
+  match self {
+    CfError(_, overloaded~, ..) => overloaded
+  }
+}
+
+///|
+/// Return the stringified JS `error.cause`, if present.
+pub fn CfError::cause(self : CfError) -> String? {
+  match self {
+    CfError(_, cause~, ..) => cause
+  }
+}
+
+///|
+/// Return the original caught JS error value, if this error originated from JS.
+pub fn CfError::raw(self : CfError) -> JsValue? {
+  match self {
+    CfError(_, raw~, ..) => raw
   }
 }
 
@@ -22,6 +228,21 @@ pub fn CfError::to_string(self : CfError) -> String {
 ///|
 pub impl Show for CfError with output(self, logger) {
   logger.write_string(self.message())
+}
+
+///|
+pub impl Debug for CfError with to_repr(self) {
+  match self {
+    CfError(msg, name~, stack~, retryable~, overloaded~, cause~, ..) =>
+      Repr::ctor("CfError", [
+        (None, Repr(msg)),
+        (Some("name"), Repr(name)),
+        (Some("stack"), Repr(stack)),
+        (Some("retryable"), Repr(retryable)),
+        (Some("overloaded"), Repr(overloaded)),
+        (Some("cause"), Repr(cause)),
+      ])
+  }
 }
 
 ///|
@@ -150,7 +371,7 @@ fn js_int64_to_string(v : JsValue) -> String raise CfError {
   let err_msg : Ref[String?] = { val: None }
   let res = js_int64_to_string_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => res
   }
 }
@@ -171,7 +392,7 @@ pub fn js_from_int64(v : Int64) -> JsValue {
 pub fn js_to_int64(v : JsValue) -> Int64 raise CfError {
   let raw = js_int64_to_string(v)
   @string.parse_int64(raw, radix=10) catch {
-    err => raise CfError("cf_sys Int64 decode error: \{err}")
+    err => raise CfError::from_message("cf_sys Int64 decode error: \{err}")
   }
 }
 
@@ -207,7 +428,7 @@ pub fn JsDate::from_js_value(v : JsValue) -> JsDate raise CfError {
   let err_msg : Ref[String?] = { val: None }
   let res = js_date_from_js_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => res
   }
 }
@@ -264,7 +485,7 @@ pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
   let err_msg : Ref[String?] = { val: None }
   let res = js_bytes_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => res
   }
 }
@@ -365,7 +586,9 @@ pub fn js_array_from_values(values : Array[JsValue]) -> JsValue {
 /// MoonBit `Array[Double]` without JSON serialization.
 pub fn js_to_double_array(v : JsValue) -> Array[Double] raise CfError {
   if !js_is_double_array_source(v) {
-    raise CfError("[cf_sys] expected Array, Float32Array, or Float64Array")
+    raise CfError::from_message(
+      "[cf_sys] expected Array, Float32Array, or Float64Array",
+    )
   }
   let len = js_array_length(v)
   let out : Array[Double] = Array(capacity=len)
@@ -424,13 +647,18 @@ extern "js" fn js_env_ok(env : JsValue) -> Bool = #| (e) => Boolean(e && e.ok)
 extern "js" fn js_env_value(env : JsValue) -> JsValue = #| (e) => e.value
 
 ///|
-extern "js" fn js_env_error(env : JsValue) -> String =
-  #| (e) => e && e.error != null ? String(e.error) : "cf_sys host call failed"
+extern "js" fn js_env_error_raw(env : JsValue) -> JsValue =
+  #| (e) => e && e.error !== undefined && e.error !== null ? e.error : undefined
 
 ///|
 fn unwrap_sync_envelope(envelope : JsValue) -> JsValue raise CfError {
   if !js_env_ok(envelope) {
-    raise CfError(js_env_error(envelope))
+    let raw = js_env_error_raw(envelope)
+    if js_is_nullish(raw) {
+      raise CfError::from_message("cf_sys host call failed")
+    } else {
+      raise CfError::from_js(raw)
+    }
   }
   js_env_value(envelope)
 }
@@ -659,7 +887,7 @@ pub fn js_to_json_lossy(v : JsValue) -> Json {
 pub fn js_to_json(v : JsValue) -> Json raise CfError {
   let (out, err) = js_to_json_with_mode(v, 1)
   match err {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => out
   }
 }
@@ -672,7 +900,7 @@ pub fn js_to_json(v : JsValue) -> Json raise CfError {
 pub fn js_to_json_checked(v : JsValue) -> Json raise CfError {
   let (out, err) = js_to_json_with_mode(v, 2)
   match err {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => out
   }
 }
@@ -771,7 +999,7 @@ pub fn promise_then_raw(
 pub async fn await_promise(p : JsPromise) -> JsValue raise CfError {
   cf_sys_suspend(fn(on_ok, on_err) {
     promise_then_raw(js_promise_as_value(p), on_ok, fn(e) {
-      on_err(CfError(js_error_message(e)))
+      on_err(CfError::from_js(e))
     })
   })
 }
@@ -783,7 +1011,7 @@ pub impl EnvLike for JsValue with get_binding_js(self, name) {
     err_msg.val = Some(msg)
   })
   match err_msg.val {
-    Some(msg) => raise CfError(msg)
+    Some(msg) => raise CfError::from_message(msg)
     None => res
   }
 }
@@ -813,7 +1041,7 @@ extern "js" fn js_global_get_try(name : String) -> JsValue =
   #|     }
   #|     return { ok: true, value };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -839,7 +1067,7 @@ extern "js" fn js_wait_until_promise(p : JsPromise) -> JsValue =
   #|     mod.waitUntil(Promise.resolve(p));
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -860,7 +1088,7 @@ extern "js" fn js_wait_until_task(
   #|     mod.waitUntil(p);
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -903,7 +1131,7 @@ extern "js" fn js_tracing_named_span_sync(
   #|     });
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -923,7 +1151,7 @@ extern "js" fn js_tracing_named_span_async(
   #|     );
   #|     return { ok: true, value: p };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -941,7 +1169,7 @@ extern "js" fn js_tracing_with_active_span_sync(
   #|     });
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -960,7 +1188,7 @@ extern "js" fn js_tracing_with_active_span_async(
   #|     );
   #|     return { ok: true, value: p };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -987,7 +1215,7 @@ extern "js" fn js_with_workers_scope_sync(
   #|     else fn(arg1, run);
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -1012,7 +1240,7 @@ extern "js" fn js_with_workers_scope_async(
   #|     const p = Promise.resolve(arity === 2 ? fn(arg1, arg2, run) : fn(arg1, run));
   #|     return { ok: true, value: p };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -1041,7 +1269,7 @@ fn[T] run_scoped_sync(
   let _ = unwrap_sync_envelope(env)
   match result_ref.val {
     Some(v) => v
-    None => raise CfError("\{label} callback did not produce a value")
+    None => raise CfError::from_message("\{label} callback did not produce a value")
   }
 }
 
@@ -1082,7 +1310,7 @@ async fn[T] run_scoped_async(
   }
   match result_ref.val {
     Some(v) => v
-    None => raise CfError("\{label} callback did not produce a value")
+    None => raise CfError::from_message("\{label} callback did not produce a value")
   }
 }
 
@@ -1315,7 +1543,7 @@ extern "js" fn js_rpc_dispose(v : JsValue) -> JsValue =
   #|     }
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -1338,7 +1566,7 @@ extern "js" fn js_rpc_stub_new(target : JsValue) -> JsValue =
   #|     }
   #|     return { ok: true, value: new Ctor(target) };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -1348,7 +1576,7 @@ extern "js" fn js_rpc_stub_dup(stub : RpcStub) -> JsValue =
   #|   try {
   #|     return { ok: true, value: stub.dup() };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 
@@ -1538,7 +1766,7 @@ extern "js" fn ffi_email_message_ctor_new(
   #|     }
   #|     return { ok: true, value: new Ctor(from, to, raw) };
   #|   } catch (e) {
-  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|     return { ok: false, error: e };
   #|   }
   #| }
 

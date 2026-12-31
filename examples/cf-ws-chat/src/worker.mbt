@@ -77,24 +77,20 @@ pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
   }
   let user = extract_user(req.url.raw)
   let (client, server) = @bindings.WebSocketPair::new()
-  try {
-    self.ctx.accept_websocket(server, tags=[user])
-    server.serialize_attachment({ "user": user, "joined": true })
-  } catch {
-    @runtime.HostError(msg) => {
-      server.close(code=1011, reason="init failed") catch {
-        _ => ()
-      }
-      raise @runtime.HostError(msg)
+  errdefer {
+    server.close(code=1011, reason="init failed") catch {
+      _ => ()
     }
   }
+  self.ctx.accept_websocket(server, tags=[user])
+  server.serialize_attachment({ "user": user, "joined": true })
   @bindings.websocket_upgrade_response(client)
 }
 
 ///|
 /// Restore the sender identity for a hibernated WebSocket using both its
 /// serialized attachment and its hibernation tags.
-async fn ChatRoom::sender_of(
+fn ChatRoom::sender_of(
   self : ChatRoom,
   ws : @bindings.WebSocket,
 ) -> String {
@@ -174,7 +170,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn web_socket_close(
 
 ///|
 /// Workers RPC: the number of currently connected WebSockets.
-pub async fn ChatRoom::get_connection_count(
+pub fn ChatRoom::get_connection_count(
   self : ChatRoom,
 ) -> Int32 raise Error {
   self.ctx.get_websockets().length()
@@ -183,7 +179,7 @@ pub async fn ChatRoom::get_connection_count(
 ///|
 /// Workers RPC: list the restored user identities of all connected sockets
 /// (verifying WebSocket Hibernation attachment and tag persistence).
-pub async fn ChatRoom::get_users(self : ChatRoom) -> Array[String] raise Error {
+pub fn ChatRoom::get_users(self : ChatRoom) -> Array[String] raise Error {
   let users : Array[String] = []
   for ws in self.ctx.get_websockets() {
     users.push(self.sender_of(ws))

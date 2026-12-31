@@ -1,10 +1,35 @@
 ///|
-test "cf_sys CfError public API (message, Show, Debug)" {
-  let err : @cf_sys.CfError = @cf_sys.CfError::CfError("boom")
+test "cf_sys CfError public API (message, metadata, Show, Debug)" {
+  let err : @cf_sys.CfError = @cf_sys.CfError::from_message("boom")
   assert_eq(err.message(), "boom")
   assert_eq(err.to_string(), "boom")
+  assert_eq(err.name(), None)
+  assert_eq(err.stack(), None)
+  assert_eq(err.is_retryable(), false)
+  assert_eq(err.is_overloaded(), false)
+  assert_eq(err.cause(), None)
+  assert_true(err.raw() is None)
   let shown = "\{err}"
   assert_eq(shown, "boom")
+  let rich = @cf_sys.CfError::new(
+    "do reset",
+    name="Error",
+    stack="Error: do reset\n    at do.js:1:1",
+    retryable=true,
+    overloaded=false,
+    cause="code update",
+  )
+  assert_eq(rich.message(), "do reset")
+  assert_eq(rich.name(), Some("Error"))
+  assert_eq(rich.stack(), Some("Error: do reset\n    at do.js:1:1"))
+  assert_eq(rich.is_retryable(), true)
+  assert_eq(rich.is_overloaded(), false)
+  assert_eq(rich.cause(), Some("code update"))
+  let matched = match rich {
+    @cf_sys.CfError(msg, retryable=true, ..) => msg
+    _ => ""
+  }
+  assert_eq(matched, "do reset")
 }
 
 ///|

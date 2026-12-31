@@ -14,6 +14,6 @@ pub fn now_ms() -> Int64 {
 
 ///|
 /// Asynchronously sleep for `ms` milliseconds (`setTimeout`).
-pub async fn sleep_ms(ms : Int32) -> Unit raise HostError {
+pub async fn sleep_ms(ms : Int32) -> Unit raise CfError {
   let _ = await_js(js_set_timeout_promise(ms))
 }

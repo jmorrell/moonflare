@@ -43,10 +43,10 @@ pub fn ChatRoomNamespace::get_by_id(
 }
 
 ///|
-pub async fn ChatRoomNamespace::new_unique_id(
+pub fn ChatRoomNamespace::new_unique_id(
   self : ChatRoomNamespace,
   jurisdiction? : String,
-) -> String raise @runtime.HostError {
+) -> String raise @runtime.CfError {
   self.ns.new_unique_id(jurisdiction?)
 }
 
@@ -62,7 +62,7 @@ pub async fn ChatRoomStub::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @runtime.CfError {
   self.stub.fetch(url, http_method~, headers?, body~)
 }
 

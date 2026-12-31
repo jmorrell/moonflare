@@ -157,7 +157,7 @@ fn extract_multipart_boundary(content_type : String) -> String? {
 /// Enforces a maximum of 1,000 parts to bound memory and CPU usage.
 pub async fn FormData::from_cf_sys(
   fd : @cf_sys.FormData,
-) -> FormData raise @runtime.HostError {
+) -> FormData raise @cf_sys.CfError {
   let raw_entries : Array[(String, @cf_sys.JsValue)] = []
   let exceeded : Ref[Bool] = { val: false }
   fd.for_each(fn(val, name, _parent) {
@@ -166,11 +166,9 @@ pub async fn FormData::from_cf_sys(
     } else {
       raw_entries.push((name, val))
     }
-  }) catch {
-    @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-  }
+  })
   if exceeded.val {
-    raise @runtime.HostError(
+    raise @cf_sys.CfError::from_message(
       "Multipart form exceeds maximum of \{MAX_MULTIPART_PARTS} parts",
     )
   }
@@ -195,9 +193,7 @@ pub async fn FormData::from_cf_sys(
       } else {
         raw_ct
       }
-      let data = blob.array_buffer() catch {
-        @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-      }
+      let data = blob.array_buffer()
       entries.push(
         (name, FormField::File(name=file_name, content_type~, data~)),
       )
@@ -217,11 +213,11 @@ pub async fn FormData::from_cf_sys(
 /// - 1,000-part maximum entry count
 pub async fn Request::form_data(
   self : Request,
-) -> FormData raise @runtime.HostError {
+) -> FormData raise @cf_sys.CfError {
   if self.body_cell.state == Streaming ||
     self.body_cell.state == Reading ||
     self.body_cell.state == Failed {
-    raise @runtime.HostError("Body already used")
+    raise @cf_sys.CfError::from_message("Body already used")
   }
   let content_type = self.header("content-type").unwrap_or("")
   let lower = content_type.to_lower()
@@ -233,7 +229,7 @@ pub async fn Request::form_data(
   if is_multipart {
     match extract_multipart_boundary(content_type) {
       Some(b) if b.length() == 0 || b.length() > MAX_BOUNDARY_LEN =>
-        raise @runtime.HostError("Invalid multipart boundary length")
+        raise @cf_sys.CfError::from_message("Invalid multipart boundary length")
       _ => ()
     }
     match self.header("content-length") {
@@ -244,7 +240,7 @@ pub async fn Request::form_data(
         }
         match parsed {
           Some(n) if n > MAX_MULTIPART_BYTES =>
-            raise @runtime.HostError("Multipart body too large")
+            raise @cf_sys.CfError::from_message("Multipart body too large")
           _ => ()
         }
       }
@@ -267,9 +263,7 @@ pub async fn Request::form_data(
         )
         @cf_sys.FormData::from_js_value(raw_fd)
       } else {
-        @cf_sys.Request::from_js_value(raw).form_data() catch {
-          @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-        }
+        @cf_sys.Request::from_js_value(raw).form_data()
       }
       self.body_cell.state = Streaming
       fd
@@ -277,7 +271,7 @@ pub async fn Request::form_data(
     _ => {
       let bytes = self.bytes()
       if is_multipart && bytes.length().to_int64() > MAX_MULTIPART_BYTES {
-        raise @runtime.HostError("Multipart body too large")
+        raise @cf_sys.CfError::from_message("Multipart body too large")
       }
       let raw_fd = @runtime.await_js(
         js_parse_form_data_bytes(bytes, content_type),

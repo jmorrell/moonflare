@@ -284,7 +284,7 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
 }
 
 ///|
-async fn UserArchive::broadcast_sync_event(
+fn UserArchive::broadcast_sync_event(
   self : UserArchive,
   event : String,
   article_id : String,

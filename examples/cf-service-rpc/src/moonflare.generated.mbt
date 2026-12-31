@@ -31,7 +31,7 @@ pub async fn MathServiceClient::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @runtime.CfError {
   self.svc.fetch(url, http_method~, headers?, body~)
 }
 

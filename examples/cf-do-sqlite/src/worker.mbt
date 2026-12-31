@@ -51,7 +51,7 @@ let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEn
   .post("/boards/:board/notes", async fn(req, env, _ctx) {
     let board = board_of(req)
     let payload = req.json() catch {
-      @runtime.HostError(msg) => return json_error("invalid JSON body: \{msg}")
+      err => return json_error("invalid JSON body: \{err}")
     }
     let (title, body) = match payload {
       Object(m) => {

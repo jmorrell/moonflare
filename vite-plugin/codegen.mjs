@@ -144,13 +144,13 @@ function renderAppEnvAccessor({
   const binding = entry.key;
 
   if (entry.kind === "var" || entry.kind === "secret") {
-    return `pub async fn AppEnv::${method}(self : AppEnv) -> String raise @runtime.HostError {
+    return `pub fn AppEnv::${method}(self : AppEnv) -> String raise @runtime.CfError {
   self.env.var_required(${JSON.stringify(binding)})
 }`;
   }
 
   if (entry.kind === "json") {
-    return `pub async fn AppEnv::${method}(self : AppEnv) -> Json? raise @runtime.HostError {
+    return `pub fn AppEnv::${method}(self : AppEnv) -> Json? raise @runtime.CfError {
   self.env.var_json(${JSON.stringify(binding)})
 }`;
   }
@@ -245,10 +245,10 @@ function renderNamespace(spec) {
 ) -> ${name}Stub {
   { stub: self.ns.get_by_id(id, location_hint?), }
 }`,
-    `pub async fn ${name}Namespace::new_unique_id(
+    `pub fn ${name}Namespace::new_unique_id(
   self : ${name}Namespace,
   jurisdiction? : String,
-) -> String raise @runtime.HostError {
+) -> String raise @runtime.CfError {
   self.ns.new_unique_id(jurisdiction?)
 }`,
   ];
@@ -330,7 +330,7 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   http_method~ : String = "GET",
   headers? : &@${httpAlias}.ToHeaders,
   body~ : Bytes = b"",
-) -> @${httpAlias}.Response raise @runtime.HostError {
+) -> @${httpAlias}.Response raise @runtime.CfError {
   self.stub.fetch(url, http_method~, headers?, body~)
 }`,
     );
@@ -373,7 +373,7 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   http_method~ : String = "GET",
   headers? : &@${httpAlias}.ToHeaders,
   body~ : Bytes = b"",
-) -> @${httpAlias}.Response raise @runtime.HostError {
+) -> @${httpAlias}.Response raise @runtime.CfError {
   self.svc.fetch(url, http_method~, headers?, body~)
 }`,
     );

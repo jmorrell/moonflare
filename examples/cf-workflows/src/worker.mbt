@@ -145,8 +145,7 @@ pub async fn fetch(
   match (req.http_method, req.url.pathname) {
     (@http.Method::Post, "/orders") => {
       let payload = req.json() catch {
-        @runtime.HostError(msg) =>
-          return json_error("invalid JSON body: \{msg}")
+        err => return json_error("invalid JSON body: \{err}")
       }
       let instance_id = match payload {
         Object(obj) =>
@@ -157,10 +156,10 @@ pub async fn fetch(
         _ => None
       }
       let wf = env.order_workflow() catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let js_payload = @cf.json_to_js(payload) catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let instance = wf.create(
         options=@cf.WorkflowInstanceCreateOptions::new(
@@ -168,10 +167,10 @@ pub async fn fetch(
           params=js_payload,
         ),
       ) catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let id = instance.id() catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       @http.Response::json({ "id": id })
     }
@@ -189,13 +188,13 @@ pub async fn fetch(
         None => return json_error("missing id query parameter")
       }
       let wf = env.order_workflow() catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let instance = wf.get(id) catch {
-        CfError(msg) => return json_error(msg, status=404)
+        err => return json_error(err.message(), status=404)
       }
       let status = instance.status() catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let status_obj : Map[String, Json] = Map([])
       status_obj.set(
@@ -219,17 +218,16 @@ pub async fn fetch(
         None => return json_error("missing id query parameter")
       }
       let payload = req.json() catch {
-        @runtime.HostError(msg) =>
-          return json_error("invalid JSON body: \{msg}")
+        err => return json_error("invalid JSON body: \{err}")
       }
       let wf = env.order_workflow() catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       let instance = wf.get(id) catch {
-        CfError(msg) => return json_error(msg, status=404)
+        err => return json_error(err.message(), status=404)
       }
       instance.send_event_value(type_="order-approved", payload) catch {
-        CfError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       @http.Response::json({ "ok": true, "id": id })
     }

@@ -390,7 +390,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     let _ = chunked_req.form_data()
     ()
   } catch {
-    @runtime.HostError(msg) => chunked_err.val = Some(msg)
+    err => chunked_err.val = Some(err.message())
   }
   assert_true(chunked_err.val.unwrap_or("").contains("too large"))
   assert_eq(@cf_sys.js_as_bool(@cf_sys.js_object_get(flag, "cancelled")), true)
@@ -414,7 +414,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     let _ = many_parts_req.form_data()
     ()
   } catch {
-    @runtime.HostError(msg) => parts_err.val = Some(msg)
+    err => parts_err.val = Some(err.message())
   }
   assert_true(parts_err.val.unwrap_or("").contains("1000"))
 
@@ -433,7 +433,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     let _ = bad_b_req.form_data()
     ()
   } catch {
-    @runtime.HostError(msg) => boundary_err.val = Some(msg)
+    err => boundary_err.val = Some(err.message())
   }
   assert_true(boundary_err.val.unwrap_or("").contains("boundary"))
 }
@@ -444,14 +444,14 @@ extern "js" fn js_make_native_response_with_status_text() -> @cf_sys.JsValue =
 
 ///|
 async test "H1/M5: Response::to_js_response guards invalid headers and consumed native bodies, preserves statusText" {
-  // Invalid CRLF header raises HostError cleanly instead of raw JS throw
+  // Invalid CRLF header raises CfError cleanly instead of raw JS throw
   let bad_redir = Response::redirect("https://a.com/\r\nbad")
   let bad_err : Ref[Bool] = { val: false }
   let _ = try {
     let _ = bad_redir.to_js_response()
     ()
   } catch {
-    @runtime.HostError(_) => bad_err.val = true
+    _ => bad_err.val = true
   }
   assert_eq(bad_err.val, true)
 
@@ -477,7 +477,7 @@ async test "H1/M5: Response::to_js_response guards invalid headers and consumed 
     let _ = wrapped.to_js_response()
     ()
   } catch {
-    @runtime.HostError(msg) => consumed_err.val = msg.contains("consumed")
+    err => consumed_err.val = err.message().contains("consumed")
   }
   assert_eq(consumed_err.val, true)
 }
@@ -505,7 +505,7 @@ async test "M7: Request::with_pathname shares body_state and caches with parent"
     let _ = req2.text()
     ()
   } catch {
-    @runtime.HostError(msg) => reused_err.val = msg.contains("Body already used")
+    err => reused_err.val = err.message().contains("Body already used")
   }
   assert_eq(reused_err.val, true)
 }
@@ -522,7 +522,7 @@ async test "H1: JS throw after await inside run_js_promise rejects cleanly inste
     let _ = @runtime.await_js(p)
     ()
   } catch {
-    @runtime.HostError(msg) => err_msg.val = Some(msg)
+    err => err_msg.val = Some(err.message())
   }
   assert_eq(err_msg.val, Some("post-await-boom"))
 }

@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @runtime.HostError
+pub async fn create_stream_pair() -> (ReadableStream, StreamWriter) raise @cf_sys.CfError
 
 pub fn on_fetch(async (Request, @runtime.Env, @runtime.ExecutionContext) -> Response) -> Unit
 
@@ -54,7 +54,7 @@ pub(all) struct FormData {
   entries : Array[(String, FormField)]
 }
 pub fn FormData::entries(Self) -> Array[(String, FormField)]
-pub async fn FormData::from_cf_sys(@cf_sys.FormData) -> Self raise @runtime.HostError
+pub async fn FormData::from_cf_sys(@cf_sys.FormData) -> Self raise @cf_sys.CfError
 pub fn FormData::get(Self, String) -> FormField?
 pub fn FormData::get_all(Self, String) -> Array[FormField]
 pub fn FormData::get_text(Self, String) -> String?
@@ -113,12 +113,12 @@ pub fn Method::to_string(Self) -> String
 pub impl Show for Method
 
 type ReadableStream
-pub async fn ReadableStream::cancel(Self) -> Unit raise @runtime.HostError
+pub async fn ReadableStream::cancel(Self) -> Unit raise @cf_sys.CfError
 pub fn ReadableStream::from_bytes(Bytes) -> Self
 pub fn ReadableStream::from_cf_sys(@cf_sys.ReadableStream) -> Self raise @cf_sys.CfError
 pub fn ReadableStream::from_js(@cf_sys.JsValue) -> Self
-pub async fn ReadableStream::read(Self) -> Bytes? raise @runtime.HostError
-pub async fn ReadableStream::read_all(Self) -> Bytes raise @runtime.HostError
+pub async fn ReadableStream::read(Self) -> Bytes? raise @cf_sys.CfError
+pub async fn ReadableStream::read_all(Self) -> Bytes raise @cf_sys.CfError
 pub fn ReadableStream::to_cf_sys(Self) -> @cf_sys.ReadableStream raise @cf_sys.CfError
 
 pub struct Request {
@@ -126,19 +126,19 @@ pub struct Request {
   url : Url
   // private fields
 }
-pub fn Request::body_stream(Self) -> ReadableStream? raise @runtime.HostError
-pub async fn Request::bytes(Self) -> Bytes raise @runtime.HostError
+pub fn Request::body_stream(Self) -> ReadableStream? raise @cf_sys.CfError
+pub async fn Request::bytes(Self) -> Bytes raise @cf_sys.CfError
 pub fn Request::cf(Self) -> CfProperties
 pub fn Request::cookie(Self, String) -> String?
 pub fn Request::cookies(Self) -> Map[String, String]
-pub async fn Request::form_data(Self) -> FormData raise @runtime.HostError
-pub fn Request::from_event(@runtime.EventPayload) -> Self raise @runtime.HostError
+pub async fn Request::form_data(Self) -> FormData raise @cf_sys.CfError
+pub fn Request::from_event(@runtime.EventPayload) -> Self raise @cf_sys.CfError
 pub fn Request::from_js(@cf_sys.JsValue) -> Self
 pub fn[T] Request::get_local(Self, TypedKey[T]) -> T?
 pub fn Request::header(Self, String) -> String?
 pub fn Request::headers(Self) -> Headers
 pub fn Request::headers_all(Self, String) -> Array[String]
-pub async fn Request::json(Self) -> @json.Json raise @runtime.HostError
+pub async fn Request::json(Self) -> @json.Json raise @cf_sys.CfError
 pub async fn[T : @json.FromJson] Request::json_as(Self) -> T
 pub fn Request::new(Method, Url, headers? : &ToHeaders, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
@@ -147,8 +147,8 @@ pub fn Request::query_all(Self, String) -> Array[String]
 pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
 pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
-pub async fn Request::text(Self) -> String raise @runtime.HostError
-pub fn Request::to_js_request(Self) -> @cf_sys.JsValue raise @runtime.HostError
+pub async fn Request::text(Self) -> String raise @cf_sys.CfError
+pub fn Request::to_js_request(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub fn Request::with_pathname(Self, String) -> Self
 
 pub struct Response {
@@ -159,7 +159,7 @@ pub fn Response::body(Self) -> ReadableStream?
 pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String, headers? : &ToHeaders) -> Self
-pub async fn Response::cancel(Self) -> Unit raise @runtime.HostError
+pub async fn Response::cancel(Self) -> Unit raise @cf_sys.CfError
 pub fn Response::error(String, status? : Int32) -> Self
 pub fn Response::from_js(@cf_sys.JsValue) -> Self
 pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : &ToHeaders) -> Self
@@ -167,8 +167,8 @@ pub fn Response::from_websocket_js(@cf_sys.JsValue, headers? : &ToHeaders) -> Se
 pub fn Response::header(Self, String) -> String?
 pub fn Response::headers(Self) -> Headers
 pub fn Response::headers_all(Self, String) -> Array[String]
-pub fn Response::html(String, status? : Int32, headers? : &ToHeaders) -> Self
-pub fn Response::html_doc(Html, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::html(Html, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::html_raw(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::is_buffered(Self) -> Bool
 pub fn Response::json(@json.Json, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::json_str(String, status? : Int32, headers? : &ToHeaders) -> Self
@@ -176,19 +176,19 @@ pub fn[T : @json.ToJson] Response::json_value(T, status? : Int32, headers? : &To
 pub fn Response::new(Bytes, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::not_found(msg? : String) -> Self
 pub fn Response::ok(Self) -> Bool
-pub async fn Response::read_bytes(Self) -> Bytes raise @runtime.HostError
-pub async fn Response::read_json(Self) -> @json.Json raise @runtime.HostError
+pub async fn Response::read_bytes(Self) -> Bytes raise @cf_sys.CfError
+pub async fn Response::read_json(Self) -> @json.Json raise @cf_sys.CfError
 pub async fn[T : @json.FromJson] Response::read_json_as(Self) -> T
-pub async fn Response::read_text(Self) -> String raise @runtime.HostError
+pub async fn Response::read_text(Self) -> String raise @cf_sys.CfError
 pub fn Response::redirect(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::redirected(Self) -> Bool
-pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders) -> Self raise @runtime.HostError
+pub async fn Response::sse(async (SseWriter) -> Unit, status? : Int32, headers? : &ToHeaders) -> Self raise @cf_sys.CfError
 pub fn Response::status(Self) -> Int32
 pub fn Response::stream(ReadableStream, status? : Int32, headers? : &ToHeaders, content_type? : String) -> Self
 pub fn Response::stream_js(Self) -> @cf_sys.JsValue?
 pub fn Response::text(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::to_event_result(Self) -> @runtime.EventResult
-pub fn Response::to_js_response(Self) -> @cf_sys.JsValue raise @runtime.HostError
+pub fn Response::to_js_response(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub fn Response::url(Self) -> String
 pub fn Response::websocket_js(Self) -> @cf_sys.JsValue?
 pub fn Response::with_appended_header(Self, String, String) -> Self
@@ -209,18 +209,18 @@ pub(all) struct SetCookie {
 }
 pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age? : Int32, expires? : String, http_only? : Bool, secure? : Bool, same_site? : String) -> Self
 pub fn SetCookie::to_header_value(Self) -> String
-pub fn SetCookie::to_header_value_checked(Self) -> String raise @runtime.HostError
+pub fn SetCookie::to_header_value_checked(Self) -> String raise @cf_sys.CfError
 
 type SseWriter
-pub async fn SseWriter::close(Self) -> Unit raise @runtime.HostError
-pub async fn SseWriter::comment(Self, String) -> Unit raise @runtime.HostError
-pub async fn SseWriter::send(Self, String, event? : String, id? : String, retry? : Int32) -> Unit raise @runtime.HostError
+pub async fn SseWriter::close(Self) -> Unit raise @cf_sys.CfError
+pub async fn SseWriter::comment(Self, String) -> Unit raise @cf_sys.CfError
+pub async fn SseWriter::send(Self, String, event? : String, id? : String, retry? : Int32) -> Unit raise @cf_sys.CfError
 
 type StreamWriter
-pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::close(Self) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @runtime.HostError
-pub async fn StreamWriter::write_text(Self, String) -> Unit raise @runtime.HostError
+pub async fn StreamWriter::abort(Self, reason? : String) -> Unit raise @cf_sys.CfError
+pub async fn StreamWriter::close(Self) -> Unit raise @cf_sys.CfError
+pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
+pub async fn StreamWriter::write_text(Self, String) -> Unit raise @cf_sys.CfError
 
 pub extenum TypedBox {
 }

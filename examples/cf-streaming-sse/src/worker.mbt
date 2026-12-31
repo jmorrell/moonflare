@@ -144,8 +144,7 @@ pub async fn fetch(
       // `Request::form_data` handles both `application/x-www-form-urlencoded`
       // and `multipart/form-data` (text fields + uploaded files).
       let form = req.form_data() catch {
-        @runtime.HostError(msg) =>
-          return json_error("invalid form data: \{msg}")
+        err => return json_error("invalid form data: \{err}")
       }
       let fields : Array[Json] = []
       let files : Array[Json] = []

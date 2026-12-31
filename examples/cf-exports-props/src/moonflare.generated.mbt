@@ -15,7 +15,7 @@ pub fn AppEnv::env(self : AppEnv) -> @runtime.Env {
 }
 
 ///|
-pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {
+pub fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.CfError {
   self.env.var_json("FEATURE_FLAGS")
 }
 
@@ -43,10 +43,10 @@ pub fn CounterNamespace::get_by_id(
 }
 
 ///|
-pub async fn CounterNamespace::new_unique_id(
+pub fn CounterNamespace::new_unique_id(
   self : CounterNamespace,
   jurisdiction? : String,
-) -> String raise @runtime.HostError {
+) -> String raise @runtime.CfError {
   self.ns.new_unique_id(jurisdiction?)
 }
 
@@ -62,7 +62,7 @@ pub async fn CounterStub::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @runtime.CfError {
   self.stub.fetch(url, http_method~, headers?, body~)
 }
 
@@ -93,7 +93,7 @@ pub async fn GreeterClient::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @runtime.CfError {
   self.svc.fetch(url, http_method~, headers?, body~)
 }
 

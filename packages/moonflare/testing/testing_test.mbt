@@ -100,8 +100,7 @@ test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes r
         ]),
       ]
     })
-  env.run(async fn(raw_env, _ctx) {
-    let _ = raw_env.var_opt("_") catch { _ => None }
+  env.run((raw_env, _ctx) => {
     let do_ctx = env.do_context(raw_env, "sql-do")
     let res = do_ctx.storage.sql.exec_raw(
       "SELECT people.name, studios.name, people.note, people.id, people.score FROM people",
@@ -252,43 +251,43 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     // Type mismatches fail loudly
     let mut mismatch_count = 0
     let _ = Some(storage.get("bin:async")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(kv.get("bin:sync")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(storage.get("sv:big")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(storage.get("sv:map")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(storage.get("sv:set")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(storage.get_bytes("k_str")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }
     }
     let _ = Some(kv.get_bytes("k_null")) catch {
-      @runtime.HostError(_) => {
+      _ => {
         mismatch_count += 1
         None
       }

@@ -2,6 +2,7 @@
 package "jmorrell/moonflare_examples/cf-service-rpc/src"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/bindings",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
@@ -47,7 +48,7 @@ pub impl @bindings.WorkerEntrypoint for MathService
 type MathServiceClient
 pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
 pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
-pub async fn MathServiceClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @runtime.HostError
+pub async fn MathServiceClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 
 // Type aliases
 

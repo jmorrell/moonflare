@@ -31,10 +31,6 @@ extern "js" fn js_env_var_raw(
   #| }
 
 ///|
-extern "js" fn js_err_msg(e : @cf_sys.JsValue) -> String =
-  #| (e) => e && e.message ? String(e.message) : String(e)
-
-///|
 extern "js" fn js_new_promise(
   executor : ((@cf_sys.JsValue) -> Unit, (@cf_sys.JsValue) -> Unit) -> Unit,
 ) -> @cf_sys.JsValue =
@@ -68,10 +64,10 @@ extern "js" fn js_ctx_is_stale(ctx : @cf_sys.JsValue) -> Bool =
 
 ///|
 /// Await any JavaScript Promise directly via MoonBit's CPS `%async.suspend`.
-pub async fn await_js(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise HostError {
+pub async fn await_js(p : @cf_sys.JsValue) -> @cf_sys.JsValue raise CfError {
   suspend(fn(on_ok, on_err) {
     @cf_sys.promise_then_raw(p, on_ok, fn(e) {
-      on_err(HostError(js_err_msg(e)))
+      on_err(@cf_sys.CfError::from_js(e))
     })
   })
 }
@@ -99,6 +95,7 @@ pub fn run_js_promise(
           let v = work()
           resolve(v)
         } catch {
+          @cf_sys.CfError(_, ..) as err => reject(err.to_js_error())
           err => reject(@cf_sys.js_from_string("\{err}"))
         }
       })
@@ -134,14 +131,12 @@ pub fn Env::raw_js(self : Env) -> @cf_sys.JsValue {
 }
 
 ///|
-/// Look up a Cloudflare binding object on `env[name]`, raising `HostError` if missing.
+/// Look up a Cloudflare binding object on `env[name]`, raising `CfError` if missing.
 pub fn Env::js_binding(
   self : Env,
   name : String,
-) -> @cf_sys.JsValue raise HostError {
-  @cf_sys.EnvLike::get_binding_js(self.raw, name) catch {
-    @cf_sys.CfError(msg) => raise HostError(msg)
-  }
+) -> @cf_sys.JsValue raise CfError {
+  @cf_sys.EnvLike::get_binding_js(self.raw, name)
 }
 
 ///|
@@ -150,9 +145,8 @@ pub impl @cf_sys.EnvLike for Env with fn get_binding_js(self, name) {
 }
 
 ///|
-/// Read a plain text environment variable or secret directly from `env[name]`.
-#warnings("-67-24")
-pub async fn Env::var_opt(self : Env, name : String) -> String? raise HostError {
+/// Read a plain text environment variable or secret synchronously from `env[name]`.
+pub fn Env::var_opt(self : Env, name : String) -> String? {
   let v = js_env_var_raw(self.raw, name)
   if @cf_sys.js_is_nullish(v) {
     None
@@ -162,21 +156,17 @@ pub async fn Env::var_opt(self : Env, name : String) -> String? raise HostError 
 }
 
 ///|
-/// Read a required environment variable, raising HostError if absent.
-pub async fn Env::var_required(
-  self : Env,
-  name : String,
-) -> String raise HostError {
+/// Read a required environment variable synchronously, raising `CfError` if absent.
+pub fn Env::var_required(self : Env, name : String) -> String raise CfError {
   match self.var_opt(name) {
     Some(v) => v
-    None => raise HostError("Missing required env var: \{name}")
+    None => raise @cf_sys.CfError::from_message("Missing required env var: \{name}")
   }
 }
 
 ///|
-/// Read a JSON environment variable / `bindings.json(...)` binding.
-#warnings("-67-24")
-pub async fn Env::var_json(self : Env, name : String) -> Json? raise HostError {
+/// Read a JSON environment variable / `bindings.json(...)` binding synchronously.
+pub fn Env::var_json(self : Env, name : String) -> Json? raise CfError {
   let v = @cf_sys.js_object_get(self.raw, name)
   if @cf_sys.js_is_nullish(v) {
     None

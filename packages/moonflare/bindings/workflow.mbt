@@ -176,6 +176,7 @@ fn run_workflow_promise(
           resolve(v)
         } catch {
           NonRetryableError(msg) => reject(msg, true)
+          @cf_sys.CfError(_, ..) as err => reject_raw(err.to_js_error())
           err => reject("\{err}", false)
         }
       })
@@ -198,7 +199,7 @@ async fn await_workflow_promise(
         if is_non_retryable {
           on_err(NonRetryableError(msg))
         } else {
-          on_err(@runtime.HostError(msg))
+          on_err(@cf_sys.CfError::from_js(e))
         }
       })
     })
@@ -280,7 +281,7 @@ pub async fn WorkflowStep::sleep(
   self : WorkflowStep,
   name : String,
   duration : String,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(js_workflow_step_sleep(self.raw, name, duration))
   ()
 }
@@ -291,7 +292,7 @@ pub async fn WorkflowStep::sleep_until(
   self : WorkflowStep,
   name : String,
   timestamp_iso : String,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let _ = @runtime.await_js(
     js_workflow_step_sleep_until(self.raw, name, timestamp_iso),
   )
@@ -305,7 +306,7 @@ pub async fn WorkflowStep::wait_for_event(
   name : String,
   event_type : String,
   timeout? : String,
-) -> WorkflowStepEvent raise @runtime.HostError {
+) -> WorkflowStepEvent raise @cf_sys.CfError {
   let timeout_js = match timeout {
     Some(t) => @cf_sys.js_from_string(t)
     None => @cf_sys.js_undefined()

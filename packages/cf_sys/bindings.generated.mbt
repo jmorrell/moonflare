@@ -21,7 +21,7 @@ pub fn Tracing::as_js_value(self : Tracing) -> JsValue {
 extern "js" fn ffi_tracing_get_span(self : Tracing) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["Span"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -34,7 +34,7 @@ pub fn Tracing::span(self : Tracing) -> JsValue raise CfError {
 extern "js" fn ffi_tracing_start_span(self : Tracing, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["startSpan"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -47,7 +47,7 @@ pub fn Tracing::start_span(self : Tracing, name : String) -> Span raise CfError 
 extern "js" fn ffi_tracing_get_active_span(self : Tracing) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["getActiveSpan"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -83,7 +83,7 @@ pub fn Span::as_js_value(self : Span) -> JsValue {
 extern "js" fn ffi_span_get_is_traced(self : Span) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["isTraced"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -96,7 +96,7 @@ pub fn Span::is_traced(self : Span) -> Bool raise CfError {
 extern "js" fn ffi_span_span_context(self : Span) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["spanContext"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -109,7 +109,7 @@ pub fn Span::span_context(self : Span) -> TracingSpanContext raise CfError {
 extern "js" fn ffi_span_set_attribute(self : Span, key : String, value : JsValue) -> JsValue =
   #| (self, key, value) => {
   #|   try { return { ok: true, value: self["setAttribute"](key, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -122,7 +122,7 @@ pub fn Span::set_attribute(self : Span, key : String, value : JsValue) -> Span r
 extern "js" fn ffi_span_set_attributes(self : Span, attributes : JsValue) -> JsValue =
   #| (self, attributes) => {
   #|   try { return { ok: true, value: self["setAttributes"](attributes) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -135,7 +135,7 @@ pub fn Span::set_attributes(self : Span, attributes : JsValue) -> Span raise CfE
 extern "js" fn ffi_span_record_exception(self : Span, exception : JsValue) -> JsValue =
   #| (self, exception) => {
   #|   try { return { ok: true, value: self["recordException"](exception) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -149,7 +149,7 @@ pub fn Span::record_exception(self : Span, exception : JsValue) -> Unit raise Cf
 extern "js" fn ffi_span_update_name(self : Span, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["updateName"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -162,7 +162,7 @@ pub fn Span::update_name(self : Span, name : String) -> Span raise CfError {
 extern "js" fn ffi_span_set_status(self : Span, status : JsValue) -> JsValue =
   #| (self, status) => {
   #|   try { return { ok: true, value: self["setStatus"](status) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -175,7 +175,7 @@ pub fn Span::set_status(self : Span, status : TracingSpanStatus) -> Span raise C
 extern "js" fn ffi_span_end(self : Span) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["end"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -189,7 +189,7 @@ pub fn Span::end(self : Span) -> Unit raise CfError {
 extern "js" fn ffi_span_add_link(self : Span, link : JsValue) -> JsValue =
   #| (self, link) => {
   #|   try { return { ok: true, value: self["addLink"](link) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -202,7 +202,7 @@ pub fn Span::add_link(self : Span, link : TracingSpanLink) -> Span raise CfError
 extern "js" fn ffi_span_add_links(self : Span, links : JsValue) -> JsValue =
   #| (self, links) => {
   #|   try { return { ok: true, value: self["addLinks"](links) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -231,7 +231,7 @@ pub fn ImagesBinding::as_js_value(self : ImagesBinding) -> JsValue {
 extern "js" fn ffi_images_binding_get_hosted(self : ImagesBinding) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["hosted"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -259,7 +259,7 @@ pub async fn ImagesBinding::info(self : ImagesBinding, stream : ReadableStream, 
 extern "js" fn ffi_images_binding_input(self : ImagesBinding, stream : ReadableStream, options : JsValue) -> JsValue =
   #| (self, stream, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [stream, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["input"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -273,7 +273,7 @@ pub fn ImagesBinding::input(self : ImagesBinding, stream : ReadableStream, optio
 extern "js" fn ffi_images_binding_text(self : ImagesBinding, content : String, options : JsValue) -> JsValue =
   #| (self, content, options) => {
   #|   try { return { ok: true, value: self["text"](content, options) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -303,7 +303,7 @@ pub fn HostedImagesBinding::as_js_value(self : HostedImagesBinding) -> JsValue {
 extern "js" fn ffi_hosted_images_binding_image(self : HostedImagesBinding, image_id : String) -> JsValue =
   #| (self, image_id) => {
   #|   try { return { ok: true, value: self["image"](image_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -375,7 +375,7 @@ pub fn ImageTransformer::as_js_value(self : ImageTransformer) -> JsValue {
 extern "js" fn ffi_image_transformer_transform(self : ImageTransformer, transform : JsValue) -> JsValue =
   #| (self, transform) => {
   #|   try { return { ok: true, value: self["transform"](transform) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -389,7 +389,7 @@ pub fn ImageTransformer::transform(self : ImageTransformer, transform : ImageTra
 extern "js" fn ffi_image_transformer_draw(self : ImageTransformer, image : JsValue, options : JsValue) -> JsValue =
   #| (self, image, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [image, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["draw"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -433,7 +433,7 @@ pub fn ImageTransformationResult::as_js_value(self : ImageTransformationResult) 
 extern "js" fn ffi_image_transformation_result_response(self : ImageTransformationResult, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["response"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -447,7 +447,7 @@ pub fn ImageTransformationResult::response(self : ImageTransformationResult, opt
 extern "js" fn ffi_image_transformation_result_content_type(self : ImageTransformationResult) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["contentType"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -461,7 +461,7 @@ pub fn ImageTransformationResult::content_type(self : ImageTransformationResult)
 extern "js" fn ffi_image_transformation_result_image(self : ImageTransformationResult, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["image"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -688,7 +688,7 @@ pub fn WorkflowInstance::as_js_value(self : WorkflowInstance) -> JsValue {
 extern "js" fn ffi_workflow_instance_get_id(self : WorkflowInstance) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["id"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -925,7 +925,7 @@ pub fn StreamBinding::as_js_value(self : StreamBinding) -> JsValue {
 extern "js" fn ffi_stream_binding_get_videos(self : StreamBinding) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["videos"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -938,7 +938,7 @@ pub fn StreamBinding::videos(self : StreamBinding) -> StreamVideos raise CfError
 extern "js" fn ffi_stream_binding_get_watermarks(self : StreamBinding) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["watermarks"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -951,7 +951,7 @@ pub fn StreamBinding::watermarks(self : StreamBinding) -> StreamWatermarks raise
 extern "js" fn ffi_stream_binding_get_live_inputs(self : StreamBinding) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["liveInputs"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -964,7 +964,7 @@ pub fn StreamBinding::live_inputs(self : StreamBinding) -> StreamLiveInputs rais
 extern "js" fn ffi_stream_binding_video(self : StreamBinding, id : String) -> JsValue =
   #| (self, id) => {
   #|   try { return { ok: true, value: self["video"](id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1020,7 +1020,7 @@ pub async fn StreamBinding::clip(self : StreamBinding, video_id : String, params
 extern "js" fn ffi_stream_binding_live_input(self : StreamBinding, id : String) -> JsValue =
   #| (self, id) => {
   #|   try { return { ok: true, value: self["liveInput"](id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1050,7 +1050,7 @@ pub fn StreamVideoHandle::as_js_value(self : StreamVideoHandle) -> JsValue {
 extern "js" fn ffi_stream_video_handle_get_id(self : StreamVideoHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["id"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1064,7 +1064,7 @@ pub fn StreamVideoHandle::id(self : StreamVideoHandle) -> String raise CfError {
 extern "js" fn ffi_stream_video_handle_get_downloads(self : StreamVideoHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["downloads"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1077,7 +1077,7 @@ pub fn StreamVideoHandle::downloads(self : StreamVideoHandle) -> StreamScopedDow
 extern "js" fn ffi_stream_video_handle_get_captions(self : StreamVideoHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["captions"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1310,7 +1310,7 @@ pub fn StreamLiveInputHandle::as_js_value(self : StreamLiveInputHandle) -> JsVal
 extern "js" fn ffi_stream_live_input_handle_get_id(self : StreamLiveInputHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["id"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1324,7 +1324,7 @@ pub fn StreamLiveInputHandle::id(self : StreamLiveInputHandle) -> String raise C
 extern "js" fn ffi_stream_live_input_handle_get_outputs(self : StreamLiveInputHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["outputs"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1337,7 +1337,7 @@ pub fn StreamLiveInputHandle::outputs(self : StreamLiveInputHandle) -> JsValue r
 extern "js" fn ffi_stream_live_input_handle_get_videos(self : StreamLiveInputHandle) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["videos"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1628,7 +1628,7 @@ pub async fn R2Bucket::create_multipart_upload(self : R2Bucket, key : String, op
 extern "js" fn ffi_r2_bucket_resume_multipart_upload(self : R2Bucket, key : String, upload_id : String) -> JsValue =
   #| (self, key, upload_id) => {
   #|   try { return { ok: true, value: self["resumeMultipartUpload"](key, upload_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1684,7 +1684,7 @@ pub fn R2Object::as_js_value(self : R2Object) -> JsValue {
 extern "js" fn ffi_r2_object_get_key(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["key"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1697,7 +1697,7 @@ pub fn R2Object::key(self : R2Object) -> String raise CfError {
 extern "js" fn ffi_r2_object_get_version(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["version"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1710,7 +1710,7 @@ pub fn R2Object::version(self : R2Object) -> String raise CfError {
 extern "js" fn ffi_r2_object_get_size(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["size"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1723,7 +1723,7 @@ pub fn R2Object::size(self : R2Object) -> Double raise CfError {
 extern "js" fn ffi_r2_object_get_etag(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["etag"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1736,7 +1736,7 @@ pub fn R2Object::etag(self : R2Object) -> String raise CfError {
 extern "js" fn ffi_r2_object_get_http_etag(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["httpEtag"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1749,7 +1749,7 @@ pub fn R2Object::http_etag(self : R2Object) -> String raise CfError {
 extern "js" fn ffi_r2_object_get_checksums(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["checksums"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1762,7 +1762,7 @@ pub fn R2Object::checksums(self : R2Object) -> R2Checksums raise CfError {
 extern "js" fn ffi_r2_object_get_uploaded(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["uploaded"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1775,7 +1775,7 @@ pub fn R2Object::uploaded(self : R2Object) -> JsDate raise CfError {
 extern "js" fn ffi_r2_object_get_http_metadata(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["httpMetadata"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1788,7 +1788,7 @@ pub fn R2Object::http_metadata(self : R2Object) -> JsValue raise CfError {
 extern "js" fn ffi_r2_object_get_custom_metadata(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["customMetadata"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1808,7 +1808,7 @@ pub fn R2Object::custom_metadata(self : R2Object) -> Map[String, String]? raise 
 extern "js" fn ffi_r2_object_get_range(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["range"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1821,7 +1821,7 @@ pub fn R2Object::range(self : R2Object) -> JsValue raise CfError {
 extern "js" fn ffi_r2_object_get_storage_class(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["storageClass"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1834,7 +1834,7 @@ pub fn R2Object::storage_class(self : R2Object) -> String raise CfError {
 extern "js" fn ffi_r2_object_get_ssec_key_md5(self : R2Object) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["ssecKeyMd5"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1854,7 +1854,7 @@ pub fn R2Object::ssec_key_md5(self : R2Object) -> String? raise CfError {
 extern "js" fn ffi_r2_object_write_http_metadata(self : R2Object, headers : Headers) -> JsValue =
   #| (self, headers) => {
   #|   try { return { ok: true, value: self["writeHttpMetadata"](headers) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1884,7 +1884,7 @@ pub fn R2ObjectBody::as_js_value(self : R2ObjectBody) -> JsValue {
 extern "js" fn ffi_r2_object_body_get_key(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["key"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1897,7 +1897,7 @@ pub fn R2ObjectBody::key(self : R2ObjectBody) -> String raise CfError {
 extern "js" fn ffi_r2_object_body_get_version(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["version"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1910,7 +1910,7 @@ pub fn R2ObjectBody::version(self : R2ObjectBody) -> String raise CfError {
 extern "js" fn ffi_r2_object_body_get_size(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["size"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1923,7 +1923,7 @@ pub fn R2ObjectBody::size(self : R2ObjectBody) -> Double raise CfError {
 extern "js" fn ffi_r2_object_body_get_etag(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["etag"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1936,7 +1936,7 @@ pub fn R2ObjectBody::etag(self : R2ObjectBody) -> String raise CfError {
 extern "js" fn ffi_r2_object_body_get_http_etag(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["httpEtag"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1949,7 +1949,7 @@ pub fn R2ObjectBody::http_etag(self : R2ObjectBody) -> String raise CfError {
 extern "js" fn ffi_r2_object_body_get_checksums(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["checksums"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1962,7 +1962,7 @@ pub fn R2ObjectBody::checksums(self : R2ObjectBody) -> R2Checksums raise CfError
 extern "js" fn ffi_r2_object_body_get_uploaded(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["uploaded"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1975,7 +1975,7 @@ pub fn R2ObjectBody::uploaded(self : R2ObjectBody) -> JsDate raise CfError {
 extern "js" fn ffi_r2_object_body_get_http_metadata(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["httpMetadata"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -1988,7 +1988,7 @@ pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> JsValue raise CfError
 extern "js" fn ffi_r2_object_body_get_custom_metadata(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["customMetadata"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2008,7 +2008,7 @@ pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Map[String, String]
 extern "js" fn ffi_r2_object_body_get_range(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["range"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2021,7 +2021,7 @@ pub fn R2ObjectBody::range(self : R2ObjectBody) -> JsValue raise CfError {
 extern "js" fn ffi_r2_object_body_get_storage_class(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["storageClass"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2034,7 +2034,7 @@ pub fn R2ObjectBody::storage_class(self : R2ObjectBody) -> String raise CfError 
 extern "js" fn ffi_r2_object_body_get_ssec_key_md5(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["ssecKeyMd5"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2054,7 +2054,7 @@ pub fn R2ObjectBody::ssec_key_md5(self : R2ObjectBody) -> String? raise CfError 
 extern "js" fn ffi_r2_object_body_get_body(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["body"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2067,7 +2067,7 @@ pub fn R2ObjectBody::body(self : R2ObjectBody) -> ReadableStream raise CfError {
 extern "js" fn ffi_r2_object_body_get_body_used(self : R2ObjectBody) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["bodyUsed"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2080,7 +2080,7 @@ pub fn R2ObjectBody::body_used(self : R2ObjectBody) -> Bool raise CfError {
 extern "js" fn ffi_r2_object_body_write_http_metadata(self : R2ObjectBody, headers : Headers) -> JsValue =
   #| (self, headers) => {
   #|   try { return { ok: true, value: self["writeHttpMetadata"](headers) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2175,7 +2175,7 @@ pub fn R2MultipartUpload::as_js_value(self : R2MultipartUpload) -> JsValue {
 extern "js" fn ffi_r2_multipart_upload_get_key(self : R2MultipartUpload) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["key"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2188,7 +2188,7 @@ pub fn R2MultipartUpload::key(self : R2MultipartUpload) -> String raise CfError 
 extern "js" fn ffi_r2_multipart_upload_get_upload_id(self : R2MultipartUpload) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["uploadId"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2257,7 +2257,7 @@ pub fn R2Checksums::as_js_value(self : R2Checksums) -> JsValue {
 extern "js" fn ffi_r2_checksums_get_md5(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["md5"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2277,7 +2277,7 @@ pub fn R2Checksums::md5(self : R2Checksums) -> Bytes? raise CfError {
 extern "js" fn ffi_r2_checksums_get_sha1(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sha1"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2297,7 +2297,7 @@ pub fn R2Checksums::sha1(self : R2Checksums) -> Bytes? raise CfError {
 extern "js" fn ffi_r2_checksums_get_sha256(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sha256"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2317,7 +2317,7 @@ pub fn R2Checksums::sha256(self : R2Checksums) -> Bytes? raise CfError {
 extern "js" fn ffi_r2_checksums_get_sha384(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sha384"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2337,7 +2337,7 @@ pub fn R2Checksums::sha384(self : R2Checksums) -> Bytes? raise CfError {
 extern "js" fn ffi_r2_checksums_get_sha512(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sha512"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2357,7 +2357,7 @@ pub fn R2Checksums::sha512(self : R2Checksums) -> Bytes? raise CfError {
 extern "js" fn ffi_r2_checksums_to_json(self : R2Checksums) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["toJSON"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2386,7 +2386,7 @@ pub fn D1Database::as_js_value(self : D1Database) -> JsValue {
 extern "js" fn ffi_d1_database_prepare(self : D1Database, query : String) -> JsValue =
   #| (self, query) => {
   #|   try { return { ok: true, value: self["prepare"](query) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2433,7 +2433,7 @@ pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult
 extern "js" fn ffi_d1_database_with_session(self : D1Database, constraint_or_bookmark : JsValue) -> JsValue =
   #| (self, constraint_or_bookmark) => {
   #|   try { return { ok: true, value: (() => { const __a = [constraint_or_bookmark]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["withSession"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2476,7 +2476,7 @@ pub fn D1DatabaseSession::as_js_value(self : D1DatabaseSession) -> JsValue {
 extern "js" fn ffi_d1_database_session_prepare(self : D1DatabaseSession, query : String) -> JsValue =
   #| (self, query) => {
   #|   try { return { ok: true, value: self["prepare"](query) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2510,7 +2510,7 @@ pub async fn D1DatabaseSession::batch(self : D1DatabaseSession, statements : Arr
 extern "js" fn ffi_d1_database_session_get_bookmark(self : D1DatabaseSession) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["getBookmark"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2546,7 +2546,7 @@ pub fn D1PreparedStatement::as_js_value(self : D1PreparedStatement) -> JsValue {
 extern "js" fn ffi_d1_prepared_statement_bind(self : D1PreparedStatement, values : JsValue) -> JsValue =
   #| (self, values) => {
   #|   try { return { ok: true, value: self["bind"](...values) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2640,7 +2640,7 @@ pub async fn Fetcher::fetch(self : Fetcher, input : JsValue, init? : RequestInit
 extern "js" fn ffi_fetcher_connect(self : Fetcher, address : JsValue, options : JsValue) -> JsValue =
   #| (self, address, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [address, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["connect"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2669,7 +2669,7 @@ pub fn Headers::as_js_value(self : Headers) -> JsValue {
 extern "js" fn ffi_headers_ctor_new(init : JsValue) -> JsValue =
   #| (init) => {
   #|   try { return { ok: true, value: (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Headers"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2682,7 +2682,7 @@ pub fn Headers::new(init? : JsValue) -> Headers raise CfError {
 extern "js" fn ffi_headers_get(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["get"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2703,7 +2703,7 @@ pub fn Headers::get(self : Headers, name : String) -> String? raise CfError {
 extern "js" fn ffi_headers_get_all(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["getAll"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2724,7 +2724,7 @@ pub fn Headers::get_all(self : Headers, name : String) -> Array[String] raise Cf
 extern "js" fn ffi_headers_get_set_cookie(self : Headers) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["getSetCookie"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2746,7 +2746,7 @@ pub fn Headers::get_set_cookie(self : Headers) -> Array[String] raise CfError {
 extern "js" fn ffi_headers_has(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["has"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2760,7 +2760,7 @@ pub fn Headers::has(self : Headers, name : String) -> Bool raise CfError {
 extern "js" fn ffi_headers_set(self : Headers, name : String, value : String) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: self["set"](name, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2775,7 +2775,7 @@ pub fn Headers::set(self : Headers, name : String, value : String) -> Unit raise
 extern "js" fn ffi_headers_append(self : Headers, name : String, value : String) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: self["append"](name, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2790,7 +2790,7 @@ pub fn Headers::append(self : Headers, name : String, value : String) -> Unit ra
 extern "js" fn ffi_headers_delete(self : Headers, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["delete"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2805,7 +2805,7 @@ pub fn Headers::delete(self : Headers, name : String) -> Unit raise CfError {
 extern "js" fn ffi_headers_for_each(self : Headers, callback : (String, String, Headers) -> Unit, this_arg : JsValue) -> JsValue =
   #| (self, callback, this_arg) => {
   #|   try { return { ok: true, value: (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2835,7 +2835,7 @@ pub fn Request::as_js_value(self : Request) -> JsValue {
 extern "js" fn ffi_request_get_body(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["body"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2855,7 +2855,7 @@ pub fn Request::body(self : Request) -> ReadableStream? raise CfError {
 extern "js" fn ffi_request_get_body_used(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["bodyUsed"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2868,7 +2868,7 @@ pub fn Request::body_used(self : Request) -> Bool raise CfError {
 extern "js" fn ffi_request_get_method_(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["method"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2882,7 +2882,7 @@ pub fn Request::method_(self : Request) -> String raise CfError {
 extern "js" fn ffi_request_get_url(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["url"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2896,7 +2896,7 @@ pub fn Request::url(self : Request) -> String raise CfError {
 extern "js" fn ffi_request_get_headers(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["headers"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2910,7 +2910,7 @@ pub fn Request::headers(self : Request) -> Headers raise CfError {
 extern "js" fn ffi_request_get_redirect(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["redirect"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2924,7 +2924,7 @@ pub fn Request::redirect(self : Request) -> String raise CfError {
 extern "js" fn ffi_request_get_fetcher(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["fetcher"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2944,7 +2944,7 @@ pub fn Request::fetcher(self : Request) -> Fetcher? raise CfError {
 extern "js" fn ffi_request_get_signal(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["signal"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2958,7 +2958,7 @@ pub fn Request::signal(self : Request) -> AbortSignal raise CfError {
 extern "js" fn ffi_request_get_cf(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["cf"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2971,7 +2971,7 @@ pub fn Request::cf(self : Request) -> JsValue raise CfError {
 extern "js" fn ffi_request_get_integrity(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["integrity"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2985,7 +2985,7 @@ pub fn Request::integrity(self : Request) -> String raise CfError {
 extern "js" fn ffi_request_get_keepalive(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["keepalive"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -2999,7 +2999,7 @@ pub fn Request::keepalive(self : Request) -> Bool raise CfError {
 extern "js" fn ffi_request_get_cache(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["cache"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3020,7 +3020,7 @@ pub fn Request::cache(self : Request) -> String? raise CfError {
 extern "js" fn ffi_request_ctor_new(input : JsValue, init : JsValue) -> JsValue =
   #| (input, init) => {
   #|   try { return { ok: true, value: (() => { const __a = [input, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Request"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3111,7 +3111,7 @@ pub async fn Request::blob(self : Request) -> Blob raise CfError {
 extern "js" fn ffi_request_clone(self : Request) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["clone"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3141,7 +3141,7 @@ pub fn Response::as_js_value(self : Response) -> JsValue {
 extern "js" fn ffi_response_get_body(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["body"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3161,7 +3161,7 @@ pub fn Response::body(self : Response) -> ReadableStream? raise CfError {
 extern "js" fn ffi_response_get_body_used(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["bodyUsed"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3174,7 +3174,7 @@ pub fn Response::body_used(self : Response) -> Bool raise CfError {
 extern "js" fn ffi_response_get_status(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["status"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3188,7 +3188,7 @@ pub fn Response::status(self : Response) -> Double raise CfError {
 extern "js" fn ffi_response_get_status_text(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["statusText"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3202,7 +3202,7 @@ pub fn Response::status_text(self : Response) -> String raise CfError {
 extern "js" fn ffi_response_get_headers(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["headers"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3216,7 +3216,7 @@ pub fn Response::headers(self : Response) -> Headers raise CfError {
 extern "js" fn ffi_response_get_ok(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["ok"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3230,7 +3230,7 @@ pub fn Response::ok(self : Response) -> Bool raise CfError {
 extern "js" fn ffi_response_get_redirected(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["redirected"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3244,7 +3244,7 @@ pub fn Response::redirected(self : Response) -> Bool raise CfError {
 extern "js" fn ffi_response_get_url(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["url"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3258,7 +3258,7 @@ pub fn Response::url(self : Response) -> String raise CfError {
 extern "js" fn ffi_response_get_web_socket(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["webSocket"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3278,7 +3278,7 @@ pub fn Response::web_socket(self : Response) -> WebSocket? raise CfError {
 extern "js" fn ffi_response_get_cf(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["cf"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3291,7 +3291,7 @@ pub fn Response::cf(self : Response) -> JsValue raise CfError {
 extern "js" fn ffi_response_get_type_(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["type"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3305,7 +3305,7 @@ pub fn Response::type_(self : Response) -> String raise CfError {
 extern "js" fn ffi_response_ctor_new(body : JsValue, init : JsValue) -> JsValue =
   #| (body, init) => {
   #|   try { return { ok: true, value: (() => { const __a = [body, init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Response"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3318,7 +3318,7 @@ pub fn Response::new(body? : JsValue, init? : ResponseInit) -> Response raise Cf
 extern "js" fn ffi_response_static_error() -> JsValue =
   #| () => {
   #|   try { return { ok: true, value: globalThis["Response"]["error"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3331,7 +3331,7 @@ pub fn Response::error() -> Response raise CfError {
 extern "js" fn ffi_response_static_redirect(url : String, status : JsValue) -> JsValue =
   #| (url, status) => {
   #|   try { return { ok: true, value: (() => { const __a = [url, status]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["redirect"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3344,7 +3344,7 @@ pub fn Response::redirect(url : String, status? : Double) -> Response raise CfEr
 extern "js" fn ffi_response_static_static_json(any : JsValue, maybe_init : JsValue) -> JsValue =
   #| (any, maybe_init) => {
   #|   try { return { ok: true, value: (() => { const __a = [any, maybe_init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["Response"]["json"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3435,7 +3435,7 @@ pub async fn Response::blob(self : Response) -> Blob raise CfError {
 extern "js" fn ffi_response_clone(self : Response) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["clone"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3465,7 +3465,7 @@ pub fn Blob::as_js_value(self : Blob) -> JsValue {
 extern "js" fn ffi_blob_get_size(self : Blob) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["size"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3479,7 +3479,7 @@ pub fn Blob::size(self : Blob) -> Double raise CfError {
 extern "js" fn ffi_blob_get_type_(self : Blob) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["type"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3493,7 +3493,7 @@ pub fn Blob::type_(self : Blob) -> String raise CfError {
 extern "js" fn ffi_blob_ctor_new(bits : JsValue, options : JsValue) -> JsValue =
   #| (bits, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [bits, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["Blob"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3506,7 +3506,7 @@ pub fn Blob::new(bits? : JsValue, options? : JsValue) -> Blob raise CfError {
 extern "js" fn ffi_blob_slice(self : Blob, start : JsValue, end : JsValue, type_ : JsValue) -> JsValue =
   #| (self, start, end, type_) => {
   #|   try { return { ok: true, value: (() => { const __a = [start, end, type_]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["slice"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3562,7 +3562,7 @@ pub async fn Blob::text(self : Blob) -> String raise CfError {
 extern "js" fn ffi_blob_stream(self : Blob) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["stream"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3592,7 +3592,7 @@ pub fn URL::as_js_value(self : URL) -> JsValue {
 extern "js" fn ffi_url_get_href(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["href"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3606,7 +3606,7 @@ pub fn URL::href(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_origin(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["origin"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3620,7 +3620,7 @@ pub fn URL::origin(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_protocol(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["protocol"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3634,7 +3634,7 @@ pub fn URL::protocol(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_username(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["username"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3648,7 +3648,7 @@ pub fn URL::username(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_password(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["password"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3662,7 +3662,7 @@ pub fn URL::password(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_host(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["host"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3676,7 +3676,7 @@ pub fn URL::host(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_hostname(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["hostname"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3690,7 +3690,7 @@ pub fn URL::hostname(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_port(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["port"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3704,7 +3704,7 @@ pub fn URL::port(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_pathname(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["pathname"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3718,7 +3718,7 @@ pub fn URL::pathname(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_search(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["search"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3732,7 +3732,7 @@ pub fn URL::search(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_get_search_params(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["searchParams"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3746,7 +3746,7 @@ pub fn URL::search_params(self : URL) -> URLSearchParams raise CfError {
 extern "js" fn ffi_url_get_hash(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["hash"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3760,7 +3760,7 @@ pub fn URL::hash(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_ctor_new(url : JsValue, base : JsValue) -> JsValue =
   #| (url, base) => {
   #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URL"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3773,7 +3773,7 @@ pub fn URL::new(url : JsValue, base? : JsValue) -> URL raise CfError {
 extern "js" fn ffi_url_static_can_parse(url : JsValue, base : JsValue) -> JsValue =
   #| (url, base) => {
   #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["canParse"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3787,7 +3787,7 @@ pub fn URL::can_parse(url : JsValue, base? : JsValue) -> Bool raise CfError {
 extern "js" fn ffi_url_static_parse(url : JsValue, base : JsValue) -> JsValue =
   #| (url, base) => {
   #|   try { return { ok: true, value: (() => { const __a = [url, base]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["URL"]["parse"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3808,7 +3808,7 @@ pub fn URL::parse(url : JsValue, base? : JsValue) -> URL? raise CfError {
 extern "js" fn ffi_url_static_create_object_url(object : JsValue) -> JsValue =
   #| (object) => {
   #|   try { return { ok: true, value: globalThis["URL"]["createObjectURL"](object) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3822,7 +3822,7 @@ pub fn URL::create_object_url(object : JsValue) -> String raise CfError {
 extern "js" fn ffi_url_static_revoke_object_url(object_url : String) -> JsValue =
   #| (object_url) => {
   #|   try { return { ok: true, value: globalThis["URL"]["revokeObjectURL"](object_url) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3837,7 +3837,7 @@ pub fn URL::revoke_object_url(object_url : String) -> Unit raise CfError {
 extern "js" fn ffi_url_to_json(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["toJSON"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3851,7 +3851,7 @@ pub fn URL::to_json(self : URL) -> String raise CfError {
 extern "js" fn ffi_url_to_string(self : URL) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["toString"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3880,7 +3880,7 @@ pub fn URLSearchParams::as_js_value(self : URLSearchParams) -> JsValue {
 extern "js" fn ffi_url_search_params_get_size(self : URLSearchParams) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["size"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3894,7 +3894,7 @@ pub fn URLSearchParams::size(self : URLSearchParams) -> Double raise CfError {
 extern "js" fn ffi_url_search_params_ctor_new(init : JsValue) -> JsValue =
   #| (init) => {
   #|   try { return { ok: true, value: (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URLSearchParams"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3907,7 +3907,7 @@ pub fn URLSearchParams::new(init? : JsValue) -> URLSearchParams raise CfError {
 extern "js" fn ffi_url_search_params_append(self : URLSearchParams, name : String, value : String) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: self["append"](name, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3922,7 +3922,7 @@ pub fn URLSearchParams::append(self : URLSearchParams, name : String, value : St
 extern "js" fn ffi_url_search_params_delete(self : URLSearchParams, name : String, value : JsValue) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["delete"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3937,7 +3937,7 @@ pub fn URLSearchParams::delete(self : URLSearchParams, name : String, value? : S
 extern "js" fn ffi_url_search_params_get(self : URLSearchParams, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["get"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3958,7 +3958,7 @@ pub fn URLSearchParams::get(self : URLSearchParams, name : String) -> String? ra
 extern "js" fn ffi_url_search_params_get_all(self : URLSearchParams, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["getAll"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3980,7 +3980,7 @@ pub fn URLSearchParams::get_all(self : URLSearchParams, name : String) -> Array[
 extern "js" fn ffi_url_search_params_has(self : URLSearchParams, name : String, value : JsValue) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["has"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -3994,7 +3994,7 @@ pub fn URLSearchParams::has(self : URLSearchParams, name : String, value? : Stri
 extern "js" fn ffi_url_search_params_set(self : URLSearchParams, name : String, value : String) -> JsValue =
   #| (self, name, value) => {
   #|   try { return { ok: true, value: self["set"](name, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4009,7 +4009,7 @@ pub fn URLSearchParams::set(self : URLSearchParams, name : String, value : Strin
 extern "js" fn ffi_url_search_params_sort(self : URLSearchParams) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sort"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4024,7 +4024,7 @@ pub fn URLSearchParams::sort(self : URLSearchParams) -> Unit raise CfError {
 extern "js" fn ffi_url_search_params_for_each(self : URLSearchParams, callback : (String, String, URLSearchParams) -> Unit, this_arg : JsValue) -> JsValue =
   #| (self, callback, this_arg) => {
   #|   try { return { ok: true, value: (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4038,7 +4038,7 @@ pub fn URLSearchParams::for_each(self : URLSearchParams, callback : (String, Str
 extern "js" fn ffi_url_search_params_to_string(self : URLSearchParams) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["toString"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4067,7 +4067,7 @@ pub fn FormData::as_js_value(self : FormData) -> JsValue {
 extern "js" fn ffi_form_data_ctor_new() -> JsValue =
   #| () => {
   #|   try { return { ok: true, value: new globalThis["FormData"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4080,7 +4080,7 @@ pub fn FormData::new() -> FormData raise CfError {
 extern "js" fn ffi_form_data_append(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue =
   #| (self, name, value, filename) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, value, filename]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["append"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4095,7 +4095,7 @@ pub fn FormData::append(self : FormData, name : String, value : JsValue, filenam
 extern "js" fn ffi_form_data_delete(self : FormData, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["delete"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4110,7 +4110,7 @@ pub fn FormData::delete(self : FormData, name : String) -> Unit raise CfError {
 extern "js" fn ffi_form_data_get(self : FormData, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["get"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4124,7 +4124,7 @@ pub fn FormData::get(self : FormData, name : String) -> JsValue raise CfError {
 extern "js" fn ffi_form_data_get_all(self : FormData, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["getAll"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4138,7 +4138,7 @@ pub fn FormData::get_all(self : FormData, name : String) -> JsValue raise CfErro
 extern "js" fn ffi_form_data_has(self : FormData, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["has"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4152,7 +4152,7 @@ pub fn FormData::has(self : FormData, name : String) -> Bool raise CfError {
 extern "js" fn ffi_form_data_set(self : FormData, name : String, value : JsValue, filename : JsValue) -> JsValue =
   #| (self, name, value, filename) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, value, filename]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["set"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4167,7 +4167,7 @@ pub fn FormData::set(self : FormData, name : String, value : JsValue, filename? 
 extern "js" fn ffi_form_data_for_each(self : FormData, callback : (JsValue, String, FormData) -> Unit, this_arg : JsValue) -> JsValue =
   #| (self, callback, this_arg) => {
   #|   try { return { ok: true, value: (() => { const __a = [callback, this_arg]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forEach"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4197,7 +4197,7 @@ pub fn AbortSignal::as_js_value(self : AbortSignal) -> JsValue {
 extern "js" fn ffi_abort_signal_get_aborted(self : AbortSignal) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["aborted"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4211,7 +4211,7 @@ pub fn AbortSignal::aborted(self : AbortSignal) -> Bool raise CfError {
 extern "js" fn ffi_abort_signal_get_reason(self : AbortSignal) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["reason"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4225,7 +4225,7 @@ pub fn AbortSignal::reason(self : AbortSignal) -> JsValue raise CfError {
 extern "js" fn ffi_abort_signal_get_onabort(self : AbortSignal) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onabort"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4238,7 +4238,7 @@ pub fn AbortSignal::onabort(self : AbortSignal) -> JsValue raise CfError {
 extern "js" fn ffi_abort_signal_static_abort(reason : JsValue) -> JsValue =
   #| (reason) => {
   #|   try { return { ok: true, value: (() => { const __a = [reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return globalThis["AbortSignal"]["abort"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4252,7 +4252,7 @@ pub fn AbortSignal::abort(reason? : JsValue) -> AbortSignal raise CfError {
 extern "js" fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue =
   #| (delay) => {
   #|   try { return { ok: true, value: globalThis["AbortSignal"]["timeout"](delay) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4266,7 +4266,7 @@ pub fn AbortSignal::timeout(delay : Double) -> AbortSignal raise CfError {
 extern "js" fn ffi_abort_signal_static_any(signals : JsValue) -> JsValue =
   #| (signals) => {
   #|   try { return { ok: true, value: globalThis["AbortSignal"]["any"](signals) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4280,7 +4280,7 @@ pub fn AbortSignal::any(signals : Array[AbortSignal]) -> AbortSignal raise CfErr
 extern "js" fn ffi_abort_signal_add_event_listener(self : AbortSignal, type_ : String, handler : (JsValue) -> Unit, options : JsValue) -> JsValue =
   #| (self, type_, handler, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4295,7 +4295,7 @@ pub fn AbortSignal::add_event_listener(self : AbortSignal, type_ : String, handl
 extern "js" fn ffi_abort_signal_remove_event_listener(self : AbortSignal, type_ : String, handler : (JsValue) -> Unit, options : JsValue) -> JsValue =
   #| (self, type_, handler, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4310,7 +4310,7 @@ pub fn AbortSignal::remove_event_listener(self : AbortSignal, type_ : String, ha
 extern "js" fn ffi_abort_signal_dispatch_event(self : AbortSignal, event : JsValue) -> JsValue =
   #| (self, event) => {
   #|   try { return { ok: true, value: self["dispatchEvent"](event) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4324,7 +4324,7 @@ pub fn AbortSignal::dispatch_event(self : AbortSignal, event : JsValue) -> Bool 
 extern "js" fn ffi_abort_signal_throw_if_aborted(self : AbortSignal) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["throwIfAborted"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4355,7 +4355,7 @@ pub fn WebSocket::as_js_value(self : WebSocket) -> JsValue {
 extern "js" fn ffi_web_socket_get_ready_state(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["readyState"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4369,7 +4369,7 @@ pub fn WebSocket::ready_state(self : WebSocket) -> Double raise CfError {
 extern "js" fn ffi_web_socket_get_buffered_amount(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["bufferedAmount"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4383,7 +4383,7 @@ pub fn WebSocket::buffered_amount(self : WebSocket) -> Double raise CfError {
 extern "js" fn ffi_web_socket_get_url(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["url"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4404,7 +4404,7 @@ pub fn WebSocket::url(self : WebSocket) -> String? raise CfError {
 extern "js" fn ffi_web_socket_get_protocol(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["protocol"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4425,7 +4425,7 @@ pub fn WebSocket::protocol(self : WebSocket) -> String? raise CfError {
 extern "js" fn ffi_web_socket_get_extensions(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["extensions"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4446,7 +4446,7 @@ pub fn WebSocket::extensions(self : WebSocket) -> String? raise CfError {
 extern "js" fn ffi_web_socket_get_binary_type(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["binaryType"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4460,7 +4460,7 @@ pub fn WebSocket::binary_type(self : WebSocket) -> String raise CfError {
 extern "js" fn ffi_web_socket_get_onopen(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onopen"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4473,7 +4473,7 @@ pub fn WebSocket::onopen(self : WebSocket) -> JsValue raise CfError {
 extern "js" fn ffi_web_socket_get_onmessage(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onmessage"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4486,7 +4486,7 @@ pub fn WebSocket::onmessage(self : WebSocket) -> JsValue raise CfError {
 extern "js" fn ffi_web_socket_get_onclose(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onclose"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4499,7 +4499,7 @@ pub fn WebSocket::onclose(self : WebSocket) -> JsValue raise CfError {
 extern "js" fn ffi_web_socket_get_onerror(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["onerror"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4512,7 +4512,7 @@ pub fn WebSocket::onerror(self : WebSocket) -> JsValue raise CfError {
 extern "js" fn ffi_web_socket_ctor_new(url : String, protocols : JsValue) -> JsValue =
   #| (url, protocols) => {
   #|   try { return { ok: true, value: (() => { const __a = [url, protocols]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WebSocket"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4525,7 +4525,7 @@ pub fn WebSocket::new(url : String, protocols? : JsValue) -> WebSocket raise CfE
 extern "js" fn ffi_web_socket_add_event_listener(self : WebSocket, type_ : String, handler : (JsValue) -> Unit, options : JsValue) -> JsValue =
   #| (self, type_, handler, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["addEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4540,7 +4540,7 @@ pub fn WebSocket::add_event_listener(self : WebSocket, type_ : String, handler :
 extern "js" fn ffi_web_socket_remove_event_listener(self : WebSocket, type_ : String, handler : (JsValue) -> Unit, options : JsValue) -> JsValue =
   #| (self, type_, handler, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [type_, handler, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["removeEventListener"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4555,7 +4555,7 @@ pub fn WebSocket::remove_event_listener(self : WebSocket, type_ : String, handle
 extern "js" fn ffi_web_socket_dispatch_event(self : WebSocket, event : JsValue) -> JsValue =
   #| (self, event) => {
   #|   try { return { ok: true, value: self["dispatchEvent"](event) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4569,7 +4569,7 @@ pub fn WebSocket::dispatch_event(self : WebSocket, event : JsValue) -> Bool rais
 extern "js" fn ffi_web_socket_accept(self : WebSocket, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["accept"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4583,7 +4583,7 @@ pub fn WebSocket::accept(self : WebSocket, options? : WebSocketAcceptOptions) ->
 extern "js" fn ffi_web_socket_send(self : WebSocket, message : JsValue) -> JsValue =
   #| (self, message) => {
   #|   try { return { ok: true, value: self["send"](message) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4598,7 +4598,7 @@ pub fn WebSocket::send(self : WebSocket, message : JsValue) -> Unit raise CfErro
 extern "js" fn ffi_web_socket_close(self : WebSocket, code : JsValue, reason : JsValue) -> JsValue =
   #| (self, code, reason) => {
   #|   try { return { ok: true, value: (() => { const __a = [code, reason]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["close"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4613,7 +4613,7 @@ pub fn WebSocket::close(self : WebSocket, code? : Double, reason? : String) -> U
 extern "js" fn ffi_web_socket_serialize_attachment(self : WebSocket, attachment : JsValue) -> JsValue =
   #| (self, attachment) => {
   #|   try { return { ok: true, value: self["serializeAttachment"](attachment) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4627,7 +4627,7 @@ pub fn WebSocket::serialize_attachment(self : WebSocket, attachment : JsValue) -
 extern "js" fn ffi_web_socket_deserialize_attachment(self : WebSocket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["deserializeAttachment"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4656,7 +4656,7 @@ pub fn ReadableStream::as_js_value(self : ReadableStream) -> JsValue {
 extern "js" fn ffi_readable_stream_get_locked(self : ReadableStream) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["locked"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4670,7 +4670,7 @@ pub fn ReadableStream::locked(self : ReadableStream) -> Bool raise CfError {
 extern "js" fn ffi_readable_stream_ctor_new(underlying_source : JsValue, strategy : JsValue) -> JsValue =
   #| (underlying_source, strategy) => {
   #|   try { return { ok: true, value: (() => { const __a = [underlying_source, strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["ReadableStream"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4698,7 +4698,7 @@ pub async fn ReadableStream::cancel(self : ReadableStream, reason? : JsValue) ->
 extern "js" fn ffi_readable_stream_get_reader(self : ReadableStream, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getReader"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4712,7 +4712,7 @@ pub fn ReadableStream::get_reader(self : ReadableStream, options? : JsValue) -> 
 extern "js" fn ffi_readable_stream_pipe_through(self : ReadableStream, transform : JsValue, options : JsValue) -> JsValue =
   #| (self, transform, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [transform, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["pipeThrough"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4741,7 +4741,7 @@ pub async fn ReadableStream::pipe_to(self : ReadableStream, destination : Writab
 extern "js" fn ffi_readable_stream_tee(self : ReadableStream) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["tee"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4785,7 +4785,7 @@ pub async fn ReadableStreamDefaultReader::closed(self : ReadableStreamDefaultRea
 extern "js" fn ffi_readable_stream_default_reader_ctor_new(stream : ReadableStream) -> JsValue =
   #| (stream) => {
   #|   try { return { ok: true, value: new globalThis["ReadableStreamDefaultReader"](stream) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4826,7 +4826,7 @@ pub async fn ReadableStreamDefaultReader::read(self : ReadableStreamDefaultReade
 extern "js" fn ffi_readable_stream_default_reader_release_lock(self : ReadableStreamDefaultReader) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["releaseLock"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4857,7 +4857,7 @@ pub fn WritableStream::as_js_value(self : WritableStream) -> JsValue {
 extern "js" fn ffi_writable_stream_get_locked(self : WritableStream) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["locked"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4871,7 +4871,7 @@ pub fn WritableStream::locked(self : WritableStream) -> Bool raise CfError {
 extern "js" fn ffi_writable_stream_ctor_new(underlying_sink : JsValue, queuing_strategy : JsValue) -> JsValue =
   #| (underlying_sink, queuing_strategy) => {
   #|   try { return { ok: true, value: (() => { const __a = [underlying_sink, queuing_strategy]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["WritableStream"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4914,7 +4914,7 @@ pub async fn WritableStream::close(self : WritableStream) -> Unit raise CfError 
 extern "js" fn ffi_writable_stream_get_writer(self : WritableStream) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["getWriter"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4974,7 +4974,7 @@ pub async fn WritableStreamDefaultWriter::ready(self : WritableStreamDefaultWrit
 extern "js" fn ffi_writable_stream_default_writer_get_desired_size(self : WritableStreamDefaultWriter) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["desiredSize"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -4995,7 +4995,7 @@ pub fn WritableStreamDefaultWriter::desired_size(self : WritableStreamDefaultWri
 extern "js" fn ffi_writable_stream_default_writer_ctor_new(stream : WritableStream) -> JsValue =
   #| (stream) => {
   #|   try { return { ok: true, value: new globalThis["WritableStreamDefaultWriter"](stream) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5053,7 +5053,7 @@ pub async fn WritableStreamDefaultWriter::write(self : WritableStreamDefaultWrit
 extern "js" fn ffi_writable_stream_default_writer_release_lock(self : WritableStreamDefaultWriter) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["releaseLock"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5084,7 +5084,7 @@ pub fn Crypto::as_js_value(self : Crypto) -> JsValue {
 extern "js" fn ffi_crypto_get_subtle(self : Crypto) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["subtle"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5098,7 +5098,7 @@ pub fn Crypto::subtle(self : Crypto) -> SubtleCrypto raise CfError {
 extern "js" fn ffi_crypto_get_digest_stream(self : Crypto) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["DigestStream"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5111,7 +5111,7 @@ pub fn Crypto::digest_stream(self : Crypto) -> JsValue raise CfError {
 extern "js" fn ffi_crypto_get_random_values(self : Crypto, buffer : JsValue) -> JsValue =
   #| (self, buffer) => {
   #|   try { return { ok: true, value: self["getRandomValues"](buffer) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5125,7 +5125,7 @@ pub fn Crypto::get_random_values(self : Crypto, buffer : JsValue) -> JsValue rai
 extern "js" fn ffi_crypto_random_uuid(self : Crypto) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["randomUUID"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5323,7 +5323,7 @@ pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrap
 extern "js" fn ffi_subtle_crypto_timing_safe_equal(self : SubtleCrypto, a : JsValue, b : JsValue) -> JsValue =
   #| (self, a, b) => {
   #|   try { return { ok: true, value: self["timingSafeEqual"](a, b) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5352,7 +5352,7 @@ pub fn CryptoKey::as_js_value(self : CryptoKey) -> JsValue {
 extern "js" fn ffi_crypto_key_get_type_(self : CryptoKey) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["type"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5366,7 +5366,7 @@ pub fn CryptoKey::type_(self : CryptoKey) -> String raise CfError {
 extern "js" fn ffi_crypto_key_get_extractable(self : CryptoKey) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["extractable"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5380,7 +5380,7 @@ pub fn CryptoKey::extractable(self : CryptoKey) -> Bool raise CfError {
 extern "js" fn ffi_crypto_key_get_algorithm(self : CryptoKey) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["algorithm"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5394,7 +5394,7 @@ pub fn CryptoKey::algorithm(self : CryptoKey) -> JsValue raise CfError {
 extern "js" fn ffi_crypto_key_get_usages(self : CryptoKey) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["usages"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5495,7 +5495,7 @@ pub fn CacheStorage::as_js_value(self : CacheStorage) -> JsValue {
 extern "js" fn ffi_cache_storage_get_default_(self : CacheStorage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["default"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5538,7 +5538,7 @@ pub fn Ai::as_js_value(self : Ai) -> JsValue {
 extern "js" fn ffi_ai_get_ai_gateway_log_id(self : Ai) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["aiGatewayLogId"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5558,7 +5558,7 @@ pub fn Ai::ai_gateway_log_id(self : Ai) -> String? raise CfError {
 extern "js" fn ffi_ai_gateway(self : Ai, gateway_id : String) -> JsValue =
   #| (self, gateway_id) => {
   #|   try { return { ok: true, value: self["gateway"](gateway_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5584,7 +5584,7 @@ pub async fn Ai::websearch(self : Ai, request : JsValue) -> Response raise CfErr
 extern "js" fn ffi_ai_ai_search(self : Ai) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["aiSearch"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5597,7 +5597,7 @@ pub fn Ai::ai_search(self : Ai) -> AiSearchNamespace raise CfError {
 extern "js" fn ffi_ai_autorag(self : Ai, autorag_id : String) -> JsValue =
   #| (self, autorag_id) => {
   #|   try { return { ok: true, value: self["autorag"](autorag_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -5644,7 +5644,7 @@ pub async fn Ai::models(self : Ai, params? : AiModelsSearchParams) -> Array[AiMo
 extern "js" fn ffi_ai_to_markdown(self : Ai, files : JsValue, options : JsValue) -> JsValue =
   #| (self, files, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [files, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["toMarkdown"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6016,7 +6016,7 @@ pub fn Hyperdrive::as_js_value(self : Hyperdrive) -> JsValue {
 extern "js" fn ffi_hyperdrive_get_connection_string(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["connectionString"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6030,7 +6030,7 @@ pub fn Hyperdrive::connection_string(self : Hyperdrive) -> String raise CfError 
 extern "js" fn ffi_hyperdrive_get_host(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["host"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6043,7 +6043,7 @@ pub fn Hyperdrive::host(self : Hyperdrive) -> String raise CfError {
 extern "js" fn ffi_hyperdrive_get_ip(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["ip"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6056,7 +6056,7 @@ pub fn Hyperdrive::ip(self : Hyperdrive) -> String raise CfError {
 extern "js" fn ffi_hyperdrive_get_port(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["port"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6069,7 +6069,7 @@ pub fn Hyperdrive::port(self : Hyperdrive) -> Double raise CfError {
 extern "js" fn ffi_hyperdrive_get_user(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["user"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6082,7 +6082,7 @@ pub fn Hyperdrive::user(self : Hyperdrive) -> String raise CfError {
 extern "js" fn ffi_hyperdrive_get_password(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["password"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6095,7 +6095,7 @@ pub fn Hyperdrive::password(self : Hyperdrive) -> String raise CfError {
 extern "js" fn ffi_hyperdrive_get_database(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["database"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6108,7 +6108,7 @@ pub fn Hyperdrive::database(self : Hyperdrive) -> String raise CfError {
 extern "js" fn ffi_hyperdrive_connect(self : Hyperdrive) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["connect"]() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6252,7 +6252,7 @@ pub fn SyncKvStorage::as_js_value(self : SyncKvStorage) -> JsValue {
 extern "js" fn ffi_sync_kv_storage_get(self : SyncKvStorage, key : String) -> JsValue =
   #| (self, key) => {
   #|   try { return { ok: true, value: self["get"](key) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6265,7 +6265,7 @@ pub fn SyncKvStorage::get(self : SyncKvStorage, key : String) -> JsValue raise C
 extern "js" fn ffi_sync_kv_storage_put(self : SyncKvStorage, key : String, value : JsValue) -> JsValue =
   #| (self, key, value) => {
   #|   try { return { ok: true, value: self["put"](key, value) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6279,7 +6279,7 @@ pub fn SyncKvStorage::put(self : SyncKvStorage, key : String, value : JsValue) -
 extern "js" fn ffi_sync_kv_storage_delete(self : SyncKvStorage, key : String) -> JsValue =
   #| (self, key) => {
   #|   try { return { ok: true, value: self["delete"](key) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6308,7 +6308,7 @@ pub fn Socket::as_js_value(self : Socket) -> JsValue {
 extern "js" fn ffi_socket_get_readable(self : Socket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["readable"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6321,7 +6321,7 @@ pub fn Socket::readable(self : Socket) -> ReadableStream raise CfError {
 extern "js" fn ffi_socket_get_writable(self : Socket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["writable"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6361,7 +6361,7 @@ pub async fn Socket::opened(self : Socket) -> JsValue raise CfError {
 extern "js" fn ffi_socket_get_upgraded(self : Socket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["upgraded"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6374,7 +6374,7 @@ pub fn Socket::upgraded(self : Socket) -> Bool raise CfError {
 extern "js" fn ffi_socket_get_secure_transport(self : Socket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["secureTransport"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6387,7 +6387,7 @@ pub fn Socket::secure_transport(self : Socket) -> String raise CfError {
 extern "js" fn ffi_socket_get_protocol(self : Socket) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["protocol"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6414,7 +6414,7 @@ pub async fn Socket::close(self : Socket) -> Unit raise CfError {
 extern "js" fn ffi_socket_start_tls(self : Socket, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["startTls"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6443,7 +6443,7 @@ pub fn AnalyticsEngineDataset::as_js_value(self : AnalyticsEngineDataset) -> JsV
 extern "js" fn ffi_analytics_engine_dataset_write_data_point(self : AnalyticsEngineDataset, event : JsValue) -> JsValue =
   #| (self, event) => {
   #|   try { return { ok: true, value: (() => { const __a = [event]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["writeDataPoint"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6503,7 +6503,7 @@ pub fn DispatchNamespace::as_js_value(self : DispatchNamespace) -> JsValue {
 extern "js" fn ffi_dispatch_namespace_get(self : DispatchNamespace, name : String, args : JsValue, options : JsValue) -> JsValue =
   #| (self, name, args, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, args, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["get"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6532,7 +6532,7 @@ pub fn EmailMessage::as_js_value(self : EmailMessage) -> JsValue {
 extern "js" fn ffi_email_message_get_from(self : EmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["from"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6546,7 +6546,7 @@ pub fn EmailMessage::from(self : EmailMessage) -> String raise CfError {
 extern "js" fn ffi_email_message_get_to(self : EmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["to"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6560,7 +6560,7 @@ pub fn EmailMessage::to(self : EmailMessage) -> String raise CfError {
 extern "js" fn ffi_email_message_get_raw(self : EmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["raw"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6590,7 +6590,7 @@ pub fn ForwardableEmailMessage::as_js_value(self : ForwardableEmailMessage) -> J
 extern "js" fn ffi_forwardable_email_message_get_from(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["from"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6604,7 +6604,7 @@ pub fn ForwardableEmailMessage::from(self : ForwardableEmailMessage) -> String r
 extern "js" fn ffi_forwardable_email_message_get_to(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["to"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6618,7 +6618,7 @@ pub fn ForwardableEmailMessage::to(self : ForwardableEmailMessage) -> String rai
 extern "js" fn ffi_forwardable_email_message_get_raw(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["raw"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6632,7 +6632,7 @@ pub fn ForwardableEmailMessage::raw(self : ForwardableEmailMessage) -> ReadableS
 extern "js" fn ffi_forwardable_email_message_get_headers(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["headers"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6646,7 +6646,7 @@ pub fn ForwardableEmailMessage::headers(self : ForwardableEmailMessage) -> Heade
 extern "js" fn ffi_forwardable_email_message_get_raw_size(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["rawSize"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6660,7 +6660,7 @@ pub fn ForwardableEmailMessage::raw_size(self : ForwardableEmailMessage) -> Doub
 extern "js" fn ffi_forwardable_email_message_get_can_be_forwarded(self : ForwardableEmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["canBeForwarded"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6674,7 +6674,7 @@ pub fn ForwardableEmailMessage::can_be_forwarded(self : ForwardableEmailMessage)
 extern "js" fn ffi_forwardable_email_message_set_reject(self : ForwardableEmailMessage, reason : String) -> JsValue =
   #| (self, reason) => {
   #|   try { return { ok: true, value: self["setReject"](reason) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6762,7 +6762,7 @@ pub fn Container::as_js_value(self : Container) -> JsValue {
 extern "js" fn ffi_container_get_running(self : Container) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["running"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6775,7 +6775,7 @@ pub fn Container::running(self : Container) -> Bool raise CfError {
 extern "js" fn ffi_container_get_images(self : Container) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["images"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6788,7 +6788,7 @@ pub fn Container::images(self : Container) -> Map[String, String] raise CfError 
 extern "js" fn ffi_container_start(self : Container, options : JsValue) -> JsValue =
   #| (self, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["start"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6830,7 +6830,7 @@ pub async fn Container::destroy(self : Container, error? : JsValue) -> Unit rais
 extern "js" fn ffi_container_signal(self : Container, signo : Double) -> JsValue =
   #| (self, signo) => {
   #|   try { return { ok: true, value: self["signal"](signo) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6844,7 +6844,7 @@ pub fn Container::signal(self : Container, signo : Double) -> Unit raise CfError
 extern "js" fn ffi_container_get_tcp_port(self : Container, port : Double) -> JsValue =
   #| (self, port) => {
   #|   try { return { ok: true, value: self["getTcpPort"](port) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6975,7 +6975,7 @@ pub fn ExecProcess::as_js_value(self : ExecProcess) -> JsValue {
 extern "js" fn ffi_exec_process_get_stdin(self : ExecProcess) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["stdin"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -6995,7 +6995,7 @@ pub fn ExecProcess::stdin(self : ExecProcess) -> WritableStream? raise CfError {
 extern "js" fn ffi_exec_process_get_stdout(self : ExecProcess) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["stdout"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7015,7 +7015,7 @@ pub fn ExecProcess::stdout(self : ExecProcess) -> ReadableStream? raise CfError 
 extern "js" fn ffi_exec_process_get_stderr(self : ExecProcess) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["stderr"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7035,7 +7035,7 @@ pub fn ExecProcess::stderr(self : ExecProcess) -> ReadableStream? raise CfError 
 extern "js" fn ffi_exec_process_get_pid(self : ExecProcess) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["pid"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7048,7 +7048,7 @@ pub fn ExecProcess::pid(self : ExecProcess) -> Double raise CfError {
 extern "js" fn ffi_exec_process_get_is_pty(self : ExecProcess) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["isPty"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7087,7 +7087,7 @@ pub async fn ExecProcess::output(self : ExecProcess) -> JsValue raise CfError {
 extern "js" fn ffi_exec_process_kill(self : ExecProcess, signal : JsValue) -> JsValue =
   #| (self, signal) => {
   #|   try { return { ok: true, value: (() => { const __a = [signal]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["kill"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7101,7 +7101,7 @@ pub fn ExecProcess::kill(self : ExecProcess, signal? : Double) -> Unit raise CfE
 extern "js" fn ffi_exec_process_resize(self : ExecProcess, cols : Double, rows : Double) -> JsValue =
   #| (self, cols, rows) => {
   #|   try { return { ok: true, value: self["resize"](cols, rows) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7131,7 +7131,7 @@ pub fn WorkerLoader::as_js_value(self : WorkerLoader) -> JsValue {
 extern "js" fn ffi_worker_loader_get(self : WorkerLoader, name : JsValue, get_code : () -> JsValue) -> JsValue =
   #| (self, name, get_code) => {
   #|   try { return { ok: true, value: self["get"](name, get_code) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7144,7 +7144,7 @@ pub fn WorkerLoader::get(self : WorkerLoader, name : String?, get_code : () -> J
 extern "js" fn ffi_worker_loader_load(self : WorkerLoader, code : JsValue) -> JsValue =
   #| (self, code) => {
   #|   try { return { ok: true, value: self["load"](code) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7173,7 +7173,7 @@ pub fn WorkerStub::as_js_value(self : WorkerStub) -> JsValue {
 extern "js" fn ffi_worker_stub_get_entrypoint(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue =
   #| (self, name, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getEntrypoint"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7186,7 +7186,7 @@ pub fn WorkerStub::get_entrypoint(self : WorkerStub, name? : String, options? : 
 extern "js" fn ffi_worker_stub_get_durable_object_class(self : WorkerStub, name : JsValue, options : JsValue) -> JsValue =
   #| (self, name, options) => {
   #|   try { return { ok: true, value: (() => { const __a = [name, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["getDurableObjectClass"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7215,7 +7215,7 @@ pub fn BrowserRun::as_js_value(self : BrowserRun) -> JsValue {
 extern "js" fn ffi_browser_run_get_devtools(self : BrowserRun) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["devtools"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7436,7 +7436,7 @@ pub fn BrowserRunConnection::as_js_value(self : BrowserRunConnection) -> JsValue
 extern "js" fn ffi_browser_run_connection_get_session_id(self : BrowserRunConnection) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["sessionId"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7449,7 +7449,7 @@ pub fn BrowserRunConnection::session_id(self : BrowserRunConnection) -> String r
 extern "js" fn ffi_browser_run_connection_get_web_socket(self : BrowserRunConnection) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["webSocket"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7463,7 +7463,7 @@ pub fn BrowserRunConnection::web_socket(self : BrowserRunConnection) -> Fetcher 
 extern "js" fn ffi_browser_run_connection_get_targets(self : BrowserRunConnection) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["targets"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7622,7 +7622,7 @@ pub fn AiSearchNamespace::as_js_value(self : AiSearchNamespace) -> JsValue {
 extern "js" fn ffi_ai_search_namespace_get(self : AiSearchNamespace, name : String) -> JsValue =
   #| (self, name) => {
   #|   try { return { ok: true, value: self["get"](name) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7723,7 +7723,7 @@ pub fn AiSearchInstance::as_js_value(self : AiSearchInstance) -> JsValue {
 extern "js" fn ffi_ai_search_instance_get_items(self : AiSearchInstance) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["items"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7737,7 +7737,7 @@ pub fn AiSearchInstance::items(self : AiSearchInstance) -> AiSearchItems raise C
 extern "js" fn ffi_ai_search_instance_get_jobs(self : AiSearchInstance) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["jobs"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -7879,7 +7879,7 @@ pub async fn AiSearchItems::upload_and_poll(self : AiSearchItems, name : String,
 extern "js" fn ffi_ai_search_items_get(self : AiSearchItems, item_id : String) -> JsValue =
   #| (self, item_id) => {
   #|   try { return { ok: true, value: self["get"](item_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8010,7 +8010,7 @@ pub fn AiSearchItemContentResult::as_js_value(self : AiSearchItemContentResult) 
 extern "js" fn ffi_ai_search_item_content_result_get_body(self : AiSearchItemContentResult) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["body"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8023,7 +8023,7 @@ pub fn AiSearchItemContentResult::body(self : AiSearchItemContentResult) -> Read
 extern "js" fn ffi_ai_search_item_content_result_get_content_type(self : AiSearchItemContentResult) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["contentType"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8036,7 +8036,7 @@ pub fn AiSearchItemContentResult::content_type(self : AiSearchItemContentResult)
 extern "js" fn ffi_ai_search_item_content_result_get_filename(self : AiSearchItemContentResult) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["filename"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8049,7 +8049,7 @@ pub fn AiSearchItemContentResult::filename(self : AiSearchItemContentResult) -> 
 extern "js" fn ffi_ai_search_item_content_result_get_size(self : AiSearchItemContentResult) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["size"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8106,7 +8106,7 @@ pub async fn AiSearchJobs::create(self : AiSearchJobs, params? : AiSearchCreateJ
 extern "js" fn ffi_ai_search_jobs_get(self : AiSearchJobs, job_id : String) -> JsValue =
   #| (self, job_id) => {
   #|   try { return { ok: true, value: self["get"](job_id) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8853,7 +8853,7 @@ pub fn MediaBinding::as_js_value(self : MediaBinding) -> JsValue {
 extern "js" fn ffi_media_binding_input(self : MediaBinding, media : ReadableStream) -> JsValue =
   #| (self, media) => {
   #|   try { return { ok: true, value: self["input"](media) }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8883,7 +8883,7 @@ pub fn MediaTransformer::as_js_value(self : MediaTransformer) -> JsValue {
 extern "js" fn ffi_media_transformer_transform(self : MediaTransformer, transform : JsValue) -> JsValue =
   #| (self, transform) => {
   #|   try { return { ok: true, value: (() => { const __a = [transform]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["transform"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8897,7 +8897,7 @@ pub fn MediaTransformer::transform(self : MediaTransformer, transform? : MediaTr
 extern "js" fn ffi_media_transformer_output(self : MediaTransformer, output : JsValue) -> JsValue =
   #| (self, output) => {
   #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -8927,7 +8927,7 @@ pub fn MediaTransformationGenerator::as_js_value(self : MediaTransformationGener
 extern "js" fn ffi_media_transformation_generator_output(self : MediaTransformationGenerator, output : JsValue) -> JsValue =
   #| (self, output) => {
   #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9075,7 +9075,7 @@ pub fn RealtimeKitMeeting::as_js_value(self : RealtimeKitMeeting) -> JsValue {
 extern "js" fn ffi_realtime_kit_meeting_get_id(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["id"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9089,7 +9089,7 @@ pub fn RealtimeKitMeeting::id(self : RealtimeKitMeeting) -> String raise CfError
 extern "js" fn ffi_realtime_kit_meeting_get_title(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["title"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9110,7 +9110,7 @@ pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String? raise CfE
 extern "js" fn ffi_realtime_kit_meeting_get_created_at(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["created_at"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9124,7 +9124,7 @@ pub fn RealtimeKitMeeting::created_at(self : RealtimeKitMeeting) -> String raise
 extern "js" fn ffi_realtime_kit_meeting_get_updated_at(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["updated_at"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9138,7 +9138,7 @@ pub fn RealtimeKitMeeting::updated_at(self : RealtimeKitMeeting) -> String raise
 extern "js" fn ffi_realtime_kit_meeting_get_record_on_start(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["record_on_start"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9159,7 +9159,7 @@ pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool? r
 extern "js" fn ffi_realtime_kit_meeting_get_live_stream_on_start(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["live_stream_on_start"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9180,7 +9180,7 @@ pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bo
 extern "js" fn ffi_realtime_kit_meeting_get_persist_chat(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["persist_chat"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9201,7 +9201,7 @@ pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool? rais
 extern "js" fn ffi_realtime_kit_meeting_get_summarize_on_end(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["summarize_on_end"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9222,7 +9222,7 @@ pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool? 
 extern "js" fn ffi_realtime_kit_meeting_get_transcribe_on_end(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["transcribe_on_end"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9243,7 +9243,7 @@ pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool?
 extern "js" fn ffi_realtime_kit_meeting_get_recording_config(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["recording_config"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9257,7 +9257,7 @@ pub fn RealtimeKitMeeting::recording_config(self : RealtimeKitMeeting) -> JsValu
 extern "js" fn ffi_realtime_kit_meeting_get_ai_config(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["ai_config"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9271,7 +9271,7 @@ pub fn RealtimeKitMeeting::ai_config(self : RealtimeKitMeeting) -> JsValue raise
 extern "js" fn ffi_realtime_kit_meeting_get_status(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["status"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9292,7 +9292,7 @@ pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> String? raise Cf
 extern "js" fn ffi_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["session_keep_alive_time_in_secs"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9343,7 +9343,7 @@ pub fn WorkerVersionMetadata::as_js_value(self : WorkerVersionMetadata) -> JsVal
 extern "js" fn ffi_worker_version_metadata_get_id(self : WorkerVersionMetadata) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["id"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9357,7 +9357,7 @@ pub fn WorkerVersionMetadata::id(self : WorkerVersionMetadata) -> String raise C
 extern "js" fn ffi_worker_version_metadata_get_tag(self : WorkerVersionMetadata) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["tag"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9371,7 +9371,7 @@ pub fn WorkerVersionMetadata::tag(self : WorkerVersionMetadata) -> String raise 
 extern "js" fn ffi_worker_version_metadata_get_timestamp(self : WorkerVersionMetadata) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["timestamp"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9535,7 +9535,7 @@ pub fn AwsCredentialBindingResponse::as_js_value(self : AwsCredentialBindingResp
 extern "js" fn ffi_aws_credential_binding_response_get_status_code(self : AwsCredentialBindingResponse) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["statusCode"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9548,7 +9548,7 @@ pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResp
 extern "js" fn ffi_aws_credential_binding_response_get_headers(self : AwsCredentialBindingResponse) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["headers"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
@@ -9561,7 +9561,7 @@ pub fn AwsCredentialBindingResponse::headers(self : AwsCredentialBindingResponse
 extern "js" fn ffi_aws_credential_binding_response_get_body(self : AwsCredentialBindingResponse) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["body"] }; }
-  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|

@@ -220,7 +220,7 @@ pub async fn[T : ToJson] DurableObjectStorage::put_value(
   self : DurableObjectStorage,
   key : String,
   value : T,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let encoded : Json = ToJson::to_json(value)
   self.put(key, encoded)
 }
@@ -246,7 +246,7 @@ pub fn[T : ToJson] SyncKvStorage::put_value(
   self : SyncKvStorage,
   key : String,
   value : T,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   let encoded : Json = ToJson::to_json(value)
   self.put(key, encoded)
 }
@@ -271,7 +271,7 @@ pub fn QueueMessage::body_js(self : QueueMessage) -> @cf_sys.JsValue {
 /// Decode this queue message body losslessly as a `StructuredValue`.
 pub fn QueueMessage::body_structured(
   self : QueueMessage,
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   StructuredValue::from_js_value(self.raw_body)
 }
 

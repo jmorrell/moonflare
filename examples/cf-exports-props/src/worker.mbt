@@ -117,7 +117,7 @@ pub async fn fetch(
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/flags") => {
       let flags = env.feature_flags() catch {
-        @runtime.HostError(msg) => return json_error(msg, status=500)
+        err => return json_error(err.message(), status=500)
       }
       @http.Response::json(flags.unwrap_or(Json::null()))
     }
@@ -145,13 +145,13 @@ pub async fn fetch(
       let prefix = query_or(req, "prefix", "Hello")
       let client = app_exports.greeter(props=props_with_prefix(prefix))
       client.fetch("http://internal/greeting") catch {
-        @runtime.HostError(msg) => json_error("greeter fetch failed: \{msg}", status=502)
+        err => json_error("greeter fetch failed: \{err}", status=502)
       }
     }
     (@http.Method::Get, "/greeter/fetch-no-props") => {
       let client = app_exports.greeter()
       client.fetch("http://internal/greeting") catch {
-        @runtime.HostError(msg) => json_error("greeter fetch failed: \{msg}", status=502)
+        err => json_error("greeter fetch failed: \{err}", status=502)
       }
     }
     (@http.Method::Get, "/greeter/greet") => {

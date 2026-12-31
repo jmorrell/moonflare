@@ -1,9 +1,11 @@
 ///|
-test "runtime HostError public API" {
-  let err : @runtime.HostError = @runtime.HostError::HostError("host fail")
+test "runtime CfError public API" {
+  let err : @runtime.CfError = @runtime.CfError::from_message("host fail")
   assert_eq(err.message(), "host fail")
   assert_eq(err.to_string(), "host fail")
   assert_eq("\{err}", "host fail")
+  assert_eq(err.is_retryable(), false)
+  assert_eq(err.is_overloaded(), false)
 }
 
 ///|

@@ -145,9 +145,60 @@ fn email_headers_from_cf(
 }
 
 ///|
+extern "js" fn js_email_set_reject(
+  msg : @cf_sys.JsValue,
+  reason : String,
+) -> Unit =
+  #| (m, reason) => {
+  #|   if (m && typeof m.setReject === "function") {
+  #|     m.setReject(reason);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_email_forward(
+  msg : @cf_sys.JsValue,
+  rcpt_to : String,
+  header_pairs : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (m, rcptTo, headerPairs) => {
+  #|   try {
+  #|     if (!m || typeof m.forward !== "function") {
+  #|       return Promise.reject(new Error("[moonflare] EmailMessage does not implement forward()"));
+  #|     }
+  #|     if (headerPairs !== undefined) {
+  #|       const headers = new Headers();
+  #|       for (let i = 0; i < headerPairs.length; i++) {
+  #|         headers.append(headerPairs[i][0], headerPairs[i][1]);
+  #|       }
+  #|       return Promise.resolve(m.forward(rcptTo, headers));
+  #|     }
+  #|     return Promise.resolve(m.forward(rcptTo));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
+extern "js" fn js_email_reply(
+  msg : @cf_sys.JsValue,
+  reply_msg : @cf_sys.JsValue,
+) -> @cf_sys.JsValue =
+  #| (m, replyMsg) => {
+  #|   try {
+  #|     if (!m || typeof m.reply !== "function") {
+  #|       return Promise.reject(new Error("[moonflare] EmailMessage does not implement reply()"));
+  #|     }
+  #|     return Promise.resolve(m.reply(replyMsg));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
+
+///|
 async fn email_raw_bytes_from_cf(
   fm : @cf_sys.ForwardableEmailMessage,
-) -> Bytes raise @runtime.HostError {
+) -> Bytes raise @cf_sys.CfError {
   let raw_val = @cf_sys.js_object_get(fm.as_js_value(), "raw")
   if @cf_sys.js_is_nullish(raw_val) {
     return b""
@@ -156,13 +207,117 @@ async fn email_raw_bytes_from_cf(
   match direct {
     Some(b) => b
     None => {
-      let resp = @cf_sys.Response::new(body=raw_val) catch {
-        err => raise to_host_err(err)
-      }
-      resp.array_buffer() catch {
-        err => raise to_host_err(err)
-      }
+      let resp = @cf_sys.Response::new(body=raw_val)
+      resp.array_buffer()
     }
+  }
+}
+
+///|
+/// Return the raw MIME message stream (`message.raw`) lazily without eagerly
+/// buffering the body in memory.
+pub fn EmailMessage::raw_stream(self : EmailMessage) -> @http.ReadableStream {
+  match self.cached_raw_bytes {
+    Some(b) => @http.ReadableStream::from_bytes(b)
+    None =>
+      match self.raw_message {
+        Some(fm) => {
+          let raw_val = @cf_sys.js_object_get(fm.as_js_value(), "raw")
+          if @cf_sys.js_is_nullish(raw_val) {
+            @http.ReadableStream::from_bytes(b"")
+          } else {
+            let direct : Bytes? = Some(@cf_sys.js_as_bytes(raw_val)) catch {
+              _ => None
+            }
+            match direct {
+              Some(b) => @http.ReadableStream::from_bytes(b)
+              None => @http.ReadableStream::from_js(raw_val)
+            }
+          }
+        }
+        None =>
+          @http.ReadableStream::from_bytes(self.fallback_raw.unwrap_or(b""))
+      }
+  }
+}
+
+///|
+/// Lazily read the raw MIME message body (`message.raw`) into `Bytes` and cache
+/// the result. Handlers that reject or route purely on `from`/`to`/`headers`
+/// never consume `message.raw`.
+pub async fn EmailMessage::raw_bytes(
+  self : EmailMessage,
+) -> Bytes raise @cf_sys.CfError {
+  match self.cached_raw_bytes {
+    Some(b) => b
+    None =>
+      match self.raw_message {
+        Some(fm) => {
+          let bytes = email_raw_bytes_from_cf(fm)
+          self.cached_raw_bytes = Some(bytes)
+          bytes
+        }
+        None => {
+          let bytes = self.fallback_raw.unwrap_or(b"")
+          self.cached_raw_bytes = Some(bytes)
+          bytes
+        }
+      }
+  }
+}
+
+///|
+/// Immediately reject this email message via native `message.setReject(reason)`.
+pub fn EmailMessage::set_reject(self : EmailMessage, reason : String) -> Unit {
+  match self.raw_message {
+    Some(fm) => js_email_set_reject(fm.as_js_value(), reason)
+    None => ()
+  }
+}
+
+///|
+/// Forward this email message directly via `await message.forward(rcptTo, headers)`.
+/// May be called multiple times to forward to multiple verified recipients.
+pub async fn EmailMessage::forward(
+  self : EmailMessage,
+  rcpt_to : String,
+  headers? : &@http.ToHeaders,
+) -> Unit raise @cf_sys.CfError {
+  match self.raw_message {
+    Some(fm) => {
+      let pairs_js = match headers {
+        Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
+        None => @cf_sys.js_undefined()
+      }
+      let _ = @runtime.await_js(
+        js_email_forward(fm.as_js_value(), rcpt_to, pairs_js),
+      )
+      ()
+    }
+    None =>
+      raise @cf_sys.CfError::from_message(
+        "[moonflare] EmailMessage::forward requires a native ForwardableEmailMessage",
+      )
+  }
+}
+
+///|
+/// Reply to the sender via `await message.reply(replyMessage)`.
+pub async fn EmailMessage::reply(
+  self : EmailMessage,
+  reply_message : @cf_sys.EmailMessage,
+) -> Unit raise @cf_sys.CfError {
+  match self.raw_message {
+    Some(fm) => {
+      let _ = @runtime.await_js(
+        js_email_reply(fm.as_js_value(), reply_message.as_js_value()),
+      )
+      ()
+    }
+    None =>
+      raise @cf_sys.CfError::from_message(
+        "[moonflare] EmailMessage::reply requires a native ForwardableEmailMessage",
+      )
   }
 }
 
@@ -172,10 +327,9 @@ pub fn on_email(
 ) -> Unit {
   register_js_event("email", async fn(raw_msg, env, ctx) {
     let fm = @cf_sys.ForwardableEmailMessage::from_js_value(raw_msg)
-    let raw_bytes = email_raw_bytes_from_cf(fm)
     let raw_size = match (Some(fm.raw_size()) catch { _ => None }) {
       Some(n) => n.to_int()
-      None => raw_bytes.length()
+      None => 0
     }
     let msg : EmailMessage = {
       from: fm.from() catch {
@@ -185,25 +339,11 @@ pub fn on_email(
         _ => ""
       },
       headers: email_headers_from_cf(fm),
-      raw: raw_bytes,
       raw_size,
       raw_message: Some(fm),
-      reject_reason: None,
-      forward_to: None,
+      fallback_raw: None,
+      cached_raw_bytes: None,
     }
     handler(msg, env, ctx)
-    match msg.reject_reason {
-      Some(reason) =>
-        fm.set_reject(reason) catch {
-          err => raise to_host_err(err)
-        }
-      None => ()
-    }
-    match msg.forward_to {
-      Some(rcpt) => {
-        let _ = fm.forward(rcpt) catch { err => raise to_host_err(err) }
-      }
-      None => ()
-    }
   })
 }

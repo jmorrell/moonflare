@@ -295,9 +295,9 @@ describe("generateMoonflareTypes", () => {
       expect(content).toContain("body : String,");
       expect(content).toContain('self.stub.rpc("create_note"');
 
-      // AppEnv accessor for text -> var_required
+      // AppEnv accessor for text -> var_required (synchronous)
       expect(content).toContain(
-        "pub async fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.HostError",
+        "pub fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.CfError",
       );
       expect(content).toContain('self.env.var_required("GREETING")');
     } finally {
@@ -381,8 +381,9 @@ describe("generateMoonflareTypes", () => {
         moduleName: "testprobe",
       });
       for (const kw of ["test_", "try_", "catch_", "is_", "in_", "using_"]) {
-        expect(res.content).toContain(`pub async fn AppEnv::${kw}(self : AppEnv)`);
+        expect(res.content).toContain(`pub fn AppEnv::${kw}(self : AppEnv)`);
       }
+      expect(res.content).toContain("pub fn NotesNamespace::new_unique_id(");
 
       // AppExports collision check (`FooBar` and `FOO_BAR` both map to `foo_bar`).
       fs.writeFileSync(
@@ -2405,7 +2406,7 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       // Local DO still gets typed namespace + fetch on stub returning @http.Response.
       expect(gen.content).toContain("pub fn AppEnv::local_do(self : AppEnv) -> NotesNamespace");
       expect(gen.content).toContain("pub async fn NotesStub::fetch(");
-      expect(gen.content).toContain(") -> @http.Response raise @runtime.HostError");
+      expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4063,9 +4064,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       expect(gen.content).toContain(
         "pub async fn GreeterClient::fetch(",
       );
-      expect(gen.content).toContain(") -> @http.Response raise @runtime.HostError {");
+      expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError {");
       expect(gen.content).toContain(
-        "pub async fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.HostError {",
+        "pub fn AppEnv::feature_flags(self : AppEnv) -> Json? raise @runtime.CfError {",
       );
       expect(gen.content).toContain('self.env.var_json("FEATURE_FLAGS")');
     } finally {
@@ -5168,14 +5169,14 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub impl @bindings.WorkflowEntrypoint for DemoWf with init(_ctx, env) { { _env: env } }",
           "pub async fn DemoWf::run(self : DemoWf, _event : @bindings.WorkflowEvent, step : @bindings.WorkflowStep) -> Json raise Error {",
           "  ignore(self)",
-          '  let _ = step.do_step("fail-fast", async fn(_step_ctx) -> Json raise Error {',
+          '  let _ = step.do_step("fail-fast", (_step_ctx) => {',
           '    let _ = self._env.var_opt("UNUSED")',
           '    raise @bindings.NonRetryableError("stop now")',
           "  })",
           '  Json::string("ok")',
           "}",
           "pub async fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-          '  @runtime.wait_until(async fn() noraise { let _ = env.var_opt("BG") catch { _ => None } })',
+          '  @runtime.wait_until(fn() { let _ = env.var_opt("BG") })',
           '  let msg = @cf.EmailMessage::new("a@example.com", "b@example.com", "Subject: hi\\r\\n\\r\\nhello")',
           '  let mailer = @cf.SendEmail::from_env(env, "MAILER")',
           "  let _ = mailer.send_email(msg)",
@@ -5245,7 +5246,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub fn fetch(_req : @http.Request, env : @runtime.Env, _ctx : @runtime.ExecutionContext) -> @http.Response {",
-          '  @runtime.wait_until(async fn() noraise { let _ = env.var_opt("BG") catch { _ => None } })',
+          '  @runtime.wait_until(fn() { let _ = env.var_opt("BG") })',
           '  @http.Response::text("bg-ok")',
           "}",
           "",

@@ -483,3 +483,44 @@ pub fn inspect_raw_cf_headers(
   }
   (names, ct_label)
 }
+
+///|
+/// Inbound newsletter email handler showing lazy MIME body reading
+/// (`msg.raw_bytes()` / `msg.raw_stream()`), zero-cost header rejection, and
+/// forwarding to multiple recipients.
+pub async fn handle_inbound_newsletter_email(
+  msg : @bindings.EmailMessage,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit raise Error {
+  // Reject spam on envelope/headers without ever touching or reading message.raw
+  if msg.header("x-spam-flag") == Some("YES") {
+    msg.set_reject("Spam rejected")
+    return
+  }
+  // Forward directly to multiple verified recipients
+  msg.forward("reading-list@magpie.app")
+  msg.forward("archive@magpie.app", headers=[("x-magpie-source", "email")])
+
+  // Only consume message.raw when archiving the MIME payload to R2
+  let raw_mime = msg.raw_bytes()
+  let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")
+  let key = "newsletters/\{@cf.crypto().random_uuid()}.eml"
+  let _ = bucket.put_bytes(key, raw_mime)
+}
+
+///|
+/// Retry an idempotent Durable Object RPC call once when Cloudflare marks the
+/// unified `@cf.CfError` as retryable and not overloaded.
+pub async fn fetch_article_with_retry(
+  env : @runtime.Env,
+  user_id : String,
+  article_id : String,
+) -> Json raise @cf.CfError {
+  let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(user_id)
+  stub.rpc("get_article", args=[ToJson::to_json(article_id)]) catch {
+    err if err.is_retryable() && !err.is_overloaded() =>
+      stub.rpc("get_article", args=[ToJson::to_json(article_id)])
+    err => raise err
+  }
+}

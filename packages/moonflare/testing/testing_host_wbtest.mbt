@@ -106,7 +106,7 @@ async fn TestKv::put(
   self : TestKv,
   key : String,
   value : String,
-) -> Unit raise @runtime.HostError {
+) -> Unit raise @cf_sys.CfError {
   self.storage.put(key, Json::string(value))
 }
 
@@ -114,7 +114,7 @@ async fn TestKv::put(
 async fn TestKv::get(
   self : TestKv,
   key : String,
-) -> String? raise @runtime.HostError {
+) -> String? raise @cf_sys.CfError {
   match self.storage.get(key) {
     Some(String(s)) => Some(s)
     _ => None
@@ -268,7 +268,7 @@ test "TestEnv sync run rejected wait_until fails loudly and do_context leaves gl
       wb_js_rejected_promise("sync-bg-boom"),
     )
   }) catch {
-    @runtime.HostError(msg) => {
+    @cf_sys.CfError(msg, ..) => {
       assert_true(msg.contains("sync-bg-boom"))
       sync_bg_failed.val = true
     }
@@ -295,7 +295,7 @@ test "TestEnv sync run gates abandoned continuations and rejects nested run_asyn
       _ => ()
     }
   }) catch {
-    @runtime.HostError(_) => unresolved_err.val = true
+    @cf_sys.CfError(_, ..) => unresolved_err.val = true
     _ => ()
   }
   assert_eq(unresolved_err.val, true)
@@ -306,10 +306,8 @@ test "TestEnv sync run gates abandoned continuations and rejects nested run_asyn
   let env2 = TestEnv::new().with_do_storage("KV")
   let nested_rejected : Ref[Bool] = { val: false, }
   env.run(async fn(_e, _ctx) {
-    env2.run_async(async fn(e2, _c2) {
-      let _ = e2.var_opt("_") catch { _ => None }
-    }) catch {
-      @runtime.HostError(_) => nested_rejected.val = true
+    env2.run_async(fn(_e2, _c2) { () }) catch {
+      @cf_sys.CfError(_, ..) => nested_rejected.val = true
       _ => ()
     }
   })
@@ -322,11 +320,10 @@ async test "TestEnv raw JS throws (sync and post-await) in run_async keep global
   // 1. Synchronous raw JS throw inside run_async
   let env1 = TestEnv::new().with_do_storage("KV")
   let sync_threw : Ref[Bool] = { val: false, }
-  env1.run_async(async fn(e, _ctx) {
+  env1.run_async(fn(_e, _ctx) {
     wb_js_raw_throw("sync-raw-boom")
-    let _ = e.var_opt("_") catch { _ => None }
   }) catch {
-    @runtime.HostError(msg) => {
+    @cf_sys.CfError(msg, ..) => {
       assert_true(msg.contains("sync-raw-boom"))
       sync_threw.val = true
     }
@@ -346,7 +343,7 @@ async test "TestEnv raw JS throws (sync and post-await) in run_async keep global
     }
     wb_js_raw_throw("post-await-raw-boom")
   }) catch {
-    @runtime.HostError(msg) => {
+    @cf_sys.CfError(msg, ..) => {
       assert_true(msg.contains("post-await-raw-boom"))
       async_threw.val = true
     }
@@ -371,8 +368,7 @@ async test "TestEnv raw JS throws (sync and post-await) in run_async keep global
 ///|
 async test "TestEnv do_context leaves globals clean and drains delayed DO wait_until (js)" {
   let test_env = TestEnv::new().with_do_storage("do-bg")
-  test_env.run_async(async fn(env, _ctx) {
-    let _ = env.var_opt("_") catch { _ => None }
+  test_env.run_async(fn(env, _ctx) {
     let do_ctx = test_env.do_context(env, "do-bg")
     do_ctx.wait_until(async fn() noraise {
       let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
@@ -411,7 +407,7 @@ async test "TestEnv early wait_until rejection in run_async is caught cleanly (j
       _ => ()
     }
   }) catch {
-    @runtime.HostError(msg) => {
+    @cf_sys.CfError(msg, ..) => {
       assert_true(msg.contains("early-async-bg-boom"))
       async_bg_failed.val = true
     }
@@ -692,7 +688,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
         _ => @cf_sys.js_undefined()
       }
     }) catch {
-      @runtime.HostError(msg) => err1.val = msg
+      @cf_sys.CfError(msg, ..) => err1.val = msg
       _ => ()
     }
     depth1.val = wb_js_async_depth(js_helpers())
@@ -747,7 +743,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
         _ => @cf_sys.js_undefined()
       }
     }) catch {
-      @runtime.HostError(msg) => err2.val = msg
+      @cf_sys.CfError(msg, ..) => err2.val = msg
       _ => ()
     }
     depth2.val = wb_js_async_depth(js_helpers())
@@ -806,10 +802,9 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
   // guaranteed to own globalThis.fetch when Scope 1's abandoned task 2's timer fires.
   let p1 = @runtime.run_js_promise(async fn() {
     env1.with_do_storage("KV") |> ignore
-    env1.run_async(async fn(e, ctx) {
+    env1.run_async(fn(e, ctx) {
       scope1_env.val = Some(e)
       scope1_kv.val = Some(test_kv(env1, e, "KV"))
-      let _ = e.var_opt("_") catch { _ => None }
       // Task 1 panics during draining at 5ms
       ctx.wait_until(async fn() noraise {
         let _ = @runtime.await_js(wb_js_delay_ms(5)) catch {
@@ -828,7 +823,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
         }
       })
     }) catch {
-      @runtime.HostError(msg) => scope1_err.val = msg
+      @cf_sys.CfError(msg, ..) => scope1_err.val = msg
       _ => ()
     }
     scope1_clean.val = js_globals_clean()
@@ -842,7 +837,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
       match scope1_kv.val {
         Some(old_kv) => {
           let _ = old_kv.get("k") catch {
-            @runtime.HostError(msg) => {
+            @cf_sys.CfError(msg, ..) => {
               stale_kv_err.val = msg
               None
             }
@@ -952,7 +947,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
                     fn(_) { () },
                   ),
                 ) catch {
-                  @runtime.HostError(msg) => {
+                  @cf_sys.CfError(msg, ..) => {
                     nested_err.val = msg
                     @cf_sys.js_undefined()
                   }
@@ -1098,10 +1093,8 @@ test "TestEnv mid-install non-configurable global failure rolls back partial ins
   let direct_err = wb_js_rollback_direct_err(probe)
   let env = TestEnv::new().with_do_storage("KV")
   let sync_err : Ref[String] = { val: "", }
-  let _ = env.run(async fn(e, _ctx) {
-    let _ = e.var_opt("_") catch { _ => None }
-  }) catch {
-    @runtime.HostError(msg) => sync_err.val = msg
+  let _ = env.run(fn(_e, _ctx) { () }) catch {
+    @cf_sys.CfError(msg, ..) => sync_err.val = msg
     _ => ()
   }
   let fetch_ok_after_sync = wb_js_rollback_fetch_intact(probe)
@@ -1146,7 +1139,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
             fn(extracted) { env.load_js_state_json(extracted) },
           ),
         ) catch {
-          @runtime.HostError(msg) => {
+          @cf_sys.CfError(msg, ..) => {
             async_err.val = msg
             @cf_sys.js_undefined()
           }
@@ -1199,16 +1192,13 @@ async test "TestEnv nested run_async inside delayed wait_until (during drain) re
   let env1 = TestEnv::new().with_do_storage("KV")
   let env2 = TestEnv::new().with_do_storage("KV")
   let nested_err : Ref[String] = { val: "", }
-  env1.run_async(async fn(e, ctx) {
-    let _ = e.var_opt("_") catch { _ => None }
+  env1.run_async(fn(_e, ctx) {
     ctx.wait_until(async fn() noraise {
       let _ = @runtime.await_js(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
-      env2.run_async(async fn(e2, _c2) {
-        let _ = e2.var_opt("_") catch { _ => None }
-      }) catch {
-        @runtime.HostError(msg) => nested_err.val = msg
+      env2.run_async(fn(_e2, _c2) { () }) catch {
+        @cf_sys.CfError(msg, ..) => nested_err.val = msg
         _ => ()
       }
     })
@@ -1470,7 +1460,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
             fn(extracted) { env.load_js_state_json(extracted) },
           ),
         ) catch {
-          @runtime.HostError(msg) => {
+          @cf_sys.CfError(msg, ..) => {
             scope_err.val = msg
             @cf_sys.js_undefined()
           }
@@ -1512,7 +1502,7 @@ extern "js" fn wb_js_queue_microtask_throw(msg : String) -> Unit =
 
 ///|
 async test "TestEnv MoonBit foreground error skips wait_until drain without deadlock or masking (js)" {
-  // 1. Foreground raises HostError("fg_boom") while a wait_until task never settles.
+  // 1. Foreground raises CfError("fg_boom") while a wait_until task never settles.
   let env1 = TestEnv::new().with_do_storage("KV")
   let err1 : Ref[String] = { val: "", }
   env1.run_async(async fn(e, _ctx) {
@@ -1521,9 +1511,9 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
       _ => ()
     }
     wb_js_env_active_ctx_wait_until(e.raw_js(), wb_js_never_settling_promise())
-    raise @runtime.HostError("fg_boom")
+    raise @cf_sys.CfError::from_message("fg_boom")
   }) catch {
-    @runtime.HostError(msg) => err1.val = msg
+    @cf_sys.CfError(msg, ..) => err1.val = msg
     _ => ()
   }
   assert_eq(err1.val, "fg_boom")
@@ -1531,7 +1521,7 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
   assert_eq(js_globals_clean(), true)
   assert_eq(wb_js_async_depth(js_helpers()), 0)
 
-  // 2. Foreground raises HostError("fg_boom") while a wait_until task rejects with "bg_err".
+  // 2. Foreground raises CfError("fg_boom") while a wait_until task rejects with "bg_err".
   let env2 = TestEnv::new().with_do_storage("KV")
   let err2 : Ref[String] = { val: "", }
   env2.run_async(async fn(e, _ctx) {
@@ -1543,9 +1533,9 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
       e.raw_js(),
       wb_js_rejected_promise("bg_err"),
     )
-    raise @runtime.HostError("fg_boom")
+    raise @cf_sys.CfError::from_message("fg_boom")
   }) catch {
-    @runtime.HostError(msg) => err2.val = msg
+    @cf_sys.CfError(msg, ..) => err2.val = msg
     _ => ()
   }
   assert_eq(err2.val, "fg_boom")
@@ -1553,7 +1543,7 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
   assert_eq(js_globals_clean(), true)
   assert_eq(wb_js_async_depth(js_helpers()), 0)
 
-  // 3. Foreground raises HostError("fg_boom") in the same microtask checkpoint
+  // 3. Foreground raises CfError("fg_boom") in the same microtask checkpoint
   //    as TWO queued raw microtask throws: unified checkpoint flush absorbs both
   //    without crashing under --unhandled-rejections=strict, preserves "fg_boom",
   //    and restores process listener counts to baseline before returning.
@@ -1592,9 +1582,9 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
             }
             wb_js_queue_microtask_throw("fg-race-panic-one")
             wb_js_queue_microtask_throw("fg-race-panic-two")
-            raise @runtime.HostError("fg_boom")
+            raise @cf_sys.CfError::from_message("fg_boom")
           } catch {
-            @runtime.HostError(msg) => {
+            @cf_sys.CfError(msg, ..) => {
               err3.val = msg
               failed = true
             }
@@ -1875,7 +1865,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
       }
       wb_js_queue_nested_microtask_throw(depth, "nested-guard-gap-\{depth}")
     }) catch {
-      @runtime.HostError(msg) => err_msg.val = msg
+      @cf_sys.CfError(msg, ..) => err_msg.val = msg
       _ => ()
     }
     let clean = js_globals_clean()
@@ -1884,7 +1874,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
     assert_true(err_msg.val.contains("nested-guard-gap-\{depth}"))
   }
 
-  // Foreground HostError combined with a 4-deep nested queueMicrotask throw
+  // Foreground CfError combined with a 4-deep nested queueMicrotask throw
   // must preserve the foreground error without crashing Node 22.23.3.
   let env_fg_deep = TestEnv::new().with_do_storage("KV")
   let fg_deep_msg : Ref[String] = { val: "", }
@@ -1894,9 +1884,9 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
       _ => ()
     }
     wb_js_queue_nested_microtask_throw(4, "fg-deep-nested-boom")
-    raise @runtime.HostError("fg_deep_primary")
+    raise @cf_sys.CfError::from_message("fg_deep_primary")
   }) catch {
-    @runtime.HostError(msg) => fg_deep_msg.val = msg
+    @cf_sys.CfError(msg, ..) => fg_deep_msg.val = msg
     _ => ()
   }
   assert_eq(fg_deep_msg.val, "fg_deep_primary")
@@ -1914,7 +1904,7 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
     }
     wb_js_floating_unhandled_reject("floating-unhandled-boom")
   }) catch {
-    @runtime.HostError(msg) => rej_msg.val = msg
+    @cf_sys.CfError(msg, ..) => rej_msg.val = msg
     _ => ()
   }
   let clean_rej = js_globals_clean()
@@ -2031,8 +2021,7 @@ async test "TestEnv stale JS Worker and DO contexts do not run wait_until or blo
   let stale_ctx : Ref[@runtime.ExecutionContext?] = { val: None, }
   let stale_do : Ref[@bindings.DurableObjectContext?] = { val: None, }
   let env1 = TestEnv::new().with_do_storage("KV").with_do_storage("do-1")
-  env1.run_async(async fn(e1, ctx1) {
-    let _ = e1.var_opt("_") catch { _ => None }
+  env1.run_async(fn(e1, ctx1) {
     stale_ctx.val = Some(ctx1)
     stale_do.val = Some(env1.do_context(e1, "do-1"))
   })
@@ -2069,7 +2058,7 @@ async test "TestEnv stale JS Worker and DO contexts do not run wait_until or blo
           }
           42
         }) catch {
-          @runtime.HostError(msg) => {
+          @cf_sys.CfError(msg, ..) => {
             stale_bcw_err.val = msg
             0
           }
@@ -2107,7 +2096,7 @@ test "TestEnv globals clean after normal and throwing runs (js)" {
     let _ = ctx
     let do_ctx = env.do_context(e, "DO")
     let _ = do_ctx.storage.get("k") catch { _ => None }
-    raise @runtime.HostError("boom")
+    raise @cf_sys.CfError::from_message("boom")
   }) catch {
     _ => raised.val = true
   }
@@ -2123,7 +2112,7 @@ async test "TestEnv run_async globals clean after throwing run (js)" {
     let _ = ctx
     let do_ctx = env.do_context(e, "DO")
     let _ = do_ctx.storage.get("k") catch { _ => None }
-    raise @runtime.HostError("boom")
+    raise @cf_sys.CfError::from_message("boom")
   }) catch {
     _ => raised.val = true
   }

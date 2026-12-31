@@ -20,7 +20,7 @@ pub fn sql_value_to_js(value : SqlValue) -> JsValue raise CfError {
       if n >= MIN_SAFE_SQL_INT && n <= MAX_SAFE_SQL_INT {
         js_from_double(n.to_double())
       } else {
-        raise CfError(
+        raise CfError::from_message(
           "SqlValue::Int(\{n}) exceeds IEEE-754 safe integer range (±9007199254740991 / ±(2^53-1)) supported by Cloudflare D1 and Durable Object SQLite JS bindings; bind large 64-bit IDs as SqlValue::Text instead",
         )
       }

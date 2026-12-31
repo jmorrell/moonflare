@@ -164,25 +164,25 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
     true,
   )
 
-  // Error from sqlite exec is surfaced as HostError.
+  // Error from sqlite exec is surfaced as CfError.
   let err_msg : Ref[String?] = { val: None, }
   let _ = Some(ctx.storage.sql.exec_raw("FAIL")) catch {
-    @runtime.HostError(msg) => {
-      err_msg.val = Some(msg)
+    err => {
+      err_msg.val = Some(err.message())
       None
     }
   }
   assert_eq(err_msg.val, Some("boom sql syntax"))
 
-  // Missing SQLite storage raises HostError.
+  // Missing SQLite storage raises CfError.
   let no_sql_ctx = DurableObjectContext::from_js_state(
     "PlainDo",
     js_make_no_sql_state(),
   )
   let missing_err : Ref[Bool] = { val: false, }
   let _ = Some(no_sql_ctx.storage.sql.exec_raw("SELECT 1")) catch {
-    @runtime.HostError(msg) => {
-      missing_err.val = msg.contains("SQLite storage is not enabled")
+    err => {
+      missing_err.val = err.message().contains("SQLite storage is not enabled")
       None
     }
   }
@@ -199,8 +199,8 @@ test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on
   // Row containing Uint8Array / ArrayBuffer must fail loudly and point to exec_raw.
   let blob_err : Ref[String?] = { val: None, }
   let _ = Some(ctx.storage.sql.exec("SELECT TYPES")) catch {
-    @runtime.HostError(msg) => {
-      blob_err.val = Some(msg)
+    err => {
+      blob_err.val = Some(err.message())
       None
     }
   }
@@ -366,8 +366,8 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   // Type mismatch: get() on binary fails loudly; get_bytes() on string/null fails loudly
   let json_on_bin_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get("bin:all")) catch {
-    @runtime.HostError(msg) => {
-      json_on_bin_err.val = Some(msg)
+    err => {
+      json_on_bin_err.val = Some(err.message())
       None
     }
   }
@@ -376,8 +376,8 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   kv.put("txt", Json::string("hello"))
   let bin_on_txt_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get_bytes("txt")) catch {
-    @runtime.HostError(msg) => {
-      bin_on_txt_err.val = Some(msg)
+    err => {
+      bin_on_txt_err.val = Some(err.message())
       None
     }
   }
@@ -385,8 +385,8 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
 
   let bin_on_null_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get_bytes("is_null")) catch {
-    @runtime.HostError(msg) => {
-      bin_on_null_err.val = Some(msg)
+    err => {
+      bin_on_null_err.val = Some(err.message())
       None
     }
   }
@@ -450,14 +450,14 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
 
   // Non-JSON structured values fail loudly when read via JSON get()
   for k in ["s:big", "s:huge", "s:map", "s:set"] {
-    let err : Ref[String?] = { val: None, }
+    let err_val : Ref[String?] = { val: None, }
     let _ = Some(kv.get(k)) catch {
-      @runtime.HostError(msg) => {
-        err.val = Some(msg)
+      err => {
+        err_val.val = Some(err.message())
         None
       }
     }
-    assert_true(err.val.unwrap_or("").contains("get_structured"))
+    assert_true(err_val.val.unwrap_or("").contains("get_structured"))
   }
 
   // Arbitrary-precision (>64-bit) JS BigInts decode losslessly on get_structured
@@ -476,8 +476,8 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
 
   let bad_date_err : Ref[Bool] = { val: false, }
   let _ = Some(kv.get_structured("raw_bad_date")) catch {
-    @runtime.HostError(msg) => {
-      bad_date_err.val = msg.contains("Invalid Date")
+    err => {
+      bad_date_err.val = err.message().contains("Invalid Date")
       None
     }
   }
@@ -501,4 +501,73 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   let calls_json = js_rich_state_calls_json(state)
   assert_true(calls_json.contains("\"startAfter\":\"p:1\""))
   assert_true(calls_json.contains("\"reverse\":true"))
+}
+
+///|
+extern "js" fn js_make_sync_do_ws_env_and_state() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const sockets = [];
+  #|   const tagsByWs = new Map();
+  #|   let autoResp = null;
+  #|   let idCounter = 0;
+  #|   const ws1 = {
+  #|     id: "ws-1",
+  #|     accepted: false,
+  #|     sent: [],
+  #|     attachment: null,
+  #|     accept() { this.accepted = true; },
+  #|     send(v) { this.sent.push(v); },
+  #|     close() {},
+  #|     serializeAttachment(v) { this.attachment = v; },
+  #|     deserializeAttachment() { return this.attachment; },
+  #|   };
+  #|   const state = {
+  #|     id: { toString: () => "sync-ws-do", name: "room-sync" },
+  #|     storage: {},
+  #|     acceptWebSocket(ws, tags) {
+  #|       sockets.push(ws);
+  #|       tagsByWs.set(ws, Array.isArray(tags) ? tags : []);
+  #|     },
+  #|     getWebSockets(tag) {
+  #|       if (tag === undefined) return sockets.slice();
+  #|       return sockets.filter((w) => (tagsByWs.get(w) || []).includes(tag));
+  #|     },
+  #|     getTags(ws) {
+  #|       return tagsByWs.get(ws) || [];
+  #|     },
+  #|     setWebSocketAutoResponse(pair) {
+  #|       autoResp = { request: pair.request, response: pair.response };
+  #|     },
+  #|     getAutoResp() { return autoResp; },
+  #|   };
+  #|   const env = {
+  #|     ROOMS: {
+  #|       newUniqueId(opts) {
+  #|         idCounter += 1;
+  #|         return opts && opts.jurisdiction
+  #|           ? `uid-${opts.jurisdiction}-${idCounter}`
+  #|           : `uid-${idCounter}`;
+  #|       },
+  #|     },
+  #|   };
+  #|   return { env, state, ws1 };
+  #| }
+
+///|
+test "bindings: DO new_unique_id and WebSocket state methods are purely synchronous" {
+  let bundle = js_make_sync_do_ws_env_and_state()
+  let env = @runtime.Env::from_js(@cf_sys.js_object_get(bundle, "env"))
+  let ns = durable_object(env, "ROOMS")
+  assert_eq(ns.new_unique_id(), "uid-1")
+  assert_eq(ns.new_unique_id(jurisdiction="eu"), "uid-eu-2")
+
+  let state = @cf_sys.js_object_get(bundle, "state")
+  let ctx = DurableObjectContext::from_js_state("SyncRoom", state)
+  let ws = WebSocket::from_js(@cf_sys.js_object_get(bundle, "ws1"))
+  ctx.accept_websocket(ws, tags=["chat", "user:ada"])
+  ctx.set_websocket_auto_response("ping", "pong")
+  assert_eq(ctx.get_websockets().length(), 1)
+  assert_eq(ctx.get_websockets(tag="chat").length(), 1)
+  assert_eq(ctx.get_websockets(tag="other").length(), 0)
+  assert_eq(ctx.get_tags(ws), ["chat", "user:ada"])
 }

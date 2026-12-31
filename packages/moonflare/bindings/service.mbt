@@ -27,7 +27,7 @@ extern "js" fn js_service_resolve_export(
   #|     }
   #|     return { ok: true, value: target };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -49,7 +49,7 @@ pub fn ServiceFetcher::from_exports(
 ///|
 fn ServiceFetcher::resolve_js(
   self : ServiceFetcher,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   match self.export_name {
     Some(name) =>
       match self.export_ctx {
@@ -63,7 +63,7 @@ fn ServiceFetcher::resolve_js(
           )
         }
         None =>
-          raise @runtime.HostError(
+          raise @cf_sys.CfError::from_message(
             "Missing ExecutionContext for export binding",
           )
       }
@@ -75,7 +75,7 @@ fn ServiceFetcher::resolve_js(
 /// Return the underlying `@cf_sys.Fetcher` handle for this service binding.
 pub fn ServiceFetcher::raw_fetcher(
   self : ServiceFetcher,
-) -> @cf_sys.Fetcher raise @runtime.HostError {
+) -> @cf_sys.Fetcher raise @cf_sys.CfError {
   @cf_sys.Fetcher::from_js_value(self.resolve_js())
 }
 
@@ -88,12 +88,10 @@ pub async fn ServiceFetcher::fetch(
   http_method~ : String = "GET",
   headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let fetcher = self.raw_fetcher()
   let init = build_request_init(http_method, headers, body)
-  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~) catch {
-    err => raise to_host_err(err)
-  }
+  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~)
   @http.Response::from_js(resp.as_js_value())
 }
 
@@ -103,12 +101,10 @@ pub async fn ServiceFetcher::fetch(
 pub async fn ServiceFetcher::fetch_request(
   self : ServiceFetcher,
   req : @http.Request,
-) -> @http.Response raise @runtime.HostError {
+) -> @http.Response raise @cf_sys.CfError {
   let fetcher = self.raw_fetcher()
   let js_req = req.to_js_request()
-  let resp = fetcher.fetch(js_req) catch {
-    err => raise to_host_err(err)
-  }
+  let resp = fetcher.fetch(js_req)
   @http.Response::from_js(resp.as_js_value())
 }
 
@@ -119,7 +115,7 @@ pub async fn ServiceFetcher::rpc_js(
   self : ServiceFetcher,
   method_name : String,
   args~ : Array[@cf_sys.JsValue] = [],
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   let svc = self.resolve_js()
   @runtime.await_js(
     js_service_rpc(svc, method_name, @cf_sys.js_array_from_values(args)),
@@ -133,7 +129,7 @@ pub async fn ServiceFetcher::rpc_structured(
   self : ServiceFetcher,
   method_name : String,
   args~ : Array[StructuredValue] = [],
-) -> StructuredValue raise @runtime.HostError {
+) -> StructuredValue raise @cf_sys.CfError {
   let js_args : Array[@cf_sys.JsValue] = Array(capacity=args.length())
   for arg in args {
     js_args.push(arg.to_js_value())
@@ -148,7 +144,7 @@ pub async fn ServiceFetcher::rpc(
   self : ServiceFetcher,
   method_name : String,
   args~ : Array[Json] = [],
-) -> Json raise @runtime.HostError {
+) -> Json raise @cf_sys.CfError {
   let js_args : Array[@cf_sys.JsValue] = Array(capacity=args.length())
   for arg in args {
     js_args.push(@runtime.json_to_js_val(arg))

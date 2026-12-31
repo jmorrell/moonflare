@@ -1,9 +1,4 @@
 ///|
-fn to_host_err(err : @cf_sys.CfError) -> @runtime.HostError {
-  @runtime.HostError(err.message())
-}
-
-///|
 fn headers_opt_to_js(headers : &@http.ToHeaders?) -> @cf_sys.JsValue {
   match headers {
     Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
@@ -60,13 +55,13 @@ extern "js" fn js_copy_bytes_checked(
 fn js_as_bytes_checked(
   v : @cf_sys.JsValue,
   label : String,
-) -> Bytes raise @runtime.HostError {
+) -> Bytes raise @cf_sys.CfError {
   let err_msg : Ref[String?] = { val: None, }
   let bytes = js_copy_bytes_checked(v, label, fn(msg) {
     err_msg.val = Some(msg)
   })
   match err_msg.val {
-    Some(msg) => raise @runtime.HostError(msg)
+    Some(msg) => raise @cf_sys.CfError::from_message(msg)
     None => bytes
   }
 }
@@ -74,11 +69,14 @@ fn js_as_bytes_checked(
 ///|
 fn unwrap_sync_envelope(
   envelope : @cf_sys.JsValue,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   if !js_prop_bool_or(envelope, "ok", false) {
-    raise @runtime.HostError(
-      @cf_sys.js_as_string(@cf_sys.js_object_get(envelope, "error")),
-    )
+    let err = @cf_sys.js_object_get(envelope, "error")
+    if @cf_sys.js_is_nullish(err) {
+      raise @cf_sys.CfError::from_message("cf_sys host call failed")
+    } else {
+      raise @cf_sys.CfError::from_js(err)
+    }
   }
   @cf_sys.js_object_get(envelope, "value")
 }
@@ -148,7 +146,7 @@ fn decode_string_array(arr : @cf_sys.JsValue) -> Array[String] {
 ///|
 fn decode_json_array_checked(
   arr : @cf_sys.JsValue,
-) -> Array[Json] raise @runtime.HostError {
+) -> Array[Json] raise @cf_sys.CfError {
   let len = @cf_sys.js_array_length(arr)
   let out : Array[Json] = Array(capacity=len)
   for i = 0; i < len; i = i + 1 {

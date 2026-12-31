@@ -2,13 +2,11 @@
 let cached_runtime_tag : Ref[String?] = { val: None, }
 
 ///|
-async fn runtime_tag(env : @runtime.Env) -> String {
+fn runtime_tag(env : @runtime.Env) -> String {
   match cached_runtime_tag.val {
     Some(tag) => tag
     None => {
-      let fetched = (env.var_opt("RUNTIME_NAME") catch { _ => None }).unwrap_or(
-        "",
-      )
+      let fetched = env.var_opt("RUNTIME_NAME").unwrap_or("")
       let tag = if fetched.length() > 0 { fetched } else { "moonbit" }
       cached_runtime_tag.val = Some(tag)
       tag
@@ -66,7 +64,7 @@ async fn route_fetch(
 
   if verb == @http.Method::Post && path == "/markdown" {
     let html = @workloads.render_markdown(req.text())
-    return @http.Response::html(html)
+    return @http.Response::html_raw(html)
   }
 
   if verb == @http.Method::Post && path == "/echo" {

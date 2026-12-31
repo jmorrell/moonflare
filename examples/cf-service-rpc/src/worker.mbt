@@ -99,14 +99,13 @@ pub async fn fetch(
     }
     (@http.Method::Post, "/compute") => {
       let raw = req.json() catch {
-        @runtime.HostError(msg) =>
-          return json_error("invalid JSON body: \{msg}")
+        err => return json_error("invalid JSON body: \{err}")
       }
       let input : CalcInput = @json.from_json(raw) catch {
         err => return json_error("invalid CalcInput payload: \{err}")
       }
       let res = env.math().compute(input) catch {
-        @runtime.HostError(msg) =>
+        @runtime.CfError::CfError(msg, ..) =>
           match msg.split_once("CALC_BAD_INPUT: ") {
             Some((_, detail)) => return json_error(detail.to_owned(), status=400)
             None => return json_error("MathService RPC failed", status=502)

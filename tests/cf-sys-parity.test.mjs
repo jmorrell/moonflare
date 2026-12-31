@@ -179,7 +179,7 @@ pub async fn fetch(
           let _ = ai.run_bytes("json", inputs={ "q": "hi" })
           b""
         } catch {
-          @cf.CfError::CfError(_) => {
+          @cf.CfError::CfError(_, ..) => {
             rejected.val = true
             b""
           }
@@ -320,6 +320,24 @@ pub async fn tail(
     })
   }
   recorder.put_text("tail", Json::array(out).stringify())
+}
+
+///|
+pub async fn email(
+  msg : @bindings.EmailMessage,
+  env : @runtime.Env,
+  _ctx : @runtime.ExecutionContext,
+) -> Unit raise Error {
+  let recorder = @cf.KVNamespace::from_env(env, "RECORDER")
+  if msg.header("x-spam") == Some("yes") {
+    msg.set_reject("spam blocked")
+    recorder.put_text("email-reject", msg.from + ":" + msg.to)
+    return
+  }
+  msg.forward("primary@example.com")
+  msg.forward("archive@example.com", headers=[("x-copy", "1")])
+  let body = @runtime.decode_utf8_lossy(msg.raw_bytes())
+  recorder.put_text("email-body", body)
 }
 `;
 
@@ -786,5 +804,81 @@ describe("Compiled MoonBit JS cf_sys v2 + bindings E2E", () => {
       ["send", { k: "v" }, null],
       ["sendBatch", [{ body: { n: 1 } }, { body: { n: 2 } }], null],
     ]);
+  });
+
+  it("on_email skips reading message.raw on header reject and supports multiple forward() calls", async () => {
+    const recorded = new Map();
+    const recorderKv = {
+      async put(k, v) {
+        recorded.set(k, v);
+      },
+    };
+
+    // 1. Spam rejected via header never touches message.raw
+    let spamRawAccessed = false;
+    let spamRawConsumed = false;
+    const spamRejected = [];
+    const spamForwarded = [];
+    const spamMsg = {
+      from: "spam@bad.test",
+      to: "inbox@example.com",
+      headers: new Headers({ "x-spam": "yes", subject: "Free money" }),
+      rawSize: 4096,
+      get raw() {
+        spamRawAccessed = true;
+        return new ReadableStream({
+          start(c) {
+            spamRawConsumed = true;
+            c.enqueue(new TextEncoder().encode("spam body"));
+            c.close();
+          },
+        });
+      },
+      setReject(reason) {
+        spamRejected.push(reason);
+      },
+      async forward(rcpt) {
+        spamForwarded.push(rcpt);
+      },
+    };
+    await worker.email(spamMsg, { RECORDER: recorderKv }, {});
+    expect(spamRawAccessed).toBe(false);
+    expect(spamRawConsumed).toBe(false);
+    expect(spamRejected).toEqual(["spam blocked"]);
+    expect(spamForwarded).toEqual([]);
+    expect(recorded.get("email-reject")).toBe("spam@bad.test:inbox@example.com");
+
+    // 2. Legitimate email forwards to BOTH recipients and lazily reads raw_bytes()
+    let okRawAccessed = false;
+    const okForwarded = [];
+    const okMsg = {
+      from: "friend@example.com",
+      to: "inbox@example.com",
+      headers: new Headers({ subject: "Hello" }),
+      rawSize: 16,
+      get raw() {
+        okRawAccessed = true;
+        return new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode("lazy email body!"));
+            c.close();
+          },
+        });
+      },
+      setReject() {},
+      async forward(rcpt, headers) {
+        okForwarded.push({
+          rcpt,
+          copy: headers ? headers.get("x-copy") : null,
+        });
+      },
+    };
+    await worker.email(okMsg, { RECORDER: recorderKv }, {});
+    expect(okRawAccessed).toBe(true);
+    expect(okForwarded).toEqual([
+      { rcpt: "primary@example.com", copy: null },
+      { rcpt: "archive@example.com", copy: "1" },
+    ]);
+    expect(recorded.get("email-body")).toBe("lazy email body!");
   });
 });

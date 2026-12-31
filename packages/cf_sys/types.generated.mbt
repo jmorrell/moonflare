@@ -531,7 +531,7 @@ pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(v : 
   } else if n == 5.0 {
     IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5
   } else {
-    raise CfError("Unknown IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus value: \{n}")
+    raise CfError::from_message("Unknown IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus value: \{n}")
   }
 }
 
@@ -566,7 +566,7 @@ pub fn ContinentCode::to_js_value(self : ContinentCode) -> JsValue {
 ///|
 pub fn ContinentCode::from_js_value(v : JsValue) -> ContinentCode raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ContinentCode")
+    raise CfError::from_message("Expected string for ContinentCode")
   }
   let s = js_as_string(v)
   if s == "AF" {
@@ -611,7 +611,7 @@ pub fn TracingSpanStatusCode::to_js_value(self : TracingSpanStatusCode) -> JsVal
 ///|
 pub fn TracingSpanStatusCode::from_js_value(v : JsValue) -> TracingSpanStatusCode raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for TracingSpanStatusCode")
+    raise CfError::from_message("Expected string for TracingSpanStatusCode")
   }
   let s = js_as_string(v)
   if s == "unset" {
@@ -662,7 +662,7 @@ pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue
 ///|
 pub fn InstanceStatusStatus::from_js_value(v : JsValue) -> InstanceStatusStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for InstanceStatusStatus")
+    raise CfError::from_message("Expected string for InstanceStatusStatus")
   }
   let s = js_as_string(v)
   if s == "queued" {
@@ -711,7 +711,7 @@ pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionSt
 ///|
 pub fn BrowserRunCloseSessionStatus::from_js_value(v : JsValue) -> BrowserRunCloseSessionStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for BrowserRunCloseSessionStatus")
+    raise CfError::from_message("Expected string for BrowserRunCloseSessionStatus")
   }
   let s = js_as_string(v)
   if s == "closing" {
@@ -752,7 +752,7 @@ pub fn AiSearchItemInfoStatus::to_js_value(self : AiSearchItemInfoStatus) -> JsV
 ///|
 pub fn AiSearchItemInfoStatus::from_js_value(v : JsValue) -> AiSearchItemInfoStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchItemInfoStatus")
+    raise CfError::from_message("Expected string for AiSearchItemInfoStatus")
   }
   let s = js_as_string(v)
   if s == "completed" {
@@ -793,7 +793,7 @@ pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction
 ///|
 pub fn AiSearchItemInfoNextAction::from_js_value(v : JsValue) -> AiSearchItemInfoNextAction raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchItemInfoNextAction")
+    raise CfError::from_message("Expected string for AiSearchItemInfoNextAction")
   }
   let s = js_as_string(v)
   if s == "INDEX" {
@@ -826,7 +826,7 @@ pub fn AiSearchInstanceInfoFusionMethod::to_js_value(self : AiSearchInstanceInfo
 ///|
 pub fn AiSearchInstanceInfoFusionMethod::from_js_value(v : JsValue) -> AiSearchInstanceInfoFusionMethod raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchInstanceInfoFusionMethod")
+    raise CfError::from_message("Expected string for AiSearchInstanceInfoFusionMethod")
   }
   let s = js_as_string(v)
   if s == "max" {
@@ -863,7 +863,7 @@ pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceIn
 ///|
 pub fn AiSearchInstanceInfoCacheThreshold::from_js_value(v : JsValue) -> AiSearchInstanceInfoCacheThreshold raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchInstanceInfoCacheThreshold")
+    raise CfError::from_message("Expected string for AiSearchInstanceInfoCacheThreshold")
   }
   let s = js_as_string(v)
   if s == "super_strict_match" {
@@ -919,7 +919,7 @@ pub fn AiSearchInstanceInfoSyncInterval::from_js_value(v : JsValue) -> AiSearchI
   } else if n == 86400.0 {
     AiSearchInstanceInfoSyncInterval::N86400
   } else {
-    raise CfError("Unknown AiSearchInstanceInfoSyncInterval value: \{n}")
+    raise CfError::from_message("Unknown AiSearchInstanceInfoSyncInterval value: \{n}")
   }
 }
 
@@ -944,7 +944,7 @@ pub fn AiSearchJobSource::to_js_value(self : AiSearchJobSource) -> JsValue {
 ///|
 pub fn AiSearchJobSource::from_js_value(v : JsValue) -> AiSearchJobSource raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchJobSource")
+    raise CfError::from_message("Expected string for AiSearchJobSource")
   }
   let s = js_as_string(v)
   if s == "user" {
@@ -981,7 +981,7 @@ pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsVal
 ///|
 pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryType raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AgentMemoryMemoryType")
+    raise CfError::from_message("Expected string for AgentMemoryMemoryType")
   }
   let s = js_as_string(v)
   if s == "fact" {
@@ -1018,7 +1018,7 @@ pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
 ///|
 pub fn ArtifactsTokenScope::from_js_value(v : JsValue) -> ArtifactsTokenScope raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ArtifactsTokenScope")
+    raise CfError::from_message("Expected string for ArtifactsTokenScope")
   }
   let s = js_as_string(v)
   if s == "read" {
@@ -1053,7 +1053,7 @@ pub fn ArtifactsTokenState::to_js_value(self : ArtifactsTokenState) -> JsValue {
 ///|
 pub fn ArtifactsTokenState::from_js_value(v : JsValue) -> ArtifactsTokenState raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ArtifactsTokenState")
+    raise CfError::from_message("Expected string for ArtifactsTokenState")
   }
   let s = js_as_string(v)
   if s == "active" {
@@ -1094,7 +1094,7 @@ pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsV
 ///|
 pub fn ArtifactsTreeEntryType::from_js_value(v : JsValue) -> ArtifactsTreeEntryType raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ArtifactsTreeEntryType")
+    raise CfError::from_message("Expected string for ArtifactsTreeEntryType")
   }
   let s = js_as_string(v)
   if s == "tree" {
@@ -1135,7 +1135,7 @@ pub fn ArtifactsGitRefKind::to_js_value(self : ArtifactsGitRefKind) -> JsValue {
 ///|
 pub fn ArtifactsGitRefKind::from_js_value(v : JsValue) -> ArtifactsGitRefKind raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ArtifactsGitRefKind")
+    raise CfError::from_message("Expected string for ArtifactsGitRefKind")
   }
   let s = js_as_string(v)
   if s == "branch" {
@@ -1178,7 +1178,7 @@ pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
 ///|
 pub fn ImageFit::from_js_value(v : JsValue) -> ImageFit raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ImageFit")
+    raise CfError::from_message("Expected string for ImageFit")
   }
   let s = js_as_string(v)
   if s == "scale-down" {
@@ -1221,7 +1221,7 @@ pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
 ///|
 pub fn ImageFlip::from_js_value(v : JsValue) -> ImageFlip raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ImageFlip")
+    raise CfError::from_message("Expected string for ImageFlip")
   }
   let s = js_as_string(v)
   if s == "h" {
@@ -1254,7 +1254,7 @@ pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
 ///|
 pub fn ImageSegment::from_js_value(v : JsValue) -> ImageSegment raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ImageSegment")
+    raise CfError::from_message("Expected string for ImageSegment")
   }
   let s = js_as_string(v)
   if s == "foreground" {
@@ -1296,7 +1296,7 @@ pub fn ImageRotate::from_js_value(v : JsValue) -> ImageRotate raise CfError {
   } else if n == 270.0 {
     ImageRotate::Deg270
   } else {
-    raise CfError("Unknown ImageRotate value: \{n}")
+    raise CfError::from_message("Unknown ImageRotate value: \{n}")
   }
 }
 
@@ -1331,7 +1331,7 @@ pub fn ImageOutputFormat::to_js_value(self : ImageOutputFormat) -> JsValue {
 ///|
 pub fn ImageOutputFormat::from_js_value(v : JsValue) -> ImageOutputFormat raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ImageOutputFormat")
+    raise CfError::from_message("Expected string for ImageOutputFormat")
   }
   let s = js_as_string(v)
   if s == "image/jpeg" {
@@ -1372,7 +1372,7 @@ pub fn ImageInputEncoding::to_js_value(self : ImageInputEncoding) -> JsValue {
 ///|
 pub fn ImageInputEncoding::from_js_value(v : JsValue) -> ImageInputEncoding raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ImageInputEncoding")
+    raise CfError::from_message("Expected string for ImageInputEncoding")
   }
   let s = js_as_string(v)
   if s == "base64" {
@@ -1421,7 +1421,7 @@ pub fn WorkflowInstanceLocationHint::to_js_value(self : WorkflowInstanceLocation
 ///|
 pub fn WorkflowInstanceLocationHint::from_js_value(v : JsValue) -> WorkflowInstanceLocationHint raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for WorkflowInstanceLocationHint")
+    raise CfError::from_message("Expected string for WorkflowInstanceLocationHint")
   }
   let s = js_as_string(v)
   if s == "wnam" {
@@ -1472,7 +1472,7 @@ pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
 ///|
 pub fn RequestInitCache::from_js_value(v : JsValue) -> RequestInitCache raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for RequestInitCache")
+    raise CfError::from_message("Expected string for RequestInitCache")
   }
   let s = js_as_string(v)
   if s == "no-store" {
@@ -1505,7 +1505,7 @@ pub fn RequestInitEncodeResponseBody::to_js_value(self : RequestInitEncodeRespon
 ///|
 pub fn RequestInitEncodeResponseBody::from_js_value(v : JsValue) -> RequestInitEncodeResponseBody raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for RequestInitEncodeResponseBody")
+    raise CfError::from_message("Expected string for RequestInitEncodeResponseBody")
   }
   let s = js_as_string(v)
   if s == "automatic" {
@@ -1538,7 +1538,7 @@ pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestIni
 ///|
 pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(v : JsValue) -> RequestInitCfPropertiesOriginRangeRequests raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for RequestInitCfPropertiesOriginRangeRequests")
+    raise CfError::from_message("Expected string for RequestInitCfPropertiesOriginRangeRequests")
   }
   let s = js_as_string(v)
   if s == "on" {
@@ -1571,7 +1571,7 @@ pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(self : RequestInitCfPropertie
 ///|
 pub fn RequestInitCfPropertiesGrpcWeb::from_js_value(v : JsValue) -> RequestInitCfPropertiesGrpcWeb raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for RequestInitCfPropertiesGrpcWeb")
+    raise CfError::from_message("Expected string for RequestInitCfPropertiesGrpcWeb")
   }
   let s = js_as_string(v)
   if s == "passthrough" {
@@ -1606,7 +1606,7 @@ pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfProperties
 ///|
 pub fn RequestInitCfPropertiesPolish::from_js_value(v : JsValue) -> RequestInitCfPropertiesPolish raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for RequestInitCfPropertiesPolish")
+    raise CfError::from_message("Expected string for RequestInitCfPropertiesPolish")
   }
   let s = js_as_string(v)
   if s == "lossy" {
@@ -1641,7 +1641,7 @@ pub fn ResponseInitEncodeBody::to_js_value(self : ResponseInitEncodeBody) -> JsV
 ///|
 pub fn ResponseInitEncodeBody::from_js_value(v : JsValue) -> ResponseInitEncodeBody raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for ResponseInitEncodeBody")
+    raise CfError::from_message("Expected string for ResponseInitEncodeBody")
   }
   let s = js_as_string(v)
   if s == "automatic" {
@@ -1678,7 +1678,7 @@ pub fn QueueContentType::to_js_value(self : QueueContentType) -> JsValue {
 ///|
 pub fn QueueContentType::from_js_value(v : JsValue) -> QueueContentType raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for QueueContentType")
+    raise CfError::from_message("Expected string for QueueContentType")
   }
   let s = js_as_string(v)
   if s == "text" {
@@ -1717,7 +1717,7 @@ pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsV
 ///|
 pub fn BrowserRunLiveViewMode::from_js_value(v : JsValue) -> BrowserRunLiveViewMode raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for BrowserRunLiveViewMode")
+    raise CfError::from_message("Expected string for BrowserRunLiveViewMode")
   }
   let s = js_as_string(v)
   if s == "devtools" {
@@ -1750,7 +1750,7 @@ pub fn AiSearchInstancesOrderBy::to_js_value(self : AiSearchInstancesOrderBy) ->
 ///|
 pub fn AiSearchInstancesOrderBy::from_js_value(v : JsValue) -> AiSearchInstancesOrderBy raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchInstancesOrderBy")
+    raise CfError::from_message("Expected string for AiSearchInstancesOrderBy")
   }
   let s = js_as_string(v)
   if s == "created_at" {
@@ -1781,7 +1781,7 @@ pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsV
 ///|
 pub fn AiSearchOrderDirection::from_js_value(v : JsValue) -> AiSearchOrderDirection raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchOrderDirection")
+    raise CfError::from_message("Expected string for AiSearchOrderDirection")
   }
   let s = js_as_string(v)
   if s == "asc" {
@@ -1814,7 +1814,7 @@ pub fn AiSearchItemsSortBy::to_js_value(self : AiSearchItemsSortBy) -> JsValue {
 ///|
 pub fn AiSearchItemsSortBy::from_js_value(v : JsValue) -> AiSearchItemsSortBy raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchItemsSortBy")
+    raise CfError::from_message("Expected string for AiSearchItemsSortBy")
   }
   let s = js_as_string(v)
   if s == "status" {
@@ -1855,7 +1855,7 @@ pub fn AiSearchItemStatus::to_js_value(self : AiSearchItemStatus) -> JsValue {
 ///|
 pub fn AiSearchItemStatus::from_js_value(v : JsValue) -> AiSearchItemStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AiSearchItemStatus")
+    raise CfError::from_message("Expected string for AiSearchItemStatus")
   }
   let s = js_as_string(v)
   if s == "queued" {
@@ -1898,7 +1898,7 @@ pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsV
 ///|
 pub fn AgentMemoryMessageRole::from_js_value(v : JsValue) -> AgentMemoryMessageRole raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AgentMemoryMessageRole")
+    raise CfError::from_message("Expected string for AgentMemoryMessageRole")
   }
   let s = js_as_string(v)
   if s == "system" {
@@ -1935,7 +1935,7 @@ pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) ->
 ///|
 pub fn AgentMemoryThinkingLevel::from_js_value(v : JsValue) -> AgentMemoryThinkingLevel raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AgentMemoryThinkingLevel")
+    raise CfError::from_message("Expected string for AgentMemoryThinkingLevel")
   }
   let s = js_as_string(v)
   if s == "low" {
@@ -1972,7 +1972,7 @@ pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) 
 ///|
 pub fn AgentMemoryResponseLength::from_js_value(v : JsValue) -> AgentMemoryResponseLength raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for AgentMemoryResponseLength")
+    raise CfError::from_message("Expected string for AgentMemoryResponseLength")
   }
   let s = js_as_string(v)
   if s == "short" {
@@ -2009,7 +2009,7 @@ pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
 ///|
 pub fn MediaFit::from_js_value(v : JsValue) -> MediaFit raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for MediaFit")
+    raise CfError::from_message("Expected string for MediaFit")
   }
   let s = js_as_string(v)
   if s == "contain" {
@@ -2048,7 +2048,7 @@ pub fn MediaOutputMode::to_js_value(self : MediaOutputMode) -> JsValue {
 ///|
 pub fn MediaOutputMode::from_js_value(v : JsValue) -> MediaOutputMode raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for MediaOutputMode")
+    raise CfError::from_message("Expected string for MediaOutputMode")
   }
   let s = js_as_string(v)
   if s == "video" {
@@ -2087,7 +2087,7 @@ pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
 ///|
 pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for MediaOutputFormat")
+    raise CfError::from_message("Expected string for MediaOutputFormat")
   }
   let s = js_as_string(v)
   if s == "jpg" {
@@ -2122,7 +2122,7 @@ pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
 ///|
 pub fn OtlpContentType::from_js_value(v : JsValue) -> OtlpContentType raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for OtlpContentType")
+    raise CfError::from_message("Expected string for OtlpContentType")
   }
   let s = js_as_string(v)
   if s == "application/x-protobuf" {
@@ -2155,7 +2155,7 @@ pub fn StreamDownloadType::to_js_value(self : StreamDownloadType) -> JsValue {
 ///|
 pub fn StreamDownloadType::from_js_value(v : JsValue) -> StreamDownloadType raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected string for StreamDownloadType")
+    raise CfError::from_message("Expected string for StreamDownloadType")
   }
   let s = js_as_string(v)
   if s == "default" {
@@ -2201,7 +2201,7 @@ pub(all) struct IncomingRequestCfProperties {
 ///|
 pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingRequestCfProperties raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for IncomingRequestCfProperties")
+    raise CfError::from_message("Expected object for IncomingRequestCfProperties")
   }
   let asn : Double? = {
     let __f = js_object_get(v, "asn")
@@ -2336,7 +2336,7 @@ pub(all) struct TraceItem {
 ///|
 pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItem")
+    raise CfError::from_message("Expected object for TraceItem")
   }
   let event : JsValue = js_object_get(v, "event")
   let event_timestamp : Double? = {
@@ -2345,7 +2345,7 @@ pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
   }
   let logs : Array[TraceLog] = {
     let __f = js_object_get(v, "logs")
-    if js_is_nullish(__f) { raise CfError("Missing field 'logs' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'logs' on TraceItem") }
     {
   let __arr = __f
   let __out : Array[TraceLog] = []
@@ -2358,7 +2358,7 @@ pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
   }
   let exceptions : Array[TraceException] = {
     let __f = js_object_get(v, "exceptions")
-    if js_is_nullish(__f) { raise CfError("Missing field 'exceptions' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'exceptions' on TraceItem") }
     {
   let __arr = __f
   let __out : Array[TraceException] = []
@@ -2371,7 +2371,7 @@ pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
   }
   let diagnostics_channel_events : Array[TraceDiagnosticChannelEvent] = {
     let __f = js_object_get(v, "diagnosticsChannelEvents")
-    if js_is_nullish(__f) { raise CfError("Missing field 'diagnosticsChannelEvents' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'diagnosticsChannelEvents' on TraceItem") }
     {
   let __arr = __f
   let __out : Array[TraceDiagnosticChannelEvent] = []
@@ -2424,27 +2424,27 @@ pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
   }
   let outcome : String = {
     let __f = js_object_get(v, "outcome")
-    if js_is_nullish(__f) { raise CfError("Missing field 'outcome' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'outcome' on TraceItem") }
     js_as_string(__f)
   }
   let execution_model : String = {
     let __f = js_object_get(v, "executionModel")
-    if js_is_nullish(__f) { raise CfError("Missing field 'executionModel' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'executionModel' on TraceItem") }
     js_as_string(__f)
   }
   let truncated : Bool = {
     let __f = js_object_get(v, "truncated")
-    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'truncated' on TraceItem") }
     js_as_bool(__f)
   }
   let cpu_time : Double = {
     let __f = js_object_get(v, "cpuTime")
-    if js_is_nullish(__f) { raise CfError("Missing field 'cpuTime' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'cpuTime' on TraceItem") }
     js_as_double(__f)
   }
   let wall_time : Double = {
     let __f = js_object_get(v, "wallTime")
-    if js_is_nullish(__f) { raise CfError("Missing field 'wallTime' on TraceItem") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'wallTime' on TraceItem") }
     js_as_double(__f)
   }
   { event, event_timestamp, logs, exceptions, diagnostics_channel_events, script_name, entrypoint, script_version, dispatch_namespace, script_tags, tail_attributes, preview, durable_object_id, outcome, execution_model, truncated, cpu_time, wall_time, }
@@ -2462,16 +2462,16 @@ pub(all) struct TraceLog {
 ///|
 pub fn TraceLog::from_js_value(v : JsValue) -> TraceLog raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceLog")
+    raise CfError::from_message("Expected object for TraceLog")
   }
   let timestamp : Double = {
     let __f = js_object_get(v, "timestamp")
-    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceLog") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'timestamp' on TraceLog") }
     js_as_double(__f)
   }
   let level : String = {
     let __f = js_object_get(v, "level")
-    if js_is_nullish(__f) { raise CfError("Missing field 'level' on TraceLog") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'level' on TraceLog") }
     js_as_string(__f)
   }
   let message : JsValue = js_object_get(v, "message")
@@ -2508,16 +2508,16 @@ pub(all) struct TraceLogErrorInfo {
 ///|
 pub fn TraceLogErrorInfo::from_js_value(v : JsValue) -> TraceLogErrorInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceLogErrorInfo")
+    raise CfError::from_message("Expected object for TraceLogErrorInfo")
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TraceLogErrorInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on TraceLogErrorInfo") }
     js_as_string(__f)
   }
   let message : String = {
     let __f = js_object_get(v, "message")
-    if js_is_nullish(__f) { raise CfError("Missing field 'message' on TraceLogErrorInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'message' on TraceLogErrorInfo") }
     js_as_string(__f)
   }
   let stack : String? = {
@@ -2539,21 +2539,21 @@ pub(all) struct TraceException {
 ///|
 pub fn TraceException::from_js_value(v : JsValue) -> TraceException raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceException")
+    raise CfError::from_message("Expected object for TraceException")
   }
   let timestamp : Double = {
     let __f = js_object_get(v, "timestamp")
-    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceException") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'timestamp' on TraceException") }
     js_as_double(__f)
   }
   let message : String = {
     let __f = js_object_get(v, "message")
-    if js_is_nullish(__f) { raise CfError("Missing field 'message' on TraceException") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'message' on TraceException") }
     js_as_string(__f)
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TraceException") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on TraceException") }
     js_as_string(__f)
   }
   let stack : String? = {
@@ -2574,16 +2574,16 @@ pub(all) struct TraceDiagnosticChannelEvent {
 ///|
 pub fn TraceDiagnosticChannelEvent::from_js_value(v : JsValue) -> TraceDiagnosticChannelEvent raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceDiagnosticChannelEvent")
+    raise CfError::from_message("Expected object for TraceDiagnosticChannelEvent")
   }
   let timestamp : Double = {
     let __f = js_object_get(v, "timestamp")
-    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceDiagnosticChannelEvent") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'timestamp' on TraceDiagnosticChannelEvent") }
     js_as_double(__f)
   }
   let channel : String = {
     let __f = js_object_get(v, "channel")
-    if js_is_nullish(__f) { raise CfError("Missing field 'channel' on TraceDiagnosticChannelEvent") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'channel' on TraceDiagnosticChannelEvent") }
     js_as_string(__f)
   }
   let message : JsValue = js_object_get(v, "message")
@@ -2601,7 +2601,7 @@ pub(all) struct ScriptVersion {
 ///|
 pub fn ScriptVersion::from_js_value(v : JsValue) -> ScriptVersion raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ScriptVersion")
+    raise CfError::from_message("Expected object for ScriptVersion")
   }
   let id : String? = {
     let __f = js_object_get(v, "id")
@@ -2629,21 +2629,21 @@ pub(all) struct TracePreviewInfo {
 ///|
 pub fn TracePreviewInfo::from_js_value(v : JsValue) -> TracePreviewInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TracePreviewInfo")
+    raise CfError::from_message("Expected object for TracePreviewInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on TracePreviewInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on TracePreviewInfo") }
     js_as_string(__f)
   }
   let slug : String = {
     let __f = js_object_get(v, "slug")
-    if js_is_nullish(__f) { raise CfError("Missing field 'slug' on TracePreviewInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'slug' on TracePreviewInfo") }
     js_as_string(__f)
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TracePreviewInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on TracePreviewInfo") }
     js_as_string(__f)
   }
   { id, slug, name, }
@@ -2659,7 +2659,7 @@ pub(all) struct TraceItemFetchEventInfo {
 ///|
 pub fn TraceItemFetchEventInfo::from_js_value(v : JsValue) -> TraceItemFetchEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemFetchEventInfo")
+    raise CfError::from_message("Expected object for TraceItemFetchEventInfo")
   }
   let response : TraceItemFetchEventInfoResponse? = {
     let __f = js_object_get(v, "response")
@@ -2667,7 +2667,7 @@ pub fn TraceItemFetchEventInfo::from_js_value(v : JsValue) -> TraceItemFetchEven
   }
   let request : TraceItemFetchEventInfoRequest = {
     let __f = js_object_get(v, "request")
-    if js_is_nullish(__f) { raise CfError("Missing field 'request' on TraceItemFetchEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'request' on TraceItemFetchEventInfo") }
     TraceItemFetchEventInfoRequest::from_js_value(__f)
   }
   { response, request, }
@@ -2685,7 +2685,7 @@ pub(all) struct TraceItemFetchEventInfoRequest {
 ///|
 pub fn TraceItemFetchEventInfoRequest::from_js_value(v : JsValue) -> TraceItemFetchEventInfoRequest raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemFetchEventInfoRequest")
+    raise CfError::from_message("Expected object for TraceItemFetchEventInfoRequest")
   }
   let cf : JsValue? = {
     let __f = js_object_get(v, "cf")
@@ -2693,17 +2693,17 @@ pub fn TraceItemFetchEventInfoRequest::from_js_value(v : JsValue) -> TraceItemFe
   }
   let headers : Map[String, String] = {
     let __f = js_object_get(v, "headers")
-    if js_is_nullish(__f) { raise CfError("Missing field 'headers' on TraceItemFetchEventInfoRequest") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'headers' on TraceItemFetchEventInfoRequest") }
     js_to_string_map(__f)
   }
   let method_ : String = {
     let __f = js_object_get(v, "method")
-    if js_is_nullish(__f) { raise CfError("Missing field 'method' on TraceItemFetchEventInfoRequest") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'method' on TraceItemFetchEventInfoRequest") }
     js_as_string(__f)
   }
   let url : String = {
     let __f = js_object_get(v, "url")
-    if js_is_nullish(__f) { raise CfError("Missing field 'url' on TraceItemFetchEventInfoRequest") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'url' on TraceItemFetchEventInfoRequest") }
     js_as_string(__f)
   }
   { cf, headers, method_, url, }
@@ -2718,11 +2718,11 @@ pub(all) struct TraceItemFetchEventInfoResponse {
 ///|
 pub fn TraceItemFetchEventInfoResponse::from_js_value(v : JsValue) -> TraceItemFetchEventInfoResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemFetchEventInfoResponse")
+    raise CfError::from_message("Expected object for TraceItemFetchEventInfoResponse")
   }
   let status : Double = {
     let __f = js_object_get(v, "status")
-    if js_is_nullish(__f) { raise CfError("Missing field 'status' on TraceItemFetchEventInfoResponse") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'status' on TraceItemFetchEventInfoResponse") }
     js_as_double(__f)
   }
   { status, }
@@ -2738,16 +2738,16 @@ pub(all) struct TraceItemScheduledEventInfo {
 ///|
 pub fn TraceItemScheduledEventInfo::from_js_value(v : JsValue) -> TraceItemScheduledEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemScheduledEventInfo")
+    raise CfError::from_message("Expected object for TraceItemScheduledEventInfo")
   }
   let scheduled_time : Double = {
     let __f = js_object_get(v, "scheduledTime")
-    if js_is_nullish(__f) { raise CfError("Missing field 'scheduledTime' on TraceItemScheduledEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'scheduledTime' on TraceItemScheduledEventInfo") }
     js_as_double(__f)
   }
   let cron : String = {
     let __f = js_object_get(v, "cron")
-    if js_is_nullish(__f) { raise CfError("Missing field 'cron' on TraceItemScheduledEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'cron' on TraceItemScheduledEventInfo") }
     js_as_string(__f)
   }
   { scheduled_time, cron, }
@@ -2763,16 +2763,16 @@ pub(all) struct TraceItemQueueEventInfo {
 ///|
 pub fn TraceItemQueueEventInfo::from_js_value(v : JsValue) -> TraceItemQueueEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemQueueEventInfo")
+    raise CfError::from_message("Expected object for TraceItemQueueEventInfo")
   }
   let queue : String = {
     let __f = js_object_get(v, "queue")
-    if js_is_nullish(__f) { raise CfError("Missing field 'queue' on TraceItemQueueEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'queue' on TraceItemQueueEventInfo") }
     js_as_string(__f)
   }
   let batch_size : Double = {
     let __f = js_object_get(v, "batchSize")
-    if js_is_nullish(__f) { raise CfError("Missing field 'batchSize' on TraceItemQueueEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'batchSize' on TraceItemQueueEventInfo") }
     js_as_double(__f)
   }
   { queue, batch_size, }
@@ -2789,21 +2789,21 @@ pub(all) struct TraceItemEmailEventInfo {
 ///|
 pub fn TraceItemEmailEventInfo::from_js_value(v : JsValue) -> TraceItemEmailEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemEmailEventInfo")
+    raise CfError::from_message("Expected object for TraceItemEmailEventInfo")
   }
   let mail_from : String = {
     let __f = js_object_get(v, "mailFrom")
-    if js_is_nullish(__f) { raise CfError("Missing field 'mailFrom' on TraceItemEmailEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'mailFrom' on TraceItemEmailEventInfo") }
     js_as_string(__f)
   }
   let rcpt_to : String = {
     let __f = js_object_get(v, "rcptTo")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rcptTo' on TraceItemEmailEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rcptTo' on TraceItemEmailEventInfo") }
     js_as_string(__f)
   }
   let raw_size : Double = {
     let __f = js_object_get(v, "rawSize")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rawSize' on TraceItemEmailEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rawSize' on TraceItemEmailEventInfo") }
     js_as_double(__f)
   }
   { mail_from, rcpt_to, raw_size, }
@@ -2818,11 +2818,11 @@ pub(all) struct TraceItemAlarmEventInfo {
 ///|
 pub fn TraceItemAlarmEventInfo::from_js_value(v : JsValue) -> TraceItemAlarmEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemAlarmEventInfo")
+    raise CfError::from_message("Expected object for TraceItemAlarmEventInfo")
   }
   let scheduled_time : JsDate = {
     let __f = js_object_get(v, "scheduledTime")
-    if js_is_nullish(__f) { raise CfError("Missing field 'scheduledTime' on TraceItemAlarmEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'scheduledTime' on TraceItemAlarmEventInfo") }
     JsDate::from_js_value(__f)
   }
   { scheduled_time, }
@@ -2837,11 +2837,11 @@ pub(all) struct TraceItemJsRpcEventInfo {
 ///|
 pub fn TraceItemJsRpcEventInfo::from_js_value(v : JsValue) -> TraceItemJsRpcEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemJsRpcEventInfo")
+    raise CfError::from_message("Expected object for TraceItemJsRpcEventInfo")
   }
   let rpc_method : String = {
     let __f = js_object_get(v, "rpcMethod")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rpcMethod' on TraceItemJsRpcEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rpcMethod' on TraceItemJsRpcEventInfo") }
     js_as_string(__f)
   }
   { rpc_method, }
@@ -2856,11 +2856,11 @@ pub(all) struct TraceItemTailEventInfo {
 ///|
 pub fn TraceItemTailEventInfo::from_js_value(v : JsValue) -> TraceItemTailEventInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemTailEventInfo")
+    raise CfError::from_message("Expected object for TraceItemTailEventInfo")
   }
   let consumed_events : Array[TraceItemTailEventInfoTailItem] = {
     let __f = js_object_get(v, "consumedEvents")
-    if js_is_nullish(__f) { raise CfError("Missing field 'consumedEvents' on TraceItemTailEventInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'consumedEvents' on TraceItemTailEventInfo") }
     {
   let __arr = __f
   let __out : Array[TraceItemTailEventInfoTailItem] = []
@@ -2883,7 +2883,7 @@ pub(all) struct TraceItemTailEventInfoTailItem {
 ///|
 pub fn TraceItemTailEventInfoTailItem::from_js_value(v : JsValue) -> TraceItemTailEventInfoTailItem raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TraceItemTailEventInfoTailItem")
+    raise CfError::from_message("Expected object for TraceItemTailEventInfoTailItem")
   }
   let script_name : String? = {
     let __f = js_object_get(v, "scriptName")
@@ -2903,21 +2903,21 @@ pub(all) struct TracingSpanContext {
 ///|
 pub fn TracingSpanContext::from_js_value(v : JsValue) -> TracingSpanContext raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TracingSpanContext")
+    raise CfError::from_message("Expected object for TracingSpanContext")
   }
   let trace_id : String = {
     let __f = js_object_get(v, "traceId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'traceId' on TracingSpanContext") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'traceId' on TracingSpanContext") }
     js_as_string(__f)
   }
   let span_id : String = {
     let __f = js_object_get(v, "spanId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'spanId' on TracingSpanContext") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'spanId' on TracingSpanContext") }
     js_as_string(__f)
   }
   let trace_flags : Double = {
     let __f = js_object_get(v, "traceFlags")
-    if js_is_nullish(__f) { raise CfError("Missing field 'traceFlags' on TracingSpanContext") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'traceFlags' on TracingSpanContext") }
     js_as_double(__f)
   }
   { trace_id, span_id, trace_flags, }
@@ -2942,11 +2942,11 @@ pub(all) struct TracingSpanStatus {
 ///|
 pub fn TracingSpanStatus::from_js_value(v : JsValue) -> TracingSpanStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for TracingSpanStatus")
+    raise CfError::from_message("Expected object for TracingSpanStatus")
   }
   let code : TracingSpanStatusCode = {
     let __f = js_object_get(v, "code")
-    if js_is_nullish(__f) { raise CfError("Missing field 'code' on TracingSpanStatus") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'code' on TracingSpanStatus") }
     TracingSpanStatusCode::from_js_value(__f)
   }
   let message : String? = {
@@ -2976,11 +2976,11 @@ pub(all) struct RateLimitOutcome {
 ///|
 pub fn RateLimitOutcome::from_js_value(v : JsValue) -> RateLimitOutcome raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for RateLimitOutcome")
+    raise CfError::from_message("Expected object for RateLimitOutcome")
   }
   let success : Bool = {
     let __f = js_object_get(v, "success")
-    if js_is_nullish(__f) { raise CfError("Missing field 'success' on RateLimitOutcome") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'success' on RateLimitOutcome") }
     js_as_bool(__f)
   }
   { success, }
@@ -3006,41 +3006,41 @@ pub(all) struct D1Meta {
 ///|
 pub fn D1Meta::from_js_value(v : JsValue) -> D1Meta raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for D1Meta")
+    raise CfError::from_message("Expected object for D1Meta")
   }
   let duration : Double = {
     let __f = js_object_get(v, "duration")
-    if js_is_nullish(__f) { raise CfError("Missing field 'duration' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'duration' on D1Meta") }
     js_as_double(__f)
   }
   let size_after : Double = {
     let __f = js_object_get(v, "size_after")
-    if js_is_nullish(__f) { raise CfError("Missing field 'size_after' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'size_after' on D1Meta") }
     js_as_double(__f)
   }
   let rows_read : Double = {
     let __f = js_object_get(v, "rows_read")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rows_read' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows_read' on D1Meta") }
     js_as_double(__f)
   }
   let rows_written : Double = {
     let __f = js_object_get(v, "rows_written")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rows_written' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows_written' on D1Meta") }
     js_as_double(__f)
   }
   let last_row_id : Double = {
     let __f = js_object_get(v, "last_row_id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'last_row_id' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'last_row_id' on D1Meta") }
     js_as_double(__f)
   }
   let changed_db : Bool = {
     let __f = js_object_get(v, "changed_db")
-    if js_is_nullish(__f) { raise CfError("Missing field 'changed_db' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'changed_db' on D1Meta") }
     js_as_bool(__f)
   }
   let changes : Double = {
     let __f = js_object_get(v, "changes")
-    if js_is_nullish(__f) { raise CfError("Missing field 'changes' on D1Meta") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'changes' on D1Meta") }
     js_as_double(__f)
   }
   let served_by_region : String? = {
@@ -3078,16 +3078,16 @@ pub(all) struct D1Result {
 ///|
 pub fn D1Result::from_js_value(v : JsValue) -> D1Result raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for D1Result")
+    raise CfError::from_message("Expected object for D1Result")
   }
   let success : Bool = {
     let __f = js_object_get(v, "success")
-    if js_is_nullish(__f) { raise CfError("Missing field 'success' on D1Result") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'success' on D1Result") }
     js_as_bool(__f)
   }
   let meta : D1Meta = {
     let __f = js_object_get(v, "meta")
-    if js_is_nullish(__f) { raise CfError("Missing field 'meta' on D1Result") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'meta' on D1Result") }
     D1Meta::from_js_value(__f)
   }
   let error : JsValue? = {
@@ -3096,7 +3096,7 @@ pub fn D1Result::from_js_value(v : JsValue) -> D1Result raise CfError {
   }
   let results : Array[JsValue] = {
     let __f = js_object_get(v, "results")
-    if js_is_nullish(__f) { raise CfError("Missing field 'results' on D1Result") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'results' on D1Result") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3120,16 +3120,16 @@ pub(all) struct D1ExecResult {
 ///|
 pub fn D1ExecResult::from_js_value(v : JsValue) -> D1ExecResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for D1ExecResult")
+    raise CfError::from_message("Expected object for D1ExecResult")
   }
   let count : Double = {
     let __f = js_object_get(v, "count")
-    if js_is_nullish(__f) { raise CfError("Missing field 'count' on D1ExecResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on D1ExecResult") }
     js_as_double(__f)
   }
   let duration : Double = {
     let __f = js_object_get(v, "duration")
-    if js_is_nullish(__f) { raise CfError("Missing field 'duration' on D1ExecResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'duration' on D1ExecResult") }
     js_as_double(__f)
   }
   { count, duration, }
@@ -3146,11 +3146,11 @@ pub(all) struct KVNamespaceListKey {
 ///|
 pub fn KVNamespaceListKey::from_js_value(v : JsValue) -> KVNamespaceListKey raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for KVNamespaceListKey")
+    raise CfError::from_message("Expected object for KVNamespaceListKey")
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on KVNamespaceListKey") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on KVNamespaceListKey") }
     js_as_string(__f)
   }
   let expiration : Double? = {
@@ -3176,16 +3176,16 @@ pub(all) struct KVNamespaceListResult {
 ///|
 pub fn KVNamespaceListResult::from_js_value(v : JsValue) -> KVNamespaceListResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for KVNamespaceListResult")
+    raise CfError::from_message("Expected object for KVNamespaceListResult")
   }
   let list_complete : Bool = {
     let __f = js_object_get(v, "list_complete")
-    if js_is_nullish(__f) { raise CfError("Missing field 'list_complete' on KVNamespaceListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'list_complete' on KVNamespaceListResult") }
     js_as_bool(__f)
   }
   let keys : Array[KVNamespaceListKey] = {
     let __f = js_object_get(v, "keys")
-    if js_is_nullish(__f) { raise CfError("Missing field 'keys' on KVNamespaceListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'keys' on KVNamespaceListResult") }
     {
   let __arr = __f
   let __out : Array[KVNamespaceListKey] = []
@@ -3217,16 +3217,16 @@ pub(all) struct CachePurgeResult {
 ///|
 pub fn CachePurgeResult::from_js_value(v : JsValue) -> CachePurgeResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for CachePurgeResult")
+    raise CfError::from_message("Expected object for CachePurgeResult")
   }
   let success : Bool = {
     let __f = js_object_get(v, "success")
-    if js_is_nullish(__f) { raise CfError("Missing field 'success' on CachePurgeResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'success' on CachePurgeResult") }
     js_as_bool(__f)
   }
   let errors : Array[JsValue] = {
     let __f = js_object_get(v, "errors")
-    if js_is_nullish(__f) { raise CfError("Missing field 'errors' on CachePurgeResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'errors' on CachePurgeResult") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3252,11 +3252,11 @@ pub(all) struct R2Objects {
 ///|
 pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for R2Objects")
+    raise CfError::from_message("Expected object for R2Objects")
   }
   let objects : Array[R2Object] = {
     let __f = js_object_get(v, "objects")
-    if js_is_nullish(__f) { raise CfError("Missing field 'objects' on R2Objects") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'objects' on R2Objects") }
     {
   let __arr = __f
   let __out : Array[R2Object] = []
@@ -3269,7 +3269,7 @@ pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
   }
   let delimited_prefixes : Array[String] = {
     let __f = js_object_get(v, "delimitedPrefixes")
-    if js_is_nullish(__f) { raise CfError("Missing field 'delimitedPrefixes' on R2Objects") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'delimitedPrefixes' on R2Objects") }
     {
   let __arr = __f
   let __out : Array[String] = []
@@ -3282,7 +3282,7 @@ pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
   }
   let truncated : Bool = {
     let __f = js_object_get(v, "truncated")
-    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on R2Objects") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'truncated' on R2Objects") }
     js_as_bool(__f)
   }
   let cursor : String? = {
@@ -3302,16 +3302,16 @@ pub(all) struct R2UploadedPart {
 ///|
 pub fn R2UploadedPart::from_js_value(v : JsValue) -> R2UploadedPart raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for R2UploadedPart")
+    raise CfError::from_message("Expected object for R2UploadedPart")
   }
   let part_number : Double = {
     let __f = js_object_get(v, "partNumber")
-    if js_is_nullish(__f) { raise CfError("Missing field 'partNumber' on R2UploadedPart") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'partNumber' on R2UploadedPart") }
     js_as_double(__f)
   }
   let etag : String = {
     let __f = js_object_get(v, "etag")
-    if js_is_nullish(__f) { raise CfError("Missing field 'etag' on R2UploadedPart") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'etag' on R2UploadedPart") }
     js_as_string(__f)
   }
   { part_number, etag, }
@@ -3337,26 +3337,26 @@ pub(all) struct VectorizeIndexInfo {
 ///|
 pub fn VectorizeIndexInfo::from_js_value(v : JsValue) -> VectorizeIndexInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for VectorizeIndexInfo")
+    raise CfError::from_message("Expected object for VectorizeIndexInfo")
   }
   let vector_count : Double = {
     let __f = js_object_get(v, "vectorCount")
-    if js_is_nullish(__f) { raise CfError("Missing field 'vectorCount' on VectorizeIndexInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'vectorCount' on VectorizeIndexInfo") }
     js_as_double(__f)
   }
   let dimensions : Double = {
     let __f = js_object_get(v, "dimensions")
-    if js_is_nullish(__f) { raise CfError("Missing field 'dimensions' on VectorizeIndexInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'dimensions' on VectorizeIndexInfo") }
     js_as_double(__f)
   }
   let processed_up_to_datetime : Double = {
     let __f = js_object_get(v, "processedUpToDatetime")
-    if js_is_nullish(__f) { raise CfError("Missing field 'processedUpToDatetime' on VectorizeIndexInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'processedUpToDatetime' on VectorizeIndexInfo") }
     js_as_double(__f)
   }
   let processed_up_to_mutation : Double = {
     let __f = js_object_get(v, "processedUpToMutation")
-    if js_is_nullish(__f) { raise CfError("Missing field 'processedUpToMutation' on VectorizeIndexInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'processedUpToMutation' on VectorizeIndexInfo") }
     js_as_double(__f)
   }
   { vector_count, dimensions, processed_up_to_datetime, processed_up_to_mutation, }
@@ -3374,16 +3374,16 @@ pub(all) struct VectorizeVector {
 ///|
 pub fn VectorizeVector::from_js_value(v : JsValue) -> VectorizeVector raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for VectorizeVector")
+    raise CfError::from_message("Expected object for VectorizeVector")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on VectorizeVector") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on VectorizeVector") }
     js_as_string(__f)
   }
   let values : Array[Double] = {
     let __f = js_object_get(v, "values")
-    if js_is_nullish(__f) { raise CfError("Missing field 'values' on VectorizeVector") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'values' on VectorizeVector") }
     js_to_double_array(__f)
   }
   let namespace_ : String? = {
@@ -3422,11 +3422,11 @@ pub(all) struct VectorizeAsyncMutation {
 ///|
 pub fn VectorizeAsyncMutation::from_js_value(v : JsValue) -> VectorizeAsyncMutation raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for VectorizeAsyncMutation")
+    raise CfError::from_message("Expected object for VectorizeAsyncMutation")
   }
   let mutation_id : String = {
     let __f = js_object_get(v, "mutationId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'mutationId' on VectorizeAsyncMutation") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'mutationId' on VectorizeAsyncMutation") }
     js_as_string(__f)
   }
   { mutation_id, }
@@ -3445,7 +3445,7 @@ pub(all) struct VectorizeMatch {
 ///|
 pub fn VectorizeMatch::from_js_value(v : JsValue) -> VectorizeMatch raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for VectorizeMatch")
+    raise CfError::from_message("Expected object for VectorizeMatch")
   }
   let values : Array[Double]? = {
     let __f = js_object_get(v, "values")
@@ -3453,7 +3453,7 @@ pub fn VectorizeMatch::from_js_value(v : JsValue) -> VectorizeMatch raise CfErro
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on VectorizeMatch") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on VectorizeMatch") }
     js_as_string(__f)
   }
   let namespace_ : String? = {
@@ -3466,7 +3466,7 @@ pub fn VectorizeMatch::from_js_value(v : JsValue) -> VectorizeMatch raise CfErro
   }
   let score : Double = {
     let __f = js_object_get(v, "score")
-    if js_is_nullish(__f) { raise CfError("Missing field 'score' on VectorizeMatch") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'score' on VectorizeMatch") }
     js_as_double(__f)
   }
   { values, id, namespace_, metadata, score, }
@@ -3482,11 +3482,11 @@ pub(all) struct VectorizeMatches {
 ///|
 pub fn VectorizeMatches::from_js_value(v : JsValue) -> VectorizeMatches raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for VectorizeMatches")
+    raise CfError::from_message("Expected object for VectorizeMatches")
   }
   let matches : Array[VectorizeMatch] = {
     let __f = js_object_get(v, "matches")
-    if js_is_nullish(__f) { raise CfError("Missing field 'matches' on VectorizeMatches") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'matches' on VectorizeMatches") }
     {
   let __arr = __f
   let __out : Array[VectorizeMatch] = []
@@ -3499,7 +3499,7 @@ pub fn VectorizeMatches::from_js_value(v : JsValue) -> VectorizeMatches raise Cf
   }
   let count : Double = {
     let __f = js_object_get(v, "count")
-    if js_is_nullish(__f) { raise CfError("Missing field 'count' on VectorizeMatches") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on VectorizeMatches") }
     js_as_double(__f)
   }
   { matches, count, }
@@ -3516,16 +3516,16 @@ pub(all) struct QueueMetrics {
 ///|
 pub fn QueueMetrics::from_js_value(v : JsValue) -> QueueMetrics raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for QueueMetrics")
+    raise CfError::from_message("Expected object for QueueMetrics")
   }
   let backlog_count : Double = {
     let __f = js_object_get(v, "backlogCount")
-    if js_is_nullish(__f) { raise CfError("Missing field 'backlogCount' on QueueMetrics") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'backlogCount' on QueueMetrics") }
     js_as_double(__f)
   }
   let backlog_bytes : Double = {
     let __f = js_object_get(v, "backlogBytes")
-    if js_is_nullish(__f) { raise CfError("Missing field 'backlogBytes' on QueueMetrics") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'backlogBytes' on QueueMetrics") }
     js_as_double(__f)
   }
   let oldest_message_timestamp : JsDate? = {
@@ -3544,7 +3544,7 @@ pub(all) struct QueueSendResponse {
 ///|
 pub fn QueueSendResponse::from_js_value(v : JsValue) -> QueueSendResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for QueueSendResponse")
+    raise CfError::from_message("Expected object for QueueSendResponse")
   }
   let metadata : JsValue = js_object_get(v, "metadata")
   { metadata, }
@@ -3559,7 +3559,7 @@ pub(all) struct QueueSendBatchResponse {
 ///|
 pub fn QueueSendBatchResponse::from_js_value(v : JsValue) -> QueueSendBatchResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for QueueSendBatchResponse")
+    raise CfError::from_message("Expected object for QueueSendBatchResponse")
   }
   let metadata : JsValue = js_object_get(v, "metadata")
   { metadata, }
@@ -3580,32 +3580,32 @@ pub(all) struct AiModelsSearchObject {
 ///|
 pub fn AiModelsSearchObject::from_js_value(v : JsValue) -> AiModelsSearchObject raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiModelsSearchObject")
+    raise CfError::from_message("Expected object for AiModelsSearchObject")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AiModelsSearchObject") }
     js_as_string(__f)
   }
   let source : Double = {
     let __f = js_object_get(v, "source")
-    if js_is_nullish(__f) { raise CfError("Missing field 'source' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'source' on AiModelsSearchObject") }
     js_as_double(__f)
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on AiModelsSearchObject") }
     js_as_string(__f)
   }
   let description : String = {
     let __f = js_object_get(v, "description")
-    if js_is_nullish(__f) { raise CfError("Missing field 'description' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'description' on AiModelsSearchObject") }
     js_as_string(__f)
   }
   let task : JsValue = js_object_get(v, "task")
   let tags : Array[String] = {
     let __f = js_object_get(v, "tags")
-    if js_is_nullish(__f) { raise CfError("Missing field 'tags' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'tags' on AiModelsSearchObject") }
     {
   let __arr = __f
   let __out : Array[String] = []
@@ -3618,7 +3618,7 @@ pub fn AiModelsSearchObject::from_js_value(v : JsValue) -> AiModelsSearchObject 
   }
   let properties : Array[JsValue] = {
     let __f = js_object_get(v, "properties")
-    if js_is_nullish(__f) { raise CfError("Missing field 'properties' on AiModelsSearchObject") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'properties' on AiModelsSearchObject") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3641,11 +3641,11 @@ pub(all) struct AiAsyncBatchResponse {
 ///|
 pub fn AiAsyncBatchResponse::from_js_value(v : JsValue) -> AiAsyncBatchResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiAsyncBatchResponse")
+    raise CfError::from_message("Expected object for AiAsyncBatchResponse")
   }
   let request_id : String = {
     let __f = js_object_get(v, "request_id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'request_id' on AiAsyncBatchResponse") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'request_id' on AiAsyncBatchResponse") }
     js_as_string(__f)
   }
   { request_id, }
@@ -3662,11 +3662,11 @@ pub(all) struct InstanceStatus {
 ///|
 pub fn InstanceStatus::from_js_value(v : JsValue) -> InstanceStatus raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for InstanceStatus")
+    raise CfError::from_message("Expected object for InstanceStatus")
   }
   let status : InstanceStatusStatus = {
     let __f = js_object_get(v, "status")
-    if js_is_nullish(__f) { raise CfError("Missing field 'status' on InstanceStatus") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'status' on InstanceStatus") }
     InstanceStatusStatus::from_js_value(__f)
   }
   let error : JsValue? = {
@@ -3690,11 +3690,11 @@ pub(all) struct WorkflowBatchDeleteResult {
 ///|
 pub fn WorkflowBatchDeleteResult::from_js_value(v : JsValue) -> WorkflowBatchDeleteResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for WorkflowBatchDeleteResult")
+    raise CfError::from_message("Expected object for WorkflowBatchDeleteResult")
   }
   let deleted : Array[JsValue] = {
     let __f = js_object_get(v, "deleted")
-    if js_is_nullish(__f) { raise CfError("Missing field 'deleted' on WorkflowBatchDeleteResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'deleted' on WorkflowBatchDeleteResult") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3707,7 +3707,7 @@ pub fn WorkflowBatchDeleteResult::from_js_value(v : JsValue) -> WorkflowBatchDel
   }
   let errors : Array[JsValue] = {
     let __f = js_object_get(v, "errors")
-    if js_is_nullish(__f) { raise CfError("Missing field 'errors' on WorkflowBatchDeleteResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'errors' on WorkflowBatchDeleteResult") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3730,11 +3730,11 @@ pub(all) struct EmailSendResult {
 ///|
 pub fn EmailSendResult::from_js_value(v : JsValue) -> EmailSendResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for EmailSendResult")
+    raise CfError::from_message("Expected object for EmailSendResult")
   }
   let message_id : String = {
     let __f = js_object_get(v, "messageId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'messageId' on EmailSendResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'messageId' on EmailSendResult") }
     js_as_string(__f)
   }
   { message_id, }
@@ -3750,16 +3750,16 @@ pub(all) struct ContainerInfo {
 ///|
 pub fn ContainerInfo::from_js_value(v : JsValue) -> ContainerInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ContainerInfo")
+    raise CfError::from_message("Expected object for ContainerInfo")
   }
   let labels : Map[String, String] = {
     let __f = js_object_get(v, "labels")
-    if js_is_nullish(__f) { raise CfError("Missing field 'labels' on ContainerInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'labels' on ContainerInfo") }
     js_to_string_map(__f)
   }
   let image : String = {
     let __f = js_object_get(v, "image")
-    if js_is_nullish(__f) { raise CfError("Missing field 'image' on ContainerInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'image' on ContainerInfo") }
     js_as_string(__f)
   }
   { labels, image, }
@@ -3776,16 +3776,16 @@ pub(all) struct ContainerSnapshot {
 ///|
 pub fn ContainerSnapshot::from_js_value(v : JsValue) -> ContainerSnapshot raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ContainerSnapshot")
+    raise CfError::from_message("Expected object for ContainerSnapshot")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ContainerSnapshot") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on ContainerSnapshot") }
     js_as_string(__f)
   }
   let size : Double = {
     let __f = js_object_get(v, "size")
-    if js_is_nullish(__f) { raise CfError("Missing field 'size' on ContainerSnapshot") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'size' on ContainerSnapshot") }
     js_as_double(__f)
   }
   let name : String? = {
@@ -3810,21 +3810,21 @@ pub(all) struct BrowserRunDevToolsTarget {
 ///|
 pub fn BrowserRunDevToolsTarget::from_js_value(v : JsValue) -> BrowserRunDevToolsTarget raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunDevToolsTarget")
+    raise CfError::from_message("Expected object for BrowserRunDevToolsTarget")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on BrowserRunDevToolsTarget") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on BrowserRunDevToolsTarget") }
     js_as_string(__f)
   }
   let type_ : String = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError("Missing field 'type' on BrowserRunDevToolsTarget") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on BrowserRunDevToolsTarget") }
     js_as_string(__f)
   }
   let url : String = {
     let __f = js_object_get(v, "url")
-    if js_is_nullish(__f) { raise CfError("Missing field 'url' on BrowserRunDevToolsTarget") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'url' on BrowserRunDevToolsTarget") }
     js_as_string(__f)
   }
   let title : String? = {
@@ -3856,11 +3856,11 @@ pub(all) struct BrowserRunAcquireResult {
 ///|
 pub fn BrowserRunAcquireResult::from_js_value(v : JsValue) -> BrowserRunAcquireResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunAcquireResult")
+    raise CfError::from_message("Expected object for BrowserRunAcquireResult")
   }
   let session_id : String = {
     let __f = js_object_get(v, "sessionId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'sessionId' on BrowserRunAcquireResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'sessionId' on BrowserRunAcquireResult") }
     js_as_string(__f)
   }
   let targets : Array[BrowserRunDevToolsTarget]? = {
@@ -3897,11 +3897,11 @@ pub(all) struct BrowserRunSession {
 ///|
 pub fn BrowserRunSession::from_js_value(v : JsValue) -> BrowserRunSession raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunSession")
+    raise CfError::from_message("Expected object for BrowserRunSession")
   }
   let session_id : String = {
     let __f = js_object_get(v, "sessionId")
-    if js_is_nullish(__f) { raise CfError("Missing field 'sessionId' on BrowserRunSession") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'sessionId' on BrowserRunSession") }
     js_as_string(__f)
   }
   let start_time : Double? = {
@@ -3960,11 +3960,11 @@ pub(all) struct BrowserRunLimits {
 ///|
 pub fn BrowserRunLimits::from_js_value(v : JsValue) -> BrowserRunLimits raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunLimits")
+    raise CfError::from_message("Expected object for BrowserRunLimits")
   }
   let active_sessions : Array[JsValue] = {
     let __f = js_object_get(v, "activeSessions")
-    if js_is_nullish(__f) { raise CfError("Missing field 'activeSessions' on BrowserRunLimits") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'activeSessions' on BrowserRunLimits") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -3977,17 +3977,17 @@ pub fn BrowserRunLimits::from_js_value(v : JsValue) -> BrowserRunLimits raise Cf
   }
   let max_concurrent_sessions : Double = {
     let __f = js_object_get(v, "maxConcurrentSessions")
-    if js_is_nullish(__f) { raise CfError("Missing field 'maxConcurrentSessions' on BrowserRunLimits") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'maxConcurrentSessions' on BrowserRunLimits") }
     js_as_double(__f)
   }
   let allowed_browser_acquisitions : Double = {
     let __f = js_object_get(v, "allowedBrowserAcquisitions")
-    if js_is_nullish(__f) { raise CfError("Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits") }
     js_as_double(__f)
   }
   let time_until_next_allowed_browser_acquisition : Double = {
     let __f = js_object_get(v, "timeUntilNextAllowedBrowserAcquisition")
-    if js_is_nullish(__f) { raise CfError("Missing field 'timeUntilNextAllowedBrowserAcquisition' on BrowserRunLimits") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'timeUntilNextAllowedBrowserAcquisition' on BrowserRunLimits") }
     js_as_double(__f)
   }
   let used_browser_time_seconds : Double? = {
@@ -4006,11 +4006,11 @@ pub(all) struct BrowserRunCloseSessionResult {
 ///|
 pub fn BrowserRunCloseSessionResult::from_js_value(v : JsValue) -> BrowserRunCloseSessionResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunCloseSessionResult")
+    raise CfError::from_message("Expected object for BrowserRunCloseSessionResult")
   }
   let status : BrowserRunCloseSessionStatus = {
     let __f = js_object_get(v, "status")
-    if js_is_nullish(__f) { raise CfError("Missing field 'status' on BrowserRunCloseSessionResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'status' on BrowserRunCloseSessionResult") }
     BrowserRunCloseSessionStatus::from_js_value(__f)
   }
   { status, }
@@ -4025,11 +4025,11 @@ pub(all) struct BrowserRunTargetActionResult {
 ///|
 pub fn BrowserRunTargetActionResult::from_js_value(v : JsValue) -> BrowserRunTargetActionResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunTargetActionResult")
+    raise CfError::from_message("Expected object for BrowserRunTargetActionResult")
   }
   let message : String = {
     let __f = js_object_get(v, "message")
-    if js_is_nullish(__f) { raise CfError("Missing field 'message' on BrowserRunTargetActionResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'message' on BrowserRunTargetActionResult") }
     js_as_string(__f)
   }
   { message, }
@@ -4047,21 +4047,21 @@ pub(all) struct BrowserRunLiveView {
 ///|
 pub fn BrowserRunLiveView::from_js_value(v : JsValue) -> BrowserRunLiveView raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunLiveView")
+    raise CfError::from_message("Expected object for BrowserRunLiveView")
   }
   let web_socket_debugger_url : String = {
     let __f = js_object_get(v, "webSocketDebuggerUrl")
-    if js_is_nullish(__f) { raise CfError("Missing field 'webSocketDebuggerUrl' on BrowserRunLiveView") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'webSocketDebuggerUrl' on BrowserRunLiveView") }
     js_as_string(__f)
   }
   let devtools_frontend_url : String = {
     let __f = js_object_get(v, "devtoolsFrontendUrl")
-    if js_is_nullish(__f) { raise CfError("Missing field 'devtoolsFrontendUrl' on BrowserRunLiveView") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'devtoolsFrontendUrl' on BrowserRunLiveView") }
     js_as_string(__f)
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on BrowserRunLiveView") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on BrowserRunLiveView") }
     js_as_string(__f)
   }
   let options : JsValue = js_object_get(v, "options")
@@ -4082,36 +4082,36 @@ pub(all) struct BrowserRunDevToolsVersion {
 ///|
 pub fn BrowserRunDevToolsVersion::from_js_value(v : JsValue) -> BrowserRunDevToolsVersion raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunDevToolsVersion")
+    raise CfError::from_message("Expected object for BrowserRunDevToolsVersion")
   }
   let browser : String = {
     let __f = js_object_get(v, "Browser")
-    if js_is_nullish(__f) { raise CfError("Missing field 'Browser' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'Browser' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   let protocol_version : String = {
     let __f = js_object_get(v, "Protocol-Version")
-    if js_is_nullish(__f) { raise CfError("Missing field 'Protocol-Version' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'Protocol-Version' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   let user_agent : String = {
     let __f = js_object_get(v, "User-Agent")
-    if js_is_nullish(__f) { raise CfError("Missing field 'User-Agent' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'User-Agent' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   let v8_version : String = {
     let __f = js_object_get(v, "V8-Version")
-    if js_is_nullish(__f) { raise CfError("Missing field 'V8-Version' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'V8-Version' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   let web_kit_version : String = {
     let __f = js_object_get(v, "WebKit-Version")
-    if js_is_nullish(__f) { raise CfError("Missing field 'WebKit-Version' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'WebKit-Version' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   let web_socket_debugger_url : String = {
     let __f = js_object_get(v, "webSocketDebuggerUrl")
-    if js_is_nullish(__f) { raise CfError("Missing field 'webSocketDebuggerUrl' on BrowserRunDevToolsVersion") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'webSocketDebuggerUrl' on BrowserRunDevToolsVersion") }
     js_as_string(__f)
   }
   { browser, protocol_version, user_agent, v8_version, web_kit_version, web_socket_debugger_url, }
@@ -4127,11 +4127,11 @@ pub(all) struct BrowserRunDevToolsProtocol {
 ///|
 pub fn BrowserRunDevToolsProtocol::from_js_value(v : JsValue) -> BrowserRunDevToolsProtocol raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for BrowserRunDevToolsProtocol")
+    raise CfError::from_message("Expected object for BrowserRunDevToolsProtocol")
   }
   let domains : Array[JsValue] = {
     let __f = js_object_get(v, "domains")
-    if js_is_nullish(__f) { raise CfError("Missing field 'domains' on BrowserRunDevToolsProtocol") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'domains' on BrowserRunDevToolsProtocol") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -4170,21 +4170,21 @@ pub(all) struct AiSearchItemInfo {
 ///|
 pub fn AiSearchItemInfo::from_js_value(v : JsValue) -> AiSearchItemInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiSearchItemInfo")
+    raise CfError::from_message("Expected object for AiSearchItemInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchItemInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AiSearchItemInfo") }
     js_as_string(__f)
   }
   let key : String = {
     let __f = js_object_get(v, "key")
-    if js_is_nullish(__f) { raise CfError("Missing field 'key' on AiSearchItemInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'key' on AiSearchItemInfo") }
     js_as_string(__f)
   }
   let status : AiSearchItemInfoStatus = {
     let __f = js_object_get(v, "status")
-    if js_is_nullish(__f) { raise CfError("Missing field 'status' on AiSearchItemInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'status' on AiSearchItemInfo") }
     AiSearchItemInfoStatus::from_js_value(__f)
   }
   let next_action : AiSearchItemInfoNextAction? = {
@@ -4270,11 +4270,11 @@ pub(all) struct AiSearchInstanceInfo {
 ///|
 pub fn AiSearchInstanceInfo::from_js_value(v : JsValue) -> AiSearchInstanceInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiSearchInstanceInfo")
+    raise CfError::from_message("Expected object for AiSearchInstanceInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchInstanceInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AiSearchInstanceInfo") }
     js_as_string(__f)
   }
   let type_ : String? = {
@@ -4428,7 +4428,7 @@ pub(all) struct AiSearchStatsResponse {
 ///|
 pub fn AiSearchStatsResponse::from_js_value(v : JsValue) -> AiSearchStatsResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiSearchStatsResponse")
+    raise CfError::from_message("Expected object for AiSearchStatsResponse")
   }
   let queued : Double? = {
     let __f = js_object_get(v, "queued")
@@ -4480,16 +4480,16 @@ pub(all) struct AiSearchJobInfo {
 ///|
 pub fn AiSearchJobInfo::from_js_value(v : JsValue) -> AiSearchJobInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AiSearchJobInfo")
+    raise CfError::from_message("Expected object for AiSearchJobInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchJobInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AiSearchJobInfo") }
     js_as_string(__f)
   }
   let source : AiSearchJobSource = {
     let __f = js_object_get(v, "source")
-    if js_is_nullish(__f) { raise CfError("Missing field 'source' on AiSearchJobInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'source' on AiSearchJobInfo") }
     AiSearchJobSource::from_js_value(__f)
   }
   let description : String? = {
@@ -4530,26 +4530,26 @@ pub(all) struct AgentMemoryMemory {
 ///|
 pub fn AgentMemoryMemory::from_js_value(v : JsValue) -> AgentMemoryMemory raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryMemory")
+    raise CfError::from_message("Expected object for AgentMemoryMemory")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryMemory") }
     js_as_string(__f)
   }
   let type_ : AgentMemoryMemoryType = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError("Missing field 'type' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on AgentMemoryMemory") }
     AgentMemoryMemoryType::from_js_value(__f)
   }
   let summary : String = {
     let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryMemory") }
     js_as_string(__f)
   }
   let content : String = {
     let __f = js_object_get(v, "content")
-    if js_is_nullish(__f) { raise CfError("Missing field 'content' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'content' on AgentMemoryMemory") }
     js_as_string(__f)
   }
   let session_id : String? = {
@@ -4558,12 +4558,12 @@ pub fn AgentMemoryMemory::from_js_value(v : JsValue) -> AgentMemoryMemory raise 
   }
   let created_at : JsDate = {
     let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on AgentMemoryMemory") }
     JsDate::from_js_value(__f)
   }
   let updated_at : JsDate = {
     let __f = js_object_get(v, "updatedAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on AgentMemoryMemory") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updatedAt' on AgentMemoryMemory") }
     JsDate::from_js_value(__f)
   }
   { id, type_, summary, content, session_id, created_at, updated_at, }
@@ -4583,21 +4583,21 @@ pub(all) struct AgentMemoryMemoryListEntry {
 ///|
 pub fn AgentMemoryMemoryListEntry::from_js_value(v : JsValue) -> AgentMemoryMemoryListEntry raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryMemoryListEntry")
+    raise CfError::from_message("Expected object for AgentMemoryMemoryListEntry")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryMemoryListEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryMemoryListEntry") }
     js_as_string(__f)
   }
   let type_ : AgentMemoryMemoryType = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError("Missing field 'type' on AgentMemoryMemoryListEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on AgentMemoryMemoryListEntry") }
     AgentMemoryMemoryType::from_js_value(__f)
   }
   let summary : String = {
     let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryMemoryListEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryMemoryListEntry") }
     js_as_string(__f)
   }
   let session_id : String? = {
@@ -4606,12 +4606,12 @@ pub fn AgentMemoryMemoryListEntry::from_js_value(v : JsValue) -> AgentMemoryMemo
   }
   let created_at : JsDate = {
     let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on AgentMemoryMemoryListEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on AgentMemoryMemoryListEntry") }
     JsDate::from_js_value(__f)
   }
   let updated_at : JsDate = {
     let __f = js_object_get(v, "updatedAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on AgentMemoryMemoryListEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updatedAt' on AgentMemoryMemoryListEntry") }
     JsDate::from_js_value(__f)
   }
   { id, type_, summary, session_id, created_at, updated_at, }
@@ -4629,16 +4629,16 @@ pub(all) struct AgentMemoryScoredCandidate {
 ///|
 pub fn AgentMemoryScoredCandidate::from_js_value(v : JsValue) -> AgentMemoryScoredCandidate raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryScoredCandidate")
+    raise CfError::from_message("Expected object for AgentMemoryScoredCandidate")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on AgentMemoryScoredCandidate") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on AgentMemoryScoredCandidate") }
     js_as_string(__f)
   }
   let summary : String = {
     let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryScoredCandidate") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryScoredCandidate") }
     js_as_string(__f)
   }
   let session_id : String? = {
@@ -4647,7 +4647,7 @@ pub fn AgentMemoryScoredCandidate::from_js_value(v : JsValue) -> AgentMemoryScor
   }
   let score : Double = {
     let __f = js_object_get(v, "score")
-    if js_is_nullish(__f) { raise CfError("Missing field 'score' on AgentMemoryScoredCandidate") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'score' on AgentMemoryScoredCandidate") }
     js_as_double(__f)
   }
   { id, summary, session_id, score, }
@@ -4662,11 +4662,11 @@ pub(all) struct AgentMemoryGetSummaryResponse {
 ///|
 pub fn AgentMemoryGetSummaryResponse::from_js_value(v : JsValue) -> AgentMemoryGetSummaryResponse raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryGetSummaryResponse")
+    raise CfError::from_message("Expected object for AgentMemoryGetSummaryResponse")
   }
   let summary : String = {
     let __f = js_object_get(v, "summary")
-    if js_is_nullish(__f) { raise CfError("Missing field 'summary' on AgentMemoryGetSummaryResponse") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'summary' on AgentMemoryGetSummaryResponse") }
     js_as_string(__f)
   }
   { summary, }
@@ -4683,21 +4683,21 @@ pub(all) struct AgentMemoryRecallResult {
 ///|
 pub fn AgentMemoryRecallResult::from_js_value(v : JsValue) -> AgentMemoryRecallResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryRecallResult")
+    raise CfError::from_message("Expected object for AgentMemoryRecallResult")
   }
   let count : Double = {
     let __f = js_object_get(v, "count")
-    if js_is_nullish(__f) { raise CfError("Missing field 'count' on AgentMemoryRecallResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on AgentMemoryRecallResult") }
     js_as_double(__f)
   }
   let answer : String = {
     let __f = js_object_get(v, "answer")
-    if js_is_nullish(__f) { raise CfError("Missing field 'answer' on AgentMemoryRecallResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'answer' on AgentMemoryRecallResult") }
     js_as_string(__f)
   }
   let candidates : Array[AgentMemoryScoredCandidate] = {
     let __f = js_object_get(v, "candidates")
-    if js_is_nullish(__f) { raise CfError("Missing field 'candidates' on AgentMemoryRecallResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'candidates' on AgentMemoryRecallResult") }
     {
   let __arr = __f
   let __out : Array[AgentMemoryScoredCandidate] = []
@@ -4721,11 +4721,11 @@ pub(all) struct AgentMemoryListMemoriesResult {
 ///|
 pub fn AgentMemoryListMemoriesResult::from_js_value(v : JsValue) -> AgentMemoryListMemoriesResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AgentMemoryListMemoriesResult")
+    raise CfError::from_message("Expected object for AgentMemoryListMemoriesResult")
   }
   let memories : Array[AgentMemoryMemoryListEntry] = {
     let __f = js_object_get(v, "memories")
-    if js_is_nullish(__f) { raise CfError("Missing field 'memories' on AgentMemoryListMemoriesResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'memories' on AgentMemoryListMemoriesResult") }
     {
   let __arr = __f
   let __out : Array[AgentMemoryMemoryListEntry] = []
@@ -4754,21 +4754,21 @@ pub(all) struct AnalyticsSQLStatistics {
 ///|
 pub fn AnalyticsSQLStatistics::from_js_value(v : JsValue) -> AnalyticsSQLStatistics raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AnalyticsSQLStatistics")
+    raise CfError::from_message("Expected object for AnalyticsSQLStatistics")
   }
   let elapsed_ms : Double = {
     let __f = js_object_get(v, "elapsed_ms")
-    if js_is_nullish(__f) { raise CfError("Missing field 'elapsed_ms' on AnalyticsSQLStatistics") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'elapsed_ms' on AnalyticsSQLStatistics") }
     js_as_double(__f)
   }
   let rows_read : Double = {
     let __f = js_object_get(v, "rows_read")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rows_read' on AnalyticsSQLStatistics") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows_read' on AnalyticsSQLStatistics") }
     js_as_double(__f)
   }
   let bytes_read : Double = {
     let __f = js_object_get(v, "bytes_read")
-    if js_is_nullish(__f) { raise CfError("Missing field 'bytes_read' on AnalyticsSQLStatistics") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'bytes_read' on AnalyticsSQLStatistics") }
     js_as_double(__f)
   }
   { elapsed_ms, rows_read, bytes_read, }
@@ -4785,11 +4785,11 @@ pub(all) struct AnalyticsSQLResult {
 ///|
 pub fn AnalyticsSQLResult::from_js_value(v : JsValue) -> AnalyticsSQLResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for AnalyticsSQLResult")
+    raise CfError::from_message("Expected object for AnalyticsSQLResult")
   }
   let data : Array[JsValue] = {
     let __f = js_object_get(v, "data")
-    if js_is_nullish(__f) { raise CfError("Missing field 'data' on AnalyticsSQLResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'data' on AnalyticsSQLResult") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -4802,12 +4802,12 @@ pub fn AnalyticsSQLResult::from_js_value(v : JsValue) -> AnalyticsSQLResult rais
   }
   let rows : Double = {
     let __f = js_object_get(v, "rows")
-    if js_is_nullish(__f) { raise CfError("Missing field 'rows' on AnalyticsSQLResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows' on AnalyticsSQLResult") }
     js_as_double(__f)
   }
   let statistics : AnalyticsSQLStatistics = {
     let __f = js_object_get(v, "statistics")
-    if js_is_nullish(__f) { raise CfError("Missing field 'statistics' on AnalyticsSQLResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'statistics' on AnalyticsSQLResult") }
     AnalyticsSQLStatistics::from_js_value(__f)
   }
   { data, rows, statistics, }
@@ -4831,16 +4831,16 @@ pub(all) struct ArtifactsRepoInfo {
 ///|
 pub fn ArtifactsRepoInfo::from_js_value(v : JsValue) -> ArtifactsRepoInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsRepoInfo")
+    raise CfError::from_message("Expected object for ArtifactsRepoInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   let description : String? = {
@@ -4849,17 +4849,17 @@ pub fn ArtifactsRepoInfo::from_js_value(v : JsValue) -> ArtifactsRepoInfo raise 
   }
   let default_branch : String = {
     let __f = js_object_get(v, "defaultBranch")
-    if js_is_nullish(__f) { raise CfError("Missing field 'defaultBranch' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'defaultBranch' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   let created_at : String = {
     let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   let updated_at : String = {
     let __f = js_object_get(v, "updatedAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'updatedAt' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updatedAt' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   let last_push_at : String? = {
@@ -4872,12 +4872,12 @@ pub fn ArtifactsRepoInfo::from_js_value(v : JsValue) -> ArtifactsRepoInfo raise 
   }
   let read_only : Bool = {
     let __f = js_object_get(v, "readOnly")
-    if js_is_nullish(__f) { raise CfError("Missing field 'readOnly' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'readOnly' on ArtifactsRepoInfo") }
     js_as_bool(__f)
   }
   let remote : String = {
     let __f = js_object_get(v, "remote")
-    if js_is_nullish(__f) { raise CfError("Missing field 'remote' on ArtifactsRepoInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'remote' on ArtifactsRepoInfo") }
     js_as_string(__f)
   }
   { id, name, description, default_branch, created_at, updated_at, last_push_at, source, read_only, remote, }
@@ -4897,16 +4897,16 @@ pub(all) struct ArtifactsCreateRepoResult {
 ///|
 pub fn ArtifactsCreateRepoResult::from_js_value(v : JsValue) -> ArtifactsCreateRepoResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsCreateRepoResult")
+    raise CfError::from_message("Expected object for ArtifactsCreateRepoResult")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsCreateRepoResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on ArtifactsCreateRepoResult") }
     js_as_string(__f)
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsCreateRepoResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on ArtifactsCreateRepoResult") }
     js_as_string(__f)
   }
   let description : String? = {
@@ -4915,17 +4915,17 @@ pub fn ArtifactsCreateRepoResult::from_js_value(v : JsValue) -> ArtifactsCreateR
   }
   let default_branch : String = {
     let __f = js_object_get(v, "defaultBranch")
-    if js_is_nullish(__f) { raise CfError("Missing field 'defaultBranch' on ArtifactsCreateRepoResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'defaultBranch' on ArtifactsCreateRepoResult") }
     js_as_string(__f)
   }
   let remote : String = {
     let __f = js_object_get(v, "remote")
-    if js_is_nullish(__f) { raise CfError("Missing field 'remote' on ArtifactsCreateRepoResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'remote' on ArtifactsCreateRepoResult") }
     js_as_string(__f)
   }
   let token : String = {
     let __f = js_object_get(v, "token")
-    if js_is_nullish(__f) { raise CfError("Missing field 'token' on ArtifactsCreateRepoResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'token' on ArtifactsCreateRepoResult") }
     js_as_string(__f)
   }
   { id, name, description, default_branch, remote, token, }
@@ -4942,11 +4942,11 @@ pub(all) struct ArtifactsRepoListResult {
 ///|
 pub fn ArtifactsRepoListResult::from_js_value(v : JsValue) -> ArtifactsRepoListResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsRepoListResult")
+    raise CfError::from_message("Expected object for ArtifactsRepoListResult")
   }
   let repos : Array[JsValue] = {
     let __f = js_object_get(v, "repos")
-    if js_is_nullish(__f) { raise CfError("Missing field 'repos' on ArtifactsRepoListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'repos' on ArtifactsRepoListResult") }
     {
   let __arr = __f
   let __out : Array[JsValue] = []
@@ -4959,7 +4959,7 @@ pub fn ArtifactsRepoListResult::from_js_value(v : JsValue) -> ArtifactsRepoListR
   }
   let total : Double = {
     let __f = js_object_get(v, "total")
-    if js_is_nullish(__f) { raise CfError("Missing field 'total' on ArtifactsRepoListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'total' on ArtifactsRepoListResult") }
     js_as_double(__f)
   }
   let cursor : String? = {
@@ -4981,26 +4981,26 @@ pub(all) struct ArtifactsCreateTokenResult {
 ///|
 pub fn ArtifactsCreateTokenResult::from_js_value(v : JsValue) -> ArtifactsCreateTokenResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsCreateTokenResult")
+    raise CfError::from_message("Expected object for ArtifactsCreateTokenResult")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsCreateTokenResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on ArtifactsCreateTokenResult") }
     js_as_string(__f)
   }
   let plaintext : String = {
     let __f = js_object_get(v, "plaintext")
-    if js_is_nullish(__f) { raise CfError("Missing field 'plaintext' on ArtifactsCreateTokenResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'plaintext' on ArtifactsCreateTokenResult") }
     js_as_string(__f)
   }
   let scope : ArtifactsTokenScope = {
     let __f = js_object_get(v, "scope")
-    if js_is_nullish(__f) { raise CfError("Missing field 'scope' on ArtifactsCreateTokenResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'scope' on ArtifactsCreateTokenResult") }
     ArtifactsTokenScope::from_js_value(__f)
   }
   let expires_at : String = {
     let __f = js_object_get(v, "expiresAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'expiresAt' on ArtifactsCreateTokenResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'expiresAt' on ArtifactsCreateTokenResult") }
     js_as_string(__f)
   }
   { id, plaintext, scope, expires_at, }
@@ -5019,31 +5019,31 @@ pub(all) struct ArtifactsTokenInfo {
 ///|
 pub fn ArtifactsTokenInfo::from_js_value(v : JsValue) -> ArtifactsTokenInfo raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsTokenInfo")
+    raise CfError::from_message("Expected object for ArtifactsTokenInfo")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on ArtifactsTokenInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on ArtifactsTokenInfo") }
     js_as_string(__f)
   }
   let scope : ArtifactsTokenScope = {
     let __f = js_object_get(v, "scope")
-    if js_is_nullish(__f) { raise CfError("Missing field 'scope' on ArtifactsTokenInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'scope' on ArtifactsTokenInfo") }
     ArtifactsTokenScope::from_js_value(__f)
   }
   let state : ArtifactsTokenState = {
     let __f = js_object_get(v, "state")
-    if js_is_nullish(__f) { raise CfError("Missing field 'state' on ArtifactsTokenInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'state' on ArtifactsTokenInfo") }
     ArtifactsTokenState::from_js_value(__f)
   }
   let created_at : String = {
     let __f = js_object_get(v, "createdAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'createdAt' on ArtifactsTokenInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'createdAt' on ArtifactsTokenInfo") }
     js_as_string(__f)
   }
   let expires_at : String = {
     let __f = js_object_get(v, "expiresAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'expiresAt' on ArtifactsTokenInfo") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'expiresAt' on ArtifactsTokenInfo") }
     js_as_string(__f)
   }
   { id, scope, state, created_at, expires_at, }
@@ -5059,11 +5059,11 @@ pub(all) struct ArtifactsTokenListResult {
 ///|
 pub fn ArtifactsTokenListResult::from_js_value(v : JsValue) -> ArtifactsTokenListResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsTokenListResult")
+    raise CfError::from_message("Expected object for ArtifactsTokenListResult")
   }
   let tokens : Array[ArtifactsTokenInfo] = {
     let __f = js_object_get(v, "tokens")
-    if js_is_nullish(__f) { raise CfError("Missing field 'tokens' on ArtifactsTokenListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'tokens' on ArtifactsTokenListResult") }
     {
   let __arr = __f
   let __out : Array[ArtifactsTokenInfo] = []
@@ -5076,7 +5076,7 @@ pub fn ArtifactsTokenListResult::from_js_value(v : JsValue) -> ArtifactsTokenLis
   }
   let total : Double = {
     let __f = js_object_get(v, "total")
-    if js_is_nullish(__f) { raise CfError("Missing field 'total' on ArtifactsTokenListResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'total' on ArtifactsTokenListResult") }
     js_as_double(__f)
   }
   { tokens, total, }
@@ -5095,26 +5095,26 @@ pub(all) struct ArtifactsTreeEntry {
 ///|
 pub fn ArtifactsTreeEntry::from_js_value(v : JsValue) -> ArtifactsTreeEntry raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsTreeEntry")
+    raise CfError::from_message("Expected object for ArtifactsTreeEntry")
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsTreeEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on ArtifactsTreeEntry") }
     js_as_string(__f)
   }
   let mode : String = {
     let __f = js_object_get(v, "mode")
-    if js_is_nullish(__f) { raise CfError("Missing field 'mode' on ArtifactsTreeEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'mode' on ArtifactsTreeEntry") }
     js_as_string(__f)
   }
   let hash : String = {
     let __f = js_object_get(v, "hash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsTreeEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'hash' on ArtifactsTreeEntry") }
     js_as_string(__f)
   }
   let type_ : ArtifactsTreeEntryType = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError("Missing field 'type' on ArtifactsTreeEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on ArtifactsTreeEntry") }
     ArtifactsTreeEntryType::from_js_value(__f)
   }
   let size : Double? = {
@@ -5138,26 +5138,26 @@ pub(all) struct ArtifactsTreePathEntry {
 ///|
 pub fn ArtifactsTreePathEntry::from_js_value(v : JsValue) -> ArtifactsTreePathEntry raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsTreePathEntry")
+    raise CfError::from_message("Expected object for ArtifactsTreePathEntry")
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsTreePathEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on ArtifactsTreePathEntry") }
     js_as_string(__f)
   }
   let mode : String = {
     let __f = js_object_get(v, "mode")
-    if js_is_nullish(__f) { raise CfError("Missing field 'mode' on ArtifactsTreePathEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'mode' on ArtifactsTreePathEntry") }
     js_as_string(__f)
   }
   let hash : String = {
     let __f = js_object_get(v, "hash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsTreePathEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'hash' on ArtifactsTreePathEntry") }
     js_as_string(__f)
   }
   let type_ : ArtifactsTreeEntryType = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { raise CfError("Missing field 'type' on ArtifactsTreePathEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'type' on ArtifactsTreePathEntry") }
     ArtifactsTreeEntryType::from_js_value(__f)
   }
   let size : Double? = {
@@ -5166,7 +5166,7 @@ pub fn ArtifactsTreePathEntry::from_js_value(v : JsValue) -> ArtifactsTreePathEn
   }
   let path : String = {
     let __f = js_object_get(v, "path")
-    if js_is_nullish(__f) { raise CfError("Missing field 'path' on ArtifactsTreePathEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'path' on ArtifactsTreePathEntry") }
     js_as_string(__f)
   }
   { name, mode, hash, type_, size, path, }
@@ -5186,26 +5186,26 @@ pub(all) struct ArtifactsTreeListing {
 ///|
 pub fn ArtifactsTreeListing::from_js_value(v : JsValue) -> ArtifactsTreeListing raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsTreeListing")
+    raise CfError::from_message("Expected object for ArtifactsTreeListing")
   }
   let tree_hash : String = {
     let __f = js_object_get(v, "treeHash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'treeHash' on ArtifactsTreeListing") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'treeHash' on ArtifactsTreeListing") }
     js_as_string(__f)
   }
   let path : String = {
     let __f = js_object_get(v, "path")
-    if js_is_nullish(__f) { raise CfError("Missing field 'path' on ArtifactsTreeListing") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'path' on ArtifactsTreeListing") }
     js_as_string(__f)
   }
   let truncated : Bool = {
     let __f = js_object_get(v, "truncated")
-    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on ArtifactsTreeListing") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'truncated' on ArtifactsTreeListing") }
     js_as_bool(__f)
   }
   let entries : Array[ArtifactsTreePathEntry] = {
     let __f = js_object_get(v, "entries")
-    if js_is_nullish(__f) { raise CfError("Missing field 'entries' on ArtifactsTreeListing") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'entries' on ArtifactsTreeListing") }
     {
   let __arr = __f
   let __out : Array[ArtifactsTreePathEntry] = []
@@ -5243,28 +5243,28 @@ pub(all) struct ArtifactsCommitMetadata {
 ///|
 pub fn ArtifactsCommitMetadata::from_js_value(v : JsValue) -> ArtifactsCommitMetadata raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsCommitMetadata")
+    raise CfError::from_message("Expected object for ArtifactsCommitMetadata")
   }
   let hash : String = {
     let __f = js_object_get(v, "hash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'hash' on ArtifactsCommitMetadata") }
     js_as_string(__f)
   }
   let tree_hash : String = {
     let __f = js_object_get(v, "treeHash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'treeHash' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'treeHash' on ArtifactsCommitMetadata") }
     js_as_string(__f)
   }
   let message : String = {
     let __f = js_object_get(v, "message")
-    if js_is_nullish(__f) { raise CfError("Missing field 'message' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'message' on ArtifactsCommitMetadata") }
     js_as_string(__f)
   }
   let author : JsValue = js_object_get(v, "author")
   let committer : JsValue = js_object_get(v, "committer")
   let parents : Array[String] = {
     let __f = js_object_get(v, "parents")
-    if js_is_nullish(__f) { raise CfError("Missing field 'parents' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'parents' on ArtifactsCommitMetadata") }
     {
   let __arr = __f
   let __out : Array[String] = []
@@ -5277,12 +5277,12 @@ pub fn ArtifactsCommitMetadata::from_js_value(v : JsValue) -> ArtifactsCommitMet
   }
   let authored_at : Double = {
     let __f = js_object_get(v, "authoredAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'authoredAt' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'authoredAt' on ArtifactsCommitMetadata") }
     js_as_double(__f)
   }
   let committed_at : Double = {
     let __f = js_object_get(v, "committedAt")
-    if js_is_nullish(__f) { raise CfError("Missing field 'committedAt' on ArtifactsCommitMetadata") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'committedAt' on ArtifactsCommitMetadata") }
     js_as_double(__f)
   }
   { hash, tree_hash, message, author, committer, parents, authored_at, committed_at, }
@@ -5298,11 +5298,11 @@ pub(all) struct ArtifactsGitHeadRef {
 ///|
 pub fn ArtifactsGitHeadRef::from_js_value(v : JsValue) -> ArtifactsGitHeadRef raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsGitHeadRef")
+    raise CfError::from_message("Expected object for ArtifactsGitHeadRef")
   }
   let target : String = {
     let __f = js_object_get(v, "target")
-    if js_is_nullish(__f) { raise CfError("Missing field 'target' on ArtifactsGitHeadRef") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'target' on ArtifactsGitHeadRef") }
     js_as_string(__f)
   }
   let hash : String? = {
@@ -5325,26 +5325,26 @@ pub(all) struct ArtifactsGitRefEntry {
 ///|
 pub fn ArtifactsGitRefEntry::from_js_value(v : JsValue) -> ArtifactsGitRefEntry raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsGitRefEntry")
+    raise CfError::from_message("Expected object for ArtifactsGitRefEntry")
   }
   let name : String = {
     let __f = js_object_get(v, "name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'name' on ArtifactsGitRefEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on ArtifactsGitRefEntry") }
     js_as_string(__f)
   }
   let short_name : String = {
     let __f = js_object_get(v, "shortName")
-    if js_is_nullish(__f) { raise CfError("Missing field 'shortName' on ArtifactsGitRefEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'shortName' on ArtifactsGitRefEntry") }
     js_as_string(__f)
   }
   let kind : ArtifactsGitRefKind = {
     let __f = js_object_get(v, "kind")
-    if js_is_nullish(__f) { raise CfError("Missing field 'kind' on ArtifactsGitRefEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'kind' on ArtifactsGitRefEntry") }
     ArtifactsGitRefKind::from_js_value(__f)
   }
   let hash : String = {
     let __f = js_object_get(v, "hash")
-    if js_is_nullish(__f) { raise CfError("Missing field 'hash' on ArtifactsGitRefEntry") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'hash' on ArtifactsGitRefEntry") }
     js_as_string(__f)
   }
   let peeled_hash : String? = {
@@ -5365,16 +5365,16 @@ pub(all) struct ArtifactsListRefsResult {
 ///|
 pub fn ArtifactsListRefsResult::from_js_value(v : JsValue) -> ArtifactsListRefsResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for ArtifactsListRefsResult")
+    raise CfError::from_message("Expected object for ArtifactsListRefsResult")
   }
   let head : ArtifactsGitHeadRef = {
     let __f = js_object_get(v, "head")
-    if js_is_nullish(__f) { raise CfError("Missing field 'head' on ArtifactsListRefsResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'head' on ArtifactsListRefsResult") }
     ArtifactsGitHeadRef::from_js_value(__f)
   }
   let refs : Array[ArtifactsGitRefEntry] = {
     let __f = js_object_get(v, "refs")
-    if js_is_nullish(__f) { raise CfError("Missing field 'refs' on ArtifactsListRefsResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'refs' on ArtifactsListRefsResult") }
     {
   let __arr = __f
   let __out : Array[ArtifactsGitRefEntry] = []
@@ -5406,11 +5406,11 @@ pub(all) struct FlagshipEvaluationDetails {
 ///|
 pub fn FlagshipEvaluationDetails::from_js_value(v : JsValue) -> FlagshipEvaluationDetails raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for FlagshipEvaluationDetails")
+    raise CfError::from_message("Expected object for FlagshipEvaluationDetails")
   }
   let flag_key : String = {
     let __f = js_object_get(v, "flagKey")
-    if js_is_nullish(__f) { raise CfError("Missing field 'flagKey' on FlagshipEvaluationDetails") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'flagKey' on FlagshipEvaluationDetails") }
     js_as_string(__f)
   }
   let value : JsValue = js_object_get(v, "value")
@@ -5451,21 +5451,21 @@ pub(all) struct RealtimeKitParticipant {
 ///|
 pub fn RealtimeKitParticipant::from_js_value(v : JsValue) -> RealtimeKitParticipant raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for RealtimeKitParticipant")
+    raise CfError::from_message("Expected object for RealtimeKitParticipant")
   }
   let id : String = {
     let __f = js_object_get(v, "id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'id' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'id' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let custom_participant_id : String = {
     let __f = js_object_get(v, "custom_participant_id")
-    if js_is_nullish(__f) { raise CfError("Missing field 'custom_participant_id' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'custom_participant_id' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let preset_name : String = {
     let __f = js_object_get(v, "preset_name")
-    if js_is_nullish(__f) { raise CfError("Missing field 'preset_name' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'preset_name' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let name : String? = {
@@ -5478,17 +5478,17 @@ pub fn RealtimeKitParticipant::from_js_value(v : JsValue) -> RealtimeKitParticip
   }
   let created_at : String = {
     let __f = js_object_get(v, "created_at")
-    if js_is_nullish(__f) { raise CfError("Missing field 'created_at' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'created_at' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let updated_at : String = {
     let __f = js_object_get(v, "updated_at")
-    if js_is_nullish(__f) { raise CfError("Missing field 'updated_at' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'updated_at' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let token : String = {
     let __f = js_object_get(v, "token")
-    if js_is_nullish(__f) { raise CfError("Missing field 'token' on RealtimeKitParticipant") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'token' on RealtimeKitParticipant") }
     js_as_string(__f)
   }
   let not_before : String? = {
@@ -5512,11 +5512,11 @@ pub(all) struct K2ProduceResult {
 ///|
 pub fn K2ProduceResult::from_js_value(v : JsValue) -> K2ProduceResult raise CfError {
   if js_is_nullish(v) {
-    raise CfError("Expected object for K2ProduceResult")
+    raise CfError::from_message("Expected object for K2ProduceResult")
   }
   let success : Bool = {
     let __f = js_object_get(v, "success")
-    if js_is_nullish(__f) { raise CfError("Missing field 'success' on K2ProduceResult") }
+    if js_is_nullish(__f) { raise CfError::from_message("Missing field 'success' on K2ProduceResult") }
     js_as_bool(__f)
   }
   let error : JsValue? = {

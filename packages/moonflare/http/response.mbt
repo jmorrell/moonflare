@@ -1,15 +1,14 @@
 ///|
 fn unwrap_http_envelope(
   envelope : @cf_sys.JsValue,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   if !@cf_sys.js_as_bool(@cf_sys.js_object_get(envelope, "ok")) {
     let err = @cf_sys.js_object_get(envelope, "error")
-    let msg = if @cf_sys.js_is_nullish(err) {
-      "HTTP host call failed"
+    if @cf_sys.js_is_nullish(err) {
+      raise @cf_sys.CfError::from_message("HTTP host call failed")
     } else {
-      @cf_sys.js_as_string(err)
+      raise @cf_sys.CfError::from_js(err)
     }
-    raise @runtime.HostError(msg)
   }
   @cf_sys.js_object_get(envelope, "value")
 }
@@ -45,7 +44,7 @@ extern "js" fn js_build_response(
   #|     if (headers !== undefined) init.headers = headers;
   #|     return { ok: true, value: new Response(body, init) };
   #|   } catch (err) {
-  #|     return { ok: false, error: err && err.message ? String(err.message) : String(err) };
+  #|     return { ok: false, error: err };
   #|   }
   #| }
 
@@ -221,7 +220,11 @@ pub fn Response::text(
 }
 
 ///|
-pub fn Response::html(
+///|
+/// Build an HTML response from a pre-rendered trusted HTML string without
+/// escaping (`text/html; charset=utf-8`). Prefer `Response::html(doc)` with the
+/// auto-escaping `Html` builder for any HTML containing dynamic values.
+pub fn Response::html_raw(
   html : String,
   status~ : Int32 = 200,
   headers? : &ToHeaders,
@@ -529,7 +532,7 @@ pub fn Response::body_text(self : Response) -> String {
 /// Asynchronously consume the response body as raw `Bytes`.
 pub async fn Response::read_bytes(
   self : Response,
-) -> Bytes raise @runtime.HostError {
+) -> Bytes raise @cf_sys.CfError {
   match self.body {
     Empty | WebSocket(_) => b""
     Bytes(b) => b
@@ -538,9 +541,7 @@ pub async fn Response::read_bytes(
     Native(raw) =>
       if js_resp_has_fn(raw, "arrayBuffer") {
         let v = @runtime.await_js(js_resp_bytes_promise(raw))
-        @cf_sys.js_as_bytes(v) catch {
-          @cf_sys.CfError(msg) => raise @runtime.HostError(msg)
-        }
+        @cf_sys.js_as_bytes(v)
       } else {
         let b = @cf_sys.js_object_get(raw, "body")
         if @cf_sys.js_is_nullish(b) {
@@ -556,7 +557,7 @@ pub async fn Response::read_bytes(
 /// Asynchronously consume the response body as UTF-8 text.
 pub async fn Response::read_text(
   self : Response,
-) -> String raise @runtime.HostError {
+) -> String raise @cf_sys.CfError {
   match self.body {
     Empty | WebSocket(_) => ""
     Text(s) => s
@@ -575,14 +576,14 @@ pub async fn Response::read_text(
 /// Asynchronously consume the response body and parse it as JSON.
 pub async fn Response::read_json(
   self : Response,
-) -> @json.Json raise @runtime.HostError {
+) -> @json.Json raise @cf_sys.CfError {
   @runtime.parse_json(self.read_text())
 }
 
 ///|
 /// Asynchronously cancel any underlying streaming response body.
 #warnings("-67-24")
-pub async fn Response::cancel(self : Response) -> Unit raise @runtime.HostError {
+pub async fn Response::cancel(self : Response) -> Unit raise @cf_sys.CfError {
   match self.body {
     Stream(s) => s.cancel()
     Native(raw) => {
@@ -598,11 +599,11 @@ pub async fn Response::cancel(self : Response) -> Unit raise @runtime.HostError 
 ///|
 /// Convert directly into a native Cloudflare Workers JS `Response`.
 ///
-/// Raises `HostError` if header names/values, HTTP status, or stream state are
+/// Raises `CfError` if header names/values, HTTP status, or stream state are
 /// invalid (e.g., CRLF in a header value or wrapping an already-consumed body).
 pub fn Response::to_js_response(
   self : Response,
-) -> @cf_sys.JsValue raise @runtime.HostError {
+) -> @cf_sys.JsValue raise @cf_sys.CfError {
   // Zero-copy passthrough when forwarding an unmodified native V8 Response.
   match self.body {
     Native(raw) if self.extra_headers is None &&
@@ -653,7 +654,9 @@ pub fn Response::to_js_response(
           }
           (@cf_sys.js_null(), @cf_sys.js_undefined())
         } else if js_resp_body_used(raw) {
-          raise @runtime.HostError("Response body has already been consumed")
+          raise @cf_sys.CfError::from_message(
+            "Response body has already been consumed",
+          )
         } else if @cf_sys.js_is_nullish(raw_body) {
           (@cf_sys.js_null(), @cf_sys.js_undefined())
         } else {

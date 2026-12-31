@@ -116,13 +116,23 @@ pub fn[T] with_exports(JsValue, () -> T raise) -> T raise
 pub async fn[T] with_exports_async(JsValue, async () -> T) -> T
 
 // Errors
-#derive(@debug.Debug)
 pub(all) suberror CfError {
-  CfError(String)
+  CfError(String, name~ : String?, stack~ : String?, retryable~ : Bool, overloaded~ : Bool, cause~ : String?, raw~ : JsValue?)
 }
+pub fn CfError::cause(Self) -> String?
+pub fn CfError::from_js(JsValue) -> Self
+pub fn CfError::from_message(String) -> Self
+pub fn CfError::is_overloaded(Self) -> Bool
+pub fn CfError::is_retryable(Self) -> Bool
 pub fn CfError::message(Self) -> String
+pub fn CfError::name(Self) -> String?
+pub fn CfError::new(String, name? : String, stack? : String, retryable? : Bool, overloaded? : Bool, cause? : String, raw? : JsValue) -> Self
+pub fn CfError::raw(Self) -> JsValue?
+pub fn CfError::stack(Self) -> String?
+pub fn CfError::to_js_error(Self) -> JsValue
 pub fn CfError::to_string(Self) -> String
 pub impl Show for CfError
+pub impl @debug.Debug for CfError
 
 // Types and methods
 #external

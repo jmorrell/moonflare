@@ -260,18 +260,18 @@ fn TestEnv::call_sql_mock(
 /// (`do_id` is accepted for call-site convenience and ignored). To test real
 /// Durable Object SQL binding behavior (including `with_do_storage(do_id)`
 /// enforcement), use `do_ctx.storage.sql.exec(...)` via `TestEnv::do_context`.
-/// Raises `HostError` when no mock is configured for this query.
+/// Raises `CfError` when no mock is configured for this query.
 pub fn TestEnv::sql_exec(
   self : TestEnv,
   do_id : String,
   query : String,
   params : Array[Json],
-) -> Array[Json] raise @runtime.HostError {
+) -> Array[Json] raise @cf_sys.CfError {
   let _ = do_id
   match self.call_sql_mock(query, params) {
     Some(rows) => rows
     None =>
-      raise @runtime.HostError(
+      raise @cf_sys.CfError::from_message(
         "No SQL mock configured for query: \{query} (call TestEnv::with_sql_rows / with_sql_handler)",
       )
   }

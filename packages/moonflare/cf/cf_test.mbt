@@ -1,8 +1,10 @@
 ///|
 test "cf re-export exposes CfError and helpers" {
-  let err : @cf_sys.CfError = @cf_sys.CfError::CfError("reexport")
+  let err : @cf.CfError = @cf.CfError::from_message("reexport")
   assert_eq(err.message(), "reexport")
   assert_eq(err.to_string(), "reexport")
+  assert_eq(err.is_retryable(), false)
+  assert_eq(err.is_overloaded(), false)
 }
 
 ///|

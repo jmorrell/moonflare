@@ -1,27 +1,6 @@
 ///|
-#derive(Debug)
-pub(all) suberror HostError {
-  HostError(String)
-}
-
-///|
-/// Return the underlying error message.
-pub fn HostError::message(self : HostError) -> String {
-  match self {
-    HostError(msg) => msg
-  }
-}
-
-///|
-/// Return the error message as a `String`.
-pub fn HostError::to_string(self : HostError) -> String {
-  self.message()
-}
-
-///|
-pub impl Show for HostError with output(self, logger) {
-  logger.write_string(self.message())
-}
+/// Re-export `@cf_sys.CfError` as the unified error type across MoonFlare.
+pub using @cf_sys {type CfError}
 
 ///|
 /// Lightweight ASCII base-10 signed integer parser (avoids pulling in strconv tables).

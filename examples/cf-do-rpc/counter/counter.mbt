@@ -46,9 +46,7 @@ pub async fn Counter::get_stats(
   label : String,
 ) -> Json raise Error {
   let count = self.get_count()
-  let tag = (self.env.var_opt("ENV_TAG") catch { _ => None }).unwrap_or(
-    "default",
-  )
+  let tag = self.env.var_opt("ENV_TAG").unwrap_or("default")
   {
     "label": label,
     "count": count,

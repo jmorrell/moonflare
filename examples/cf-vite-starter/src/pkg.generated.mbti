@@ -2,6 +2,7 @@
 package "jmorrell/moonflare_examples/cf-vite-starter/src"
 
 import {
+  "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
   "jmorrell/moonflare/runtime",
 }
@@ -15,7 +16,7 @@ pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Re
 type AppEnv
 pub fn AppEnv::env(Self) -> @runtime.Env
 pub fn AppEnv::from(@runtime.Env) -> Self
-pub async fn AppEnv::greeting(Self) -> String raise @runtime.HostError
+pub fn AppEnv::greeting(Self) -> String raise @cf_sys.CfError
 
 // Type aliases
 

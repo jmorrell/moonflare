@@ -30,12 +30,11 @@ extern "js" fn read_mock_cf_trace_log_json() -> String =
 ///|
 test "Router sets http.route and updates root span name on matched route" {
   install_mock_cf_tracing()
-  let router = Router::new().get("/boards/:board/notes/:id", async fn(
+  let router = Router::new().get("/boards/:board/notes/:id", fn(
     req,
     _env,
     _ctx,
   ) {
-    test_async_touch()
     let board = req.param("board").unwrap_or("")
     let id = req.param("id").unwrap_or("")
     @http.Response::text("\{board}:\{id}")
@@ -77,8 +76,7 @@ test "Router sets http.route and updates root span name on matched route" {
 ///|
 test "Router does not set http.route or rename span on 404 or 405" {
   install_mock_cf_tracing()
-  let router = Router::new().get("/only-get", async fn(_req, _env, _ctx) {
-    test_async_touch()
+  let router = Router::new().get("/only-get", fn(_req, _env, _ctx) {
     @http.Response::text("ok")
   })
   let s404 : Ref[Int32] = { val: 0, }
@@ -115,8 +113,7 @@ test "Router does not set http.route or rename span on 404 or 405" {
 ///|
 test "Router records exception and Error status on raised handler error" {
   install_mock_cf_tracing()
-  let router = Router::new().post("/items/:id", async fn(_req, _env, _ctx) {
-    test_async_touch()
+  let router = Router::new().post("/items/:id", (_req, _env, _ctx) => {
     fail("db exploded")
   })
   let status : Ref[Int32] = { val: 0, }
@@ -165,8 +162,7 @@ test "Router records exception and Error status on raised handler error" {
 ///|
 test "Router sets Error status on direct 5xx response without raising" {
   install_mock_cf_tracing()
-  let router = Router::new().get("/health", async fn(_req, _env, _ctx) {
-    test_async_touch()
+  let router = Router::new().get("/health", fn(_req, _env, _ctx) {
     @http.Response::text("down", status=503)
   })
   let status : Ref[Int32] = { val: 0, }

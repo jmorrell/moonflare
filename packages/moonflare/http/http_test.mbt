@@ -246,10 +246,16 @@ test "http Html <+ auto-escapes untrusted values and supports raw, loops, and ne
   assert_eq(resp1.header("x-view"), Some("ssr"))
   assert_eq(resp1.body_text(), doc.to_string())
 
-  let resp2 = @http.Response::html_doc(doc, headers={ "x-doc": "1" })
+  let resp2 = @http.Response::html(doc, headers={ "x-doc": "1" })
   assert_eq(resp2.status(), 200)
+  assert_eq(resp2.header("content-type"), Some("text/html; charset=utf-8"))
   assert_eq(resp2.header("x-doc"), Some("1"))
   assert_eq(resp2.body_text(), doc.to_string())
+
+  let resp3 = @http.Response::html_raw("<p>trusted</p>", status=202)
+  assert_eq(resp3.status(), 202)
+  assert_eq(resp3.header("content-type"), Some("text/html; charset=utf-8"))
+  assert_eq(resp3.body_text(), "<p>trusted</p>")
 }
 
 ///|

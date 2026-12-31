@@ -4,11 +4,6 @@ fn install_test_host() -> Unit {
 }
 
 ///|
-async fn test_async_touch() -> Unit noraise {
-  let _ = @runtime.Env::new().var_opt("__noop") catch { _ => None }
-}
-
-///|
 fn make_request(http_method : @http.Method, path : String) -> @http.Request {
   @http.Request::new(http_method, @http.Url::parse("https://example.com" + path))
 }
@@ -21,8 +16,7 @@ fn response_text(resp : @http.Response) -> String {
 ///|
 test "Router static route and default not found" {
   install_test_host()
-  let router = Router::new().get("/plaintext", async fn(_req, _env, _ctx) {
-    test_async_touch()
+  let router = Router::new().get("/plaintext", fn(_req, _env, _ctx) {
     @http.Response::text("plain")
   })
   let status : Ref[Int32] = { val: 0, }
@@ -52,19 +46,16 @@ test "Router static route and default not found" {
 test "Router named params and wildcard tail" {
   install_test_host()
   let router = Router::new()
-    .get("/users/:id", async fn(req, _env, _ctx) {
-      test_async_touch()
+    .get("/users/:id", fn(req, _env, _ctx) {
       let id = req.param("id").unwrap_or("none")
       @http.Response::text("user:" + id)
     })
-    .get("/api/v1/users/:user_id/posts/:post_id", async fn(req, _env, _ctx) {
-      test_async_touch()
+    .get("/api/v1/users/:user_id/posts/:post_id", fn(req, _env, _ctx) {
       let uid = req.param("user_id").unwrap_or("")
       let pid = req.param("post_id").unwrap_or("")
       @http.Response::text(uid + "/" + pid)
     })
-    .get("/files/*path", async fn(req, _env, _ctx) {
-      test_async_touch()
+    .get("/files/*path", fn(req, _env, _ctx) {
       let p = req.param("path").unwrap_or("")
       @http.Response::text("file:" + p)
     })
@@ -108,28 +99,22 @@ test "Router named params and wildcard tail" {
 test "Router method registration and 405 handling" {
   install_test_host()
   let router = Router::new()
-    .post("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .post("/items", fn(_req, _env, _ctx) {
       @http.Response::text("created", status=201)
     })
-    .put("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .put("/items", fn(_req, _env, _ctx) {
       @http.Response::text("replaced")
     })
-    .patch("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .patch("/items", fn(_req, _env, _ctx) {
       @http.Response::text("patched")
     })
-    .delete("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .delete("/items", fn(_req, _env, _ctx) {
       @http.Response::text("deleted")
     })
-    .options("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .options("/items", fn(_req, _env, _ctx) {
       @http.Response::text("", status=204)
     })
-    .all("/any", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .all("/any", fn(_req, _env, _ctx) {
       @http.Response::text("any")
     })
   let post_status : Ref[Int32] = { val: 0, }
@@ -174,21 +159,18 @@ test "Router middleware execution order and response mutation" {
   let log : Array[String] = []
   let router = Router::new()
     .use_middleware(async fn(req, env, ctx, next) {
-      test_async_touch()
       log.push("mw1-before")
       let resp = next(req, env, ctx)
       log.push("mw1-after")
       resp.with_header("x-mw1", "yes")
     })
     .use_middleware(async fn(req, env, ctx, next) {
-      test_async_touch()
       log.push("mw2-before")
       let resp = next(req, env, ctx)
       log.push("mw2-after")
       resp.with_header("x-mw2", "yes")
     })
-    .get("/chain", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/chain", fn(_req, _env, _ctx) {
       log.push("handler")
       @http.Response::text("ok")
     })
@@ -218,12 +200,10 @@ test "Router middleware execution order and response mutation" {
 test "Router middleware can short-circuit" {
   install_test_host()
   let router = Router::new()
-    .use_middleware(async fn(_req, _env, _ctx, _next) {
-      test_async_touch()
+    .use_middleware(fn(_req, _env, _ctx, _next) {
       @http.Response::text("blocked", status=401)
     })
-    .get("/secret", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/secret", fn(_req, _env, _ctx) {
       @http.Response::text("secret")
     })
   let status : Ref[Int32] = { val: 0, }
@@ -245,16 +225,13 @@ test "Router middleware can short-circuit" {
 test "Router custom not_found and on_error fallbacks" {
   install_test_host()
   let router = Router::new()
-    .get("/boom", async fn(_req, _env, _ctx) {
-      test_async_touch()
-      raise @runtime.HostError("boom")
+    .get("/boom", (_req, _env, _ctx) => {
+      raise @runtime.CfError::from_message("boom")
     })
-    .not_found(async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .not_found(fn(_req, _env, _ctx) {
       @http.Response::text("custom not found", status=418)
     })
-    .on_error(async fn(_req, _env, _ctx, err) {
-      test_async_touch()
+    .on_error(fn(_req, _env, _ctx, err) {
       @http.Response::text("handled: \{err}", status=503)
     })
   let nf_status : Ref[Int32] = { val: 0, }
@@ -286,9 +263,8 @@ test "Router custom not_found and on_error fallbacks" {
 ///|
 test "Router default error fallback returns 500" {
   install_test_host()
-  let router = Router::new().get("/boom", async fn(_req, _env, _ctx) {
-    test_async_touch()
-    raise @runtime.HostError("kaboom")
+  let router = Router::new().get("/boom", (_req, _env, _ctx) => {
+    raise @runtime.CfError::from_message("kaboom")
   })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
@@ -310,16 +286,13 @@ test "Router default error fallback returns 500" {
 test "Router prefers static route over param and param over wildcard" {
   install_test_host()
   let router = Router::new()
-    .get("/users/:id", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/users/:id", fn(_req, _env, _ctx) {
       @http.Response::text("param")
     })
-    .get("/users/me", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/users/me", fn(_req, _env, _ctx) {
       @http.Response::text("static")
     })
-    .get("/users/*rest", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/users/*rest", fn(_req, _env, _ctx) {
       @http.Response::text("wild")
     })
   let static_body : Ref[String] = { val: "", }
@@ -361,8 +334,7 @@ test "Router use_cors handles preflight OPTIONS and adds CORS headers to respons
   )
   let router = Router::new()
     .use_cors(cors)
-    .get("/items", async fn(_req, _env, _ctx) {
-      test_async_touch()
+    .get("/items", fn(_req, _env, _ctx) {
       @http.Response::text("items")
     })
 
@@ -424,7 +396,7 @@ test "Router[E] supports custom typed env and Context[E]" {
       @http.Response::text("\{env.greeting}, \{who}!")
     })
     .get("/fail", (_req, _env, _ctx) => {
-      raise @runtime.HostError("custom failure")
+      raise @runtime.CfError::from_message("custom failure")
     })
     .on_error(fn(_req, env, _ctx, err) {
       @http.Response::text("\{env.greeting} error: \{err}", status=502)
