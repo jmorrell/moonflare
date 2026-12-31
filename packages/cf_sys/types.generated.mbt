@@ -546,6 +546,7 @@ pub(all) enum ContinentCode {
   NA
   OC
   SA
+  Unknown(String)
 }
 
 ///|
@@ -558,11 +559,15 @@ pub fn ContinentCode::to_js_value(self : ContinentCode) -> JsValue {
     ContinentCode::NA => js_from_string("NA")
     ContinentCode::OC => js_from_string("OC")
     ContinentCode::SA => js_from_string("SA")
+    ContinentCode::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ContinentCode::from_js_value(v : JsValue) -> ContinentCode raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ContinentCode")
+  }
   let s = js_as_string(v)
   if s == "AF" {
     ContinentCode::AF
@@ -579,7 +584,7 @@ pub fn ContinentCode::from_js_value(v : JsValue) -> ContinentCode raise CfError 
   } else if s == "SA" {
     ContinentCode::SA
   } else {
-    raise CfError("Unknown ContinentCode value: \{s}")
+    ContinentCode::Unknown(s)
   }
 }
 
@@ -590,6 +595,7 @@ pub(all) enum TracingSpanStatusCode {
   Unset
   Ok
   Error
+  Unknown(String)
 }
 
 ///|
@@ -598,11 +604,15 @@ pub fn TracingSpanStatusCode::to_js_value(self : TracingSpanStatusCode) -> JsVal
     TracingSpanStatusCode::Unset => js_from_string("unset")
     TracingSpanStatusCode::Ok => js_from_string("ok")
     TracingSpanStatusCode::Error => js_from_string("error")
+    TracingSpanStatusCode::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn TracingSpanStatusCode::from_js_value(v : JsValue) -> TracingSpanStatusCode raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for TracingSpanStatusCode")
+  }
   let s = js_as_string(v)
   if s == "unset" {
     TracingSpanStatusCode::Unset
@@ -611,7 +621,7 @@ pub fn TracingSpanStatusCode::from_js_value(v : JsValue) -> TracingSpanStatusCod
   } else if s == "error" {
     TracingSpanStatusCode::Error
   } else {
-    raise CfError("Unknown TracingSpanStatusCode value: \{s}")
+    TracingSpanStatusCode::Unknown(s)
   }
 }
 
@@ -629,6 +639,7 @@ pub(all) enum InstanceStatusStatus {
   WaitingForPause
   RollingBack
   Unknown
+  Other(String)
 }
 
 ///|
@@ -644,11 +655,15 @@ pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue
     InstanceStatusStatus::WaitingForPause => js_from_string("waitingForPause")
     InstanceStatusStatus::RollingBack => js_from_string("rollingBack")
     InstanceStatusStatus::Unknown => js_from_string("unknown")
+    InstanceStatusStatus::Other(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn InstanceStatusStatus::from_js_value(v : JsValue) -> InstanceStatusStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for InstanceStatusStatus")
+  }
   let s = js_as_string(v)
   if s == "queued" {
     InstanceStatusStatus::Queued
@@ -671,7 +686,7 @@ pub fn InstanceStatusStatus::from_js_value(v : JsValue) -> InstanceStatusStatus 
   } else if s == "unknown" {
     InstanceStatusStatus::Unknown
   } else {
-    raise CfError("Unknown InstanceStatusStatus value: \{s}")
+    InstanceStatusStatus::Other(s)
   }
 }
 
@@ -681,6 +696,7 @@ pub fn InstanceStatusStatus::from_js_value(v : JsValue) -> InstanceStatusStatus 
 pub(all) enum BrowserRunCloseSessionStatus {
   Closing
   Closed
+  Unknown(String)
 }
 
 ///|
@@ -688,18 +704,22 @@ pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionSt
   match self {
     BrowserRunCloseSessionStatus::Closing => js_from_string("closing")
     BrowserRunCloseSessionStatus::Closed => js_from_string("closed")
+    BrowserRunCloseSessionStatus::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn BrowserRunCloseSessionStatus::from_js_value(v : JsValue) -> BrowserRunCloseSessionStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for BrowserRunCloseSessionStatus")
+  }
   let s = js_as_string(v)
   if s == "closing" {
     BrowserRunCloseSessionStatus::Closing
   } else if s == "closed" {
     BrowserRunCloseSessionStatus::Closed
   } else {
-    raise CfError("Unknown BrowserRunCloseSessionStatus value: \{s}")
+    BrowserRunCloseSessionStatus::Unknown(s)
   }
 }
 
@@ -713,6 +733,7 @@ pub(all) enum AiSearchItemInfoStatus {
   Queued
   Running
   Outdated
+  Unknown(String)
 }
 
 ///|
@@ -724,11 +745,15 @@ pub fn AiSearchItemInfoStatus::to_js_value(self : AiSearchItemInfoStatus) -> JsV
     AiSearchItemInfoStatus::Queued => js_from_string("queued")
     AiSearchItemInfoStatus::Running => js_from_string("running")
     AiSearchItemInfoStatus::Outdated => js_from_string("outdated")
+    AiSearchItemInfoStatus::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchItemInfoStatus::from_js_value(v : JsValue) -> AiSearchItemInfoStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchItemInfoStatus")
+  }
   let s = js_as_string(v)
   if s == "completed" {
     AiSearchItemInfoStatus::Completed
@@ -743,7 +768,7 @@ pub fn AiSearchItemInfoStatus::from_js_value(v : JsValue) -> AiSearchItemInfoSta
   } else if s == "outdated" {
     AiSearchItemInfoStatus::Outdated
   } else {
-    raise CfError("Unknown AiSearchItemInfoStatus value: \{s}")
+    AiSearchItemInfoStatus::Unknown(s)
   }
 }
 
@@ -753,6 +778,7 @@ pub fn AiSearchItemInfoStatus::from_js_value(v : JsValue) -> AiSearchItemInfoSta
 pub(all) enum AiSearchItemInfoNextAction {
   INDEX
   DELETE
+  Unknown(String)
 }
 
 ///|
@@ -760,18 +786,22 @@ pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction
   match self {
     AiSearchItemInfoNextAction::INDEX => js_from_string("INDEX")
     AiSearchItemInfoNextAction::DELETE => js_from_string("DELETE")
+    AiSearchItemInfoNextAction::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchItemInfoNextAction::from_js_value(v : JsValue) -> AiSearchItemInfoNextAction raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchItemInfoNextAction")
+  }
   let s = js_as_string(v)
   if s == "INDEX" {
     AiSearchItemInfoNextAction::INDEX
   } else if s == "DELETE" {
     AiSearchItemInfoNextAction::DELETE
   } else {
-    raise CfError("Unknown AiSearchItemInfoNextAction value: \{s}")
+    AiSearchItemInfoNextAction::Unknown(s)
   }
 }
 
@@ -781,6 +811,7 @@ pub fn AiSearchItemInfoNextAction::from_js_value(v : JsValue) -> AiSearchItemInf
 pub(all) enum AiSearchInstanceInfoFusionMethod {
   Max
   Rrf
+  Unknown(String)
 }
 
 ///|
@@ -788,18 +819,22 @@ pub fn AiSearchInstanceInfoFusionMethod::to_js_value(self : AiSearchInstanceInfo
   match self {
     AiSearchInstanceInfoFusionMethod::Max => js_from_string("max")
     AiSearchInstanceInfoFusionMethod::Rrf => js_from_string("rrf")
+    AiSearchInstanceInfoFusionMethod::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchInstanceInfoFusionMethod::from_js_value(v : JsValue) -> AiSearchInstanceInfoFusionMethod raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchInstanceInfoFusionMethod")
+  }
   let s = js_as_string(v)
   if s == "max" {
     AiSearchInstanceInfoFusionMethod::Max
   } else if s == "rrf" {
     AiSearchInstanceInfoFusionMethod::Rrf
   } else {
-    raise CfError("Unknown AiSearchInstanceInfoFusionMethod value: \{s}")
+    AiSearchInstanceInfoFusionMethod::Unknown(s)
   }
 }
 
@@ -811,6 +846,7 @@ pub(all) enum AiSearchInstanceInfoCacheThreshold {
   CloseEnough
   FlexibleFriend
   AnythingGoes
+  Unknown(String)
 }
 
 ///|
@@ -820,11 +856,15 @@ pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceIn
     AiSearchInstanceInfoCacheThreshold::CloseEnough => js_from_string("close_enough")
     AiSearchInstanceInfoCacheThreshold::FlexibleFriend => js_from_string("flexible_friend")
     AiSearchInstanceInfoCacheThreshold::AnythingGoes => js_from_string("anything_goes")
+    AiSearchInstanceInfoCacheThreshold::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchInstanceInfoCacheThreshold::from_js_value(v : JsValue) -> AiSearchInstanceInfoCacheThreshold raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchInstanceInfoCacheThreshold")
+  }
   let s = js_as_string(v)
   if s == "super_strict_match" {
     AiSearchInstanceInfoCacheThreshold::SuperStrictMatch
@@ -835,7 +875,7 @@ pub fn AiSearchInstanceInfoCacheThreshold::from_js_value(v : JsValue) -> AiSearc
   } else if s == "anything_goes" {
     AiSearchInstanceInfoCacheThreshold::AnythingGoes
   } else {
-    raise CfError("Unknown AiSearchInstanceInfoCacheThreshold value: \{s}")
+    AiSearchInstanceInfoCacheThreshold::Unknown(s)
   }
 }
 
@@ -889,6 +929,7 @@ pub fn AiSearchInstanceInfoSyncInterval::from_js_value(v : JsValue) -> AiSearchI
 pub(all) enum AiSearchJobSource {
   User
   Schedule
+  Unknown(String)
 }
 
 ///|
@@ -896,18 +937,22 @@ pub fn AiSearchJobSource::to_js_value(self : AiSearchJobSource) -> JsValue {
   match self {
     AiSearchJobSource::User => js_from_string("user")
     AiSearchJobSource::Schedule => js_from_string("schedule")
+    AiSearchJobSource::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchJobSource::from_js_value(v : JsValue) -> AiSearchJobSource raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchJobSource")
+  }
   let s = js_as_string(v)
   if s == "user" {
     AiSearchJobSource::User
   } else if s == "schedule" {
     AiSearchJobSource::Schedule
   } else {
-    raise CfError("Unknown AiSearchJobSource value: \{s}")
+    AiSearchJobSource::Unknown(s)
   }
 }
 
@@ -919,6 +964,7 @@ pub(all) enum AgentMemoryMemoryType {
   Event
   Instruction
   Task
+  Unknown(String)
 }
 
 ///|
@@ -928,11 +974,15 @@ pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsVal
     AgentMemoryMemoryType::Event => js_from_string("event")
     AgentMemoryMemoryType::Instruction => js_from_string("instruction")
     AgentMemoryMemoryType::Task => js_from_string("task")
+    AgentMemoryMemoryType::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryType raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AgentMemoryMemoryType")
+  }
   let s = js_as_string(v)
   if s == "fact" {
     AgentMemoryMemoryType::Fact
@@ -943,7 +993,7 @@ pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryTyp
   } else if s == "task" {
     AgentMemoryMemoryType::Task
   } else {
-    raise CfError("Unknown AgentMemoryMemoryType value: \{s}")
+    AgentMemoryMemoryType::Unknown(s)
   }
 }
 
@@ -953,6 +1003,7 @@ pub fn AgentMemoryMemoryType::from_js_value(v : JsValue) -> AgentMemoryMemoryTyp
 pub(all) enum ArtifactsTokenScope {
   Read
   Write
+  Unknown(String)
 }
 
 ///|
@@ -960,18 +1011,22 @@ pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
   match self {
     ArtifactsTokenScope::Read => js_from_string("read")
     ArtifactsTokenScope::Write => js_from_string("write")
+    ArtifactsTokenScope::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ArtifactsTokenScope::from_js_value(v : JsValue) -> ArtifactsTokenScope raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ArtifactsTokenScope")
+  }
   let s = js_as_string(v)
   if s == "read" {
     ArtifactsTokenScope::Read
   } else if s == "write" {
     ArtifactsTokenScope::Write
   } else {
-    raise CfError("Unknown ArtifactsTokenScope value: \{s}")
+    ArtifactsTokenScope::Unknown(s)
   }
 }
 
@@ -982,6 +1037,7 @@ pub(all) enum ArtifactsTokenState {
   Active
   Expired
   Revoked
+  Unknown(String)
 }
 
 ///|
@@ -990,11 +1046,15 @@ pub fn ArtifactsTokenState::to_js_value(self : ArtifactsTokenState) -> JsValue {
     ArtifactsTokenState::Active => js_from_string("active")
     ArtifactsTokenState::Expired => js_from_string("expired")
     ArtifactsTokenState::Revoked => js_from_string("revoked")
+    ArtifactsTokenState::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ArtifactsTokenState::from_js_value(v : JsValue) -> ArtifactsTokenState raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ArtifactsTokenState")
+  }
   let s = js_as_string(v)
   if s == "active" {
     ArtifactsTokenState::Active
@@ -1003,7 +1063,7 @@ pub fn ArtifactsTokenState::from_js_value(v : JsValue) -> ArtifactsTokenState ra
   } else if s == "revoked" {
     ArtifactsTokenState::Revoked
   } else {
-    raise CfError("Unknown ArtifactsTokenState value: \{s}")
+    ArtifactsTokenState::Unknown(s)
   }
 }
 
@@ -1016,6 +1076,7 @@ pub(all) enum ArtifactsTreeEntryType {
   Symlink
   Gitlink
   Exec
+  Unknown(String)
 }
 
 ///|
@@ -1026,11 +1087,15 @@ pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsV
     ArtifactsTreeEntryType::Symlink => js_from_string("symlink")
     ArtifactsTreeEntryType::Gitlink => js_from_string("gitlink")
     ArtifactsTreeEntryType::Exec => js_from_string("exec")
+    ArtifactsTreeEntryType::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ArtifactsTreeEntryType::from_js_value(v : JsValue) -> ArtifactsTreeEntryType raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ArtifactsTreeEntryType")
+  }
   let s = js_as_string(v)
   if s == "tree" {
     ArtifactsTreeEntryType::Tree
@@ -1043,7 +1108,7 @@ pub fn ArtifactsTreeEntryType::from_js_value(v : JsValue) -> ArtifactsTreeEntryT
   } else if s == "exec" {
     ArtifactsTreeEntryType::Exec
   } else {
-    raise CfError("Unknown ArtifactsTreeEntryType value: \{s}")
+    ArtifactsTreeEntryType::Unknown(s)
   }
 }
 
@@ -1054,6 +1119,7 @@ pub(all) enum ArtifactsGitRefKind {
   Branch
   Tag
   Other
+  Unknown(String)
 }
 
 ///|
@@ -1062,11 +1128,15 @@ pub fn ArtifactsGitRefKind::to_js_value(self : ArtifactsGitRefKind) -> JsValue {
     ArtifactsGitRefKind::Branch => js_from_string("branch")
     ArtifactsGitRefKind::Tag => js_from_string("tag")
     ArtifactsGitRefKind::Other => js_from_string("other")
+    ArtifactsGitRefKind::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ArtifactsGitRefKind::from_js_value(v : JsValue) -> ArtifactsGitRefKind raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ArtifactsGitRefKind")
+  }
   let s = js_as_string(v)
   if s == "branch" {
     ArtifactsGitRefKind::Branch
@@ -1075,7 +1145,7 @@ pub fn ArtifactsGitRefKind::from_js_value(v : JsValue) -> ArtifactsGitRefKind ra
   } else if s == "other" {
     ArtifactsGitRefKind::Other
   } else {
-    raise CfError("Unknown ArtifactsGitRefKind value: \{s}")
+    ArtifactsGitRefKind::Unknown(s)
   }
 }
 
@@ -1089,6 +1159,7 @@ pub(all) enum ImageFit {
   Squeeze
   Cover
   Crop
+  Unknown(String)
 }
 
 ///|
@@ -1100,11 +1171,15 @@ pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
     ImageFit::Squeeze => js_from_string("squeeze")
     ImageFit::Cover => js_from_string("cover")
     ImageFit::Crop => js_from_string("crop")
+    ImageFit::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ImageFit::from_js_value(v : JsValue) -> ImageFit raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ImageFit")
+  }
   let s = js_as_string(v)
   if s == "scale-down" {
     ImageFit::ScaleDown
@@ -1119,7 +1194,7 @@ pub fn ImageFit::from_js_value(v : JsValue) -> ImageFit raise CfError {
   } else if s == "crop" {
     ImageFit::Crop
   } else {
-    raise CfError("Unknown ImageFit value: \{s}")
+    ImageFit::Unknown(s)
   }
 }
 
@@ -1130,6 +1205,7 @@ pub(all) enum ImageFlip {
   H
   V
   Hv
+  Unknown(String)
 }
 
 ///|
@@ -1138,11 +1214,15 @@ pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
     ImageFlip::H => js_from_string("h")
     ImageFlip::V => js_from_string("v")
     ImageFlip::Hv => js_from_string("hv")
+    ImageFlip::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ImageFlip::from_js_value(v : JsValue) -> ImageFlip raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ImageFlip")
+  }
   let s = js_as_string(v)
   if s == "h" {
     ImageFlip::H
@@ -1151,7 +1231,7 @@ pub fn ImageFlip::from_js_value(v : JsValue) -> ImageFlip raise CfError {
   } else if s == "hv" {
     ImageFlip::Hv
   } else {
-    raise CfError("Unknown ImageFlip value: \{s}")
+    ImageFlip::Unknown(s)
   }
 }
 
@@ -1160,22 +1240,27 @@ pub fn ImageFlip::from_js_value(v : JsValue) -> ImageFlip raise CfError {
 #derive(Eq, Debug)
 pub(all) enum ImageSegment {
   Foreground
+  Unknown(String)
 }
 
 ///|
 pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
   match self {
     ImageSegment::Foreground => js_from_string("foreground")
+    ImageSegment::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ImageSegment::from_js_value(v : JsValue) -> ImageSegment raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ImageSegment")
+  }
   let s = js_as_string(v)
   if s == "foreground" {
     ImageSegment::Foreground
   } else {
-    raise CfError("Unknown ImageSegment value: \{s}")
+    ImageSegment::Unknown(s)
   }
 }
 
@@ -1226,6 +1311,7 @@ pub(all) enum ImageOutputFormat {
   Avif
   Rgb
   Rgba
+  Unknown(String)
 }
 
 ///|
@@ -1238,11 +1324,15 @@ pub fn ImageOutputFormat::to_js_value(self : ImageOutputFormat) -> JsValue {
     ImageOutputFormat::Avif => js_from_string("image/avif")
     ImageOutputFormat::Rgb => js_from_string("rgb")
     ImageOutputFormat::Rgba => js_from_string("rgba")
+    ImageOutputFormat::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ImageOutputFormat::from_js_value(v : JsValue) -> ImageOutputFormat raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ImageOutputFormat")
+  }
   let s = js_as_string(v)
   if s == "image/jpeg" {
     ImageOutputFormat::Jpeg
@@ -1259,7 +1349,7 @@ pub fn ImageOutputFormat::from_js_value(v : JsValue) -> ImageOutputFormat raise 
   } else if s == "rgba" {
     ImageOutputFormat::Rgba
   } else {
-    raise CfError("Unknown ImageOutputFormat value: \{s}")
+    ImageOutputFormat::Unknown(s)
   }
 }
 
@@ -1268,22 +1358,27 @@ pub fn ImageOutputFormat::from_js_value(v : JsValue) -> ImageOutputFormat raise 
 #derive(Eq, Debug)
 pub(all) enum ImageInputEncoding {
   Base64
+  Unknown(String)
 }
 
 ///|
 pub fn ImageInputEncoding::to_js_value(self : ImageInputEncoding) -> JsValue {
   match self {
     ImageInputEncoding::Base64 => js_from_string("base64")
+    ImageInputEncoding::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ImageInputEncoding::from_js_value(v : JsValue) -> ImageInputEncoding raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ImageInputEncoding")
+  }
   let s = js_as_string(v)
   if s == "base64" {
     ImageInputEncoding::Base64
   } else {
-    raise CfError("Unknown ImageInputEncoding value: \{s}")
+    ImageInputEncoding::Unknown(s)
   }
 }
 
@@ -1302,6 +1397,7 @@ pub(all) enum WorkflowInstanceLocationHint {
   Oc
   Afr
   Me
+  Unknown(String)
 }
 
 ///|
@@ -1318,11 +1414,15 @@ pub fn WorkflowInstanceLocationHint::to_js_value(self : WorkflowInstanceLocation
     WorkflowInstanceLocationHint::Oc => js_from_string("oc")
     WorkflowInstanceLocationHint::Afr => js_from_string("afr")
     WorkflowInstanceLocationHint::Me => js_from_string("me")
+    WorkflowInstanceLocationHint::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn WorkflowInstanceLocationHint::from_js_value(v : JsValue) -> WorkflowInstanceLocationHint raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for WorkflowInstanceLocationHint")
+  }
   let s = js_as_string(v)
   if s == "wnam" {
     WorkflowInstanceLocationHint::Wnam
@@ -1347,7 +1447,7 @@ pub fn WorkflowInstanceLocationHint::from_js_value(v : JsValue) -> WorkflowInsta
   } else if s == "me" {
     WorkflowInstanceLocationHint::Me
   } else {
-    raise CfError("Unknown WorkflowInstanceLocationHint value: \{s}")
+    WorkflowInstanceLocationHint::Unknown(s)
   }
 }
 
@@ -1357,6 +1457,7 @@ pub fn WorkflowInstanceLocationHint::from_js_value(v : JsValue) -> WorkflowInsta
 pub(all) enum RequestInitCache {
   NoStore
   NoCache
+  Unknown(String)
 }
 
 ///|
@@ -1364,18 +1465,22 @@ pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
   match self {
     RequestInitCache::NoStore => js_from_string("no-store")
     RequestInitCache::NoCache => js_from_string("no-cache")
+    RequestInitCache::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn RequestInitCache::from_js_value(v : JsValue) -> RequestInitCache raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for RequestInitCache")
+  }
   let s = js_as_string(v)
   if s == "no-store" {
     RequestInitCache::NoStore
   } else if s == "no-cache" {
     RequestInitCache::NoCache
   } else {
-    raise CfError("Unknown RequestInitCache value: \{s}")
+    RequestInitCache::Unknown(s)
   }
 }
 
@@ -1385,6 +1490,7 @@ pub fn RequestInitCache::from_js_value(v : JsValue) -> RequestInitCache raise Cf
 pub(all) enum RequestInitEncodeResponseBody {
   Automatic
   Manual
+  Unknown(String)
 }
 
 ///|
@@ -1392,18 +1498,22 @@ pub fn RequestInitEncodeResponseBody::to_js_value(self : RequestInitEncodeRespon
   match self {
     RequestInitEncodeResponseBody::Automatic => js_from_string("automatic")
     RequestInitEncodeResponseBody::Manual => js_from_string("manual")
+    RequestInitEncodeResponseBody::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn RequestInitEncodeResponseBody::from_js_value(v : JsValue) -> RequestInitEncodeResponseBody raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for RequestInitEncodeResponseBody")
+  }
   let s = js_as_string(v)
   if s == "automatic" {
     RequestInitEncodeResponseBody::Automatic
   } else if s == "manual" {
     RequestInitEncodeResponseBody::Manual
   } else {
-    raise CfError("Unknown RequestInitEncodeResponseBody value: \{s}")
+    RequestInitEncodeResponseBody::Unknown(s)
   }
 }
 
@@ -1413,6 +1523,7 @@ pub fn RequestInitEncodeResponseBody::from_js_value(v : JsValue) -> RequestInitE
 pub(all) enum RequestInitCfPropertiesOriginRangeRequests {
   On
   Off
+  Unknown(String)
 }
 
 ///|
@@ -1420,18 +1531,22 @@ pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestIni
   match self {
     RequestInitCfPropertiesOriginRangeRequests::On => js_from_string("on")
     RequestInitCfPropertiesOriginRangeRequests::Off => js_from_string("off")
+    RequestInitCfPropertiesOriginRangeRequests::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(v : JsValue) -> RequestInitCfPropertiesOriginRangeRequests raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for RequestInitCfPropertiesOriginRangeRequests")
+  }
   let s = js_as_string(v)
   if s == "on" {
     RequestInitCfPropertiesOriginRangeRequests::On
   } else if s == "off" {
     RequestInitCfPropertiesOriginRangeRequests::Off
   } else {
-    raise CfError("Unknown RequestInitCfPropertiesOriginRangeRequests value: \{s}")
+    RequestInitCfPropertiesOriginRangeRequests::Unknown(s)
   }
 }
 
@@ -1441,6 +1556,7 @@ pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(v : JsValue) ->
 pub(all) enum RequestInitCfPropertiesGrpcWeb {
   Passthrough
   Convert
+  Unknown(String)
 }
 
 ///|
@@ -1448,18 +1564,22 @@ pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(self : RequestInitCfPropertie
   match self {
     RequestInitCfPropertiesGrpcWeb::Passthrough => js_from_string("passthrough")
     RequestInitCfPropertiesGrpcWeb::Convert => js_from_string("convert")
+    RequestInitCfPropertiesGrpcWeb::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn RequestInitCfPropertiesGrpcWeb::from_js_value(v : JsValue) -> RequestInitCfPropertiesGrpcWeb raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for RequestInitCfPropertiesGrpcWeb")
+  }
   let s = js_as_string(v)
   if s == "passthrough" {
     RequestInitCfPropertiesGrpcWeb::Passthrough
   } else if s == "convert" {
     RequestInitCfPropertiesGrpcWeb::Convert
   } else {
-    raise CfError("Unknown RequestInitCfPropertiesGrpcWeb value: \{s}")
+    RequestInitCfPropertiesGrpcWeb::Unknown(s)
   }
 }
 
@@ -1470,6 +1590,7 @@ pub(all) enum RequestInitCfPropertiesPolish {
   Lossy
   Lossless
   Off
+  Unknown(String)
 }
 
 ///|
@@ -1478,11 +1599,15 @@ pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfProperties
     RequestInitCfPropertiesPolish::Lossy => js_from_string("lossy")
     RequestInitCfPropertiesPolish::Lossless => js_from_string("lossless")
     RequestInitCfPropertiesPolish::Off => js_from_string("off")
+    RequestInitCfPropertiesPolish::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn RequestInitCfPropertiesPolish::from_js_value(v : JsValue) -> RequestInitCfPropertiesPolish raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for RequestInitCfPropertiesPolish")
+  }
   let s = js_as_string(v)
   if s == "lossy" {
     RequestInitCfPropertiesPolish::Lossy
@@ -1491,7 +1616,7 @@ pub fn RequestInitCfPropertiesPolish::from_js_value(v : JsValue) -> RequestInitC
   } else if s == "off" {
     RequestInitCfPropertiesPolish::Off
   } else {
-    raise CfError("Unknown RequestInitCfPropertiesPolish value: \{s}")
+    RequestInitCfPropertiesPolish::Unknown(s)
   }
 }
 
@@ -1501,6 +1626,7 @@ pub fn RequestInitCfPropertiesPolish::from_js_value(v : JsValue) -> RequestInitC
 pub(all) enum ResponseInitEncodeBody {
   Automatic
   Manual
+  Unknown(String)
 }
 
 ///|
@@ -1508,18 +1634,22 @@ pub fn ResponseInitEncodeBody::to_js_value(self : ResponseInitEncodeBody) -> JsV
   match self {
     ResponseInitEncodeBody::Automatic => js_from_string("automatic")
     ResponseInitEncodeBody::Manual => js_from_string("manual")
+    ResponseInitEncodeBody::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn ResponseInitEncodeBody::from_js_value(v : JsValue) -> ResponseInitEncodeBody raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for ResponseInitEncodeBody")
+  }
   let s = js_as_string(v)
   if s == "automatic" {
     ResponseInitEncodeBody::Automatic
   } else if s == "manual" {
     ResponseInitEncodeBody::Manual
   } else {
-    raise CfError("Unknown ResponseInitEncodeBody value: \{s}")
+    ResponseInitEncodeBody::Unknown(s)
   }
 }
 
@@ -1531,6 +1661,7 @@ pub(all) enum QueueContentType {
   Bytes
   Json
   V8
+  Unknown(String)
 }
 
 ///|
@@ -1540,11 +1671,15 @@ pub fn QueueContentType::to_js_value(self : QueueContentType) -> JsValue {
     QueueContentType::Bytes => js_from_string("bytes")
     QueueContentType::Json => js_from_string("json")
     QueueContentType::V8 => js_from_string("v8")
+    QueueContentType::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn QueueContentType::from_js_value(v : JsValue) -> QueueContentType raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for QueueContentType")
+  }
   let s = js_as_string(v)
   if s == "text" {
     QueueContentType::Text
@@ -1555,7 +1690,7 @@ pub fn QueueContentType::from_js_value(v : JsValue) -> QueueContentType raise Cf
   } else if s == "v8" {
     QueueContentType::V8
   } else {
-    raise CfError("Unknown QueueContentType value: \{s}")
+    QueueContentType::Unknown(s)
   }
 }
 
@@ -1566,6 +1701,7 @@ pub(all) enum BrowserRunLiveViewMode {
   Devtools
   Tab
   Full
+  Unknown(String)
 }
 
 ///|
@@ -1574,11 +1710,15 @@ pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsV
     BrowserRunLiveViewMode::Devtools => js_from_string("devtools")
     BrowserRunLiveViewMode::Tab => js_from_string("tab")
     BrowserRunLiveViewMode::Full => js_from_string("full")
+    BrowserRunLiveViewMode::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn BrowserRunLiveViewMode::from_js_value(v : JsValue) -> BrowserRunLiveViewMode raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for BrowserRunLiveViewMode")
+  }
   let s = js_as_string(v)
   if s == "devtools" {
     BrowserRunLiveViewMode::Devtools
@@ -1587,7 +1727,7 @@ pub fn BrowserRunLiveViewMode::from_js_value(v : JsValue) -> BrowserRunLiveViewM
   } else if s == "full" {
     BrowserRunLiveViewMode::Full
   } else {
-    raise CfError("Unknown BrowserRunLiveViewMode value: \{s}")
+    BrowserRunLiveViewMode::Unknown(s)
   }
 }
 
@@ -1596,22 +1736,27 @@ pub fn BrowserRunLiveViewMode::from_js_value(v : JsValue) -> BrowserRunLiveViewM
 #derive(Eq, Debug)
 pub(all) enum AiSearchInstancesOrderBy {
   CreatedAt
+  Unknown(String)
 }
 
 ///|
 pub fn AiSearchInstancesOrderBy::to_js_value(self : AiSearchInstancesOrderBy) -> JsValue {
   match self {
     AiSearchInstancesOrderBy::CreatedAt => js_from_string("created_at")
+    AiSearchInstancesOrderBy::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchInstancesOrderBy::from_js_value(v : JsValue) -> AiSearchInstancesOrderBy raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchInstancesOrderBy")
+  }
   let s = js_as_string(v)
   if s == "created_at" {
     AiSearchInstancesOrderBy::CreatedAt
   } else {
-    raise CfError("Unknown AiSearchInstancesOrderBy value: \{s}")
+    AiSearchInstancesOrderBy::Unknown(s)
   }
 }
 
@@ -1621,6 +1766,7 @@ pub fn AiSearchInstancesOrderBy::from_js_value(v : JsValue) -> AiSearchInstances
 pub(all) enum AiSearchOrderDirection {
   Asc
   Desc
+  Unknown(String)
 }
 
 ///|
@@ -1628,18 +1774,22 @@ pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsV
   match self {
     AiSearchOrderDirection::Asc => js_from_string("asc")
     AiSearchOrderDirection::Desc => js_from_string("desc")
+    AiSearchOrderDirection::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchOrderDirection::from_js_value(v : JsValue) -> AiSearchOrderDirection raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchOrderDirection")
+  }
   let s = js_as_string(v)
   if s == "asc" {
     AiSearchOrderDirection::Asc
   } else if s == "desc" {
     AiSearchOrderDirection::Desc
   } else {
-    raise CfError("Unknown AiSearchOrderDirection value: \{s}")
+    AiSearchOrderDirection::Unknown(s)
   }
 }
 
@@ -1649,6 +1799,7 @@ pub fn AiSearchOrderDirection::from_js_value(v : JsValue) -> AiSearchOrderDirect
 pub(all) enum AiSearchItemsSortBy {
   Status
   ModifiedAt
+  Unknown(String)
 }
 
 ///|
@@ -1656,18 +1807,22 @@ pub fn AiSearchItemsSortBy::to_js_value(self : AiSearchItemsSortBy) -> JsValue {
   match self {
     AiSearchItemsSortBy::Status => js_from_string("status")
     AiSearchItemsSortBy::ModifiedAt => js_from_string("modified_at")
+    AiSearchItemsSortBy::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchItemsSortBy::from_js_value(v : JsValue) -> AiSearchItemsSortBy raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchItemsSortBy")
+  }
   let s = js_as_string(v)
   if s == "status" {
     AiSearchItemsSortBy::Status
   } else if s == "modified_at" {
     AiSearchItemsSortBy::ModifiedAt
   } else {
-    raise CfError("Unknown AiSearchItemsSortBy value: \{s}")
+    AiSearchItemsSortBy::Unknown(s)
   }
 }
 
@@ -1681,6 +1836,7 @@ pub(all) enum AiSearchItemStatus {
   Error
   Skipped
   Outdated
+  Unknown(String)
 }
 
 ///|
@@ -1692,11 +1848,15 @@ pub fn AiSearchItemStatus::to_js_value(self : AiSearchItemStatus) -> JsValue {
     AiSearchItemStatus::Error => js_from_string("error")
     AiSearchItemStatus::Skipped => js_from_string("skipped")
     AiSearchItemStatus::Outdated => js_from_string("outdated")
+    AiSearchItemStatus::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AiSearchItemStatus::from_js_value(v : JsValue) -> AiSearchItemStatus raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AiSearchItemStatus")
+  }
   let s = js_as_string(v)
   if s == "queued" {
     AiSearchItemStatus::Queued
@@ -1711,7 +1871,7 @@ pub fn AiSearchItemStatus::from_js_value(v : JsValue) -> AiSearchItemStatus rais
   } else if s == "outdated" {
     AiSearchItemStatus::Outdated
   } else {
-    raise CfError("Unknown AiSearchItemStatus value: \{s}")
+    AiSearchItemStatus::Unknown(s)
   }
 }
 
@@ -1722,6 +1882,7 @@ pub(all) enum AgentMemoryMessageRole {
   System
   User
   Assistant
+  Unknown(String)
 }
 
 ///|
@@ -1730,11 +1891,15 @@ pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsV
     AgentMemoryMessageRole::System => js_from_string("system")
     AgentMemoryMessageRole::User => js_from_string("user")
     AgentMemoryMessageRole::Assistant => js_from_string("assistant")
+    AgentMemoryMessageRole::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AgentMemoryMessageRole::from_js_value(v : JsValue) -> AgentMemoryMessageRole raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AgentMemoryMessageRole")
+  }
   let s = js_as_string(v)
   if s == "system" {
     AgentMemoryMessageRole::System
@@ -1743,7 +1908,7 @@ pub fn AgentMemoryMessageRole::from_js_value(v : JsValue) -> AgentMemoryMessageR
   } else if s == "assistant" {
     AgentMemoryMessageRole::Assistant
   } else {
-    raise CfError("Unknown AgentMemoryMessageRole value: \{s}")
+    AgentMemoryMessageRole::Unknown(s)
   }
 }
 
@@ -1754,6 +1919,7 @@ pub(all) enum AgentMemoryThinkingLevel {
   Low
   Medium
   High
+  Unknown(String)
 }
 
 ///|
@@ -1762,11 +1928,15 @@ pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) ->
     AgentMemoryThinkingLevel::Low => js_from_string("low")
     AgentMemoryThinkingLevel::Medium => js_from_string("medium")
     AgentMemoryThinkingLevel::High => js_from_string("high")
+    AgentMemoryThinkingLevel::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AgentMemoryThinkingLevel::from_js_value(v : JsValue) -> AgentMemoryThinkingLevel raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AgentMemoryThinkingLevel")
+  }
   let s = js_as_string(v)
   if s == "low" {
     AgentMemoryThinkingLevel::Low
@@ -1775,7 +1945,7 @@ pub fn AgentMemoryThinkingLevel::from_js_value(v : JsValue) -> AgentMemoryThinki
   } else if s == "high" {
     AgentMemoryThinkingLevel::High
   } else {
-    raise CfError("Unknown AgentMemoryThinkingLevel value: \{s}")
+    AgentMemoryThinkingLevel::Unknown(s)
   }
 }
 
@@ -1786,6 +1956,7 @@ pub(all) enum AgentMemoryResponseLength {
   Short
   Medium
   Long
+  Unknown(String)
 }
 
 ///|
@@ -1794,11 +1965,15 @@ pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) 
     AgentMemoryResponseLength::Short => js_from_string("short")
     AgentMemoryResponseLength::Medium => js_from_string("medium")
     AgentMemoryResponseLength::Long => js_from_string("long")
+    AgentMemoryResponseLength::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn AgentMemoryResponseLength::from_js_value(v : JsValue) -> AgentMemoryResponseLength raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for AgentMemoryResponseLength")
+  }
   let s = js_as_string(v)
   if s == "short" {
     AgentMemoryResponseLength::Short
@@ -1807,7 +1982,7 @@ pub fn AgentMemoryResponseLength::from_js_value(v : JsValue) -> AgentMemoryRespo
   } else if s == "long" {
     AgentMemoryResponseLength::Long
   } else {
-    raise CfError("Unknown AgentMemoryResponseLength value: \{s}")
+    AgentMemoryResponseLength::Unknown(s)
   }
 }
 
@@ -1818,6 +1993,7 @@ pub(all) enum MediaFit {
   Contain
   Cover
   ScaleDown
+  Unknown(String)
 }
 
 ///|
@@ -1826,11 +2002,15 @@ pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
     MediaFit::Contain => js_from_string("contain")
     MediaFit::Cover => js_from_string("cover")
     MediaFit::ScaleDown => js_from_string("scale-down")
+    MediaFit::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn MediaFit::from_js_value(v : JsValue) -> MediaFit raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for MediaFit")
+  }
   let s = js_as_string(v)
   if s == "contain" {
     MediaFit::Contain
@@ -1839,7 +2019,7 @@ pub fn MediaFit::from_js_value(v : JsValue) -> MediaFit raise CfError {
   } else if s == "scale-down" {
     MediaFit::ScaleDown
   } else {
-    raise CfError("Unknown MediaFit value: \{s}")
+    MediaFit::Unknown(s)
   }
 }
 
@@ -1851,6 +2031,7 @@ pub(all) enum MediaOutputMode {
   Spritesheet
   Frame
   Audio
+  Unknown(String)
 }
 
 ///|
@@ -1860,11 +2041,15 @@ pub fn MediaOutputMode::to_js_value(self : MediaOutputMode) -> JsValue {
     MediaOutputMode::Spritesheet => js_from_string("spritesheet")
     MediaOutputMode::Frame => js_from_string("frame")
     MediaOutputMode::Audio => js_from_string("audio")
+    MediaOutputMode::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn MediaOutputMode::from_js_value(v : JsValue) -> MediaOutputMode raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for MediaOutputMode")
+  }
   let s = js_as_string(v)
   if s == "video" {
     MediaOutputMode::Video
@@ -1875,7 +2060,7 @@ pub fn MediaOutputMode::from_js_value(v : JsValue) -> MediaOutputMode raise CfEr
   } else if s == "audio" {
     MediaOutputMode::Audio
   } else {
-    raise CfError("Unknown MediaOutputMode value: \{s}")
+    MediaOutputMode::Unknown(s)
   }
 }
 
@@ -1886,6 +2071,7 @@ pub(all) enum MediaOutputFormat {
   Jpg
   Png
   M4a
+  Unknown(String)
 }
 
 ///|
@@ -1894,11 +2080,15 @@ pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
     MediaOutputFormat::Jpg => js_from_string("jpg")
     MediaOutputFormat::Png => js_from_string("png")
     MediaOutputFormat::M4a => js_from_string("m4a")
+    MediaOutputFormat::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for MediaOutputFormat")
+  }
   let s = js_as_string(v)
   if s == "jpg" {
     MediaOutputFormat::Jpg
@@ -1907,7 +2097,7 @@ pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise 
   } else if s == "m4a" {
     MediaOutputFormat::M4a
   } else {
-    raise CfError("Unknown MediaOutputFormat value: \{s}")
+    MediaOutputFormat::Unknown(s)
   }
 }
 
@@ -1917,6 +2107,7 @@ pub fn MediaOutputFormat::from_js_value(v : JsValue) -> MediaOutputFormat raise 
 pub(all) enum OtlpContentType {
   Protobuf
   Json
+  Unknown(String)
 }
 
 ///|
@@ -1924,18 +2115,22 @@ pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
   match self {
     OtlpContentType::Protobuf => js_from_string("application/x-protobuf")
     OtlpContentType::Json => js_from_string("application/json")
+    OtlpContentType::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn OtlpContentType::from_js_value(v : JsValue) -> OtlpContentType raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for OtlpContentType")
+  }
   let s = js_as_string(v)
   if s == "application/x-protobuf" {
     OtlpContentType::Protobuf
   } else if s == "application/json" {
     OtlpContentType::Json
   } else {
-    raise CfError("Unknown OtlpContentType value: \{s}")
+    OtlpContentType::Unknown(s)
   }
 }
 
@@ -1945,6 +2140,7 @@ pub fn OtlpContentType::from_js_value(v : JsValue) -> OtlpContentType raise CfEr
 pub(all) enum StreamDownloadType {
   Default
   Audio
+  Unknown(String)
 }
 
 ///|
@@ -1952,18 +2148,22 @@ pub fn StreamDownloadType::to_js_value(self : StreamDownloadType) -> JsValue {
   match self {
     StreamDownloadType::Default => js_from_string("default")
     StreamDownloadType::Audio => js_from_string("audio")
+    StreamDownloadType::Unknown(s) => js_from_string(s)
   }
 }
 
 ///|
 pub fn StreamDownloadType::from_js_value(v : JsValue) -> StreamDownloadType raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected string for StreamDownloadType")
+  }
   let s = js_as_string(v)
   if s == "default" {
     StreamDownloadType::Default
   } else if s == "audio" {
     StreamDownloadType::Audio
   } else {
-    raise CfError("Unknown StreamDownloadType value: \{s}")
+    StreamDownloadType::Unknown(s)
   }
 }
 

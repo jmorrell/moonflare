@@ -295,21 +295,15 @@ pub async fn[V : @json.FromJson, M : @json.FromJson] KVNamespace::get_with_metad
 ///|
 /// Bind strongly-typed `SqlValue` parameters to a D1 prepared statement,
 /// passing `Blob(Bytes)` directly as a native `Uint8Array` without JSON
-/// round-tripping.
+/// round-tripping and validating `Int(Int64)` against the IEEE-754 safe
+/// integer range (`±(2^53 - 1)`).
 pub fn D1PreparedStatement::bind_typed(
   self : D1PreparedStatement,
   values : Array[SqlValue],
 ) -> D1PreparedStatement raise CfError {
   let js_vals : Array[JsValue] = Array(capacity=values.length())
   for v in values {
-    let jv = match v {
-      Null => js_null()
-      Int(n) => js_from_int64(n)
-      Real(d) => js_from_double(d)
-      Text(s) => js_from_string(s)
-      Blob(b) => js_from_bytes(b)
-    }
-    js_vals.push(jv)
+    js_vals.push(sql_value_to_js(v))
   }
   self.bind(js_vals)
 }
@@ -337,39 +331,6 @@ pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(
 }
 
 ///|
-/// Decode a single D1 row object into `T`. SQLite/D1 always emits nullable
-/// columns as `{ "col": null }`, whereas MoonBit `#derive(FromJson)` expects
-/// `Option[U]` struct fields to be omitted when `None`; if direct decoding
-/// fails on an object containing `null` properties, retry with those `null`
-/// properties omitted so `#derive(FromJson)` structs with `T?` fields decode
-/// SQL `NULL` columns cleanly.
-fn[T : @json.FromJson] decode_d1_row(row : JsValue) -> T raise Error {
-  let j = js_to_json(row)
-  @json.from_json(j) catch {
-    err =>
-      match j {
-        Object(map) => {
-          let filtered : Map[String, Json] = Map([])
-          let mut dropped_null = false
-          for k, v in map {
-            if v is Null {
-              dropped_null = true
-            } else {
-              filtered[k] = v
-            }
-          }
-          if dropped_null {
-            @json.from_json(Json::object(filtered))
-          } else {
-            raise err
-          }
-        }
-        _ => raise err
-      }
-  }
-}
-
-///|
 /// Fetch the first row of a D1 query and decode it into a typed value.
 pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   self : D1PreparedStatement,
@@ -378,7 +339,7 @@ pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
   if js_is_nullish(raw) {
     None
   } else {
-    Some(decode_d1_row(raw))
+    Some(decode_sql_row(js_to_json(raw)))
   }
 }
 
@@ -389,7 +350,7 @@ pub fn[T : @json.FromJson] D1Result::rows_as(
 ) -> Array[T] raise Error {
   let out : Array[T] = Array(capacity=self.results.length())
   for row in self.results {
-    let item : T = decode_d1_row(row)
+    let item : T = decode_sql_row(js_to_json(row))
     out.push(item)
   }
   out
@@ -436,7 +397,61 @@ pub async fn R2Bucket::put_bytes(
 }
 
 ///|
-/// Fetch an object body from R2, returning `None` if the key does not exist.
+/// Store a `ReadableStream` in R2 without buffering it in memory.
+pub async fn R2Bucket::put_stream(
+  self : R2Bucket,
+  key : String,
+  body : ReadableStream,
+  options? : R2PutOptions,
+) -> R2Object? raise CfError {
+  let raw = self.put(
+    key,
+    body.as_js_value(),
+    options?=options.map(fn(o) { o.to_js_value() }),
+  )
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(R2Object::from_js_value(raw))
+  }
+}
+
+///|
+/// Outcome of a conditional R2 `get` (`onlyIf` precondition):
+/// - `Found(R2ObjectBody)`: object exists and precondition succeeded
+/// - `PreconditionFailed(R2Object)`: object exists (metadata available) but
+///   `onlyIf` precondition did not match, so no body stream was returned
+/// - `Missing`: key does not exist in the bucket
+pub(all) enum R2GetResult {
+  Found(R2ObjectBody)
+  PreconditionFailed(R2Object)
+  Missing
+}
+
+///|
+/// Fetch an object from R2 with conditional `onlyIf` options, cleanly
+/// distinguishing a full `R2ObjectBody`, a metadata-only `R2Object` when the
+/// precondition failed, and a missing key.
+pub async fn R2Bucket::get_conditional(
+  self : R2Bucket,
+  key : String,
+  options : R2GetOptions,
+) -> R2GetResult raise CfError {
+  let raw = self.get(key, options=options.to_js_value())
+  if js_is_nullish(raw) {
+    Missing
+  } else if js_is_nullish(js_object_get(raw, "body")) {
+    PreconditionFailed(R2Object::from_js_value(raw))
+  } else {
+    Found(R2ObjectBody::from_js_value(raw))
+  }
+}
+
+///|
+/// Fetch an object body from R2, returning `None` if the key does not exist
+/// or if a conditional `onlyIf` precondition failed (no body was returned).
+/// Use `R2Bucket::get_conditional` when you need the `R2Object` metadata on
+/// precondition failure (e.g. to emit HTTP 304 / 412).
 pub async fn R2Bucket::get_object(
   self : R2Bucket,
   key : String,
@@ -446,7 +461,7 @@ pub async fn R2Bucket::get_object(
     key,
     options?=options.map(fn(o) { o.to_js_value() }),
   )
-  if js_is_nullish(raw) {
+  if js_is_nullish(raw) || js_is_nullish(js_object_get(raw, "body")) {
     None
   } else {
     Some(R2ObjectBody::from_js_value(raw))

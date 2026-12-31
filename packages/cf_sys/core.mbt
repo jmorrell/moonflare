@@ -273,6 +273,13 @@ pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
 extern "js" fn js_bytes_to_stream(b : Bytes) -> ReadableStream =
   #| (b) => {
   #|   const bytes = b instanceof Uint8Array ? b.slice() : new Uint8Array(b);
+  #|   if (typeof FixedLengthStream === "function") {
+  #|     const fls = new FixedLengthStream(bytes.byteLength);
+  #|     const writer = fls.writable.getWriter();
+  #|     if (bytes.byteLength > 0) writer.write(bytes).catch(() => {});
+  #|     writer.close().catch(() => {});
+  #|     return fls.readable;
+  #|   }
   #|   return new ReadableStream({
   #|     start(controller) {
   #|       if (bytes.length > 0) controller.enqueue(bytes);
@@ -315,7 +322,11 @@ pub extern "js" fn js_object_set(
 ) -> Unit =
   #| (obj, key, value) => {
   #|   if (obj !== null && obj !== undefined && (typeof obj === "object" || typeof obj === "function")) {
-  #|     obj[key] = value
+  #|     if (key === "__proto__") {
+  #|       Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
+  #|     } else {
+  #|       obj[key] = value;
+  #|     }
   #|   }
   #| }
 
@@ -444,56 +455,225 @@ extern "js" fn js_env_binding_try(
   #| }
 
 ///|
-extern "js" fn js_json_parse_try(
-  raw : String,
+extern "js" fn js_conv_to_json_walker(
+  root : JsValue,
+  mode : Int32,
+  mk_null : () -> Json,
+  mk_bool : (Bool) -> Json,
+  mk_num : (Double) -> Json,
+  mk_str : (String) -> Json,
+  arr_new : () -> Array[Json],
+  arr_push : (Array[Json], Json) -> Unit,
+  arr_done : (Array[Json]) -> Json,
+  obj_new : () -> Map[String, Json],
+  obj_set : (Map[String, Json], String, Json) -> Unit,
+  obj_done : (Map[String, Json]) -> Json,
   set_err : (String) -> Unit,
-) -> JsValue =
-  #| (raw, setErr) => {
-  #|   try {
-  #|     return JSON.parse(raw);
-  #|   } catch (e) {
-  #|     setErr(e && e.message ? e.message : String(e));
-  #|     return undefined;
-  #|   }
+) -> Json =
+  #| (root, mode, mkNull, mkBool, mkNum, mkStr, arrNew, arrPush, arrDone, objNew, objSet, objDone, setErr) => {
+  #|   // mode: 0 = lossy (never fails), 1 = json-safe (rejects circular/BigInt), 2 = strict (rejects binary/Map/Set/BigInt/circular)
+  #|   let failed = false;
+  #|   const visiting = new Set();
+  #|   const fail = (msg) => {
+  #|     if (!failed) {
+  #|       failed = true;
+  #|       setErr(msg);
+  #|     }
+  #|     return mkNull();
+  #|   };
+  #|   const getTag = (x) => {
+  #|     try {
+  #|       return Object.prototype.toString.call(x);
+  #|     } catch {
+  #|       return "";
+  #|     }
+  #|   };
+  #|   const typeName = (x) => {
+  #|     try {
+  #|       if (x && x.constructor && typeof x.constructor.name === "string" && x.constructor.name.length > 0) {
+  #|         return x.constructor.name;
+  #|       }
+  #|     } catch {}
+  #|     const tag = getTag(x);
+  #|     return tag.startsWith("[object ") && tag.endsWith("]") ? tag.slice(8, -1) : "Object";
+  #|   };
+  #|   const conv = (v) => {
+  #|     if (failed) return mkNull();
+  #|     if (v === null || v === undefined) return mkNull();
+  #|     const t = typeof v;
+  #|     if (t === "boolean") return mkBool(v);
+  #|     if (t === "number") return Number.isFinite(v) ? mkNum(v) : mkNull();
+  #|     if (t === "string") return mkStr(v);
+  #|     if (t === "bigint") {
+  #|       if (mode === 0) return mkNum(Number(v));
+  #|       return fail("Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead");
+  #|     }
+  #|     if (t !== "object") return mkNull();
+  #|     if (mode === 2 && typeof ArrayBuffer !== "undefined" && ArrayBuffer.isView(v)) {
+  #|       return fail(`Cannot convert binary value (${typeName(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`);
+  #|     }
+  #|     if (v instanceof Date) {
+  #|       const ms = v.getTime();
+  #|       return Number.isFinite(ms) ? mkStr(v.toISOString()) : mkNull();
+  #|     }
+  #|     if (mode === 2) {
+  #|       if (
+  #|         (typeof ArrayBuffer !== "undefined" && v instanceof ArrayBuffer) ||
+  #|         (typeof SharedArrayBuffer !== "undefined" && v instanceof SharedArrayBuffer)
+  #|       ) {
+  #|         return fail(`Cannot convert binary value (${typeName(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`);
+  #|       }
+  #|       if (v instanceof Map) {
+  #|         return fail("Cannot convert Map value to Json; use get_structured() instead");
+  #|       }
+  #|       if (v instanceof Set) {
+  #|         return fail("Cannot convert Set value to Json; use get_structured() instead");
+  #|       }
+  #|     }
+  #|     if (!Array.isArray(v)) {
+  #|       let isPlain = false;
+  #|       try {
+  #|         isPlain = v.constructor === Object || Object.getPrototypeOf(v) === null;
+  #|       } catch {}
+  #|       if (!isPlain) {
+  #|         const tag = getTag(v);
+  #|         if (tag === "[object Date]" && typeof v.getTime === "function" && typeof v.toISOString === "function") {
+  #|           const ms = v.getTime();
+  #|           return Number.isFinite(ms) ? mkStr(v.toISOString()) : mkNull();
+  #|         }
+  #|         if (mode === 2) {
+  #|           if (tag === "[object ArrayBuffer]" || tag === "[object SharedArrayBuffer]") {
+  #|             return fail(`Cannot convert binary value (${typeName(v)}) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead`);
+  #|           }
+  #|           if (tag === "[object Map]") {
+  #|             return fail("Cannot convert Map value to Json; use get_structured() instead");
+  #|           }
+  #|           if (tag === "[object Set]") {
+  #|             return fail("Cannot convert Set value to Json; use get_structured() instead");
+  #|           }
+  #|           if (tag === "[object BigInt]") {
+  #|             return fail("Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead");
+  #|           }
+  #|         }
+  #|       }
+  #|     }
+  #|     if (visiting.has(v)) {
+  #|       return mode === 0 ? mkNull() : fail("Cannot convert circular structure to Json");
+  #|     }
+  #|     visiting.add(v);
+  #|     try {
+  #|       if (!Array.isArray(v) && typeof v.toJSON === "function") {
+  #|         const next = v.toJSON();
+  #|         if (next !== v) return conv(next);
+  #|       }
+  #|       if (Array.isArray(v)) {
+  #|         const a = arrNew();
+  #|         for (let i = 0; i < v.length; i++) {
+  #|           arrPush(a, conv(v[i]));
+  #|           if (failed) return mkNull();
+  #|         }
+  #|         return arrDone(a);
+  #|       }
+  #|       const m = objNew();
+  #|       const keys = Object.keys(v);
+  #|       for (let i = 0; i < keys.length; i++) {
+  #|         const k = keys[i];
+  #|         const prop = v[k];
+  #|         const pt = typeof prop;
+  #|         if (prop !== undefined && pt !== "function" && pt !== "symbol") {
+  #|           objSet(m, k, conv(prop));
+  #|           if (failed) return mkNull();
+  #|         }
+  #|       }
+  #|       return objDone(m);
+  #|     } finally {
+  #|       visiting.delete(v);
+  #|     }
+  #|   };
+  #|   return conv(root);
   #| }
 
 ///|
-extern "js" fn js_json_stringify_try(
-  v : JsValue,
-  set_err : (String) -> Unit,
-) -> String =
-  #| (v, setErr) => {
-  #|   try {
-  #|     const s = JSON.stringify(v);
-  #|     return s === undefined ? "null" : s;
-  #|   } catch (e) {
-  #|     setErr(e && e.message ? e.message : String(e));
-  #|     return "null";
-  #|   }
-  #| }
-
-///|
-pub fn json_to_js(j : Json) -> JsValue raise CfError {
-  let err_msg : Ref[String?] = { val: None }
-  let res = js_json_parse_try(j.stringify(), fn(msg) {
-    err_msg.val = Some(msg)
-  })
-  match err_msg.val {
-    Some(msg) => raise CfError("cf_sys JSON encode error: \{msg}")
-    None => res
+/// Convert a MoonBit `Json` value directly into a native JS value without
+/// stringifying/re-parsing, safely defining `"__proto__"` as an own data property.
+pub fn json_to_js_value(value : Json) -> JsValue {
+  match value {
+    Null => js_null()
+    True => js_from_bool(true)
+    False => js_from_bool(false)
+    Number(n, ..) => js_from_double(n)
+    String(s) => js_from_string(s)
+    Array(arr) => {
+      let out = js_array_new()
+      for item in arr {
+        js_array_push(out, json_to_js_value(item))
+      }
+      out
+    }
+    Object(map) => {
+      let out = js_object_new()
+      for k, v in map {
+        js_object_set(out, k, json_to_js_value(v))
+      }
+      out
+    }
   }
 }
 
 ///|
-pub fn js_to_json(v : JsValue) -> Json raise CfError {
+#warnings("-24")
+pub fn json_to_js(j : Json) -> JsValue raise CfError {
+  json_to_js_value(j)
+}
+
+///|
+fn js_to_json_with_mode(v : JsValue, mode : Int32) -> (Json, String?) {
   let err_msg : Ref[String?] = { val: None }
-  let raw = js_json_stringify_try(v, fn(msg) { err_msg.val = Some(msg) })
-  match err_msg.val {
-    Some(msg) => raise CfError("cf_sys JSON stringify error: \{msg}")
-    None =>
-      @json.parse(raw) catch {
-        err => raise CfError("cf_sys JSON decode error: \{err}")
-      }
+  let out = js_conv_to_json_walker(
+    v,
+    mode,
+    fn() { Json::null() },
+    fn(b) { Json::boolean(b) },
+    fn(n) { Json::number(n) },
+    fn(s) { Json::string(s) },
+    fn() { [] },
+    fn(a, item) { a.push(item) },
+    fn(a) { Json::array(a) },
+    fn() { Map([]) },
+    fn(m, k, item) { m.set(k, item) },
+    fn(m) { Json::object(m) },
+    fn(msg) { err_msg.val = Some(msg) },
+  )
+  (out, err_msg.val)
+}
+
+///|
+/// Convert any native JS value directly into a MoonBit `Json` value lossily.
+pub fn js_to_json_lossy(v : JsValue) -> Json {
+  js_to_json_with_mode(v, 0).0
+}
+
+///|
+/// Convert a native JS value into a MoonBit `Json` value, raising `CfError` on
+/// circular references or `BigInt` values.
+pub fn js_to_json(v : JsValue) -> Json raise CfError {
+  let (out, err) = js_to_json_with_mode(v, 1)
+  match err {
+    Some(msg) => raise CfError(msg)
+    None => out
+  }
+}
+
+///|
+/// Strictly convert a native JS value into a MoonBit `Json` value, raising
+/// `CfError` on non-JSON structured-clone values (`ArrayBuffer`,
+/// `ArrayBuffer.isView` / `TypedArray` / `Uint8Array`, `Map`, `Set`, `BigInt`)
+/// or circular references.
+pub fn js_to_json_checked(v : JsValue) -> Json raise CfError {
+  let (out, err) = js_to_json_with_mode(v, 2)
+  match err {
+    Some(msg) => raise CfError(msg)
+    None => out
   }
 }
 
@@ -503,23 +683,96 @@ async fn[T, E : Error] cf_sys_suspend(
 ) -> T raise E = "%async.suspend"
 
 ///|
-extern "js" fn js_promise_then(
-  p : JsPromise,
-  on_ok : (JsValue) -> Unit,
-  on_err : (String) -> Unit,
+extern "js" fn js_make_reject_slot() -> JsValue = #| () => ({ reject: null })
+
+///|
+let async_reject_slot : JsValue = js_make_reject_slot()
+
+///|
+extern "js" fn js_with_reject_slot(
+  slot : JsValue,
+  on_reject : (JsValue) -> Unit,
+  run : () -> Unit,
 ) -> Unit =
-  #| (p, onOk, onErr) => {
-  #|   p.then(
-  #|     (v) => onOk(v),
-  #|     (e) => onErr(e && e.message ? String(e.message) : String(e)),
+  #| (slot, onReject, run) => {
+  #|   const prev = slot.reject;
+  #|   slot.reject = onReject;
+  #|   try {
+  #|     run();
+  #|   } catch (e) {
+  #|     onReject(e);
+  #|   } finally {
+  #|     slot.reject = prev;
+  #|   }
+  #| }
+
+///|
+/// Execute `run` inside a JS Promise reject scope so any raw JS exception
+/// thrown synchronously or after an `await` inside a `.then` continuation
+/// rejects via `on_reject` instead of hanging the outer Promise.
+pub fn run_with_reject_scope(
+  on_reject : (JsValue) -> Unit,
+  run : () -> Unit,
+) -> Unit {
+  js_with_reject_slot(async_reject_slot, on_reject, run)
+}
+
+///|
+extern "js" fn js_promise_then_slot(
+  slot : JsValue,
+  p : JsValue,
+  on_ok : (JsValue) -> Unit,
+  on_err : (JsValue) -> Unit,
+) -> Unit =
+  #| (slot, p, onOk, onErr) => {
+  #|   const outerReject = slot.reject;
+  #|   const invoke = (fn, arg) => {
+  #|     const prev = slot.reject;
+  #|     slot.reject = outerReject;
+  #|     try {
+  #|       fn(arg);
+  #|     } catch (e) {
+  #|       if (outerReject) {
+  #|         outerReject(e);
+  #|       } else {
+  #|         throw e;
+  #|       }
+  #|     } finally {
+  #|       slot.reject = prev;
+  #|     }
+  #|   };
+  #|   Promise.resolve(p).then(
+  #|     (v) => invoke(onOk, v),
+  #|     (e) => invoke(onErr, e),
   #|   );
   #| }
+
+///|
+extern "js" fn js_error_message(e : JsValue) -> String =
+  #| (e) => e && e.message ? String(e.message) : String(e)
+
+///|
+extern "js" fn js_promise_as_value(p : JsPromise) -> JsValue = #| (p) => p
+
+///|
+/// Attach `.then` handlers to any JS Promise / thenable while preserving the
+/// enclosing `run_with_reject_scope` so raw JS throws inside continuations
+/// reject the outer Promise cleanly instead of hanging.
+pub fn promise_then_raw(
+  p : JsValue,
+  on_ok : (JsValue) -> Unit,
+  on_err : (JsValue) -> Unit,
+) -> Unit {
+  js_promise_then_slot(async_reject_slot, p, on_ok, on_err)
+}
 
 ///|
 /// Await an opaque `JsPromise` directly on V8 via MoonBit's CPS `%async.suspend`.
 pub async fn await_promise(p : JsPromise) -> JsValue raise CfError {
   cf_sys_suspend(fn(on_ok, on_err) {
-    js_promise_then(p, on_ok, fn(msg) { on_err(CfError(msg)) })
+    promise_then_raw(js_promise_as_value(p), on_ok, fn(e) {
+      on_err(CfError(js_error_message(e)))
+    })
   })
 }
 
@@ -591,14 +844,19 @@ extern "js" fn js_wait_until_promise(p : JsPromise) -> JsValue =
   #| }
 
 ///|
-extern "js" fn js_wait_until_task(starter : (() -> Unit) -> Unit) -> JsValue =
+extern "js" fn js_wait_until_task(
+  starter : (() -> Unit, (JsValue) -> Unit) -> Unit,
+) -> JsValue =
   #| (starter) => {
   #|   try {
   #|     const mod = globalThis && globalThis.__mf_cf_workers;
   #|     if (!mod || typeof mod.waitUntil !== "function") {
   #|       return { ok: false, error: '[cf_sys] cloudflare:workers export "waitUntil" is not available' };
   #|     }
-  #|     const p = new Promise((resolve) => starter(() => resolve(undefined)));
+  #|     const p = new Promise((resolve, reject) => starter(
+  #|       () => resolve(undefined),
+  #|       (e) => reject(e instanceof Error ? e : new Error(String(e))),
+  #|     ));
   #|     mod.waitUntil(p);
   #|     return { ok: true, value: undefined };
   #|   } catch (e) {
@@ -618,10 +876,12 @@ pub fn wait_until_promise(promise : JsPromise) -> Unit raise CfError {
 /// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
 /// without needing an `ExecutionContext`.
 pub fn wait_until(work : async () -> Unit noraise) -> Unit raise CfError {
-  let env = js_wait_until_task(fn(on_ok) {
-    cf_sys_run_async(async fn() noraise {
-      work()
-      on_ok()
+  let env = js_wait_until_task(fn(on_ok, on_reject) {
+    run_with_reject_scope(on_reject, fn() {
+      cf_sys_run_async(async fn() noraise {
+        work()
+        on_ok()
+      })
     })
   })
   let _ = unwrap_sync_envelope(env)
@@ -794,16 +1054,18 @@ async fn[T] run_scoped_async(
   let result_ref : Ref[T?] = { val: None }
   let err_ref : Ref[Error?] = { val: None }
   let env = invoke(fn(arg, on_ok, on_err) {
-    cf_sys_run_async(async fn() noraise {
-      let val = f(arg) catch {
-        e => {
-          err_ref.val = Some(e)
-          on_err("\{e}")
-          return
+    run_with_reject_scope(fn(e) { on_err(js_error_message(e)) }, fn() {
+      cf_sys_run_async(async fn() noraise {
+        let val = f(arg) catch {
+          e => {
+            err_ref.val = Some(e)
+            on_err("\{e}")
+            return
+          }
         }
-      }
-      result_ref.val = Some(val)
-      on_ok()
+        result_ref.val = Some(val)
+        on_ok()
+      })
     })
   })
   let promise = js_cast_promise(unwrap_sync_envelope(env))

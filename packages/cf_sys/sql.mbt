@@ -1,4 +1,70 @@
 ///|
+const MAX_SAFE_SQL_INT : Int64 = 9007199254740991L
+
+///|
+const MIN_SAFE_SQL_INT : Int64 = -9007199254740991L
+
+///|
+/// Convert a typed `SqlValue` into the JS bind value accepted by both
+/// Cloudflare D1 and Durable Object `SqlStorage`.
+///
+/// Raises `CfError` if `SqlValue::Int(n)` falls outside the IEEE-754 safe
+/// integer range (`±(2^53 - 1)` = `±9007199254740991`), because Cloudflare's
+/// JS SQLite and D1 bindings reject JS `BigInt` (`D1_TYPE_ERROR`) and would
+/// silently round unsafe `Number` values. Bind large 64-bit IDs as
+/// `SqlValue::Text` instead.
+pub fn sql_value_to_js(value : SqlValue) -> JsValue raise CfError {
+  match value {
+    Null => js_null()
+    Int(n) =>
+      if n >= MIN_SAFE_SQL_INT && n <= MAX_SAFE_SQL_INT {
+        js_from_double(n.to_double())
+      } else {
+        raise CfError(
+          "SqlValue::Int(\{n}) exceeds IEEE-754 safe integer range (±9007199254740991 / ±(2^53-1)) supported by Cloudflare D1 and Durable Object SQLite JS bindings; bind large 64-bit IDs as SqlValue::Text instead",
+        )
+      }
+    Real(d) => js_from_double(d)
+    Text(s) => js_from_string(s)
+    Blob(b) => js_from_bytes(b)
+  }
+}
+
+///|
+/// Decode a single SQL row `Json` object into `T`. SQLite/D1 always emits
+/// nullable columns as `{ "col": null }`, whereas MoonBit `#derive(FromJson)`
+/// expects `Option[U]` struct fields to be omitted when `None`; if direct
+/// decoding fails on an object containing `null` properties, retries with those
+/// `null` properties omitted so `#derive(FromJson)` structs with `T?` fields
+/// decode SQL `NULL` columns identically across D1 and Durable Object SQLite.
+pub fn[T : @json.FromJson] decode_sql_row(
+  row : Json,
+) -> T raise @json.JsonDecodeError {
+  @json.from_json(row) catch {
+    err =>
+      match row {
+        Object(map) => {
+          let filtered : Map[String, Json] = Map([])
+          let mut dropped_null = false
+          for k, v in map {
+            if v is Null {
+              dropped_null = true
+            } else {
+              filtered[k] = v
+            }
+          }
+          if dropped_null {
+            @json.from_json(Json::object(filtered))
+          } else {
+            raise err
+          }
+        }
+        _ => raise err
+      }
+  }
+}
+
+///|
 /// Trait implemented by MoonBit values that can be bound as typed SQLite
 /// parameters in `SqlQuery`, D1, and Durable Object `SqlStorage`.
 pub(open) trait ToSqlValue {
@@ -16,13 +82,28 @@ pub impl ToSqlValue for String with to_sql_value(self) {
 }
 
 ///|
+pub impl ToSqlValue for StringView with to_sql_value(self) {
+  SqlValue::Text(self.to_owned())
+}
+
+///|
 pub impl ToSqlValue for Int with to_sql_value(self) {
   SqlValue::Int(self.to_int64())
 }
 
 ///|
+pub impl ToSqlValue for UInt with to_sql_value(self) {
+  SqlValue::Int(self.to_uint64().reinterpret_as_int64())
+}
+
+///|
 pub impl ToSqlValue for Int64 with to_sql_value(self) {
   SqlValue::Int(self)
+}
+
+///|
+pub impl ToSqlValue for Float with to_sql_value(self) {
+  SqlValue::Real(self.to_double())
 }
 
 ///|
@@ -41,6 +122,11 @@ pub impl ToSqlValue for Bytes with to_sql_value(self) {
 }
 
 ///|
+pub impl ToSqlValue for Json with to_sql_value(self) {
+  SqlValue::from_json(self)
+}
+
+///|
 pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
   match self {
     Some(v) => v.to_sql_value()
@@ -54,6 +140,10 @@ pub impl[T : ToSqlValue] ToSqlValue for T? with to_sql_value(self) {
 ///
 /// Every interpolated expression `\{expr}` emits a `?` placeholder and appends
 /// `expr.to_sql_value()` to `params`, preventing SQL injection by construction.
+///
+/// Note on `LIKE` patterns: do not place `\{expr}` inside SQL string quotes
+/// (e.g. `'%\{x}%'` produces a literal `'?'`); pass `"%\{x}%"` as the bound
+/// parameter (`LIKE \{"%\{x}%"}`) or concatenate in SQL (`LIKE '%' || \{x} || '%'`).
 ///
 /// ```moonbit
 /// let q = @cf.SqlQuery::new()
@@ -104,6 +194,17 @@ pub fn[T : ToSqlValue] SqlQuery::write_string_interpolation(
 /// clauses verbatim (never pass untrusted user input here).
 pub fn SqlQuery::write_raw(self : SqlQuery, sql : String) -> Unit {
   self.buf.write_string(sql)
+}
+
+///|
+/// Append another parameterized `SqlQuery` (both its SQL text and bound
+/// parameters) onto `self`, allowing dynamic optional clauses (e.g. `WHERE`
+/// filters) to be composed safely without `write_raw`.
+pub fn SqlQuery::append(self : SqlQuery, other : SqlQuery) -> Unit {
+  self.buf.write_string(other.sql())
+  for p in other.params {
+    self.params.push(p)
+  }
 }
 
 ///|

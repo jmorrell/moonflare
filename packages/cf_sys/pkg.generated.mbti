@@ -15,6 +15,8 @@ pub fn caches() -> CacheStorage raise CfError
 
 pub fn crypto() -> Crypto raise CfError
 
+pub fn[T : @json.FromJson] decode_sql_row(@json.Json) -> T raise @json.JsonDecodeError
+
 pub fn env() -> JsValue raise CfError
 
 pub fn exports() -> JsValue raise CfError
@@ -75,11 +77,23 @@ pub fn js_to_int64(JsValue) -> Int64 raise CfError
 
 pub fn js_to_json(JsValue) -> @json.Json raise CfError
 
+pub fn js_to_json_checked(JsValue) -> @json.Json raise CfError
+
+pub fn js_to_json_lossy(JsValue) -> @json.Json
+
 pub fn js_to_string_map(JsValue) -> Map[String, String]
 
 pub fn js_undefined() -> JsValue
 
 pub fn json_to_js(@json.Json) -> JsValue raise CfError
+
+pub fn json_to_js_value(@json.Json) -> JsValue
+
+pub fn promise_then_raw(JsValue, (JsValue) -> Unit, (JsValue) -> Unit) -> Unit
+
+pub fn run_with_reject_scope((JsValue) -> Unit, () -> Unit) -> Unit
+
+pub fn sql_value_to_js(SqlValue) -> JsValue raise CfError
 
 pub fn string_map_to_js(Map[String, String]) -> JsValue
 
@@ -192,6 +206,7 @@ pub(all) enum AgentMemoryMemoryType {
   Event
   Instruction
   Task
+  Unknown(String)
 }
 pub fn AgentMemoryMemoryType::from_js_value(JsValue) -> Self raise CfError
 pub fn AgentMemoryMemoryType::to_js_value(Self) -> JsValue
@@ -209,6 +224,7 @@ pub(all) enum AgentMemoryMessageRole {
   System
   User
   Assistant
+  Unknown(String)
 }
 pub fn AgentMemoryMessageRole::from_js_value(JsValue) -> Self raise CfError
 pub fn AgentMemoryMessageRole::to_js_value(Self) -> JsValue
@@ -254,6 +270,7 @@ pub(all) enum AgentMemoryResponseLength {
   Short
   Medium
   Long
+  Unknown(String)
 }
 pub fn AgentMemoryResponseLength::from_js_value(JsValue) -> Self raise CfError
 pub fn AgentMemoryResponseLength::to_js_value(Self) -> JsValue
@@ -271,6 +288,7 @@ pub(all) enum AgentMemoryThinkingLevel {
   Low
   Medium
   High
+  Unknown(String)
 }
 pub fn AgentMemoryThinkingLevel::from_js_value(JsValue) -> Self raise CfError
 pub fn AgentMemoryThinkingLevel::to_js_value(Self) -> JsValue
@@ -391,6 +409,7 @@ pub(all) enum AiSearchInstanceInfoCacheThreshold {
   CloseEnough
   FlexibleFriend
   AnythingGoes
+  Unknown(String)
 }
 pub fn AiSearchInstanceInfoCacheThreshold::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(Self) -> JsValue
@@ -399,6 +418,7 @@ pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(Self) -> JsValue
 pub(all) enum AiSearchInstanceInfoFusionMethod {
   Max
   Rrf
+  Unknown(String)
 }
 pub fn AiSearchInstanceInfoFusionMethod::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchInstanceInfoFusionMethod::to_js_value(Self) -> JsValue
@@ -418,6 +438,7 @@ pub fn AiSearchInstanceInfoSyncInterval::to_js_value(Self) -> JsValue
 #derive(Eq, @debug.Debug)
 pub(all) enum AiSearchInstancesOrderBy {
   CreatedAt
+  Unknown(String)
 }
 pub fn AiSearchInstancesOrderBy::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchInstancesOrderBy::to_js_value(Self) -> JsValue
@@ -469,6 +490,7 @@ pub fn AiSearchItemInfo::from_js_value(JsValue) -> Self raise CfError
 pub(all) enum AiSearchItemInfoNextAction {
   INDEX
   DELETE
+  Unknown(String)
 }
 pub fn AiSearchItemInfoNextAction::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchItemInfoNextAction::to_js_value(Self) -> JsValue
@@ -481,6 +503,7 @@ pub(all) enum AiSearchItemInfoStatus {
   Queued
   Running
   Outdated
+  Unknown(String)
 }
 pub fn AiSearchItemInfoStatus::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchItemInfoStatus::to_js_value(Self) -> JsValue
@@ -500,6 +523,7 @@ pub(all) enum AiSearchItemStatus {
   Error
   Skipped
   Outdated
+  Unknown(String)
 }
 pub fn AiSearchItemStatus::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchItemStatus::to_js_value(Self) -> JsValue
@@ -518,6 +542,7 @@ pub async fn AiSearchItems::upload_and_poll(Self, String, JsValue, options? : Js
 pub(all) enum AiSearchItemsSortBy {
   Status
   ModifiedAt
+  Unknown(String)
 }
 pub fn AiSearchItemsSortBy::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchItemsSortBy::to_js_value(Self) -> JsValue
@@ -552,6 +577,7 @@ pub fn AiSearchJobLogsParams::to_js_value(Self) -> JsValue
 pub(all) enum AiSearchJobSource {
   User
   Schedule
+  Unknown(String)
 }
 pub fn AiSearchJobSource::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchJobSource::to_js_value(Self) -> JsValue
@@ -611,6 +637,7 @@ pub async fn AiSearchNamespace::search(Self, JsValue) -> JsValue raise CfError
 pub(all) enum AiSearchOrderDirection {
   Asc
   Desc
+  Unknown(String)
 }
 pub fn AiSearchOrderDirection::from_js_value(JsValue) -> Self raise CfError
 pub fn AiSearchOrderDirection::to_js_value(Self) -> JsValue
@@ -738,6 +765,7 @@ pub(all) enum ArtifactsGitRefKind {
   Branch
   Tag
   Other
+  Unknown(String)
 }
 pub fn ArtifactsGitRefKind::from_js_value(JsValue) -> Self raise CfError
 pub fn ArtifactsGitRefKind::to_js_value(Self) -> JsValue
@@ -813,6 +841,7 @@ pub fn ArtifactsTokenListResult::from_js_value(JsValue) -> Self raise CfError
 pub(all) enum ArtifactsTokenScope {
   Read
   Write
+  Unknown(String)
 }
 pub fn ArtifactsTokenScope::from_js_value(JsValue) -> Self raise CfError
 pub fn ArtifactsTokenScope::to_js_value(Self) -> JsValue
@@ -822,6 +851,7 @@ pub(all) enum ArtifactsTokenState {
   Active
   Expired
   Revoked
+  Unknown(String)
 }
 pub fn ArtifactsTokenState::from_js_value(JsValue) -> Self raise CfError
 pub fn ArtifactsTokenState::to_js_value(Self) -> JsValue
@@ -842,6 +872,7 @@ pub(all) enum ArtifactsTreeEntryType {
   Symlink
   Gitlink
   Exec
+  Unknown(String)
 }
 pub fn ArtifactsTreeEntryType::from_js_value(JsValue) -> Self raise CfError
 pub fn ArtifactsTreeEntryType::to_js_value(Self) -> JsValue
@@ -974,6 +1005,7 @@ pub fn BrowserRunCloseSessionResult::from_js_value(JsValue) -> Self raise CfErro
 pub(all) enum BrowserRunCloseSessionStatus {
   Closing
   Closed
+  Unknown(String)
 }
 pub fn BrowserRunCloseSessionStatus::from_js_value(JsValue) -> Self raise CfError
 pub fn BrowserRunCloseSessionStatus::to_js_value(Self) -> JsValue
@@ -1067,6 +1099,7 @@ pub(all) enum BrowserRunLiveViewMode {
   Devtools
   Tab
   Full
+  Unknown(String)
 }
 pub fn BrowserRunLiveViewMode::from_js_value(JsValue) -> Self raise CfError
 pub fn BrowserRunLiveViewMode::to_js_value(Self) -> JsValue
@@ -1201,6 +1234,7 @@ pub(all) enum ContinentCode {
   NA
   OC
   SA
+  Unknown(String)
 }
 pub fn ContinentCode::from_js_value(JsValue) -> Self raise CfError
 pub fn ContinentCode::to_js_value(Self) -> JsValue
@@ -1471,6 +1505,7 @@ pub(all) enum ImageFit {
   Squeeze
   Cover
   Crop
+  Unknown(String)
 }
 pub fn ImageFit::from_js_value(JsValue) -> Self raise CfError
 pub fn ImageFit::to_js_value(Self) -> JsValue
@@ -1480,6 +1515,7 @@ pub(all) enum ImageFlip {
   H
   V
   Hv
+  Unknown(String)
 }
 pub fn ImageFlip::from_js_value(JsValue) -> Self raise CfError
 pub fn ImageFlip::to_js_value(Self) -> JsValue
@@ -1487,6 +1523,7 @@ pub fn ImageFlip::to_js_value(Self) -> JsValue
 #derive(Eq, @debug.Debug)
 pub(all) enum ImageInputEncoding {
   Base64
+  Unknown(String)
 }
 pub fn ImageInputEncoding::from_js_value(JsValue) -> Self raise CfError
 pub fn ImageInputEncoding::to_js_value(Self) -> JsValue
@@ -1506,6 +1543,7 @@ pub(all) enum ImageOutputFormat {
   Avif
   Rgb
   Rgba
+  Unknown(String)
 }
 pub fn ImageOutputFormat::from_js_value(JsValue) -> Self raise CfError
 pub fn ImageOutputFormat::to_js_value(Self) -> JsValue
@@ -1532,6 +1570,7 @@ pub fn ImageRotate::to_js_value(Self) -> JsValue
 #derive(Eq, @debug.Debug)
 pub(all) enum ImageSegment {
   Foreground
+  Unknown(String)
 }
 pub fn ImageSegment::from_js_value(JsValue) -> Self raise CfError
 pub fn ImageSegment::to_js_value(Self) -> JsValue
@@ -1650,6 +1689,7 @@ pub(all) enum InstanceStatusStatus {
   WaitingForPause
   RollingBack
   Unknown
+  Other(String)
 }
 pub fn InstanceStatusStatus::from_js_value(JsValue) -> Self raise CfError
 pub fn InstanceStatusStatus::to_js_value(Self) -> JsValue
@@ -1753,6 +1793,7 @@ pub(all) enum MediaFit {
   Contain
   Cover
   ScaleDown
+  Unknown(String)
 }
 pub fn MediaFit::from_js_value(JsValue) -> Self raise CfError
 pub fn MediaFit::to_js_value(Self) -> JsValue
@@ -1762,6 +1803,7 @@ pub(all) enum MediaOutputFormat {
   Jpg
   Png
   M4a
+  Unknown(String)
 }
 pub fn MediaOutputFormat::from_js_value(JsValue) -> Self raise CfError
 pub fn MediaOutputFormat::to_js_value(Self) -> JsValue
@@ -1772,6 +1814,7 @@ pub(all) enum MediaOutputMode {
   Spritesheet
   Frame
   Audio
+  Unknown(String)
 }
 pub fn MediaOutputMode::from_js_value(JsValue) -> Self raise CfError
 pub fn MediaOutputMode::to_js_value(Self) -> JsValue
@@ -1827,6 +1870,7 @@ pub async fn OidcTokenBinding::get_token(Self) -> String raise CfError
 pub(all) enum OtlpContentType {
   Protobuf
   Json
+  Unknown(String)
 }
 pub fn OtlpContentType::from_js_value(JsValue) -> Self raise CfError
 pub fn OtlpContentType::to_js_value(Self) -> JsValue
@@ -1871,6 +1915,7 @@ pub(all) enum QueueContentType {
   Bytes
   Json
   V8
+  Unknown(String)
 }
 pub fn QueueContentType::from_js_value(JsValue) -> Self raise CfError
 pub fn QueueContentType::to_js_value(Self) -> JsValue
@@ -1917,6 +1962,7 @@ pub fn R2Bucket::from_js_value(JsValue) -> Self
 pub async fn R2Bucket::get(Self, String, options? : JsValue) -> JsValue raise CfError
 pub async fn[T : @json.FromJson] R2Bucket::get_as(Self, String) -> T?
 pub async fn R2Bucket::get_bytes(Self, String) -> Bytes? raise CfError
+pub async fn R2Bucket::get_conditional(Self, String, R2GetOptions) -> R2GetResult raise CfError
 pub async fn R2Bucket::get_json(Self, String) -> @json.Json? raise CfError
 pub async fn R2Bucket::get_object(Self, String, options? : R2GetOptions) -> R2ObjectBody? raise CfError
 pub async fn R2Bucket::get_text(Self, String) -> String? raise CfError
@@ -1925,6 +1971,7 @@ pub async fn R2Bucket::list(Self, options? : R2ListOptions) -> R2Objects raise C
 pub async fn R2Bucket::put(Self, String, JsValue, options? : JsValue) -> JsValue raise CfError
 pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : R2PutOptions) -> R2Object? raise CfError
 pub async fn R2Bucket::put_json(Self, String, @json.Json, options? : R2PutOptions) -> R2Object? raise CfError
+pub async fn R2Bucket::put_stream(Self, String, ReadableStream, options? : R2PutOptions) -> R2Object? raise CfError
 pub async fn R2Bucket::put_text(Self, String, String, options? : R2PutOptions) -> R2Object? raise CfError
 pub async fn[T : @json.ToJson] R2Bucket::put_value(Self, String, T, options? : R2PutOptions) -> R2Object? raise CfError
 pub fn R2Bucket::resume_multipart_upload(Self, String, String) -> R2MultipartUpload raise CfError
@@ -1957,6 +2004,12 @@ pub(all) struct R2GetOptions {
 }
 pub fn R2GetOptions::new(only_if? : JsValue, range? : JsValue, ssec_key? : JsValue) -> Self
 pub fn R2GetOptions::to_js_value(Self) -> JsValue
+
+pub(all) enum R2GetResult {
+  Found(R2ObjectBody)
+  PreconditionFailed(R2Object)
+  Missing
+}
 
 pub(all) struct R2HTTPMetadata {
   content_type : String?
@@ -2231,6 +2284,7 @@ pub fn RequestInit::to_js_value(Self) -> JsValue
 pub(all) enum RequestInitCache {
   NoStore
   NoCache
+  Unknown(String)
 }
 pub fn RequestInitCache::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitCache::to_js_value(Self) -> JsValue
@@ -2267,6 +2321,7 @@ pub fn RequestInitCfProperties::to_js_value(Self) -> JsValue
 pub(all) enum RequestInitCfPropertiesGrpcWeb {
   Passthrough
   Convert
+  Unknown(String)
 }
 pub fn RequestInitCfPropertiesGrpcWeb::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(Self) -> JsValue
@@ -2275,6 +2330,7 @@ pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(Self) -> JsValue
 pub(all) enum RequestInitCfPropertiesOriginRangeRequests {
   On
   Off
+  Unknown(String)
 }
 pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(Self) -> JsValue
@@ -2284,6 +2340,7 @@ pub(all) enum RequestInitCfPropertiesPolish {
   Lossy
   Lossless
   Off
+  Unknown(String)
 }
 pub fn RequestInitCfPropertiesPolish::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitCfPropertiesPolish::to_js_value(Self) -> JsValue
@@ -2292,6 +2349,7 @@ pub fn RequestInitCfPropertiesPolish::to_js_value(Self) -> JsValue
 pub(all) enum RequestInitEncodeResponseBody {
   Automatic
   Manual
+  Unknown(String)
 }
 pub fn RequestInitEncodeResponseBody::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitEncodeResponseBody::to_js_value(Self) -> JsValue
@@ -2338,6 +2396,7 @@ pub fn ResponseInit::to_js_value(Self) -> JsValue
 pub(all) enum ResponseInitEncodeBody {
   Automatic
   Manual
+  Unknown(String)
 }
 pub fn ResponseInitEncodeBody::from_js_value(JsValue) -> Self raise CfError
 pub fn ResponseInitEncodeBody::to_js_value(Self) -> JsValue
@@ -2413,6 +2472,7 @@ pub fn Span::update_name(Self, String) -> Self raise CfError
 pub struct SqlQuery {
   // private fields
 }
+pub fn SqlQuery::append(Self, Self) -> Unit
 pub fn SqlQuery::new() -> Self
 pub fn SqlQuery::params(Self) -> Array[SqlValue]
 pub fn SqlQuery::sql(Self) -> String
@@ -2458,6 +2518,7 @@ pub fn StreamBinding::watermarks(Self) -> StreamWatermarks raise CfError
 pub(all) enum StreamDownloadType {
   Default
   Audio
+  Unknown(String)
 }
 pub fn StreamDownloadType::from_js_value(JsValue) -> Self raise CfError
 pub fn StreamDownloadType::to_js_value(Self) -> JsValue
@@ -2729,6 +2790,7 @@ pub(all) enum TracingSpanStatusCode {
   Unset
   Ok
   Error
+  Unknown(String)
 }
 pub fn TracingSpanStatusCode::from_js_value(JsValue) -> Self raise CfError
 pub fn TracingSpanStatusCode::to_js_value(Self) -> JsValue
@@ -2944,6 +3006,7 @@ pub(all) enum WorkflowInstanceLocationHint {
   Oc
   Afr
   Me
+  Unknown(String)
 }
 pub fn WorkflowInstanceLocationHint::from_js_value(JsValue) -> Self raise CfError
 pub fn WorkflowInstanceLocationHint::to_js_value(Self) -> JsValue
@@ -3037,7 +3100,11 @@ pub(open) trait ToSqlValue {
 pub impl ToSqlValue for Bool
 pub impl ToSqlValue for Int32
 pub impl ToSqlValue for Int64
+pub impl ToSqlValue for UInt32
+pub impl ToSqlValue for Float
 pub impl ToSqlValue for Double
 pub impl ToSqlValue for String
 pub impl[T : ToSqlValue] ToSqlValue for T?
 pub impl ToSqlValue for Bytes
+pub impl ToSqlValue for @json.Json
+pub impl ToSqlValue for StringView

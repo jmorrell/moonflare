@@ -551,14 +551,29 @@ extern "js" fn test_make_mock_cf_bindings() -> JsValue =
   #|     },
   #|     r2: {
   #|       async put(k, v) {
-  #|         r2Store.set(k, String(v));
-  #|         return { key: k, version: "v1", size: String(v).length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard" };
+  #|         const text = v && typeof v.getReader === "function"
+  #|           ? await new Response(v).text()
+  #|           : String(v);
+  #|         r2Store.set(k, text);
+  #|         return { key: k, version: "v1", size: text.length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard" };
   #|       },
-  #|       async get(k) {
+  #|       async get(k, opts) {
   #|         if (!r2Store.has(k)) return null;
   #|         const raw = r2Store.get(k);
+  #|         const onlyIf = opts && opts.onlyIf;
+  #|         if (onlyIf && onlyIf.etagMatches && onlyIf.etagMatches !== "e1") {
+  #|           return {
+  #|             key: k, version: "v1", size: raw.length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard",
+  #|           };
+  #|         }
   #|         return {
   #|           key: k, version: "v1", size: raw.length, etag: "e1", httpEtag: "\"e1\"", checksums: {}, uploaded: new Date("2025-01-01T00:00:00.000Z"), storageClass: "Standard",
+  #|           body: new ReadableStream({
+  #|             start(c) {
+  #|               c.enqueue(new TextEncoder().encode(raw));
+  #|               c.close();
+  #|             },
+  #|           }),
   #|           async text() { return raw; },
   #|           async json() { return JSON.parse(raw); },
   #|         };
@@ -702,4 +717,131 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   assert_true(log_json.contains("\"delaySeconds\":15"))
   assert_true(log_json.contains("\"op\":\"query\""))
   assert_true(log_json.contains("\"topK\":5"))
+
+  // R2Bucket::get_conditional + get_object precondition failure + put_stream
+  let stream_put = r2.put_stream(
+    "streamed.txt",
+    ReadableStream::from_bytes(b"stream-data"),
+  )
+  assert_true(stream_put is Some(_))
+  assert_eq(r2.get_text("streamed.txt"), Some("stream-data"))
+
+  let cond_fail_opts = R2GetOptions::new(
+    only_if=R2Conditional::new(etag_matches="wrong-etag").to_js_value(),
+  )
+  match r2.get_conditional("streamed.txt", cond_fail_opts) {
+    R2GetResult::PreconditionFailed(meta) => {
+      assert_eq(meta.key(), "streamed.txt")
+      assert_eq(meta.etag(), "e1")
+    }
+    _ => fail("expected PreconditionFailed")
+  }
+  // get_object must return None (never fabricate an invalid R2ObjectBody)
+  assert_true(r2.get_object("streamed.txt", options=cond_fail_opts) is None)
+
+  let cond_ok_opts = R2GetOptions::new(
+    only_if=R2Conditional::new(etag_matches="e1").to_js_value(),
+  )
+  match r2.get_conditional("streamed.txt", cond_ok_opts) {
+    R2GetResult::Found(obj) => assert_eq(obj.text(), "stream-data")
+    _ => fail("expected Found")
+  }
+  match r2.get_conditional("does-not-exist.txt", cond_ok_opts) {
+    R2GetResult::Missing => ()
+    _ => fail("expected Missing")
+  }
+}
+
+///|
+extern "js" fn test_check_proto_own_prop(obj : JsValue) -> Bool =
+  #| (obj) => {
+  #|   const hasOwn = Object.prototype.hasOwnProperty.call(obj, "__proto__");
+  #|   const protoIntact = Object.getPrototypeOf(obj) === Object.prototype;
+  #|   const valOk = hasOwn && obj["__proto__"] && obj["__proto__"].admin === true;
+  #|   return hasOwn && protoIntact && valOk && ({}).admin === undefined;
+  #| }
+
+///|
+test "M4: js_object_set and json_to_js_value safely define __proto__ as own data property" {
+  let obj = json_to_js_value({ "__proto__": { "admin": true }, "ok": 1 })
+  assert_true(test_check_proto_own_prop(obj))
+  let decoded = js_to_json(obj)
+  match decoded {
+    Object(m) => {
+      assert_true(m.get("__proto__") is Some(_))
+      assert_eq(m.get("ok"), Some(Json::number(1.0)))
+    }
+    _ => fail("expected Object")
+  }
+}
+
+///|
+test "H4: sql_value_to_js enforces IEEE-754 safe integer bounds and rejects Int64 > 2^53-1" {
+  // Boundaries succeed as JS safe integer numbers
+  let max_safe = sql_value_to_js(SqlValue::Int(9007199254740991L))
+  assert_eq(test_js_typeof(max_safe), "number")
+  let min_safe = sql_value_to_js(SqlValue::Int(-9007199254740991L))
+  assert_eq(test_js_typeof(min_safe), "number")
+
+  // Above 2^53-1 and below -(2^53-1) raise clear CfError mentioning Text
+  for bad in [9007199254740992L, -9007199254740992L, 9223372036854775807L] {
+    let err : Ref[String?] = { val: None }
+    let _ = try {
+      let _ = sql_value_to_js(SqlValue::Int(bad))
+      ()
+    } catch {
+      CfError(msg) => err.val = Some(msg)
+    }
+    match err.val {
+      Some(msg) => {
+        assert_true(msg.contains("9007199254740991"))
+        assert_true(msg.contains("Text"))
+      }
+      None => fail("expected safe-integer range error for \{bad}")
+    }
+  }
+}
+
+///|
+test "M8: generated string enums decode unknown literals to Unknown/Other and roundtrip" {
+  let unknown_continent = ContinentCode::from_js_value(js_from_string("ZZ"))
+  assert_eq(unknown_continent, ContinentCode::Unknown("ZZ"))
+  assert_eq(js_as_string(unknown_continent.to_js_value()), "ZZ")
+
+  // InstanceStatusStatus already has literal "unknown" -> Unknown, so unknown
+  // future statuses decode to Other(String) without breaking InstanceStatus decode.
+  let raw_status = js_object_new()
+  js_object_set(raw_status, "status", js_from_string("migrating"))
+  let decoded = InstanceStatus::from_js_value(raw_status)
+  assert_eq(decoded.status, InstanceStatusStatus::Other("migrating"))
+  assert_eq(js_as_string(decoded.status.to_js_value()), "migrating")
+
+  let known_unknown = InstanceStatusStatus::from_js_value(
+    js_from_string("unknown"),
+  )
+  assert_eq(known_unknown, InstanceStatusStatus::Unknown)
+}
+
+///|
+test "SqlQuery::append and ToSqlValue impls for Json, UInt, Float, StringView" {
+  let base = SqlQuery::new()
+  base <+ "SELECT * FROM items WHERE active = \{true}"
+  let filter = SqlQuery::new()
+  let view : StringView = "prefix-alice"[7:]
+  let count : UInt = 42U
+  let ratio : Float = 1.5
+  let meta : Json = { "k": "v" }
+  filter <+ " AND name = \{view} AND count = \{count} AND ratio = \{ratio} AND meta = \{meta}"
+  base.append(filter)
+  assert_eq(
+    base.sql(),
+    "SELECT * FROM items WHERE active = ? AND name = ? AND count = ? AND ratio = ? AND meta = ?",
+  )
+  assert_eq(base.params(), [
+    SqlValue::Int(1L),
+    SqlValue::Text("alice"),
+    SqlValue::Int(42L),
+    SqlValue::Real(1.5),
+    SqlValue::Text("{\"k\":\"v\"}"),
+  ])
 }

@@ -16,6 +16,8 @@ pub fn caches() -> @cf_sys.CacheStorage raise @cf_sys.CfError
 
 pub fn crypto() -> @cf_sys.Crypto raise @cf_sys.CfError
 
+pub fn[T : @json.FromJson] decode_sql_row(@json.Json) -> T raise @json.JsonDecodeError
+
 pub fn env() -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub fn exports() -> @cf_sys.JsValue raise @cf_sys.CfError
@@ -71,6 +73,8 @@ pub fn js_to_string_map(@cf_sys.JsValue) -> Map[String, String]
 pub fn js_undefined() -> @cf_sys.JsValue
 
 pub fn json_to_js(@json.Json) -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn sql_value_to_js(@cf_sys.SqlValue) -> @cf_sys.JsValue raise @cf_sys.CfError
 
 pub fn string_map_to_js(Map[String, String]) -> @cf_sys.JsValue
 
@@ -484,6 +488,8 @@ pub using @cf_sys {type R2Checksums}
 pub using @cf_sys {type R2Conditional}
 
 pub using @cf_sys {type R2GetOptions}
+
+pub using @cf_sys {type R2GetResult}
 
 pub using @cf_sys {type R2HTTPMetadata}
 

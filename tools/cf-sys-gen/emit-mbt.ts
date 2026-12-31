@@ -210,18 +210,34 @@ export function emitSharedTypes(ir: Ir): string {
   for (const en of ir.enums) {
     const isStr = en.base === "string";
     const id = isStr ? "s" : "n";
+    const memberNames = new Set(en.members.map((m) => m.name));
+    const fallbackName = !memberNames.has("Unknown")
+      ? "Unknown"
+      : !memberNames.has("Other")
+        ? "Other"
+        : "UnknownValue";
     out.push(...docLines(en.doc || `TypeScript literal union \`${en.name}\`.`), "#derive(Eq, Debug)", `pub(all) enum ${en.name} {`);
     for (const m of en.members) out.push(`  ${m.name}`);
+    if (isStr) out.push(`  ${fallbackName}(String)`);
     out.push("}", "", "///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
     for (const m of en.members) {
       out.push(`    ${en.name}::${m.name} => ${isStr ? `js_from_string(${JSON.stringify(m.value)})` : `js_from_double(${formatMbtDouble(m.value)})`}`);
     }
-    out.push("  }", "}", "", "///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`, `  let ${id} = ${isStr ? "js_as_string(v)" : "js_as_double(v)"}`);
+    if (isStr) out.push(`    ${en.name}::${fallbackName}(s) => js_from_string(s)`);
+    out.push("  }", "}", "", "///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`);
+    if (isStr) {
+      out.push("  if js_is_nullish(v) {", `    raise CfError("Expected string for ${en.name}")`, "  }");
+    }
+    out.push(`  let ${id} = ${isStr ? "js_as_string(v)" : "js_as_double(v)"}`);
     en.members.forEach((m, i) => {
       const val = isStr ? JSON.stringify(m.value) : formatMbtDouble(m.value);
       out.push(`  ${i === 0 ? "if" : "} else if"} ${id} == ${val} {`, `    ${en.name}::${m.name}`);
     });
-    out.push("  } else {", `    raise CfError("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
+    if (isStr) {
+      out.push("  } else {", `    ${en.name}::${fallbackName}(${id})`, "  }", "}", "");
+    } else {
+      out.push("  } else {", `    raise CfError("Unknown ${en.name} value: \\{${id}}")`, "  }", "}", "");
+    }
   }
 
   const inputDataNames = collectInputDataStructs(ir);
@@ -414,7 +430,7 @@ export function emitJsBindings(ir: Ir): string {
 
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
-  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "SqlValue", "SqlQuery", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
+  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
   const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
@@ -423,7 +439,7 @@ export function emitMoonflareCfReexport(ir: Ir): string {
     "js_as_double", "js_as_int", "js_as_bytes", "js_from_string", "js_from_bool", "js_from_int", "js_from_int64", "js_to_int64",
     "js_from_double", "js_from_bytes", "js_to_double_array", "js_to_string_map",
     "js_array_from_values", "js_object_new", "js_object_set", "js_object_get", "json_to_js", "js_to_json", "string_map_to_js",
-    "headers_init_to_js", "await_promise",
+    "headers_init_to_js", "await_promise", "decode_sql_row", "sql_value_to_js",
   ])].sort();
   const items = [...types.map((n) => `  type ${n},`), ...traits.map((n) => `  trait ${n},`), ...values.map((n) => `  ${n},`)];
   return `${GENERATED_HEADER}\n// Re-exports \`jmorrell/cf_sys\` inside \`jmorrell/moonflare/cf\` so Workers only\n// need \`"jmorrell/moonflare@0.1.0"\` in \`moon.mod\`, while standalone libraries\n// can still depend directly on \`jmorrell/cf_sys\` with zero MoonFlare dependency.\n\n///|\npub using @cf_sys {\n${items.join("\n")}\n}\n`;
