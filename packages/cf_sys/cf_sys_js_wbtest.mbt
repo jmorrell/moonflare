@@ -146,8 +146,100 @@ test "generated constructors and static methods work on global Web APIs" {
   let redir = Response::redirect("https://example.com/", status=302.0)
   assert_eq(redir.status(), 302.0)
   let err_resp = Response::error()
-  assert_eq(js_as_string(err_resp.type_()), "error")
+  assert_eq(err_resp.type_(), "error")
 
   let aborted = AbortSignal::abort(reason=js_from_string("stop"))
   assert_eq(aborted.aborted(), true)
+
+  let url = URL::new(js_from_string("https://example.com/path?a=1&b=2&a=3#top"))
+  assert_eq(url.pathname(), "/path")
+  let sp = url.search_params()
+  assert_eq(sp.get("a"), Some("1"))
+  assert_eq(sp.get_all("a"), ["1", "3"])
+  assert_eq(sp.size(), 3.0)
+}
+
+///|
+extern "js" fn test_make_trace_item() -> JsValue =
+  #| () => ({
+  #|   event: { request: { method: "GET", url: "https://example.com/", headers: { "x-id": "1" } }, response: { status: 200 } },
+  #|   eventTimestamp: 1700000000000,
+  #|   logs: [{ timestamp: 1700000000001, level: "info", message: ["hello"] }],
+  #|   exceptions: [{ timestamp: 1700000000002, name: "Error", message: "boom", stack: "Error: boom" }],
+  #|   diagnosticsChannelEvents: [],
+  #|   scriptName: "demo-worker",
+  #|   outcome: "ok",
+  #|   executionModel: "stateless",
+  #|   truncated: false,
+  #|   cpuTime: 1.5,
+  #|   wallTime: 3.2,
+  #| })
+
+///|
+extern "js" fn test_make_incoming_cf() -> JsValue =
+  #| () => ({
+  #|   colo: "YVR",
+  #|   country: "CA",
+  #|   continent: "NA",
+  #|   city: "Squamish",
+  #|   asn: 852,
+  #|   asOrganization: "TELUS",
+  #|   isEUCountry: false,
+  #|   httpProtocol: "HTTP/2",
+  #|   requestPriority: "",
+  #|   edgeRequestKeepAliveStatus: 1,
+  #|   tlsVersion: "TLSv1.3",
+  #|   tlsCipher: "AEAD-AES256-GCM-SHA384",
+  #|   botManagement: { score: 99 },
+  #|   clientTrustScore: 99,
+  #|   tlsClientAuth: { certPresented: "0" },
+  #| })
+
+///|
+extern "js" fn test_install_mock_cf_email() -> Unit =
+  #| () => {
+  #|   globalThis.__mf_cf_email = {
+  #|     EmailMessage: class EmailMessage {
+  #|       constructor(from, to, raw) {
+  #|         this.from = from;
+  #|         this.to = to;
+  #|         this.raw = raw;
+  #|       }
+  #|     },
+  #|   };
+  #| }
+
+///|
+test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and EmailMessage::new" {
+  let item = TraceItem::from_js_value(test_make_trace_item())
+  assert_eq(item.script_name, Some("demo-worker"))
+  assert_eq(item.outcome, "ok")
+  assert_eq(item.logs.length(), 1)
+  assert_eq(item.logs[0].level, "info")
+  assert_eq(item.exceptions.length(), 1)
+  assert_eq(item.exceptions[0].name, "Error")
+  assert_eq(item.exceptions[0].message, "boom")
+  let fetch_info = TraceItemFetchEventInfo::from_js_value(item.event)
+  assert_eq(fetch_info.request.method_, "GET")
+  assert_eq(fetch_info.response.map(fn(r) { r.status }), Some(200.0))
+
+  let cf = IncomingRequestCfProperties::from_js_value(test_make_incoming_cf())
+  assert_eq(cf.colo, "YVR")
+  assert_eq(cf.country, Some("CA"))
+  assert_eq(cf.continent, Some(ContinentCode::NA))
+  assert_eq(cf.edge_request_keep_alive_status, IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1)
+
+  let cf_init = RequestInitCfProperties::new(
+    cache_everything=true,
+    cache_ttl=60.0,
+    polish=RequestInitCfPropertiesPolish::Lossless,
+  ).to_js_value()
+  assert_eq(js_as_bool(js_object_get(cf_init, "cacheEverything")), true)
+  assert_eq(js_as_double(js_object_get(cf_init, "cacheTtl")), 60.0)
+  assert_eq(js_as_string(js_object_get(cf_init, "polish")), "lossless")
+
+  test_install_mock_cf_email()
+  let msg = EmailMessage::new("a@example.com", "b@example.com", "Subject: Hi\r\n\r\nHello")
+  assert_eq(msg.from(), "a@example.com")
+  assert_eq(msg.to(), "b@example.com")
 }

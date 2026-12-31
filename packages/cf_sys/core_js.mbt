@@ -933,6 +933,25 @@ pub fn RpcStub::dispose(self : RpcStub) -> Unit raise CfError {
 }
 
 ///|
+extern "js" fn ffi_email_message_ctor_new(
+  from : String,
+  to : String,
+  raw : JsValue,
+) -> JsValue =
+  #| (from, to, raw) => {
+  #|   try {
+  #|     const mod = globalThis && globalThis.__mf_cf_email;
+  #|     const Ctor = mod && mod.EmailMessage;
+  #|     if (typeof Ctor !== "function") {
+  #|       return { ok: false, error: '[cf_sys] cloudflare:email export "EmailMessage" is not available' };
+  #|     }
+  #|     return { ok: true, value: new Ctor(from, to, raw) };
+  #|   } catch (e) {
+  #|     return { ok: false, error: e && e.message ? String(e.message) : String(e) };
+  #|   }
+  #| }
+
+///|
 pub async fn RpcStub::call(
   self : RpcStub,
   method_name : String,

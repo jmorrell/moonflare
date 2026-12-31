@@ -173,6 +173,11 @@
       "doc": "Resolve a `Hyperdrive` binding handle from `env[binding]`."
     },
     {
+      "type": "HyperdriveDynamicApi",
+      "ctorName": "from_env",
+      "doc": "Resolve a `HyperdriveDynamicApi` binding handle from `env[binding]`."
+    },
+    {
       "type": "AnalyticsEngineDataset",
       "ctorName": "from_env",
       "doc": "Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`."
@@ -289,6 +294,72 @@
     }
   ],
   "enums": [
+    {
+      "name": "IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus",
+      "base": "number",
+      "doc": "An upstream endpoint's response to a TCP `keepalive` message from Cloudflare.",
+      "members": [
+        {
+          "name": "N0",
+          "value": 0
+        },
+        {
+          "name": "N1",
+          "value": 1
+        },
+        {
+          "name": "N2",
+          "value": 2
+        },
+        {
+          "name": "N3",
+          "value": 3
+        },
+        {
+          "name": "N4",
+          "value": 4
+        },
+        {
+          "name": "N5",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "name": "ContinentCode",
+      "base": "string",
+      "doc": "The 2-letter continent codes Cloudflare uses",
+      "members": [
+        {
+          "name": "AF",
+          "value": "AF"
+        },
+        {
+          "name": "AN",
+          "value": "AN"
+        },
+        {
+          "name": "AS",
+          "value": "AS"
+        },
+        {
+          "name": "EU",
+          "value": "EU"
+        },
+        {
+          "name": "NA",
+          "value": "NA"
+        },
+        {
+          "name": "OC",
+          "value": "OC"
+        },
+        {
+          "name": "SA",
+          "value": "SA"
+        }
+      ]
+    },
     {
       "name": "TracingSpanStatusCode",
       "base": "string",
@@ -815,6 +886,55 @@
       ]
     },
     {
+      "name": "RequestInitCfPropertiesOriginRangeRequests",
+      "base": "string",
+      "doc": "TypeScript literal union `RequestInitCfPropertiesOriginRangeRequests`.",
+      "members": [
+        {
+          "name": "On",
+          "value": "on"
+        },
+        {
+          "name": "Off",
+          "value": "off"
+        }
+      ]
+    },
+    {
+      "name": "RequestInitCfPropertiesGrpcWeb",
+      "base": "string",
+      "doc": "TypeScript literal union `RequestInitCfPropertiesGrpcWeb`.",
+      "members": [
+        {
+          "name": "Passthrough",
+          "value": "passthrough"
+        },
+        {
+          "name": "Convert",
+          "value": "convert"
+        }
+      ]
+    },
+    {
+      "name": "RequestInitCfPropertiesPolish",
+      "base": "string",
+      "doc": "TypeScript literal union `RequestInitCfPropertiesPolish`.",
+      "members": [
+        {
+          "name": "Lossy",
+          "value": "lossy"
+        },
+        {
+          "name": "Lossless",
+          "value": "lossless"
+        },
+        {
+          "name": "Off",
+          "value": "off"
+        }
+      ]
+    },
+    {
       "name": "ResponseInitEncodeBody",
       "base": "string",
       "doc": "TypeScript literal union `ResponseInitEncodeBody`.",
@@ -1093,6 +1213,907 @@
     }
   ],
   "dataStructs": [
+    {
+      "name": "IncomingRequestCfProperties",
+      "doc": "Request metadata provided by Cloudflare's edge.",
+      "fields": [
+        {
+          "jsName": "asn",
+          "mbtName": "asn",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "asOrganization",
+          "mbtName": "as_organization",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "clientAcceptEncoding",
+          "mbtName": "client_accept_encoding",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "clientTcpRtt",
+          "mbtName": "client_tcp_rtt",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "colo",
+          "mbtName": "colo",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "edgeRequestKeepAliveStatus",
+          "mbtName": "edge_request_keep_alive_status",
+          "optional": false,
+          "type": {
+            "kind": "enum",
+            "name": "IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus"
+          }
+        },
+        {
+          "jsName": "httpProtocol",
+          "mbtName": "http_protocol",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "requestPriority",
+          "mbtName": "request_priority",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "tlsVersion",
+          "mbtName": "tls_version",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "tlsCipher",
+          "mbtName": "tls_cipher",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "tlsExportedAuthenticator",
+          "mbtName": "tls_exported_authenticator",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "botManagement",
+          "mbtName": "bot_management",
+          "optional": false,
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "clientTrustScore",
+          "mbtName": "client_trust_score",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "hostMetadata",
+          "mbtName": "host_metadata",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "country",
+          "mbtName": "country",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "isEUCountry",
+          "mbtName": "is_eu_country",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "continent",
+          "mbtName": "continent",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "ContinentCode"
+            }
+          }
+        },
+        {
+          "jsName": "city",
+          "mbtName": "city",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "postalCode",
+          "mbtName": "postal_code",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "latitude",
+          "mbtName": "latitude",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "longitude",
+          "mbtName": "longitude",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "timezone",
+          "mbtName": "timezone",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "region",
+          "mbtName": "region",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "regionCode",
+          "mbtName": "region_code",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "metroCode",
+          "mbtName": "metro_code",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "tlsClientAuth",
+          "mbtName": "tls_client_auth",
+          "optional": false,
+          "type": {
+            "kind": "js_value"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItem",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "event",
+          "mbtName": "event",
+          "optional": false,
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "eventTimestamp",
+          "mbtName": "event_timestamp",
+          "optional": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "logs",
+          "mbtName": "logs",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "TraceLog"
+            }
+          }
+        },
+        {
+          "jsName": "exceptions",
+          "mbtName": "exceptions",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "TraceException"
+            }
+          }
+        },
+        {
+          "jsName": "diagnosticsChannelEvents",
+          "mbtName": "diagnostics_channel_events",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "TraceDiagnosticChannelEvent"
+            }
+          }
+        },
+        {
+          "jsName": "scriptName",
+          "mbtName": "script_name",
+          "optional": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "entrypoint",
+          "mbtName": "entrypoint",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "scriptVersion",
+          "mbtName": "script_version",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "data",
+              "name": "ScriptVersion"
+            }
+          }
+        },
+        {
+          "jsName": "dispatchNamespace",
+          "mbtName": "dispatch_namespace",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "scriptTags",
+          "mbtName": "script_tags",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "tailAttributes",
+          "mbtName": "tail_attributes",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "preview",
+          "mbtName": "preview",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "data",
+              "name": "TracePreviewInfo"
+            }
+          }
+        },
+        {
+          "jsName": "durableObjectId",
+          "mbtName": "durable_object_id",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "outcome",
+          "mbtName": "outcome",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "executionModel",
+          "mbtName": "execution_model",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "truncated",
+          "mbtName": "truncated",
+          "optional": false,
+          "type": {
+            "kind": "bool"
+          }
+        },
+        {
+          "jsName": "cpuTime",
+          "mbtName": "cpu_time",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "wallTime",
+          "mbtName": "wall_time",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceLog",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "timestamp",
+          "mbtName": "timestamp",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "level",
+          "mbtName": "level",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "message",
+          "mbtName": "message",
+          "optional": false,
+          "type": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "errorInfo",
+          "mbtName": "error_info",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "option",
+                "inner": {
+                  "kind": "data",
+                  "name": "TraceLogErrorInfo"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceLogErrorInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "name",
+          "mbtName": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "message",
+          "mbtName": "message",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "stack",
+          "mbtName": "stack",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceException",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "timestamp",
+          "mbtName": "timestamp",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "message",
+          "mbtName": "message",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "name",
+          "mbtName": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "stack",
+          "mbtName": "stack",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceDiagnosticChannelEvent",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "timestamp",
+          "mbtName": "timestamp",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "channel",
+          "mbtName": "channel",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "message",
+          "mbtName": "message",
+          "optional": false,
+          "type": {
+            "kind": "js_value"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ScriptVersion",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "tag",
+          "mbtName": "tag",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "message",
+          "mbtName": "message",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TracePreviewInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "id",
+          "mbtName": "id",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "slug",
+          "mbtName": "slug",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "name",
+          "mbtName": "name",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemFetchEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "response",
+          "mbtName": "response",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "data",
+              "name": "TraceItemFetchEventInfoResponse"
+            }
+          }
+        },
+        {
+          "jsName": "request",
+          "mbtName": "request",
+          "optional": false,
+          "type": {
+            "kind": "data",
+            "name": "TraceItemFetchEventInfoRequest"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemFetchEventInfoRequest",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "cf",
+          "mbtName": "cf",
+          "optional": true,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "optional": false,
+          "type": {
+            "kind": "string_map"
+          }
+        },
+        {
+          "jsName": "method",
+          "mbtName": "method_",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "url",
+          "mbtName": "url",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemFetchEventInfoResponse",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "status",
+          "mbtName": "status",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemScheduledEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "scheduledTime",
+          "mbtName": "scheduled_time",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "cron",
+          "mbtName": "cron",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemQueueEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "queue",
+          "mbtName": "queue",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "batchSize",
+          "mbtName": "batch_size",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemEmailEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "mailFrom",
+          "mbtName": "mail_from",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "rcptTo",
+          "mbtName": "rcpt_to",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "rawSize",
+          "mbtName": "raw_size",
+          "optional": false,
+          "type": {
+            "kind": "double"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemAlarmEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "scheduledTime",
+          "mbtName": "scheduled_time",
+          "optional": false,
+          "type": {
+            "kind": "date"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemJsRpcEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "rpcMethod",
+          "mbtName": "rpc_method",
+          "optional": false,
+          "type": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemTailEventInfo",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "consumedEvents",
+          "mbtName": "consumed_events",
+          "optional": false,
+          "type": {
+            "kind": "array",
+            "inner": {
+              "kind": "data",
+              "name": "TraceItemTailEventInfoTailItem"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "TraceItemTailEventInfoTailItem",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "scriptName",
+          "mbtName": "script_name",
+          "optional": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
     {
       "name": "TracingSpanContext",
       "doc": "",
@@ -2575,7 +3596,7 @@
           "type": {
             "kind": "option",
             "inner": {
-              "kind": "js_value"
+              "kind": "string"
             }
           }
         },
@@ -4874,6 +5895,271 @@
       ]
     },
     {
+      "name": "RequestInitCfProperties",
+      "doc": "In addition to the properties you can set in the RequestInit dict that you pass as an argument to the Request constructor, you can set certain properties of a `cf` object to control how Cloudflare features are applied to that new Request. Note: Currently, these properties cannot be tested in the playground.",
+      "fields": [
+        {
+          "jsName": "cacheEverything",
+          "mbtName": "cache_everything",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "cacheKey",
+          "mbtName": "cache_key",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cacheTags",
+          "mbtName": "cache_tags",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "array",
+              "inner": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        {
+          "jsName": "cacheTtl",
+          "mbtName": "cache_ttl",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "cacheTtlByStatus",
+          "mbtName": "cache_ttl_by_status",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "originRangeRequests",
+          "mbtName": "origin_range_requests",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "RequestInitCfPropertiesOriginRangeRequests"
+            }
+          }
+        },
+        {
+          "jsName": "vary",
+          "mbtName": "vary",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "cacheControl",
+          "mbtName": "cache_control",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "cacheReserveEligible",
+          "mbtName": "cache_reserve_eligible",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "respectStrongEtag",
+          "mbtName": "respect_strong_etag",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "stripEtags",
+          "mbtName": "strip_etags",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "stripLastModified",
+          "mbtName": "strip_last_modified",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "cacheDeceptionArmor",
+          "mbtName": "cache_deception_armor",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "cacheReserveMinimumFileSize",
+          "mbtName": "cache_reserve_minimum_file_size",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        },
+        {
+          "jsName": "scrapeShield",
+          "mbtName": "scrape_shield",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "apps",
+          "mbtName": "apps",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "grpcWeb",
+          "mbtName": "grpc_web",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "RequestInitCfPropertiesGrpcWeb"
+            }
+          }
+        },
+        {
+          "jsName": "image",
+          "mbtName": "image",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "minify",
+          "mbtName": "minify",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "mirage",
+          "mbtName": "mirage",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "polish",
+          "mbtName": "polish",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "enum",
+              "name": "RequestInitCfPropertiesPolish"
+            }
+          }
+        },
+        {
+          "jsName": "r2",
+          "mbtName": "r2",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "js_value"
+            }
+          }
+        },
+        {
+          "jsName": "resolveOverride",
+          "mbtName": "resolve_override",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "ResponseInit",
       "doc": "",
       "fields": [
@@ -5212,7 +6498,7 @@
             "inner": {
               "kind": "array",
               "inner": {
-                "kind": "js_value"
+                "kind": "string"
               }
             }
           }
@@ -6992,6 +8278,130 @@
             "kind": "option",
             "inner": {
               "kind": "js_value"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "SyncKvListOptions",
+      "doc": "",
+      "fields": [
+        {
+          "jsName": "start",
+          "mbtName": "start",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "startAfter",
+          "mbtName": "start_after",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "end",
+          "mbtName": "end",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "prefix",
+          "mbtName": "prefix",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "reverse",
+          "mbtName": "reverse",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "limit",
+          "mbtName": "limit",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "HyperdriveDynamicConfig",
+      "doc": "Parameters identifying the database that a dynamically-provisioned Hyperdrive connection should target.",
+      "fields": [
+        {
+          "jsName": "dynamicHyperdriveConnectionString",
+          "mbtName": "dynamic_hyperdrive_connection_string",
+          "required": true,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "connectionString",
+          "mbtName": "connection_string",
+          "required": true,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "targetRegion",
+          "mbtName": "target_region",
+          "required": true,
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "cachingEnabled",
+          "mbtName": "caching_enabled",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "jsName": "maxConnections",
+          "mbtName": "max_connections",
+          "required": false,
+          "type": {
+            "kind": "option",
+            "inner": {
+              "kind": "double"
             }
           }
         }
@@ -9211,7 +10621,10 @@
           "mbtName": "custom_metadata",
           "doc": "",
           "type": {
-            "kind": "string_map"
+            "kind": "option",
+            "inner": {
+              "kind": "string_map"
+            }
           }
         },
         {
@@ -9235,7 +10648,10 @@
           "mbtName": "ssec_key_md5",
           "doc": "",
           "type": {
-            "kind": "string"
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
           }
         }
       ],
@@ -9336,7 +10752,10 @@
           "mbtName": "custom_metadata",
           "doc": "",
           "type": {
-            "kind": "string_map"
+            "kind": "option",
+            "inner": {
+              "kind": "string_map"
+            }
           }
         },
         {
@@ -9360,7 +10779,10 @@
           "mbtName": "ssec_key_md5",
           "doc": "",
           "type": {
-            "kind": "string"
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
           }
         },
         {
@@ -9581,7 +11003,10 @@
           "mbtName": "md5",
           "doc": "",
           "type": {
-            "kind": "bytes"
+            "kind": "option",
+            "inner": {
+              "kind": "bytes"
+            }
           }
         },
         {
@@ -9589,7 +11014,10 @@
           "mbtName": "sha1",
           "doc": "",
           "type": {
-            "kind": "bytes"
+            "kind": "option",
+            "inner": {
+              "kind": "bytes"
+            }
           }
         },
         {
@@ -9597,7 +11025,10 @@
           "mbtName": "sha256",
           "doc": "",
           "type": {
-            "kind": "bytes"
+            "kind": "option",
+            "inner": {
+              "kind": "bytes"
+            }
           }
         },
         {
@@ -9605,7 +11036,10 @@
           "mbtName": "sha384",
           "doc": "",
           "type": {
-            "kind": "bytes"
+            "kind": "option",
+            "inner": {
+              "kind": "bytes"
+            }
           }
         },
         {
@@ -9613,7 +11047,10 @@
           "mbtName": "sha512",
           "doc": "",
           "type": {
-            "kind": "bytes"
+            "kind": "option",
+            "inner": {
+              "kind": "bytes"
+            }
           }
         }
       ],
@@ -9710,7 +11147,6 @@
         {
           "jsName": "withSession",
           "mbtName": "with_session",
-          "doc": "Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads.",
           "params": [
             {
               "jsName": "constraintOrBookmark",
@@ -9720,7 +11156,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "js_value"
+                  "kind": "string"
                 }
               }
             }
@@ -9728,7 +11164,8 @@
           "returnType": {
             "kind": "handle",
             "name": "D1DatabaseSession"
-          }
+          },
+          "doc": "Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads."
         },
         {
           "jsName": "dump",
@@ -10283,7 +11720,10 @@
           "mbtName": "cache",
           "doc": "The **`cache`** read-only property of the Request interface contains the cache mode of the request. It controls how the request will interact with the browser's HTTP cache. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/cache)",
           "type": {
-            "kind": "js_value"
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
           }
         }
       ],
@@ -10507,7 +11947,7 @@
           "mbtName": "type_",
           "doc": "The **`type`** read-only property of the Response interface contains the type of the response. The type determines whether scripts are able to access the response body and headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/type)",
           "type": {
-            "kind": "js_value"
+            "kind": "string"
           }
         }
       ],
@@ -10955,7 +12395,8 @@
           "mbtName": "search_params",
           "doc": "The **`searchParams`** read-only property of the URL interface returns a URLSearchParams object allowing access to the GET decoded query arguments contained in the URL. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/searchParams)",
           "type": {
-            "kind": "js_value"
+            "kind": "handle",
+            "name": "URLSearchParams"
           }
         },
         {
@@ -11116,6 +12557,227 @@
             "kind": "string"
           },
           "doc": "The **`toJSON()`** method of the URL interface returns a string containing a serialized version of the URL, although in practice it seems to have the same effect as URL.toString(). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/toJSON)"
+        },
+        {
+          "jsName": "toString",
+          "mbtName": "to_string",
+          "params": [],
+          "returnType": {
+            "kind": "string"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "URLSearchParams",
+      "doc": "The **`URLSearchParams`** interface defines utility methods to work with the query string of a URL. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams)",
+      "properties": [
+        {
+          "jsName": "size",
+          "mbtName": "size",
+          "doc": "The **`size`** read-only property of the URLSearchParams interface indicates the total number of search parameter entries. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/size)",
+          "type": {
+            "kind": "double"
+          }
+        }
+      ],
+      "ctors": [
+        {
+          "jsName": "new",
+          "mbtName": "new",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "init",
+              "mbtName": "init",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "js_value"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "handle",
+            "name": "URLSearchParams"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "append",
+          "mbtName": "append",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          },
+          "doc": "The **`append()`** method of the URLSearchParams interface appends a specified key/value pair as a new search parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/append)"
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "string"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          },
+          "doc": "The **`delete()`** method of the URLSearchParams interface deletes specified parameters and their associated value(s) from the list of all search parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/delete)"
+        },
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
+          },
+          "doc": "The **`get()`** method of the URLSearchParams interface returns the first value associated to the given search parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/get)"
+        },
+        {
+          "jsName": "getAll",
+          "mbtName": "get_all",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "array",
+            "inner": {
+              "kind": "string"
+            }
+          },
+          "doc": "The **`getAll()`** method of the URLSearchParams interface returns all the values associated with a given search parameter as an array. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/getAll)"
+        },
+        {
+          "jsName": "has",
+          "mbtName": "has",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "string"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "bool"
+          },
+          "doc": "The **`has()`** method of the URLSearchParams interface returns a boolean value that indicates whether the specified parameter is in the search parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/has)"
+        },
+        {
+          "jsName": "set",
+          "mbtName": "set",
+          "params": [
+            {
+              "jsName": "name",
+              "mbtName": "name",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          },
+          "doc": "The **`set()`** method of the URLSearchParams interface sets the value associated with a given search parameter to the given value. If there were several matching values, this method deletes the others. If the search parameter doesn't exist, this method creates it. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/set)"
+        },
+        {
+          "jsName": "sort",
+          "mbtName": "sort",
+          "params": [],
+          "returnType": {
+            "kind": "void"
+          },
+          "doc": "The **`URLSearchParams.sort()`** method sorts all key/value pairs contained in this object in place and returns undefined. Key/value pairs are sorted by the values of the UTF-16 code units of the keys. This method uses a stable sorting algorithm (i.e., the relative order between key/value pairs with equal keys will be preserved). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/sort)"
         },
         {
           "jsName": "toString",
@@ -11490,7 +13152,7 @@
           "mbtName": "binary_type",
           "doc": "The **`WebSocket.binaryType`** property controls the type of binary data being received over the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/binaryType)",
           "type": {
-            "kind": "js_value"
+            "kind": "string"
           }
         },
         {
@@ -13343,7 +15005,6 @@
         {
           "jsName": "getUrl",
           "mbtName": "get_url",
-          "doc": "",
           "params": [
             {
               "jsName": "provider",
@@ -13353,7 +15014,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "js_value"
+                  "kind": "string"
                 }
               }
             }
@@ -13363,7 +15024,8 @@
             "inner": {
               "kind": "string"
             }
-          }
+          },
+          "doc": ""
         }
       ]
     },
@@ -13854,6 +15516,186 @@
       ]
     },
     {
+      "name": "HyperdriveDynamic",
+      "doc": "A handle to a dynamically-provisioned Hyperdrive connection, returned by `HyperdriveApi.get()`.",
+      "properties": [
+        {
+          "jsName": "database",
+          "mbtName": "database",
+          "doc": "The database name to use when connecting through this Hyperdrive.",
+          "type": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "user",
+          "mbtName": "user",
+          "doc": "",
+          "type": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        },
+        {
+          "jsName": "password",
+          "mbtName": "password",
+          "doc": "",
+          "type": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "connect",
+          "mbtName": "connect",
+          "params": [],
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "Socket"
+            }
+          },
+          "doc": "Open a TCP socket to the target database through this Hyperdrive."
+        }
+      ]
+    },
+    {
+      "name": "HyperdriveDynamicApi",
+      "doc": "Binding that provisions Hyperdrive connections at request time, rather than from static configuration.",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "params": [
+            {
+              "jsName": "args",
+              "mbtName": "args",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "option_struct",
+                "name": "HyperdriveDynamicConfig"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "handle",
+              "name": "HyperdriveDynamic"
+            }
+          },
+          "doc": "Provision a connection for the database described by `args`."
+        },
+        {
+          "jsName": "getHyperdriveConnectionString",
+          "mbtName": "get_hyperdrive_connection_string",
+          "params": [
+            {
+              "jsName": "connectionString",
+              "mbtName": "connection_string",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "string"
+            }
+          },
+          "doc": "Get a pre-generated connection string used for connecting to dynamic Hyperdrive."
+        }
+      ]
+    },
+    {
+      "name": "SyncKvStorage",
+      "doc": "",
+      "properties": [],
+      "methods": [
+        {
+          "jsName": "get",
+          "mbtName": "get",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "js_value"
+          }
+        },
+        {
+          "jsName": "put",
+          "mbtName": "put",
+          "doc": "",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "value",
+              "mbtName": "value",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          }
+        },
+        {
+          "jsName": "delete",
+          "mbtName": "delete",
+          "params": [
+            {
+              "jsName": "key",
+              "mbtName": "key",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "bool"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
       "name": "Socket",
       "doc": "",
       "properties": [
@@ -13910,7 +15752,7 @@
           "mbtName": "secure_transport",
           "doc": "",
           "type": {
-            "kind": "js_value"
+            "kind": "string"
           }
         },
         {
@@ -13918,7 +15760,7 @@
           "mbtName": "protocol",
           "doc": "",
           "type": {
-            "kind": "js_value"
+            "kind": "string"
           }
         }
       ],
@@ -14103,6 +15945,142 @@
         }
       ],
       "methods": []
+    },
+    {
+      "name": "ForwardableEmailMessage",
+      "doc": "An email message that is sent to a consumer Worker and can be rejected/forwarded.",
+      "properties": [
+        {
+          "jsName": "from",
+          "mbtName": "from",
+          "doc": "Envelope From attribute of the email message.",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "to",
+          "mbtName": "to",
+          "doc": "Envelope To attribute of the email message.",
+          "type": {
+            "kind": "string"
+          }
+        },
+        {
+          "jsName": "raw",
+          "mbtName": "raw",
+          "doc": "Stream of the email message content.",
+          "type": {
+            "kind": "handle",
+            "name": "ReadableStream"
+          }
+        },
+        {
+          "jsName": "headers",
+          "mbtName": "headers",
+          "doc": "An [Headers object](https://developer.mozilla.org/en-US/docs/Web/API/Headers).",
+          "type": {
+            "kind": "handle",
+            "name": "Headers"
+          }
+        },
+        {
+          "jsName": "rawSize",
+          "mbtName": "raw_size",
+          "doc": "Size of the email message content.",
+          "type": {
+            "kind": "double"
+          }
+        },
+        {
+          "jsName": "canBeForwarded",
+          "mbtName": "can_be_forwarded",
+          "doc": "Whether this email message can be forwarded with `forward()`.",
+          "type": {
+            "kind": "bool"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "jsName": "setReject",
+          "mbtName": "set_reject",
+          "params": [
+            {
+              "jsName": "reason",
+              "mbtName": "reason",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "void"
+          },
+          "doc": "Reject this email message by returning a permanent SMTP error back to the connecting client including the given reason."
+        },
+        {
+          "jsName": "forward",
+          "mbtName": "forward",
+          "params": [
+            {
+              "jsName": "rcptTo",
+              "mbtName": "rcpt_to",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "string"
+              }
+            },
+            {
+              "jsName": "headers",
+              "mbtName": "headers",
+              "optional": true,
+              "rest": false,
+              "type": {
+                "kind": "option",
+                "inner": {
+                  "kind": "handle",
+                  "name": "Headers"
+                }
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "data",
+              "name": "EmailSendResult"
+            }
+          },
+          "doc": "Forward this email message to a verified destination address of the account."
+        },
+        {
+          "jsName": "reply",
+          "mbtName": "reply",
+          "doc": "Reply to the sender of this email message with a new EmailMessage object.",
+          "params": [
+            {
+              "jsName": "message",
+              "mbtName": "message",
+              "optional": false,
+              "rest": false,
+              "type": {
+                "kind": "js_value"
+              }
+            }
+          ],
+          "returnType": {
+            "kind": "async",
+            "inner": {
+              "kind": "data",
+              "name": "EmailSendResult"
+            }
+          }
+        }
+      ]
     },
     {
       "name": "SendEmail",
@@ -15076,10 +17054,13 @@
           "mbtName": "targets",
           "doc": "",
           "type": {
-            "kind": "array",
+            "kind": "option",
             "inner": {
-              "kind": "data",
-              "name": "BrowserRunDevToolsTarget"
+              "kind": "array",
+              "inner": {
+                "kind": "data",
+                "name": "BrowserRunDevToolsTarget"
+              }
             }
           }
         }
@@ -16475,7 +18456,6 @@
         {
           "jsName": "createToken",
           "mbtName": "create_token",
-          "doc": "Create an access token for this repo.",
           "params": [
             {
               "jsName": "scope",
@@ -16485,7 +18465,7 @@
               "type": {
                 "kind": "option",
                 "inner": {
-                  "kind": "js_value"
+                  "kind": "string"
                 }
               }
             },
@@ -16508,7 +18488,8 @@
               "kind": "data",
               "name": "ArtifactsCreateTokenResult"
             }
-          }
+          },
+          "doc": "Create an access token for this repo."
         },
         {
           "jsName": "listTokens",
@@ -17471,7 +19452,10 @@
           "mbtName": "title",
           "doc": "Human-readable meeting title.",
           "type": {
-            "kind": "string"
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
           }
         },
         {
@@ -17495,7 +19479,10 @@
           "mbtName": "record_on_start",
           "doc": "Whether recording starts when a participant joins.",
           "type": {
-            "kind": "bool"
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
           }
         },
         {
@@ -17503,7 +19490,10 @@
           "mbtName": "live_stream_on_start",
           "doc": "Whether livestreaming starts when the meeting starts.",
           "type": {
-            "kind": "bool"
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
           }
         },
         {
@@ -17511,7 +19501,10 @@
           "mbtName": "persist_chat",
           "doc": "Whether meeting chat persists for a week.",
           "type": {
-            "kind": "bool"
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
           }
         },
         {
@@ -17519,7 +19512,10 @@
           "mbtName": "summarize_on_end",
           "doc": "Whether a meeting summary is generated using transcripts.",
           "type": {
-            "kind": "bool"
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
           }
         },
         {
@@ -17527,7 +19523,10 @@
           "mbtName": "transcribe_on_end",
           "doc": "Whether a transcript is generated when the meeting ends.",
           "type": {
-            "kind": "bool"
+            "kind": "option",
+            "inner": {
+              "kind": "bool"
+            }
           }
         },
         {
@@ -17551,7 +19550,10 @@
           "mbtName": "status",
           "doc": "Participants cannot join an INACTIVE meeting.",
           "type": {
-            "kind": "js_value"
+            "kind": "option",
+            "inner": {
+              "kind": "string"
+            }
           }
         },
         {
@@ -17559,7 +19561,10 @@
           "mbtName": "session_keep_alive_time_in_secs",
           "doc": "Session keep-alive duration, 60 to 600 seconds.",
           "type": {
-            "kind": "double"
+            "kind": "option",
+            "inner": {
+              "kind": "double"
+            }
           }
         }
       ],

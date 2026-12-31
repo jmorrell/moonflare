@@ -104,10 +104,13 @@ const EVENT_LISTENER_TYPE_NAMES = new Set([
 ]);
 
 const ITERATOR_TYPE_NAMES = new Set([
+  "Iterable",
   "IterableIterator",
   "AsyncIterableIterator",
   "Iterator",
 ]);
+
+const MAX_LITERAL_ENUM_VALUES = 32;
 
 const DOUBLE_ARRAY_TYPE_NAMES = new Set([
   "VectorFloatArray",
@@ -365,6 +368,9 @@ function mapTsTypeNode(
     }
     if (members.length > 1) {
       const mapped = members.map((m) => mapTsTypeNode(m, ownerName, ctx, visited));
+      if (mapped.every((m) => m.kind === "string")) {
+        return nullish ? { kind: "option", inner: { kind: "string" } } : { kind: "string" };
+      }
       if (mapped.every((m) => m.kind === "array" && m.inner.kind === "double")) {
         const arr: IrType = { kind: "array", inner: { kind: "double" } };
         return nullish ? { kind: "option", inner: arr } : arr;
@@ -420,7 +426,7 @@ function resolveTypeNode(
       return split.nullish ? { kind: "option", inner: en } : en;
     }
     const aliasUnion = extractNamedLiteralUnion(aliasName, ctx.typeAliasMap);
-    if (aliasUnion) {
+    if (aliasUnion && aliasUnion.values.length <= MAX_LITERAL_ENUM_VALUES) {
       const decl = ctx.typeAliasMap.get(aliasName);
       const en = registerLiteralEnum(ctx, aliasUnion, {
         key: aliasName,
@@ -433,9 +439,14 @@ function resolveTypeNode(
   }
   if (inlineEnumKey !== undefined) {
     const inline = extractLiteralUnionValues(typeNode);
-    if (inline) {
+    const enumKey = `${ownerName}.${inlineEnumKey}`;
+    if (
+      inline &&
+      inline.values.length <= MAX_LITERAL_ENUM_VALUES &&
+      (inline.values.length > 1 || Boolean(ctx.enumNames[enumKey]))
+    ) {
       const en = registerLiteralEnum(ctx, inline, {
-        key: `${ownerName}.${inlineEnumKey}`,
+        key: enumKey,
         defaultName: `${ownerName}${pascalCaseIdent(inlineEnumKey)}`,
         fieldJsName: inlineEnumKey,
         doc: "",
@@ -787,7 +798,17 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
       const jsName = getPropertyNameText(member.name);
       if (!jsName || seenProps.has(jsName)) continue;
       seenProps.add(jsName);
-      properties.push({ jsName, mbtName: safeMbtIdent(jsName), doc: extractJsDoc(member), type: widenOptionStructsToJsValue(resolveTypeNode(member.type, ifaceName, ctx)) });
+      let propType = widenOptionStructsToJsValue(resolveTypeNode(member.type, ifaceName, ctx));
+      if (
+        (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) &&
+        member.questionToken &&
+        propType.kind !== "js_value" &&
+        propType.kind !== "void" &&
+        propType.kind !== "async"
+      ) {
+        propType = asOption(propType);
+      }
+      properties.push({ jsName, mbtName: safeMbtIdent(jsName), doc: extractJsDoc(member), type: propType });
     } else if (ts.isMethodSignature(member) || ts.isMethodDeclaration(member)) {
       const jsName = getPropertyNameText(member.name);
       if (!jsName || jsName.startsWith("Symbol.")) continue;

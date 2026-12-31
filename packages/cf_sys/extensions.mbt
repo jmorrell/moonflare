@@ -1,18 +1,7 @@
 ///|
-/// NOTE (Stage-1 zero-config prototype):
-/// Handwritten extension wrappers that depended on old `manifest.json` method
-/// names, constructors, `optionStructOverrides`, or `extraOptionStructs`
-/// (`KVNamespace::{get_as,put_value,get_bytes,put_bytes}`,
-/// `D1PreparedStatement::{bind_js,bind_typed,bind_values,bind_one,first_as}`,
-/// `WorkflowInstance::send_event_value`, `D1Result::rows_as`,
-/// `R2Bucket::{put_text,put_bytes,get_text,get_bytes,list_raw}`,
-/// `R2ObjectBody::read_bytes`, `Queue::{send_js,send_bytes,send_value}`,
-/// `Ai::{run_raw,run_bytes}`, `RateLimit::is_allowed`,
-/// `Cache::{match_url,put_url,delete_url}`, `{Request,Response}::read_bytes`,
-/// `Fetcher::fetch_url`, `AiSearchInstance::search_query`,
-/// `AnalyticsSQLBinding::query_sql`, `AwsCredentialBinding::handle_response`)
-/// are temporarily omitted on `proto/cf-sys-v2-zero-config` so the raw
-/// generated Stage-1 `cf_sys` surface can be inspected directly.
+/// Ergonomic MoonBit extension methods built directly on top of the generated
+/// `cf_sys` v2 surface. Keeps `packages/cf_sys` zero-dependency (only
+/// `moonbitlang/core/{json,string}`).
 
 ///|
 /// A dynamically typed SQLite cell or bind parameter value mapping 1-to-1 to
@@ -149,4 +138,460 @@ pub fn SqlValue::from_json(value : Json) -> SqlValue {
     String(s) => SqlValue::Text(s)
     Array(_) | Object(_) => SqlValue::Text(value.stringify())
   }
+}
+
+///|
+/// Read a UTF-8 string value from KV.
+pub async fn KVNamespace::get_text(
+  self : KVNamespace,
+  key : String,
+) -> String? raise CfError {
+  let raw = self.get(js_from_string(key))
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(js_as_string(raw))
+  }
+}
+
+///|
+/// Store a UTF-8 string value in KV.
+pub async fn KVNamespace::put_text(
+  self : KVNamespace,
+  key : String,
+  value : String,
+  options? : KVNamespacePutOptions,
+) -> Unit raise CfError {
+  self.put(key, js_from_string(value), options?)
+}
+
+///|
+/// Read a JSON value from KV.
+pub async fn KVNamespace::get_json(
+  self : KVNamespace,
+  key : String,
+) -> Json? raise CfError {
+  let raw = self.get(js_from_string(key), options=js_from_string("json"))
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(js_to_json(raw))
+  }
+}
+
+///|
+/// Read a JSON value from KV and decode it into a typed MoonBit value.
+pub async fn[T : @json.FromJson] KVNamespace::get_as(
+  self : KVNamespace,
+  key : String,
+) -> T? raise Error {
+  match self.get_json(key) {
+    Some(j) => Some(@json.from_json(j))
+    None => None
+  }
+}
+
+///|
+/// Encode a typed MoonBit value as JSON and store it in KV.
+pub async fn[T : @json.ToJson] KVNamespace::put_value(
+  self : KVNamespace,
+  key : String,
+  value : T,
+  options? : KVNamespacePutOptions,
+) -> Unit raise CfError {
+  let encoded : Json = ToJson::to_json(value)
+  self.put_text(key, encoded.stringify(), options?)
+}
+
+///|
+/// Read raw `Bytes` (stored as an `ArrayBuffer`) from KV.
+pub async fn KVNamespace::get_bytes(
+  self : KVNamespace,
+  key : String,
+) -> Bytes? raise CfError {
+  let raw = self.get(js_from_string(key), options=js_from_string("arrayBuffer"))
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(js_as_bytes(raw))
+  }
+}
+
+///|
+/// Store raw `Bytes` in KV as a `Uint8Array`.
+pub async fn KVNamespace::put_bytes(
+  self : KVNamespace,
+  key : String,
+  value : Bytes,
+  options? : KVNamespacePutOptions,
+) -> Unit raise CfError {
+  self.put(key, js_from_bytes(value), options?)
+}
+
+///|
+/// Bind strongly-typed `SqlValue` parameters to a D1 prepared statement,
+/// passing `Blob(Bytes)` directly as a native `Uint8Array` without JSON
+/// round-tripping.
+pub fn D1PreparedStatement::bind_typed(
+  self : D1PreparedStatement,
+  values : Array[SqlValue],
+) -> D1PreparedStatement raise CfError {
+  let js_vals : Array[JsValue] = Array(capacity=values.length())
+  for v in values {
+    let jv = match v {
+      Null => js_null()
+      Int(n) => js_from_int64(n)
+      Real(d) => js_from_double(d)
+      Text(s) => js_from_string(s)
+      Blob(b) => js_from_bytes(b)
+    }
+    js_vals.push(jv)
+  }
+  self.bind(js_vals)
+}
+
+///|
+/// Bind an array of JSON values to a D1 prepared statement.
+pub fn D1PreparedStatement::bind_values(
+  self : D1PreparedStatement,
+  values : Array[Json],
+) -> D1PreparedStatement raise CfError {
+  let js_vals : Array[JsValue] = Array(capacity=values.length())
+  for v in values {
+    js_vals.push(json_to_js(v))
+  }
+  self.bind(js_vals)
+}
+
+///|
+/// Bind a single typed value to a D1 prepared statement.
+pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(
+  self : D1PreparedStatement,
+  value : T,
+) -> D1PreparedStatement raise CfError {
+  self.bind_values([ToJson::to_json(value)])
+}
+
+///|
+/// Fetch the first row of a D1 query and decode it into a typed value.
+pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(
+  self : D1PreparedStatement,
+) -> T? raise Error {
+  let raw = self.first()
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(@json.from_json(js_to_json(raw)))
+  }
+}
+
+///|
+/// Decode every row of a D1 result into a typed value.
+pub fn[T : @json.FromJson] D1Result::rows_as(
+  self : D1Result,
+) -> Array[T] raise Error {
+  let out : Array[T] = Array(capacity=self.results.length())
+  for row in self.results {
+    let item : T = @json.from_json(js_to_json(row))
+    out.push(item)
+  }
+  out
+}
+
+///|
+/// Store a UTF-8 string in R2.
+pub async fn R2Bucket::put_text(
+  self : R2Bucket,
+  key : String,
+  value : String,
+  options? : R2PutOptions,
+) -> R2Object? raise CfError {
+  let raw = self.put(
+    key,
+    js_from_string(value),
+    options?=options.map(fn(o) { o.to_js_value() }),
+  )
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(R2Object::from_js_value(raw))
+  }
+}
+
+///|
+/// Store raw `Bytes` in R2 as a `Uint8Array`.
+pub async fn R2Bucket::put_bytes(
+  self : R2Bucket,
+  key : String,
+  value : Bytes,
+  options? : R2PutOptions,
+) -> R2Object? raise CfError {
+  let raw = self.put(
+    key,
+    js_from_bytes(value),
+    options?=options.map(fn(o) { o.to_js_value() }),
+  )
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(R2Object::from_js_value(raw))
+  }
+}
+
+///|
+/// Fetch an object body from R2, returning `None` if the key does not exist.
+pub async fn R2Bucket::get_object(
+  self : R2Bucket,
+  key : String,
+  options? : R2GetOptions,
+) -> R2ObjectBody? raise CfError {
+  let raw = self.get(
+    key,
+    options?=options.map(fn(o) { o.to_js_value() }),
+  )
+  if js_is_nullish(raw) {
+    None
+  } else {
+    Some(R2ObjectBody::from_js_value(raw))
+  }
+}
+
+///|
+/// Fetch an R2 object's body as UTF-8 text.
+pub async fn R2Bucket::get_text(
+  self : R2Bucket,
+  key : String,
+) -> String? raise CfError {
+  match self.get_object(key) {
+    Some(obj) => Some(obj.text())
+    None => None
+  }
+}
+
+///|
+/// Fetch an R2 object's body as raw `Bytes`.
+pub async fn R2Bucket::get_bytes(
+  self : R2Bucket,
+  key : String,
+) -> Bytes? raise CfError {
+  match self.get_object(key) {
+    Some(obj) => Some(obj.bytes())
+    None => None
+  }
+}
+
+///|
+/// Delete a single key from R2.
+pub async fn R2Bucket::delete_key(
+  self : R2Bucket,
+  key : String,
+) -> Unit raise CfError {
+  self.delete(js_from_string(key))
+}
+
+///|
+/// Delete multiple keys from R2 in a single batch call.
+pub async fn R2Bucket::delete_keys(
+  self : R2Bucket,
+  keys : Array[String],
+) -> Unit raise CfError {
+  self.delete(js_array_from_values(keys.map(fn(k) { js_from_string(k) })))
+}
+
+///|
+/// Send raw `Bytes` to a Cloudflare Queue as a native `Uint8Array` (defaulting
+/// `content_type` to `QueueContentType::Bytes` unless explicitly overridden).
+pub async fn Queue::send_bytes(
+  self : Queue,
+  body : Bytes,
+  options? : QueueSendOptions,
+) -> QueueSendResponse raise CfError {
+  let effective_options = match options {
+    Some(opts) =>
+      match opts.content_type {
+        Some(_) => opts
+        None =>
+          {
+            content_type: Some(QueueContentType::Bytes),
+            delay_seconds: opts.delay_seconds,
+          }
+      }
+    None => QueueSendOptions::new(content_type=QueueContentType::Bytes)
+  }
+  self.send(js_from_bytes(body), options=effective_options)
+}
+
+///|
+/// Encode a typed value as JSON and send it to a queue.
+pub async fn[T : @json.ToJson] Queue::send_value(
+  self : Queue,
+  value : T,
+  options? : QueueSendOptions,
+) -> QueueSendResponse raise CfError {
+  let encoded : Json = ToJson::to_json(value)
+  self.send(json_to_js(encoded), options?)
+}
+
+///|
+/// Run a Workers AI model and return its binary output as `Bytes`.
+///
+/// Accepts `Uint8Array`, `ArrayBuffer`, any `ArrayBufferView`, a
+/// `ReadableStream`, or a `Response` (e.g. `returnRawResponse: true`). Raises
+/// `CfError` if the model returns a non-binary value.
+pub async fn Ai::run_bytes(
+  self : Ai,
+  model : String,
+  inputs? : Json,
+  options? : Json,
+) -> Bytes raise CfError {
+  let js_inputs = match inputs {
+    Some(j) => json_to_js(j)
+    None => js_undefined()
+  }
+  let js_options : JsValue? = match options {
+    Some(j) => Some(json_to_js(j))
+    None => None
+  }
+  let raw = self.run(js_from_string(model), js_inputs, options?=js_options)
+  let direct : Bytes? = Some(js_as_bytes(raw)) catch { _ => None }
+  match direct {
+    Some(bytes) => bytes
+    None =>
+      if !js_is_nullish(js_object_get(raw, "getReader")) {
+        let resp = Response::new(body=raw)
+        resp.array_buffer()
+      } else if !js_is_nullish(js_object_get(raw, "arrayBuffer")) {
+        let resp = Response::from_js_value(raw)
+        resp.array_buffer()
+      } else {
+        raise CfError(
+          "[cf_sys] Ai::run_bytes received non-binary value (expected Uint8Array, ArrayBuffer, ArrayBufferView, ReadableStream, or Response)",
+        )
+      }
+  }
+}
+
+///|
+/// Rate limit a key and return whether the request is allowed.
+pub async fn RateLimit::is_allowed(
+  self : RateLimit,
+  key : String,
+) -> Bool raise CfError {
+  let outcome = self.limit(RateLimitOptions::new(key~))
+  outcome.success
+}
+
+///|
+/// Match a URL string against the cache.
+pub async fn Cache::match_url(
+  self : Cache,
+  url : String,
+  options? : CacheQueryOptions,
+) -> Response? raise CfError {
+  let req = Request::new(js_from_string(url))
+  self.match_(req.as_js_value(), options?)
+}
+
+///|
+/// Put a response into the cache under a URL string.
+pub async fn Cache::put_url(
+  self : Cache,
+  url : String,
+  response : Response,
+) -> Unit raise CfError {
+  let req = Request::new(js_from_string(url))
+  self.put(req.as_js_value(), response)
+}
+
+///|
+/// Delete a URL string from the cache.
+pub async fn Cache::delete_url(
+  self : Cache,
+  url : String,
+  options? : CacheQueryOptions,
+) -> Bool raise CfError {
+  let req = Request::new(js_from_string(url))
+  self.delete(req.as_js_value(), options?)
+}
+
+///|
+/// Send an HTTP request via a `Fetcher` binding using a URL string.
+pub async fn Fetcher::fetch_url(
+  self : Fetcher,
+  url : String,
+  init? : RequestInit,
+) -> Response raise CfError {
+  let req = Request::new(js_from_string(url), init?)
+  self.fetch(req.as_js_value())
+}
+
+///|
+/// Send a typed event payload to a Workflow instance.
+pub async fn[T : @json.ToJson] WorkflowInstance::send_event_value(
+  self : WorkflowInstance,
+  type_~ : String,
+  payload : T,
+) -> Unit raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "type", js_from_string(type_))
+  js_object_set(obj, "payload", json_to_js(ToJson::to_json(payload)))
+  self.send_event(obj)
+}
+
+///|
+/// Send an email using any `SendEmailInput` (`EmailMessage` or JSON builder).
+pub async fn[V : SendEmailInput] SendEmail::send_email(
+  self : SendEmail,
+  input : V,
+) -> EmailSendResult raise CfError {
+  self.send(SendEmailInput::to_js_email_input(input))
+}
+
+///|
+/// Set a typed span attribute using any `SpanAttrValue`.
+pub fn[V : SpanAttrValue] Span::set_attr(
+  self : Span,
+  key : String,
+  value : V,
+) -> Span raise CfError {
+  self.set_attribute(key, SpanAttrValue::to_js_attr(value))
+}
+
+///|
+/// Convenience query helper for `AiSearchInstance::search` using a plain query string.
+pub async fn AiSearchInstance::search_query(
+  self : AiSearchInstance,
+  query : String,
+) -> JsValue raise CfError {
+  let obj = js_object_new()
+  js_object_set(obj, "query", js_from_string(query))
+  self.search(obj)
+}
+
+///|
+/// Convenience SQL helper for `AnalyticsSQLBinding::query` using a query string and optional params JSON.
+pub async fn AnalyticsSQLBinding::query_sql(
+  self : AnalyticsSQLBinding,
+  query : String,
+  params? : Json,
+) -> AnalyticsSQLResult raise CfError {
+  let js_params : JsValue? = match params {
+    Some(j) => Some(json_to_js(j))
+    None => None
+  }
+  self.query(AnalyticsSQLQuery::new(query~, params?=js_params))
+}
+
+///|
+/// Run an AWS SDK v3 signed request through `AwsCredentialBinding::handle` and unwrap the `response` object.
+pub async fn AwsCredentialBinding::handle_response(
+  self : AwsCredentialBinding,
+  request : AwsCredentialBindingRequest,
+) -> AwsCredentialBindingResponse raise CfError {
+  let raw = self.handle(request)
+  let resp = js_object_get(raw, "response")
+  if js_is_nullish(resp) {
+    raise CfError("AwsCredentialBinding::handle returned no response property")
+  }
+  AwsCredentialBindingResponse::from_js_value(resp)
 }

@@ -933,9 +933,16 @@ pub fn R2Object::http_metadata(self : R2Object) -> JsValue raise CfError {
 }
 
 ///|
-pub fn R2Object::custom_metadata(self : R2Object) -> Map[String, String] raise CfError {
+pub fn R2Object::custom_metadata(self : R2Object) -> Map[String, String]? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_get_custom_metadata(self))
-  js_to_string_map(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_to_string_map(__opt))
+  }
+}
 }
 
 ///|
@@ -951,9 +958,16 @@ pub fn R2Object::storage_class(self : R2Object) -> String raise CfError {
 }
 
 ///|
-pub fn R2Object::ssec_key_md5(self : R2Object) -> String raise CfError {
+pub fn R2Object::ssec_key_md5(self : R2Object) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_get_ssec_key_md5(self))
-  js_as_string(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
 }
 
 ///|
@@ -1022,9 +1036,16 @@ pub fn R2ObjectBody::http_metadata(self : R2ObjectBody) -> JsValue raise CfError
 }
 
 ///|
-pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Map[String, String] raise CfError {
+pub fn R2ObjectBody::custom_metadata(self : R2ObjectBody) -> Map[String, String]? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_body_get_custom_metadata(self))
-  js_to_string_map(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_to_string_map(__opt))
+  }
+}
 }
 
 ///|
@@ -1040,9 +1061,16 @@ pub fn R2ObjectBody::storage_class(self : R2ObjectBody) -> String raise CfError 
 }
 
 ///|
-pub fn R2ObjectBody::ssec_key_md5(self : R2ObjectBody) -> String raise CfError {
+pub fn R2ObjectBody::ssec_key_md5(self : R2ObjectBody) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_object_body_get_ssec_key_md5(self))
-  js_as_string(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
 }
 
 ///|
@@ -1146,33 +1174,68 @@ pub fn R2Checksums::as_js_value(self : R2Checksums) -> JsValue {
 }
 
 ///|
-pub fn R2Checksums::md5(self : R2Checksums) -> Bytes raise CfError {
+pub fn R2Checksums::md5(self : R2Checksums) -> Bytes? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_checksums_get_md5(self))
-  js_as_bytes(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bytes(__opt))
+  }
+}
 }
 
 ///|
-pub fn R2Checksums::sha1(self : R2Checksums) -> Bytes raise CfError {
+pub fn R2Checksums::sha1(self : R2Checksums) -> Bytes? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_checksums_get_sha1(self))
-  js_as_bytes(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bytes(__opt))
+  }
+}
 }
 
 ///|
-pub fn R2Checksums::sha256(self : R2Checksums) -> Bytes raise CfError {
+pub fn R2Checksums::sha256(self : R2Checksums) -> Bytes? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_checksums_get_sha256(self))
-  js_as_bytes(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bytes(__opt))
+  }
+}
 }
 
 ///|
-pub fn R2Checksums::sha384(self : R2Checksums) -> Bytes raise CfError {
+pub fn R2Checksums::sha384(self : R2Checksums) -> Bytes? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_checksums_get_sha384(self))
-  js_as_bytes(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bytes(__opt))
+  }
+}
 }
 
 ///|
-pub fn R2Checksums::sha512(self : R2Checksums) -> Bytes raise CfError {
+pub fn R2Checksums::sha512(self : R2Checksums) -> Bytes? raise CfError {
   let raw = unwrap_ffi_result(ffi_r2_checksums_get_sha512(self))
-  js_as_bytes(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bytes(__opt))
+  }
+}
 }
 
 ///|
@@ -1219,8 +1282,8 @@ pub async fn D1Database::exec(self : D1Database, query : String) -> D1ExecResult
 
 ///|
 /// Creates a new D1 Session anchored at the given constraint or the bookmark. All queries executed using the created session will have sequential consistency, meaning that all writes done through the session will be visible in subsequent reads.
-pub fn D1Database::with_session(self : D1Database, constraint_or_bookmark? : JsValue) -> D1DatabaseSession raise CfError {
-  let raw = unwrap_ffi_result(ffi_d1_database_with_session(self, js_opt_to_js(constraint_or_bookmark)))
+pub fn D1Database::with_session(self : D1Database, constraint_or_bookmark? : String) -> D1DatabaseSession raise CfError {
+  let raw = unwrap_ffi_result(ffi_d1_database_with_session(self, string_opt_to_js(constraint_or_bookmark)))
   D1DatabaseSession::from_js_value(raw)
 }
 
@@ -1524,9 +1587,16 @@ pub fn Request::keepalive(self : Request) -> Bool raise CfError {
 
 ///|
 /// The **`cache`** read-only property of the Request interface contains the cache mode of the request. It controls how the request will interact with the browser's HTTP cache. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Request/cache)
-pub fn Request::cache(self : Request) -> JsValue raise CfError {
+pub fn Request::cache(self : Request) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_request_get_cache(self))
-  raw
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
 }
 
 ///|
@@ -1670,9 +1740,9 @@ pub fn Response::cf(self : Response) -> JsValue raise CfError {
 
 ///|
 /// The **`type`** read-only property of the Response interface contains the type of the response. The type determines whether scripts are able to access the response body and headers. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/type)
-pub fn Response::type_(self : Response) -> JsValue raise CfError {
+pub fn Response::type_(self : Response) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_response_get_type_(self))
-  raw
+  js_as_string(raw)
 }
 
 ///|
@@ -1889,9 +1959,9 @@ pub fn URL::search(self : URL) -> String raise CfError {
 
 ///|
 /// The **`searchParams`** read-only property of the URL interface returns a URLSearchParams object allowing access to the GET decoded query arguments contained in the URL. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URL/searchParams)
-pub fn URL::search_params(self : URL) -> JsValue raise CfError {
+pub fn URL::search_params(self : URL) -> URLSearchParams raise CfError {
   let raw = unwrap_ffi_result(ffi_url_get_search_params(self))
-  raw
+  URLSearchParams::from_js_value(raw)
 }
 
 ///|
@@ -1953,6 +2023,103 @@ pub fn URL::to_json(self : URL) -> String raise CfError {
 ///|
 pub fn URL::to_string(self : URL) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_url_to_string(self))
+  js_as_string(raw)
+}
+
+///|
+pub fn URLSearchParams::from_js_value(v : JsValue) -> URLSearchParams {
+  ffi_cast_url_search_params(v)
+}
+
+///|
+pub fn URLSearchParams::as_js_value(self : URLSearchParams) -> JsValue {
+  ffi_as_val_url_search_params(self)
+}
+
+///|
+/// The **`size`** read-only property of the URLSearchParams interface indicates the total number of search parameter entries. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/size)
+pub fn URLSearchParams::size(self : URLSearchParams) -> Double raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_get_size(self))
+  js_as_double(raw)
+}
+
+///|
+pub fn URLSearchParams::new(init? : JsValue) -> URLSearchParams raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_ctor_new(js_opt_to_js(init)))
+  URLSearchParams::from_js_value(raw)
+}
+
+///|
+/// The **`append()`** method of the URLSearchParams interface appends a specified key/value pair as a new search parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/append)
+pub fn URLSearchParams::append(self : URLSearchParams, name : String, value : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_append(self, name, value))
+  { let _ = raw
+  () }
+}
+
+///|
+/// The **`delete()`** method of the URLSearchParams interface deletes specified parameters and their associated value(s) from the list of all search parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/delete)
+pub fn URLSearchParams::delete(self : URLSearchParams, name : String, value? : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_delete(self, name, string_opt_to_js(value)))
+  { let _ = raw
+  () }
+}
+
+///|
+/// The **`get()`** method of the URLSearchParams interface returns the first value associated to the given search parameter. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/get)
+pub fn URLSearchParams::get(self : URLSearchParams, name : String) -> String? raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_get(self, name))
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
+}
+
+///|
+/// The **`getAll()`** method of the URLSearchParams interface returns all the values associated with a given search parameter as an array. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/getAll)
+pub fn URLSearchParams::get_all(self : URLSearchParams, name : String) -> Array[String] raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_get_all(self, name))
+  {
+  let __arr = raw
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}
+}
+
+///|
+/// The **`has()`** method of the URLSearchParams interface returns a boolean value that indicates whether the specified parameter is in the search parameters. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/has)
+pub fn URLSearchParams::has(self : URLSearchParams, name : String, value? : String) -> Bool raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_has(self, name, string_opt_to_js(value)))
+  js_as_bool(raw)
+}
+
+///|
+/// The **`set()`** method of the URLSearchParams interface sets the value associated with a given search parameter to the given value. If there were several matching values, this method deletes the others. If the search parameter doesn't exist, this method creates it. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/set)
+pub fn URLSearchParams::set(self : URLSearchParams, name : String, value : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_set(self, name, value))
+  { let _ = raw
+  () }
+}
+
+///|
+/// The **`URLSearchParams.sort()`** method sorts all key/value pairs contained in this object in place and returns undefined. Key/value pairs are sorted by the values of the UTF-16 code units of the keys. This method uses a stable sorting algorithm (i.e., the relative order between key/value pairs with equal keys will be preserved). [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/sort)
+pub fn URLSearchParams::sort(self : URLSearchParams) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_sort(self))
+  { let _ = raw
+  () }
+}
+
+///|
+pub fn URLSearchParams::to_string(self : URLSearchParams) -> String raise CfError {
+  let raw = unwrap_ffi_result(ffi_url_search_params_to_string(self))
   js_as_string(raw)
 }
 
@@ -2151,9 +2318,9 @@ pub fn WebSocket::extensions(self : WebSocket) -> String? raise CfError {
 
 ///|
 /// The **`WebSocket.binaryType`** property controls the type of binary data being received over the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/binaryType)
-pub fn WebSocket::binary_type(self : WebSocket) -> JsValue raise CfError {
+pub fn WebSocket::binary_type(self : WebSocket) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_binary_type(self))
-  raw
+  js_as_string(raw)
 }
 
 ///|
@@ -2803,8 +2970,8 @@ pub async fn AiGateway::run(self : AiGateway, data : JsValue, options? : JsValue
 }
 
 ///|
-pub async fn AiGateway::get_url(self : AiGateway, provider? : JsValue) -> String raise CfError {
-  let raw = await_promise(ffi_ai_gateway_get_url(self, js_opt_to_js(provider)))
+pub async fn AiGateway::get_url(self : AiGateway, provider? : String) -> String raise CfError {
+  let raw = await_promise(ffi_ai_gateway_get_url(self, string_opt_to_js(provider)))
   js_as_string(raw)
 }
 
@@ -3014,6 +3181,95 @@ pub fn Hyperdrive::connect(self : Hyperdrive) -> Socket raise CfError {
 }
 
 ///|
+pub fn HyperdriveDynamic::from_js_value(v : JsValue) -> HyperdriveDynamic {
+  ffi_cast_hyperdrive_dynamic(v)
+}
+
+///|
+pub fn HyperdriveDynamic::as_js_value(self : HyperdriveDynamic) -> JsValue {
+  ffi_as_val_hyperdrive_dynamic(self)
+}
+
+///|
+/// The database name to use when connecting through this Hyperdrive.
+pub async fn HyperdriveDynamic::database(self : HyperdriveDynamic) -> String raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_get_database(self))
+  js_as_string(raw)
+}
+
+///|
+pub async fn HyperdriveDynamic::user(self : HyperdriveDynamic) -> String raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_get_user(self))
+  js_as_string(raw)
+}
+
+///|
+pub async fn HyperdriveDynamic::password(self : HyperdriveDynamic) -> String raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_get_password(self))
+  js_as_string(raw)
+}
+
+///|
+/// Open a TCP socket to the target database through this Hyperdrive.
+pub async fn HyperdriveDynamic::connect(self : HyperdriveDynamic) -> Socket raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_connect(self))
+  Socket::from_js_value(raw)
+}
+
+///|
+pub fn HyperdriveDynamicApi::from_js_value(v : JsValue) -> HyperdriveDynamicApi {
+  ffi_cast_hyperdrive_dynamic_api(v)
+}
+
+///|
+pub fn HyperdriveDynamicApi::as_js_value(self : HyperdriveDynamicApi) -> JsValue {
+  ffi_as_val_hyperdrive_dynamic_api(self)
+}
+
+///|
+/// Provision a connection for the database described by `args`.
+pub async fn HyperdriveDynamicApi::get(self : HyperdriveDynamicApi, args : HyperdriveDynamicConfig) -> HyperdriveDynamic raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_api_get(self, args.to_js_value()))
+  HyperdriveDynamic::from_js_value(raw)
+}
+
+///|
+/// Get a pre-generated connection string used for connecting to dynamic Hyperdrive.
+pub async fn HyperdriveDynamicApi::get_hyperdrive_connection_string(self : HyperdriveDynamicApi, connection_string : String) -> String raise CfError {
+  let raw = await_promise(ffi_hyperdrive_dynamic_api_get_hyperdrive_connection_string(self, connection_string))
+  js_as_string(raw)
+}
+
+///|
+pub fn SyncKvStorage::from_js_value(v : JsValue) -> SyncKvStorage {
+  ffi_cast_sync_kv_storage(v)
+}
+
+///|
+pub fn SyncKvStorage::as_js_value(self : SyncKvStorage) -> JsValue {
+  ffi_as_val_sync_kv_storage(self)
+}
+
+///|
+pub fn SyncKvStorage::get(self : SyncKvStorage, key : String) -> JsValue raise CfError {
+  let raw = unwrap_ffi_result(ffi_sync_kv_storage_get(self, key))
+  raw
+}
+
+///|
+pub fn SyncKvStorage::put(self : SyncKvStorage, key : String, value : JsValue) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_sync_kv_storage_put(self, key, value))
+  { let _ = raw
+  () }
+}
+
+///|
+pub fn SyncKvStorage::delete(self : SyncKvStorage, key : String) -> Bool raise CfError {
+  let raw = unwrap_ffi_result(ffi_sync_kv_storage_delete(self, key))
+  js_as_bool(raw)
+}
+
+///|
 pub fn Socket::from_js_value(v : JsValue) -> Socket {
   ffi_cast_socket(v)
 }
@@ -3055,15 +3311,15 @@ pub fn Socket::upgraded(self : Socket) -> Bool raise CfError {
 }
 
 ///|
-pub fn Socket::secure_transport(self : Socket) -> JsValue raise CfError {
+pub fn Socket::secure_transport(self : Socket) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_socket_get_secure_transport(self))
-  raw
+  js_as_string(raw)
 }
 
 ///|
-pub fn Socket::protocol(self : Socket) -> JsValue raise CfError {
+pub fn Socket::protocol(self : Socket) -> String raise CfError {
   let raw = unwrap_ffi_result(ffi_socket_get_protocol(self))
-  raw
+  js_as_string(raw)
 }
 
 ///|
@@ -3158,6 +3414,80 @@ pub fn EmailMessage::to(self : EmailMessage) -> String raise CfError {
 pub fn EmailMessage::raw(self : EmailMessage) -> ReadableStream raise CfError {
   let raw = unwrap_ffi_result(ffi_email_message_get_raw(self))
   ReadableStream::from_js_value(raw)
+}
+
+///|
+pub fn ForwardableEmailMessage::from_js_value(v : JsValue) -> ForwardableEmailMessage {
+  ffi_cast_forwardable_email_message(v)
+}
+
+///|
+pub fn ForwardableEmailMessage::as_js_value(self : ForwardableEmailMessage) -> JsValue {
+  ffi_as_val_forwardable_email_message(self)
+}
+
+///|
+/// Envelope From attribute of the email message.
+pub fn ForwardableEmailMessage::from(self : ForwardableEmailMessage) -> String raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_from(self))
+  js_as_string(raw)
+}
+
+///|
+/// Envelope To attribute of the email message.
+pub fn ForwardableEmailMessage::to(self : ForwardableEmailMessage) -> String raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_to(self))
+  js_as_string(raw)
+}
+
+///|
+/// Stream of the email message content.
+pub fn ForwardableEmailMessage::raw(self : ForwardableEmailMessage) -> ReadableStream raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_raw(self))
+  ReadableStream::from_js_value(raw)
+}
+
+///|
+/// An [Headers object](https://developer.mozilla.org/en-US/docs/Web/API/Headers).
+pub fn ForwardableEmailMessage::headers(self : ForwardableEmailMessage) -> Headers raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_headers(self))
+  Headers::from_js_value(raw)
+}
+
+///|
+/// Size of the email message content.
+pub fn ForwardableEmailMessage::raw_size(self : ForwardableEmailMessage) -> Double raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_raw_size(self))
+  js_as_double(raw)
+}
+
+///|
+/// Whether this email message can be forwarded with `forward()`.
+pub fn ForwardableEmailMessage::can_be_forwarded(self : ForwardableEmailMessage) -> Bool raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_get_can_be_forwarded(self))
+  js_as_bool(raw)
+}
+
+///|
+/// Reject this email message by returning a permanent SMTP error back to the connecting client including the given reason.
+pub fn ForwardableEmailMessage::set_reject(self : ForwardableEmailMessage, reason : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_forwardable_email_message_set_reject(self, reason))
+  { let _ = raw
+  () }
+}
+
+///|
+/// Forward this email message to a verified destination address of the account.
+pub async fn ForwardableEmailMessage::forward(self : ForwardableEmailMessage, rcpt_to : String, headers? : Headers) -> EmailSendResult raise CfError {
+  let raw = await_promise(ffi_forwardable_email_message_forward(self, rcpt_to, match headers { Some(v) => Headers::as_js_value(v); None => js_undefined() }))
+  EmailSendResult::from_js_value(raw)
+}
+
+///|
+/// Reply to the sender of this email message with a new EmailMessage object.
+pub async fn ForwardableEmailMessage::reply(self : ForwardableEmailMessage, message : JsValue) -> EmailSendResult raise CfError {
+  let raw = await_promise(ffi_forwardable_email_message_reply(self, message))
+  EmailSendResult::from_js_value(raw)
 }
 
 ///|
@@ -3558,16 +3888,23 @@ pub fn BrowserRunConnection::web_socket(self : BrowserRunConnection) -> Fetcher 
 }
 
 ///|
-pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[BrowserRunDevToolsTarget] raise CfError {
+pub fn BrowserRunConnection::targets(self : BrowserRunConnection) -> Array[BrowserRunDevToolsTarget]? raise CfError {
   let raw = unwrap_ffi_result(ffi_browser_run_connection_get_targets(self))
   {
-  let __arr = raw
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some({
+  let __arr = __opt
   let __out : Array[BrowserRunDevToolsTarget] = []
   for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
     let __v = js_array_get(__arr, __i)
     __out.push(BrowserRunDevToolsTarget::from_js_value(__v))
   }
   __out
+})
+  }
 }
 }
 
@@ -4096,8 +4433,8 @@ pub fn ArtifactsRepo::as_js_value(self : ArtifactsRepo) -> JsValue {
 
 ///|
 /// Create an access token for this repo.
-pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : JsValue, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
-  let raw = await_promise(ffi_artifacts_repo_create_token(self, js_opt_to_js(scope), match ttl { Some(v) => js_from_double(v); None => js_undefined() }))
+pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : String, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
+  let raw = await_promise(ffi_artifacts_repo_create_token(self, string_opt_to_js(scope), match ttl { Some(v) => js_from_double(v); None => js_undefined() }))
   ArtifactsCreateTokenResult::from_js_value(raw)
 }
 
@@ -4429,9 +4766,16 @@ pub fn RealtimeKitMeeting::id(self : RealtimeKitMeeting) -> String raise CfError
 
 ///|
 /// Human-readable meeting title.
-pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String raise CfError {
+pub fn RealtimeKitMeeting::title(self : RealtimeKitMeeting) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_title(self))
-  js_as_string(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
 }
 
 ///|
@@ -4450,37 +4794,72 @@ pub fn RealtimeKitMeeting::updated_at(self : RealtimeKitMeeting) -> String raise
 
 ///|
 /// Whether recording starts when a participant joins.
-pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool raise CfError {
+pub fn RealtimeKitMeeting::record_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_record_on_start(self))
-  js_as_bool(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bool(__opt))
+  }
+}
 }
 
 ///|
 /// Whether livestreaming starts when the meeting starts.
-pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bool raise CfError {
+pub fn RealtimeKitMeeting::live_stream_on_start(self : RealtimeKitMeeting) -> Bool? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_live_stream_on_start(self))
-  js_as_bool(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bool(__opt))
+  }
+}
 }
 
 ///|
 /// Whether meeting chat persists for a week.
-pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool raise CfError {
+pub fn RealtimeKitMeeting::persist_chat(self : RealtimeKitMeeting) -> Bool? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_persist_chat(self))
-  js_as_bool(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bool(__opt))
+  }
+}
 }
 
 ///|
 /// Whether a meeting summary is generated using transcripts.
-pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool raise CfError {
+pub fn RealtimeKitMeeting::summarize_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_summarize_on_end(self))
-  js_as_bool(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bool(__opt))
+  }
+}
 }
 
 ///|
 /// Whether a transcript is generated when the meeting ends.
-pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool raise CfError {
+pub fn RealtimeKitMeeting::transcribe_on_end(self : RealtimeKitMeeting) -> Bool? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_transcribe_on_end(self))
-  js_as_bool(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_bool(__opt))
+  }
+}
 }
 
 ///|
@@ -4499,16 +4878,30 @@ pub fn RealtimeKitMeeting::ai_config(self : RealtimeKitMeeting) -> JsValue raise
 
 ///|
 /// Participants cannot join an INACTIVE meeting.
-pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> JsValue raise CfError {
+pub fn RealtimeKitMeeting::status(self : RealtimeKitMeeting) -> String? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_status(self))
-  raw
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_string(__opt))
+  }
+}
 }
 
 ///|
 /// Session keep-alive duration, 60 to 600 seconds.
-pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double raise CfError {
+pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self))
-  js_as_double(raw)
+  {
+  let __opt = raw
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(js_as_double(__opt))
+  }
+}
 }
 
 ///|

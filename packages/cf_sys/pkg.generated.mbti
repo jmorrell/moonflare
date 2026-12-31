@@ -278,6 +278,7 @@ pub fn Ai::from_js_value(JsValue) -> Self
 pub fn Ai::gateway(Self, String) -> AiGateway raise CfError
 pub async fn Ai::models(Self, params? : AiModelsSearchParams) -> Array[AiModelsSearchObject] raise CfError
 pub async fn Ai::run(Self, JsValue, JsValue, options? : JsValue) -> JsValue raise CfError
+pub async fn Ai::run_bytes(Self, String, inputs? : @json.Json, options? : @json.Json) -> Bytes raise CfError
 pub fn Ai::to_markdown(Self, files? : JsValue, options? : JsValue) -> JsValue raise CfError
 pub async fn Ai::websearch(Self, JsValue) -> Response raise CfError
 
@@ -291,7 +292,7 @@ pub type AiGateway
 pub fn AiGateway::as_js_value(Self) -> JsValue
 pub fn AiGateway::from_js_value(JsValue) -> Self
 pub async fn AiGateway::get_log(Self, String) -> JsValue raise CfError
-pub async fn AiGateway::get_url(Self, provider? : JsValue) -> String raise CfError
+pub async fn AiGateway::get_url(Self, provider? : String) -> String raise CfError
 pub async fn AiGateway::patch_log(Self, String, JsValue) -> Unit raise CfError
 pub async fn AiGateway::run(Self, JsValue, options? : JsValue) -> Response raise CfError
 
@@ -334,12 +335,13 @@ pub async fn AiSearchInstance::info(Self) -> AiSearchInstanceInfo raise CfError
 pub fn AiSearchInstance::items(Self) -> AiSearchItems raise CfError
 pub fn AiSearchInstance::jobs(Self) -> AiSearchJobs raise CfError
 pub async fn AiSearchInstance::search(Self, JsValue) -> JsValue raise CfError
+pub async fn AiSearchInstance::search_query(Self, String) -> JsValue raise CfError
 pub async fn AiSearchInstance::stats(Self) -> AiSearchStatsResponse raise CfError
 pub async fn AiSearchInstance::update(Self, JsValue) -> AiSearchInstanceInfo raise CfError
 
 pub(all) struct AiSearchInstanceInfo {
   id : String
-  type_ : JsValue?
+  type_ : String?
   source : String?
   source_params : JsValue?
   paused : Bool?
@@ -642,6 +644,7 @@ pub fn AnalyticsSQLBinding::as_js_value(Self) -> JsValue
 pub fn[E : EnvLike] AnalyticsSQLBinding::from_env(E, String) -> Self raise CfError
 pub fn AnalyticsSQLBinding::from_js_value(JsValue) -> Self
 pub async fn AnalyticsSQLBinding::query(Self, AnalyticsSQLQuery) -> AnalyticsSQLResult raise CfError
+pub async fn AnalyticsSQLBinding::query_sql(Self, String, params? : @json.Json) -> AnalyticsSQLResult raise CfError
 
 pub(all) struct AnalyticsSQLQuery {
   query : String
@@ -747,7 +750,7 @@ pub fn ArtifactsListRefsResult::from_js_value(JsValue) -> Self raise CfError
 #external
 pub type ArtifactsRepo
 pub fn ArtifactsRepo::as_js_value(Self) -> JsValue
-pub async fn ArtifactsRepo::create_token(Self, scope? : JsValue, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError
+pub async fn ArtifactsRepo::create_token(Self, scope? : String, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError
 pub async fn ArtifactsRepo::fork(Self, String, opts? : JsValue) -> ArtifactsCreateRepoResult raise CfError
 pub fn ArtifactsRepo::from_js_value(JsValue) -> Self
 pub async fn ArtifactsRepo::info(Self) -> ArtifactsRepoInfo raise CfError
@@ -879,6 +882,7 @@ pub async fn AwsCredentialBinding::fetch(Self, JsValue, init? : RequestInit) -> 
 pub fn[E : EnvLike] AwsCredentialBinding::from_env(E, String) -> Self raise CfError
 pub fn AwsCredentialBinding::from_js_value(JsValue) -> Self
 pub async fn AwsCredentialBinding::handle(Self, AwsCredentialBindingRequest) -> JsValue raise CfError
+pub async fn AwsCredentialBinding::handle_response(Self, AwsCredentialBindingRequest) -> AwsCredentialBindingResponse raise CfError
 
 pub(all) struct AwsCredentialBindingRequest {
   method_ : String
@@ -975,7 +979,7 @@ pub type BrowserRunConnection
 pub fn BrowserRunConnection::as_js_value(Self) -> JsValue
 pub fn BrowserRunConnection::from_js_value(JsValue) -> Self
 pub fn BrowserRunConnection::session_id(Self) -> String raise CfError
-pub fn BrowserRunConnection::targets(Self) -> Array[BrowserRunDevToolsTarget] raise CfError
+pub fn BrowserRunConnection::targets(Self) -> Array[BrowserRunDevToolsTarget]? raise CfError
 pub fn BrowserRunConnection::web_socket(Self) -> Fetcher raise CfError
 
 pub(all) struct BrowserRunDevToolsProtocol {
@@ -1096,10 +1100,13 @@ pub fn BrowserRunTargetOptions::to_js_value(Self) -> JsValue
 pub type Cache
 pub fn Cache::as_js_value(Self) -> JsValue
 pub async fn Cache::delete(Self, JsValue, options? : CacheQueryOptions) -> Bool raise CfError
+pub async fn Cache::delete_url(Self, String, options? : CacheQueryOptions) -> Bool raise CfError
 pub fn[E : EnvLike] Cache::from_env(E, String) -> Self raise CfError
 pub fn Cache::from_js_value(JsValue) -> Self
 pub async fn Cache::match_(Self, JsValue, options? : CacheQueryOptions) -> Response? raise CfError
+pub async fn Cache::match_url(Self, String, options? : CacheQueryOptions) -> Response? raise CfError
 pub async fn Cache::put(Self, JsValue, Response) -> Unit raise CfError
+pub async fn Cache::put_url(Self, String, Response) -> Unit raise CfError
 
 #external
 pub type CacheContext
@@ -1175,6 +1182,19 @@ pub(all) struct ContainerSnapshotOptions {
 pub fn ContainerSnapshotOptions::new(name? : String) -> Self
 pub fn ContainerSnapshotOptions::to_js_value(Self) -> JsValue
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ContinentCode {
+  AF
+  AN
+  AS
+  EU
+  NA
+  OC
+  SA
+}
+pub fn ContinentCode::from_js_value(JsValue) -> Self raise CfError
+pub fn ContinentCode::to_js_value(Self) -> JsValue
+
 #external
 pub type Crypto
 pub fn Crypto::as_js_value(Self) -> JsValue
@@ -1202,7 +1222,7 @@ pub async fn D1Database::exec(Self, String) -> D1ExecResult raise CfError
 pub fn[E : EnvLike] D1Database::from_env(E, String) -> Self raise CfError
 pub fn D1Database::from_js_value(JsValue) -> Self
 pub fn D1Database::prepare(Self, String) -> D1PreparedStatement raise CfError
-pub fn D1Database::with_session(Self, constraint_or_bookmark? : JsValue) -> D1DatabaseSession raise CfError
+pub fn D1Database::with_session(Self, constraint_or_bookmark? : String) -> D1DatabaseSession raise CfError
 
 #external
 pub type D1DatabaseSession
@@ -1239,7 +1259,11 @@ pub type D1PreparedStatement
 pub async fn D1PreparedStatement::all(Self) -> D1Result raise CfError
 pub fn D1PreparedStatement::as_js_value(Self) -> JsValue
 pub fn D1PreparedStatement::bind(Self, Array[JsValue]) -> Self raise CfError
+pub fn[T : @json.ToJson] D1PreparedStatement::bind_one(Self, T) -> Self raise CfError
+pub fn D1PreparedStatement::bind_typed(Self, Array[SqlValue]) -> Self raise CfError
+pub fn D1PreparedStatement::bind_values(Self, Array[@json.Json]) -> Self raise CfError
 pub async fn D1PreparedStatement::first(Self, col_name? : JsValue) -> JsValue raise CfError
+pub async fn[T : @json.FromJson] D1PreparedStatement::first_as(Self) -> T?
 pub fn D1PreparedStatement::from_js_value(JsValue) -> Self
 pub async fn D1PreparedStatement::raw(Self, options? : JsValue) -> JsValue raise CfError
 pub async fn D1PreparedStatement::run(Self) -> D1Result raise CfError
@@ -1251,6 +1275,7 @@ pub(all) struct D1Result {
   results : Array[JsValue]
 }
 pub fn D1Result::from_js_value(JsValue) -> Self raise CfError
+pub fn[T : @json.FromJson] D1Result::rows_as(Self) -> Array[T] raise
 
 #external
 pub type DispatchNamespace
@@ -1264,6 +1289,7 @@ pub type EmailMessage
 pub fn EmailMessage::as_js_value(Self) -> JsValue
 pub fn EmailMessage::from(Self) -> String raise CfError
 pub fn EmailMessage::from_js_value(JsValue) -> Self
+pub fn[V : EmailMessageBody] EmailMessage::new(String, String, V) -> Self raise CfError
 pub fn EmailMessage::raw(Self) -> ReadableStream raise CfError
 pub fn EmailMessage::to(Self) -> String raise CfError
 pub impl SendEmailInput for EmailMessage
@@ -1299,6 +1325,7 @@ pub type Fetcher
 pub fn Fetcher::as_js_value(Self) -> JsValue
 pub fn Fetcher::connect(Self, JsValue, options? : JsValue) -> Socket raise CfError
 pub async fn Fetcher::fetch(Self, JsValue, init? : RequestInit) -> Response raise CfError
+pub async fn Fetcher::fetch_url(Self, String, init? : RequestInit) -> Response raise CfError
 pub fn[E : EnvLike] Fetcher::from_env(E, String) -> Self raise CfError
 pub fn Fetcher::from_js_value(JsValue) -> Self
 
@@ -1342,6 +1369,20 @@ pub fn FormData::new() -> Self raise CfError
 pub fn FormData::set(Self, String, JsValue, filename? : JsValue) -> Unit raise CfError
 
 #external
+pub type ForwardableEmailMessage
+pub fn ForwardableEmailMessage::as_js_value(Self) -> JsValue
+pub fn ForwardableEmailMessage::can_be_forwarded(Self) -> Bool raise CfError
+pub async fn ForwardableEmailMessage::forward(Self, String, headers? : Headers) -> EmailSendResult raise CfError
+pub fn ForwardableEmailMessage::from(Self) -> String raise CfError
+pub fn ForwardableEmailMessage::from_js_value(JsValue) -> Self
+pub fn ForwardableEmailMessage::headers(Self) -> Headers raise CfError
+pub fn ForwardableEmailMessage::raw(Self) -> ReadableStream raise CfError
+pub fn ForwardableEmailMessage::raw_size(Self) -> Double raise CfError
+pub async fn ForwardableEmailMessage::reply(Self, JsValue) -> EmailSendResult raise CfError
+pub fn ForwardableEmailMessage::set_reject(Self, String) -> Unit raise CfError
+pub fn ForwardableEmailMessage::to(Self) -> String raise CfError
+
+#external
 pub type Headers
 pub fn Headers::append(Self, String, String) -> Unit raise CfError
 pub fn Headers::as_js_value(Self) -> JsValue
@@ -1376,6 +1417,33 @@ pub fn Hyperdrive::ip(Self) -> String raise CfError
 pub fn Hyperdrive::password(Self) -> String raise CfError
 pub fn Hyperdrive::port(Self) -> Double raise CfError
 pub fn Hyperdrive::user(Self) -> String raise CfError
+
+#external
+pub type HyperdriveDynamic
+pub fn HyperdriveDynamic::as_js_value(Self) -> JsValue
+pub async fn HyperdriveDynamic::connect(Self) -> Socket raise CfError
+pub async fn HyperdriveDynamic::database(Self) -> String raise CfError
+pub fn HyperdriveDynamic::from_js_value(JsValue) -> Self
+pub async fn HyperdriveDynamic::password(Self) -> String raise CfError
+pub async fn HyperdriveDynamic::user(Self) -> String raise CfError
+
+#external
+pub type HyperdriveDynamicApi
+pub fn HyperdriveDynamicApi::as_js_value(Self) -> JsValue
+pub fn[E : EnvLike] HyperdriveDynamicApi::from_env(E, String) -> Self raise CfError
+pub fn HyperdriveDynamicApi::from_js_value(JsValue) -> Self
+pub async fn HyperdriveDynamicApi::get(Self, HyperdriveDynamicConfig) -> HyperdriveDynamic raise CfError
+pub async fn HyperdriveDynamicApi::get_hyperdrive_connection_string(Self, String) -> String raise CfError
+
+pub(all) struct HyperdriveDynamicConfig {
+  dynamic_hyperdrive_connection_string : String
+  connection_string : String
+  target_region : String
+  caching_enabled : Bool?
+  max_connections : Double?
+}
+pub fn HyperdriveDynamicConfig::new(dynamic_hyperdrive_connection_string~ : String, connection_string~ : String, target_region~ : String, caching_enabled? : Bool, max_connections? : Double) -> Self
+pub fn HyperdriveDynamicConfig::to_js_value(Self) -> JsValue
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ImageFit {
@@ -1503,6 +1571,48 @@ pub async fn ImagesBinding::info(Self, ReadableStream, options? : ImageInputOpti
 pub fn ImagesBinding::input(Self, ReadableStream, options? : ImageInputOptions) -> ImageTransformer raise CfError
 pub fn ImagesBinding::text(Self, String, JsValue) -> ImageTransformer raise CfError
 
+pub(all) struct IncomingRequestCfProperties {
+  asn : Double?
+  as_organization : String?
+  client_accept_encoding : String?
+  client_tcp_rtt : Double?
+  colo : String
+  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus
+  http_protocol : String
+  request_priority : String
+  tls_version : String
+  tls_cipher : String
+  tls_exported_authenticator : JsValue?
+  bot_management : JsValue
+  client_trust_score : Double
+  host_metadata : JsValue?
+  country : String?
+  is_eu_country : String?
+  continent : ContinentCode?
+  city : String?
+  postal_code : String?
+  latitude : String?
+  longitude : String?
+  timezone : String?
+  region : String?
+  region_code : String?
+  metro_code : String?
+  tls_client_auth : JsValue
+}
+pub fn IncomingRequestCfProperties::from_js_value(JsValue) -> Self raise CfError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus {
+  N0
+  N1
+  N2
+  N3
+  N4
+  N5
+}
+pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(JsValue) -> Self raise CfError
+pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::to_js_value(Self) -> JsValue
+
 pub(all) struct InstanceStatus {
   status : InstanceStatusStatus
   error : JsValue?
@@ -1568,9 +1678,16 @@ pub async fn KVNamespace::delete(Self, String) -> Unit raise CfError
 pub fn[E : EnvLike] KVNamespace::from_env(E, String) -> Self raise CfError
 pub fn KVNamespace::from_js_value(JsValue) -> Self
 pub async fn KVNamespace::get(Self, JsValue, options? : JsValue) -> JsValue raise CfError
+pub async fn[T : @json.FromJson] KVNamespace::get_as(Self, String) -> T?
+pub async fn KVNamespace::get_bytes(Self, String) -> Bytes? raise CfError
+pub async fn KVNamespace::get_json(Self, String) -> @json.Json? raise CfError
+pub async fn KVNamespace::get_text(Self, String) -> String? raise CfError
 pub async fn KVNamespace::get_with_metadata(Self, JsValue, options? : JsValue) -> JsValue raise CfError
 pub async fn KVNamespace::list(Self, options? : KVNamespaceListOptions) -> KVNamespaceListResult raise CfError
 pub async fn KVNamespace::put(Self, String, JsValue, options? : KVNamespacePutOptions) -> Unit raise CfError
+pub async fn KVNamespace::put_bytes(Self, String, Bytes, options? : KVNamespacePutOptions) -> Unit raise CfError
+pub async fn KVNamespace::put_text(Self, String, String, options? : KVNamespacePutOptions) -> Unit raise CfError
+pub async fn[T : @json.ToJson] KVNamespace::put_value(Self, String, T, options? : KVNamespacePutOptions) -> Unit raise CfError
 
 pub(all) struct KVNamespaceListKey {
   name : String
@@ -1721,6 +1838,8 @@ pub fn Queue::from_js_value(JsValue) -> Self
 pub async fn Queue::metrics(Self) -> QueueMetrics raise CfError
 pub async fn Queue::send(Self, JsValue, options? : QueueSendOptions) -> QueueSendResponse raise CfError
 pub async fn Queue::send_batch(Self, JsValue, options? : QueueSendBatchOptions) -> QueueSendBatchResponse raise CfError
+pub async fn Queue::send_bytes(Self, Bytes, options? : QueueSendOptions) -> QueueSendResponse raise CfError
+pub async fn[T : @json.ToJson] Queue::send_value(Self, T, options? : QueueSendOptions) -> QueueSendResponse raise CfError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum QueueContentType {
@@ -1767,23 +1886,30 @@ pub type R2Bucket
 pub fn R2Bucket::as_js_value(Self) -> JsValue
 pub async fn R2Bucket::create_multipart_upload(Self, String, options? : R2MultipartOptions) -> R2MultipartUpload raise CfError
 pub async fn R2Bucket::delete(Self, JsValue) -> Unit raise CfError
+pub async fn R2Bucket::delete_key(Self, String) -> Unit raise CfError
+pub async fn R2Bucket::delete_keys(Self, Array[String]) -> Unit raise CfError
 pub fn[E : EnvLike] R2Bucket::from_env(E, String) -> Self raise CfError
 pub fn R2Bucket::from_js_value(JsValue) -> Self
 pub async fn R2Bucket::get(Self, String, options? : JsValue) -> JsValue raise CfError
+pub async fn R2Bucket::get_bytes(Self, String) -> Bytes? raise CfError
+pub async fn R2Bucket::get_object(Self, String, options? : R2GetOptions) -> R2ObjectBody? raise CfError
+pub async fn R2Bucket::get_text(Self, String) -> String? raise CfError
 pub async fn R2Bucket::head(Self, String) -> R2Object? raise CfError
 pub async fn R2Bucket::list(Self, options? : R2ListOptions) -> R2Objects raise CfError
 pub async fn R2Bucket::put(Self, String, JsValue, options? : JsValue) -> JsValue raise CfError
+pub async fn R2Bucket::put_bytes(Self, String, Bytes, options? : R2PutOptions) -> R2Object? raise CfError
+pub async fn R2Bucket::put_text(Self, String, String, options? : R2PutOptions) -> R2Object? raise CfError
 pub fn R2Bucket::resume_multipart_upload(Self, String, String) -> R2MultipartUpload raise CfError
 
 #external
 pub type R2Checksums
 pub fn R2Checksums::as_js_value(Self) -> JsValue
 pub fn R2Checksums::from_js_value(JsValue) -> Self
-pub fn R2Checksums::md5(Self) -> Bytes raise CfError
-pub fn R2Checksums::sha1(Self) -> Bytes raise CfError
-pub fn R2Checksums::sha256(Self) -> Bytes raise CfError
-pub fn R2Checksums::sha384(Self) -> Bytes raise CfError
-pub fn R2Checksums::sha512(Self) -> Bytes raise CfError
+pub fn R2Checksums::md5(Self) -> Bytes? raise CfError
+pub fn R2Checksums::sha1(Self) -> Bytes? raise CfError
+pub fn R2Checksums::sha256(Self) -> Bytes? raise CfError
+pub fn R2Checksums::sha384(Self) -> Bytes? raise CfError
+pub fn R2Checksums::sha512(Self) -> Bytes? raise CfError
 pub fn R2Checksums::to_json(Self) -> JsValue raise CfError
 
 pub(all) struct R2Conditional {
@@ -1821,9 +1947,9 @@ pub(all) struct R2ListOptions {
   cursor : String?
   delimiter : String?
   start_after : String?
-  include_ : Array[JsValue]?
+  include_ : Array[String]?
 }
-pub fn R2ListOptions::new(limit? : Double, prefix? : String, cursor? : String, delimiter? : String, start_after? : String, include_? : Array[JsValue]) -> Self
+pub fn R2ListOptions::new(limit? : Double, prefix? : String, cursor? : String, delimiter? : String, start_after? : String, include_? : Array[String]) -> Self
 pub fn R2ListOptions::to_js_value(Self) -> JsValue
 
 pub(all) struct R2MultipartOptions {
@@ -1849,7 +1975,7 @@ pub async fn R2MultipartUpload::upload_part(Self, Double, JsValue, options? : Js
 pub type R2Object
 pub fn R2Object::as_js_value(Self) -> JsValue
 pub fn R2Object::checksums(Self) -> R2Checksums raise CfError
-pub fn R2Object::custom_metadata(Self) -> Map[String, String] raise CfError
+pub fn R2Object::custom_metadata(Self) -> Map[String, String]? raise CfError
 pub fn R2Object::etag(Self) -> String raise CfError
 pub fn R2Object::from_js_value(JsValue) -> Self
 pub fn R2Object::http_etag(Self) -> String raise CfError
@@ -1857,7 +1983,7 @@ pub fn R2Object::http_metadata(Self) -> JsValue raise CfError
 pub fn R2Object::key(Self) -> String raise CfError
 pub fn R2Object::range(Self) -> JsValue raise CfError
 pub fn R2Object::size(Self) -> Double raise CfError
-pub fn R2Object::ssec_key_md5(Self) -> String raise CfError
+pub fn R2Object::ssec_key_md5(Self) -> String? raise CfError
 pub fn R2Object::storage_class(Self) -> String raise CfError
 pub fn R2Object::uploaded(Self) -> JsDate raise CfError
 pub fn R2Object::version(Self) -> String raise CfError
@@ -1872,7 +1998,7 @@ pub fn R2ObjectBody::body(Self) -> ReadableStream raise CfError
 pub fn R2ObjectBody::body_used(Self) -> Bool raise CfError
 pub async fn R2ObjectBody::bytes(Self) -> Bytes raise CfError
 pub fn R2ObjectBody::checksums(Self) -> R2Checksums raise CfError
-pub fn R2ObjectBody::custom_metadata(Self) -> Map[String, String] raise CfError
+pub fn R2ObjectBody::custom_metadata(Self) -> Map[String, String]? raise CfError
 pub fn R2ObjectBody::etag(Self) -> String raise CfError
 pub fn R2ObjectBody::from_js_value(JsValue) -> Self
 pub fn R2ObjectBody::http_etag(Self) -> String raise CfError
@@ -1881,7 +2007,7 @@ pub async fn R2ObjectBody::json(Self) -> JsValue raise CfError
 pub fn R2ObjectBody::key(Self) -> String raise CfError
 pub fn R2ObjectBody::range(Self) -> JsValue raise CfError
 pub fn R2ObjectBody::size(Self) -> Double raise CfError
-pub fn R2ObjectBody::ssec_key_md5(Self) -> String raise CfError
+pub fn R2ObjectBody::ssec_key_md5(Self) -> String? raise CfError
 pub fn R2ObjectBody::storage_class(Self) -> String raise CfError
 pub async fn R2ObjectBody::text(Self) -> String raise CfError
 pub fn R2ObjectBody::uploaded(Self) -> JsDate raise CfError
@@ -1923,6 +2049,7 @@ pub type RateLimit
 pub fn RateLimit::as_js_value(Self) -> JsValue
 pub fn[E : EnvLike] RateLimit::from_env(E, String) -> Self raise CfError
 pub fn RateLimit::from_js_value(JsValue) -> Self
+pub async fn RateLimit::is_allowed(Self, String) -> Bool raise CfError
 pub async fn RateLimit::limit(Self, RateLimitOptions) -> RateLimitOutcome raise CfError
 
 pub(all) struct RateLimitOptions {
@@ -2000,15 +2127,15 @@ pub fn RealtimeKitMeeting::as_js_value(Self) -> JsValue
 pub fn RealtimeKitMeeting::created_at(Self) -> String raise CfError
 pub fn RealtimeKitMeeting::from_js_value(JsValue) -> Self
 pub fn RealtimeKitMeeting::id(Self) -> String raise CfError
-pub fn RealtimeKitMeeting::live_stream_on_start(Self) -> Bool raise CfError
-pub fn RealtimeKitMeeting::persist_chat(Self) -> Bool raise CfError
-pub fn RealtimeKitMeeting::record_on_start(Self) -> Bool raise CfError
+pub fn RealtimeKitMeeting::live_stream_on_start(Self) -> Bool? raise CfError
+pub fn RealtimeKitMeeting::persist_chat(Self) -> Bool? raise CfError
+pub fn RealtimeKitMeeting::record_on_start(Self) -> Bool? raise CfError
 pub fn RealtimeKitMeeting::recording_config(Self) -> JsValue raise CfError
-pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(Self) -> Double raise CfError
-pub fn RealtimeKitMeeting::status(Self) -> JsValue raise CfError
-pub fn RealtimeKitMeeting::summarize_on_end(Self) -> Bool raise CfError
-pub fn RealtimeKitMeeting::title(Self) -> String raise CfError
-pub fn RealtimeKitMeeting::transcribe_on_end(Self) -> Bool raise CfError
+pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(Self) -> Double? raise CfError
+pub fn RealtimeKitMeeting::status(Self) -> String? raise CfError
+pub fn RealtimeKitMeeting::summarize_on_end(Self) -> Bool? raise CfError
+pub fn RealtimeKitMeeting::title(Self) -> String? raise CfError
+pub fn RealtimeKitMeeting::transcribe_on_end(Self) -> Bool? raise CfError
 pub fn RealtimeKitMeeting::updated_at(Self) -> String raise CfError
 
 pub(all) struct RealtimeKitParticipant {
@@ -2040,7 +2167,7 @@ pub async fn Request::blob(Self) -> Blob raise CfError
 pub fn Request::body(Self) -> ReadableStream? raise CfError
 pub fn Request::body_used(Self) -> Bool raise CfError
 pub async fn Request::bytes(Self) -> Bytes raise CfError
-pub fn Request::cache(Self) -> JsValue raise CfError
+pub fn Request::cache(Self) -> String? raise CfError
 pub fn Request::cf(Self) -> JsValue raise CfError
 pub fn Request::clone(Self) -> Self raise CfError
 pub fn Request::fetcher(Self) -> Fetcher? raise CfError
@@ -2080,6 +2207,59 @@ pub(all) enum RequestInitCache {
 pub fn RequestInitCache::from_js_value(JsValue) -> Self raise CfError
 pub fn RequestInitCache::to_js_value(Self) -> JsValue
 
+pub(all) struct RequestInitCfProperties {
+  cache_everything : Bool?
+  cache_key : String?
+  cache_tags : Array[String]?
+  cache_ttl : Double?
+  cache_ttl_by_status : JsValue?
+  origin_range_requests : RequestInitCfPropertiesOriginRangeRequests?
+  vary : JsValue?
+  cache_control : String?
+  cache_reserve_eligible : Bool?
+  respect_strong_etag : Bool?
+  strip_etags : Bool?
+  strip_last_modified : Bool?
+  cache_deception_armor : Bool?
+  cache_reserve_minimum_file_size : Double?
+  scrape_shield : Bool?
+  apps : Bool?
+  grpc_web : RequestInitCfPropertiesGrpcWeb?
+  image : JsValue?
+  minify : JsValue?
+  mirage : Bool?
+  polish : RequestInitCfPropertiesPolish?
+  r2 : JsValue?
+  resolve_override : String?
+}
+pub fn RequestInitCfProperties::new(cache_everything? : Bool, cache_key? : String, cache_tags? : Array[String], cache_ttl? : Double, cache_ttl_by_status? : JsValue, origin_range_requests? : RequestInitCfPropertiesOriginRangeRequests, vary? : JsValue, cache_control? : String, cache_reserve_eligible? : Bool, respect_strong_etag? : Bool, strip_etags? : Bool, strip_last_modified? : Bool, cache_deception_armor? : Bool, cache_reserve_minimum_file_size? : Double, scrape_shield? : Bool, apps? : Bool, grpc_web? : RequestInitCfPropertiesGrpcWeb, image? : JsValue, minify? : JsValue, mirage? : Bool, polish? : RequestInitCfPropertiesPolish, r2? : JsValue, resolve_override? : String) -> Self
+pub fn RequestInitCfProperties::to_js_value(Self) -> JsValue
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequestInitCfPropertiesGrpcWeb {
+  Passthrough
+  Convert
+}
+pub fn RequestInitCfPropertiesGrpcWeb::from_js_value(JsValue) -> Self raise CfError
+pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(Self) -> JsValue
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequestInitCfPropertiesOriginRangeRequests {
+  On
+  Off
+}
+pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(JsValue) -> Self raise CfError
+pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(Self) -> JsValue
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RequestInitCfPropertiesPolish {
+  Lossy
+  Lossless
+  Off
+}
+pub fn RequestInitCfPropertiesPolish::from_js_value(JsValue) -> Self raise CfError
+pub fn RequestInitCfPropertiesPolish::to_js_value(Self) -> JsValue
+
 #derive(Eq, @debug.Debug)
 pub(all) enum RequestInitEncodeResponseBody {
   Automatic
@@ -2111,7 +2291,7 @@ pub fn Response::static_json(JsValue, maybe_init? : JsValue) -> Self raise CfErr
 pub fn Response::status(Self) -> Double raise CfError
 pub fn Response::status_text(Self) -> String raise CfError
 pub async fn Response::text(Self) -> String raise CfError
-pub fn Response::type_(Self) -> JsValue raise CfError
+pub fn Response::type_(Self) -> String raise CfError
 pub fn Response::url(Self) -> String raise CfError
 pub fn Response::web_socket(Self) -> WebSocket? raise CfError
 
@@ -2150,6 +2330,13 @@ pub fn RpcTarget::dispose(Self) -> Unit raise CfError
 pub fn RpcTarget::from_js_value(JsValue) -> Self
 pub fn RpcTarget::is_instance(JsValue) -> Bool
 
+pub(all) struct ScriptVersion {
+  id : String?
+  tag : String?
+  message : String?
+}
+pub fn ScriptVersion::from_js_value(JsValue) -> Self raise CfError
+
 #external
 pub type SecretsStoreSecret
 pub fn SecretsStoreSecret::as_js_value(Self) -> JsValue
@@ -2163,6 +2350,7 @@ pub fn SendEmail::as_js_value(Self) -> JsValue
 pub fn[E : EnvLike] SendEmail::from_env(E, String) -> Self raise CfError
 pub fn SendEmail::from_js_value(JsValue) -> Self
 pub async fn SendEmail::send(Self, JsValue) -> EmailSendResult raise CfError
+pub async fn[V : SendEmailInput] SendEmail::send_email(Self, V) -> EmailSendResult raise CfError
 
 #external
 pub type Socket
@@ -2171,9 +2359,9 @@ pub async fn Socket::close(Self) -> Unit raise CfError
 pub async fn Socket::closed(Self) -> Unit raise CfError
 pub fn Socket::from_js_value(JsValue) -> Self
 pub async fn Socket::opened(Self) -> JsValue raise CfError
-pub fn Socket::protocol(Self) -> JsValue raise CfError
+pub fn Socket::protocol(Self) -> String raise CfError
 pub fn Socket::readable(Self) -> ReadableStream raise CfError
-pub fn Socket::secure_transport(Self) -> JsValue raise CfError
+pub fn Socket::secure_transport(Self) -> String raise CfError
 pub fn Socket::start_tls(Self, options? : JsValue) -> Self raise CfError
 pub fn Socket::upgraded(Self) -> Bool raise CfError
 pub fn Socket::writable(Self) -> WritableStream raise CfError
@@ -2187,6 +2375,7 @@ pub fn Span::end(Self) -> Unit raise CfError
 pub fn Span::from_js_value(JsValue) -> Self
 pub fn Span::is_traced(Self) -> Bool raise CfError
 pub fn Span::record_exception(Self, JsValue) -> Unit raise CfError
+pub fn[V : SpanAttrValue] Span::set_attr(Self, String, V) -> Self raise CfError
 pub fn Span::set_attribute(Self, String, JsValue) -> Self raise CfError
 pub fn Span::set_attributes(Self, JsValue) -> Self raise CfError
 pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
@@ -2315,12 +2504,148 @@ pub async fn SubtleCrypto::unwrap_key(Self, String, JsValue, CryptoKey, JsValue,
 pub async fn SubtleCrypto::verify(Self, JsValue, CryptoKey, JsValue, JsValue) -> Bool raise CfError
 pub async fn SubtleCrypto::wrap_key(Self, String, CryptoKey, CryptoKey, JsValue) -> Bytes raise CfError
 
+pub(all) struct SyncKvListOptions {
+  start : String?
+  start_after : String?
+  end : String?
+  prefix : String?
+  reverse : Bool?
+  limit : Double?
+}
+pub fn SyncKvListOptions::new(start? : String, start_after? : String, end? : String, prefix? : String, reverse? : Bool, limit? : Double) -> Self
+pub fn SyncKvListOptions::to_js_value(Self) -> JsValue
+
+#external
+pub type SyncKvStorage
+pub fn SyncKvStorage::as_js_value(Self) -> JsValue
+pub fn SyncKvStorage::delete(Self, String) -> Bool raise CfError
+pub fn SyncKvStorage::from_js_value(JsValue) -> Self
+pub fn SyncKvStorage::get(Self, String) -> JsValue raise CfError
+pub fn SyncKvStorage::put(Self, String, JsValue) -> Unit raise CfError
+
 #external
 pub type ToMarkdownService
 pub fn ToMarkdownService::as_js_value(Self) -> JsValue
 pub fn ToMarkdownService::from_js_value(JsValue) -> Self
 pub async fn ToMarkdownService::supported(Self) -> JsValue raise CfError
 pub async fn ToMarkdownService::transform(Self, JsValue, options? : JsValue) -> JsValue raise CfError
+
+pub(all) struct TraceDiagnosticChannelEvent {
+  timestamp : Double
+  channel : String
+  message : JsValue
+}
+pub fn TraceDiagnosticChannelEvent::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceException {
+  timestamp : Double
+  message : String
+  name : String
+  stack : String?
+}
+pub fn TraceException::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItem {
+  event : JsValue
+  event_timestamp : Double?
+  logs : Array[TraceLog]
+  exceptions : Array[TraceException]
+  diagnostics_channel_events : Array[TraceDiagnosticChannelEvent]
+  script_name : String?
+  entrypoint : String?
+  script_version : ScriptVersion?
+  dispatch_namespace : String?
+  script_tags : Array[String]?
+  tail_attributes : JsValue?
+  preview : TracePreviewInfo?
+  durable_object_id : String?
+  outcome : String
+  execution_model : String
+  truncated : Bool
+  cpu_time : Double
+  wall_time : Double
+}
+pub fn TraceItem::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemAlarmEventInfo {
+  scheduled_time : JsDate
+}
+pub fn TraceItemAlarmEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemEmailEventInfo {
+  mail_from : String
+  rcpt_to : String
+  raw_size : Double
+}
+pub fn TraceItemEmailEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemFetchEventInfo {
+  response : TraceItemFetchEventInfoResponse?
+  request : TraceItemFetchEventInfoRequest
+}
+pub fn TraceItemFetchEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemFetchEventInfoRequest {
+  cf : JsValue?
+  headers : Map[String, String]
+  method_ : String
+  url : String
+}
+pub fn TraceItemFetchEventInfoRequest::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemFetchEventInfoResponse {
+  status : Double
+}
+pub fn TraceItemFetchEventInfoResponse::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemJsRpcEventInfo {
+  rpc_method : String
+}
+pub fn TraceItemJsRpcEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemQueueEventInfo {
+  queue : String
+  batch_size : Double
+}
+pub fn TraceItemQueueEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemScheduledEventInfo {
+  scheduled_time : Double
+  cron : String
+}
+pub fn TraceItemScheduledEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemTailEventInfo {
+  consumed_events : Array[TraceItemTailEventInfoTailItem]
+}
+pub fn TraceItemTailEventInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceItemTailEventInfoTailItem {
+  script_name : String?
+}
+pub fn TraceItemTailEventInfoTailItem::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceLog {
+  timestamp : Double
+  level : String
+  message : JsValue
+  error_info : Array[TraceLogErrorInfo?]?
+}
+pub fn TraceLog::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TraceLogErrorInfo {
+  name : String
+  message : String
+  stack : String?
+}
+pub fn TraceLogErrorInfo::from_js_value(JsValue) -> Self raise CfError
+
+pub(all) struct TracePreviewInfo {
+  id : String
+  slug : String
+  name : String
+}
+pub fn TracePreviewInfo::from_js_value(JsValue) -> Self raise CfError
 
 #external
 pub type Tracing
@@ -2385,10 +2710,25 @@ pub fn URL::port(Self) -> String raise CfError
 pub fn URL::protocol(Self) -> String raise CfError
 pub fn URL::revoke_object_url(String) -> Unit raise CfError
 pub fn URL::search(Self) -> String raise CfError
-pub fn URL::search_params(Self) -> JsValue raise CfError
+pub fn URL::search_params(Self) -> URLSearchParams raise CfError
 pub fn URL::to_json(Self) -> String raise CfError
 pub fn URL::to_string(Self) -> String raise CfError
 pub fn URL::username(Self) -> String raise CfError
+
+#external
+pub type URLSearchParams
+pub fn URLSearchParams::append(Self, String, String) -> Unit raise CfError
+pub fn URLSearchParams::as_js_value(Self) -> JsValue
+pub fn URLSearchParams::delete(Self, String, value? : String) -> Unit raise CfError
+pub fn URLSearchParams::from_js_value(JsValue) -> Self
+pub fn URLSearchParams::get(Self, String) -> String? raise CfError
+pub fn URLSearchParams::get_all(Self, String) -> Array[String] raise CfError
+pub fn URLSearchParams::has(Self, String, value? : String) -> Bool raise CfError
+pub fn URLSearchParams::new(init? : JsValue) -> Self raise CfError
+pub fn URLSearchParams::set(Self, String, String) -> Unit raise CfError
+pub fn URLSearchParams::size(Self) -> Double raise CfError
+pub fn URLSearchParams::sort(Self) -> Unit raise CfError
+pub fn URLSearchParams::to_string(Self) -> String raise CfError
 
 #external
 pub type Vectorize
@@ -2454,7 +2794,7 @@ pub fn VectorizeVector::to_js_value(Self) -> JsValue
 pub type WebSocket
 pub fn WebSocket::accept(Self, options? : WebSocketAcceptOptions) -> Unit raise CfError
 pub fn WebSocket::as_js_value(Self) -> JsValue
-pub fn WebSocket::binary_type(Self) -> JsValue raise CfError
+pub fn WebSocket::binary_type(Self) -> String raise CfError
 pub fn WebSocket::buffered_amount(Self) -> Double raise CfError
 pub fn WebSocket::close(Self, code? : Double, reason? : String) -> Unit raise CfError
 pub fn WebSocket::deserialize_attachment(Self) -> JsValue raise CfError
@@ -2527,6 +2867,7 @@ pub async fn WorkflowInstance::pause(Self) -> Unit raise CfError
 pub async fn WorkflowInstance::restart(Self, options? : WorkflowInstanceRestartOptions) -> Unit raise CfError
 pub async fn WorkflowInstance::resume_(Self) -> Unit raise CfError
 pub async fn WorkflowInstance::send_event(Self, JsValue) -> Unit raise CfError
+pub async fn[T : @json.ToJson] WorkflowInstance::send_event_value(Self, type_~ : String, T) -> Unit raise CfError
 pub async fn WorkflowInstance::status(Self) -> InstanceStatus raise CfError
 pub async fn WorkflowInstance::subscribe(Self, options? : WorkflowInstanceSubscribeOptions) -> WorkflowInstanceSubscription raise CfError
 pub async fn WorkflowInstance::terminate(Self, options? : WorkflowInstanceTerminateOptions) -> Unit raise CfError

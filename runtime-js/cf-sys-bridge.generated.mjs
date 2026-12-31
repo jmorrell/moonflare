@@ -20,6 +20,7 @@ export function createCfSysImports({
   retainHandleScope = null,
   releaseHandleScope = null,
   cfWorkers = null,
+  cfEmail = null,
 } = {}) {
   let lastError = null;
   const asyncCbSettlers = new Map();
@@ -400,6 +401,16 @@ export function createCfSysImports({
     },
     tracing_with_active_span_async(self, span, cbId) {
       return runSync(() => Promise.resolve(self.withActiveSpan(span, () => invokeScopedAsync(cbId, undefined))));
+    },
+    EmailMessage_ctor_new(from, to, raw) {
+      return runSync(() => {
+        const mod = (globalThis && globalThis.__mf_cf_email) || cfEmail;
+        const Ctor = mod && mod.EmailMessage;
+        if (typeof Ctor !== "function") {
+          throw new Error('[cf_sys] cloudflare:email export "EmailMessage" is not available');
+        }
+        return new Ctor(from, to, raw);
+      });
     },
 
     // Generated Cloudflare binding & API methods
@@ -1093,6 +1104,36 @@ export function createCfSysImports({
     "URL_to_string"(self) {
       return runSync(() => self["toString"]());
     },
+    "URLSearchParams_get_size"(self) {
+      return runSync(() => self["size"]);
+    },
+    "URLSearchParams_ctor_new"(init) {
+      return runSync(() => (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URLSearchParams"](...__a); })());
+    },
+    "URLSearchParams_append"(self, name, value) {
+      return runSync(() => self["append"](name, value));
+    },
+    "URLSearchParams_delete"(self, name, value) {
+      return runSync(() => (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["delete"](...__a); })());
+    },
+    "URLSearchParams_get"(self, name) {
+      return runSync(() => self["get"](name));
+    },
+    "URLSearchParams_get_all"(self, name) {
+      return runSync(() => self["getAll"](name));
+    },
+    "URLSearchParams_has"(self, name, value) {
+      return runSync(() => (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["has"](...__a); })());
+    },
+    "URLSearchParams_set"(self, name, value) {
+      return runSync(() => self["set"](name, value));
+    },
+    "URLSearchParams_sort"(self) {
+      return runSync(() => self["sort"]());
+    },
+    "URLSearchParams_to_string"(self) {
+      return runSync(() => self["toString"]());
+    },
     "FormData_ctor_new"() {
       return runSync(() => new globalThis["FormData"]());
     },
@@ -1447,6 +1488,33 @@ export function createCfSysImports({
     "Hyperdrive_connect"(self) {
       return runSync(() => self["connect"]());
     },
+    "HyperdriveDynamic_get_database"(self) {
+      try { return Promise.resolve(self["database"]); } catch (err) { return Promise.reject(err); }
+    },
+    "HyperdriveDynamic_get_user"(self) {
+      try { return Promise.resolve(self["user"]); } catch (err) { return Promise.reject(err); }
+    },
+    "HyperdriveDynamic_get_password"(self) {
+      try { return Promise.resolve(self["password"]); } catch (err) { return Promise.reject(err); }
+    },
+    "HyperdriveDynamic_connect"(self) {
+      try { return Promise.resolve(self["connect"]()); } catch (err) { return Promise.reject(err); }
+    },
+    "HyperdriveDynamicApi_get"(self, args) {
+      try { return Promise.resolve(self["get"](args)); } catch (err) { return Promise.reject(err); }
+    },
+    "HyperdriveDynamicApi_get_hyperdrive_connection_string"(self, connection_string) {
+      try { return Promise.resolve(self["getHyperdriveConnectionString"](connection_string)); } catch (err) { return Promise.reject(err); }
+    },
+    "SyncKvStorage_get"(self, key) {
+      return runSync(() => self["get"](key));
+    },
+    "SyncKvStorage_put"(self, key, value) {
+      return runSync(() => self["put"](key, value));
+    },
+    "SyncKvStorage_delete"(self, key) {
+      return runSync(() => self["delete"](key));
+    },
     "Socket_get_readable"(self) {
       return runSync(() => self["readable"]);
     },
@@ -1491,6 +1559,33 @@ export function createCfSysImports({
     },
     "EmailMessage_get_raw"(self) {
       return runSync(() => self["raw"]);
+    },
+    "ForwardableEmailMessage_get_from"(self) {
+      return runSync(() => self["from"]);
+    },
+    "ForwardableEmailMessage_get_to"(self) {
+      return runSync(() => self["to"]);
+    },
+    "ForwardableEmailMessage_get_raw"(self) {
+      return runSync(() => self["raw"]);
+    },
+    "ForwardableEmailMessage_get_headers"(self) {
+      return runSync(() => self["headers"]);
+    },
+    "ForwardableEmailMessage_get_rawSize"(self) {
+      return runSync(() => self["rawSize"]);
+    },
+    "ForwardableEmailMessage_get_canBeForwarded"(self) {
+      return runSync(() => self["canBeForwarded"]);
+    },
+    "ForwardableEmailMessage_set_reject"(self, reason) {
+      return runSync(() => self["setReject"](reason));
+    },
+    "ForwardableEmailMessage_forward"(self, rcpt_to, headers) {
+      try { return Promise.resolve((() => { const __a = [rcpt_to, headers]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forward"](...__a); })()); } catch (err) { return Promise.reject(err); }
+    },
+    "ForwardableEmailMessage_reply"(self, message) {
+      try { return Promise.resolve(self["reply"](message)); } catch (err) { return Promise.reject(err); }
     },
     "SendEmail_send"(self, message) {
       try { return Promise.resolve(self["send"](message)); } catch (err) { return Promise.reject(err); }

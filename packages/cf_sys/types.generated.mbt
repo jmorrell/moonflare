@@ -177,6 +177,11 @@ pub type Blob
 pub type URL
 
 ///|
+/// The **`URLSearchParams`** interface defines utility methods to work with the query string of a URL. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams)
+#external
+pub type URLSearchParams
+
+///|
 /// The **`FormData`** interface provides a way to construct a set of key/value pairs representing form fields and their values, which can be sent using the fetch(), XMLHttpRequest.send() or navigator.sendBeacon() methods. It uses the same format a form would use if the encoding type were set to "multipart/form-data". [MDN Reference](https://developer.mozilla.org/docs/Web/API/FormData)
 #external
 pub type FormData
@@ -272,6 +277,21 @@ pub type Queue
 pub type Hyperdrive
 
 ///|
+/// A handle to a dynamically-provisioned Hyperdrive connection, returned by `HyperdriveApi.get()`.
+#external
+pub type HyperdriveDynamic
+
+///|
+/// Binding that provisions Hyperdrive connections at request time, rather than from static configuration.
+#external
+pub type HyperdriveDynamicApi
+
+///|
+/// Cloudflare `SyncKvStorage` handle.
+#external
+pub type SyncKvStorage
+
+///|
 /// Cloudflare `Socket` handle.
 #external
 pub type Socket
@@ -295,6 +315,11 @@ pub type DispatchNamespace
 /// An email message that can be sent from a Worker.
 #external
 pub type EmailMessage
+
+///|
+/// An email message that is sent to a consumer Worker and can be rejected/forwarded.
+#external
+pub type ForwardableEmailMessage
 
 ///|
 /// A binding that allows a Worker to send email messages.
@@ -465,6 +490,98 @@ pub type AwsCredentialBinding
 /// The AWS SDK v3 `HttpResponse` that `AwsCredentialBinding.handle()` returns.
 #external
 pub type AwsCredentialBindingResponse
+
+///|
+/// An upstream endpoint's response to a TCP `keepalive` message from Cloudflare.
+#derive(Eq, Debug)
+pub(all) enum IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus {
+  N0
+  N1
+  N2
+  N3
+  N4
+  N5
+}
+
+///|
+pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::to_js_value(self : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus) -> JsValue {
+  match self {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N0 => js_from_double(0.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1 => js_from_double(1.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N2 => js_from_double(2.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N3 => js_from_double(3.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N4 => js_from_double(4.0)
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5 => js_from_double(5.0)
+  }
+}
+
+///|
+pub fn IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(v : JsValue) -> IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus raise CfError {
+  let n = js_as_double(v)
+  if n == 0.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N0
+  } else if n == 1.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N1
+  } else if n == 2.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N2
+  } else if n == 3.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N3
+  } else if n == 4.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N4
+  } else if n == 5.0 {
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::N5
+  } else {
+    raise CfError("Unknown IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus value: \{n}")
+  }
+}
+
+///|
+/// The 2-letter continent codes Cloudflare uses
+#derive(Eq, Debug)
+pub(all) enum ContinentCode {
+  AF
+  AN
+  AS
+  EU
+  NA
+  OC
+  SA
+}
+
+///|
+pub fn ContinentCode::to_js_value(self : ContinentCode) -> JsValue {
+  match self {
+    ContinentCode::AF => js_from_string("AF")
+    ContinentCode::AN => js_from_string("AN")
+    ContinentCode::AS => js_from_string("AS")
+    ContinentCode::EU => js_from_string("EU")
+    ContinentCode::NA => js_from_string("NA")
+    ContinentCode::OC => js_from_string("OC")
+    ContinentCode::SA => js_from_string("SA")
+  }
+}
+
+///|
+pub fn ContinentCode::from_js_value(v : JsValue) -> ContinentCode raise CfError {
+  let s = js_as_string(v)
+  if s == "AF" {
+    ContinentCode::AF
+  } else if s == "AN" {
+    ContinentCode::AN
+  } else if s == "AS" {
+    ContinentCode::AS
+  } else if s == "EU" {
+    ContinentCode::EU
+  } else if s == "NA" {
+    ContinentCode::NA
+  } else if s == "OC" {
+    ContinentCode::OC
+  } else if s == "SA" {
+    ContinentCode::SA
+  } else {
+    raise CfError("Unknown ContinentCode value: \{s}")
+  }
+}
 
 ///|
 /// TypeScript literal union `TracingSpanStatusCode`.
@@ -1291,6 +1408,94 @@ pub fn RequestInitEncodeResponseBody::from_js_value(v : JsValue) -> RequestInitE
 }
 
 ///|
+/// TypeScript literal union `RequestInitCfPropertiesOriginRangeRequests`.
+#derive(Eq, Debug)
+pub(all) enum RequestInitCfPropertiesOriginRangeRequests {
+  On
+  Off
+}
+
+///|
+pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestInitCfPropertiesOriginRangeRequests) -> JsValue {
+  match self {
+    RequestInitCfPropertiesOriginRangeRequests::On => js_from_string("on")
+    RequestInitCfPropertiesOriginRangeRequests::Off => js_from_string("off")
+  }
+}
+
+///|
+pub fn RequestInitCfPropertiesOriginRangeRequests::from_js_value(v : JsValue) -> RequestInitCfPropertiesOriginRangeRequests raise CfError {
+  let s = js_as_string(v)
+  if s == "on" {
+    RequestInitCfPropertiesOriginRangeRequests::On
+  } else if s == "off" {
+    RequestInitCfPropertiesOriginRangeRequests::Off
+  } else {
+    raise CfError("Unknown RequestInitCfPropertiesOriginRangeRequests value: \{s}")
+  }
+}
+
+///|
+/// TypeScript literal union `RequestInitCfPropertiesGrpcWeb`.
+#derive(Eq, Debug)
+pub(all) enum RequestInitCfPropertiesGrpcWeb {
+  Passthrough
+  Convert
+}
+
+///|
+pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(self : RequestInitCfPropertiesGrpcWeb) -> JsValue {
+  match self {
+    RequestInitCfPropertiesGrpcWeb::Passthrough => js_from_string("passthrough")
+    RequestInitCfPropertiesGrpcWeb::Convert => js_from_string("convert")
+  }
+}
+
+///|
+pub fn RequestInitCfPropertiesGrpcWeb::from_js_value(v : JsValue) -> RequestInitCfPropertiesGrpcWeb raise CfError {
+  let s = js_as_string(v)
+  if s == "passthrough" {
+    RequestInitCfPropertiesGrpcWeb::Passthrough
+  } else if s == "convert" {
+    RequestInitCfPropertiesGrpcWeb::Convert
+  } else {
+    raise CfError("Unknown RequestInitCfPropertiesGrpcWeb value: \{s}")
+  }
+}
+
+///|
+/// TypeScript literal union `RequestInitCfPropertiesPolish`.
+#derive(Eq, Debug)
+pub(all) enum RequestInitCfPropertiesPolish {
+  Lossy
+  Lossless
+  Off
+}
+
+///|
+pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfPropertiesPolish) -> JsValue {
+  match self {
+    RequestInitCfPropertiesPolish::Lossy => js_from_string("lossy")
+    RequestInitCfPropertiesPolish::Lossless => js_from_string("lossless")
+    RequestInitCfPropertiesPolish::Off => js_from_string("off")
+  }
+}
+
+///|
+pub fn RequestInitCfPropertiesPolish::from_js_value(v : JsValue) -> RequestInitCfPropertiesPolish raise CfError {
+  let s = js_as_string(v)
+  if s == "lossy" {
+    RequestInitCfPropertiesPolish::Lossy
+  } else if s == "lossless" {
+    RequestInitCfPropertiesPolish::Lossless
+  } else if s == "off" {
+    RequestInitCfPropertiesPolish::Off
+  } else {
+    raise CfError("Unknown RequestInitCfPropertiesPolish value: \{s}")
+  }
+}
+
+///|
 /// TypeScript literal union `ResponseInitEncodeBody`.
 #derive(Eq, Debug)
 pub(all) enum ResponseInitEncodeBody {
@@ -1760,6 +1965,732 @@ pub fn StreamDownloadType::from_js_value(v : JsValue) -> StreamDownloadType rais
   } else {
     raise CfError("Unknown StreamDownloadType value: \{s}")
   }
+}
+
+///|
+/// Request metadata provided by Cloudflare's edge.
+pub(all) struct IncomingRequestCfProperties {
+  asn : Double?
+  as_organization : String?
+  client_accept_encoding : String?
+  client_tcp_rtt : Double?
+  colo : String
+  edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus
+  http_protocol : String
+  request_priority : String
+  tls_version : String
+  tls_cipher : String
+  tls_exported_authenticator : JsValue?
+  bot_management : JsValue
+  client_trust_score : Double
+  host_metadata : JsValue?
+  country : String?
+  is_eu_country : String?
+  continent : ContinentCode?
+  city : String?
+  postal_code : String?
+  latitude : String?
+  longitude : String?
+  timezone : String?
+  region : String?
+  region_code : String?
+  metro_code : String?
+  tls_client_auth : JsValue
+}
+
+///|
+pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingRequestCfProperties raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for IncomingRequestCfProperties")
+  }
+  let asn : Double? = {
+    let __f = js_object_get(v, "asn")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let as_organization : String? = {
+    let __f = js_object_get(v, "asOrganization")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let client_accept_encoding : String? = {
+    let __f = js_object_get(v, "clientAcceptEncoding")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let client_tcp_rtt : Double? = {
+    let __f = js_object_get(v, "clientTcpRtt")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let colo : String = {
+    let __f = js_object_get(v, "colo")
+    if js_is_nullish(__f) { raise CfError("Missing field 'colo' on IncomingRequestCfProperties") }
+    js_as_string(__f)
+  }
+  let edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus = {
+    let __f = js_object_get(v, "edgeRequestKeepAliveStatus")
+    if js_is_nullish(__f) { raise CfError("Missing field 'edgeRequestKeepAliveStatus' on IncomingRequestCfProperties") }
+    IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus::from_js_value(__f)
+  }
+  let http_protocol : String = {
+    let __f = js_object_get(v, "httpProtocol")
+    if js_is_nullish(__f) { raise CfError("Missing field 'httpProtocol' on IncomingRequestCfProperties") }
+    js_as_string(__f)
+  }
+  let request_priority : String = {
+    let __f = js_object_get(v, "requestPriority")
+    if js_is_nullish(__f) { raise CfError("Missing field 'requestPriority' on IncomingRequestCfProperties") }
+    js_as_string(__f)
+  }
+  let tls_version : String = {
+    let __f = js_object_get(v, "tlsVersion")
+    if js_is_nullish(__f) { raise CfError("Missing field 'tlsVersion' on IncomingRequestCfProperties") }
+    js_as_string(__f)
+  }
+  let tls_cipher : String = {
+    let __f = js_object_get(v, "tlsCipher")
+    if js_is_nullish(__f) { raise CfError("Missing field 'tlsCipher' on IncomingRequestCfProperties") }
+    js_as_string(__f)
+  }
+  let tls_exported_authenticator : JsValue? = {
+    let __f = js_object_get(v, "tlsExportedAuthenticator")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let bot_management : JsValue = js_object_get(v, "botManagement")
+  let client_trust_score : Double = {
+    let __f = js_object_get(v, "clientTrustScore")
+    if js_is_nullish(__f) { raise CfError("Missing field 'clientTrustScore' on IncomingRequestCfProperties") }
+    js_as_double(__f)
+  }
+  let host_metadata : JsValue? = {
+    let __f = js_object_get(v, "hostMetadata")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let country : String? = {
+    let __f = js_object_get(v, "country")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let is_eu_country : String? = {
+    let __f = js_object_get(v, "isEUCountry")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let continent : ContinentCode? = {
+    let __f = js_object_get(v, "continent")
+    if js_is_nullish(__f) { None } else { Some(ContinentCode::from_js_value(__f)) }
+  }
+  let city : String? = {
+    let __f = js_object_get(v, "city")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let postal_code : String? = {
+    let __f = js_object_get(v, "postalCode")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let latitude : String? = {
+    let __f = js_object_get(v, "latitude")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let longitude : String? = {
+    let __f = js_object_get(v, "longitude")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let timezone : String? = {
+    let __f = js_object_get(v, "timezone")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let region : String? = {
+    let __f = js_object_get(v, "region")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let region_code : String? = {
+    let __f = js_object_get(v, "regionCode")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let metro_code : String? = {
+    let __f = js_object_get(v, "metroCode")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let tls_client_auth : JsValue = js_object_get(v, "tlsClientAuth")
+  { asn, as_organization, client_accept_encoding, client_tcp_rtt, colo, edge_request_keep_alive_status, http_protocol, request_priority, tls_version, tls_cipher, tls_exported_authenticator, bot_management, client_trust_score, host_metadata, country, is_eu_country, continent, city, postal_code, latitude, longitude, timezone, region, region_code, metro_code, tls_client_auth, }
+}
+
+///|
+/// Cloudflare `TraceItem` data structure.
+pub(all) struct TraceItem {
+  event : JsValue
+  event_timestamp : Double?
+  logs : Array[TraceLog]
+  exceptions : Array[TraceException]
+  diagnostics_channel_events : Array[TraceDiagnosticChannelEvent]
+  script_name : String?
+  entrypoint : String?
+  script_version : ScriptVersion?
+  dispatch_namespace : String?
+  script_tags : Array[String]?
+  tail_attributes : JsValue?
+  preview : TracePreviewInfo?
+  durable_object_id : String?
+  outcome : String
+  execution_model : String
+  truncated : Bool
+  cpu_time : Double
+  wall_time : Double
+}
+
+///|
+pub fn TraceItem::from_js_value(v : JsValue) -> TraceItem raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItem")
+  }
+  let event : JsValue = js_object_get(v, "event")
+  let event_timestamp : Double? = {
+    let __f = js_object_get(v, "eventTimestamp")
+    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+  }
+  let logs : Array[TraceLog] = {
+    let __f = js_object_get(v, "logs")
+    if js_is_nullish(__f) { raise CfError("Missing field 'logs' on TraceItem") }
+    {
+  let __arr = __f
+  let __out : Array[TraceLog] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(TraceLog::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let exceptions : Array[TraceException] = {
+    let __f = js_object_get(v, "exceptions")
+    if js_is_nullish(__f) { raise CfError("Missing field 'exceptions' on TraceItem") }
+    {
+  let __arr = __f
+  let __out : Array[TraceException] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(TraceException::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let diagnostics_channel_events : Array[TraceDiagnosticChannelEvent] = {
+    let __f = js_object_get(v, "diagnosticsChannelEvents")
+    if js_is_nullish(__f) { raise CfError("Missing field 'diagnosticsChannelEvents' on TraceItem") }
+    {
+  let __arr = __f
+  let __out : Array[TraceDiagnosticChannelEvent] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(TraceDiagnosticChannelEvent::from_js_value(__v))
+  }
+  __out
+}
+  }
+  let script_name : String? = {
+    let __f = js_object_get(v, "scriptName")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let entrypoint : String? = {
+    let __f = js_object_get(v, "entrypoint")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let script_version : ScriptVersion? = {
+    let __f = js_object_get(v, "scriptVersion")
+    if js_is_nullish(__f) { None } else { Some(ScriptVersion::from_js_value(__f)) }
+  }
+  let dispatch_namespace : String? = {
+    let __f = js_object_get(v, "dispatchNamespace")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let script_tags : Array[String]? = {
+    let __f = js_object_get(v, "scriptTags")
+    if js_is_nullish(__f) { None } else { Some({
+  let __arr = __f
+  let __out : Array[String] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(js_as_string(__v))
+  }
+  __out
+}) }
+  }
+  let tail_attributes : JsValue? = {
+    let __f = js_object_get(v, "tailAttributes")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let preview : TracePreviewInfo? = {
+    let __f = js_object_get(v, "preview")
+    if js_is_nullish(__f) { None } else { Some(TracePreviewInfo::from_js_value(__f)) }
+  }
+  let durable_object_id : String? = {
+    let __f = js_object_get(v, "durableObjectId")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let outcome : String = {
+    let __f = js_object_get(v, "outcome")
+    if js_is_nullish(__f) { raise CfError("Missing field 'outcome' on TraceItem") }
+    js_as_string(__f)
+  }
+  let execution_model : String = {
+    let __f = js_object_get(v, "executionModel")
+    if js_is_nullish(__f) { raise CfError("Missing field 'executionModel' on TraceItem") }
+    js_as_string(__f)
+  }
+  let truncated : Bool = {
+    let __f = js_object_get(v, "truncated")
+    if js_is_nullish(__f) { raise CfError("Missing field 'truncated' on TraceItem") }
+    js_as_bool(__f)
+  }
+  let cpu_time : Double = {
+    let __f = js_object_get(v, "cpuTime")
+    if js_is_nullish(__f) { raise CfError("Missing field 'cpuTime' on TraceItem") }
+    js_as_double(__f)
+  }
+  let wall_time : Double = {
+    let __f = js_object_get(v, "wallTime")
+    if js_is_nullish(__f) { raise CfError("Missing field 'wallTime' on TraceItem") }
+    js_as_double(__f)
+  }
+  { event, event_timestamp, logs, exceptions, diagnostics_channel_events, script_name, entrypoint, script_version, dispatch_namespace, script_tags, tail_attributes, preview, durable_object_id, outcome, execution_model, truncated, cpu_time, wall_time, }
+}
+
+///|
+/// Cloudflare `TraceLog` data structure.
+pub(all) struct TraceLog {
+  timestamp : Double
+  level : String
+  message : JsValue
+  error_info : Array[TraceLogErrorInfo?]?
+}
+
+///|
+pub fn TraceLog::from_js_value(v : JsValue) -> TraceLog raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceLog")
+  }
+  let timestamp : Double = {
+    let __f = js_object_get(v, "timestamp")
+    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceLog") }
+    js_as_double(__f)
+  }
+  let level : String = {
+    let __f = js_object_get(v, "level")
+    if js_is_nullish(__f) { raise CfError("Missing field 'level' on TraceLog") }
+    js_as_string(__f)
+  }
+  let message : JsValue = js_object_get(v, "message")
+  let error_info : Array[TraceLogErrorInfo?]? = {
+    let __f = js_object_get(v, "errorInfo")
+    if js_is_nullish(__f) { None } else { Some({
+  let __arr = __f
+  let __out : Array[TraceLogErrorInfo?] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push({
+  let __opt = __v
+  if js_is_nullish(__opt) {
+    None
+  } else {
+    Some(TraceLogErrorInfo::from_js_value(__opt))
+  }
+})
+  }
+  __out
+}) }
+  }
+  { timestamp, level, message, error_info, }
+}
+
+///|
+/// Cloudflare `TraceLogErrorInfo` data structure.
+pub(all) struct TraceLogErrorInfo {
+  name : String
+  message : String
+  stack : String?
+}
+
+///|
+pub fn TraceLogErrorInfo::from_js_value(v : JsValue) -> TraceLogErrorInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceLogErrorInfo")
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TraceLogErrorInfo") }
+    js_as_string(__f)
+  }
+  let message : String = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { raise CfError("Missing field 'message' on TraceLogErrorInfo") }
+    js_as_string(__f)
+  }
+  let stack : String? = {
+    let __f = js_object_get(v, "stack")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { name, message, stack, }
+}
+
+///|
+/// Cloudflare `TraceException` data structure.
+pub(all) struct TraceException {
+  timestamp : Double
+  message : String
+  name : String
+  stack : String?
+}
+
+///|
+pub fn TraceException::from_js_value(v : JsValue) -> TraceException raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceException")
+  }
+  let timestamp : Double = {
+    let __f = js_object_get(v, "timestamp")
+    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceException") }
+    js_as_double(__f)
+  }
+  let message : String = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { raise CfError("Missing field 'message' on TraceException") }
+    js_as_string(__f)
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TraceException") }
+    js_as_string(__f)
+  }
+  let stack : String? = {
+    let __f = js_object_get(v, "stack")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { timestamp, message, name, stack, }
+}
+
+///|
+/// Cloudflare `TraceDiagnosticChannelEvent` data structure.
+pub(all) struct TraceDiagnosticChannelEvent {
+  timestamp : Double
+  channel : String
+  message : JsValue
+}
+
+///|
+pub fn TraceDiagnosticChannelEvent::from_js_value(v : JsValue) -> TraceDiagnosticChannelEvent raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceDiagnosticChannelEvent")
+  }
+  let timestamp : Double = {
+    let __f = js_object_get(v, "timestamp")
+    if js_is_nullish(__f) { raise CfError("Missing field 'timestamp' on TraceDiagnosticChannelEvent") }
+    js_as_double(__f)
+  }
+  let channel : String = {
+    let __f = js_object_get(v, "channel")
+    if js_is_nullish(__f) { raise CfError("Missing field 'channel' on TraceDiagnosticChannelEvent") }
+    js_as_string(__f)
+  }
+  let message : JsValue = js_object_get(v, "message")
+  { timestamp, channel, message, }
+}
+
+///|
+/// Cloudflare `ScriptVersion` data structure.
+pub(all) struct ScriptVersion {
+  id : String?
+  tag : String?
+  message : String?
+}
+
+///|
+pub fn ScriptVersion::from_js_value(v : JsValue) -> ScriptVersion raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for ScriptVersion")
+  }
+  let id : String? = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let tag : String? = {
+    let __f = js_object_get(v, "tag")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  let message : String? = {
+    let __f = js_object_get(v, "message")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { id, tag, message, }
+}
+
+///|
+/// Cloudflare `TracePreviewInfo` data structure.
+pub(all) struct TracePreviewInfo {
+  id : String
+  slug : String
+  name : String
+}
+
+///|
+pub fn TracePreviewInfo::from_js_value(v : JsValue) -> TracePreviewInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TracePreviewInfo")
+  }
+  let id : String = {
+    let __f = js_object_get(v, "id")
+    if js_is_nullish(__f) { raise CfError("Missing field 'id' on TracePreviewInfo") }
+    js_as_string(__f)
+  }
+  let slug : String = {
+    let __f = js_object_get(v, "slug")
+    if js_is_nullish(__f) { raise CfError("Missing field 'slug' on TracePreviewInfo") }
+    js_as_string(__f)
+  }
+  let name : String = {
+    let __f = js_object_get(v, "name")
+    if js_is_nullish(__f) { raise CfError("Missing field 'name' on TracePreviewInfo") }
+    js_as_string(__f)
+  }
+  { id, slug, name, }
+}
+
+///|
+/// Cloudflare `TraceItemFetchEventInfo` data structure.
+pub(all) struct TraceItemFetchEventInfo {
+  response : TraceItemFetchEventInfoResponse?
+  request : TraceItemFetchEventInfoRequest
+}
+
+///|
+pub fn TraceItemFetchEventInfo::from_js_value(v : JsValue) -> TraceItemFetchEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemFetchEventInfo")
+  }
+  let response : TraceItemFetchEventInfoResponse? = {
+    let __f = js_object_get(v, "response")
+    if js_is_nullish(__f) { None } else { Some(TraceItemFetchEventInfoResponse::from_js_value(__f)) }
+  }
+  let request : TraceItemFetchEventInfoRequest = {
+    let __f = js_object_get(v, "request")
+    if js_is_nullish(__f) { raise CfError("Missing field 'request' on TraceItemFetchEventInfo") }
+    TraceItemFetchEventInfoRequest::from_js_value(__f)
+  }
+  { response, request, }
+}
+
+///|
+/// Cloudflare `TraceItemFetchEventInfoRequest` data structure.
+pub(all) struct TraceItemFetchEventInfoRequest {
+  cf : JsValue?
+  headers : Map[String, String]
+  method_ : String
+  url : String
+}
+
+///|
+pub fn TraceItemFetchEventInfoRequest::from_js_value(v : JsValue) -> TraceItemFetchEventInfoRequest raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemFetchEventInfoRequest")
+  }
+  let cf : JsValue? = {
+    let __f = js_object_get(v, "cf")
+    if js_is_nullish(__f) { None } else { Some(__f) }
+  }
+  let headers : Map[String, String] = {
+    let __f = js_object_get(v, "headers")
+    if js_is_nullish(__f) { raise CfError("Missing field 'headers' on TraceItemFetchEventInfoRequest") }
+    js_to_string_map(__f)
+  }
+  let method_ : String = {
+    let __f = js_object_get(v, "method")
+    if js_is_nullish(__f) { raise CfError("Missing field 'method' on TraceItemFetchEventInfoRequest") }
+    js_as_string(__f)
+  }
+  let url : String = {
+    let __f = js_object_get(v, "url")
+    if js_is_nullish(__f) { raise CfError("Missing field 'url' on TraceItemFetchEventInfoRequest") }
+    js_as_string(__f)
+  }
+  { cf, headers, method_, url, }
+}
+
+///|
+/// Cloudflare `TraceItemFetchEventInfoResponse` data structure.
+pub(all) struct TraceItemFetchEventInfoResponse {
+  status : Double
+}
+
+///|
+pub fn TraceItemFetchEventInfoResponse::from_js_value(v : JsValue) -> TraceItemFetchEventInfoResponse raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemFetchEventInfoResponse")
+  }
+  let status : Double = {
+    let __f = js_object_get(v, "status")
+    if js_is_nullish(__f) { raise CfError("Missing field 'status' on TraceItemFetchEventInfoResponse") }
+    js_as_double(__f)
+  }
+  { status, }
+}
+
+///|
+/// Cloudflare `TraceItemScheduledEventInfo` data structure.
+pub(all) struct TraceItemScheduledEventInfo {
+  scheduled_time : Double
+  cron : String
+}
+
+///|
+pub fn TraceItemScheduledEventInfo::from_js_value(v : JsValue) -> TraceItemScheduledEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemScheduledEventInfo")
+  }
+  let scheduled_time : Double = {
+    let __f = js_object_get(v, "scheduledTime")
+    if js_is_nullish(__f) { raise CfError("Missing field 'scheduledTime' on TraceItemScheduledEventInfo") }
+    js_as_double(__f)
+  }
+  let cron : String = {
+    let __f = js_object_get(v, "cron")
+    if js_is_nullish(__f) { raise CfError("Missing field 'cron' on TraceItemScheduledEventInfo") }
+    js_as_string(__f)
+  }
+  { scheduled_time, cron, }
+}
+
+///|
+/// Cloudflare `TraceItemQueueEventInfo` data structure.
+pub(all) struct TraceItemQueueEventInfo {
+  queue : String
+  batch_size : Double
+}
+
+///|
+pub fn TraceItemQueueEventInfo::from_js_value(v : JsValue) -> TraceItemQueueEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemQueueEventInfo")
+  }
+  let queue : String = {
+    let __f = js_object_get(v, "queue")
+    if js_is_nullish(__f) { raise CfError("Missing field 'queue' on TraceItemQueueEventInfo") }
+    js_as_string(__f)
+  }
+  let batch_size : Double = {
+    let __f = js_object_get(v, "batchSize")
+    if js_is_nullish(__f) { raise CfError("Missing field 'batchSize' on TraceItemQueueEventInfo") }
+    js_as_double(__f)
+  }
+  { queue, batch_size, }
+}
+
+///|
+/// Cloudflare `TraceItemEmailEventInfo` data structure.
+pub(all) struct TraceItemEmailEventInfo {
+  mail_from : String
+  rcpt_to : String
+  raw_size : Double
+}
+
+///|
+pub fn TraceItemEmailEventInfo::from_js_value(v : JsValue) -> TraceItemEmailEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemEmailEventInfo")
+  }
+  let mail_from : String = {
+    let __f = js_object_get(v, "mailFrom")
+    if js_is_nullish(__f) { raise CfError("Missing field 'mailFrom' on TraceItemEmailEventInfo") }
+    js_as_string(__f)
+  }
+  let rcpt_to : String = {
+    let __f = js_object_get(v, "rcptTo")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rcptTo' on TraceItemEmailEventInfo") }
+    js_as_string(__f)
+  }
+  let raw_size : Double = {
+    let __f = js_object_get(v, "rawSize")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rawSize' on TraceItemEmailEventInfo") }
+    js_as_double(__f)
+  }
+  { mail_from, rcpt_to, raw_size, }
+}
+
+///|
+/// Cloudflare `TraceItemAlarmEventInfo` data structure.
+pub(all) struct TraceItemAlarmEventInfo {
+  scheduled_time : JsDate
+}
+
+///|
+pub fn TraceItemAlarmEventInfo::from_js_value(v : JsValue) -> TraceItemAlarmEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemAlarmEventInfo")
+  }
+  let scheduled_time : JsDate = {
+    let __f = js_object_get(v, "scheduledTime")
+    if js_is_nullish(__f) { raise CfError("Missing field 'scheduledTime' on TraceItemAlarmEventInfo") }
+    JsDate::from_js_value(__f)
+  }
+  { scheduled_time, }
+}
+
+///|
+/// Cloudflare `TraceItemJsRpcEventInfo` data structure.
+pub(all) struct TraceItemJsRpcEventInfo {
+  rpc_method : String
+}
+
+///|
+pub fn TraceItemJsRpcEventInfo::from_js_value(v : JsValue) -> TraceItemJsRpcEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemJsRpcEventInfo")
+  }
+  let rpc_method : String = {
+    let __f = js_object_get(v, "rpcMethod")
+    if js_is_nullish(__f) { raise CfError("Missing field 'rpcMethod' on TraceItemJsRpcEventInfo") }
+    js_as_string(__f)
+  }
+  { rpc_method, }
+}
+
+///|
+/// Cloudflare `TraceItemTailEventInfo` data structure.
+pub(all) struct TraceItemTailEventInfo {
+  consumed_events : Array[TraceItemTailEventInfoTailItem]
+}
+
+///|
+pub fn TraceItemTailEventInfo::from_js_value(v : JsValue) -> TraceItemTailEventInfo raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemTailEventInfo")
+  }
+  let consumed_events : Array[TraceItemTailEventInfoTailItem] = {
+    let __f = js_object_get(v, "consumedEvents")
+    if js_is_nullish(__f) { raise CfError("Missing field 'consumedEvents' on TraceItemTailEventInfo") }
+    {
+  let __arr = __f
+  let __out : Array[TraceItemTailEventInfoTailItem] = []
+  for __i = 0; __i < js_array_length(__arr); __i = __i + 1 {
+    let __v = js_array_get(__arr, __i)
+    __out.push(TraceItemTailEventInfoTailItem::from_js_value(__v))
+  }
+  __out
+}
+  }
+  { consumed_events, }
+}
+
+///|
+/// Cloudflare `TraceItemTailEventInfoTailItem` data structure.
+pub(all) struct TraceItemTailEventInfoTailItem {
+  script_name : String?
+}
+
+///|
+pub fn TraceItemTailEventInfoTailItem::from_js_value(v : JsValue) -> TraceItemTailEventInfoTailItem raise CfError {
+  if js_is_nullish(v) {
+    raise CfError("Expected object for TraceItemTailEventInfoTailItem")
+  }
+  let script_name : String? = {
+    let __f = js_object_get(v, "scriptName")
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
+  }
+  { script_name, }
 }
 
 ///|
@@ -3104,7 +4035,7 @@ pub fn AiSearchItemInfo::from_js_value(v : JsValue) -> AiSearchItemInfo raise Cf
 /// Cloudflare `AiSearchInstanceInfo` data structure.
 pub(all) struct AiSearchInstanceInfo {
   id : String
-  type_ : JsValue?
+  type_ : String?
   source : String?
   source_params : JsValue?
   paused : Bool?
@@ -3147,9 +4078,9 @@ pub fn AiSearchInstanceInfo::from_js_value(v : JsValue) -> AiSearchInstanceInfo 
     if js_is_nullish(__f) { raise CfError("Missing field 'id' on AiSearchInstanceInfo") }
     js_as_string(__f)
   }
-  let type_ : JsValue? = {
+  let type_ : String? = {
     let __f = js_object_get(v, "type")
-    if js_is_nullish(__f) { None } else { Some(__f) }
+    if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
   let source : String? = {
     let __f = js_object_get(v, "source")
@@ -4514,6 +5445,15 @@ pub fn[E : EnvLike] Hyperdrive::from_env(
 }
 
 ///|
+/// Resolve a `HyperdriveDynamicApi` binding handle from `env[binding]`.
+pub fn[E : EnvLike] HyperdriveDynamicApi::from_env(
+  env : E,
+  binding : String,
+) -> HyperdriveDynamicApi raise CfError {
+  HyperdriveDynamicApi::from_js_value(env.get_binding_js(binding))
+}
+
+///|
 /// Resolve an `AnalyticsEngineDataset` binding handle from `env[binding]`.
 pub fn[E : EnvLike] AnalyticsEngineDataset::from_env(
   env : E,
@@ -5277,6 +6217,185 @@ pub fn RequestInit::to_js_value(self : RequestInit) -> JsValue {
 }
 
 ///|
+/// In addition to the properties you can set in the RequestInit dict that you pass as an argument to the Request constructor, you can set certain properties of a `cf` object to control how Cloudflare features are applied to that new Request. Note: Currently, these properties cannot be tested in the playground.
+pub(all) struct RequestInitCfProperties {
+  cache_everything : Bool?
+  cache_key : String?
+  cache_tags : Array[String]?
+  cache_ttl : Double?
+  cache_ttl_by_status : JsValue?
+  origin_range_requests : RequestInitCfPropertiesOriginRangeRequests?
+  vary : JsValue?
+  cache_control : String?
+  cache_reserve_eligible : Bool?
+  respect_strong_etag : Bool?
+  strip_etags : Bool?
+  strip_last_modified : Bool?
+  cache_deception_armor : Bool?
+  cache_reserve_minimum_file_size : Double?
+  scrape_shield : Bool?
+  apps : Bool?
+  grpc_web : RequestInitCfPropertiesGrpcWeb?
+  image : JsValue?
+  minify : JsValue?
+  mirage : Bool?
+  polish : RequestInitCfPropertiesPolish?
+  r2 : JsValue?
+  resolve_override : String?
+}
+
+///|
+pub fn RequestInitCfProperties::new(
+  cache_everything? : Bool,
+  cache_key? : String,
+  cache_tags? : Array[String],
+  cache_ttl? : Double,
+  cache_ttl_by_status? : JsValue,
+  origin_range_requests? : RequestInitCfPropertiesOriginRangeRequests,
+  vary? : JsValue,
+  cache_control? : String,
+  cache_reserve_eligible? : Bool,
+  respect_strong_etag? : Bool,
+  strip_etags? : Bool,
+  strip_last_modified? : Bool,
+  cache_deception_armor? : Bool,
+  cache_reserve_minimum_file_size? : Double,
+  scrape_shield? : Bool,
+  apps? : Bool,
+  grpc_web? : RequestInitCfPropertiesGrpcWeb,
+  image? : JsValue,
+  minify? : JsValue,
+  mirage? : Bool,
+  polish? : RequestInitCfPropertiesPolish,
+  r2? : JsValue,
+  resolve_override? : String,
+) -> RequestInitCfProperties {
+  {
+    cache_everything,
+    cache_key,
+    cache_tags,
+    cache_ttl,
+    cache_ttl_by_status,
+    origin_range_requests,
+    vary,
+    cache_control,
+    cache_reserve_eligible,
+    respect_strong_etag,
+    strip_etags,
+    strip_last_modified,
+    cache_deception_armor,
+    cache_reserve_minimum_file_size,
+    scrape_shield,
+    apps,
+    grpc_web,
+    image,
+    minify,
+    mirage,
+    polish,
+    r2,
+    resolve_override,
+  }
+}
+
+///|
+pub fn RequestInitCfProperties::to_js_value(self : RequestInitCfProperties) -> JsValue {
+  let obj = js_object_new()
+  match self.cache_everything {
+    Some(v) => js_object_set(obj, "cacheEverything", js_from_bool(v))
+    None => ()
+  }
+  match self.cache_key {
+    Some(v) => js_object_set(obj, "cacheKey", js_from_string(v))
+    None => ()
+  }
+  match self.cache_tags {
+    Some(v) => js_object_set(obj, "cacheTags", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
+    None => ()
+  }
+  match self.cache_ttl {
+    Some(v) => js_object_set(obj, "cacheTtl", js_from_double(v))
+    None => ()
+  }
+  match self.cache_ttl_by_status {
+    Some(v) => js_object_set(obj, "cacheTtlByStatus", v)
+    None => ()
+  }
+  match self.origin_range_requests {
+    Some(v) => js_object_set(obj, "originRangeRequests", v.to_js_value())
+    None => ()
+  }
+  match self.vary {
+    Some(v) => js_object_set(obj, "vary", v)
+    None => ()
+  }
+  match self.cache_control {
+    Some(v) => js_object_set(obj, "cacheControl", js_from_string(v))
+    None => ()
+  }
+  match self.cache_reserve_eligible {
+    Some(v) => js_object_set(obj, "cacheReserveEligible", js_from_bool(v))
+    None => ()
+  }
+  match self.respect_strong_etag {
+    Some(v) => js_object_set(obj, "respectStrongEtag", js_from_bool(v))
+    None => ()
+  }
+  match self.strip_etags {
+    Some(v) => js_object_set(obj, "stripEtags", js_from_bool(v))
+    None => ()
+  }
+  match self.strip_last_modified {
+    Some(v) => js_object_set(obj, "stripLastModified", js_from_bool(v))
+    None => ()
+  }
+  match self.cache_deception_armor {
+    Some(v) => js_object_set(obj, "cacheDeceptionArmor", js_from_bool(v))
+    None => ()
+  }
+  match self.cache_reserve_minimum_file_size {
+    Some(v) => js_object_set(obj, "cacheReserveMinimumFileSize", js_from_double(v))
+    None => ()
+  }
+  match self.scrape_shield {
+    Some(v) => js_object_set(obj, "scrapeShield", js_from_bool(v))
+    None => ()
+  }
+  match self.apps {
+    Some(v) => js_object_set(obj, "apps", js_from_bool(v))
+    None => ()
+  }
+  match self.grpc_web {
+    Some(v) => js_object_set(obj, "grpcWeb", v.to_js_value())
+    None => ()
+  }
+  match self.image {
+    Some(v) => js_object_set(obj, "image", v)
+    None => ()
+  }
+  match self.minify {
+    Some(v) => js_object_set(obj, "minify", v)
+    None => ()
+  }
+  match self.mirage {
+    Some(v) => js_object_set(obj, "mirage", js_from_bool(v))
+    None => ()
+  }
+  match self.polish {
+    Some(v) => js_object_set(obj, "polish", v.to_js_value())
+    None => ()
+  }
+  match self.r2 {
+    Some(v) => js_object_set(obj, "r2", v)
+    None => ()
+  }
+  match self.resolve_override {
+    Some(v) => js_object_set(obj, "resolveOverride", js_from_string(v))
+    None => ()
+  }
+  obj
+}
+
+///|
 /// Cloudflare `ResponseInit` options struct.
 pub(all) struct ResponseInit {
   status : Double?
@@ -5547,7 +6666,7 @@ pub(all) struct R2ListOptions {
   cursor : String?
   delimiter : String?
   start_after : String?
-  include_ : Array[JsValue]?
+  include_ : Array[String]?
 }
 
 ///|
@@ -5557,7 +6676,7 @@ pub fn R2ListOptions::new(
   cursor? : String,
   delimiter? : String,
   start_after? : String,
-  include_? : Array[JsValue],
+  include_? : Array[String],
 ) -> R2ListOptions {
   {
     limit,
@@ -5593,7 +6712,7 @@ pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue {
     None => ()
   }
   match self.include_ {
-    Some(v) => js_object_set(obj, "include", js_array_from_values(v))
+    Some(v) => js_object_set(obj, "include", js_array_from_values(v.map(fn(__v) { js_from_string(__v) })))
     None => ()
   }
   obj
@@ -7269,6 +8388,110 @@ pub fn AwsCredentialBindingRequest::to_js_value(self : AwsCredentialBindingReque
   js_object_set(obj, "headers", string_map_to_js(self.headers))
   match self.body {
     Some(v) => js_object_set(obj, "body", v)
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Cloudflare `SyncKvListOptions` options struct.
+pub(all) struct SyncKvListOptions {
+  start : String?
+  start_after : String?
+  end : String?
+  prefix : String?
+  reverse : Bool?
+  limit : Double?
+}
+
+///|
+pub fn SyncKvListOptions::new(
+  start? : String,
+  start_after? : String,
+  end? : String,
+  prefix? : String,
+  reverse? : Bool,
+  limit? : Double,
+) -> SyncKvListOptions {
+  {
+    start,
+    start_after,
+    end,
+    prefix,
+    reverse,
+    limit,
+  }
+}
+
+///|
+pub fn SyncKvListOptions::to_js_value(self : SyncKvListOptions) -> JsValue {
+  let obj = js_object_new()
+  match self.start {
+    Some(v) => js_object_set(obj, "start", js_from_string(v))
+    None => ()
+  }
+  match self.start_after {
+    Some(v) => js_object_set(obj, "startAfter", js_from_string(v))
+    None => ()
+  }
+  match self.end {
+    Some(v) => js_object_set(obj, "end", js_from_string(v))
+    None => ()
+  }
+  match self.prefix {
+    Some(v) => js_object_set(obj, "prefix", js_from_string(v))
+    None => ()
+  }
+  match self.reverse {
+    Some(v) => js_object_set(obj, "reverse", js_from_bool(v))
+    None => ()
+  }
+  match self.limit {
+    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    None => ()
+  }
+  obj
+}
+
+///|
+/// Parameters identifying the database that a dynamically-provisioned Hyperdrive connection should target.
+pub(all) struct HyperdriveDynamicConfig {
+  dynamic_hyperdrive_connection_string : String
+  connection_string : String
+  target_region : String
+  caching_enabled : Bool?
+  max_connections : Double?
+}
+
+///|
+pub fn HyperdriveDynamicConfig::new(
+  dynamic_hyperdrive_connection_string~ : String,
+  connection_string~ : String,
+  target_region~ : String,
+  caching_enabled? : Bool,
+  max_connections? : Double,
+) -> HyperdriveDynamicConfig {
+  {
+    dynamic_hyperdrive_connection_string,
+    connection_string,
+    target_region,
+    caching_enabled,
+    max_connections,
+  }
+}
+
+///|
+pub fn HyperdriveDynamicConfig::to_js_value(self : HyperdriveDynamicConfig) -> JsValue {
+  let obj = js_object_new()
+  js_object_set(obj, "dynamicHyperdriveConnectionString", js_from_string(self.dynamic_hyperdrive_connection_string))
+  js_object_set(obj, "connectionString", js_from_string(self.connection_string))
+  js_object_set(obj, "targetRegion", js_from_string(self.target_region))
+  match self.caching_enabled {
+    Some(v) => js_object_set(obj, "cachingEnabled", js_from_bool(v))
+    None => ()
+  }
+  match self.max_connections {
+    Some(v) => js_object_set(obj, "maxConnections", js_from_double(v))
     None => ()
   }
   obj

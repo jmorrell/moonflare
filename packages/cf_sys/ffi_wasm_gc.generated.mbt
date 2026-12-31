@@ -902,6 +902,42 @@ fn ffi_url_to_json(self : URL) -> JsValue = "cf_sys" "URL_to_json"
 fn ffi_url_to_string(self : URL) -> JsValue = "cf_sys" "URL_to_string"
 
 ///|
+fn ffi_cast_url_search_params(v : JsValue) -> URLSearchParams = "cf_sys" "identity"
+
+///|
+fn ffi_as_val_url_search_params(v : URLSearchParams) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_url_search_params_get_size(self : URLSearchParams) -> JsValue = "cf_sys" "URLSearchParams_get_size"
+
+///|
+fn ffi_url_search_params_ctor_new(init : JsValue) -> JsValue = "cf_sys" "URLSearchParams_ctor_new"
+
+///|
+fn ffi_url_search_params_append(self : URLSearchParams, name : String, value : String) -> JsValue = "cf_sys" "URLSearchParams_append"
+
+///|
+fn ffi_url_search_params_delete(self : URLSearchParams, name : String, value : JsValue) -> JsValue = "cf_sys" "URLSearchParams_delete"
+
+///|
+fn ffi_url_search_params_get(self : URLSearchParams, name : String) -> JsValue = "cf_sys" "URLSearchParams_get"
+
+///|
+fn ffi_url_search_params_get_all(self : URLSearchParams, name : String) -> JsValue = "cf_sys" "URLSearchParams_get_all"
+
+///|
+fn ffi_url_search_params_has(self : URLSearchParams, name : String, value : JsValue) -> JsValue = "cf_sys" "URLSearchParams_has"
+
+///|
+fn ffi_url_search_params_set(self : URLSearchParams, name : String, value : String) -> JsValue = "cf_sys" "URLSearchParams_set"
+
+///|
+fn ffi_url_search_params_sort(self : URLSearchParams) -> JsValue = "cf_sys" "URLSearchParams_sort"
+
+///|
+fn ffi_url_search_params_to_string(self : URLSearchParams) -> JsValue = "cf_sys" "URLSearchParams_to_string"
+
+///|
 fn ffi_cast_form_data(v : JsValue) -> FormData = "cf_sys" "identity"
 
 ///|
@@ -1370,6 +1406,51 @@ fn ffi_hyperdrive_get_database(self : Hyperdrive) -> JsValue = "cf_sys" "Hyperdr
 fn ffi_hyperdrive_connect(self : Hyperdrive) -> JsValue = "cf_sys" "Hyperdrive_connect"
 
 ///|
+fn ffi_cast_hyperdrive_dynamic(v : JsValue) -> HyperdriveDynamic = "cf_sys" "identity"
+
+///|
+fn ffi_as_val_hyperdrive_dynamic(v : HyperdriveDynamic) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_hyperdrive_dynamic_get_database(self : HyperdriveDynamic) -> JsPromise = "cf_sys" "HyperdriveDynamic_get_database"
+
+///|
+fn ffi_hyperdrive_dynamic_get_user(self : HyperdriveDynamic) -> JsPromise = "cf_sys" "HyperdriveDynamic_get_user"
+
+///|
+fn ffi_hyperdrive_dynamic_get_password(self : HyperdriveDynamic) -> JsPromise = "cf_sys" "HyperdriveDynamic_get_password"
+
+///|
+fn ffi_hyperdrive_dynamic_connect(self : HyperdriveDynamic) -> JsPromise = "cf_sys" "HyperdriveDynamic_connect"
+
+///|
+fn ffi_cast_hyperdrive_dynamic_api(v : JsValue) -> HyperdriveDynamicApi = "cf_sys" "identity"
+
+///|
+fn ffi_as_val_hyperdrive_dynamic_api(v : HyperdriveDynamicApi) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_hyperdrive_dynamic_api_get(self : HyperdriveDynamicApi, args : JsValue) -> JsPromise = "cf_sys" "HyperdriveDynamicApi_get"
+
+///|
+fn ffi_hyperdrive_dynamic_api_get_hyperdrive_connection_string(self : HyperdriveDynamicApi, connection_string : String) -> JsPromise = "cf_sys" "HyperdriveDynamicApi_get_hyperdrive_connection_string"
+
+///|
+fn ffi_cast_sync_kv_storage(v : JsValue) -> SyncKvStorage = "cf_sys" "identity"
+
+///|
+fn ffi_as_val_sync_kv_storage(v : SyncKvStorage) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_sync_kv_storage_get(self : SyncKvStorage, key : String) -> JsValue = "cf_sys" "SyncKvStorage_get"
+
+///|
+fn ffi_sync_kv_storage_put(self : SyncKvStorage, key : String, value : JsValue) -> JsValue = "cf_sys" "SyncKvStorage_put"
+
+///|
+fn ffi_sync_kv_storage_delete(self : SyncKvStorage, key : String) -> JsValue = "cf_sys" "SyncKvStorage_delete"
+
+///|
 fn ffi_cast_socket(v : JsValue) -> Socket = "cf_sys" "identity"
 
 ///|
@@ -1443,6 +1524,39 @@ fn ffi_email_message_get_to(self : EmailMessage) -> JsValue = "cf_sys" "EmailMes
 
 ///|
 fn ffi_email_message_get_raw(self : EmailMessage) -> JsValue = "cf_sys" "EmailMessage_get_raw"
+
+///|
+fn ffi_cast_forwardable_email_message(v : JsValue) -> ForwardableEmailMessage = "cf_sys" "identity"
+
+///|
+fn ffi_as_val_forwardable_email_message(v : ForwardableEmailMessage) -> JsValue = "cf_sys" "identity"
+
+///|
+fn ffi_forwardable_email_message_get_from(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_from"
+
+///|
+fn ffi_forwardable_email_message_get_to(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_to"
+
+///|
+fn ffi_forwardable_email_message_get_raw(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_raw"
+
+///|
+fn ffi_forwardable_email_message_get_headers(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_headers"
+
+///|
+fn ffi_forwardable_email_message_get_raw_size(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_rawSize"
+
+///|
+fn ffi_forwardable_email_message_get_can_be_forwarded(self : ForwardableEmailMessage) -> JsValue = "cf_sys" "ForwardableEmailMessage_get_canBeForwarded"
+
+///|
+fn ffi_forwardable_email_message_set_reject(self : ForwardableEmailMessage, reason : String) -> JsValue = "cf_sys" "ForwardableEmailMessage_set_reject"
+
+///|
+fn ffi_forwardable_email_message_forward(self : ForwardableEmailMessage, rcpt_to : String, headers : JsValue) -> JsPromise = "cf_sys" "ForwardableEmailMessage_forward"
+
+///|
+fn ffi_forwardable_email_message_reply(self : ForwardableEmailMessage, message : JsValue) -> JsPromise = "cf_sys" "ForwardableEmailMessage_reply"
 
 ///|
 fn ffi_cast_send_email(v : JsValue) -> SendEmail = "cf_sys" "identity"

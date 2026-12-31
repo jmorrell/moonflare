@@ -1822,6 +1822,82 @@ extern "js" fn ffi_url_to_string(self : URL) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_cast_url_search_params(v : JsValue) -> URLSearchParams = #| (v) => v
+
+///|
+extern "js" fn ffi_as_val_url_search_params(v : URLSearchParams) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_url_search_params_get_size(self : URLSearchParams) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["size"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_ctor_new(init : JsValue) -> JsValue =
+  #| (init) => {
+  #|   try { return { ok: true, value: (() => { const __a = [init]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return new globalThis["URLSearchParams"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_append(self : URLSearchParams, name : String, value : String) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: self["append"](name, value) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_delete(self : URLSearchParams, name : String, value : JsValue) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["delete"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_get(self : URLSearchParams, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["get"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_get_all(self : URLSearchParams, name : String) -> JsValue =
+  #| (self, name) => {
+  #|   try { return { ok: true, value: self["getAll"](name) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_has(self : URLSearchParams, name : String, value : JsValue) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: (() => { const __a = [name, value]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["has"](...__a); })() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_set(self : URLSearchParams, name : String, value : String) -> JsValue =
+  #| (self, name, value) => {
+  #|   try { return { ok: true, value: self["set"](name, value) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_sort(self : URLSearchParams) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["sort"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_url_search_params_to_string(self : URLSearchParams) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["toString"]() }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_cast_form_data(v : JsValue) -> FormData = #| (v) => v
 
 ///|
@@ -2762,6 +2838,87 @@ extern "js" fn ffi_hyperdrive_connect(self : Hyperdrive) -> JsValue =
   #| }
 
 ///|
+extern "js" fn ffi_cast_hyperdrive_dynamic(v : JsValue) -> HyperdriveDynamic = #| (v) => v
+
+///|
+extern "js" fn ffi_as_val_hyperdrive_dynamic(v : HyperdriveDynamic) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_get_database(self : HyperdriveDynamic) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["database"]); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_get_user(self : HyperdriveDynamic) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["user"]); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_get_password(self : HyperdriveDynamic) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["password"]); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_connect(self : HyperdriveDynamic) -> JsPromise =
+  #| (self) => {
+  #|   try { return Promise.resolve(self["connect"]()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_cast_hyperdrive_dynamic_api(v : JsValue) -> HyperdriveDynamicApi = #| (v) => v
+
+///|
+extern "js" fn ffi_as_val_hyperdrive_dynamic_api(v : HyperdriveDynamicApi) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_api_get(self : HyperdriveDynamicApi, args : JsValue) -> JsPromise =
+  #| (self, args) => {
+  #|   try { return Promise.resolve(self["get"](args)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_hyperdrive_dynamic_api_get_hyperdrive_connection_string(self : HyperdriveDynamicApi, connection_string : String) -> JsPromise =
+  #| (self, connection_string) => {
+  #|   try { return Promise.resolve(self["getHyperdriveConnectionString"](connection_string)); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_cast_sync_kv_storage(v : JsValue) -> SyncKvStorage = #| (v) => v
+
+///|
+extern "js" fn ffi_as_val_sync_kv_storage(v : SyncKvStorage) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_sync_kv_storage_get(self : SyncKvStorage, key : String) -> JsValue =
+  #| (self, key) => {
+  #|   try { return { ok: true, value: self["get"](key) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_sync_kv_storage_put(self : SyncKvStorage, key : String, value : JsValue) -> JsValue =
+  #| (self, key, value) => {
+  #|   try { return { ok: true, value: self["put"](key, value) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_sync_kv_storage_delete(self : SyncKvStorage, key : String) -> JsValue =
+  #| (self, key) => {
+  #|   try { return { ok: true, value: self["delete"](key) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
 extern "js" fn ffi_cast_socket(v : JsValue) -> Socket = #| (v) => v
 
 ///|
@@ -2894,6 +3051,75 @@ extern "js" fn ffi_email_message_get_raw(self : EmailMessage) -> JsValue =
   #| (self) => {
   #|   try { return { ok: true, value: self["raw"] }; }
   #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_cast_forwardable_email_message(v : JsValue) -> ForwardableEmailMessage = #| (v) => v
+
+///|
+extern "js" fn ffi_as_val_forwardable_email_message(v : ForwardableEmailMessage) -> JsValue = #| (v) => v
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_from(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["from"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_to(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["to"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_raw(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["raw"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_headers(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["headers"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_raw_size(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["rawSize"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_get_can_be_forwarded(self : ForwardableEmailMessage) -> JsValue =
+  #| (self) => {
+  #|   try { return { ok: true, value: self["canBeForwarded"] }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_set_reject(self : ForwardableEmailMessage, reason : String) -> JsValue =
+  #| (self, reason) => {
+  #|   try { return { ok: true, value: self["setReject"](reason) }; }
+  #|   catch (e) { return { ok: false, error: e && e.message ? String(e.message) : String(e) }; }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_forward(self : ForwardableEmailMessage, rcpt_to : String, headers : JsValue) -> JsPromise =
+  #| (self, rcpt_to, headers) => {
+  #|   try { return Promise.resolve((() => { const __a = [rcpt_to, headers]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["forward"](...__a); })()); }
+  #|   catch (e) { return Promise.reject(e); }
+  #| }
+
+///|
+extern "js" fn ffi_forwardable_email_message_reply(self : ForwardableEmailMessage, message : JsValue) -> JsPromise =
+  #| (self, message) => {
+  #|   try { return Promise.resolve(self["reply"](message)); }
+  #|   catch (e) { return Promise.reject(e); }
   #| }
 
 ///|

@@ -173,6 +173,13 @@ fn wasm_rpc_stub_call(
 fn wasm_rpc_target_is_instance(v : JsValue) -> Int32 = "cf_sys" "rpc_target_is_instance"
 
 ///|
+fn ffi_email_message_ctor_new(
+  from : String,
+  to : String,
+  raw : JsValue,
+) -> JsValue = "cf_sys" "EmailMessage_ctor_new"
+
+///|
 fn wasm_await_promise(call_id : Int32, p : JsPromise) -> Unit = "cf_sys" "await_promise"
 
 ///|

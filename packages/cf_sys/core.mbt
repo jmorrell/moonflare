@@ -272,3 +272,17 @@ pub impl SendEmailInput for EmailMessage with to_js_email_input(self) {
 pub impl SendEmailInput for Json with to_js_email_input(self) {
   json_to_js(self)
 }
+
+///|
+/// Construct a new `EmailMessage` imported from `"cloudflare:email"`
+/// (`new EmailMessage(from, to, raw)`).
+pub fn[V : EmailMessageBody] EmailMessage::new(
+  from : String,
+  to : String,
+  raw : V,
+) -> EmailMessage raise CfError {
+  let raw_val = unwrap_ffi_result(
+    ffi_email_message_ctor_new(from, to, EmailMessageBody::to_js_email_body(raw)),
+  )
+  EmailMessage::from_js_value(raw_val)
+}

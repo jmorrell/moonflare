@@ -99,6 +99,7 @@ export function createCfSysImports({
   retainHandleScope = null,
   releaseHandleScope = null,
   cfWorkers = null,
+  cfEmail = null,
 } = {}) {
   let lastError = null;
   const asyncCbSettlers = new Map();
@@ -479,6 +480,16 @@ export function createCfSysImports({
     },
     tracing_with_active_span_async(self, span, cbId) {
       return runSync(() => Promise.resolve(self.withActiveSpan(span, () => invokeScopedAsync(cbId, undefined))));
+    },
+    EmailMessage_ctor_new(from, to, raw) {
+      return runSync(() => {
+        const mod = (globalThis && globalThis.__mf_cf_email) || cfEmail;
+        const Ctor = mod && mod.EmailMessage;
+        if (typeof Ctor !== "function") {
+          throw new Error('[cf_sys] cloudflare:email export "EmailMessage" is not available');
+        }
+        return new Ctor(from, to, raw);
+      });
     },
 
     // Generated Cloudflare binding & API methods
