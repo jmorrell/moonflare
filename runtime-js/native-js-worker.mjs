@@ -133,15 +133,7 @@ export function createNativeWorkerEntrypointClass(
   getHandlers,
   { baseClass, rpcMethods = [], hasFetch = false } = {},
 ) {
-  const Base =
-    typeof baseClass === "function"
-      ? baseClass
-      : class {
-          constructor(ctx, env) {
-            this.ctx = ctx;
-            this.env = env;
-          }
-        };
+  const Base = resolveEntrypointBaseClass(baseClass);
 
   class MoonFlareNativeWorkerEntrypoint extends Base {
     constructor(ctx, env) {
@@ -195,15 +187,7 @@ export function createNativeWorkflowEntrypointClass(
   ) {
     globalThis.__mf_NonRetryableError = NonRetryableError;
   }
-  const Base =
-    typeof baseClass === "function"
-      ? baseClass
-      : class {
-          constructor(ctx, env) {
-            this.ctx = ctx;
-            this.env = env;
-          }
-        };
+  const Base = resolveEntrypointBaseClass(baseClass);
 
   class MoonFlareNativeWorkflowEntrypoint extends Base {
     constructor(ctx, env) {
@@ -267,15 +251,7 @@ export function createNativeDurableObjectClass(
     retryableMethods = [],
   } = {},
 ) {
-  const Base =
-    typeof baseClass === "function"
-      ? baseClass
-      : class {
-          constructor(state, env) {
-            this.ctx = state;
-            this.env = env;
-          }
-        };
+  const Base = resolveEntrypointBaseClass(baseClass);
 
   class MoonFlareNativeDurableObject extends Base {
     constructor(state, env) {

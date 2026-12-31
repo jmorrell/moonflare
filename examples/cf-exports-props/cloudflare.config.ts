@@ -5,7 +5,6 @@ export default defineConfig({
     name: "moonflare-cf-exports-props",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       FEATURE_FLAGS: bindings.json({ beta: true }),
     },

@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const VITEST_BIN = path.join(ROOT, "node_modules", ".bin", "vitest");
 
-function runCloudflareVitest(exampleRelDir, target) {
+function runCloudflareVitest(exampleRelDir) {
   const configPath = path.join(ROOT, exampleRelDir, "vitest.config.mjs");
   const home = process.env.HOME || "";
   const pathParts = [
@@ -23,7 +23,6 @@ function runCloudflareVitest(exampleRelDir, target) {
       env: {
         ...process.env,
         PATH: pathParts.filter(Boolean).join(":"),
-        MOONFLARE_TARGET: target,
       },
       encoding: "utf8",
       timeout: 120_000,
@@ -61,18 +60,16 @@ describe("@cloudflare/vitest-plugin (cloudflare:test) Worker & Durable Object E2
   ];
 
   for (const suite of suites) {
-    for (const target of ["js", "wasm-gc"]) {
-      it(
-        `runs ${suite.name} on ${target}`,
-        () => {
-          const res = runCloudflareVitest(suite.dir, target);
-          expect(
-            res.status,
-            `cloudflare:test failed for ${suite.dir} (${target}):\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`,
-          ).toBe(0);
-        },
-        120_000,
-      );
-    }
+    it(
+      `runs ${suite.name} on js`,
+      () => {
+        const res = runCloudflareVitest(suite.dir);
+        expect(
+          res.status,
+          `cloudflare:test failed for ${suite.dir} (js):\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`,
+        ).toBe(0);
+      },
+      120_000,
+    );
   }
 });

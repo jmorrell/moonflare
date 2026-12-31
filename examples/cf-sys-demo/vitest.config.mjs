@@ -4,19 +4,17 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { moonflareJs } from "../../vite-plugin/js.mjs";
-import { moonflareWasm } from "../../vite-plugin/wasm.mjs";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const root = fs.existsSync(path.join(dir, "node_modules"))
   ? dir
   : path.resolve(dir, "../..");
-const target = process.env.MOONFLARE_TARGET || "js";
 
 export default defineConfig({
   root,
   cacheDir: path.join(root, "node_modules", ".vite-cf-sys-demo"),
   plugins: [
-    target === "wasm-gc" ? moonflareWasm() : moonflareJs(),
+    moonflareJs(),
     cloudflareTest({
       config: path.join(dir, "cloudflare.config.ts"),
       miniflare: {

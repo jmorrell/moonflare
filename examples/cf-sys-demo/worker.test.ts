@@ -15,7 +15,7 @@ async function fetchWithTestEnv(path: string, extraEnv: Record<string, unknown>)
   return worker.fetch(new Request(`http://example.com${path}`), testEnv as never, ctx);
 }
 
-describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
+describe("Generated @cf_sys bindings in workerd (js)", () => {
   it("calls real cloudflare:workers built-in tracing API with native set_attribute values", async () => {
     const res = await SELF.fetch("http://example.com/tracing");
     expect(res.status).toBe(200);
@@ -293,6 +293,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
           })),
           truncated: false,
           cursor: undefined,
+          delimitedPrefixes: [],
         };
       },
     };
@@ -623,7 +624,17 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       },
       async models(params?: unknown) {
         calls.push(["models", params]);
-        return [{ id: "m1" }];
+        return [
+          {
+            id: "m1",
+            source: 1,
+            name: "m1",
+            description: "demo",
+            task: { id: "t1", name: "text", description: "text" },
+            tags: [],
+            properties: [],
+          },
+        ];
       },
       async toMarkdown(files: unknown, options?: unknown) {
         calls.push(["toMarkdown", { files, options }]);
@@ -665,7 +676,12 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
     const mockVectorize = {
       async describe() {
         calls.push(["describe", null]);
-        return { vectorCount: 1, dimensions: 2 };
+        return {
+          vectorCount: 1,
+          dimensions: 2,
+          processedUpToDatetime: 0,
+          processedUpToMutation: "mut-0",
+        };
       },
       async query(vector: unknown, options?: unknown) {
         calls.push(["query", { vector, options }]);
@@ -689,7 +705,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
       },
       async getByIds(ids: unknown) {
         calls.push(["getByIds", ids]);
-        return [{ id: "vec-1" }];
+        return [{ id: "vec-1", values: [0.1] }];
       },
     };
     const res = await fetchWithTestEnv("/vectorize", {
@@ -951,8 +967,9 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
   it("exercises generated WorkerLoader.get / load", async () => {
     const calls: unknown[] = [];
     const mockLoader = {
-      get(name: unknown, getCode: unknown) {
-        calls.push(["get", { name, getCode }]);
+      get(name: unknown, getCode: () => unknown) {
+        expect(typeof getCode).toBe("function");
+        calls.push(["get", { name, getCode: getCode() }]);
         return { id: "stub-get" };
       },
       load(code: unknown) {
@@ -1076,7 +1093,7 @@ describe("Generated @cf_sys bindings in workerd (js + wasm-gc)", () => {
               get(id: string) {
                 return {
                   async info() {
-                    return { id, status: "completed" };
+                    return { id, key: id, status: "completed" };
                   },
                 };
               },

@@ -1,12 +1,11 @@
 # `jmorrell/moonflare`
 
-Write Cloudflare Workers in MoonBit and compile to JS or WasmGC from one codebase.
+Write Cloudflare Workers in MoonBit targeting native V8 JS (`--target js`).
 
 Packages:
 
 - `jmorrell/moonflare/cf` (`@cf`, auto-re-exports `jmorrell/cf_sys`)
 - `jmorrell/moonflare/runtime`
-- `jmorrell/moonflare/host_ffi`
 - `jmorrell/moonflare/http`
 - `jmorrell/moonflare/router`
 - `jmorrell/moonflare/bindings`

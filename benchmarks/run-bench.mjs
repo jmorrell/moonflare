@@ -844,7 +844,6 @@ async function runLocalBenchmark(args) {
 const LIVE_RUNTIME_LABELS = {
   typescript: "TypeScript (V8 JS)",
   "moonbit-js": "MoonBit (JS)",
-  "moonbit-wasm-gc": "MoonBit (WasmGC)",
 };
 
 async function runLiveBenchmark(args) {
@@ -860,7 +859,6 @@ async function runLiveBenchmark(args) {
   const preferredOrder = [
     "typescript",
     "moonbit-js",
-    "moonbit-wasm-gc",
   ];
   const names = Object.keys(urlMap);
   if (names.length === 0) throw new Error("--urls must contain at least one runtime URL");
@@ -1302,7 +1300,7 @@ function writeReport({ local, live, reference }) {
   lines.push("## Methodology Notes");
   lines.push("");
   lines.push(
-    "- The **same** MoonBit benchmark worker is compiled to `js` and `wasm-gc`; both expose identical route behavior to the TypeScript baseline.",
+    "- The MoonBit benchmark worker is compiled to `js` and exposes identical route behavior to the TypeScript baseline.",
   );
   lines.push(
     "- Local benchmarks run in Miniflare (`workerd`) against each worker's direct workerd socket with one instance per runtime, discarding warmup requests first (keep-alive HTTP avoids Miniflare `dispatchFetch()` per-request connection resets).",

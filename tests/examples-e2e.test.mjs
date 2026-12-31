@@ -15,9 +15,9 @@ const STREAMING_DIR = path.join(ROOT, "examples", "cf-streaming-sse");
 const WS_CHAT_DIR = path.join(ROOT, "examples", "cf-ws-chat");
 const SERVICE_RPC_DIR = path.join(ROOT, "examples", "cf-service-rpc");
 
-const TARGETS = ["js", "wasm-gc"];
+const TARGETS = ["js"];
 
-function cfEnv(target) {
+function cfEnv() {
   const home = process.env.HOME || "";
   const extra = [
     path.join(home, ".moon", "bin"),
@@ -28,20 +28,19 @@ function cfEnv(target) {
   return {
     ...process.env,
     PATH: extra.filter(Boolean).join(path.delimiter),
-    MOONFLARE_TARGET: target,
   };
 }
 
-function runCf(args, target, cwd) {
+function runCf(args, cwd) {
   const res = spawnSync(CF_BIN, args, {
     cwd,
-    env: cfEnv(target),
+    env: cfEnv(),
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
   if (res.status !== 0) {
     throw new Error(
-      `cf ${args.join(" ")} (target=${target}, cwd=${cwd}) failed (exit ${res.status}):\n${res.stdout}\n${res.stderr}`,
+      `cf ${args.join(" ")} (cwd=${cwd}) failed (exit ${res.status}):\n${res.stdout}\n${res.stderr}`,
     );
   }
   return `${res.stdout}\n${res.stderr}`;
@@ -220,11 +219,9 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
     it(
       `builds & runs SSE order, backpressure/cancel, streaming echo, forms, cookies, and req.cf on ${target}`,
       async () => {
-        runCf(["build"], target, STREAMING_DIR);
+        runCf(["build"], STREAMING_DIR);
         const { manifestModules, wasmFiles } = loadBuildOutputModules(STREAMING_DIR);
-        if (target === "wasm-gc") {
-          expect(wasmFiles.length).toBeGreaterThan(0);
-        }
+        expect(wasmFiles.length).toBe(0);
 
         const workerName = await readExampleWorkerName(STREAMING_DIR);
         const mf = new Miniflare({
@@ -233,8 +230,6 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
               config: {
                 name: workerName,
                 compatibilityDate: "2026-03-01",
-                compatibilityFlags:
-                  target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
                 manifest: {
                   mainModule: "index.js",
                   modules: manifestModules,
@@ -536,7 +531,7 @@ describe("examples/cf-streaming-sse E2E (Miniflare 5)", () => {
   it(
     "validates examples/cf-streaming-sse with `cf deploy --dry-run`",
     () => {
-      const output = runCf(["deploy", "--dry-run"], "js", STREAMING_DIR);
+      const output = runCf(["deploy", "--dry-run"], STREAMING_DIR);
       expect(output).toContain("Build complete");
       expect(output).toContain("--dry-run");
     },
@@ -551,11 +546,9 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
     it(
       `builds & runs 426 guard, DO hibernation eviction, restored identity broadcast, typed RPC stats, and clean close on ${target}`,
       async () => {
-        runCf(["build"], target, WS_CHAT_DIR);
+        runCf(["build"], WS_CHAT_DIR);
         const { manifestModules, wasmFiles } = loadBuildOutputModules(WS_CHAT_DIR);
-        if (target === "wasm-gc") {
-          expect(wasmFiles.length).toBeGreaterThan(0);
-        }
+        expect(wasmFiles.length).toBe(0);
 
         const workerName = await readExampleWorkerName(WS_CHAT_DIR);
         const mf = new Miniflare({
@@ -564,8 +557,6 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
               config: {
                 name: workerName,
                 compatibilityDate: "2026-03-01",
-                compatibilityFlags:
-                  target === "wasm-gc" ? ["wasm_esm_integration_builtins"] : [],
                 env: {
                   ROOMS: {
                     type: "durable-object",
@@ -698,7 +689,7 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
   it(
     "validates examples/cf-ws-chat with `cf deploy --dry-run`",
     () => {
-      const output = runCf(["deploy", "--dry-run"], "js", WS_CHAT_DIR);
+      const output = runCf(["deploy", "--dry-run"], WS_CHAT_DIR);
       expect(output).toContain("Build complete");
       expect(output).toContain("--dry-run");
     },
@@ -709,18 +700,14 @@ describe("examples/cf-ws-chat E2E (Miniflare 5 + DO WebSocket Hibernation)", () 
 describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC)", () => {
   setupExampleNodeModules(SERVICE_RPC_DIR);
 
-  for (const target of ["js", "wasm-gc"]) {
+  for (const target of TARGETS) {
     it(
       `builds & runs MathService WorkerEntrypoint RPC and error guards on ${target}`,
       async () => {
-        runCf(["build"], target, SERVICE_RPC_DIR);
+        runCf(["build"], SERVICE_RPC_DIR);
         const { manifestModules, wasmFiles } =
           loadBuildOutputModules(SERVICE_RPC_DIR);
-        if (target === "wasm-gc") {
-          expect(wasmFiles.length).toBeGreaterThan(0);
-        } else {
-          expect(wasmFiles.length).toBe(0);
-        }
+        expect(wasmFiles.length).toBe(0);
 
         // Load BOTH worker name AND MATH binding directly from the shipped
         // `cloudflare.config.ts` so a broken `worker: "self"` cannot be masked!
@@ -742,7 +729,6 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC)", () 
               config: {
                 name: workerName,
                 compatibilityDate: "2026-03-01",
-                compatibilityFlags: ["wasm_esm_integration_builtins"],
                 env: {
                   MATH: {
                     type: "worker",
@@ -872,7 +858,7 @@ describe("examples/cf-service-rpc E2E (Miniflare 5 + WorkerEntrypoint RPC)", () 
   it(
     "validates examples/cf-service-rpc with `cf deploy --dry-run`",
     () => {
-      const output = runCf(["deploy", "--dry-run"], "js", SERVICE_RPC_DIR);
+      const output = runCf(["deploy", "--dry-run"], SERVICE_RPC_DIR);
       expect(output).toContain("Build complete");
       expect(output).toContain("--dry-run");
     },

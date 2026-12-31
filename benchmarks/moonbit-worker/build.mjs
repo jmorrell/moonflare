@@ -1,20 +1,15 @@
 /**
  * Shared build helpers for the MoonBit benchmark workers.
  *
- * Builds the TypeScript baseline and the same MoonBit worker compiled to
- * `js`, `wasm-gc`, and `wasm`, bundles each with the thin `runtime-js` shim,
- * and reports exact raw / gzipped bundle sizes.
+ * Builds the TypeScript baseline and the MoonBit worker compiled to `--target js`,
+ * bundles each with `runtime-js/native-js-worker.mjs`, and reports exact raw /
+ * gzipped bundle sizes.
  */
 
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { bindings as cfBindings } from "cf/config";
 import { unstable_startWorker } from "wrangler";
-import {
-  detectUsedBindings,
-  generateDispatcherCode,
-  optimizeWasm,
-} from "../../vite-plugin/optimize.mjs";
 import { withModuleBuildLock } from "../../vite-plugin/shared.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -70,14 +65,11 @@ export function moonVersion() {
   return result.status === 0 ? result.stdout.trim().split("\n")[0] : "unknown";
 }
 
-function parseArtifactPath(stdout, target) {
-  const ext = target === "js" ? "js" : "wasm";
+function parseArtifactPath(stdout) {
   const matches = [];
   for (const line of String(stdout || "").split(/\r?\n/)) {
-    const m = line.match(
-      /^\s+\S.*?\s+(?:js|wasm-gc|wasm)\s+(\S+\.(?:js|wasm))\s*$/,
-    );
-    if (m && m[1].trim().endsWith(`.${ext}`)) {
+    const m = line.match(/^\s+\S.*?\s+js\s+(\S+\.js)\s*$/);
+    if (m) {
       matches.push(m[1].trim());
     }
   }
@@ -218,7 +210,7 @@ export async function buildWorkers({
     workers.push(worker);
   }
 
-  // 2-4. Same MoonBit worker compiled to all three targets.
+  // 2. MoonBit worker compiled to `--target js`.
   const specs = [
     {
       name: "moonbit-js",
@@ -230,16 +222,6 @@ export async function buildWorkers({
           "_build/js/release/build/jmorrell/moonflare_benchmarks/moonbit-worker/moonbit-worker.js",
         ),
     },
-    {
-      name: "moonbit-wasm-gc",
-      label: "MoonBit (WasmGC)",
-      target: "wasm-gc",
-      artifact: (root) =>
-        path.join(
-          root,
-          "_build/wasm-gc/release/build/jmorrell/moonflare_benchmarks/moonbit-worker/moonbit-worker.wasm",
-        ),
-    },
   ];
 
   for (const spec of specs) {
@@ -247,67 +229,38 @@ export async function buildWorkers({
       "build",
       "--release",
       "--target",
-      spec.target,
+      "js",
       MOONBIT_PKG,
     ]);
-    const artifactPath =
-      parseArtifactPath(buildStdout, spec.target) || spec.artifact(ROOT);
+    const artifactPath = parseArtifactPath(buildStdout) || spec.artifact(ROOT);
     if (!fs.existsSync(artifactPath)) {
       throw new Error(`MoonBit build artifact not found: ${artifactPath}`);
     }
     const dir = path.join(BUILD_ROOT, spec.name);
     fs.mkdirSync(dir, { recursive: true });
 
-    let script;
-    let wasmBytes = null;
-    const bindingGroups = detectUsedBindings(artifactPath);
-    const dispatcherLines = generateDispatcherCode(RUNTIME_JS, bindingGroups);
-    if (spec.target === "js") {
-      const source = [
-        `import { mf_init } from ${JSON.stringify(artifactPath)};`,
-        `import { createNativeJsWorker } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "native-js-worker.mjs"),
-        )};`,
-        "export default createNativeJsWorker(mf_init, { addServerTiming: true });",
-      ].join("\n");
-      script = await bundleSource(source, dir);
-    } else {
-      const wasmOutPath = path.join(dir, "worker.wasm");
-      fs.copyFileSync(artifactPath, wasmOutPath);
-      optimizeWasm(wasmOutPath, { enabled: true });
-      wasmBytes = fs.readFileSync(wasmOutPath);
-      const source = [
-        'import wasmModule from "./worker.wasm";',
-        `import { createWasmEngineWith } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "wasm-engine.mjs"),
-        )};`,
-        `import { createCfSysImports } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "cf-sys-bridge.generated.mjs"),
-        )};`,
-        ...dispatcherLines,
-        `import { createWorker } from ${JSON.stringify(
-          path.join(RUNTIME_JS, "shim.mjs"),
-        )};`,
-        "const engine = createWasmEngineWith(wasmModule, __mf_hostDispatch, { cfSysFactory: createCfSysImports });",
-        "export default createWorker({ engine, addServerTiming: true });",
-      ].join("\n");
-      script = await bundleSource(source, dir, { external: ["./worker.wasm"] });
-    }
-
+    const source = [
+      `import { mf_init } from ${JSON.stringify(artifactPath)};`,
+      `import { createNativeJsWorker } from ${JSON.stringify(
+        path.join(RUNTIME_JS, "native-js-worker.mjs"),
+      )};`,
+      "export default createNativeJsWorker(mf_init, { addServerTiming: true });",
+    ].join("\n");
+    const script = await bundleSource(source, dir);
     const scriptPath = path.join(dir, "worker.mjs");
     fs.writeFileSync(scriptPath, script);
     const worker = {
       name: spec.name,
       label: spec.label,
-      target: spec.target,
-      usesWasm: spec.target !== "js",
+      target: "js",
+      usesWasm: false,
       script,
       scriptPath,
-      wasmPath: spec.target !== "js" ? path.join(dir, "worker.wasm") : null,
-      wasmBytes,
+      wasmPath: null,
+      wasmBytes: null,
       buildDir: dir,
       runtimeTag: spec.name,
-      bundle: bundleStats(script, wasmBytes),
+      bundle: bundleStats(script, null),
     };
     workers.push(worker);
   }

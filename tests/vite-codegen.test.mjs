@@ -6,7 +6,6 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { moonflareJs } from "../vite-plugin/js.mjs";
-import { moonflareWasm } from "../vite-plugin/wasm.mjs";
 import {
   parseMbti,
   discoverPackage,
@@ -27,7 +26,6 @@ import {
   renderWorkflowEntrypointMoonbitCode,
   validateCloudflareConfigExports,
 } from "../vite-plugin/durable-objects.mjs";
-import { detectUsedBindings } from "../vite-plugin/optimize.mjs";
 import {
   applyServerWatchConfig,
   buildClassSpecs,
@@ -60,7 +58,7 @@ function linkRootNodeModules(dir) {
   return dir;
 }
 
-describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
+describe("moonflare/vite/js plugin", () => {
   it("moonflareJs returns a native-JS Vite plugin", () => {
     const plugin = moonflareJs();
     expect(plugin.name).toBe("moonflare:js");
@@ -70,26 +68,11 @@ describe("moonflare/vite/js and moonflare/vite/wasm plugins", () => {
     expect(typeof plugin.handleHotUpdate).toBe("function");
   });
 
-  it("moonflareWasm returns a Wasm Vite plugin (default wasm-gc)", () => {
-    const plugin = moonflareWasm();
-    expect(plugin.name).toBe("moonflare:wasm");
-    expect(plugin.enforce).toBe("pre");
-    expect(typeof plugin.load).toBe("function");
-  });
-
-  it("moonflareWasm targets wasm-gc only and rejects legacy targets", () => {
-    expect(() => moonflareWasm()).not.toThrow();
-    expect(() => moonflareWasm({ target: "wasm-gc" })).not.toThrow();
-    expect(() => moonflareWasm({ target: "wasm" })).toThrow(/wasm-gc/);
-    expect(() => moonflareWasm({ target: "js" })).toThrow(/wasm-gc/);
-  });
-
   it("load() ignores non-.mbt ids", async () => {
     const jsPlugin = moonflareJs();
-    const wasmPlugin = moonflareWasm();
     const ctx = { addWatchFile() {} };
     expect(await jsPlugin.load.call(ctx, "/x/y.js")).toBeNull();
-    expect(await wasmPlugin.load.call(ctx, "/x/y.ts")).toBeNull();
+    expect(await jsPlugin.load.call(ctx, "/x/y.ts")).toBeNull();
   });
 });
 
@@ -958,11 +941,11 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
     return { dir, name };
   }
 
-  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js/wasm-gc", async () => {
+  it("generated moonflare.generated.mbt + entry.mbt compile with 0 warnings on js", async () => {
     await withModuleBuildLock(ROOT, async () => {
       const { dir } = createProbePackage();
       try {
-        for (const target of ["js", "wasm-gc"]) {
+        for (const target of ["js"]) {
           await generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: EXAMPLES_ROOT,
@@ -1006,59 +989,6 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
         fs.rmSync(dir, { recursive: true, force: true });
       }
     });
-  });
-});
-
-describe("detectUsedBindings keeps outbound fetch + TCP sockets", () => {
-  function createSocketProbe() {
-    const name = `moonflare_w2_sock_${process.pid}_${Math.random()
-      .toString(36)
-      .slice(2, 8)}`;
-    const dir = path.join(EXAMPLES_ROOT, name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "moon.pkg"),
-      [
-        "import {",
-        '  "jmorrell/moonflare/http",',
-        '  "jmorrell/moonflare/runtime",',
-        '  "jmorrell/moonflare/bindings",',
-        "}",
-      ].join("\n"),
-    );
-    fs.writeFileSync(
-      path.join(dir, "worker.mbt"),
-      [
-        "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-        '  let _ = @bindings.fetch("https://example.com")',
-        '  let _ = @bindings.connect_tcp("example.com", 443)',
-        "  let _ = (req, env, ctx)",
-        '  @http.Response::text("ok")',
-        "}",
-      ].join("\n"),
-    );
-    return { dir, name };
-  }
-
-  it("detects fetch and sockets groups from compiled WasmGC artifacts (including release + wasm-opt)", () => {
-    const { dir } = createSocketProbe();
-    try {
-      for (const target of ["wasm-gc"]) {
-        const result = compileMoonbitPackage({
-          pkgDir: dir,
-          target,
-          release: true,
-          wasmOpt: true,
-        });
-        const groups = detectUsedBindings(result.artifact, {
-          durableObjects: [],
-        });
-        expect(groups, `target=${target} release+wasmOpt groups`).toContain("fetch");
-        expect(groups, `target=${target} release+wasmOpt groups`).toContain("sockets");
-      }
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 
@@ -1522,58 +1452,7 @@ describe("atomic wrapper dirs & generated-file marker", () => {
   });
 });
 
-describe("detectUsedBindings do.fetch + independent fetch detection", () => {
-  function createDoProbe() {
-    const name = `moonflare_w2_do_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-    const dir = path.join(EXAMPLES_ROOT, name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "moon.pkg"),
-      [
-        "import {",
-        '  "jmorrell/moonflare/http",',
-        '  "jmorrell/moonflare/runtime",',
-        '  "jmorrell/moonflare/bindings",',
-        "}",
-      ].join("\n"),
-    );
-    fs.writeFileSync(
-      path.join(dir, "worker.mbt"),
-      [
-        "pub async fn fetch(req : @http.Request, env : @runtime.Env, ctx : @runtime.ExecutionContext) -> @http.Response raise Error {",
-        '  let stub = @bindings.durable_object(env, "COUNTER").get_by_name("x")',
-        "  let _ = stub.fetch(\"https://do/\") catch {",
-        '    _ => { status: 0, headers: [], body: b"" }',
-        "  }",
-        "  let _ = (req, ctx)",
-        '  @http.Response::text("ok")',
-        "}",
-      ].join("\n"),
-    );
-    return { dir };
-  }
-
-  it("detects do.fetch without falsely triggering outbound fetch (including release + wasm-opt)", () => {
-    const { dir } = createDoProbe();
-    try {
-      for (const target of ["wasm-gc"]) {
-        const result = compileMoonbitPackage({
-          pkgDir: dir,
-          target,
-          release: true,
-          wasmOpt: true,
-        });
-        const groups = detectUsedBindings(result.artifact, { durableObjects: [] });
-        expect(groups).toContain("do");
-        expect(groups).not.toContain("fetch");
-      }
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)", () => {
+describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
   function runMoonCheck(rel, target) {
     const res = spawnSync(
       "moon",
@@ -1676,7 +1555,7 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
     await withModuleBuildLock(ROOT, async () => {
       const { dir } = createRichProbePackage();
       try {
-        for (const target of ["js", "wasm-gc"]) {
+        for (const target of ["js"]) {
           await generateMoonflareTypes({
             pkgDir: dir,
             moduleRoot: EXAMPLES_ROOT,
@@ -1731,17 +1610,6 @@ describe("REAL moon check --deny-warn (rich cross-package probe, all 3 targets)"
 // ---------------------------------------------------------------------------
 
 describe("Wave 2 Round 4 hardening regressions", () => {
-  it("P1-R3-01: detects WasmGC string-constant fetch import via raw binary fallback", () => {
-    const tmp = path.join(os.tmpdir(), `moonflare-opt-fallback-${process.pid}-${Math.random().toString(36).slice(2, 8)}.wasm`);
-    // Invalid/uncompilable Wasm buffer that contains the raw WasmGC string-constant fetch import bytes.
-    fs.writeFileSync(tmp, Buffer.concat([Buffer.from("\x00asm\x99\x00\x00\x00"), Buffer.from("\x18wasm:js/string-constants\x05fetch", "utf8")]));
-    try {
-      expect(detectUsedBindings(tmp)).toContain("fetch");
-    } finally {
-      fs.rmSync(tmp, { force: true });
-    }
-  });
-
   it("P1-R3-02: recursive enrichType preserves explicit @alias. qualifiers while enriching bare nodes", () => {
     expect(enrichType("@current.Item", "@old.Item")).toBe("@current.Item");
     expect(enrichType("Array[@current.Item?]", "Array[@old.Item?]")).toBe("Array[@current.Item?]");
@@ -4560,24 +4428,22 @@ describe("jmorrell/moonflare/cf single-dependency Worker re-export", () => {
         ].join("\n"),
       );
 
-      for (const target of ["js", "wasm-gc"]) {
-        const gen = await generateMoonflareTypes({
-          pkgDir: appDir,
-          moduleRoot: appDir,
-          moduleName: "single_dep_worker",
-          target,
-        });
-        expect(gen.content).toContain("pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError");
-        expect(gen.content).not.toContain("@cf_sys");
+      const target = "js";
+      const gen = await generateMoonflareTypes({
+        pkgDir: appDir,
+        moduleRoot: appDir,
+        moduleName: "single_dep_worker",
+        target,
+      });
+      expect(gen.content).toContain("pub fn AppEnv::kv(self : AppEnv) -> @cf.KVNamespace raise @cf.CfError");
+      expect(gen.content).not.toContain("@cf_sys");
 
-        const compiled = compileMoonbitPackage({
-          pkgDir: appDir,
-          target,
-          release: false,
-          wasmOpt: false,
-        });
-        expect(fs.existsSync(compiled.artifact)).toBe(true);
-      }
+      const compiled = compileMoonbitPackage({
+        pkgDir: appDir,
+        target,
+        release: false,
+      });
+      expect(fs.existsSync(compiled.artifact)).toBe(true);
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
@@ -4585,7 +4451,7 @@ describe("jmorrell/moonflare/cf single-dependency Worker re-export", () => {
 });
 
 describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", () => {
-  it("discovers and compiles sync pub fn fetch + pub fn tail with zero warnings on JS and WasmGC", () => {
+  it("discovers and compiles sync pub fn fetch + pub fn tail with zero warnings on JS", () => {
     const name = `moonflare_sync_handler_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
     const dir = path.join(EXAMPLES_ROOT, name);
     fs.mkdirSync(dir, { recursive: true });
@@ -4621,15 +4487,12 @@ describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", 
         ].join("\n"),
       );
 
-      for (const target of ["js", "wasm-gc"]) {
-        const compiled = compileMoonbitPackage({
-          pkgDir: dir,
-          target,
-          release: false,
-          wasmOpt: false,
-        });
-        expect(fs.existsSync(compiled.artifact)).toBe(true);
-      }
+      const compiled = compileMoonbitPackage({
+        pkgDir: dir,
+        target: "js",
+        release: false,
+      });
+      expect(fs.existsSync(compiled.artifact)).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -4637,7 +4500,7 @@ describe("synchronous top-level Worker handlers (pub fn fetch / tail / email)", 
 });
 
 describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins", () => {
-  it("generates typed AppEnv accessors for all 41 cf@1.2.0 bindings and compiles on JS and WasmGC", async () => {
+  it("generates typed AppEnv accessors for all 41 cf@1.2.0 bindings and compiles on JS", async () => {
     const workDir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cf-1-2-all-")),
     );
@@ -4835,33 +4698,31 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
 
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
-        for (const target of ["js", "wasm-gc"]) {
-          const gen = await generateMoonflareTypes({
-            pkgDir: appDir,
-            moduleRoot: appDir,
-            moduleName: "all_cf_1_2_bindings",
-            target,
-          });
-          expect(gen.warnings).toEqual([]);
-          expect(gen.content).toContain("AppEnv::browser(self : AppEnv) -> @cf.BrowserRun");
-          expect(gen.content).toContain("AppEnv::aws_cred(self : AppEnv) -> @cf.AwsCredentialBinding");
-          expect(gen.content).toContain("AppEnv::gcp_cred(self : AppEnv) -> @cf.FederatedCredentialBinding");
-          expect(gen.content).toContain("AppEnv::k2(self : AppEnv) -> @cf.K2Producer");
-          expect(gen.content).toContain("AppEnv::otlp(self : AppEnv) -> @cf.OtlpIngester");
-          expect(gen.content).toContain("AppEnv::logfwdr(self : AppEnv) -> @cf.JsValue");
-          expect(gen.content).toContain("AppEnv::mtls(self : AppEnv) -> @cf.Fetcher");
-          expect(gen.content).toContain("AppEnv::vpc_svc(self : AppEnv) -> @cf.Fetcher");
-          expect(gen.content).toContain("AppEnv::vpc_net(self : AppEnv) -> @cf.Fetcher");
-          expect(gen.content).toContain("AppEnv::version(self : AppEnv) -> @cf.WorkerVersionMetadata");
+        const target = "js";
+        const gen = await generateMoonflareTypes({
+          pkgDir: appDir,
+          moduleRoot: appDir,
+          moduleName: "all_cf_1_2_bindings",
+          target,
+        });
+        expect(gen.warnings).toEqual([]);
+        expect(gen.content).toContain("AppEnv::browser(self : AppEnv) -> @cf.BrowserRun");
+        expect(gen.content).toContain("AppEnv::aws_cred(self : AppEnv) -> @cf.AwsCredentialBinding");
+        expect(gen.content).toContain("AppEnv::gcp_cred(self : AppEnv) -> @cf.FederatedCredentialBinding");
+        expect(gen.content).toContain("AppEnv::k2(self : AppEnv) -> @cf.K2Producer");
+        expect(gen.content).toContain("AppEnv::otlp(self : AppEnv) -> @cf.OtlpIngester");
+        expect(gen.content).toContain("AppEnv::logfwdr(self : AppEnv) -> @cf.JsValue");
+        expect(gen.content).toContain("AppEnv::mtls(self : AppEnv) -> @cf.Fetcher");
+        expect(gen.content).toContain("AppEnv::vpc_svc(self : AppEnv) -> @cf.Fetcher");
+        expect(gen.content).toContain("AppEnv::vpc_net(self : AppEnv) -> @cf.Fetcher");
+        expect(gen.content).toContain("AppEnv::version(self : AppEnv) -> @cf.WorkerVersionMetadata");
 
-          const compiled = compileMoonbitPackage({
-            pkgDir: appDir,
-            target,
-            release: false,
-            wasmOpt: false,
-          });
-          expect(fs.existsSync(compiled.artifact)).toBe(true);
-        }
+        const compiled = compileMoonbitPackage({
+          pkgDir: appDir,
+          target,
+          release: false,
+        });
+        expect(fs.existsSync(compiled.artifact)).toBe(true);
         expect(warnSpy).not.toHaveBeenCalled();
       } finally {
         warnSpy.mockRestore();
@@ -4918,7 +4779,7 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
     }
   });
 
-  it("discovers PipelineTransformationEntrypoint, validates exports, and emits cloudflare:pipelines on JS and WasmGC", async () => {
+  it("discovers PipelineTransformationEntrypoint, validates exports, and emits cloudflare:pipelines on JS", async () => {
     const workDir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-pipeline-ep-")),
     );
@@ -5047,31 +4908,17 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         'export const EnrichEvents = __mf_createNativePipelineTransformationEntrypointClass("EnrichEvents"',
       );
 
-      const wasmOut = await moonflareWasm({
-        release: false,
-        wasmOpt: false,
-      }).load.call(ctx, path.join(appDir, "worker.mbt"));
-      expect(wasmOut).toContain(
-        'import { PipelineTransformationEntrypoint as __mf_PipelineTransformationEntrypoint } from "cloudflare:pipelines";',
-      );
-      expect(wasmOut).toContain(
-        'export const EnrichEvents = __mf_createPipelineTransformationEntrypointClass("EnrichEvents"',
-      );
-
-      // Actually execute the compiled JS and WasmGC artifacts end-to-end.
+      // Actually execute the compiled JS artifact end-to-end.
       const { pathToFileURL } = await import("node:url");
       const {
         initNativeJsHandlers,
         createNativePipelineTransformationEntrypointClass,
       } = await import("../runtime-js/native-js-worker.mjs");
-      const { build } = await import("esbuild");
-      const { Miniflare } = await import("miniflare");
 
       const compiledJs = compileMoonbitPackage({
         pkgDir: appDir,
         target: "js",
         release: false,
-        wasmOpt: false,
       });
       const jsMod = await import(pathToFileURL(compiledJs.artifact).href);
       const JsEnrich = createNativePipelineTransformationEntrypointClass(
@@ -5087,82 +4934,6 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         { id: 1, pipeline: "events-prod" },
         { id: 2, pipeline: "events-prod" },
       ]);
-
-      // Run the WasmGC artifact inside Miniflare with wasm_esm_integration_builtins
-      // so wasm:js/string-constants works on both Node 22 (CI) and newer Node versions.
-      const compiledWasm = compileMoonbitPackage({
-        pkgDir: appDir,
-        target: "wasm-gc",
-        release: false,
-        wasmOpt: false,
-      });
-      const wasmEntrySource = `
-import wasmModule from "./worker.wasm";
-import { createPipelineTransformationEntrypointClass } from ${JSON.stringify(path.join(ROOT, "runtime-js", "shim.mjs"))};
-import { createWasmEngine } from ${JSON.stringify(path.join(ROOT, "runtime-js", "wasm-host.mjs"))};
-const engine = createWasmEngine(wasmModule);
-const WasmEnrich = createPipelineTransformationEntrypointClass("EnrichEvents", () => engine);
-export default {
-  async fetch() {
-    const inst = new WasmEnrich({}, {});
-    const records = await inst.run(
-      [{ id: 1 }, { id: 2 }],
-      { pipelineId: "pipe-1", pipelineName: "events-prod" },
-    );
-    return Response.json(records);
-  },
-};
-`;
-      const bundled = await build({
-        stdin: {
-          contents: wasmEntrySource,
-          resolveDir: ROOT,
-          sourcefile: "pipeline-ep-entry.mjs",
-        },
-        bundle: true,
-        format: "esm",
-        target: "es2022",
-        platform: "neutral",
-        write: false,
-        external: ["./worker.wasm"],
-      });
-      const mf = new Miniflare({
-        workers: [
-          {
-            config: {
-              name: "pipeline-ep-wasm",
-              compatibilityDate: "2026-03-01",
-              compatibilityFlags: ["wasm_esm_integration_builtins"],
-              manifest: {
-                mainModule: "worker.mjs",
-                modules: {
-                  "worker.mjs": {
-                    type: "esm",
-                    contents: bundled.outputFiles[0].text,
-                  },
-                  "worker.wasm": {
-                    type: "wasm",
-                    contents: new Uint8Array(
-                      fs.readFileSync(compiledWasm.artifact),
-                    ),
-                  },
-                },
-              },
-            },
-          },
-        ],
-      });
-      try {
-        const res = await mf.dispatchFetch("https://example.com/");
-        expect(res.status).toBe(200);
-        const wasmRecords = await res.json();
-        expect(wasmRecords).toEqual([
-          { id: 1, pipeline: "events-prod" },
-          { id: 2, pipeline: "events-prod" },
-        ]);
-      } finally {
-        await mf.dispose();
-      }
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
@@ -5248,15 +5019,6 @@ export default {
       );
       expect(jsOut).toContain('retryable: __mf_retryable, retryableMethods: ["get_count"]');
 
-      const wasmOut = await moonflareWasm({
-        release: false,
-        wasmOpt: false,
-      }).load.call(ctx, path.join(appDir, "worker.mbt"));
-      expect(wasmOut).toContain(
-        'import { retryable as __mf_retryable } from "cloudflare:durable-objects";',
-      );
-      expect(wasmOut).toContain('retryable: __mf_retryable, retryableMethods: ["get_count"]');
-
       // Unknown method name in retryable_methods must fail cleanly.
       fs.writeFileSync(
         path.join(appDir, "worker.mbt"),
@@ -5300,7 +5062,7 @@ export default {
     }
   });
 
-  it("emits cloudflare:email, cloudflare:workflows, and cloudflare:workers imports on JS and WasmGC", async () => {
+  it("emits cloudflare:email, cloudflare:workflows, and cloudflare:workers imports on JS", async () => {
     const workDir = linkRootNodeModules(
       fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-cf-builtins-")),
     );
@@ -5358,7 +5120,7 @@ export default {
           '  @runtime.wait_until(async fn() noraise { let _ = env.var_opt("BG") catch { _ => None } })',
           '  let msg = @cf.EmailMessage::new("a@example.com", "b@example.com", "Subject: hi\\r\\n\\r\\nhello")',
           '  let mailer = @cf.SendEmail::from_env(env, "MAILER")',
-          "  let _ = mailer.send(msg)",
+          "  let _ = mailer.send_email(msg)",
           '  @http.Response::text("ok")',
           "}",
           "",
@@ -5377,19 +5139,6 @@ export default {
       );
       expect(jsOut).not.toContain("cloudflare:durable-objects");
       expect(jsOut).not.toContain("cloudflare:pipelines");
-
-      const wasmOut = await moonflareWasm({
-        release: false,
-        wasmOpt: false,
-      }).load.call(ctx, path.join(appDir, "worker.mbt"));
-      expect(wasmOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
-      expect(wasmOut).toContain('import * as __mf_cf_email from "cloudflare:email";');
-      expect(wasmOut).toContain(
-        'import { NonRetryableError as __mf_NonRetryableError } from "cloudflare:workflows";',
-      );
-      expect(wasmOut).toContain("cfEmail: __mf_cf_email");
-      expect(wasmOut).not.toContain("cloudflare:durable-objects");
-      expect(wasmOut).not.toContain("cloudflare:pipelines");
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
@@ -5451,13 +5200,6 @@ export default {
         path.join(appDir, "worker.mbt"),
       );
       expect(jsOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
-
-      const wasmOut = await moonflareWasm({
-        release: false,
-        wasmOpt: false,
-      }).load.call(ctx, path.join(appDir, "worker.mbt"));
-      expect(wasmOut).toContain('import * as __mf_cf_workers from "cloudflare:workers";');
-      expect(wasmOut).toContain("cfWorkers: __mf_cf_workers");
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }

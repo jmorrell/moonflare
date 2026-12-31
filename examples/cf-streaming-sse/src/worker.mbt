@@ -202,7 +202,7 @@ pub async fn fetch(
     (@http.Method::Get, "/cf") => {
       // Cloudflare request metadata (colo, country, tlsVersion, ...).
       let cf = req.cf()
-      @http.Response::json(cf.raw)
+      @http.Response::json(@runtime.js_val_to_json(cf.raw))
     }
     _ => @http.Response::not_found()
   }

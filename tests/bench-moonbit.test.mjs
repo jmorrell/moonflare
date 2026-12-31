@@ -55,7 +55,7 @@ async function requestAll(pathname, init = {}) {
 }
 
 function assertExactParity(responses, expectedStatus = 200) {
-  expect(responses).toHaveLength(3);
+  expect(responses).toHaveLength(2);
   const baseline = responses[0];
   for (const response of responses) {
     expect(response.serverTiming, `${response.name} server-timing`).toMatch(
@@ -78,7 +78,6 @@ beforeAll(async () => {
   expect(workers.map((worker) => worker.name)).toEqual([
     "typescript",
     "moonbit-js",
-    "moonbit-wasm-gc",
   ]);
   miniflares = {};
   for (const worker of workers) {
@@ -98,15 +97,15 @@ afterAll(async () => {
   }
 }, 60000);
 
-describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () => {
-  it("GET /plaintext matches across all 4 workers", async () => {
+describe("MoonBit benchmark worker parity (moonbit-js vs typescript)", () => {
+  it("GET /plaintext matches across workers", async () => {
     const responses = await requestAll("/plaintext");
     const baseline = assertExactParity(responses);
     expect(baseline.contentType).toBe("text/plain; charset=utf-8");
     expect(decoder.decode(baseline.bytes)).toBe("Hello, World!");
   }, 30000);
 
-  it("POST /json matches across all 4 workers", async () => {
+  it("POST /json matches across workers", async () => {
     const message = "Hello MoonFlare benchmarking payload!";
     const values = Array.from({ length: 50 }, (_, i) => i + 1);
     const payload = JSON.stringify({ id: 42, message, values });
@@ -127,7 +126,7 @@ describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () =
     expect(decoder.decode(baseline.bytes)).toBe(JSON.stringify(expected));
   }, 30000);
 
-  it("GET /compute?n=100000 matches across all 4 workers", async () => {
+  it("GET /compute?n=100000 matches across workers", async () => {
     const responses = await requestAll("/compute?n=100000");
     const baseline = assertExactParity(responses);
     expect(baseline.contentType).toBe("application/json; charset=utf-8");
@@ -148,7 +147,7 @@ describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () =
     });
   }, 30000);
 
-  it("PUT and GET /kv/:key match across all 4 workers", async () => {
+  it("PUT and GET /kv/:key match across workers", async () => {
     const value = "kv-parity-value-✓-42";
     const putResponses = await requestAll("/kv/parity-key", {
       method: "PUT",
@@ -170,7 +169,7 @@ describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () =
     expect(decoder.decode(missingBaseline.bytes)).toBe("Not Found");
   }, 30000);
 
-  it("POST /markdown matches across all 4 workers", async () => {
+  it("POST /markdown matches across workers", async () => {
     const simple =
       "# Hello\n\nA **bold** and *italic* paragraph with `code` and [link](https://example.com?a=1&b=2).\n\n- one\n- two\n\n> quoted text\n\n```\n<script>alert(\"x\")</script>\n```";
     const simpleResponses = await requestAll("/markdown", {
@@ -231,7 +230,7 @@ describe("MoonBit benchmark worker parity (js, wasm-gc, wasm, typescript)", () =
     }
   }, 30000);
 
-  it("unknown routes return the same 404 across all 4 workers", async () => {
+  it("unknown routes return the same 404 across workers", async () => {
     const responses = await requestAll("/no-such-route");
     const baseline = assertExactParity(responses, 404);
     expect(baseline.contentType).toBe("text/plain; charset=utf-8");
@@ -266,7 +265,6 @@ describe("benchmark runner CLI", () => {
     expect(Object.keys(results.runtimes)).toEqual([
       "typescript",
       "moonbit-js",
-      "moonbit-wasm-gc",
     ]);
     const workloadNames = [
       "plaintext",
@@ -312,9 +310,6 @@ describe("benchmark runner CLI", () => {
         const distDir = path.join(distRoot, runtimeName);
         expect(fs.existsSync(path.join(distDir, "worker.mjs")), runtimeName).toBe(true);
         expect(fs.existsSync(path.join(distDir, "wrangler.toml")), runtimeName).toBe(true);
-        if (runtimeName.startsWith("moonbit-wasm")) {
-          expect(fs.existsSync(path.join(distDir, "worker.wasm")), runtimeName).toBe(true);
-        }
       }
     } finally {
       if (prevResults !== null) fs.writeFileSync(resultsPath, prevResults);

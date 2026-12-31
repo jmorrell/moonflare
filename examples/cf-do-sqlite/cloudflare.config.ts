@@ -5,7 +5,6 @@ export default defineConfig({
     name: "moonflare-cf-do-sqlite",
     entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       NOTES: bindings.durableObject({
         worker: "moonflare-cf-do-sqlite",

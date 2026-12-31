@@ -1,7 +1,53 @@
 ///|
-/// Demonstrates auto-generated `@cf_sys` bindings running identically on
-/// `--target js` and `--target wasm-gc` (via direct `externref` + `wasm:js-string`
-/// + a single shared Promise -> CPS trampoline).
+fn d1_meta_json(m : @cf_sys.D1Meta) -> Json {
+  {
+    "duration": m.duration,
+    "size_after": m.size_after,
+    "rows_read": m.rows_read,
+    "rows_written": m.rows_written,
+    "last_row_id": m.last_row_id,
+    "changed_db": m.changed_db,
+    "changes": m.changes,
+  }
+}
+
+///|
+fn d1_result_json(r : @cf_sys.D1Result) -> Json {
+  {
+    "results": Json::array(r.results.map(fn(row) { @runtime.js_val_to_json(row) })),
+    "success": r.success,
+    "meta": d1_meta_json(r.meta),
+  }
+}
+
+///|
+fn kv_list_json(l : @cf_sys.KVNamespaceListResult) -> Json {
+  let keys : Array[Json] = l.keys.map(fn(k) {
+    let obj : Map[String, Json] = Map([])
+    obj.set("name", Json::string(k.name))
+    match k.expiration {
+      Some(exp) => obj.set("expiration", Json::number(exp))
+      None => ()
+    }
+    match k.metadata {
+      Some(meta) => obj.set("metadata", @runtime.js_val_to_json(meta))
+      None => ()
+    }
+    Json::object(obj)
+  })
+  { "list_complete": l.list_complete, "keys": Json::array(keys) }
+}
+
+///|
+fn vectorize_matches_json(m : @cf_sys.VectorizeMatches) -> Json {
+  let matches : Array[Json] = m.matches.map(fn(x) {
+    { "id": x.id, "score": x.score }
+  })
+  { "matches": Json::array(matches), "count": m.count }
+}
+
+///|
+/// Demonstrates auto-generated `@cf_sys` v2 bindings running natively on V8 (`--target js`).
 pub async fn fetch(
   req : @http.Request,
   env : @runtime.Env,
@@ -13,11 +59,13 @@ pub async fn fetch(
       let has_active = tr.get_active_span() is Some(_)
       let span = tr.start_span("moonflare.cf_sys.demo")
       let _ = span
-        .set_attribute("service.name", "moonflare")
-        .set_attribute("http.status_code", 200)
-        .set_attribute("cache.hit", true)
-        .set_attribute("tags", ["edge", "moonbit"])
-        .set_attributes({ "demo.count": 42, "demo.ok": true })
+        .set_attr("service.name", "moonflare")
+        .set_attr("http.status_code", 200)
+        .set_attr("cache.hit", true)
+        .set_attr("tags", ["edge", "moonbit"])
+        .set_attributes(
+          @cf_sys.json_to_js({ "demo.count": 42, "demo.ok": true }),
+        )
         .update_name("moonflare.cf_sys.traced")
         .set_status({
           code: @cf_sys.TracingSpanStatusCode::Ok,
@@ -37,7 +85,7 @@ pub async fn fetch(
       let tr = @cf_sys.tracing()
       let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
       let sync_val = tr.enter_span("moonflare.enter.sync", (span) => {
-        let _ = span.set_attribute("mode", "sync")
+        let _ = span.set_attr("mode", "sync")
         let inside_active = tr.get_active_span() is Some(_)
         if inside_active {
           "sync-active"
@@ -56,7 +104,7 @@ pub async fn fetch(
       let async_val = tr.enter_span_async("moonflare.enter.async", async fn(
         span,
       ) {
-        let _ = span.set_attribute("mode", "async")
+        let _ = span.set_attr("mode", "async")
         kv.put_text("enter-span-key", "enter-span-val")
         kv.get_text("enter-span-key").unwrap_or("")
       })
@@ -95,11 +143,14 @@ pub async fn fetch(
         "{\"mode\":\"auto\",\"n\":7}",
         options=@cf_sys.KVNamespacePutOptions::new(
           expiration_ttl=3600.0,
-          metadata={ "version": 1 },
+          metadata=@cf_sys.json_to_js({ "version": 1 }),
         ),
       )
       let json_val = kv.get_json("cfg")
-      let with_meta = kv.get_with_metadata_json("cfg")
+      let with_meta = kv.get_with_metadata(
+        @cf_sys.js_from_string("cfg"),
+        options=@cf_sys.js_from_string("json"),
+      )
       let listed = kv.list(
         options=@cf_sys.KVNamespaceListOptions::new(prefix="g", limit=10.0),
       )
@@ -111,8 +162,8 @@ pub async fn fetch(
           None => Json::null()
         },
         "json": json_val.unwrap_or(Json::null()),
-        "with_meta": with_meta,
-        "listed": ToJson::to_json(listed),
+        "with_meta": @runtime.js_val_to_json(with_meta),
+        "listed": kv_list_json(listed),
         "deleted": after_del is None,
       })
     }
@@ -146,7 +197,7 @@ pub async fn fetch(
       @http.Response::json({
         "bytes_ok": bytes_ok,
         "typed_ok": typed_ok,
-        "listed": ToJson::to_json(listed),
+        "listed": kv_list_json(listed),
         "listed_ok": listed_ok,
       })
     }
@@ -170,15 +221,20 @@ pub async fn fetch(
     "/images" => {
       let images = @cf_sys.ImagesBinding::from_env(env, "IMAGES")
       let dummy_stream = @cf_sys.js_from_string("fake-png-stream")
-      let info = images.info(dummy_stream)
+      let info = images.info(
+        @cf_sys.ReadableStream::from_js_value(dummy_stream),
+      )
       let transformed = images
-        .input(dummy_stream)
+        .input(@cf_sys.ReadableStream::from_js_value(dummy_stream))
         .transform(
           @cf_sys.ImageTransform::new(width=320.0, fit=ScaleDown, rotate=Deg90),
         )
         .output(@cf_sys.ImageOutputOptions::new(format=Webp, quality=80.0))
       let ct = transformed.content_type()
-      @http.Response::json({ "info": info, "content_type": ct })
+      @http.Response::json({
+        "info": @runtime.js_val_to_json(info),
+        "content_type": ct,
+      })
     }
     "/cache" => {
       let result = @cf_sys.cache().purge(
@@ -187,33 +243,46 @@ pub async fn fetch(
           purge_everything=false,
         ),
       )
-      @http.Response::json(result)
+      @http.Response::json({
+        "success": result.success,
+        "errors": Json::array(
+          result.errors.map(fn(e) { @runtime.js_val_to_json(e) }),
+        ),
+      })
     }
     "/workflow" => {
       let wf = @cf_sys.Workflow::from_env(env, "DEMO_WORKFLOW")
       let created = wf.create(
         options=@cf_sys.WorkflowInstanceCreateOptions::new(
           id="wf-1",
-          params={ "n": 1 },
+          params=@cf_sys.json_to_js({ "n": 1 }),
         ),
       )
       let created_id = created.id()
       let existing = wf.get("wf-1")
       let existing_id = existing.id()
-      let batch = wf.create_batch({ "count": 2, "params": { "n": 2 } })
-      let status = created.status()
-      created.send_event(
-        @cf_sys.WorkflowSendEventOptions::new(type_="tick", payload={ "x": 5 }),
+      let batch = wf.create_batch(
+        @cf_sys.json_to_js({ "count": 2, "params": { "n": 2 } }),
       )
+      let status = created.status()
+      created.send_event_value(type_="tick", ({ "x": 5 } : Json))
       created.pause()
       created.resume_()
-      created.restart(options={ "from": { "name": "step-1" } })
-      created.terminate(options={ "rollback": true })
+      created.restart(
+        options=@cf_sys.WorkflowInstanceRestartOptions::new(
+          from=@cf_sys.json_to_js({ "name": "step-1" }),
+        ),
+      )
+      created.terminate(
+        options=@cf_sys.WorkflowInstanceTerminateOptions::new(rollback=true),
+      )
       @http.Response::json({
         "created_id": created_id,
         "existing_id": existing_id,
-        "batch": batch,
-        "status": ToJson::to_json(status),
+        "batch": @runtime.js_val_to_json(batch),
+        "status": {
+          "status": @cf_sys.js_as_string(status.status.to_js_value()),
+        },
       })
     }
     "/secrets" => {
@@ -223,26 +292,20 @@ pub async fn fetch(
     }
     "/pipeline" => {
       let pipeline = @cf_sys.Pipeline::from_env(env, "DEMO_PIPELINE")
-      pipeline.send([{ "event": "demo", "n": 1 }])
+      pipeline.send(@cf_sys.json_to_js([{ "event": "demo", "n": 1 }]))
       @http.Response::json({ "sent": true })
     }
     "/r2" => {
       let bucket = @cf_sys.R2Bucket::from_env(env, "DEMO_R2")
-      let _ = bucket.put("greeting", @cf_sys.js_from_string("hello r2"))
-      let _ = bucket.put(
-        "cfg",
-        @cf_sys.js_from_string("{\"mode\":\"r2\",\"n\":2}"),
-      )
-      let text_val = match bucket.get("greeting") {
-        Some(body) => body.text()
-        None => ""
-      }
-      let body_present = match bucket.get("greeting") {
+      let _ = bucket.put_text("greeting", "hello r2")
+      let _ = bucket.put_text("cfg", "{\"mode\":\"r2\",\"n\":2}")
+      let text_val = bucket.get_text("greeting").unwrap_or("")
+      let body_present = match bucket.get_object("greeting") {
         Some(body) => !@cf_sys.js_is_nullish(body.body().as_js_value())
         None => false
       }
-      let json_val = match bucket.get("cfg") {
-        Some(body) => body.json()
+      let json_val = match bucket.get_object("cfg") {
+        Some(body) => @runtime.js_val_to_json(body.json())
         None => Json::null()
       }
       let meta : Json = match bucket.head("greeting") {
@@ -256,14 +319,21 @@ pub async fn fetch(
         None => Json::null()
       }
       let listed = bucket.list()
-      bucket.delete("greeting")
-      let after_del = bucket.get("greeting") is None
+      let listed_objs : Array[Json] = []
+      for o in listed.objects {
+        listed_objs.push({ "key": o.key() })
+      }
+      bucket.delete_key("greeting")
+      let after_del = bucket.get_object("greeting") is None
       @http.Response::json({
         "text": text_val,
         "body_present": body_present,
         "json": json_val,
         "meta": meta,
-        "listed": listed,
+        "listed": {
+          "objects": Json::array(listed_objs),
+          "truncated": listed.truncated,
+        },
         "deleted": after_del,
       })
     }
@@ -279,7 +349,7 @@ pub async fn fetch(
           let roundtrip = @http.ReadableStream::from_cf_sys(cf_body)
           let bytes = roundtrip.read_all()
           let _ = bucket.put_bytes("stream.txt", bytes)
-          match bucket.get("stream.txt") {
+          match bucket.get_object("stream.txt") {
             Some(obj) => {
               let stream = @http.ReadableStream::from_cf_sys(obj.body())
               @http.Response::stream(stream, content_type="text/plain")
@@ -302,7 +372,9 @@ pub async fn fetch(
         .run()
       let all = db.prepare("SELECT id, name FROM demo_e2e ORDER BY id").all()
       @http.Response::json({
-        "rows": Json::array(all.results),
+        "rows": Json::array(
+          all.results.map(fn(row) { @runtime.js_val_to_json(row) }),
+        ),
         "success": all.success,
       })
     }
@@ -314,20 +386,21 @@ pub async fn fetch(
         ("x-dup", "one"),
         ("x-dup", "two"),
       ]
-      let h = @cf_sys.Headers::new(init=dup_headers)
+      let dup_js = @cf_sys.headers_init_to_js(dup_headers)
+      let h = @cf_sys.Headers::new(init=dup_js)
       let h_cookies = h.get_set_cookie()
       let resp = @cf_sys.Response::new(
         body=@cf_sys.js_from_string("ok"),
-        init=@cf_sys.ResponseInit::new(status=200.0, headers=dup_headers),
+        init=@cf_sys.ResponseInit::new(status=200.0, headers=dup_js),
       )
       let resp_cookies = resp.headers().get_set_cookie()
       let req = @cf_sys.Request::new(
-        "https://demo.test/dup",
-        init=@cf_sys.RequestInit::new(method_="GET", headers=dup_headers),
+        @cf_sys.js_from_string("https://demo.test/dup"),
+        init=@cf_sys.RequestInit::new(method_="GET", headers=dup_js),
       )
       let req_dup = req.headers().get("x-dup").unwrap_or("")
 
-      // 2. Real workerd D1 BLOB binding via bind_typed and bind_js
+      // 2. Real workerd D1 BLOB binding via bind_typed and bind
       let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
       let _ = db.exec("DROP TABLE IF EXISTS demo_blobs")
       let _ = db.exec(
@@ -350,7 +423,7 @@ pub async fn fetch(
         .run()
       let _ = db
         .prepare("INSERT INTO demo_blobs (id, s, b) VALUES (?, ?, ?)")
-        .bind_js([
+        .bind([
           @cf_sys.js_from_int(2),
           @cf_sys.js_from_string("raw"),
           @cf_sys.js_from_bytes(b"\xde\xad\xbe\xef"),
@@ -362,29 +435,35 @@ pub async fn fetch(
         )
         .all()
 
-      // 3. Real workerd R2Bucket::list_raw preserving ArrayBuffer MD5 checksum
+      // 3. Real workerd R2Bucket::list preserving typed R2Object checksums.md5 Bytes
       let bucket = @cf_sys.R2Bucket::from_env(env, "DEMO_R2")
       let _ = bucket.put_bytes("checksum-probe.bin", b"\x00\x01\x02\x03")
-      let listed_raw = bucket.list_raw(
+      let listed = bucket.list(
         options=@cf_sys.R2ListOptions::new(prefix="checksum-probe"),
       )
-      let raw_objs = @cf_sys.js_object_get(listed_raw, "objects")
-      let first_obj = @cf_sys.js_object_get(raw_objs, "0")
-      let checksums = @cf_sys.js_object_get(first_obj, "checksums")
-      let md5_bytes = @cf_sys.js_as_bytes(@cf_sys.js_object_get(checksums, "md5"))
+      let md5_len = if listed.objects.length() > 0 {
+        match listed.objects[0].checksums().md5() {
+          Some(b) => b.length()
+          None => 0
+        }
+      } else {
+        0
+      }
 
       @http.Response::json({
         "h_cookies": Json::array(h_cookies.map(fn(v) { Json::string(v) })),
         "resp_cookies": Json::array(resp_cookies.map(fn(v) { Json::string(v) })),
         "req_dup": req_dup,
-        "blob_rows": Json::array(blob_rows.results),
-        "md5_len": md5_bytes.length(),
+        "blob_rows": Json::array(
+          blob_rows.results.map(fn(row) { @runtime.js_val_to_json(row) }),
+        ),
+        "md5_len": md5_len,
       })
     }
     "/d1" => {
       let db = @cf_sys.D1Database::from_env(env, "DEMO_DB")
       let prepared = db.prepare("SELECT id FROM users WHERE name = ?")
-      let bound = prepared.bind(["ada"])
+      let bound = prepared.bind([@cf_sys.js_from_string("ada")])
       let all = bound.all()
       let first = bound.first()
       let run = bound.run()
@@ -392,25 +471,31 @@ pub async fn fetch(
       let batch = db.batch([bound, db.prepare("INSERT INTO log VALUES (1)")])
       let exec = db.exec("CREATE TABLE IF NOT EXISTS log (id INTEGER)")
       @http.Response::json({
-        "all": ToJson::to_json(all),
-        "first": first.unwrap_or(Json::null()),
-        "run": ToJson::to_json(run),
-        "raw": raw,
-        "batch": ToJson::to_json(batch),
-        "exec": ToJson::to_json(exec),
+        "all": d1_result_json(all),
+        "first": if @cf_sys.js_is_nullish(first) {
+          Json::null()
+        } else {
+          @runtime.js_val_to_json(first)
+        },
+        "run": d1_result_json(run),
+        "raw": @runtime.js_val_to_json(raw),
+        "batch": Json::array(batch.map(d1_result_json)),
+        "exec": { "count": exec.count, "duration": exec.duration },
       })
     }
     "/fetcher" => {
       let fetcher = @cf_sys.Fetcher::from_env(env, "DEMO_FETCHER")
       let resp = fetcher.fetch(
         @cf_sys.js_from_string("https://demo.test/ping"),
-        init={ "method": "POST" },
+        init=@cf_sys.RequestInit::new(method_="POST"),
       )
-      let ok = !@cf_sys.js_is_nullish(resp)
+      let ok = !@cf_sys.js_is_nullish(resp.as_js_value())
       @http.Response::json({ "fetched": ok })
     }
     "/web" => {
-      let headers = @cf_sys.Headers::new(init=[("x-init", "v1")])
+      let headers = @cf_sys.Headers::new(
+        init=@cf_sys.headers_init_to_js([("x-init", "v1")]),
+      )
       let init_value = headers.get("x-init").unwrap_or("")
       headers.set("x-alpha", "one")
       headers.append("x-alpha", "two")
@@ -422,33 +507,33 @@ pub async fn fetch(
       let cookies = headers.get_set_cookie()
 
       let req = @cf_sys.Request::new(
-        "https://demo.test/api",
+        @cf_sys.js_from_string("https://demo.test/api"),
         init=@cf_sys.RequestInit::new(
           method_="POST",
-          headers=[("x-req", "yes")],
-          body=Json::string("hi-body"),
+          headers=@cf_sys.headers_init_to_js([("x-req", "yes")]),
+          body=@cf_sys.js_from_string("hi-body"),
         ),
       )
       let req_clone = req.clone()
-      let req_method = req.http_method()
+      let req_method = req.method_()
       let req_url = req.url()
       let req_redirect = req.redirect()
       let req_header = req.headers().get("x-req").unwrap_or("")
       let req_text = req.text()
       let req_clone_text = req_clone.text()
 
-      let resp = @cf_sys.Response::from_json(
-        { "hello": "world" },
-        init=@cf_sys.ResponseInit::new(
+      let resp = @cf_sys.Response::static_json(
+        @cf_sys.json_to_js({ "hello": "world" }),
+        maybe_init=@cf_sys.ResponseInit::new(
           status=201.0,
-          headers=[("x-resp", "ok")],
-        ),
+          headers=@cf_sys.headers_init_to_js([("x-resp", "ok")]),
+        ).to_js_value(),
       )
       let resp_clone = resp.clone()
       let resp_status = resp.status()
       let resp_ok = resp.ok()
       let resp_header = resp.headers().get("x-resp").unwrap_or("")
-      let resp_json = resp.json()
+      let resp_json = @runtime.js_val_to_json(resp.json())
       let resp_clone_text = resp_clone.text()
 
       let rnew = @cf_sys.Response::new(
@@ -456,7 +541,7 @@ pub async fn fetch(
         init=@cf_sys.ResponseInit::new(
           status=200.0,
           status_text="OK",
-          headers=[("content-type", "text/plain")],
+          headers=@cf_sys.headers_init_to_js([("content-type", "text/plain")]),
         ),
       )
       let rnew_text = rnew.text()
@@ -494,13 +579,13 @@ pub async fn fetch(
     "/fetch-target" => @http.Response::json({ "fetched": true })
     "/global-fetch" => {
       let resp = @cf_sys.fetch("http://example.com/fetch-target")
-      let data = resp.json()
+      let data = @runtime.js_val_to_json(resp.json())
       let req = @cf_sys.Request::new(
-        "http://example.com/fetch-target",
+        @cf_sys.js_from_string("http://example.com/fetch-target"),
         init=@cf_sys.RequestInit::new(method_="GET"),
       )
       let resp2 = @cf_sys.fetch_request(req)
-      let data2 = resp2.json()
+      let data2 = @runtime.js_val_to_json(resp2.json())
       @http.Response::json({ "resp": data, "resp2": data2 })
     }
     "/crypto" => {
@@ -511,13 +596,22 @@ pub async fn fetch(
         body=@cf_sys.js_from_string("hello crypto"),
       )
       let buf = data_resp.array_buffer()
-      let d1 = subtle.digest("SHA-256", buf)
-      let d2 = subtle.digest("SHA-256", buf)
-      let same = subtle.timing_safe_equal(d1, d2)
+      let d1 = subtle.digest(
+        @cf_sys.js_from_string("SHA-256"),
+        @cf_sys.js_from_bytes(buf),
+      )
+      let d2 = subtle.digest(
+        @cf_sys.js_from_string("SHA-256"),
+        @cf_sys.js_from_bytes(buf),
+      )
+      let same = subtle.timing_safe_equal(
+        @cf_sys.js_from_bytes(d1),
+        @cf_sys.js_from_bytes(d2),
+      )
       @http.Response::json({
         "uuid": uuid,
         "uuid_len": uuid.length(),
-        "digest_present": !@cf_sys.js_is_nullish(d1),
+        "digest_present": d1.length() == 32,
         "digest_same": same,
       })
     }
@@ -527,16 +621,20 @@ pub async fn fetch(
         storage.default_().as_js_value(),
       )
       let cache = storage.open("demo")
-      let req = @cf_sys.Request::new("https://demo.test/cached")
-      let resp = @cf_sys.Response::from_json(
-        { "cached": true },
-        init=@cf_sys.ResponseInit::new(
-          headers=[("cache-control", "public, max-age=60")],
-        ),
+      let req = @cf_sys.Request::new(
+        @cf_sys.js_from_string("https://demo.test/cached"),
+      )
+      let resp = @cf_sys.Response::static_json(
+        @cf_sys.json_to_js({ "cached": true }),
+        maybe_init=@cf_sys.ResponseInit::new(
+          headers=@cf_sys.headers_init_to_js([
+            ("cache-control", "public, max-age=60"),
+          ]),
+        ).to_js_value(),
       )
       cache.put(req.as_js_value(), resp)
       let matched = match cache.match_(req.as_js_value()) {
-        Some(r) => r.json()
+        Some(r) => @runtime.js_val_to_json(r.json())
         None => Json::null()
       }
       let deleted = cache.delete(req.as_js_value())
@@ -551,15 +649,17 @@ pub async fn fetch(
     "/cache-url" => {
       let cache = @cf_sys.caches().open("demo-url")
       let url = "https://demo.test/cache-url"
-      let response = @cf_sys.Response::from_json(
-        { "cached": "via-url" },
-        init=@cf_sys.ResponseInit::new(
-          headers=[("cache-control", "public, max-age=60")],
-        ),
+      let response = @cf_sys.Response::static_json(
+        @cf_sys.json_to_js({ "cached": "via-url" }),
+        maybe_init=@cf_sys.ResponseInit::new(
+          headers=@cf_sys.headers_init_to_js([
+            ("cache-control", "public, max-age=60"),
+          ]),
+        ).to_js_value(),
       )
       cache.put_url(url, response)
       let matched = match cache.match_url(url) {
-        Some(r) => r.json()
+        Some(r) => @runtime.js_val_to_json(r.json())
         None => Json::null()
       }
       let deleted = cache.delete_url(url)
@@ -574,23 +674,26 @@ pub async fn fetch(
       let ai = @cf_sys.Ai::from_env(env, "DEMO_AI")
       let log_id = ai.ai_gateway_log_id().unwrap_or("")
       let gw = ai.gateway("gw-1")
-      let gw_present = !@cf_sys.js_is_nullish(gw)
+      let gw_present = !@cf_sys.js_is_nullish(gw.as_js_value())
       let run_res = ai.run(
-        "model-x",
-        { "prompt": "hi" },
-        options={ "prefix": "p" },
+        @cf_sys.js_from_string("model-x"),
+        @cf_sys.json_to_js({ "prompt": "hi" }),
+        options=@cf_sys.json_to_js({ "prefix": "p" }),
       )
-      let models = ai.models(params={ "search": "m" })
-      let md = ai.to_markdown(
-        [{ "name": "doc", "blob": "x" }],
-        options={ "extraHeaders": Json::empty_object() },
+      let models = ai.models(
+        params=@cf_sys.AiModelsSearchParams::new(search="m"),
       )
+      let md_val = ai.to_markdown(
+        files=@cf_sys.json_to_js([{ "name": "doc", "blob": "x" }]),
+        options=@cf_sys.json_to_js({ "extraHeaders": Json::empty_object() }),
+      )
+      let md = @runtime.await_js(md_val)
       @http.Response::json({
         "log_id": log_id,
         "gw_present": gw_present,
-        "run": run_res,
-        "models": models,
-        "markdown": md,
+        "run": @runtime.js_val_to_json(run_res),
+        "models": Json::array(models.map(fn(m) { { "id": m.id } })),
+        "markdown": @runtime.js_val_to_json(md),
       })
     }
     "/vectorize" => {
@@ -600,37 +703,48 @@ pub async fn fetch(
         top_k=5.0,
         namespace_="demo",
         return_values=true,
-        return_metadata=@cf_sys.VectorizeReturnMetadata::All,
-        filter={ "kind": "doc" },
+        return_metadata=@cf_sys.js_from_string("all"),
+        filter=@cf_sys.json_to_js({ "kind": "doc" }),
       )
       let query_res = v.query([0.1, 0.2], options=opts)
       let qby = v.query_by_id("vec-1", options=opts)
-      let vectors : Json = [{ "id": "vec-1", "values": [0.1] }]
+      let vectors : Array[@cf_sys.VectorizeVector] = [
+        { id: "vec-1", values: [0.1], namespace_: None, metadata: None },
+      ]
       let ins = v.insert(vectors)
       let ups = v.upsert(vectors)
       let del = v.delete_by_ids(["vec-1", "vec-2"])
       let got = v.get_by_ids(["vec-1"])
       @http.Response::json({
-        "describe": desc,
-        "query": ToJson::to_json(query_res),
-        "query_by_id": ToJson::to_json(qby),
-        "insert": ToJson::to_json(ins),
-        "upsert": ToJson::to_json(ups),
-        "delete": ToJson::to_json(del),
-        "get": got,
+        "describe": {
+          "vectorCount": desc.vector_count,
+          "dimensions": desc.dimensions,
+        },
+        "query": vectorize_matches_json(query_res),
+        "query_by_id": vectorize_matches_json(qby),
+        "insert": { "mutationId": ins.mutation_id },
+        "upsert": { "mutationId": ups.mutation_id },
+        "delete": { "mutationId": del.mutation_id },
+        "get": Json::array(got.map(fn(vec) { { "id": vec.id } })),
       })
     }
     "/queue" => {
       let q = @cf_sys.Queue::from_env(env, "DEMO_QUEUE")
       let sent = q.send(
-        { "task": "a" },
+        @cf_sys.json_to_js({ "task": "a" }),
         options=@cf_sys.QueueSendOptions::new(
           content_type=@cf_sys.QueueContentType::Json,
           delay_seconds=3.0,
         ),
       )
-      let batch = q.send_batch([{ "body": "b" }], options={ "delaySeconds": 1 })
-      @http.Response::json({ "sent": sent, "batch": batch })
+      let batch = q.send_batch(
+        @cf_sys.json_to_js([{ "body": "b" }]),
+        options=@cf_sys.QueueSendBatchOptions::new(delay_seconds=1.0),
+      )
+      @http.Response::json({
+        "sent": { "metadata": @runtime.js_val_to_json(sent.metadata) },
+        "batch": { "metadata": @runtime.js_val_to_json(batch.metadata) },
+      })
     }
     "/hyperdrive" => {
       let hd = @cf_sys.Hyperdrive::from_env(env, "DEMO_HYPERDRIVE")
@@ -643,16 +757,16 @@ pub async fn fetch(
         "user": hd.user(),
         "password": hd.password(),
         "database": hd.database(),
-        "connected": !@cf_sys.js_is_nullish(socket),
+        "connected": !@cf_sys.js_is_nullish(socket.as_js_value()),
       })
     }
     "/analytics" => {
       let ds = @cf_sys.AnalyticsEngineDataset::from_env(env, "DEMO_ANALYTICS")
       ds.write_data_point(
         event=@cf_sys.AnalyticsEngineDataPoint::new(
-          indexes=["idx-1"],
+          indexes=[@cf_sys.js_from_string("idx-1")],
           doubles=[1.5, 2.5],
-          blobs=["blob-1"],
+          blobs=[@cf_sys.js_from_string("blob-1")],
         ),
       )
       @http.Response::json({ "written": true })
@@ -660,23 +774,25 @@ pub async fn fetch(
     "/ratelimit" => {
       let rl = @cf_sys.RateLimit::from_env(env, "DEMO_RATELIMIT")
       let res = rl.limit(@cf_sys.RateLimitOptions::new(key="user-1", delta=1.0))
-      @http.Response::json(ToJson::to_json(res))
+      @http.Response::json({ "success": res.success })
     }
     "/dispatch" => {
       let ns = @cf_sys.DispatchNamespace::from_env(env, "DEMO_DISPATCH")
       let fetcher = ns.get(
         "worker-a",
-        args={ "x": "1" },
-        options={ "limits": { "cpuMs": 10 } },
+        args=@cf_sys.json_to_js({ "x": "1" }),
+        options=@cf_sys.json_to_js({ "limits": { "cpuMs": 10 } }),
       )
       let resp = fetcher.fetch(
         @cf_sys.js_from_string("https://worker.test/hello"),
       )
-      @http.Response::json({ "fetched": !@cf_sys.js_is_nullish(resp) })
+      @http.Response::json({
+        "fetched": !@cf_sys.js_is_nullish(resp.as_js_value()),
+      })
     }
     "/email" => {
       let mailer = @cf_sys.SendEmail::from_env(env, "DEMO_EMAIL")
-      let res = mailer.send(
+      let res = mailer.send_email(
         ({
           "from": "a@example.com",
           "to": "b@example.com",
@@ -684,39 +800,64 @@ pub async fn fetch(
           "text": "hello",
         } : Json),
       )
-      @http.Response::json(ToJson::to_json(res))
+      @http.Response::json({ "messageId": res.message_id })
     }
     "/container" => {
       let c = @cf_sys.Container::from_env(env, "DEMO_CONTAINER")
-      c.start(options={ "image": "img:1", "enableInternet": false })
+      c.start(
+        options=@cf_sys.json_to_js({ "image": "img:1", "enableInternet": false }),
+      )
       c.monitor()
       c.signal(15.0)
       let tcp = c.get_tcp_port(8080.0)
       let tcp_resp = tcp.fetch(
         @cf_sys.js_from_string("https://container.test/"),
       )
-      c.set_inactivity_timeout(5000.0)
-      let exec_out = c.exec(["echo", "hi"], options={ "cwd": "/app" })
-      let exec_json = @cf_sys.js_to_json(exec_out)
-      let inspected = c.inspect().unwrap_or(Json::null())
-      c.destroy(error="done")
+      c.set_inactivity_timeout(5000L)
+      let exec_out = c.exec(
+        ["echo", "hi"],
+        options=@cf_sys.json_to_js({ "cwd": "/app" }),
+      )
+      let exec_json = @runtime.js_val_to_json(exec_out.as_js_value())
+      let inspected : Json = match c.inspect() {
+        Some(info) => {
+          let labels_obj : Map[String, Json] = Map([])
+          for k, v in info.labels {
+            labels_obj.set(k, Json::string(v))
+          }
+          { "image": info.image, "labels": Json::object(labels_obj) }
+        }
+        None => Json::null()
+      }
+      c.destroy(error=@cf_sys.js_from_string("done"))
+      let images_obj : Map[String, Json] = Map([])
+      for k, v in c.images() {
+        images_obj.set(k, Json::string(v))
+      }
       @http.Response::json({
-        "tcp_ok": !@cf_sys.js_is_nullish(tcp_resp),
+        "tcp_ok": !@cf_sys.js_is_nullish(tcp_resp.as_js_value()),
         "exec": exec_json,
         "inspect": inspected,
         "running": c.running(),
-        "images": c.images(),
+        "images": Json::object(images_obj),
       })
     }
     "/worker-loader" => {
       let loader = @cf_sys.WorkerLoader::from_env(env, "DEMO_WORKER_LOADER")
-      let loaded = loader.load({
-        "compatibilityDate": "2024-01-01",
-        "mainModule": "index.js",
-        "modules": { "index.js": "export default {}" },
+      let loaded = loader.load(
+        @cf_sys.json_to_js({
+          "compatibilityDate": "2024-01-01",
+          "mainModule": "index.js",
+          "modules": { "index.js": "export default {}" },
+        }),
+      )
+      let got = loader.get(Some("named"), fn() {
+        @cf_sys.js_from_string("worker-code")
       })
-      let got = loader.get(Some("named"), @cf_sys.js_from_string("worker-code"))
-      @http.Response::json({ "loaded": loaded, "got": got })
+      @http.Response::json({
+        "loaded": @runtime.js_val_to_json(loaded.as_js_value()),
+        "got": @runtime.js_val_to_json(got.as_js_value()),
+      })
     }
     "/email-message" => {
       let mailer = @cf_sys.SendEmail::from_env(env, "DEMO_EMAIL")
@@ -728,7 +869,7 @@ pub async fn fetch(
       let from_val = msg.from()
       let to_val = msg.to()
       let _raw_stream = msg.raw()
-      let res = mailer.send(msg)
+      let res = mailer.send_email(msg)
       @http.Response::json({
         "from": from_val,
         "to": to_val,
@@ -737,11 +878,13 @@ pub async fn fetch(
     }
     "/browser-run" => {
       let browser = @cf_sys.BrowserRun::from_env(env, "DEMO_BROWSER")
-      let fetched = browser.fetch("https://example.com/")
+      let fetched = browser.fetch(
+        @cf_sys.js_from_string("https://example.com/"),
+      )
       let fetched_text = fetched.text()
       let shot = browser.quick_action(
-        @cf_sys.BrowserRunQuickAction::Screenshot,
-        { "url": "https://example.com" },
+        "screenshot",
+        @cf_sys.json_to_js({ "url": "https://example.com" }),
       )
       let shot_ct = shot.headers().get("content-type").unwrap_or("")
       let acq = browser.acquire(
@@ -754,7 +897,9 @@ pub async fn fetch(
         "shot_ct": shot_ct,
         "session_id": acq.session_id,
         "max_sessions": limits.max_concurrent_sessions,
-        "closed": ToJson::to_json(closed),
+        "closed": {
+          "status": @cf_sys.js_as_string(closed.status.to_js_value()),
+        },
       })
     }
     "/cf-1-2-bindings" => {
@@ -793,10 +938,7 @@ pub async fn fetch(
       let artifacts = @cf_sys.Artifacts::from_env(env, "DEMO_ARTIFACTS")
       let repo = artifacts.get("my-repo")
       let repo_info = repo.info()
-      let token = repo.create_token(
-        scope=@cf_sys.ArtifactsTokenScope::Read,
-        ttl=300.0,
-      )
+      let token = repo.create_token(scope="read", ttl=300.0)
 
       // 5. Flagship
       let flags = @cf_sys.Flagship::from_env(env, "DEMO_FLAGSHIP")
@@ -848,14 +990,19 @@ pub async fn fetch(
 
       // 10. K2Producer
       let k2 = @cf_sys.K2Producer::from_env(env, "DEMO_K2")
-      let k2_res = k2.send([
-        @cf_sys.K2Record::new(content=b"hello-k2", headers=[("x-key", "v1")]),
-      ])
+      let k2_res = k2.send(
+        @cf_sys.js_array_from_values([
+          @cf_sys.K2Record::new(
+            content=@cf_sys.js_from_bytes(b"hello-k2"),
+            headers={ "x-key": "v1" },
+          ).to_js_value(),
+        ]),
+      )
 
       // 11. OtlpIngester
       let otlp = @cf_sys.OtlpIngester::from_env(env, "DEMO_OTLP")
-      let otlp_resp = otlp.ingest_bytes(
-        b"\x0a\x00",
+      let otlp_resp = otlp.ingest(
+        @cf_sys.js_from_bytes(b"\x0a\x00"),
         options=@cf_sys.OtlpIngestOptions::new(
           content_type=@cf_sys.OtlpContentType::Protobuf,
         ),
@@ -864,7 +1011,9 @@ pub async fn fetch(
 
       // 12. FederatedCredentialBinding & AwsCredentialBinding
       let fed = @cf_sys.FederatedCredentialBinding::from_env(env, "DEMO_FED")
-      let fed_resp = fed.fetch("https://api.anthropic.com/v1/messages")
+      let fed_resp = fed.fetch(
+        @cf_sys.js_from_string("https://api.anthropic.com/v1/messages"),
+      )
       let fed_status = fed_resp.status()
       let aws = @cf_sys.AwsCredentialBinding::from_env(env, "DEMO_AWS")
       let aws_resp = aws.handle_response(
@@ -873,14 +1022,17 @@ pub async fn fetch(
           protocol="https:",
           hostname="s3.us-east-1.amazonaws.com",
           path="/bucket/key",
-          headers=[("host", "s3.us-east-1.amazonaws.com")],
+          headers={ "host": "s3.us-east-1.amazonaws.com" },
         ),
       )
       let aws_status = aws_resp.status_code()
 
       @http.Response::json({
-        "ai_search": ai_search_res,
-        "ai_item": ai_item_info,
+        "ai_search": @runtime.js_val_to_json(ai_search_res),
+        "ai_item": {
+          "id": ai_item_info.id,
+          "status": @cf_sys.js_as_string(ai_item_info.status.to_js_value()),
+        },
         "ai_job_id": ai_job.id,
         "memory_id": remembered.id,
         "recall_answer": recalled.answer,
@@ -901,8 +1053,7 @@ pub async fn fetch(
       })
     }
     "/workers-builtins" => {
-      // 1. Top-level wait_until without ctx (also verifies WasmGC keeps request
-      //    handleScope open across @cf_sys.wait_until after fetch returns).
+      // 1. Top-level wait_until without ctx.
       let kv = @cf_sys.KVNamespace::from_env(env, "DEMO_KV")
       @cf_sys.wait_until(async fn() noraise {
         @runtime.sleep_ms(10) catch {

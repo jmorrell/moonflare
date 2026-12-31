@@ -5,7 +5,6 @@ export default defineConfig({
     name: "moonflare-cf-workflows",
     entrypoint: "./entry.mjs",
     compatibilityDate: "2026-03-01",
-    compatibilityFlags: ["wasm_esm_integration_builtins"],
     env: {
       ORDER_WORKFLOW: bindings.workflow({
         name: "order-workflow",
