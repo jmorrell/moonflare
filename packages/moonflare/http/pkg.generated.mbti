@@ -220,12 +220,9 @@ pub async fn StreamWriter::close(Self) -> Unit raise @cf_sys.CfError
 pub async fn StreamWriter::write_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
 pub async fn StreamWriter::write_text(Self, String) -> Unit raise @cf_sys.CfError
 
-pub extenum TypedBox {
-}
-
 type TypedKey[T]
 pub fn[T] TypedKey::name(Self[T]) -> String
-pub fn[T] TypedKey::new(name? : String, box~ : (T) -> TypedBox, unbox~ : (TypedBox) -> T?) -> Self[T]
+pub fn[T] TypedKey::new(String) -> Self[T]
 
 pub struct Url {
   raw : String

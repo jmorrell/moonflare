@@ -1,2 +1,2 @@
 ///|
-pub using @http { type TypedBox, type TypedKey }
+pub using @http { type TypedKey }

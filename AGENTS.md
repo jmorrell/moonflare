@@ -82,7 +82,7 @@ moonflare/                        # moon.work workspace root
 │   │   └── bindings.generated.mbt# Generated direct JS extern bindings
 │   └── moonflare/                # jmorrell/moonflare module (supported_targets = "js")
 │       ├── moon.mod
-│       ├── cf/                   # Auto-re-exports jmorrell/cf_sys as @cf (plus TypedBox/TypedKey)
+│       ├── cf/                   # Auto-re-exports jmorrell/cf_sys as @cf (plus TypedKey)
 │       ├── runtime/              # CPS async runtime (%async.suspend), Env, ExecutionContext, logging, timers
 │       ├── http/                 # Unified Request, Response, Headers, &ToHeaders, Html <+, Url, Method, Streams, SSE, Cookies, V8 FormData, CfProperties, Cors, TypedKey
 │       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)

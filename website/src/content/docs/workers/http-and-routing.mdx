@@ -323,9 +323,9 @@ Routing behavior:
 
 Compose feature routers with `Router::mount(prefix, sub)`. The prefix is normalized (`"/api/v1/"` → `"/api/v1"`), matches both the exact prefix (where `sub` sees `"/"`) and nested paths (where `sub` sees the remaining suffix), and never matches partial segment names like `"/api/v10"`.
 
-### Typed Per-Request Locals (`TypedBox` + `TypedKey[T]`)
+### Typed Per-Request Locals (`TypedKey[T]`)
 
-Pass typed state from middleware to route handlers and mounted sub-routers without unsafe casts by extending `@http.TypedBox` (also re-exported from `@cf`) and allocating a `TypedKey[T]`:
+Pass typed state from middleware to route handlers and mounted sub-routers without `extenum` boilerplate or unsafe casts by allocating a `TypedKey[T]` (also re-exported from `@cf`):
 
 ```moonbit
 #derive(ToJson, FromJson, Eq, Debug)
@@ -334,17 +334,8 @@ pub(all) struct SessionUser {
   username : String
 }
 
-extenum @http.TypedBox += {
-  MagpieUser(SessionUser)
-}
-
 let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
-  name="magpie_user",
-  box=user => MagpieUser(user),
-  unbox=b => match b {
-    MagpieUser(user) => Some(user)
-    _ => None
-  },
+  "magpie_user",
 )
 ```
 

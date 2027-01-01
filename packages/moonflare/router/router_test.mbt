@@ -64,37 +64,13 @@ test "router generic Router[E], sync handlers, and on_error(Error)" {
 }
 
 ///|
-extenum @http.TypedBox += {
-  RouterTestStr(String)
-  RouterTestInt(Int)
-}
-
-///|
 fn make_str_key(name : String) -> @http.TypedKey[String] {
-  @http.TypedKey::new(
-    name~,
-    box=v => RouterTestStr(v),
-    unbox=b => {
-      match b {
-        RouterTestStr(v) => Some(v)
-        _ => None
-      }
-    },
-  )
+  @http.TypedKey::new(name)
 }
 
 ///|
 fn make_int_key(name : String) -> @http.TypedKey[Int] {
-  @http.TypedKey::new(
-    name~,
-    box=v => RouterTestInt(v),
-    unbox=b => {
-      match b {
-        RouterTestInt(v) => Some(v)
-        _ => None
-      }
-    },
-  )
+  @http.TypedKey::new(name)
 }
 
 ///|

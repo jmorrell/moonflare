@@ -8,22 +8,8 @@ test "cf re-export exposes CfError and helpers" {
 }
 
 ///|
-extenum @cf.TypedBox += {
-  CfTestTag(String)
-}
-
-///|
-test "cf re-export exposes TypedBox and TypedKey" {
-  let key : @cf.TypedKey[String] = @cf.TypedKey::new(
-    name="tag",
-    box=v => CfTestTag(v),
-    unbox=b => {
-      match b {
-        CfTestTag(v) => Some(v)
-        _ => None
-      }
-    },
-  )
+test "cf re-export exposes TypedKey" {
+  let key : @cf.TypedKey[String] = @cf.TypedKey::new("tag")
   assert_eq(key.name(), "tag")
 }
 

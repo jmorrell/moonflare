@@ -83,7 +83,7 @@ Source: [`examples/magpie-cookbook/router_api.mbt`](https://github.com/jmorrell/
 
 **Why this pattern works well in MoonFlare:**
 - **`@router.Router[AppEnv]`** threads the generated typed `AppEnv` through middleware, mounted sub-routers, and route handlers so every binding access is compile-checked.
-- **`TypedBox` + `TypedKey[T]`** passes authenticated user structs from middleware into mounted sub-routers without stringly-typed maps or unsafe casts.
+- **`TypedKey[T]`** passes authenticated user structs from middleware into mounted sub-routers without stringly-typed maps, `extenum` boilerplate, or unsafe casts.
 - **`&@http.ToHeaders`** lets every response constructor and outbound `fetch` accept `@http.Headers`, `Array[(String, String)]`, or `Map[String, String]` literals directly.
 - **Unified `@http.Request` / `@http.Response`** flows seamlessly across Worker `fetch`, `UserArchiveStub::fetch_request`, `ResizeImageClient::fetch`, and outbound `@bindings.fetch` / `@bindings.fetch_request`.
 - **`Request::form_data()`** delegates to V8's native `FormData` parser with built-in 16 MiB body size and 1,000-part caps.
@@ -98,19 +98,8 @@ pub(all) struct SessionUser {
   plan : String
 }
 
-extenum @http.TypedBox += {
-  MagpieUser(SessionUser)
-}
-
 pub let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
-  name="magpie_user",
-  box=user => MagpieUser(user),
-  unbox=boxed => {
-    match boxed {
-      MagpieUser(user) => Some(user)
-      _ => None
-    }
-  },
+  "magpie_user",
 )
 
 pub async fn require_auth(

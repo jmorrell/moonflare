@@ -4,7 +4,7 @@ Write Cloudflare Workers in MoonBit targeting JavaScript on V8 (`supported_targe
 
 Packages:
 
-- `jmorrell/moonflare/cf` (`@cf`, auto-re-exports `jmorrell/cf_sys` plus `TypedBox` / `TypedKey`)
+- `jmorrell/moonflare/cf` (`@cf`, auto-re-exports `jmorrell/cf_sys` plus `TypedKey`)
 - `jmorrell/moonflare/runtime` (CPS async runtime, `Env`, `ExecutionContext`, structured logging, timers)
 - `jmorrell/moonflare/http` (unified `Request`, `Response`, `Headers`, `&ToHeaders`, auto-escaping `Html <+`, `Url`, `Method`, `ReadableStream`, SSE, Cookies, native V8 `FormData`, `CfProperties`, `Cors`)
 - `jmorrell/moonflare/router` (optional async HTTP router with `:params`, `*wildcards`, `mount`, middleware, `TypedKey` locals, and OTel span route tracing)

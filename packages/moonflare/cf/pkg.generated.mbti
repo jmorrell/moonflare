@@ -639,8 +639,6 @@ pub using @cf_sys {type TracingSpanStatus}
 
 pub using @cf_sys {type TracingSpanStatusCode}
 
-pub using @http {type TypedBox}
-
 pub using @http {type TypedKey}
 
 pub using @cf_sys {type URL}

@@ -209,7 +209,7 @@ pub struct Request {
   http_method : Method
   url : Url
   priv mut params : Map[String, String]?
-  priv locals : Map[Int32, TypedBox]
+  priv locals : Map[Int, () -> Unit]
   priv raw_req : @cf_sys.JsValue?
   priv fallback_headers : Headers?
   priv fallback_cf : @cf_sys.JsValue
@@ -554,14 +554,20 @@ pub fn[T] Request::set_local(
   key : TypedKey[T],
   value : T,
 ) -> Unit {
-  self.locals.set(key.id, (key.box)(value))
+  self.locals.set(key.id, fn() { key.slot.val = Some(value) })
 }
 
 ///|
 /// Look up a typed value from this request's per-request locals map.
 pub fn[T] Request::get_local(self : Request, key : TypedKey[T]) -> T? {
   match self.locals.get(key.id) {
-    Some(boxed) => (key.unbox)(boxed)
+    Some(load) => {
+      key.slot.val = None
+      load()
+      let val = key.slot.val
+      key.slot.val = None
+      val
+    }
     None => None
   }
 }

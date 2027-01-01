@@ -28,22 +28,10 @@ pub(all) struct LinkPreview {
 }
 
 ///|
-/// Extend `@http.TypedBox` so middleware can share typed auth state with
-/// downstream handlers and mounted sub-routers without unsafe casts.
-extenum @http.TypedBox += {
-  MagpieUser(SessionUser)
-}
-
-///|
+/// Typed key for sharing authenticated user state with downstream handlers
+/// and mounted sub-routers without unsafe casts.
 pub let auth_user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new(
-  name="magpie_user",
-  box=user => MagpieUser(user),
-  unbox=boxed => {
-    match boxed {
-      MagpieUser(user) => Some(user)
-      _ => None
-    }
-  },
+  "magpie_user",
 )
 
 ///|

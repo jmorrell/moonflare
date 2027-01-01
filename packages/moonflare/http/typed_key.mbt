@@ -1,16 +1,4 @@
 ///|
-/// Open extensible sum type for storing typed per-request values inside
-/// `@http.Request` locals without unsafe casts.
-///
-/// Packages define their own variants using:
-/// ```moonbit
-/// extenum @http.TypedBox += {
-///   UserId(Int)
-/// }
-/// ```
-pub extenum TypedBox
-
-///|
 let next_typed_key_id : Ref[Int] = Ref(0)
 
 ///|
@@ -18,20 +6,15 @@ let next_typed_key_id : Ref[Int] = Ref(0)
 struct TypedKey[T] {
   id : Int
   name : String
-  box : (T) -> TypedBox
-  unbox : (TypedBox) -> T?
+  slot : Ref[T?]
 }
 
 ///|
 /// Create a new uniquely-identified `TypedKey[T]`.
-pub fn[T] TypedKey::new(
-  name~ : String = "unnamed",
-  box~ : (T) -> TypedBox,
-  unbox~ : (TypedBox) -> T?,
-) -> TypedKey[T] {
+pub fn[T] TypedKey::new(name : String) -> TypedKey[T] {
   let id = next_typed_key_id.val
   next_typed_key_id.val = id + 1
-  { id, name, box, unbox }
+  { id, name, slot: Ref(None) }
 }
 
 ///|
