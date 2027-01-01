@@ -221,7 +221,7 @@ See the [Vectorize client API](https://developers.cloudflare.com/vectorize/refer
 
 ## Cloudflare Images
 
-Configure `IMAGES: bindings.images()`. `ImagesBinding::input` takes a `@cf.ReadableStream` directly (e.g. `obj.body()` from R2 or `stream.to_cf_sys()` from a request), and `ImageTransformationResult::image()` returns a `@cf.ReadableStream`:
+Configure `IMAGES: bindings.images()`. `ImagesBinding::input` takes a `@cf.ReadableStream` directly (identical to `@http.ReadableStream`, e.g. `obj.body()` from R2 or `req.body_stream()` from a request), and `ImageTransformationResult::image()` returns a `@cf.ReadableStream` you can pass straight to `@http.Response::stream`:
 
 ```moonbit
 pub async fn resize_r2_image(
@@ -237,8 +237,7 @@ pub async fn resize_r2_image(
         .input(obj.body())
         .transform(@cf.ImageTransform::new(width~, fit=@cf.ImageFit::ScaleDown))
         .output(@cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0))
-      let stream = @http.ReadableStream::from_cf_sys(out.image())
-      @http.Response::stream(stream, content_type=out.content_type())
+      @http.Response::stream(out.image(), content_type=out.content_type())
     }
   }
 }

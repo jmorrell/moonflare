@@ -60,9 +60,9 @@ moonfmt -w <path/to/file.mbt>
   node tools/cf-sys-gen/generate.ts --dump-ir=/tmp/ir.json # write IR JSON to file for debugging
   ```
 - Hand-written ergonomic layers live in:
-  - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, unified rich `CfError` (preserving JS `name`, `stack`, `retryable`, `overloaded`, `cause`, `raw` across sync and async FFI), `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
+  - `packages/cf_sys/core.mbt` — `JsValue`, `JsPromise`, unified rich `CfError` (preserving JS `name`, `stack`, `retryable`, `overloaded`, `cause`, `raw` across sync and async FFI), `EnvLike`, `SpanAttrValue`, `SendEmailInput`, `EmailMessageBody`, `CryptoAlgorithm`, `R2HttpMetadataInput`, `R2ConditionalInput`, reject-scope async safety, singletons (`tracing`, `cache`, `crypto`, `caches`, `env`, `exports`, `wait_until`, `with_env*`, `with_exports*`), Web & runtime constructors (`EmailMessage::new`, `RpcStub::new`, `Headers::new`, `Request::new`, `Response::new`).
   - `packages/cf_sys/sql.mbt` — `SqlQuery <+`, `ToSqlValue`, `write_in`, `append`, `write_raw`, `decode_sql_row` (unified SQL `NULL` → `Option[T]`), `sql_value_to_js` (enforcing IEEE-754 safe integer range `±(2^53 - 1)` on `Int64`), and D1 `SqlQuery` / `bind_params` helpers.
-  - `packages/cf_sys/extensions.mbt` — `SqlValue` and ergonomic typed helpers for KV, D1, R2 (`get_object`, `get_conditional -> R2GetResult`, `put_stream`, `get_as`, `put_value`, `delete_key`/`delete_keys`), Queue (`send_text`, `send_json`, `send_value`, `send_bytes`, `send_batch_values`), Vectorize (`query_vector`, `upsert_vectors`, `insert_vectors`), AI (`run_json`, `run_as`, `run_bytes`), Cache (`match_url`, `put_url`, `delete_url`), `RateLimit::is_allowed`, `Span::set_attr`, `WorkflowInstance::send_event_value`, `SendEmail::send_email`, etc.
+  - `packages/cf_sys/extensions.mbt` — `SqlValue` and ergonomic typed helpers for `ReadableStream` (`read_all`, `default_reader`) & `ReadableStreamDefaultReader::read_bytes`, KV, D1, R2 (`get_object`, `get_conditional -> R2GetResult`, `put_stream`, `get_as`, `put_value`, `delete_key`/`delete_keys`), Queue (`send_text`, `send_json`, `send_value`, `send_bytes`, `send_batch_values`), Vectorize (`query_vector`, `upsert_vectors`, `insert_vectors`), AI (`run_json`, `run_as`, `run_bytes`), Cache (`match_url`, `put_url`, `delete_url`), `RateLimit::is_allowed`, `Span::set_attr`, `WorkflowInstance::send_event_value`, `SendEmail::send_email`, etc.
 
 ---
 
@@ -84,7 +84,7 @@ moonflare/                        # moon.work workspace root
 │       ├── moon.mod
 │       ├── cf/                   # Auto-re-exports jmorrell/cf_sys as @cf (plus TypedKey)
 │       ├── runtime/              # CPS async runtime (%async.suspend), Env, ExecutionContext, logging, timers
-│       ├── http/                 # Unified Request, Response, Headers, &ToHeaders, Html <+, Url, Method, Streams, SSE, Cookies, V8 FormData, CfProperties, Cors, TypedKey
+│       ├── http/                 # Unified Request (direct IncomingRequestCfProperties), Response, Headers, &ToHeaders, Html <+, Url, Method, unified ReadableStream, SSE, Cookies, V8 FormData, Cors, TypedKey
 │       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)
 │       ├── bindings/             # Entrypoint registration & runtime bridges (DurableObject + SQLite/SyncKv/transaction_sync/WS Hibernation/DurableObjectConfig::retryable, WorkerEntrypoint, WorkflowEntrypoint + NonRetryableError, PipelineTransformationEntrypoint, on_scheduled/queue/tail/email, WebSockets, TCP Sockets, outbound fetch/fetch_request, StructuredValue)
 │       └── testing/              # Pure-MoonBit in-memory TestEnv doubles for `moon test`

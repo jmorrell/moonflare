@@ -207,7 +207,7 @@ pub async fn fetch(
       let status = workflow.get(id).status()
       let status_label = @cf.js_as_string(status.status.to_js_value())
       let output = match status.output {
-        Some(out_js) => @runtime.js_val_to_json(out_js)
+        Some(out_js) => @cf.js_to_json(out_js)
         None => Json::null()
       }
       @http.Response::json({ "status": status_label, "output": output })

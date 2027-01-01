@@ -203,9 +203,8 @@ pub async fn ResizeImage::fetch(
         .input(obj.body())
         .transform(@cf.ImageTransform::new(width=props.width.to_double(), fit=@cf.ImageFit::ScaleDown))
         .output(@cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0))
-      let stream = @http.ReadableStream::from_cf_sys(out.image())
       @http.Response::stream(
-        stream,
+        out.image(),
         content_type=out.content_type(),
         headers=[("cache-control", "public, max-age=86400")],
       )

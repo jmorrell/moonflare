@@ -208,7 +208,8 @@ pub async fn require_auth(
     })
     .post("/imports/upload", handle_import_upload)
 
-  (@router.Router::new() : @router.Router[AppEnv])
+  let app : @router.Router[AppEnv] = @router.Router::new()
+  app
   .use_cors(cors)
   .get("/health", fn(req, _env, _ctx) {
     let colo = req.cf().colo.unwrap_or("local")
@@ -231,15 +232,17 @@ pub async fn require_auth(
   })
 ```
 
-And the top-level Worker `fetch` takes `env : AppEnv` directly — `moonflare/vite` wraps the raw runtime `env` with `AppEnv::from(raw_env)` automatically:
+And the top-level Worker `fetch` hoists the built router once and takes `env : AppEnv` directly — `moonflare/vite` wraps the raw runtime `env` with `AppEnv::from(raw_env)` automatically:
 
 ```moonbit
+let magpie_app : @router.Router[AppEnv] = build_magpie_router()
+
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
-  build_magpie_router().handle(req, env, ctx)
+  magpie_app.handle(req, env, ctx)
 }
 ```
 
@@ -286,7 +289,7 @@ pub async fn handle_import_upload(
       r2_key,
       archive_bytes,
       options=@cf.R2PutOptions::new(
-        http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
+        http_metadata=@cf.R2HTTPMetadata::new(content_type~),
         custom_metadata={ "user_id": user.id, "format": source_format },
       ),
     )
@@ -334,19 +337,31 @@ pub async fn fetch_link_preview(
 }
 ```
 
-Inspecting typed incoming Cloudflare request properties (`@cf.IncomingRequestCfProperties`) and forwarding a request with `@bindings.fetch_request`:
+Inspecting typed incoming Cloudflare request properties (`@cf.IncomingRequestCfProperties` returned directly by `req.cf()`) and streaming the forwarded response with `@bindings.fetch_request`:
 
 ```moonbit
-  let incoming = req.cf().as_incoming()
-  let colo = incoming.colo.unwrap_or("unknown")
-  let country = incoming.country.unwrap_or("XX")
-  let proto = incoming.http_protocol.unwrap_or("HTTP/1.1")
+pub async fn proxy_with_edge_metadata(
+  req : @http.Request,
+) -> @http.Response raise Error {
+  let cf = req.cf()
+  let colo = cf.colo.unwrap_or("unknown")
+  let country = cf.country.unwrap_or("XX")
+  let proto = cf.http_protocol.unwrap_or("HTTP/1.1")
 
   let upstream = @bindings.fetch_request(
     req,
     cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
     timeout_ms=10_000,
   )
+  if !upstream.ok() {
+    upstream.cancel()
+    return @http.Response::error("upstream unavailable", status=502)
+  }
+  upstream
+  .with_header("x-magpie-colo", colo)
+  .with_header("x-magpie-country", country)
+  .with_header("x-magpie-proto", proto)
+}
 ```
 
 ---
@@ -731,12 +746,12 @@ pub async fn archive_article_assets_to_r2(
   let raw_key = "users/\{user_id}/articles/\{article_id}/original.html"
   let raw_obj = bucket.put_stream(
     raw_key,
-    raw_html_stream.to_cf_sys(),
+    raw_html_stream,
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="text/html; charset=utf-8",
         cache_control="private, max-age=86400",
-      ).to_js_value(),
+      ),
       custom_metadata={ "article_id": article_id },
     ),
   )
@@ -748,7 +763,7 @@ pub async fn archive_article_assets_to_r2(
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="application/json; charset=utf-8",
-      ).to_js_value(),
+      ),
     ),
   )
   (
@@ -765,20 +780,18 @@ pub async fn serve_r2_asset_conditional(
   match req.header("if-none-match") {
     Some(if_none_match) => {
       let opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match).to_js_value(),
+        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
       )
       match bucket.get_conditional(r2_key, opts) {
-        @cf.R2GetResult::Found(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        @cf.R2GetResult::Found(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[
               ("etag", body.http_etag()),
               ("cache-control", "private, max-age=86400"),
             ],
           )
-        }
         @cf.R2GetResult::PreconditionFailed(meta) =>
           @http.Response::new(b"", status=304, headers=[
             ("etag", meta.http_etag()),
@@ -789,14 +802,12 @@ pub async fn serve_r2_asset_conditional(
     }
     None =>
       match bucket.get_object(r2_key) {
-        Some(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        Some(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[("etag", body.http_etag())],
           )
-        }
         None => @http.Response::not_found()
       }
   }
@@ -918,7 +929,7 @@ pub async fn EnrichArticleWorkflow::run(
             options=@cf.R2PutOptions::new(
               http_metadata=@cf.R2HTTPMetadata::new(
                 content_type="text/html; charset=utf-8",
-              ).to_js_value(),
+              ),
             ),
           )
         {
@@ -1079,8 +1090,7 @@ pub async fn ResizeImage::fetch(
           ),
         )
       let ct = out.content_type()
-      let stream = @http.ReadableStream::from_cf_sys(out.image())
-      @http.Response::stream(stream, content_type=ct, headers=[
+      @http.Response::stream(out.image(), content_type=ct, headers=[
         ("cache-control", "public, max-age=86400"),
       ])
     }

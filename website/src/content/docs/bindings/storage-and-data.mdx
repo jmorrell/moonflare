@@ -202,17 +202,15 @@ pub async fn serve_asset_conditional(
   match req.header("if-none-match") {
     Some(if_none_match) => {
       let opts = @cf.R2GetOptions::new(
-        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match).to_js_value(),
+        only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
       )
       match bucket.get_conditional(r2_key, opts) {
-        @cf.R2GetResult::Found(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        @cf.R2GetResult::Found(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[("etag", body.http_etag())],
           )
-        }
         @cf.R2GetResult::PreconditionFailed(meta) =>
           @http.Response::new(b"", status=304, headers=[("etag", meta.http_etag())])
         @cf.R2GetResult::Missing => @http.Response::not_found()
@@ -220,14 +218,12 @@ pub async fn serve_asset_conditional(
     }
     None =>
       match bucket.get_object(r2_key) {
-        Some(body) => {
-          let stream = @http.ReadableStream::from_cf_sys(body.body())
+        Some(body) =>
           @http.Response::stream(
-            stream,
+            body.body(),
             content_type="application/octet-stream",
             headers=[("etag", body.http_etag())],
           )
-        }
         None => @http.Response::not_found()
       }
   }
@@ -239,11 +235,11 @@ Upload an incoming `@http.ReadableStream` directly to R2 without buffering:
 ```moonbit
 let _ = bucket.put_stream(
   "uploads/raw.html",
-  stream.to_cf_sys(),
+  stream,
   options=@cf.R2PutOptions::new(
     http_metadata=@cf.R2HTTPMetadata::new(
       content_type="text/html; charset=utf-8",
-    ).to_js_value(),
+    ),
   ),
 )
 ```
@@ -262,7 +258,7 @@ pub async fn save_snapshot(
     options=@cf.R2PutOptions::new(
       http_metadata=@cf.R2HTTPMetadata::new(
         content_type="application/json; charset=utf-8",
-      ).to_js_value(),
+      ),
       custom_metadata={ "source": "magpie" },
     ),
   )
@@ -384,7 +380,7 @@ pub async fn recent_counts(env : AppEnv) -> Json raise Error {
   let res = env.analytics_sql().query_sql("SELECT count() AS total FROM events")
   {
     "rows": res.rows,
-    "data": Json::array(res.data.map(@runtime.js_val_to_json)),
+    "data": Json::array(res.data.map(@cf.js_to_json)),
   }
 }
 ```
