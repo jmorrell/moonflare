@@ -239,8 +239,8 @@ pub async fn enqueue_reindex_jobs(
 ///|
 pub async fn handle_reindex_batch(
   batch : @workers.MessageBatch,
-  env : AppEnv,
-  _ctx : @workers.ExecutionContext,
+  _env : AppEnv,
+  ctx : @workers.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
@@ -251,7 +251,9 @@ pub async fn handle_reindex_batch(
         batch.ack(msg.id)
       Some(job) =>
         try {
-          let archive = env.user_archive().get_by_name(job.user_id)
+          let archive = AppExports::from(ctx)
+            .user_archive()
+            .get_by_name(job.user_id)
           let _ = archive.get_article(job.article_id)
         } catch {
           _ => {
@@ -505,11 +507,11 @@ pub async fn handle_inbound_newsletter_email(
 /// Uses `stub.rpc_structured` directly so the error type stays `@cf.CfError`
 /// (generated typed stubs erase errors to `Error` for `@json.from_json`).
 pub async fn fetch_article_with_retry(
-  env : AppEnv,
+  ctx : @workers.ExecutionContext,
   user_id : String,
   article_id : String,
 ) -> @workers.StructuredValue raise @cf.CfError {
-  let stub = @workers.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
+  let stub = @workers.DurableObjectNamespace::from_exports(ctx, "UserArchive").get_by_name(
     user_id,
   )
   stub.rpc_structured("get_article", args=[

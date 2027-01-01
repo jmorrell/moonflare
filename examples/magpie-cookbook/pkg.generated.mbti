@@ -25,13 +25,13 @@ pub async fn enqueue_reindex_jobs(AppEnv, Array[ReindexJob]) -> Unit
 
 pub async fn fetch(@http.Request, AppEnv, @workers.ExecutionContext) -> @http.Response
 
-pub async fn fetch_article_with_retry(AppEnv, String, String) -> @cf_sys.StructuredValue raise @cf_sys.CfError
+pub async fn fetch_article_with_retry(@workers.ExecutionContext, String, String) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 pub async fn fetch_link_preview(String, AppEnv) -> LinkPreview
 
 pub async fn find_public_article(@cf_sys.D1Database, String) -> ReaderArticle?
 
-pub async fn forward_user_sync_socket(@http.Request, AppEnv, String) -> @http.Response
+pub async fn forward_user_sync_socket(@http.Request, @workers.ExecutionContext, String) -> @http.Response
 
 pub async fn generate_cover_image(AppEnv, String) -> Bytes
 
@@ -93,7 +93,6 @@ pub fn AppEnv::preview_api_key(Self) -> String raise @cf_sys.CfError
 pub fn AppEnv::r2_bucket(Self) -> @cf_sys.R2Bucket raise @cf_sys.CfError
 pub fn AppEnv::resize_image(Self) -> ResizeImageClient
 pub fn AppEnv::sessions(Self) -> @cf_sys.KVNamespace raise @cf_sys.CfError
-pub fn AppEnv::user_archive(Self) -> UserArchiveNamespace
 pub fn AppEnv::vectors(Self) -> @cf_sys.Vectorize raise @cf_sys.CfError
 
 type AppExports

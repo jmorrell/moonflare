@@ -11,10 +11,6 @@ export default defineConfig({
       SESSIONS: bindings.kv(),
       R2_BUCKET: bindings.r2(),
       DB: bindings.d1(),
-      USER_ARCHIVE: bindings.durableObject({
-        worker: "magpie-cookbook",
-        exportName: "UserArchive",
-      }),
       ENRICH_QUEUE: bindings.queue({ name: "magpie-enrich" }),
       ENRICH_WORKFLOW: bindings.workflow({
         name: "enrich-article",

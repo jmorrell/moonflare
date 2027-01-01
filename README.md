@@ -175,7 +175,7 @@ Full documentation lives at **[jmorrell.github.io/moonflare](https://jmorrell.gi
 - [From TypeScript to MoonBit](https://jmorrell.github.io/moonflare/start/from-typescript/) — side-by-side translation table for Workers developers.
 - [Workers for MoonBit Developers](https://jmorrell.github.io/moonflare/start/workers-for-moonbit/) — isolates, bindings, storage choices, and `workerd` mental model.
 - [Vite & Configuration](https://jmorrell.github.io/moonflare/start/vite/) — `moonflare()` plugin options and `AppEnv` / `AppExports` codegen.
-- [Why JS-Only (and When to Use Wasm)](https://jmorrell.github.io/moonflare/start/targets/) — why MoonFlare targets JS exclusively and how to integrate standalone Wasm kernels.
+- [Why JS Only](https://jmorrell.github.io/moonflare/start/why-js-only/) — why MoonFlare targets JS exclusively and how to integrate standalone Wasm kernels.
 - [Writing Workers](https://jmorrell.github.io/moonflare/workers/http-and-routing/) — HTTP & Routing, Entrypoints & RPC, Durable Objects, and Workflows.
 - [Bindings (`@cf`)](https://jmorrell.github.io/moonflare/bindings/overview/) — Storage & Data (KV, D1, R2, Cache, Hyperdrive), Platform & AI, and Observability.
 - [Testing](https://jmorrell.github.io/moonflare/testing/) — `@cloudflare/vitest-plugin` integration tests and `TestEnv` unit tests.

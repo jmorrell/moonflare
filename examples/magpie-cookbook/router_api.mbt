@@ -218,18 +218,18 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
       }
     })
     // Proxy authenticated library requests straight into the user's UserArchive DO
-    .get("/library/*rest", async fn(req, env, _ctx) {
+    .get("/library/*rest", async fn(req, _env, ctx) {
       let user = match req.get_local(auth_user_key) {
         Some(u) => u
         None =>
           return @http.Response::json({ "error": "Unauthorized" }, status=401)
       }
       let rest = req.param("rest").unwrap_or("")
-      let archive = env.user_archive().get_by_name(user.id)
+      let archive = AppExports::from(ctx).user_archive().get_by_name(user.id)
       archive.fetch(req.with_pathname("/" + rest))
     })
     // Save a bookmark via typed DO RPC and return 201 with &ToHeaders map literal
-    .post("/articles", async fn(req, env, _ctx) {
+    .post("/articles", async fn(req, _env, ctx) {
       let user = match req.get_local(auth_user_key) {
         Some(u) => u
         None =>
@@ -242,7 +242,7 @@ pub fn build_magpie_router() -> @router.Router[AppEnv] {
             status=400,
           )
       }
-      let archive = env.user_archive().get_by_name(user.id)
+      let archive = AppExports::from(ctx).user_archive().get_by_name(user.id)
       let article_id = @cf.crypto().random_uuid()
       let saved = archive.save_article(
         article_id,

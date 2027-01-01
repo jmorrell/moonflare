@@ -40,11 +40,6 @@ pub fn AppEnv::db(self : AppEnv) -> @cf.D1Database raise @cf.CfError {
 }
 
 ///|
-pub fn AppEnv::user_archive(self : AppEnv) -> UserArchiveNamespace {
-  { ns: @workers.durable_object(self.env, "USER_ARCHIVE"), }
-}
-
-///|
 pub fn AppEnv::enrich_queue(self : AppEnv) -> @cf.Queue raise @cf.CfError {
   @cf.Queue::from_env(self.env, "ENRICH_QUEUE")
 }

@@ -7,7 +7,7 @@ A [Durable Object](https://developers.cloudflare.com/durable-objects/concepts/wh
 
 A Durable Object binding follows a short flow:
 
-1. A binding such as `USER_ARCHIVE: bindings.durableObject(...)` creates a [namespace](https://developers.cloudflare.com/durable-objects/api/namespace/), exposed as `env.user_archive()`.
+1. For a Durable Object in the same Worker, declare it under `exports` (`exports.durableObject({ storage: "sqlite" })`) and access its [namespace](https://developers.cloudflare.com/durable-objects/api/namespace/) via `AppExports::from(ctx).user_archive()` — no `env.USER_ARCHIVE` self-binding needed. Use `bindings.durableObject(...)` (`env.user_archive()`) for cross-worker Durable Objects (which generate an untyped `@workers.DurableObjectNamespace` using `stub.rpc(...)` / `stub.fetch(...)`) or callers without an `ExecutionContext`.
 2. Call `get_by_name(user_id)` or `get_by_id(id)` on the namespace to get a [stub](https://developers.cloudflare.com/durable-objects/api/stub/) for one object.
 3. Call a typed RPC method (`stub.save_article(...)`) or forward HTTP / WebSocket requests (`stub.fetch(req)` / `stub.fetch(url)`).
 
@@ -33,22 +33,16 @@ A Durable Object can live in the Worker package or a subpackage. Re-export it fr
 
 ## Configuration and typed clients
 
-Configure both the export and the binding in `cloudflare.config.ts`:
+Configure the export in `cloudflare.config.ts` (and add an `env` binding only for cross-worker access or callers without `ctx`):
 
 ```ts
-import { bindings, defineConfig, exports } from "cf/config";
+import { defineConfig, exports } from "cf/config";
 
 export default defineConfig({
   worker: {
     name: "magpie-worker",
     entrypoint: "./src/worker.mbt",
     compatibilityDate: "2026-03-01",
-    env: {
-      USER_ARCHIVE: bindings.durableObject({
-        worker: "magpie-worker",
-        exportName: "UserArchive",
-      }),
-    },
     exports: {
       UserArchive: exports.durableObject({ storage: "sqlite" }),
     },
@@ -56,13 +50,13 @@ export default defineConfig({
 });
 ```
 
-Set `worker` to your own Worker's `name` (`magpie-worker`) so codegen emits a typed `UserArchiveNamespace` and `UserArchiveStub` on `AppEnv`:
+`moonflare()` emits a typed `UserArchiveNamespace` and `UserArchiveStub` on `AppExports` (and on `AppEnv` when you also declare a same-worker `bindings.durableObject({ worker: "magpie-worker", exportName: "UserArchive" })` binding):
 
 - `UserArchiveNamespace::get_by_name(name, location_hint?=)` and `get_by_id(id, location_hint?=)` return a `UserArchiveStub`.
 - `UserArchiveNamespace::new_unique_id(jurisdiction?=)` is synchronous and raises `@cf.CfError` (identical to `@workers.CfError`).
 - `UserArchiveStub` exposes unified `fetch(input : &@http.FetchInput, http_method?=, headers?=, body?=) -> @http.Response` (accepting `String`, `@http.Url`, or `@http.Request`) plus every eligible public, non-generic RPC method on `UserArchive`.
 
-Call an export without a self-binding through loopback [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports):
+Call your Worker's own export through loopback [`ctx.exports`](https://developers.cloudflare.com/workers/runtime-apis/context/#exports):
 
 ```moonbit
 let stub = AppExports::from(ctx).user_archive().get_by_name(user_id)
@@ -71,7 +65,7 @@ let stub = AppExports::from(ctx).user_archive().get_by_name(user_id)
 <details>
 <summary>Using Durable Objects without code generation</summary>
 
-Call `@workers.durable_object(env, "USER_ARCHIVE") -> @workers.DurableObjectNamespace` and use `get_by_name` / `get_by_id` / `new_unique_id`. `DurableObjectStub` exposes:
+Call `@workers.DurableObjectNamespace::from_exports(ctx, "UserArchive") -> @workers.DurableObjectNamespace` for a same-worker export (or `@workers.durable_object(env, "USER_ARCHIVE")` for cross-worker bindings and callers without an `ExecutionContext`), then use `get_by_name` / `get_by_id` / `new_unique_id`. `DurableObjectStub` exposes:
 
 | Method | Signature |
 | :--- | :--- |
@@ -216,21 +210,25 @@ pub impl @workers.DurableObject for UserArchive with init(ctx, env) {
 
 ### Concurrency and `block_concurrency_while`
 
-Cloudflare protects consecutive storage operations with input gates, while external I/O such as `fetch()` can interleave concurrent requests. Wrap multi-step async initialization or critical invariants in `ctx.block_concurrency_while`:
+Cloudflare protects consecutive storage operations with input gates, while external I/O such as `fetch()` or R2 reads can interleave concurrent requests. On SQLite-backed Durable Objects, `ctx.storage.sql` and `ctx.storage.kv` are synchronous — seed local state directly inside `ctx.storage.transaction_sync` without `async fn` or `block_concurrency_while`.
+
+The generated wrapper already runs `init` under `block_concurrency_while`, so reserve explicit `self.ctx.block_concurrency_while` calls for critical sections **outside `init`** that perform real async I/O:
 
 ```moonbit
-let total = ctx.block_concurrency_while(async fn() {
-  match (ctx.storage.get_as("cached_total") : Int?) {
-    Some(n) => n
-    None => {
-      ctx.storage.put_value("cached_total", 0)
-      0
+pub async fn UserArchive::refresh_defaults(
+  self : UserArchive,
+) -> String raise Error {
+  self.ctx.block_concurrency_while(async fn() {
+    let resp = @http.fetch("https://config.example.com/defaults.json")
+    if !resp.ok() {
+      fail("failed to load defaults: HTTP \{resp.status}")
     }
-  }
-})
+    let defaults = resp.read_text()
+    self.ctx.storage.kv.put_value("defaults", defaults)
+    defaults
+  })
+}
 ```
-
-The generated wrapper runs `init` under `block_concurrency_while` automatically.
 
 ## Alarms
 
@@ -318,10 +316,10 @@ Forward the full `@http.Request` directly to the Durable Object with `DurableObj
 ```moonbit
 pub async fn forward_sync_socket(
   req : @http.Request,
-  env : @workers.Env,
+  ctx : @workers.ExecutionContext,
   user_id : String,
 ) -> @http.Response raise Error {
-  let stub = @workers.durable_object(env, "USER_ARCHIVE").get_by_name(user_id)
+  let stub = @workers.DurableObjectNamespace::from_exports(ctx, "UserArchive").get_by_name(user_id)
   stub.fetch(req.with_pathname("/ws"))
 }
 ```
