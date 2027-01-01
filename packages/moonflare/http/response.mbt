@@ -179,6 +179,20 @@ pub fn Response::from_js(raw : @cf_sys.JsValue) -> Response {
 }
 
 ///|
+/// Wrap a `@cf_sys.Response` (for example from `@cf.caches()` or `@cf.fetch`)
+/// as a streaming `@http.Response` without buffering its body.
+pub fn Response::from_cf(resp : @cf_sys.Response) -> Response {
+  Response::from_js(resp.as_js_value())
+}
+
+///|
+/// Convert this `@http.Response` into a native `@cf_sys.Response` (for example
+/// to store in `@cf.caches()` via `cache.put_url(...)`).
+pub fn Response::to_cf(self : Response) -> @cf_sys.Response raise @cf_sys.CfError {
+  @cf_sys.Response::from_js_value(self.to_js_response())
+}
+
+///|
 pub fn Response::from_stream_js(
   stream : @cf_sys.JsValue,
   status~ : Int32 = 200,

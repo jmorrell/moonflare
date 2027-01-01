@@ -304,18 +304,14 @@ pub fn TestEnv::with_fetch_mock(
 pub fn test_request(
   url : String,
   http_method~ : String = "GET",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
   body~ : Bytes = b"",
 ) -> @http.Request {
-  let h = @http.Headers::new()
-  for pair in headers {
-    h.append(pair.0, pair.1)
-  }
   @http.Request::new(
     @http.Method::parse(http_method),
     @http.Url::parse(url),
-    headers=h,
-    body=body,
+    headers?,
+    body~,
   )
 }
 
@@ -325,24 +321,18 @@ pub fn test_json_request(
   url : String,
   body : Json,
   http_method~ : String = "POST",
-  headers~ : Array[(String, String)] = [],
+  headers? : &@http.ToHeaders,
 ) -> @http.Request {
-  let mut has_content_type = false
-  for pair in headers {
-    if pair.0.equal_ignore_ascii_case("content-type") {
-      has_content_type = true
-    }
+  let out_headers = match headers {
+    Some(h) => @http.Headers::from(h)
+    None => @http.Headers::new()
   }
-  let out_headers : Array[(String, String)] = []
-  if !has_content_type {
-    out_headers.push(("content-type", "application/json"))
-  }
-  for pair in headers {
-    out_headers.push(pair)
+  if !out_headers.has("content-type") {
+    out_headers.set("content-type", "application/json")
   }
   test_request(
     url,
-    http_method=http_method,
+    http_method~,
     headers=out_headers,
     body=@runtime.encode_utf8(@runtime.stringify_json(body)),
   )

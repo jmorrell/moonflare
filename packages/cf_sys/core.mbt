@@ -1808,6 +1808,154 @@ pub impl R2ConditionalInput for JsValue with to_js_r2_conditional(self) {
 }
 
 ///|
+/// Conversion trait for `headers` accepted by `RequestInit::new`,
+/// `ResponseInit::new`, and `Headers::from` (`Headers`, `Array[(String, String)]`,
+/// `Map[String, String]`, or raw `JsValue`).
+pub(open) trait HeadersInput {
+  fn to_js_headers(Self) -> JsValue
+}
+
+///|
+pub impl HeadersInput for Headers with to_js_headers(self) {
+  self.as_js_value()
+}
+
+///|
+pub impl HeadersInput for Array[(String, String)] with to_js_headers(self) {
+  headers_init_to_js(self)
+}
+
+///|
+pub impl HeadersInput for Map[String, String] with to_js_headers(self) {
+  string_map_to_js(self)
+}
+
+///|
+pub impl HeadersInput for JsValue with to_js_headers(self) {
+  self
+}
+
+///|
+/// Conversion trait for structured JSON/JS payloads accepted by options fields
+/// such as `KVNamespacePutOptions.metadata`, `WorkflowInstanceCreateOptions.params`,
+/// `VectorizeQueryOptions.filter`, and `VectorizeVector::new(metadata=...)`
+/// (`Json`, `Map[String, V]`, `Array[V]`, primitives, or raw `JsValue`).
+pub(open) trait JsInput {
+  fn to_js_input(Self) -> JsValue
+}
+
+///|
+pub impl JsInput for Json with to_js_input(self) {
+  json_to_js_value(self)
+}
+
+///|
+pub impl JsInput for JsValue with to_js_input(self) {
+  self
+}
+
+///|
+pub impl JsInput for String with to_js_input(self) {
+  js_from_string(self)
+}
+
+///|
+pub impl JsInput for Bool with to_js_input(self) {
+  js_from_bool(self)
+}
+
+///|
+pub impl JsInput for Int with to_js_input(self) {
+  js_from_int(self)
+}
+
+///|
+pub impl JsInput for Int64 with to_js_input(self) {
+  js_from_int64(self)
+}
+
+///|
+pub impl JsInput for Double with to_js_input(self) {
+  js_from_double(self)
+}
+
+///|
+pub impl[V : @json.ToJson] JsInput for Map[String, V] with to_js_input(self) {
+  let obj = js_object_new()
+  for k, v in self {
+    js_object_set(obj, k, json_to_js_value(ToJson::to_json(v)))
+  }
+  obj
+}
+
+///|
+pub impl[V : @json.ToJson] JsInput for Array[V] with to_js_input(self) {
+  let arr = js_array_new()
+  for v in self {
+    js_array_push(arr, json_to_js_value(ToJson::to_json(v)))
+  }
+  arr
+}
+
+///|
+/// Conversion trait for `VectorizeQueryOptions.return_metadata`
+/// (`"none"` / `"indexed"` / `"all"`, `Bool`, or raw `JsValue`).
+pub(open) trait VectorizeReturnMetadataInput {
+  fn to_js_return_metadata(Self) -> JsValue
+}
+
+///|
+pub impl VectorizeReturnMetadataInput for String with to_js_return_metadata(
+  self,
+) {
+  js_from_string(self)
+}
+
+///|
+pub impl VectorizeReturnMetadataInput for Bool with to_js_return_metadata(self) {
+  js_from_bool(self)
+}
+
+///|
+pub impl VectorizeReturnMetadataInput for JsValue with to_js_return_metadata(
+  self,
+) {
+  self
+}
+
+///|
+/// Conversion trait for `AnalyticsEngineDataPoint.indexes` and `.blobs`
+/// elements (`String`, `Bytes`, `String?`, `Bytes?`, or raw `JsValue`).
+pub(open) trait AnalyticsDataInput {
+  fn to_js_analytics_data(Self) -> JsValue
+}
+
+///|
+pub impl AnalyticsDataInput for String with to_js_analytics_data(self) {
+  js_from_string(self)
+}
+
+///|
+pub impl AnalyticsDataInput for Bytes with to_js_analytics_data(self) {
+  js_from_bytes(self)
+}
+
+///|
+pub impl[T : AnalyticsDataInput] AnalyticsDataInput for T? with to_js_analytics_data(
+  self,
+) {
+  match self {
+    Some(v) => v.to_js_analytics_data()
+    None => js_null()
+  }
+}
+
+///|
+pub impl AnalyticsDataInput for JsValue with to_js_analytics_data(self) {
+  self
+}
+
+///|
 extern "js" fn ffi_email_message_ctor_new(
   from : String,
   to : String,

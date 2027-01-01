@@ -593,3 +593,22 @@ async test "TestEnv nested run_async inside ctx.wait_until rejected without dead
   }
   assert_eq(nested_err.val, true)
 }
+
+///|
+test "test_request and test_json_request accept Map headers via &ToHeaders" {
+  let req = test_request(
+    "https://example.com/check",
+    http_method="OPTIONS",
+    headers={ "origin": "https://magpie.app", "x-req": "1" },
+  )
+  assert_eq(req.header("origin"), Some("https://magpie.app"))
+  assert_eq(req.header("x-req"), Some("1"))
+
+  let json_req = test_json_request(
+    "https://example.com/items",
+    { "title": "hello" },
+    headers={ "x-auth": "tok" },
+  )
+  assert_eq(json_req.header("content-type"), Some("application/json"))
+  assert_eq(json_req.header("x-auth"), Some("tok"))
+}

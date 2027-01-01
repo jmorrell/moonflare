@@ -219,12 +219,23 @@ export function emitSharedTypes(ir: Ir): string {
     out.push(...docLines(en.doc || `TypeScript literal union \`${en.name}\`.`), "#derive(Eq, Debug)", `pub(all) enum ${en.name} {`);
     for (const m of en.members) out.push(`  ${m.name}`);
     if (isStr) out.push(`  ${fallbackName}(String)`);
-    out.push("}", "", "///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
-    for (const m of en.members) {
-      out.push(`    ${en.name}::${m.name} => ${isStr ? `js_from_string(${JSON.stringify(m.value)})` : `js_from_double(${formatMbtDouble(m.value)})`}`);
+    out.push("}", "");
+    if (isStr) {
+      out.push("///|", `pub fn ${en.name}::to_string(self : ${en.name}) -> String {`, "  match self {");
+      for (const m of en.members) {
+        out.push(`    ${en.name}::${m.name} => ${JSON.stringify(m.value)}`);
+      }
+      out.push(`    ${en.name}::${fallbackName}(s) => s`, "  }", "}", "");
+      out.push("///|", `pub impl Show for ${en.name} with output(self, logger) {`, "  logger.write_string(self.to_string())", "}", "");
+      out.push("///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  js_from_string(self.to_string())", "}", "");
+    } else {
+      out.push("///|", `pub fn ${en.name}::to_js_value(self : ${en.name}) -> JsValue {`, "  match self {");
+      for (const m of en.members) {
+        out.push(`    ${en.name}::${m.name} => js_from_double(${formatMbtDouble(m.value)})`);
+      }
+      out.push("  }", "}", "");
     }
-    if (isStr) out.push(`    ${en.name}::${fallbackName}(s) => js_from_string(s)`);
-    out.push("  }", "}", "", "///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`);
+    out.push("///|", `pub fn ${en.name}::from_js_value(v : JsValue) -> ${en.name} raise CfError {`);
     if (isStr) {
       out.push("  if js_is_nullish(v) {", `    raise CfError::from_message("Expected string for ${en.name}")`, "  }");
     }
@@ -287,7 +298,8 @@ export function emitSharedTypes(ir: Ir): string {
       out.push(`pub fn ${st.name}::new(`);
       for (const f of st.fields) {
         if (f.inputTrait) {
-          out.push(f.required ? `  ${f.mbtName}~ : &${f.inputTrait.trait},` : `  ${f.mbtName}? : &${f.inputTrait.trait},`);
+          const traitType = f.inputTrait.isArray ? `Array[&${f.inputTrait.trait}]` : `&${f.inputTrait.trait}`;
+          out.push(f.required ? `  ${f.mbtName}~ : ${traitType},` : `  ${f.mbtName}? : ${traitType},`);
         } else {
           out.push(f.required ? `  ${f.mbtName}~ : ${mbtType(f.type)},` : `  ${f.mbtName}? : ${mbtType(f.type.kind === "option" ? f.type.inner : f.type)},`);
         }
@@ -298,6 +310,11 @@ export function emitSharedTypes(ir: Ir): string {
       "  {",
       ...st.fields.map((f) => {
         if (!f.inputTrait) return `    ${f.mbtName},`;
+        if (f.inputTrait.isArray) {
+          return f.required
+            ? `    ${f.mbtName}: ${f.mbtName}.map(fn(__v) { __v.${f.inputTrait.method}() }),`
+            : `    ${f.mbtName}: match ${f.mbtName} { Some(__arr) => Some(__arr.map(fn(__v) { __v.${f.inputTrait.method}() })); None => None },`;
+        }
         return f.required
           ? `    ${f.mbtName}: ${f.mbtName}.${f.inputTrait.method}(),`
           : `    ${f.mbtName}: match ${f.mbtName} { Some(__v) => Some(__v.${f.inputTrait.method}()); None => None },`;
@@ -446,7 +463,7 @@ export function emitJsBindings(ir: Ir): string {
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
   const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
-  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "ToSqlValue"];
+  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "VectorizeReturnMetadataInput", "AnalyticsDataInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
     "env", "exports", "wait_until", "wait_until_promise", "with_env", "with_env_async", "with_exports", "with_exports_async",

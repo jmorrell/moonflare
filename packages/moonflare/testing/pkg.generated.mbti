@@ -10,9 +10,9 @@ import {
 }
 
 // Values
-pub fn test_json_request(String, @json.Json, http_method? : String, headers? : Array[(String, String)]) -> @http.Request
+pub fn test_json_request(String, @json.Json, http_method? : String, headers? : &@http.ToHeaders) -> @http.Request
 
-pub fn test_request(String, http_method? : String, headers? : Array[(String, String)], body? : Bytes) -> @http.Request
+pub fn test_request(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Request
 
 // Errors
 

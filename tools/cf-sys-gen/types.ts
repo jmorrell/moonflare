@@ -50,6 +50,7 @@ export interface EnvBindingIr {
 export interface OptionFieldTraitSpec {
   trait: string;
   method: string;
+  isArray?: boolean;
 }
 
 /** Shape of `tools/cf-sys-gen/manifest.json`. */

@@ -58,6 +58,7 @@ pub fn Headers::get_all(Self, String) -> Array[String]
 pub fn Headers::has(Self, String) -> Bool
 pub fn Headers::new() -> Self
 pub fn Headers::set(Self, String, String) -> Unit
+pub impl @cf_sys.HeadersInput for Headers
 pub impl ToHeaders for Headers
 pub impl @json.FromJson for Headers
 pub impl @json.ToJson for Headers
@@ -132,6 +133,7 @@ pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String, headers? : &ToHeaders) -> Self
 pub async fn Response::cancel(Self) -> Unit raise @cf_sys.CfError
 pub fn Response::error(String, status? : Int32) -> Self
+pub fn Response::from_cf(@cf_sys.Response) -> Self
 pub fn Response::from_js(@cf_sys.JsValue) -> Self
 pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::from_websocket_js(@cf_sys.JsValue, headers? : &ToHeaders) -> Self
@@ -158,6 +160,7 @@ pub fn Response::status(Self) -> Int32
 pub fn Response::stream(@cf_sys.ReadableStream, status? : Int32, headers? : &ToHeaders, content_type? : String) -> Self
 pub fn Response::stream_js(Self) -> @cf_sys.JsValue?
 pub fn Response::text(String, status? : Int32, headers? : &ToHeaders) -> Self
+pub fn Response::to_cf(Self) -> @cf_sys.Response raise @cf_sys.CfError
 pub fn Response::to_js_response(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub fn Response::url(Self) -> String
 pub fn Response::websocket_js(Self) -> @cf_sys.JsValue?

@@ -702,3 +702,24 @@ test "Request header, headers_all, headers, and cookies handle repeated headers"
   copy.set("x-foo", "mutated")
   assert_eq(req.header("x-foo"), Some("a, b"))
 }
+
+///|
+async test "Response::to_cf, Response::from_cf, and @cf_sys.HeadersInput for Headers" {
+  let h = Headers::from({ "x-custom": "yes", "cache-control": "public" })
+  let cf_h = @cf_sys.Headers::from(h)
+  assert_eq(cf_h.get("x-custom"), Some("yes"))
+  assert_eq(cf_h.get("cache-control"), Some("public"))
+
+  let doc = Html::new()
+  doc <+ "<p>Hello</p>"
+  let orig = doc.to_response(headers={ "cache-control": "public, max-age=60" })
+  let cf_resp = orig.to_cf()
+  assert_eq(cf_resp.status(), 200.0)
+  assert_eq(cf_resp.headers().get("cache-control"), Some("public, max-age=60"))
+
+  let wrapped = Response::from_cf(cf_resp).with_header("x-cache", "HIT")
+  assert_eq(wrapped.status(), 200)
+  assert_eq(wrapped.header("x-cache"), Some("HIT"))
+  assert_eq(wrapped.header("content-type"), Some("text/html; charset=utf-8"))
+  assert_eq(wrapped.read_text(), "<p>Hello</p>")
+}

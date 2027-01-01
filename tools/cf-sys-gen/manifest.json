@@ -52,7 +52,15 @@
     "R2GetOptions.onlyIf": { "trait": "R2ConditionalInput", "method": "to_js_r2_conditional" },
     "R2PutOptions.onlyIf": { "trait": "R2ConditionalInput", "method": "to_js_r2_conditional" },
     "R2PutOptions.httpMetadata": { "trait": "R2HttpMetadataInput", "method": "to_js_r2_http_metadata" },
-    "R2MultipartOptions.httpMetadata": { "trait": "R2HttpMetadataInput", "method": "to_js_r2_http_metadata" }
+    "R2MultipartOptions.httpMetadata": { "trait": "R2HttpMetadataInput", "method": "to_js_r2_http_metadata" },
+    "RequestInit.headers": { "trait": "HeadersInput", "method": "to_js_headers" },
+    "ResponseInit.headers": { "trait": "HeadersInput", "method": "to_js_headers" },
+    "KVNamespacePutOptions.metadata": { "trait": "JsInput", "method": "to_js_input" },
+    "WorkflowInstanceCreateOptions.params": { "trait": "JsInput", "method": "to_js_input" },
+    "VectorizeQueryOptions.filter": { "trait": "JsInput", "method": "to_js_input" },
+    "VectorizeQueryOptions.returnMetadata": { "trait": "VectorizeReturnMetadataInput", "method": "to_js_return_metadata" },
+    "AnalyticsEngineDataPoint.indexes": { "trait": "AnalyticsDataInput", "method": "to_js_analytics_data", "isArray": true },
+    "AnalyticsEngineDataPoint.blobs": { "trait": "AnalyticsDataInput", "method": "to_js_analytics_data", "isArray": true }
   },
   "singletons": [
     {"module":"cloudflare:workers","exportName":"tracing","moonbitName":"tracing","type":"Tracing","doc":"Built-in Cloudflare Workers Tracing API (`import { tracing } from \"cloudflare:workers\"`)."},

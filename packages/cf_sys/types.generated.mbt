@@ -550,17 +550,27 @@ pub(all) enum ContinentCode {
 }
 
 ///|
-pub fn ContinentCode::to_js_value(self : ContinentCode) -> JsValue {
+pub fn ContinentCode::to_string(self : ContinentCode) -> String {
   match self {
-    ContinentCode::AF => js_from_string("AF")
-    ContinentCode::AN => js_from_string("AN")
-    ContinentCode::AS => js_from_string("AS")
-    ContinentCode::EU => js_from_string("EU")
-    ContinentCode::NA => js_from_string("NA")
-    ContinentCode::OC => js_from_string("OC")
-    ContinentCode::SA => js_from_string("SA")
-    ContinentCode::Unknown(s) => js_from_string(s)
+    ContinentCode::AF => "AF"
+    ContinentCode::AN => "AN"
+    ContinentCode::AS => "AS"
+    ContinentCode::EU => "EU"
+    ContinentCode::NA => "NA"
+    ContinentCode::OC => "OC"
+    ContinentCode::SA => "SA"
+    ContinentCode::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ContinentCode with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ContinentCode::to_js_value(self : ContinentCode) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -599,13 +609,23 @@ pub(all) enum TracingSpanStatusCode {
 }
 
 ///|
-pub fn TracingSpanStatusCode::to_js_value(self : TracingSpanStatusCode) -> JsValue {
+pub fn TracingSpanStatusCode::to_string(self : TracingSpanStatusCode) -> String {
   match self {
-    TracingSpanStatusCode::Unset => js_from_string("unset")
-    TracingSpanStatusCode::Ok => js_from_string("ok")
-    TracingSpanStatusCode::Error => js_from_string("error")
-    TracingSpanStatusCode::Unknown(s) => js_from_string(s)
+    TracingSpanStatusCode::Unset => "unset"
+    TracingSpanStatusCode::Ok => "ok"
+    TracingSpanStatusCode::Error => "error"
+    TracingSpanStatusCode::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for TracingSpanStatusCode with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn TracingSpanStatusCode::to_js_value(self : TracingSpanStatusCode) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -643,20 +663,30 @@ pub(all) enum InstanceStatusStatus {
 }
 
 ///|
-pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue {
+pub fn InstanceStatusStatus::to_string(self : InstanceStatusStatus) -> String {
   match self {
-    InstanceStatusStatus::Queued => js_from_string("queued")
-    InstanceStatusStatus::Running => js_from_string("running")
-    InstanceStatusStatus::Paused => js_from_string("paused")
-    InstanceStatusStatus::Errored => js_from_string("errored")
-    InstanceStatusStatus::Terminated => js_from_string("terminated")
-    InstanceStatusStatus::Complete => js_from_string("complete")
-    InstanceStatusStatus::Waiting => js_from_string("waiting")
-    InstanceStatusStatus::WaitingForPause => js_from_string("waitingForPause")
-    InstanceStatusStatus::RollingBack => js_from_string("rollingBack")
-    InstanceStatusStatus::Unknown => js_from_string("unknown")
-    InstanceStatusStatus::Other(s) => js_from_string(s)
+    InstanceStatusStatus::Queued => "queued"
+    InstanceStatusStatus::Running => "running"
+    InstanceStatusStatus::Paused => "paused"
+    InstanceStatusStatus::Errored => "errored"
+    InstanceStatusStatus::Terminated => "terminated"
+    InstanceStatusStatus::Complete => "complete"
+    InstanceStatusStatus::Waiting => "waiting"
+    InstanceStatusStatus::WaitingForPause => "waitingForPause"
+    InstanceStatusStatus::RollingBack => "rollingBack"
+    InstanceStatusStatus::Unknown => "unknown"
+    InstanceStatusStatus::Other(s) => s
   }
+}
+
+///|
+pub impl Show for InstanceStatusStatus with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn InstanceStatusStatus::to_js_value(self : InstanceStatusStatus) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -700,12 +730,22 @@ pub(all) enum BrowserRunCloseSessionStatus {
 }
 
 ///|
-pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionStatus) -> JsValue {
+pub fn BrowserRunCloseSessionStatus::to_string(self : BrowserRunCloseSessionStatus) -> String {
   match self {
-    BrowserRunCloseSessionStatus::Closing => js_from_string("closing")
-    BrowserRunCloseSessionStatus::Closed => js_from_string("closed")
-    BrowserRunCloseSessionStatus::Unknown(s) => js_from_string(s)
+    BrowserRunCloseSessionStatus::Closing => "closing"
+    BrowserRunCloseSessionStatus::Closed => "closed"
+    BrowserRunCloseSessionStatus::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for BrowserRunCloseSessionStatus with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn BrowserRunCloseSessionStatus::to_js_value(self : BrowserRunCloseSessionStatus) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -737,16 +777,26 @@ pub(all) enum AiSearchItemInfoStatus {
 }
 
 ///|
-pub fn AiSearchItemInfoStatus::to_js_value(self : AiSearchItemInfoStatus) -> JsValue {
+pub fn AiSearchItemInfoStatus::to_string(self : AiSearchItemInfoStatus) -> String {
   match self {
-    AiSearchItemInfoStatus::Completed => js_from_string("completed")
-    AiSearchItemInfoStatus::Error => js_from_string("error")
-    AiSearchItemInfoStatus::Skipped => js_from_string("skipped")
-    AiSearchItemInfoStatus::Queued => js_from_string("queued")
-    AiSearchItemInfoStatus::Running => js_from_string("running")
-    AiSearchItemInfoStatus::Outdated => js_from_string("outdated")
-    AiSearchItemInfoStatus::Unknown(s) => js_from_string(s)
+    AiSearchItemInfoStatus::Completed => "completed"
+    AiSearchItemInfoStatus::Error => "error"
+    AiSearchItemInfoStatus::Skipped => "skipped"
+    AiSearchItemInfoStatus::Queued => "queued"
+    AiSearchItemInfoStatus::Running => "running"
+    AiSearchItemInfoStatus::Outdated => "outdated"
+    AiSearchItemInfoStatus::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchItemInfoStatus with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchItemInfoStatus::to_js_value(self : AiSearchItemInfoStatus) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -782,12 +832,22 @@ pub(all) enum AiSearchItemInfoNextAction {
 }
 
 ///|
-pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction) -> JsValue {
+pub fn AiSearchItemInfoNextAction::to_string(self : AiSearchItemInfoNextAction) -> String {
   match self {
-    AiSearchItemInfoNextAction::INDEX => js_from_string("INDEX")
-    AiSearchItemInfoNextAction::DELETE => js_from_string("DELETE")
-    AiSearchItemInfoNextAction::Unknown(s) => js_from_string(s)
+    AiSearchItemInfoNextAction::INDEX => "INDEX"
+    AiSearchItemInfoNextAction::DELETE => "DELETE"
+    AiSearchItemInfoNextAction::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchItemInfoNextAction with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchItemInfoNextAction::to_js_value(self : AiSearchItemInfoNextAction) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -815,12 +875,22 @@ pub(all) enum AiSearchInstanceInfoFusionMethod {
 }
 
 ///|
-pub fn AiSearchInstanceInfoFusionMethod::to_js_value(self : AiSearchInstanceInfoFusionMethod) -> JsValue {
+pub fn AiSearchInstanceInfoFusionMethod::to_string(self : AiSearchInstanceInfoFusionMethod) -> String {
   match self {
-    AiSearchInstanceInfoFusionMethod::Max => js_from_string("max")
-    AiSearchInstanceInfoFusionMethod::Rrf => js_from_string("rrf")
-    AiSearchInstanceInfoFusionMethod::Unknown(s) => js_from_string(s)
+    AiSearchInstanceInfoFusionMethod::Max => "max"
+    AiSearchInstanceInfoFusionMethod::Rrf => "rrf"
+    AiSearchInstanceInfoFusionMethod::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchInstanceInfoFusionMethod with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchInstanceInfoFusionMethod::to_js_value(self : AiSearchInstanceInfoFusionMethod) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -850,14 +920,24 @@ pub(all) enum AiSearchInstanceInfoCacheThreshold {
 }
 
 ///|
-pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceInfoCacheThreshold) -> JsValue {
+pub fn AiSearchInstanceInfoCacheThreshold::to_string(self : AiSearchInstanceInfoCacheThreshold) -> String {
   match self {
-    AiSearchInstanceInfoCacheThreshold::SuperStrictMatch => js_from_string("super_strict_match")
-    AiSearchInstanceInfoCacheThreshold::CloseEnough => js_from_string("close_enough")
-    AiSearchInstanceInfoCacheThreshold::FlexibleFriend => js_from_string("flexible_friend")
-    AiSearchInstanceInfoCacheThreshold::AnythingGoes => js_from_string("anything_goes")
-    AiSearchInstanceInfoCacheThreshold::Unknown(s) => js_from_string(s)
+    AiSearchInstanceInfoCacheThreshold::SuperStrictMatch => "super_strict_match"
+    AiSearchInstanceInfoCacheThreshold::CloseEnough => "close_enough"
+    AiSearchInstanceInfoCacheThreshold::FlexibleFriend => "flexible_friend"
+    AiSearchInstanceInfoCacheThreshold::AnythingGoes => "anything_goes"
+    AiSearchInstanceInfoCacheThreshold::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchInstanceInfoCacheThreshold with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchInstanceInfoCacheThreshold::to_js_value(self : AiSearchInstanceInfoCacheThreshold) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -933,12 +1013,22 @@ pub(all) enum AiSearchJobSource {
 }
 
 ///|
-pub fn AiSearchJobSource::to_js_value(self : AiSearchJobSource) -> JsValue {
+pub fn AiSearchJobSource::to_string(self : AiSearchJobSource) -> String {
   match self {
-    AiSearchJobSource::User => js_from_string("user")
-    AiSearchJobSource::Schedule => js_from_string("schedule")
-    AiSearchJobSource::Unknown(s) => js_from_string(s)
+    AiSearchJobSource::User => "user"
+    AiSearchJobSource::Schedule => "schedule"
+    AiSearchJobSource::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchJobSource with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchJobSource::to_js_value(self : AiSearchJobSource) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -968,14 +1058,24 @@ pub(all) enum AgentMemoryMemoryType {
 }
 
 ///|
-pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsValue {
+pub fn AgentMemoryMemoryType::to_string(self : AgentMemoryMemoryType) -> String {
   match self {
-    AgentMemoryMemoryType::Fact => js_from_string("fact")
-    AgentMemoryMemoryType::Event => js_from_string("event")
-    AgentMemoryMemoryType::Instruction => js_from_string("instruction")
-    AgentMemoryMemoryType::Task => js_from_string("task")
-    AgentMemoryMemoryType::Unknown(s) => js_from_string(s)
+    AgentMemoryMemoryType::Fact => "fact"
+    AgentMemoryMemoryType::Event => "event"
+    AgentMemoryMemoryType::Instruction => "instruction"
+    AgentMemoryMemoryType::Task => "task"
+    AgentMemoryMemoryType::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AgentMemoryMemoryType with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AgentMemoryMemoryType::to_js_value(self : AgentMemoryMemoryType) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1007,12 +1107,22 @@ pub(all) enum ArtifactsTokenScope {
 }
 
 ///|
-pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
+pub fn ArtifactsTokenScope::to_string(self : ArtifactsTokenScope) -> String {
   match self {
-    ArtifactsTokenScope::Read => js_from_string("read")
-    ArtifactsTokenScope::Write => js_from_string("write")
-    ArtifactsTokenScope::Unknown(s) => js_from_string(s)
+    ArtifactsTokenScope::Read => "read"
+    ArtifactsTokenScope::Write => "write"
+    ArtifactsTokenScope::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ArtifactsTokenScope with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ArtifactsTokenScope::to_js_value(self : ArtifactsTokenScope) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1041,13 +1151,23 @@ pub(all) enum ArtifactsTokenState {
 }
 
 ///|
-pub fn ArtifactsTokenState::to_js_value(self : ArtifactsTokenState) -> JsValue {
+pub fn ArtifactsTokenState::to_string(self : ArtifactsTokenState) -> String {
   match self {
-    ArtifactsTokenState::Active => js_from_string("active")
-    ArtifactsTokenState::Expired => js_from_string("expired")
-    ArtifactsTokenState::Revoked => js_from_string("revoked")
-    ArtifactsTokenState::Unknown(s) => js_from_string(s)
+    ArtifactsTokenState::Active => "active"
+    ArtifactsTokenState::Expired => "expired"
+    ArtifactsTokenState::Revoked => "revoked"
+    ArtifactsTokenState::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ArtifactsTokenState with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ArtifactsTokenState::to_js_value(self : ArtifactsTokenState) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1080,15 +1200,25 @@ pub(all) enum ArtifactsTreeEntryType {
 }
 
 ///|
-pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsValue {
+pub fn ArtifactsTreeEntryType::to_string(self : ArtifactsTreeEntryType) -> String {
   match self {
-    ArtifactsTreeEntryType::Tree => js_from_string("tree")
-    ArtifactsTreeEntryType::Blob => js_from_string("blob")
-    ArtifactsTreeEntryType::Symlink => js_from_string("symlink")
-    ArtifactsTreeEntryType::Gitlink => js_from_string("gitlink")
-    ArtifactsTreeEntryType::Exec => js_from_string("exec")
-    ArtifactsTreeEntryType::Unknown(s) => js_from_string(s)
+    ArtifactsTreeEntryType::Tree => "tree"
+    ArtifactsTreeEntryType::Blob => "blob"
+    ArtifactsTreeEntryType::Symlink => "symlink"
+    ArtifactsTreeEntryType::Gitlink => "gitlink"
+    ArtifactsTreeEntryType::Exec => "exec"
+    ArtifactsTreeEntryType::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ArtifactsTreeEntryType with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ArtifactsTreeEntryType::to_js_value(self : ArtifactsTreeEntryType) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1123,13 +1253,23 @@ pub(all) enum ArtifactsGitRefKind {
 }
 
 ///|
-pub fn ArtifactsGitRefKind::to_js_value(self : ArtifactsGitRefKind) -> JsValue {
+pub fn ArtifactsGitRefKind::to_string(self : ArtifactsGitRefKind) -> String {
   match self {
-    ArtifactsGitRefKind::Branch => js_from_string("branch")
-    ArtifactsGitRefKind::Tag => js_from_string("tag")
-    ArtifactsGitRefKind::Other => js_from_string("other")
-    ArtifactsGitRefKind::Unknown(s) => js_from_string(s)
+    ArtifactsGitRefKind::Branch => "branch"
+    ArtifactsGitRefKind::Tag => "tag"
+    ArtifactsGitRefKind::Other => "other"
+    ArtifactsGitRefKind::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ArtifactsGitRefKind with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ArtifactsGitRefKind::to_js_value(self : ArtifactsGitRefKind) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1163,16 +1303,26 @@ pub(all) enum ImageFit {
 }
 
 ///|
-pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
+pub fn ImageFit::to_string(self : ImageFit) -> String {
   match self {
-    ImageFit::ScaleDown => js_from_string("scale-down")
-    ImageFit::Contain => js_from_string("contain")
-    ImageFit::Pad => js_from_string("pad")
-    ImageFit::Squeeze => js_from_string("squeeze")
-    ImageFit::Cover => js_from_string("cover")
-    ImageFit::Crop => js_from_string("crop")
-    ImageFit::Unknown(s) => js_from_string(s)
+    ImageFit::ScaleDown => "scale-down"
+    ImageFit::Contain => "contain"
+    ImageFit::Pad => "pad"
+    ImageFit::Squeeze => "squeeze"
+    ImageFit::Cover => "cover"
+    ImageFit::Crop => "crop"
+    ImageFit::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ImageFit with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ImageFit::to_js_value(self : ImageFit) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1209,13 +1359,23 @@ pub(all) enum ImageFlip {
 }
 
 ///|
-pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
+pub fn ImageFlip::to_string(self : ImageFlip) -> String {
   match self {
-    ImageFlip::H => js_from_string("h")
-    ImageFlip::V => js_from_string("v")
-    ImageFlip::Hv => js_from_string("hv")
-    ImageFlip::Unknown(s) => js_from_string(s)
+    ImageFlip::H => "h"
+    ImageFlip::V => "v"
+    ImageFlip::Hv => "hv"
+    ImageFlip::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ImageFlip with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ImageFlip::to_js_value(self : ImageFlip) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1244,11 +1404,21 @@ pub(all) enum ImageSegment {
 }
 
 ///|
-pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
+pub fn ImageSegment::to_string(self : ImageSegment) -> String {
   match self {
-    ImageSegment::Foreground => js_from_string("foreground")
-    ImageSegment::Unknown(s) => js_from_string(s)
+    ImageSegment::Foreground => "foreground"
+    ImageSegment::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ImageSegment with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ImageSegment::to_js_value(self : ImageSegment) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1315,17 +1485,27 @@ pub(all) enum ImageOutputFormat {
 }
 
 ///|
-pub fn ImageOutputFormat::to_js_value(self : ImageOutputFormat) -> JsValue {
+pub fn ImageOutputFormat::to_string(self : ImageOutputFormat) -> String {
   match self {
-    ImageOutputFormat::Jpeg => js_from_string("image/jpeg")
-    ImageOutputFormat::Png => js_from_string("image/png")
-    ImageOutputFormat::Gif => js_from_string("image/gif")
-    ImageOutputFormat::Webp => js_from_string("image/webp")
-    ImageOutputFormat::Avif => js_from_string("image/avif")
-    ImageOutputFormat::Rgb => js_from_string("rgb")
-    ImageOutputFormat::Rgba => js_from_string("rgba")
-    ImageOutputFormat::Unknown(s) => js_from_string(s)
+    ImageOutputFormat::Jpeg => "image/jpeg"
+    ImageOutputFormat::Png => "image/png"
+    ImageOutputFormat::Gif => "image/gif"
+    ImageOutputFormat::Webp => "image/webp"
+    ImageOutputFormat::Avif => "image/avif"
+    ImageOutputFormat::Rgb => "rgb"
+    ImageOutputFormat::Rgba => "rgba"
+    ImageOutputFormat::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ImageOutputFormat with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ImageOutputFormat::to_js_value(self : ImageOutputFormat) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1362,11 +1542,21 @@ pub(all) enum ImageInputEncoding {
 }
 
 ///|
-pub fn ImageInputEncoding::to_js_value(self : ImageInputEncoding) -> JsValue {
+pub fn ImageInputEncoding::to_string(self : ImageInputEncoding) -> String {
   match self {
-    ImageInputEncoding::Base64 => js_from_string("base64")
-    ImageInputEncoding::Unknown(s) => js_from_string(s)
+    ImageInputEncoding::Base64 => "base64"
+    ImageInputEncoding::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ImageInputEncoding with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ImageInputEncoding::to_js_value(self : ImageInputEncoding) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1401,21 +1591,31 @@ pub(all) enum WorkflowInstanceLocationHint {
 }
 
 ///|
-pub fn WorkflowInstanceLocationHint::to_js_value(self : WorkflowInstanceLocationHint) -> JsValue {
+pub fn WorkflowInstanceLocationHint::to_string(self : WorkflowInstanceLocationHint) -> String {
   match self {
-    WorkflowInstanceLocationHint::Wnam => js_from_string("wnam")
-    WorkflowInstanceLocationHint::Enam => js_from_string("enam")
-    WorkflowInstanceLocationHint::Sam => js_from_string("sam")
-    WorkflowInstanceLocationHint::Weur => js_from_string("weur")
-    WorkflowInstanceLocationHint::Eeur => js_from_string("eeur")
-    WorkflowInstanceLocationHint::Apac => js_from_string("apac")
-    WorkflowInstanceLocationHint::ApacNe => js_from_string("apac-ne")
-    WorkflowInstanceLocationHint::ApacSe => js_from_string("apac-se")
-    WorkflowInstanceLocationHint::Oc => js_from_string("oc")
-    WorkflowInstanceLocationHint::Afr => js_from_string("afr")
-    WorkflowInstanceLocationHint::Me => js_from_string("me")
-    WorkflowInstanceLocationHint::Unknown(s) => js_from_string(s)
+    WorkflowInstanceLocationHint::Wnam => "wnam"
+    WorkflowInstanceLocationHint::Enam => "enam"
+    WorkflowInstanceLocationHint::Sam => "sam"
+    WorkflowInstanceLocationHint::Weur => "weur"
+    WorkflowInstanceLocationHint::Eeur => "eeur"
+    WorkflowInstanceLocationHint::Apac => "apac"
+    WorkflowInstanceLocationHint::ApacNe => "apac-ne"
+    WorkflowInstanceLocationHint::ApacSe => "apac-se"
+    WorkflowInstanceLocationHint::Oc => "oc"
+    WorkflowInstanceLocationHint::Afr => "afr"
+    WorkflowInstanceLocationHint::Me => "me"
+    WorkflowInstanceLocationHint::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for WorkflowInstanceLocationHint with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn WorkflowInstanceLocationHint::to_js_value(self : WorkflowInstanceLocationHint) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1461,12 +1661,22 @@ pub(all) enum RequestInitCache {
 }
 
 ///|
-pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
+pub fn RequestInitCache::to_string(self : RequestInitCache) -> String {
   match self {
-    RequestInitCache::NoStore => js_from_string("no-store")
-    RequestInitCache::NoCache => js_from_string("no-cache")
-    RequestInitCache::Unknown(s) => js_from_string(s)
+    RequestInitCache::NoStore => "no-store"
+    RequestInitCache::NoCache => "no-cache"
+    RequestInitCache::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for RequestInitCache with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn RequestInitCache::to_js_value(self : RequestInitCache) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1494,12 +1704,22 @@ pub(all) enum RequestInitEncodeResponseBody {
 }
 
 ///|
-pub fn RequestInitEncodeResponseBody::to_js_value(self : RequestInitEncodeResponseBody) -> JsValue {
+pub fn RequestInitEncodeResponseBody::to_string(self : RequestInitEncodeResponseBody) -> String {
   match self {
-    RequestInitEncodeResponseBody::Automatic => js_from_string("automatic")
-    RequestInitEncodeResponseBody::Manual => js_from_string("manual")
-    RequestInitEncodeResponseBody::Unknown(s) => js_from_string(s)
+    RequestInitEncodeResponseBody::Automatic => "automatic"
+    RequestInitEncodeResponseBody::Manual => "manual"
+    RequestInitEncodeResponseBody::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for RequestInitEncodeResponseBody with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn RequestInitEncodeResponseBody::to_js_value(self : RequestInitEncodeResponseBody) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1527,12 +1747,22 @@ pub(all) enum RequestInitCfPropertiesOriginRangeRequests {
 }
 
 ///|
-pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestInitCfPropertiesOriginRangeRequests) -> JsValue {
+pub fn RequestInitCfPropertiesOriginRangeRequests::to_string(self : RequestInitCfPropertiesOriginRangeRequests) -> String {
   match self {
-    RequestInitCfPropertiesOriginRangeRequests::On => js_from_string("on")
-    RequestInitCfPropertiesOriginRangeRequests::Off => js_from_string("off")
-    RequestInitCfPropertiesOriginRangeRequests::Unknown(s) => js_from_string(s)
+    RequestInitCfPropertiesOriginRangeRequests::On => "on"
+    RequestInitCfPropertiesOriginRangeRequests::Off => "off"
+    RequestInitCfPropertiesOriginRangeRequests::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for RequestInitCfPropertiesOriginRangeRequests with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn RequestInitCfPropertiesOriginRangeRequests::to_js_value(self : RequestInitCfPropertiesOriginRangeRequests) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1560,12 +1790,22 @@ pub(all) enum RequestInitCfPropertiesGrpcWeb {
 }
 
 ///|
-pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(self : RequestInitCfPropertiesGrpcWeb) -> JsValue {
+pub fn RequestInitCfPropertiesGrpcWeb::to_string(self : RequestInitCfPropertiesGrpcWeb) -> String {
   match self {
-    RequestInitCfPropertiesGrpcWeb::Passthrough => js_from_string("passthrough")
-    RequestInitCfPropertiesGrpcWeb::Convert => js_from_string("convert")
-    RequestInitCfPropertiesGrpcWeb::Unknown(s) => js_from_string(s)
+    RequestInitCfPropertiesGrpcWeb::Passthrough => "passthrough"
+    RequestInitCfPropertiesGrpcWeb::Convert => "convert"
+    RequestInitCfPropertiesGrpcWeb::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for RequestInitCfPropertiesGrpcWeb with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn RequestInitCfPropertiesGrpcWeb::to_js_value(self : RequestInitCfPropertiesGrpcWeb) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1594,13 +1834,23 @@ pub(all) enum RequestInitCfPropertiesPolish {
 }
 
 ///|
-pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfPropertiesPolish) -> JsValue {
+pub fn RequestInitCfPropertiesPolish::to_string(self : RequestInitCfPropertiesPolish) -> String {
   match self {
-    RequestInitCfPropertiesPolish::Lossy => js_from_string("lossy")
-    RequestInitCfPropertiesPolish::Lossless => js_from_string("lossless")
-    RequestInitCfPropertiesPolish::Off => js_from_string("off")
-    RequestInitCfPropertiesPolish::Unknown(s) => js_from_string(s)
+    RequestInitCfPropertiesPolish::Lossy => "lossy"
+    RequestInitCfPropertiesPolish::Lossless => "lossless"
+    RequestInitCfPropertiesPolish::Off => "off"
+    RequestInitCfPropertiesPolish::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for RequestInitCfPropertiesPolish with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn RequestInitCfPropertiesPolish::to_js_value(self : RequestInitCfPropertiesPolish) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1630,12 +1880,22 @@ pub(all) enum ResponseInitEncodeBody {
 }
 
 ///|
-pub fn ResponseInitEncodeBody::to_js_value(self : ResponseInitEncodeBody) -> JsValue {
+pub fn ResponseInitEncodeBody::to_string(self : ResponseInitEncodeBody) -> String {
   match self {
-    ResponseInitEncodeBody::Automatic => js_from_string("automatic")
-    ResponseInitEncodeBody::Manual => js_from_string("manual")
-    ResponseInitEncodeBody::Unknown(s) => js_from_string(s)
+    ResponseInitEncodeBody::Automatic => "automatic"
+    ResponseInitEncodeBody::Manual => "manual"
+    ResponseInitEncodeBody::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for ResponseInitEncodeBody with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn ResponseInitEncodeBody::to_js_value(self : ResponseInitEncodeBody) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1665,14 +1925,24 @@ pub(all) enum QueueContentType {
 }
 
 ///|
-pub fn QueueContentType::to_js_value(self : QueueContentType) -> JsValue {
+pub fn QueueContentType::to_string(self : QueueContentType) -> String {
   match self {
-    QueueContentType::Text => js_from_string("text")
-    QueueContentType::Bytes => js_from_string("bytes")
-    QueueContentType::Json => js_from_string("json")
-    QueueContentType::V8 => js_from_string("v8")
-    QueueContentType::Unknown(s) => js_from_string(s)
+    QueueContentType::Text => "text"
+    QueueContentType::Bytes => "bytes"
+    QueueContentType::Json => "json"
+    QueueContentType::V8 => "v8"
+    QueueContentType::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for QueueContentType with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn QueueContentType::to_js_value(self : QueueContentType) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1705,13 +1975,23 @@ pub(all) enum BrowserRunLiveViewMode {
 }
 
 ///|
-pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsValue {
+pub fn BrowserRunLiveViewMode::to_string(self : BrowserRunLiveViewMode) -> String {
   match self {
-    BrowserRunLiveViewMode::Devtools => js_from_string("devtools")
-    BrowserRunLiveViewMode::Tab => js_from_string("tab")
-    BrowserRunLiveViewMode::Full => js_from_string("full")
-    BrowserRunLiveViewMode::Unknown(s) => js_from_string(s)
+    BrowserRunLiveViewMode::Devtools => "devtools"
+    BrowserRunLiveViewMode::Tab => "tab"
+    BrowserRunLiveViewMode::Full => "full"
+    BrowserRunLiveViewMode::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for BrowserRunLiveViewMode with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn BrowserRunLiveViewMode::to_js_value(self : BrowserRunLiveViewMode) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1740,11 +2020,21 @@ pub(all) enum AiSearchInstancesOrderBy {
 }
 
 ///|
-pub fn AiSearchInstancesOrderBy::to_js_value(self : AiSearchInstancesOrderBy) -> JsValue {
+pub fn AiSearchInstancesOrderBy::to_string(self : AiSearchInstancesOrderBy) -> String {
   match self {
-    AiSearchInstancesOrderBy::CreatedAt => js_from_string("created_at")
-    AiSearchInstancesOrderBy::Unknown(s) => js_from_string(s)
+    AiSearchInstancesOrderBy::CreatedAt => "created_at"
+    AiSearchInstancesOrderBy::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchInstancesOrderBy with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchInstancesOrderBy::to_js_value(self : AiSearchInstancesOrderBy) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1770,12 +2060,22 @@ pub(all) enum AiSearchOrderDirection {
 }
 
 ///|
-pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsValue {
+pub fn AiSearchOrderDirection::to_string(self : AiSearchOrderDirection) -> String {
   match self {
-    AiSearchOrderDirection::Asc => js_from_string("asc")
-    AiSearchOrderDirection::Desc => js_from_string("desc")
-    AiSearchOrderDirection::Unknown(s) => js_from_string(s)
+    AiSearchOrderDirection::Asc => "asc"
+    AiSearchOrderDirection::Desc => "desc"
+    AiSearchOrderDirection::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchOrderDirection with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchOrderDirection::to_js_value(self : AiSearchOrderDirection) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1803,12 +2103,22 @@ pub(all) enum AiSearchItemsSortBy {
 }
 
 ///|
-pub fn AiSearchItemsSortBy::to_js_value(self : AiSearchItemsSortBy) -> JsValue {
+pub fn AiSearchItemsSortBy::to_string(self : AiSearchItemsSortBy) -> String {
   match self {
-    AiSearchItemsSortBy::Status => js_from_string("status")
-    AiSearchItemsSortBy::ModifiedAt => js_from_string("modified_at")
-    AiSearchItemsSortBy::Unknown(s) => js_from_string(s)
+    AiSearchItemsSortBy::Status => "status"
+    AiSearchItemsSortBy::ModifiedAt => "modified_at"
+    AiSearchItemsSortBy::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchItemsSortBy with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchItemsSortBy::to_js_value(self : AiSearchItemsSortBy) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1840,16 +2150,26 @@ pub(all) enum AiSearchItemStatus {
 }
 
 ///|
-pub fn AiSearchItemStatus::to_js_value(self : AiSearchItemStatus) -> JsValue {
+pub fn AiSearchItemStatus::to_string(self : AiSearchItemStatus) -> String {
   match self {
-    AiSearchItemStatus::Queued => js_from_string("queued")
-    AiSearchItemStatus::Running => js_from_string("running")
-    AiSearchItemStatus::Completed => js_from_string("completed")
-    AiSearchItemStatus::Error => js_from_string("error")
-    AiSearchItemStatus::Skipped => js_from_string("skipped")
-    AiSearchItemStatus::Outdated => js_from_string("outdated")
-    AiSearchItemStatus::Unknown(s) => js_from_string(s)
+    AiSearchItemStatus::Queued => "queued"
+    AiSearchItemStatus::Running => "running"
+    AiSearchItemStatus::Completed => "completed"
+    AiSearchItemStatus::Error => "error"
+    AiSearchItemStatus::Skipped => "skipped"
+    AiSearchItemStatus::Outdated => "outdated"
+    AiSearchItemStatus::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AiSearchItemStatus with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AiSearchItemStatus::to_js_value(self : AiSearchItemStatus) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1886,13 +2206,23 @@ pub(all) enum AgentMemoryMessageRole {
 }
 
 ///|
-pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsValue {
+pub fn AgentMemoryMessageRole::to_string(self : AgentMemoryMessageRole) -> String {
   match self {
-    AgentMemoryMessageRole::System => js_from_string("system")
-    AgentMemoryMessageRole::User => js_from_string("user")
-    AgentMemoryMessageRole::Assistant => js_from_string("assistant")
-    AgentMemoryMessageRole::Unknown(s) => js_from_string(s)
+    AgentMemoryMessageRole::System => "system"
+    AgentMemoryMessageRole::User => "user"
+    AgentMemoryMessageRole::Assistant => "assistant"
+    AgentMemoryMessageRole::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AgentMemoryMessageRole with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AgentMemoryMessageRole::to_js_value(self : AgentMemoryMessageRole) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1923,13 +2253,23 @@ pub(all) enum AgentMemoryThinkingLevel {
 }
 
 ///|
-pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) -> JsValue {
+pub fn AgentMemoryThinkingLevel::to_string(self : AgentMemoryThinkingLevel) -> String {
   match self {
-    AgentMemoryThinkingLevel::Low => js_from_string("low")
-    AgentMemoryThinkingLevel::Medium => js_from_string("medium")
-    AgentMemoryThinkingLevel::High => js_from_string("high")
-    AgentMemoryThinkingLevel::Unknown(s) => js_from_string(s)
+    AgentMemoryThinkingLevel::Low => "low"
+    AgentMemoryThinkingLevel::Medium => "medium"
+    AgentMemoryThinkingLevel::High => "high"
+    AgentMemoryThinkingLevel::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AgentMemoryThinkingLevel with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AgentMemoryThinkingLevel::to_js_value(self : AgentMemoryThinkingLevel) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1960,13 +2300,23 @@ pub(all) enum AgentMemoryResponseLength {
 }
 
 ///|
-pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) -> JsValue {
+pub fn AgentMemoryResponseLength::to_string(self : AgentMemoryResponseLength) -> String {
   match self {
-    AgentMemoryResponseLength::Short => js_from_string("short")
-    AgentMemoryResponseLength::Medium => js_from_string("medium")
-    AgentMemoryResponseLength::Long => js_from_string("long")
-    AgentMemoryResponseLength::Unknown(s) => js_from_string(s)
+    AgentMemoryResponseLength::Short => "short"
+    AgentMemoryResponseLength::Medium => "medium"
+    AgentMemoryResponseLength::Long => "long"
+    AgentMemoryResponseLength::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for AgentMemoryResponseLength with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn AgentMemoryResponseLength::to_js_value(self : AgentMemoryResponseLength) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -1997,13 +2347,23 @@ pub(all) enum MediaFit {
 }
 
 ///|
-pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
+pub fn MediaFit::to_string(self : MediaFit) -> String {
   match self {
-    MediaFit::Contain => js_from_string("contain")
-    MediaFit::Cover => js_from_string("cover")
-    MediaFit::ScaleDown => js_from_string("scale-down")
-    MediaFit::Unknown(s) => js_from_string(s)
+    MediaFit::Contain => "contain"
+    MediaFit::Cover => "cover"
+    MediaFit::ScaleDown => "scale-down"
+    MediaFit::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for MediaFit with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn MediaFit::to_js_value(self : MediaFit) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -2035,14 +2395,24 @@ pub(all) enum MediaOutputMode {
 }
 
 ///|
-pub fn MediaOutputMode::to_js_value(self : MediaOutputMode) -> JsValue {
+pub fn MediaOutputMode::to_string(self : MediaOutputMode) -> String {
   match self {
-    MediaOutputMode::Video => js_from_string("video")
-    MediaOutputMode::Spritesheet => js_from_string("spritesheet")
-    MediaOutputMode::Frame => js_from_string("frame")
-    MediaOutputMode::Audio => js_from_string("audio")
-    MediaOutputMode::Unknown(s) => js_from_string(s)
+    MediaOutputMode::Video => "video"
+    MediaOutputMode::Spritesheet => "spritesheet"
+    MediaOutputMode::Frame => "frame"
+    MediaOutputMode::Audio => "audio"
+    MediaOutputMode::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for MediaOutputMode with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn MediaOutputMode::to_js_value(self : MediaOutputMode) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -2075,13 +2445,23 @@ pub(all) enum MediaOutputFormat {
 }
 
 ///|
-pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
+pub fn MediaOutputFormat::to_string(self : MediaOutputFormat) -> String {
   match self {
-    MediaOutputFormat::Jpg => js_from_string("jpg")
-    MediaOutputFormat::Png => js_from_string("png")
-    MediaOutputFormat::M4a => js_from_string("m4a")
-    MediaOutputFormat::Unknown(s) => js_from_string(s)
+    MediaOutputFormat::Jpg => "jpg"
+    MediaOutputFormat::Png => "png"
+    MediaOutputFormat::M4a => "m4a"
+    MediaOutputFormat::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for MediaOutputFormat with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn MediaOutputFormat::to_js_value(self : MediaOutputFormat) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -2111,12 +2491,22 @@ pub(all) enum OtlpContentType {
 }
 
 ///|
-pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
+pub fn OtlpContentType::to_string(self : OtlpContentType) -> String {
   match self {
-    OtlpContentType::Protobuf => js_from_string("application/x-protobuf")
-    OtlpContentType::Json => js_from_string("application/json")
-    OtlpContentType::Unknown(s) => js_from_string(s)
+    OtlpContentType::Protobuf => "application/x-protobuf"
+    OtlpContentType::Json => "application/json"
+    OtlpContentType::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for OtlpContentType with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn OtlpContentType::to_js_value(self : OtlpContentType) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -2144,12 +2534,22 @@ pub(all) enum StreamDownloadType {
 }
 
 ///|
-pub fn StreamDownloadType::to_js_value(self : StreamDownloadType) -> JsValue {
+pub fn StreamDownloadType::to_string(self : StreamDownloadType) -> String {
   match self {
-    StreamDownloadType::Default => js_from_string("default")
-    StreamDownloadType::Audio => js_from_string("audio")
-    StreamDownloadType::Unknown(s) => js_from_string(s)
+    StreamDownloadType::Default => "default"
+    StreamDownloadType::Audio => "audio"
+    StreamDownloadType::Unknown(s) => s
   }
+}
+
+///|
+pub impl Show for StreamDownloadType with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
+pub fn StreamDownloadType::to_js_value(self : StreamDownloadType) -> JsValue {
+  js_from_string(self.to_string())
 }
 
 ///|
@@ -6094,12 +6494,12 @@ pub(all) struct KVNamespacePutOptions {
 pub fn KVNamespacePutOptions::new(
   expiration? : Double,
   expiration_ttl? : Double,
-  metadata? : JsValue,
+  metadata? : &JsInput,
 ) -> KVNamespacePutOptions {
   {
     expiration,
     expiration_ttl,
-    metadata,
+    metadata: match metadata { Some(__v) => Some(__v.to_js_input()); None => None },
   }
 }
 
@@ -6211,13 +6611,13 @@ pub(all) struct WorkflowInstanceCreateOptions {
 ///|
 pub fn WorkflowInstanceCreateOptions::new(
   id? : String,
-  params? : JsValue,
+  params? : &JsInput,
   retention? : JsValue,
   location_hint? : WorkflowInstanceLocationHint,
 ) -> WorkflowInstanceCreateOptions {
   {
     id,
-    params,
+    params: match params { Some(__v) => Some(__v.to_js_input()); None => None },
     retention,
     location_hint,
   }
@@ -6345,7 +6745,7 @@ pub(all) struct RequestInit {
 ///|
 pub fn RequestInit::new(
   method_? : String,
-  headers? : JsValue,
+  headers? : &HeadersInput,
   body? : JsValue,
   redirect? : String,
   fetcher? : Fetcher,
@@ -6357,7 +6757,7 @@ pub fn RequestInit::new(
 ) -> RequestInit {
   {
     method_,
-    headers,
+    headers: match headers { Some(__v) => Some(__v.to_js_headers()); None => None },
     body,
     redirect,
     fetcher,
@@ -6609,7 +7009,7 @@ pub(all) struct ResponseInit {
 pub fn ResponseInit::new(
   status? : Double,
   status_text? : String,
-  headers? : JsValue,
+  headers? : &HeadersInput,
   cf? : JsValue,
   web_socket? : WebSocket,
   encode_body? : ResponseInitEncodeBody,
@@ -6617,7 +7017,7 @@ pub fn ResponseInit::new(
   {
     status,
     status_text,
-    headers,
+    headers: match headers { Some(__v) => Some(__v.to_js_headers()); None => None },
     cf,
     web_socket,
     encode_body,
@@ -6694,15 +7094,15 @@ pub fn VectorizeQueryOptions::new(
   top_k? : Double,
   namespace_? : String,
   return_values? : Bool,
-  return_metadata? : JsValue,
-  filter? : JsValue,
+  return_metadata? : &VectorizeReturnMetadataInput,
+  filter? : &JsInput,
 ) -> VectorizeQueryOptions {
   {
     top_k,
     namespace_,
     return_values,
-    return_metadata,
-    filter,
+    return_metadata: match return_metadata { Some(__v) => Some(__v.to_js_return_metadata()); None => None },
+    filter: match filter { Some(__v) => Some(__v.to_js_input()); None => None },
   }
 }
 
@@ -6799,14 +7199,14 @@ pub(all) struct AnalyticsEngineDataPoint {
 
 ///|
 pub fn AnalyticsEngineDataPoint::new(
-  indexes? : Array[JsValue],
+  indexes? : Array[&AnalyticsDataInput],
   doubles? : Array[Double],
-  blobs? : Array[JsValue],
+  blobs? : Array[&AnalyticsDataInput],
 ) -> AnalyticsEngineDataPoint {
   {
-    indexes,
+    indexes: match indexes { Some(__arr) => Some(__arr.map(fn(__v) { __v.to_js_analytics_data() })); None => None },
     doubles,
-    blobs,
+    blobs: match blobs { Some(__arr) => Some(__arr.map(fn(__v) { __v.to_js_analytics_data() })); None => None },
   }
 }
 

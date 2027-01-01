@@ -1154,3 +1154,174 @@ test "R2PutOptions, R2GetOptions, and R2MultipartOptions accept typed structs, H
     "application/octet-stream",
   )
 }
+
+///|
+#derive(ToJson, FromJson, Eq, Debug)
+priv struct WbWorkflowOutput {
+  order_id : String
+  ok : Bool
+}
+
+///|
+test "generated string enums implement to_string() and Show" {
+  assert_eq(InstanceStatusStatus::Running.to_string(), "running")
+  assert_eq(InstanceStatusStatus::WaitingForPause.to_string(), "waitingForPause")
+  assert_eq(InstanceStatusStatus::Other("custom").to_string(), "custom")
+  assert_eq("\{InstanceStatusStatus::Complete}", "complete")
+  assert_eq(QueueContentType::Json.to_string(), "json")
+  assert_eq(QueueContentType::Unknown("cbor").to_string(), "cbor")
+  assert_eq("\{BrowserRunCloseSessionStatus::Closed}", "closed")
+}
+
+///|
+test "InstanceStatus output_json, output_as, error_json, and to_json" {
+  let ok_status = InstanceStatus::from_js_value(
+    json_to_js_value({
+      "status": "complete",
+      "output": { "order_id": "ord-1", "ok": true },
+    }),
+  )
+  assert_eq(
+    ok_status.output_json(),
+    Some(({ "order_id": "ord-1", "ok": true } : Json)),
+  )
+  let decoded : WbWorkflowOutput? = ok_status.output_as()
+  assert_eq(decoded, Some({ order_id: "ord-1", ok: true }))
+  assert_eq(ok_status.error_json(), None)
+  assert_eq(
+    ok_status.to_json(),
+    ({
+      "status": "complete",
+      "output": { "order_id": "ord-1", "ok": true },
+    } : Json),
+  )
+
+  let err_status = InstanceStatus::from_js_value(
+    json_to_js_value({
+      "status": "errored",
+      "error": { "name": "Error", "message": "boom" },
+    }),
+  )
+  assert_eq(err_status.output_json(), None)
+  assert_eq(
+    err_status.error_json(),
+    Some(({ "name": "Error", "message": "boom" } : Json)),
+  )
+  assert_eq(
+    err_status.to_json(),
+    ({
+      "status": "errored",
+      "error": { "name": "Error", "message": "boom" },
+    } : Json),
+  )
+}
+
+///|
+test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInput option traits" {
+  // HeadersInput via Map, Array pairs, Headers, and JsValue
+  let h_map = Headers::from({ "x-one": "1", "x-two": "2" })
+  assert_eq(h_map.get("x-one"), Some("1"))
+  assert_eq(h_map.get("x-two"), Some("2"))
+
+  let dup_pairs : Array[(String, String)] = [
+    ("set-cookie", "a=1; Path=/"),
+    ("set-cookie", "b=2; HttpOnly"),
+  ]
+  let resp_init = ResponseInit::new(status=200.0, headers=dup_pairs)
+  let resp = Response::new(body=js_from_string("ok"), init=resp_init)
+  assert_eq(resp.headers().get_set_cookie(), [
+    "a=1; Path=/", "b=2; HttpOnly",
+  ])
+
+  let req_init = RequestInit::new(method_="POST", headers={ "x-req": "yes" })
+  let req = Request::new(js_from_string("https://example.com/"), init=req_init)
+  assert_eq(req.headers().get("x-req"), Some("yes"))
+
+  // JsInput + VectorizeReturnMetadataInput
+  let kv_opts = KVNamespacePutOptions::new(
+    expiration_ttl=60.0,
+    metadata={ "version": 2 },
+  ).to_js_value()
+  assert_eq(
+    js_to_json_lossy(js_object_get(kv_opts, "metadata")),
+    ({ "version": 2 } : Json),
+  )
+
+  let wf_opts = WorkflowInstanceCreateOptions::new(
+    id="wf-9",
+    params={ "count": 3 },
+  ).to_js_value()
+  assert_eq(
+    js_to_json_lossy(js_object_get(wf_opts, "params")),
+    ({ "count": 3 } : Json),
+  )
+
+  let vec_opts = VectorizeQueryOptions::new(
+    top_k=4.0,
+    return_metadata="all",
+    filter={ "kind": "doc" },
+  ).to_js_value()
+  assert_eq(js_as_string(js_object_get(vec_opts, "returnMetadata")), "all")
+  assert_eq(
+    js_to_json_lossy(js_object_get(vec_opts, "filter")),
+    ({ "kind": "doc" } : Json),
+  )
+
+  let vec_bool = VectorizeQueryOptions::new(return_metadata=true).to_js_value()
+  assert_eq(js_as_bool(js_object_get(vec_bool, "returnMetadata")), true)
+
+  let vec_item = VectorizeVector::new(
+    id="v-1",
+    values=[0.5, 0.5],
+    metadata={ "title": "hi" },
+  ).to_js_value()
+  assert_eq(
+    js_to_json_lossy(js_object_get(vec_item, "metadata")),
+    ({ "title": "hi" } : Json),
+  )
+
+  // AnalyticsDataInput (String, Bytes, None)
+  let dp = AnalyticsEngineDataPoint::new(
+    indexes=["idx-a", (None : String?)],
+    doubles=[1.5],
+    blobs=["blob-a", b"\x01\x02"],
+  ).to_js_value()
+  let idx_arr = js_object_get(dp, "indexes")
+  assert_eq(js_as_string(js_array_get(idx_arr, 0)), "idx-a")
+  assert_true(js_is_nullish(js_array_get(idx_arr, 1)))
+  let blobs_arr = js_object_get(dp, "blobs")
+  assert_eq(js_as_string(js_array_get(blobs_arr, 0)), "blob-a")
+  assert_eq(js_as_bytes(js_array_get(blobs_arr, 1)), b"\x01\x02")
+}
+
+///|
+extern "js" fn test_make_mock_workflow_capture() -> JsValue =
+  #| () => {
+  #|   const calls = [];
+  #|   return {
+  #|     calls,
+  #|     async create(options) {
+  #|       calls.push(options);
+  #|       return { id: options && options.id ? options.id : "auto-id" };
+  #|     },
+  #|   };
+  #| }
+
+///|
+async test "Workflow::create_value serializes ToJson params without json_to_js" {
+  let raw_wf = test_make_mock_workflow_capture()
+  let wf = Workflow::from_js_value(raw_wf)
+  let inst = wf.create_value(
+    ({ order_id: "ord-7", ok: true } : WbWorkflowOutput),
+    id="wf-ord-7",
+  )
+  assert_eq(inst.id(), "wf-ord-7")
+  let calls = js_object_get(raw_wf, "calls")
+  assert_eq(
+    js_to_json_lossy(js_array_get(calls, 0)),
+    ({
+      "id": "wf-ord-7",
+      "params": { "order_id": "ord-7", "ok": true },
+    } : Json),
+  )
+}

@@ -41,6 +41,11 @@ pub impl ToHeaders for Headers with fn to_header_pairs(self) {
 }
 
 ///|
+pub impl @cf_sys.HeadersInput for Headers with to_js_headers(self) {
+  @cf_sys.headers_init_to_js(self.items)
+}
+
+///|
 pub impl ToHeaders for Array[(String, String)] with fn to_header_pairs(self) {
   self.copy()
 }

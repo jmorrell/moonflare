@@ -645,9 +645,17 @@ pub fn VectorizeVector::new(
   id~ : String,
   values~ : Array[Double],
   namespace_? : String,
-  metadata? : JsValue,
+  metadata? : &JsInput,
 ) -> VectorizeVector {
-  { id, values, namespace_, metadata }
+  {
+    id,
+    values,
+    namespace_,
+    metadata: match metadata {
+      Some(m) => Some(m.to_js_input())
+      None => None
+    },
+  }
 }
 
 ///|
@@ -801,6 +809,79 @@ pub async fn Fetcher::fetch_url(
 ) -> Response raise CfError {
   let req = Request::new(js_from_string(url), init?)
   self.fetch(req.as_js_value())
+}
+
+///|
+/// Construct a native `Headers` object from any `HeadersInput` (`Headers`,
+/// `Array[(String, String)]`, `Map[String, String]`, or raw `JsValue`).
+pub fn Headers::from(headers : &HeadersInput) -> Headers raise CfError {
+  Headers::new(init=headers.to_js_headers())
+}
+
+///|
+/// Decode `InstanceStatus.output` as `Json`, if present.
+pub fn InstanceStatus::output_json(
+  self : InstanceStatus,
+) -> Json? raise CfError {
+  match self.output {
+    Some(v) => Some(js_to_json(v))
+    None => None
+  }
+}
+
+///|
+/// Decode `InstanceStatus.output` into a typed MoonBit value, if present.
+pub fn[T : @json.FromJson] InstanceStatus::output_as(
+  self : InstanceStatus,
+) -> T? raise Error {
+  match self.output_json() {
+    Some(j) => Some(@json.from_json(j))
+    None => None
+  }
+}
+
+///|
+/// Decode `InstanceStatus.error` as `Json`, if present.
+pub fn InstanceStatus::error_json(
+  self : InstanceStatus,
+) -> Json? raise CfError {
+  match self.error {
+    Some(v) => Some(js_to_json(v))
+    None => None
+  }
+}
+
+///|
+/// Project `InstanceStatus` into a JSON object `{ status, error?, output? }`.
+pub fn InstanceStatus::to_json(self : InstanceStatus) -> Json raise CfError {
+  let obj : Map[String, Json] = Map([])
+  obj.set("status", Json::string(self.status.to_string()))
+  match self.error_json() {
+    Some(err) => obj.set("error", err)
+    None => ()
+  }
+  match self.output_json() {
+    Some(out) => obj.set("output", out)
+    None => ()
+  }
+  Json::object(obj)
+}
+
+///|
+/// Create a Workflow instance with a typed `ToJson` params payload.
+pub async fn[T : @json.ToJson] Workflow::create_value(
+  self : Workflow,
+  params : T,
+  id? : String,
+  location_hint? : WorkflowInstanceLocationHint,
+) -> WorkflowInstance raise CfError {
+  self.create(
+    options=WorkflowInstanceCreateOptions::new(
+      id?,
+      params=ToJson::to_json(params),
+      location_hint?,
+    ),
+  )
 }
 
 ///|
