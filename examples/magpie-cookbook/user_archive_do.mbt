@@ -32,7 +32,7 @@ pub(all) struct StoredHighlight {
 /// - Runs deferred search-index reconciliation in `alarm()`
 pub struct UserArchive {
   ctx : @bindings.DurableObjectContext
-  env : @runtime.Env
+  env : AppEnv
   mut cached_total : Int32
 }
 
@@ -87,7 +87,7 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
       }
     }
   })
-  { ctx, env, cached_total: total, }
+  { ctx, env: AppEnv::from(env), cached_total: total, }
 }
 
 ///|
@@ -353,7 +353,7 @@ pub impl @bindings.DurableObject for UserArchive with fn web_socket_close(
 
 ///|
 /// Background alarm: drain pending search re-indexing work and push a batch to
-/// the `REINDEX_QUEUE` binding so heavy embedding work runs outside the DO.
+/// the `ENRICH_QUEUE` binding so heavy embedding work runs outside the DO.
 pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
   let pending_q = @bindings.SqlQuery::new()
   pending_q <+
@@ -370,7 +370,7 @@ pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
     self.ctx.storage.delete_alarm()
     return
   }
-  let queue = @cf.Queue::from_env(self.env, "REINDEX_QUEUE")
+  let queue = self.env.enrich_queue()
   let jobs : Array[ReindexJob] = ids.map(fn(id) {
     { user_id: self.ctx.do_name.unwrap_or(self.ctx.do_id), article_id: id, }
   })
@@ -382,14 +382,13 @@ pub impl @bindings.DurableObject for UserArchive with fn alarm(self) {
 }
 
 ///|
-/// Outer-Worker helper showing both `DurableObjectStub::fetch_request` (e.g.
-/// WebSocket upgrades or REST passthrough) and `rpc_structured` (lossless
-/// binary/Date RPC arguments).
+/// Outer-Worker helper showing typed `UserArchiveStub::fetch_request` (e.g.
+/// WebSocket upgrades or REST passthrough).
 pub async fn forward_user_sync_socket(
   req : @http.Request,
-  env : @runtime.Env,
+  env : AppEnv,
   user_id : String,
 ) -> @http.Response raise Error {
-  let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(user_id)
-  stub.fetch_request(req.with_pathname("/ws"))
+  let archive = env.user_archive().get_by_name(user_id)
+  archive.fetch_request(req.with_pathname("/ws"))
 }

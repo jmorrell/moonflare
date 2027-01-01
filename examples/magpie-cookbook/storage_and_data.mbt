@@ -305,8 +305,8 @@ pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
 ///|
 /// Read Hyperdrive connection parameters safely (never log or return secrets).
 pub fn inspect_hyperdrive_target(
-  env : @runtime.Env,
+  env : AppEnv,
 ) -> (String, Int32, String) raise @cf.CfError {
-  let hd = @cf.Hyperdrive::from_env(env, "ANALYTICS_PG")
+  let hd = env.hyperdrive()
   (hd.host(), hd.port().to_int(), hd.database())
 }

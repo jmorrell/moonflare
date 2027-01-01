@@ -12,6 +12,9 @@ pub(all) struct SessionUser {
 #derive(ToJson, FromJson, Eq, Debug)
 pub(all) struct SaveBookmarkRequest {
   url : String
+  title : String
+  excerpt : String?
+  starred : Bool
   tags : Array[String]
 }
 
@@ -62,9 +65,9 @@ fn extract_bearer_token(req : @http.Request) -> String? {
 /// request's typed locals.
 pub async fn require_auth(
   req : @http.Request,
-  env : @runtime.Env,
+  env : AppEnv,
   ctx : @runtime.ExecutionContext,
-  next : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response,
+  next : async (@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response,
 ) -> @http.Response raise Error {
   let token = match extract_bearer_token(req) {
     Some(t) => t
@@ -73,8 +76,7 @@ pub async fn require_auth(
         ("cache-control", "private, no-store"),
       ])
   }
-  let sessions = @cf.KVNamespace::from_env(env, "SESSIONS")
-  let user : SessionUser? = sessions.get_as("session:" + token)
+  let user : SessionUser? = env.sessions().get_as("session:" + token)
   match user {
     None =>
       @http.Response::json({ "error": "Session expired" }, status=401, headers=[
@@ -95,9 +97,9 @@ pub async fn require_auth(
 /// `RequestInitCfProperties` caching hints and typed `Response::read_json_as()`.
 pub async fn fetch_link_preview(
   target_url : String,
-  env : @runtime.Env,
+  env : AppEnv,
 ) -> LinkPreview raise Error {
-  let api_key = env.var_required("PREVIEW_API_KEY")
+  let api_key = env.preview_api_key()
   let resp = @bindings.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
     http_method="GET",
@@ -158,7 +160,7 @@ pub async fn proxy_with_edge_metadata(
 /// 16 MiB body cap and 1,000-part limit) and persist the archive to R2.
 pub async fn handle_import_upload(
   req : @http.Request,
-  env : @runtime.Env,
+  env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> @http.Response raise Error {
   let user = match req.get_local(auth_user_key) {
@@ -190,15 +192,16 @@ pub async fn handle_import_upload(
   }
   let import_id = @cf.crypto().random_uuid()
   let r2_key = "imports/\{user.id}/\{import_id}/\{filename}"
-  let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")
-  let _ = bucket.put_bytes(
-    r2_key,
-    archive_bytes,
-    options=@cf.R2PutOptions::new(
-      http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
-      custom_metadata={ "user_id": user.id, "format": source_format },
-    ),
-  )
+  let _ = env
+    .r2_bucket()
+    .put_bytes(
+      r2_key,
+      archive_bytes,
+      options=@cf.R2PutOptions::new(
+        http_metadata=@cf.R2HTTPMetadata::new(content_type~).to_js_value(),
+        custom_metadata={ "user_id": user.id, "format": source_format },
+      ),
+    )
   @http.Response::json(
     {
       "import_id": import_id,
@@ -215,7 +218,7 @@ pub async fn handle_import_upload(
 /// Build the full Magpie HTTP router combining CORS, typed auth middleware,
 /// mounted sub-routers, Durable Object request forwarding, Service Binding
 /// image resizing, and `FormData` uploads.
-pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
+pub fn build_magpie_router() -> @router.Router[AppEnv] {
   let cors = @http.Cors::new(
     origins=["https://magpie.app", "http://localhost:5173"],
     methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
@@ -224,7 +227,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
     max_age=600,
   )
 
-  let api = @router.new()
+  let api : @router.Router[AppEnv] = @router.Router::new()
     .use_middleware(require_auth)
     .get("/me", fn(req, _env, _ctx) {
       let user = req.get_local(auth_user_key)
@@ -241,10 +244,8 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
           return @http.Response::json({ "error": "Unauthorized" }, status=401)
       }
       let rest = req.param("rest").unwrap_or("")
-      let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(
-        user.id,
-      )
-      stub.fetch_request(req.with_pathname("/" + rest))
+      let archive = env.user_archive().get_by_name(user.id)
+      archive.fetch_request(req.with_pathname("/" + rest))
     })
     // Save a bookmark via typed DO RPC and return 201 with &ToHeaders map literal
     .post("/articles", async fn(req, env, _ctx) {
@@ -260,14 +261,18 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
             status=400,
           )
       }
-      let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(
-        user.id,
+      let archive = env.user_archive().get_by_name(user.id)
+      let article_id = @cf.crypto().random_uuid()
+      let saved = archive.save_article(
+        article_id,
+        payload.url,
+        payload.title,
+        payload.excerpt,
+        payload.starred,
       )
-      let saved = stub.rpc("save_article", args=[
-        ToJson::to_json(payload.url),
-        ToJson::to_json(payload.tags),
-      ])
-      @http.Response::json(saved, status=201, headers={ "x-tenant": user.id })
+      @http.Response::json_value(saved, status=201, headers={
+        "x-tenant": user.id,
+      })
     })
     // Forward resized image fetches to the `ResizeImage` WorkerEntrypoint
     .get("/images/:image_id", async fn(req, _env, ctx) {
@@ -279,7 +284,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
       let image_id = req.param("image_id").unwrap_or("")
       let width = req.url.query_int("width", 800)
       let r2_path = "users/\{user.id}/images/\{image_id}"
-      let resizer = @bindings.ServiceFetcher::from_exports(ctx, "ResizeImage", props={
+      let resizer = AppExports::from(ctx).resize_image(props={
         "path": r2_path,
         "width": width,
       })
@@ -295,7 +300,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
     })
     .post("/imports/upload", handle_import_upload)
 
-  @router.new()
+  (@router.Router::new() : @router.Router[AppEnv])
   .use_cors(cors)
   .get("/health", fn(req, _env, _ctx) {
     let colo = req.cf().colo.unwrap_or("local")
@@ -303,8 +308,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
   })
   .get("/read/:slug", async fn(req, env, _ctx) {
     let slug = req.param("slug").unwrap_or("")
-    let db = @cf.D1Database::from_env(env, "CATALOG_DB")
-    match find_public_article(db, slug) {
+    match find_public_article(env.db(), slug) {
       Some(article) => render_article_reader(article)
       None => @http.Response::not_found(msg="Article not found")
     }
@@ -321,10 +325,12 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
 
 ///|
 /// Top-level Worker `fetch` delegating directly to the Magpie router.
+/// `env` is the generated typed `AppEnv`; `moonflare/vite` wraps it with
+/// `AppEnv::from(raw_env)` automatically.
 /// `Router::handle` is `noraise`, so `fetch` omits `raise Error`.
 pub async fn fetch(
   req : @http.Request,
-  env : @runtime.Env,
+  env : AppEnv,
   ctx : @runtime.ExecutionContext,
 ) -> @http.Response {
   build_magpie_router().handle(req, env, ctx)

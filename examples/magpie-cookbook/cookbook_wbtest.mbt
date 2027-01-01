@@ -35,7 +35,10 @@ test "reader_html auto-escapes untrusted text, blocks javascript URLs, and allow
 test "magpie router health route and CORS preflight run in TestEnv" {
   let env = @testing.TestEnv::new()
   let req = @testing.test_request("https://magpie.app/health")
-  let resp = env.dispatch_request(fetch, req)
+  let resp = env.dispatch_request(
+    async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
+    req,
+  )
   assert_eq(resp.status(), 200)
   assert_true(resp.body_text().contains("\"ok\":true"))
 
@@ -47,7 +50,10 @@ test "magpie router health route and CORS preflight run in TestEnv" {
       ("access-control-request-method", "GET"),
     ],
   )
-  let preflight_resp = env.dispatch_request(fetch, preflight)
+  let preflight_resp = env.dispatch_request(
+    async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
+    preflight,
+  )
   assert_eq(preflight_resp.status(), 204)
   assert_eq(
     preflight_resp.header("access-control-allow-origin"),
@@ -59,7 +65,10 @@ test "magpie router health route and CORS preflight run in TestEnv" {
 test "magpie router rejects unauthenticated /api/v1/me requests with 401" {
   let env = @testing.TestEnv::new()
   let req = @testing.test_request("https://magpie.app/api/v1/me")
-  let resp = env.dispatch_request(fetch, req)
+  let resp = env.dispatch_request(
+    async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
+    req,
+  )
   assert_eq(resp.status(), 401)
   assert_eq(resp.header("cache-control"), Some("private, no-store"))
 }

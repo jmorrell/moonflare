@@ -56,7 +56,7 @@ pub(all) struct ResizeImageProps {
 /// spans with `@cf.tracing()`.
 pub struct EnrichArticleWorkflow {
   ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  env : AppEnv
 }
 
 ///|
@@ -64,7 +64,7 @@ pub impl @bindings.WorkflowEntrypoint for EnrichArticleWorkflow with fn init(
   ctx,
   env,
 ) {
-  { ctx, env, }
+  { ctx, env: AppEnv::from(env), }
 }
 
 ///|
@@ -109,16 +109,18 @@ pub async fn EnrichArticleWorkflow::run(
         }
         let html = resp.read_text()
         let r2_key = "users/\{params.user_id}/articles/\{params.article_id}/original.html"
-        let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
-        let _ = bucket.put_text(
-          r2_key,
-          html,
-          options=@cf.R2PutOptions::new(
-            http_metadata=@cf.R2HTTPMetadata::new(
-              content_type="text/html; charset=utf-8",
-            ).to_js_value(),
-          ),
-        )
+        let _ = self
+          .env
+          .r2_bucket()
+          .put_text(
+            r2_key,
+            html,
+            options=@cf.R2PutOptions::new(
+              http_metadata=@cf.R2HTTPMetadata::new(
+                content_type="text/html; charset=utf-8",
+              ).to_js_value(),
+            ),
+          )
         {
           title: "Captured: " + params.url,
           excerpt: if html.length() > 160 {
@@ -137,26 +139,30 @@ pub async fn EnrichArticleWorkflow::run(
     let mutation_id : String = step.do_step_as("embed-and-index", async fn(
       _step_ctx,
     ) {
-      let ai = @cf.Ai::from_env(self.env, "AI")
-      let emb : EmbeddingResponse = ai.run_as("@cf/baai/bge-base-en-v1.5", inputs={
-        "text": [extracted.title + "\n" + extracted.excerpt],
-      })
+      let emb : EmbeddingResponse = self
+        .env
+        .ai()
+        .run_as("@cf/baai/bge-base-en-v1.5", inputs={
+          "text": [extracted.title + "\n" + extracted.excerpt],
+        })
       let vector = match emb.data.get(0) {
         Some(v) => v
         None => raise @bindings.NonRetryableError("AI returned empty embedding")
       }
-      let vec = @cf.Vectorize::from_env(self.env, "ARTICLE_VECTORS")
-      let mutation = vec.upsert_vectors([
-        @cf.VectorizeVector::new(
-          id=params.article_id,
-          values=vector,
-          namespace_=params.user_id,
-          metadata=@cf.json_to_js({
-            "title": extracted.title,
-            "r2_key": extracted.r2_key,
-          }),
-        ),
-      ])
+      let mutation = self
+        .env
+        .vectors()
+        .upsert_vectors([
+          @cf.VectorizeVector::new(
+            id=params.article_id,
+            values=vector,
+            namespace_=params.user_id,
+            metadata=@cf.json_to_js({
+              "title": extracted.title,
+              "r2_key": extracted.r2_key,
+            }),
+          ),
+        ])
       mutation.mutation_id
     })
 
@@ -193,10 +199,10 @@ pub async fn EnrichArticleWorkflow::run(
 /// enum (`InstanceStatusStatus`, including the `Other(String)` forward-compat
 /// variant).
 pub async fn start_and_check_enrichment(
-  env : @runtime.Env,
+  env : AppEnv,
   params : EnrichArticleParams,
 ) -> (String, String) raise Error {
-  let wf = @cf.Workflow::from_env(env, "ENRICH_WORKFLOW")
+  let wf = env.enrich_workflow()
   let instance = wf.create(
     options=@cf.WorkflowInstanceCreateOptions::new(
       id="enrich-" + params.article_id,
@@ -220,10 +226,10 @@ pub async fn start_and_check_enrichment(
 /// `MessageBatch::{ack, retry, ack_all, retry_all}` invoke Cloudflare's native
 /// methods immediately in call order.
 pub async fn enqueue_reindex_jobs(
-  env : @runtime.Env,
+  env : AppEnv,
   jobs : Array[ReindexJob],
 ) -> Unit raise Error {
-  let queue = @cf.Queue::from_env(env, "REINDEX_QUEUE")
+  let queue = env.enrich_queue()
   if jobs.length() == 1 {
     let _ = queue.send_value(
       jobs[0],
@@ -243,7 +249,7 @@ pub async fn enqueue_reindex_jobs(
 ///|
 pub async fn handle_reindex_batch(
   batch : @bindings.MessageBatch,
-  env : @runtime.Env,
+  env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
@@ -255,10 +261,8 @@ pub async fn handle_reindex_batch(
         batch.ack(msg.id)
       Some(job) =>
         try {
-          let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(
-            job.user_id,
-          )
-          let _ = stub.rpc("get_article", args=[ToJson::to_json(job.article_id)])
+          let archive = env.user_archive().get_by_name(job.user_id)
+          let _ = archive.get_article(job.article_id)
         } catch {
           _ => {
             all_ok = false
@@ -276,54 +280,54 @@ pub async fn handle_reindex_batch(
 /// Semantic search over a user's Magpie library: embed the query with Workers
 /// AI (`Ai::run_as`) and query Vectorize (`Vectorize::query_vector`).
 pub async fn semantic_search_library(
-  env : @runtime.Env,
+  env : AppEnv,
   user_id : String,
   query_text : String,
 ) -> Array[@cf.VectorizeMatch] raise Error {
-  let ai = @cf.Ai::from_env(env, "AI")
-  let emb : EmbeddingResponse = ai.run_as("@cf/baai/bge-base-en-v1.5", inputs={
-    "text": [query_text],
-  })
+  let emb : EmbeddingResponse = env
+    .ai()
+    .run_as("@cf/baai/bge-base-en-v1.5", inputs={ "text": [query_text] })
   let query_vec = match emb.data.get(0) {
     Some(v) => v
     None => return []
   }
-  let vec = @cf.Vectorize::from_env(env, "ARTICLE_VECTORS")
-  let matches = vec.query_vector(
-    query_vec,
-    options=@cf.VectorizeQueryOptions::new(
-      top_k=10.0,
-      namespace_=user_id,
-      return_metadata=@cf.js_from_string("all"),
-    ),
-  )
+  let matches = env
+    .vectors()
+    .query_vector(
+      query_vec,
+      options=@cf.VectorizeQueryOptions::new(
+        top_k=10.0,
+        namespace_=user_id,
+        return_metadata=@cf.js_from_string("all"),
+      ),
+    )
   matches.matches
 }
 
 ///|
 /// Generate a binary social preview image via Workers AI (`Ai::run_bytes`).
 pub async fn generate_cover_image(
-  env : @runtime.Env,
+  env : AppEnv,
   prompt : String,
 ) -> Bytes raise Error {
-  let ai = @cf.Ai::from_env(env, "AI")
-  ai.run_bytes("@cf/black-forest-labs/flux-1-schnell", inputs={
+  env.ai().run_bytes("@cf/black-forest-labs/flux-1-schnell", inputs={
     "prompt": prompt,
   })
 }
 
 ///|
 /// `WorkerEntrypoint` modeled directly on Magpie's `ResizeImage`:
-/// invoked via `ctx.exports` with `{ path, width }` in `ctx.props()`, resizes
-/// an R2 image stream via Cloudflare Images, and returns a cacheable response.
+/// invoked via `AppExports::from(ctx).resize_image(props=...)` with `{ path, width }`
+/// in `ctx.props()`, resizes an R2 image stream via Cloudflare Images, and returns
+/// a cacheable response.
 pub struct ResizeImage {
   ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  env : AppEnv
 }
 
 ///|
 pub impl @bindings.WorkerEntrypoint for ResizeImage with fn init(ctx, env) {
-  { ctx, env, }
+  { ctx, env: AppEnv::from(env), }
 }
 
 ///|
@@ -334,12 +338,12 @@ pub async fn ResizeImage::fetch(
   let props : ResizeImageProps = @json.from_json(self.ctx.props()) catch {
     _ => return @http.Response::error("Invalid resize props", status=400)
   }
-  let bucket = @cf.R2Bucket::from_env(self.env, "R2_BUCKET")
-  match bucket.get_object(props.path) {
+  match self.env.r2_bucket().get_object(props.path) {
     None => @http.Response::not_found(msg="Image not found")
     Some(obj) => {
-      let images = @cf.ImagesBinding::from_env(self.env, "IMAGES")
-      let out = images
+      let out = self
+        .env
+        .images()
         .input(obj.body())
         .transform(
           @cf.ImageTransform::new(
@@ -367,12 +371,12 @@ pub async fn ResizeImage::fetch(
 /// invalidation via `@cf.cache().purge(...)`.
 pub struct CachedSession {
   ctx : @runtime.ExecutionContext
-  env : @runtime.Env
+  env : AppEnv
 }
 
 ///|
 pub impl @bindings.WorkerEntrypoint for CachedSession with fn init(ctx, env) {
-  { ctx, env, }
+  { ctx, env: AppEnv::from(env), }
 }
 
 ///|
@@ -440,13 +444,12 @@ pub fn handle_tail_events(
 /// Guard save endpoints with Cloudflare Rate Limiting (`RateLimit::is_allowed`)
 /// and send a weekly reading digest with `@cf.EmailMessage::new` + `SendEmail`.
 pub async fn send_weekly_digest_rate_limited(
-  env : @runtime.Env,
+  env : AppEnv,
   user_id : String,
   recipient : String,
   article_count : Int32,
 ) -> String? raise Error {
-  let limiter = @cf.RateLimit::from_env(env, "DIGEST_LIMITER")
-  if !limiter.is_allowed("digest:" + user_id) {
+  if !env.digest_limiter().is_allowed("digest:" + user_id) {
     return None
   }
   let raw_mime =
@@ -460,8 +463,7 @@ pub async fn send_weekly_digest_rate_limited(
     recipient,
     raw_mime + "\r\nCount: \{article_count}\r\n",
   )
-  let mailer = @cf.SendEmail::from_env(env, "MAILER")
-  let sent = mailer.send_email(msg)
+  let sent = env.mailer().send_email(msg)
   Some(sent.message_id)
 }
 
@@ -490,7 +492,7 @@ pub fn inspect_raw_cf_headers(
 /// forwarding to multiple recipients.
 pub async fn handle_inbound_newsletter_email(
   msg : @bindings.EmailMessage,
-  env : @runtime.Env,
+  env : AppEnv,
   _ctx : @runtime.ExecutionContext,
 ) -> Unit raise Error {
   // Reject spam on envelope/headers without ever touching or reading message.raw
@@ -504,23 +506,52 @@ pub async fn handle_inbound_newsletter_email(
 
   // Only consume message.raw when archiving the MIME payload to R2
   let raw_mime = msg.raw_bytes()
-  let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")
   let key = "newsletters/\{@cf.crypto().random_uuid()}.eml"
-  let _ = bucket.put_bytes(key, raw_mime)
+  let _ = env.r2_bucket().put_bytes(key, raw_mime)
 }
 
 ///|
 /// Retry an idempotent Durable Object RPC call once when Cloudflare marks the
 /// unified `@cf.CfError` as retryable and not overloaded.
+/// Uses `stub.rpc_structured` directly so the error type stays `@cf.CfError`
+/// (generated typed stubs erase errors to `Error` for `@json.from_json`).
 pub async fn fetch_article_with_retry(
-  env : @runtime.Env,
+  env : AppEnv,
   user_id : String,
   article_id : String,
-) -> Json raise @cf.CfError {
-  let stub = @bindings.durable_object(env, "USER_ARCHIVE").get_by_name(user_id)
-  stub.rpc("get_article", args=[ToJson::to_json(article_id)]) catch {
+) -> @bindings.StructuredValue raise @cf.CfError {
+  let stub = @bindings.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
+    user_id,
+  )
+  stub.rpc_structured("get_article", args=[
+    @bindings.StructuredValue::String(article_id),
+  ]) catch {
     err if err.is_retryable() && !err.is_overloaded() =>
-      stub.rpc("get_article", args=[ToJson::to_json(article_id)])
+      stub.rpc_structured("get_article", args=[
+        @bindings.StructuredValue::String(article_id),
+      ])
     err => raise err
   }
+}
+
+///|
+/// Untyped Escape Hatch: for dynamic method names or cross-Worker TypeScript
+/// Durable Objects without a generated MoonBit stub, drop down to raw
+/// `@runtime.Env` and `stub.rpc_structured` / `stub.rpc_js`.
+pub async fn call_external_ts_do(
+  raw_env : @runtime.Env,
+  tenant_id : String,
+  payload : Bytes,
+) -> (@bindings.StructuredValue, @cf.JsValue) raise @cf.CfError {
+  let stub = @bindings.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
+    tenant_id,
+  )
+  let structured = stub.rpc_structured("ingestBinary", args=[
+    @bindings.StructuredValue::Bytes(payload),
+    @bindings.StructuredValue::Date(@runtime.now_ms()),
+  ])
+  let js_result = stub.rpc_js("getRawHandle", args=[
+    @cf.js_from_string(tenant_id),
+  ])
+  (structured, js_result)
 }
