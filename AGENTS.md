@@ -94,6 +94,7 @@ moonflare/                        # moon.work workspace root
 │   └── native-js-worker.mjs      # Single 341-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink
 ├── vite-plugin/
 │   ├── index.mjs                 # Single `moonflare()` Vite plugin (`moonflare/vite`)
+│   ├── lint.mjs                  # Build-time static lint checks (`lint?: "default" | "warn" | "error" | "off"`)
 │   ├── codegen.mjs               # Typed AppEnv, AppExports, <DO>Namespace/<DO>Stub, <Svc>Client codegen
 │   ├── config-loader.mjs         # Loads cloudflare.config.ts via @cloudflare/config
 │   ├── durable-objects.mjs       # Export validation & RPC signature marshalling

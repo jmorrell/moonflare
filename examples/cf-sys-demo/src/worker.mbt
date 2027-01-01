@@ -217,6 +217,7 @@ pub async fn fetch(
       })
     }
     "/images" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let images = @cf_sys.ImagesBinding::from_env(raw_env, "IMAGES")
       let dummy_stream = @cf_sys.js_from_string("fake-png-stream")
       let info = images.info(
@@ -249,6 +250,7 @@ pub async fn fetch(
       })
     }
     "/workflow" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let wf = @cf_sys.Workflow::from_env(raw_env, "DEMO_WORKFLOW")
       let created = wf.create(
         options=@cf_sys.WorkflowInstanceCreateOptions::new(
@@ -282,11 +284,13 @@ pub async fn fetch(
       })
     }
     "/secrets" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let secret = @cf_sys.SecretsStoreSecret::from_env(raw_env, "DEMO_SECRET")
       let value = secret.get()
       @http.Response::json({ "value": value })
     }
     "/pipeline" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let pipeline = @cf_sys.Pipeline::from_env(raw_env, "DEMO_PIPELINE")
       pipeline.send(@cf_sys.json_to_js([{ "event": "demo", "n": 1 }]))
       @http.Response::json({ "sent": true })
@@ -471,6 +475,7 @@ pub async fn fetch(
       })
     }
     "/fetcher" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let fetcher = @cf_sys.Fetcher::from_env(raw_env, "DEMO_FETCHER")
       let resp = fetcher.fetch(
         @cf_sys.js_from_string("https://demo.test/ping"),
@@ -652,6 +657,7 @@ pub async fn fetch(
       })
     }
     "/ai" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ai = @cf_sys.Ai::from_env(raw_env, "DEMO_AI")
       let log_id = ai.ai_gateway_log_id().unwrap_or("")
       let gw = ai.gateway("gw-1")
@@ -678,6 +684,7 @@ pub async fn fetch(
       })
     }
     "/vectorize" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let v = @cf_sys.Vectorize::from_env(raw_env, "DEMO_VECTORIZE")
       let desc = v.describe()
       let opts = @cf_sys.VectorizeQueryOptions::new(
@@ -710,6 +717,7 @@ pub async fn fetch(
       })
     }
     "/queue" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let q = @cf_sys.Queue::from_env(raw_env, "DEMO_QUEUE")
       let sent = q.send_json(
         { "task": "a" },
@@ -728,6 +736,7 @@ pub async fn fetch(
       })
     }
     "/hyperdrive" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let hd = @cf_sys.Hyperdrive::from_env(raw_env, "DEMO_HYPERDRIVE")
       let socket = hd.connect()
       @http.Response::json({
@@ -742,6 +751,7 @@ pub async fn fetch(
       })
     }
     "/analytics" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ds = @cf_sys.AnalyticsEngineDataset::from_env(raw_env, "DEMO_ANALYTICS")
       ds.write_data_point(
         event=@cf_sys.AnalyticsEngineDataPoint::new(
@@ -753,11 +763,13 @@ pub async fn fetch(
       @http.Response::json({ "written": true })
     }
     "/ratelimit" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let rl = @cf_sys.RateLimit::from_env(raw_env, "DEMO_RATELIMIT")
       let res = rl.limit(@cf_sys.RateLimitOptions::new(key="user-1", delta=1.0))
       @http.Response::json({ "success": res.success })
     }
     "/dispatch" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ns = @cf_sys.DispatchNamespace::from_env(raw_env, "DEMO_DISPATCH")
       let fetcher = ns.get(
         "worker-a",
@@ -772,6 +784,7 @@ pub async fn fetch(
       })
     }
     "/email" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mailer = @cf_sys.SendEmail::from_env(raw_env, "DEMO_EMAIL")
       let res = mailer.send_email(
         ({
@@ -784,6 +797,7 @@ pub async fn fetch(
       @http.Response::json({ "messageId": res.message_id })
     }
     "/container" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let c = @cf_sys.Container::from_env(raw_env, "DEMO_CONTAINER")
       c.start(
         options=@cf_sys.json_to_js({ "image": "img:1", "enableInternet": false }),
@@ -824,6 +838,7 @@ pub async fn fetch(
       })
     }
     "/worker-loader" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let loader = @cf_sys.WorkerLoader::from_env(raw_env, "DEMO_WORKER_LOADER")
       let loaded = loader.load(
         @cf_sys.json_to_js({
@@ -841,6 +856,7 @@ pub async fn fetch(
       })
     }
     "/email-message" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mailer = @cf_sys.SendEmail::from_env(raw_env, "DEMO_EMAIL")
       let msg = @cf_sys.EmailMessage::new(
         "from@example.com",
@@ -858,6 +874,7 @@ pub async fn fetch(
       })
     }
     "/browser-run" => {
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let browser = @cf_sys.BrowserRun::from_env(raw_env, "DEMO_BROWSER")
       let fetched = browser.fetch(
         @cf_sys.js_from_string("https://example.com/"),
@@ -883,6 +900,7 @@ pub async fn fetch(
     }
     "/cf-1-2-bindings" => {
       // 1. AiSearchNamespace + AiSearchInstance + Items + Jobs
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ai_ns = @cf_sys.AiSearchNamespace::from_env(
         raw_env,
         "DEMO_AI_SEARCH_NS",
@@ -896,6 +914,7 @@ pub async fn fetch(
       )
 
       // 2. AgentMemoryNamespace + AgentMemoryProfile
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mem_ns = @cf_sys.AgentMemoryNamespace::from_env(
         raw_env,
         "DEMO_AGENT_MEMORY",
@@ -913,6 +932,7 @@ pub async fn fetch(
       )
 
       // 3. AnalyticsSQLBinding
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let sql = @cf_sys.AnalyticsSQLBinding::from_env(
         raw_env,
         "DEMO_ANALYTICS_SQL",
@@ -920,17 +940,20 @@ pub async fn fetch(
       let sql_res = sql.query_sql("SELECT count() AS c FROM events")
 
       // 4. Artifacts + ArtifactsRepo
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let artifacts = @cf_sys.Artifacts::from_env(raw_env, "DEMO_ARTIFACTS")
       let repo = artifacts.get("my-repo")
       let repo_info = repo.info()
       let token = repo.create_token(scope="read", ttl=300.0)
 
       // 5. Flagship
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let flags = @cf_sys.Flagship::from_env(raw_env, "DEMO_FLAGSHIP")
       let flag_on = flags.get_boolean_value("new-ui", false)
       let flag_str = flags.get_string_value("theme", "light")
 
       // 6. MediaBinding
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let media = @cf_sys.MediaBinding::from_env(raw_env, "DEMO_MEDIA")
       let input_stream = @cf_sys.ReadableStream::from_bytes(b"mp4bytes")
       let media_res = media
@@ -950,10 +973,12 @@ pub async fn fetch(
       let media_ct = media_res.content_type()
 
       // 7. OidcTokenBinding
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let oidc = @cf_sys.OidcTokenBinding::from_env(raw_env, "DEMO_OIDC")
       let oidc_jwt = oidc.get_token()
 
       // 8. RealtimeKitBinding + RealtimeKitMeeting
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let rtk = @cf_sys.RealtimeKitBinding::from_env(raw_env, "DEMO_RTK")
       let meeting = rtk.create_meeting(
         options=@cf_sys.RealtimeKitCreateMeetingOptions::new(title="Standup"),
@@ -968,12 +993,14 @@ pub async fn fetch(
       )
 
       // 9. WorkerVersionMetadata
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ver = @cf_sys.WorkerVersionMetadata::from_env(raw_env, "DEMO_VERSION")
       let ver_id = ver.id()
       let ver_tag = ver.tag()
       let ver_ts = ver.timestamp()
 
       // 10. K2Producer
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let k2 = @cf_sys.K2Producer::from_env(raw_env, "DEMO_K2")
       let k2_res = k2.send(
         @cf_sys.js_array_from_values([
@@ -985,6 +1012,7 @@ pub async fn fetch(
       )
 
       // 11. OtlpIngester
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let otlp = @cf_sys.OtlpIngester::from_env(raw_env, "DEMO_OTLP")
       let otlp_resp = otlp.ingest(
         @cf_sys.js_from_bytes(b"\x0a\x00"),
@@ -995,6 +1023,7 @@ pub async fn fetch(
       let otlp_status = otlp_resp.status()
 
       // 12. FederatedCredentialBinding & AwsCredentialBinding
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let fed = @cf_sys.FederatedCredentialBinding::from_env(
         raw_env,
         "DEMO_FED",
@@ -1003,6 +1032,7 @@ pub async fn fetch(
         @cf_sys.js_from_string("https://api.anthropic.com/v1/messages"),
       )
       let fed_status = fed_resp.status()
+      // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let aws = @cf_sys.AwsCredentialBinding::from_env(raw_env, "DEMO_AWS")
       let aws_resp = aws.handle_response(
         @cf_sys.AwsCredentialBindingRequest::new(
@@ -1081,6 +1111,7 @@ pub async fn fetch(
         @cf_sys.js_as_string(@cf_sys.js_object_get(@cf_sys.env(), "GREETING"))
       })
       let async_env_val = @cf_sys.with_env_async(custom_env, async fn() {
+        // moonflare-lint-ignore unknown-binding -- injected via synthetic custom_env above
         let scoped_kv = @cf_sys.KVNamespace::from_env(
           @cf_sys.env(),
           "CUSTOM_KV",

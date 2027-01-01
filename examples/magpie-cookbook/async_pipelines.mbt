@@ -534,6 +534,7 @@ pub async fn call_external_ts_do(
   tenant_id : String,
   payload : Bytes,
 ) -> (@workers.StructuredValue, @cf.JsValue) raise @cf.CfError {
+  // moonflare-lint-ignore unknown-binding -- external TS DO outside this Worker's config
   let stub = @workers.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(
     tenant_id,
   )

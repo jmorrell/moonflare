@@ -51,6 +51,28 @@ MoonFlare loads `cloudflare.config.ts` through Cloudflare's `@cloudflare/config`
 | `minify` | `true` | Enables `environments.ssr.build.minify` during builds. |
 | `addServerTiming` | `false` | Adds a `Server-Timing: handler;dur=...` header to HTTP responses (skips `101` WebSocket upgrades so handshakes remain intact). |
 | `durableObjects` | `[]` | Optional explicit list of Durable Object class names to export in addition to auto-discovered structs. |
+| `lint` | `"default"` | Build-time static checks over non-test, non-generated Worker `.mbt` files: `"default"` (errors fail, warnings advise), `"warn"`, `"error"`, or `"off"`. |
+
+## Build-time lint checks
+
+`moonflare()` runs five static checks over your Worker's non-test, non-generated `.mbt` files (skipping `*_test.mbt`, `*_wbtest.mbt`, and `*.generated.mbt`):
+
+| Rule | Default | What it catches |
+| :--- | :--- | :--- |
+| `sql-quote-interpolation` | `error` | `\{expr}` inside SQL single quotes in `<+` templates (e.g. `LIKE '%\{term}%'`), which emits a literal string instead of a bound parameter. Bind `let pattern = "%\{term}%"` and write `LIKE \{pattern}`. |
+| `unknown-binding` | `error` | String-literal binding or var lookups (`::from_env`, `durable_object`, `service`, `assets(env, binding=...)`, `.var_required` / `.var_opt` / `.var_json`) missing from `cloudflare.config.ts`. |
+| `no-unwrap-panic` | `warn` | `.unwrap()` and `panic()` calls, which abort past MoonBit `catch` and `@router.on_error` into an unhandled 500. Use `.unwrap_or(...)`, `match`, or `raise`. |
+| `router-in-fetch` | `warn` | `@router.Router::new()` or `@router.new()` inside `pub [async] fn fetch(...)`, which re-parses routes on every request. Hoist the router to module scope. |
+| `unsafe-html-href` | `warn` | `href="\{expr}"` or `src="\{expr}"` in `<+` HTML templates without `@http.Html::safe_url(...)` (either inline or via a local variable initialized from `safe_url(...)`). |
+
+Suppress intentional edge cases (such as dynamic or test-injected bindings) with an inline or preceding-line comment:
+
+```moonbit
+// moonflare-lint-ignore unknown-binding -- injected by test harness
+let stub = @workers.durable_object(raw_env, "LEGACY_TS_DO").get_by_name(id)
+```
+
+Use bare `// moonflare-lint-ignore` to suppress all rules on that line (or the next line for a standalone comment).
 
 ## Handlers, exports, and codegen
 

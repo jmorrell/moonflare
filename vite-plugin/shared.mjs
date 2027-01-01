@@ -491,7 +491,7 @@ function maskMoonbitDollarLine(source, i) {
  * Line-start `///|` separators are preserved (stripping any trailing comment
  * text on the same line) so `#cfg` item-boundary detection can stop at `///|`.
  */
-export function maskMoonbitLiteralsAndComments(source) {
+export function maskMoonbitLiteralsAndComments(source, { preserveOffsets = false } = {}) {
   let out = "";
   let i = 0;
   const n = source.length;
@@ -510,14 +510,20 @@ export function maskMoonbitLiteralsAndComments(source) {
       out += "///|";
       i += 4;
       // MoonBit line comments terminate only on LF/CR (U+2028/U+2029 stay in comment).
-      while (i < n && source[i] !== "\n" && source[i] !== "\r") i++;
+      while (i < n && source[i] !== "\n" && source[i] !== "\r") {
+        if (preserveOffsets) out += " ";
+        i++;
+      }
       atLineStart = false;
       continue;
     }
 
-    // `//` line comment → strip (preserve the following newline).
+    // `//` line comment → strip (or blank with spaces when preserveOffsets is set).
     if (ch === "/" && source[i + 1] === "/") {
-      while (i < n && source[i] !== "\n" && source[i] !== "\r") i++;
+      while (i < n && source[i] !== "\n" && source[i] !== "\r") {
+        if (preserveOffsets) out += " ";
+        i++;
+      }
       continue;
     }
 

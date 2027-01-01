@@ -23,6 +23,7 @@ import {
 } from "./shared.mjs";
 import { generateMoonflareTypes } from "./codegen.mjs";
 import { validateCloudflareConfigExports } from "./durable-objects.mjs";
+import { normalizeLintMode, runBuildLints } from "./lint.mjs";
 
 export function moonflare(options = {}) {
   const target = "js"; // moonflare compiles exclusively to `--target js`
@@ -32,6 +33,7 @@ export function moonflare(options = {}) {
   const addServerTiming = Boolean(options.addServerTiming);
   const minify = options.minify !== false;
   const release = options.release !== false;
+  const lintMode = normalizeLintMode(options.lint);
 
   const entryIds = new Set();
   const ownedWatchFiles = new Set();
@@ -141,6 +143,18 @@ export function moonflare(options = {}) {
         serviceEntrypointNames: allSvcNames,
         workflowNames: allWorkflowNames,
         pipelineEntrypointNames: allPipelineNames,
+      });
+
+      runBuildLints({
+        pkgDir,
+        moduleRoot: result.moduleRoot,
+        watchFiles: result.watchFiles,
+        workerConfig,
+        mode: lintMode,
+        warn: (msg) => {
+          if (typeof this.warn === "function") this.warn(msg);
+          else console.warn(msg);
+        },
       });
 
       const artifactSrc = fs.readFileSync(result.artifact, "utf8");
