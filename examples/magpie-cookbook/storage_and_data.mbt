@@ -170,16 +170,16 @@ pub async fn serve_r2_asset_conditional(
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
-            headers=[
-              ("etag", body.http_etag()),
-              ("cache-control", "private, max-age=86400"),
-            ],
+            headers={
+              "etag": body.http_etag(),
+              "cache-control": "private, max-age=86400",
+            },
           )
         @cf.R2GetResult::PreconditionFailed(meta) =>
-          @http.Response::new(b"", status=304, headers=[
-            ("etag", meta.http_etag()),
-            ("cache-control", "private, max-age=86400"),
-          ])
+          @http.Response::new(b"", status=304, headers={
+            "etag": meta.http_etag(),
+            "cache-control": "private, max-age=86400",
+          })
         @cf.R2GetResult::Missing => @http.Response::not_found()
       }
     }
@@ -189,7 +189,7 @@ pub async fn serve_r2_asset_conditional(
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
-            headers=[("etag", body.http_etag())],
+            headers={ "etag": body.http_etag() },
           )
         None => @http.Response::not_found()
       }
@@ -245,7 +245,7 @@ pub async fn kv_session_roundtrip(
     user,
     options=@cf.KVNamespacePutOptions::new(
       expiration_ttl=3600.0,
-      metadata=@cf.json_to_js(ToJson::to_json(meta)),
+      metadata=ToJson::to_json(meta),
     ),
   )
   kv.get_with_metadata_as(key)
@@ -256,33 +256,18 @@ pub async fn kv_session_roundtrip(
 /// invalidate tag-scoped entries via `@cf.cache().purge(...)`.
 pub async fn serve_cached_public_page(
   url : String,
-  render : async () -> String,
+  render : async () -> @http.Html,
 ) -> @http.Response raise Error {
   let cache = @cf.caches().default_()
   match cache.match_url(url) {
-    Some(hit) => {
-      let body = hit.array_buffer()
-      @http.Response::bytes(
-        body,
-        status=hit.status().to_int(),
-        content_type="text/html; charset=utf-8",
-        headers=[("x-cache", "HIT")],
-      )
-    }
+    Some(hit) => @http.Response::from_cf(hit).with_header("x-cache", "HIT")
     None => {
-      let html = render()
-      let cf_resp = @cf.Response::new(
-        body=@cf.js_from_string(html),
-        init=@cf.ResponseInit::new(
-          status=200.0,
-          headers=@cf.headers_init_to_js([
-            ("content-type", "text/html; charset=utf-8"),
-            ("cache-control", "public, max-age=300"),
-          ]),
-        ),
-      )
-      cache.put_url(url, cf_resp)
-      @http.Response::html_raw(html, headers=[("x-cache", "MISS")])
+      let doc = render()
+      let resp = doc.to_response(headers={
+        "cache-control": "public, max-age=300",
+      })
+      cache.put_url(url, resp.to_cf())
+      resp.with_header("x-cache", "MISS")
     }
   }
 }

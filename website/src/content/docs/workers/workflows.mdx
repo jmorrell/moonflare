@@ -161,12 +161,13 @@ On `AppEnv`, the binding becomes `env.enrich_workflow() -> @cf.Workflow raise @c
 ```moonbit
 pub fn[E : EnvLike] Workflow::from_env(E, String) -> Self raise CfError
 pub async fn Workflow::create(Self, options? : WorkflowInstanceCreateOptions) -> WorkflowInstance raise @cf.CfError
+pub async fn[T : @json.ToJson] Workflow::create_value(Self, T, id? : String, location_hint? : WorkflowInstanceLocationHint) -> WorkflowInstance raise @cf.CfError
 pub async fn Workflow::get(Self, String) -> WorkflowInstance raise @cf.CfError
 pub async fn Workflow::create_batch(Self, @cf.JsValue) -> @cf.JsValue raise @cf.CfError
 pub async fn Workflow::delete_batch(Self, Array[String]) -> @cf.WorkflowBatchDeleteResult raise @cf.CfError
 ```
 
-`WorkflowInstanceCreateOptions::new(id? : String, params? : @cf.JsValue, retention? : @cf.JsValue, location_hint? : WorkflowInstanceLocationHint)` passes `params` as a `@cf.JsValue` (use `@cf.json_to_js(ToJson::to_json(input))`):
+Use `workflow.create_value(input, id?=...)` for typed `ToJson` params, or `WorkflowInstanceCreateOptions::new(id? : String, params? : &@cf.JsInput, ...)` for `Json` / maps / raw `JsValue`:
 
 ```moonbit
 pub async fn fetch(
@@ -180,12 +181,7 @@ pub async fn fetch(
       let input : EnrichArticleParams = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
-      let instance = workflow.create(
-        options=@cf.WorkflowInstanceCreateOptions::new(
-          id?=req.query("id"),
-          params=@cf.json_to_js(ToJson::to_json(input)),
-        ),
-      )
+      let instance = workflow.create_value(input, id?=req.query("id"))
       @http.Response::json({ "id": instance.id() })
     }
     (@http.Method::Post, "/enrich/approve") => {
@@ -205,12 +201,7 @@ pub async fn fetch(
         None => return @http.Response::text("missing id", status=400)
       }
       let status = workflow.get(id).status()
-      let status_label = @cf.js_as_string(status.status.to_js_value())
-      let output = match status.output {
-        Some(out_js) => @cf.js_to_json(out_js)
-        None => Json::null()
-      }
-      @http.Response::json({ "status": status_label, "output": output })
+      @http.Response::json(status.to_json())
     }
     _ => @http.Response::not_found()
   }
@@ -222,7 +213,7 @@ pub async fn fetch(
 | Method | Signature | Notes |
 | :--- | :--- | :--- |
 | `id` | `(Self) -> String raise @cf.CfError` | Synchronous |
-| `status` | `async (Self) -> InstanceStatus raise @cf.CfError` | `status : InstanceStatusStatus` (with `Other(String)`), `error : @cf.JsValue?`, `output : @cf.JsValue?` |
+| `status` | `async (Self) -> InstanceStatus raise @cf.CfError` | `status : InstanceStatusStatus` (`to_string()` / `Other(String)`), `output_json()`, `output_as()`, `error_json()`, `to_json()` |
 | `send_event` | `async (Self, @cf.JsValue) -> Unit raise @cf.CfError` | Raw JS `{ type, payload }` object |
 | `send_event_value` | `async [T : @json.ToJson] (Self, type_~ : String, T) -> Unit raise @cf.CfError` | JSON-encodes a typed payload |
 | `pause` / `resume_` | `async (Self) -> Unit raise @cf.CfError` | Pause / resume execution |

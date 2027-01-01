@@ -7,7 +7,7 @@ Demonstrates streaming HTTP primitives in MoonBit on Cloudflare Workers (`--targ
 - `POST /echo-stream` — Streaming request-to-response passthrough via `req.body_stream()` + `@http.Response::stream`.
 - `GET /chunks` — Manual chunked response via `@http.create_stream_pair()`.
 - `POST /form` — Native V8 `multipart/form-data` and `application/x-www-form-urlencoded` parsing via `req.form_data()` (enforcing 16 MiB + 1,000-part caps; returns HTTP `400` on malformed or unsupported bodies).
-- `GET /cookies` — Cookie parsing (`@http.parse_cookies`) reporting readable `demo_pref` and boolean `has_demo_session` (never reflecting HttpOnly cookie values), and setting `demo_token` (`HttpOnly; Secure; SameSite=Lax; Path=/`) plus non-sensitive `demo_pref` (`Secure; SameSite=Lax; Path=/`) via `@http.Response::with_cookie`.
+- `GET /cookies` — Cookie parsing (`req.cookies()`) reporting readable `demo_pref` and boolean `has_demo_session` (never reflecting HttpOnly cookie values), and setting `demo_token` (`HttpOnly; Secure; SameSite=Lax; Path=/`) plus non-sensitive `demo_pref` (`Secure; SameSite=Lax; Path=/`) via `@http.Response::with_cookie`.
 - `GET /cf` — Cloudflare request metadata (`req.cf()`).
 
 ## Build

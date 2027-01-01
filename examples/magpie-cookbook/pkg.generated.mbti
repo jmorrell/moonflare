@@ -68,7 +68,7 @@ pub async fn semantic_search_library(AppEnv, String, String) -> Array[@cf_sys.Ve
 
 pub async fn send_weekly_digest_rate_limited(AppEnv, String, String, Int32) -> String?
 
-pub async fn serve_cached_public_page(String, async () -> String) -> @http.Response
+pub async fn serve_cached_public_page(String, async () -> @http.Html) -> @http.Response
 
 pub async fn serve_r2_asset_conditional(@http.Request, @cf_sys.R2Bucket, String) -> @http.Response
 

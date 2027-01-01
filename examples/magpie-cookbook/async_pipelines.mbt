@@ -157,10 +157,7 @@ pub async fn EnrichArticleWorkflow::run(
             id=params.article_id,
             values=vector,
             namespace_=params.user_id,
-            metadata=@cf.json_to_js({
-              "title": extracted.title,
-              "r2_key": extracted.r2_key,
-            }),
+            metadata={ "title": extracted.title, "r2_key": extracted.r2_key },
           ),
         ])
       mutation.mutation_id
@@ -186,10 +183,7 @@ pub async fn EnrichArticleWorkflow::run(
       "article_id": params.article_id,
       "r2_key": extracted.r2_key,
       "mutation_id": mutation_id,
-      "reviewed_by": match reviewed_by {
-        Some(name) => Json::string(name)
-        None => Json::null()
-      },
+      "reviewed_by": reviewed_by.map(Json::string).unwrap_or(Json::null()),
     }
   })
 }
@@ -202,13 +196,9 @@ pub async fn start_and_check_enrichment(
   env : AppEnv,
   params : EnrichArticleParams,
 ) -> (String, String) raise Error {
-  let wf = env.enrich_workflow()
-  let instance = wf.create(
-    options=@cf.WorkflowInstanceCreateOptions::new(
-      id="enrich-" + params.article_id,
-      params=@cf.json_to_js(ToJson::to_json(params)),
-    ),
-  )
+  let instance = env
+    .enrich_workflow()
+    .create_value(params, id="enrich-" + params.article_id)
   let status = instance.status()
   let label = match status.status {
     @cf.InstanceStatusStatus::Queued => "queued"
@@ -216,7 +206,7 @@ pub async fn start_and_check_enrichment(
     @cf.InstanceStatusStatus::Complete => "complete"
     @cf.InstanceStatusStatus::Errored => "errored"
     @cf.InstanceStatusStatus::Other(unknown) => unknown
-    other => @cf.js_as_string(other.to_js_value())
+    other => other.to_string()
   }
   (instance.id(), label)
 }
@@ -298,7 +288,7 @@ pub async fn semantic_search_library(
       options=@cf.VectorizeQueryOptions::new(
         top_k=10.0,
         namespace_=user_id,
-        return_metadata=@cf.js_from_string("all"),
+        return_metadata="all",
       ),
     )
   matches.matches
@@ -358,9 +348,9 @@ pub async fn ResizeImage::fetch(
           ),
         )
       let ct = out.content_type()
-      @http.Response::stream(out.image(), content_type=ct, headers=[
-        ("cache-control", "public, max-age=86400"),
-      ])
+      @http.Response::stream(out.image(), content_type=ct, headers={
+        "cache-control": "public, max-age=86400",
+      })
     }
   }
 }
@@ -501,7 +491,7 @@ pub async fn handle_inbound_newsletter_email(
   }
   // Forward directly to multiple verified recipients
   msg.forward("reading-list@magpie.app")
-  msg.forward("archive@magpie.app", headers=[("x-magpie-source", "email")])
+  msg.forward("archive@magpie.app", headers={ "x-magpie-source": "email" })
 
   // Only consume message.raw when archiving the MIME payload to R2
   let raw_mime = msg.raw_bytes()

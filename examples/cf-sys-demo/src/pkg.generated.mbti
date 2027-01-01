@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub async fn fetch(@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response
+pub async fn fetch(@http.Request, AppEnv, @runtime.ExecutionContext) -> @http.Response
 
 // Errors
 

@@ -1,4 +1,16 @@
 ///|
+#derive(FromJson)
+priv struct CounterRow {
+  value : Int
+}
+
+///|
+#derive(FromJson)
+priv struct GreeterProps {
+  prefix : String?
+}
+
+///|
 /// SQLite-backed Durable Object invoked through `ctx.exports` (`AppExports`).
 pub struct Counter {
   ctx : @bindings.DurableObjectContext
@@ -20,34 +32,27 @@ pub impl @bindings.DurableObject for Counter with init(ctx, _env) {
 
 ///|
 pub fn Counter::increment(self : Counter, delta : Int) -> Int raise Error {
-  let sql =
-    #| UPDATE counter_state
-    #| SET value = value + ?
-    #| WHERE id = 1
-    #| RETURNING value
-  let res = self.ctx.storage.sql.exec(sql, params=[ToJson::to_json(delta)])
-  match res.one() {
-    Some(Object(row)) =>
-      match row.get("value") {
-        Some(Number(n, ..)) => n.to_int()
-        _ => fail("counter value missing")
-      }
-    _ => fail("counter update returned no row")
+  let q = @bindings.SqlQuery::new()
+  q <+
+    $|UPDATE counter_state
+    $|SET value = value + \{delta}
+    $|WHERE id = 1
+    $|RETURNING value
+  let row : CounterRow? = self.ctx.storage.sql.exec_query(q).one_as()
+  match row {
+    Some(r) => r.value
+    None => fail("counter update returned no row")
   }
 }
 
 ///|
 pub fn Counter::get(self : Counter) -> Int raise Error {
-  let sql =
-    #| SELECT value FROM counter_state WHERE id = 1
-  let res = self.ctx.storage.sql.exec(sql)
-  match res.one() {
-    Some(Object(row)) =>
-      match row.get("value") {
-        Some(Number(n, ..)) => n.to_int()
-        _ => fail("counter value missing")
-      }
-    _ => 0
+  let row : CounterRow? = self.ctx.storage.sql
+    .exec("SELECT value FROM counter_state WHERE id = 1")
+    .one_as()
+  match row {
+    Some(r) => r.value
+    None => 0
   }
 }
 
@@ -64,12 +69,9 @@ pub impl @bindings.WorkerEntrypoint for Greeter with init(ctx, _env) {
 
 ///|
 fn props_prefix(props : Json) -> String {
-  match props {
-    Object(m) =>
-      match m.get("prefix") {
-        Some(String(s)) => s
-        _ => "Hello"
-      }
+  let parsed : GreeterProps? = Some(@json.from_json(props)) catch { _ => None }
+  match parsed {
+    Some({ prefix: Some(s) }) => s
     _ => "Hello"
   }
 }
@@ -98,16 +100,6 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 }
 
 ///|
-fn query_or(req : @http.Request, key : String, fallback : String) -> String {
-  req.query(key).unwrap_or(fallback)
-}
-
-///|
-fn props_with_prefix(prefix : String) -> Json {
-  { "prefix": prefix }
-}
-
-///|
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
@@ -122,8 +114,9 @@ pub async fn fetch(
       @http.Response::json(flags.unwrap_or(Json::null()))
     }
     (@http.Method::Get, "/counter/inc") => {
-      let name = query_or(req, "name", "default")
-      let delta = match @runtime.parse_int(query_or(req, "delta", "1")) {
+      let name = req.query("name").unwrap_or("default")
+      let delta = match
+        @runtime.parse_int(req.query("delta").unwrap_or("1")) {
         Some(n) => n
         None => return json_error("invalid delta")
       }
@@ -134,7 +127,7 @@ pub async fn fetch(
       @http.Response::json({ "name": name, "value": value })
     }
     (@http.Method::Get, "/counter/get") => {
-      let name = query_or(req, "name", "default")
+      let name = req.query("name").unwrap_or("default")
       let stub = app_exports.counter().get_by_name(name)
       let value = stub.get() catch {
         err => return json_error("\{err}", status=500)
@@ -142,8 +135,8 @@ pub async fn fetch(
       @http.Response::json({ "name": name, "value": value })
     }
     (@http.Method::Get, "/greeter/fetch") => {
-      let prefix = query_or(req, "prefix", "Hello")
-      let client = app_exports.greeter(props=props_with_prefix(prefix))
+      let prefix = req.query("prefix").unwrap_or("Hello")
+      let client = app_exports.greeter(props={ "prefix": prefix })
       client.fetch("http://internal/greeting") catch {
         err => json_error("greeter fetch failed: \{err}", status=502)
       }
@@ -155,16 +148,16 @@ pub async fn fetch(
       }
     }
     (@http.Method::Get, "/greeter/greet") => {
-      let name = query_or(req, "name", "MoonBit")
-      let prefix = query_or(req, "prefix", "Hello")
-      let client = app_exports.greeter(props=props_with_prefix(prefix))
+      let name = req.query("name").unwrap_or("MoonBit")
+      let prefix = req.query("prefix").unwrap_or("Hello")
+      let client = app_exports.greeter(props={ "prefix": prefix })
       let greeting = client.greet(name) catch {
         err => return json_error("\{err}", status=502)
       }
       @http.Response::json({ "greeting": greeting })
     }
     (@http.Method::Get, "/greeter/greet-no-props") => {
-      let name = query_or(req, "name", "MoonBit")
+      let name = req.query("name").unwrap_or("MoonBit")
       let client = app_exports.greeter()
       let greeting = client.greet(name) catch {
         err => return json_error("\{err}", status=502)

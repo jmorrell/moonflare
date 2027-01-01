@@ -22,9 +22,8 @@ let app : @router.Router[AppEnv] = @router.Router::new()
             )
         }
     }
-    // Typed AppEnv: `env.counter()` resolves the `COUNTER` binding to a typed
-    // `CounterNamespace`, whose `get_by_name` yields a `CounterStub` with
-    // strongly-typed RPC methods (no raw `stub.rpc("increment", args=...)`).
+    // Typed AppEnv: `env.counter()` resolves `COUNTER` to a typed
+    // `CounterNamespace` whose `get_by_name` yields a `CounterStub`.
     let stub = env.counter().get_by_name(name)
     let next = stub.increment(delta)
     @http.Response::json({ "room": name, "count": next })

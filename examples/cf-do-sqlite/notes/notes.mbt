@@ -148,6 +148,13 @@ pub fn Notes::delete_note(self : Notes, id : Int32) -> Bool raise Error {
 }
 
 ///|
+#derive(FromJson)
+priv struct NoteCounts {
+  total : Int
+  completed : Int
+}
+
+///|
 /// Return row counts and the SQLite database size in bytes.
 pub fn Notes::stats(self : Notes) -> Json raise Error {
   let query =
@@ -157,17 +164,10 @@ pub fn Notes::stats(self : Notes) -> Json raise Error {
     #| FROM notes
   let res = self.ctx.storage.sql.exec(query)
   let db_bytes = self.ctx.storage.sql.database_size()
-  let (total, completed) = match res.one() {
-    Some(Object(row)) =>
-      (
-        row.get("total").unwrap_or(Json::number(0.0)),
-        row.get("completed").unwrap_or(Json::number(0.0)),
-      )
-    _ => (Json::number(0.0), Json::number(0.0))
-  }
+  let counts : NoteCounts = res.one_as().unwrap_or({ total: 0, completed: 0 })
   {
-    "total": total,
-    "completed": completed,
+    "total": counts.total,
+    "completed": counts.completed,
     "database_bytes": db_bytes.to_double(),
   }
 }

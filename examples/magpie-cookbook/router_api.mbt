@@ -60,16 +60,16 @@ pub async fn require_auth(
   let token = match extract_bearer_token(req) {
     Some(t) => t
     None =>
-      return @http.Response::json({ "error": "Unauthorized" }, status=401, headers=[
-        ("cache-control", "private, no-store"),
-      ])
+      return @http.Response::json({ "error": "Unauthorized" }, status=401, headers={
+        "cache-control": "private, no-store",
+      })
   }
   let user : SessionUser? = env.sessions().get_as("session:" + token)
   match user {
     None =>
-      @http.Response::json({ "error": "Session expired" }, status=401, headers=[
-        ("cache-control", "private, no-store"),
-      ])
+      @http.Response::json({ "error": "Session expired" }, status=401, headers={
+        "cache-control": "private, no-store",
+      })
     Some(u) => {
       req.set_local(auth_user_key, u)
       let resp = next(req, env, ctx)
@@ -192,7 +192,7 @@ pub async fn handle_import_upload(
       "bytes": archive_bytes.length(),
     },
     status=202,
-    headers=[("x-import-id", import_id)],
+    headers={ "x-import-id": import_id },
   )
 }
 

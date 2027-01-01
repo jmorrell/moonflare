@@ -45,10 +45,10 @@ test "magpie router health route and CORS preflight run in TestEnv" {
   let preflight = @testing.test_request(
     "https://magpie.app/api/v1/me",
     http_method="OPTIONS",
-    headers=[
-      ("origin", "https://magpie.app"),
-      ("access-control-request-method", "GET"),
-    ],
+    headers={
+      "origin": "https://magpie.app",
+      "access-control-request-method": "GET",
+    },
   )
   let preflight_resp = env.dispatch_request(
     async fn(r, raw_env, ctx) { fetch(r, AppEnv::from(raw_env), ctx) },
@@ -75,12 +75,10 @@ test "magpie router rejects unauthenticated /api/v1/me requests with 401" {
 
 ///|
 test "inspect_raw_cf_headers uses native Headers::for_each and Unknown enum fallback" {
-  let h = @cf.Headers::new(
-    init=@cf.headers_init_to_js([
-      ("x-magpie-version", "2"),
-      ("accept", "text/html"),
-    ]),
-  )
+  let h = @cf.Headers::from({
+    "x-magpie-version": "2",
+    "accept": "text/html",
+  })
   let (names, label) = inspect_raw_cf_headers(
     h,
     @cf.QueueContentType::Unknown("cbor"),

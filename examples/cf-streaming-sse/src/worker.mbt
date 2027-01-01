@@ -19,25 +19,16 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 }
 
 ///|
-fn query_int_strict(url : @http.Url, key : String, default_val : Int) -> Int? {
-  match url.query_get(key) {
+fn query_int_strict(req : @http.Request, key : String, default_val : Int) -> Int? {
+  match req.query(key) {
     None => Some(default_val)
     Some(raw) => @runtime.parse_int(raw)
   }
 }
 
 ///|
-fn make_padding(len : Int) -> String {
-  if len <= 0 {
-    return ""
-  }
-  let buf = StringBuilder()
-  let mut i : Int = 0
-  while i < len {
-    buf.write_char('x')
-    i = i + 1
-  }
-  buf.to_string()
+fn opt_str_json(value : String?) -> Json {
+  value.map(Json::string).unwrap_or(Json::null())
 }
 
 ///|
@@ -50,21 +41,21 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/sse") => {
-      let count = match query_int_strict(req.url, "count", 3) {
+      let count = match query_int_strict(req, "count", 3) {
         Some(n) if n >= 1 && n <= MAX_SSE_COUNT => n
         _ =>
           return json_error(
             "count must be an integer between 1 and \{MAX_SSE_COUNT}",
           )
       }
-      let pad = match query_int_strict(req.url, "pad", 0) {
+      let pad = match query_int_strict(req, "pad", 0) {
         Some(n) if n >= 0 && n <= MAX_SSE_PAD => n
         _ =>
           return json_error(
             "pad must be an integer between 0 and \{MAX_SSE_PAD}",
           )
       }
-      let padding = make_padding(pad)
+      let padding = String::make(pad, 'x')
       let state : SseRunState = { sent: 0, aborted: false }
       latest_sse_run.val = Some(state)
       // `Response::sse` runs the producer as a detached background task and
@@ -77,12 +68,12 @@ pub async fn fetch(
         }
         let mut i : Int = 1
         while i <= count {
-          let payload = if pad > 0 {
-            "{\"n\":\{i},\"pad\":\"\{padding}\"}"
+          let payload : Json = if pad > 0 {
+            { "n": i, "pad": padding }
           } else {
-            "{\"n\":\{i}}"
+            { "n": i }
           }
-          sse.send(payload, event="tick", id="\{i}")
+          sse.send(payload.stringify(), event="tick", id="\{i}")
           state.sent = i
           if i == count {
             break
@@ -168,10 +159,7 @@ pub async fn fetch(
       })
     }
     (@http.Method::Get, "/cookies") => {
-      let cookies = match req.header("cookie") {
-        Some(raw) => @http.parse_cookies(raw)
-        None => Map([])
-      }
+      let cookies = req.cookies()
       let has_demo_session = cookies.contains("demo_session")
       let demo_pref = cookies.get("demo_pref").unwrap_or("none")
       @http.Response::json({
@@ -202,26 +190,11 @@ pub async fn fetch(
       // Cloudflare request metadata (colo, country, city, tlsVersion, ...).
       let cf = req.cf()
       @http.Response::json({
-        "colo": match cf.colo {
-          Some(s) => Json::string(s)
-          None => Json::null()
-        },
-        "country": match cf.country {
-          Some(s) => Json::string(s)
-          None => Json::null()
-        },
-        "city": match cf.city {
-          Some(s) => Json::string(s)
-          None => Json::null()
-        },
-        "httpProtocol": match cf.http_protocol {
-          Some(s) => Json::string(s)
-          None => Json::null()
-        },
-        "tlsVersion": match cf.tls_version {
-          Some(s) => Json::string(s)
-          None => Json::null()
-        },
+        "colo": opt_str_json(cf.colo),
+        "country": opt_str_json(cf.country),
+        "city": opt_str_json(cf.city),
+        "httpProtocol": opt_str_json(cf.http_protocol),
+        "tlsVersion": opt_str_json(cf.tls_version),
       })
     }
     _ => @http.Response::not_found()

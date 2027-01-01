@@ -69,8 +69,8 @@ fn json_error(message : String, status~ : Int = 400) -> @http.Response {
 }
 
 ///|
-fn query_int_strict(url : @http.Url, key : String, default_val : Int) -> Int? {
-  match url.query_get(key) {
+fn query_int_strict(req : @http.Request, key : String, default_val : Int) -> Int? {
+  match req.query(key) {
     None => Some(default_val)
     Some(raw) => @runtime.parse_int(raw)
   }
@@ -84,11 +84,11 @@ pub async fn fetch(
 ) -> @http.Response {
   match (req.http_method, req.url.pathname) {
     (@http.Method::Get, "/add") => {
-      let a = match query_int_strict(req.url, "a", 0) {
+      let a = match query_int_strict(req, "a", 0) {
         Some(v) => v
         None => return json_error("invalid integer query parameter: a")
       }
-      let b = match query_int_strict(req.url, "b", 0) {
+      let b = match query_int_strict(req, "b", 0) {
         Some(v) => v
         None => return json_error("invalid integer query parameter: b")
       }
@@ -98,10 +98,7 @@ pub async fn fetch(
       @http.Response::json({ "a": a, "b": b, "sum": sum })
     }
     (@http.Method::Post, "/compute") => {
-      let raw = req.json() catch {
-        err => return json_error("invalid JSON body: \{err}")
-      }
-      let input : CalcInput = @json.from_json(raw) catch {
+      let input : CalcInput = req.json_as() catch {
         err => return json_error("invalid CalcInput payload: \{err}")
       }
       let res = env.math().compute(input) catch {

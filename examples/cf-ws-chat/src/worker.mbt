@@ -13,11 +13,18 @@ pub impl @bindings.DurableObject for ChatRoom with fn init(ctx, _env) {
 }
 
 ///|
+#derive(ToJson, FromJson)
+priv struct SocketMeta {
+  user : String
+  joined : Bool
+}
+
+///|
 const MAX_TAG_LEN : Int32 = 256
 
 ///|
-fn extract_user(raw_url : String) -> String {
-  let candidate = match @http.Url::parse(raw_url).query_get("user") {
+fn extract_user(req : @http.Request) -> String {
+  let candidate = match req.query("user") {
     Some(v) => v.trim().to_owned()
     None => ""
   }
@@ -64,9 +71,9 @@ fn is_websocket_upgrade(req : @http.Request) -> Bool {
 
 ///|
 fn upgrade_required_response() -> @http.Response {
-  @http.Response::text("Expected Upgrade: websocket", status=426, headers=[
-    ("upgrade", "websocket"),
-  ])
+  @http.Response::text("Expected Upgrade: websocket", status=426, headers={
+    "upgrade": "websocket",
+  })
 }
 
 ///|
@@ -75,7 +82,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
   if !is_websocket_upgrade(req) {
     return upgrade_required_response()
   }
-  let user = extract_user(req.url.raw)
+  let user = extract_user(req)
   let (client, server) = @bindings.WebSocketPair::new()
   errdefer {
     server.close(code=1011, reason="init failed") catch {
@@ -83,7 +90,7 @@ pub impl @bindings.DurableObject for ChatRoom with fn fetch(self, req) {
     }
   }
   self.ctx.accept_websocket(server, tags=[user])
-  server.serialize_attachment({ "user": user, "joined": true })
+  server.serialize_attachment_value(({ user, joined: true } : SocketMeta))
   @bindings.websocket_upgrade_response(client)
 }
 
@@ -95,12 +102,8 @@ fn ChatRoom::sender_of(
   ws : @bindings.WebSocket,
 ) -> String {
   let attachment_user : String? = match
-    (ws.deserialize_attachment() catch { _ => None }) {
-    Some(Object(m)) =>
-      match m.get("user") {
-        Some(String(u)) => if u.length() > 0 { Some(u) } else { None }
-        _ => None
-      }
+    (ws.deserialize_attachment_as() catch { _ => None }) {
+    Some((meta : SocketMeta)) if meta.user.length() > 0 => Some(meta.user)
     _ => None
   }
   let tags = self.ctx.get_tags(ws) catch { _ => [] }
@@ -188,24 +191,6 @@ pub fn ChatRoom::get_users(self : ChatRoom) -> Array[String] raise Error {
 }
 
 ///|
-/// Forward the WebSocket handshake headers that `stub.fetch` must
-/// re-send for a 101 upgrade to succeed.
-fn ws_headers(req : @http.Request) -> Array[(String, String)] {
-  let out : Array[(String, String)] = []
-  for
-    name in [
-      "upgrade", "connection", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol",
-      "origin",
-    ] {
-    match req.header(name) {
-      Some(v) => out.push((name, v))
-      None => ()
-    }
-  }
-  out
-}
-
-///|
 pub async fn fetch(
   req : @http.Request,
   env : AppEnv,
@@ -220,23 +205,16 @@ pub async fn fetch(
           let stub = env.rooms().get_by_name(name)
           let count = stub.get_connection_count()
           let users = stub.get_users()
-          let user_json : Array[Json] = []
-          for u in users {
-            user_json.push(Json::string(u))
-          }
           @http.Response::json({
             "room": name,
             "connections": count,
-            "users": Json::array(user_json),
+            "users": users,
           })
         } else if rest.length() > 0 {
           if !is_websocket_upgrade(req) {
             return upgrade_required_response()
           }
-          env
-          .rooms()
-          .get_by_name(rest)
-          .fetch(req.url.raw, headers=ws_headers(req))
+          env.rooms().get_by_name(rest).fetch_request(req)
         } else {
           @http.Response::not_found()
         }

@@ -111,16 +111,16 @@ pub async fn require_auth(
   let token = match extract_bearer_token(req) {
     Some(t) => t
     None =>
-      return @http.Response::json({ "error": "Unauthorized" }, status=401, headers=[
-        ("cache-control", "private, no-store"),
-      ])
+      return @http.Response::json({ "error": "Unauthorized" }, status=401, headers={
+        "cache-control": "private, no-store",
+      })
   }
   let user : SessionUser? = env.sessions().get_as("session:" + token)
   match user {
     None =>
-      @http.Response::json({ "error": "Session expired" }, status=401, headers=[
-        ("cache-control", "private, no-store"),
-      ])
+      @http.Response::json({ "error": "Session expired" }, status=401, headers={
+        "cache-control": "private, no-store",
+      })
     Some(u) => {
       req.set_local(auth_user_key, u)
       let resp = next(req, env, ctx)
@@ -301,7 +301,7 @@ pub async fn handle_import_upload(
       "bytes": archive_bytes.length(),
     },
     status=202,
-    headers=[("x-import-id", import_id)],
+    headers={ "x-import-id": import_id },
   )
 }
 ```
@@ -444,10 +444,10 @@ pub fn render_article_reader(article : ReaderArticle) -> @http.Response {
     $|</body>
     $|</html>
 
-  @http.Response::html(doc, status=200, headers=[
-    ("cache-control", "private, max-age=60"),
-    ("x-content-type-options", "nosniff"),
-  ])
+  doc.to_response(headers={
+    "cache-control": "private, max-age=60",
+    "x-content-type-options": "nosniff",
+  })
 }
 ```
 
@@ -509,13 +509,9 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
     match seeded {
       Some(n) => n
       None => {
-        let res = ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM articles")
-        let count = match res.one() {
-          Some(Object(row)) =>
-            match row.get("n") {
-              Some(Number(n, ..)) => n.to_int()
-              _ => 0
-            }
+        let count = match
+          ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
+          Some([@cf.SqlValue::Int(n)]) => n.to_int()
           _ => 0
         }
         ctx.storage.put_value("cached_total", count)
@@ -611,7 +607,11 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
         None => false
       }
       if !is_upgrade {
-        return @http.Response::text("Expected Upgrade: websocket", status=426)
+        return @http.Response::text(
+          "Expected Upgrade: websocket",
+          status=426,
+          headers={ "upgrade": "websocket" },
+        )
       }
       let device_id = req.query("device").unwrap_or("web")
       let (client, server) = @bindings.WebSocketPair::new()
@@ -787,16 +787,16 @@ pub async fn serve_r2_asset_conditional(
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
-            headers=[
-              ("etag", body.http_etag()),
-              ("cache-control", "private, max-age=86400"),
-            ],
+            headers={
+              "etag": body.http_etag(),
+              "cache-control": "private, max-age=86400",
+            },
           )
         @cf.R2GetResult::PreconditionFailed(meta) =>
-          @http.Response::new(b"", status=304, headers=[
-            ("etag", meta.http_etag()),
-            ("cache-control", "private, max-age=86400"),
-          ])
+          @http.Response::new(b"", status=304, headers={
+            "etag": meta.http_etag(),
+            "cache-control": "private, max-age=86400",
+          })
         @cf.R2GetResult::Missing => @http.Response::not_found()
       }
     }
@@ -806,7 +806,7 @@ pub async fn serve_r2_asset_conditional(
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
-            headers=[("etag", body.http_etag())],
+            headers={ "etag": body.http_etag() },
           )
         None => @http.Response::not_found()
       }
@@ -829,7 +829,7 @@ pub async fn kv_session_roundtrip(
     user,
     options=@cf.KVNamespacePutOptions::new(
       expiration_ttl=3600.0,
-      metadata=@cf.json_to_js(ToJson::to_json(meta)),
+      metadata=ToJson::to_json(meta),
     ),
   )
   kv.get_with_metadata_as(key)
@@ -968,10 +968,7 @@ pub async fn EnrichArticleWorkflow::run(
             id=params.article_id,
             values=vector,
             namespace_=params.user_id,
-            metadata=@cf.json_to_js({
-              "title": extracted.title,
-              "r2_key": extracted.r2_key,
-            }),
+            metadata={ "title": extracted.title, "r2_key": extracted.r2_key },
           ),
         ])
       mutation.mutation_id
@@ -997,10 +994,7 @@ pub async fn EnrichArticleWorkflow::run(
       "article_id": params.article_id,
       "r2_key": extracted.r2_key,
       "mutation_id": mutation_id,
-      "reviewed_by": match reviewed_by {
-        Some(name) => Json::string(name)
-        None => Json::null()
-      },
+      "reviewed_by": reviewed_by.map(Json::string).unwrap_or(Json::null()),
     }
   })
 }
@@ -1057,7 +1051,7 @@ pub async fn semantic_search_library(
       options=@cf.VectorizeQueryOptions::new(
         top_k=10.0,
         namespace_=user_id,
-        return_metadata=@cf.js_from_string("all"),
+        return_metadata="all",
       ),
     )
   matches.matches
@@ -1090,9 +1084,9 @@ pub async fn ResizeImage::fetch(
           ),
         )
       let ct = out.content_type()
-      @http.Response::stream(out.image(), content_type=ct, headers=[
-        ("cache-control", "public, max-age=86400"),
-      ])
+      @http.Response::stream(out.image(), content_type=ct, headers={
+        "cache-control": "public, max-age=86400",
+      })
     }
   }
 }
@@ -1179,7 +1173,7 @@ pub async fn handle_inbound_newsletter_email(
   }
   // Forward directly to multiple verified recipients
   msg.forward("reading-list@magpie.app")
-  msg.forward("archive@magpie.app", headers=[("x-magpie-source", "email")])
+  msg.forward("archive@magpie.app", headers={ "x-magpie-source": "email" })
 
   // Only consume message.raw when archiving the MIME payload to R2
   let raw_mime = msg.raw_bytes()

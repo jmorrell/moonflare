@@ -73,13 +73,9 @@ pub impl @bindings.DurableObject for UserArchive with fn init(ctx, env) {
     match seeded {
       Some(n) => n
       None => {
-        let res = ctx.storage.sql.exec("SELECT COUNT(*) AS n FROM articles")
-        let count = match res.one() {
-          Some(Object(row)) =>
-            match row.get("n") {
-              Some(Number(n, ..)) => n.to_int()
-              _ => 0
-            }
+        let count = match
+          ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
+          Some([@cf.SqlValue::Int(n)]) => n.to_int()
           _ => 0
         }
         ctx.storage.put_value("cached_total", count)
@@ -263,7 +259,11 @@ pub impl @bindings.DurableObject for UserArchive with fn fetch(self, req) {
         None => false
       }
       if !is_upgrade {
-        return @http.Response::text("Expected Upgrade: websocket", status=426)
+        return @http.Response::text(
+          "Expected Upgrade: websocket",
+          status=426,
+          headers={ "upgrade": "websocket" },
+        )
       }
       let device_id = req.query("device").unwrap_or("web")
       let (client, server) = @bindings.WebSocketPair::new()

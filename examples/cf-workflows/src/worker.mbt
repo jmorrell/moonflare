@@ -158,15 +158,7 @@ pub async fn fetch(
       let wf = env.order_workflow() catch {
         err => return json_error(err.message(), status=500)
       }
-      let js_payload = @cf.json_to_js(payload) catch {
-        err => return json_error(err.message(), status=500)
-      }
-      let instance = wf.create(
-        options=@cf.WorkflowInstanceCreateOptions::new(
-          id?=instance_id,
-          params=js_payload,
-        ),
-      ) catch {
+      let instance = wf.create_value(payload, id?=instance_id) catch {
         err => return json_error(err.message(), status=500)
       }
       let id = instance.id() catch {
@@ -196,20 +188,10 @@ pub async fn fetch(
       let status = instance.status() catch {
         err => return json_error(err.message(), status=500)
       }
-      let status_obj : Map[String, Json] = Map([])
-      status_obj.set(
-        "status",
-        Json::string(@cf.js_as_string(status.status.to_js_value())),
-      )
-      match status.error {
-        Some(err_js) => status_obj.set("error", @cf.js_to_json(err_js))
-        None => ()
+      let status_json = status.to_json() catch {
+        err => return json_error(err.message(), status=500)
       }
-      match status.output {
-        Some(out_js) => status_obj.set("output", @cf.js_to_json(out_js))
-        None => ()
-      }
-      @http.Response::json(Json::object(status_obj))
+      @http.Response::json(status_json)
     }
     (@http.Method::Post, "/orders/approve") => {
       let id = match req.query("id") {

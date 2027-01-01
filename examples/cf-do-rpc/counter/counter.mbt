@@ -21,22 +21,15 @@ pub async fn Counter::increment(
   amount : Int,
 ) -> Int raise Error {
   self.in_memory_calls = self.in_memory_calls + 1
-  let current = match self.ctx.storage.get("count") {
-    Some(Number(n, ..)) => n.to_int()
-    _ => 0
-  }
-  let next = current + amount
-  self.ctx.storage.put("count", ToJson::to_json(next))
+  let next = self.get_count() + amount
+  self.ctx.storage.put_value("count", next)
   next
 }
 
 ///|
 /// Workers RPC method: return the persisted counter value.
 pub async fn Counter::get_count(self : Counter) -> Int raise Error {
-  match self.ctx.storage.get("count") {
-    Some(Number(n, ..)) => n.to_int()
-    _ => 0
-  }
+  self.ctx.storage.get_as("count").unwrap_or(0)
 }
 
 ///|
@@ -58,7 +51,7 @@ pub async fn Counter::get_stats(
 ///|
 /// Durable Object alarm lifecycle hook: reset the counter to zero.
 pub impl @bindings.DurableObject for Counter with alarm(self) {
-  self.ctx.storage.put("count", ToJson::to_json(0))
+  self.ctx.storage.put_value("count", 0)
 }
 
 ///|

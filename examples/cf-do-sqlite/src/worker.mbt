@@ -47,31 +47,24 @@ fn parse_pagination(
 }
 
 ///|
+#derive(FromJson)
+priv struct CreateNoteInput {
+  title : String
+  body : String?
+}
+
+///|
 let app : @router.Router[AppEnv] = @router.Router::new()
   .post("/boards/:board/notes", async fn(req, env : AppEnv, _ctx) {
     let board = board_of(req)
-    let payload = req.json() catch {
+    let payload : CreateNoteInput = req.json_as() catch {
       err => return json_error("invalid JSON body: \{err}")
     }
-    let (title, body) = match payload {
-      Object(m) => {
-        let t = match m.get("title") {
-          Some(String(s)) => s
-          _ => ""
-        }
-        let b = match m.get("body") {
-          Some(String(s)) => s
-          _ => ""
-        }
-        (t, b)
-      }
-      _ => return json_error("expected a JSON object")
-    }
-    if title.length() == 0 {
+    if payload.title.length() == 0 {
       return json_error("title is required")
     }
     let stub = env.notes().get_by_name(board)
-    let created = stub.create_note(title, body)
+    let created = stub.create_note(payload.title, payload.body.unwrap_or(""))
     @http.Response::json(created, status=201)
   })
   .get("/boards/:board/notes", async fn(req, env, _ctx) {

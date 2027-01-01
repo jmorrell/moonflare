@@ -193,7 +193,7 @@ pub async fn upsert_article_vector(
       id=article_id,
       values~,
       namespace_=user_id,
-      metadata=@cf.json_to_js({ "title": title, "kind": "article" }),
+      metadata={ "title": title, "kind": "article" },
     ),
   ])
   mutation.mutation_id
@@ -209,8 +209,8 @@ pub async fn search_user_articles(
     options=@cf.VectorizeQueryOptions::new(
       top_k=10.0,
       namespace_=user_id,
-      return_metadata=@cf.js_from_string("all"),
-      filter=@cf.json_to_js({ "kind": "article" }),
+      return_metadata="all",
+      filter={ "kind": "article" },
     ),
   )
   res.matches
@@ -276,9 +276,9 @@ pub fn record_request(
 ) -> Unit raise @cf.CfError {
   env.analytics().write_data_point(
     event=@cf.AnalyticsEngineDataPoint::new(
-      indexes=[@cf.js_from_string(route)],
+      indexes=[route],
       doubles=[elapsed_ms],
-      blobs=[@cf.js_from_string(http_method)],
+      blobs=[http_method],
     ),
   )
 }

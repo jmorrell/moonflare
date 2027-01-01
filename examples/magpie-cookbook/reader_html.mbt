@@ -104,8 +104,8 @@ pub fn render_article_reader(article : ReaderArticle) -> @http.Response {
     $|</body>
     $|</html>
 
-  @http.Response::html(doc, status=200, headers=[
-    ("cache-control", "private, max-age=60"),
-    ("x-content-type-options", "nosniff"),
-  ])
+  doc.to_response(headers={
+    "cache-control": "private, max-age=60",
+    "x-content-type-options": "nosniff",
+  })
 }

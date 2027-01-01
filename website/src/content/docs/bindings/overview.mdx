@@ -141,11 +141,11 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 
 ## Types, options, enums, & callbacks
 
-- **Option structs** provide labelled `::new(...)` constructors and `.to_js_value()` conversion (no generated `ToJson`/`FromJson` bloat):
+- **Option structs** provide labelled `::new(...)` constructors with ergonomic input traits (`HeadersInput`, `JsInput`, `R2HttpMetadataInput`, `R2ConditionalInput`, `VectorizeReturnMetadataInput`, `AnalyticsDataInput`) and `.to_js_value()` conversion:
   ```moonbit
   let put = @cf.KVNamespacePutOptions::new(
     expiration_ttl=3600.0,
-    metadata=@cf.json_to_js({ "source": "magpie" }),
+    metadata={ "source": "magpie" },
   )
   let r2_opts = @cf.R2PutOptions::new(
     http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
@@ -153,10 +153,10 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
   )
   let output = @cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0)
   let req_init = @cf.RequestInit::new(
-    headers=@cf.headers_init_to_js([("content-type", "application/json")]),
+    headers={ "content-type": "application/json" },
   )
   ```
-- **Forward-compatible enums:** generated literal-union enums include an `Unknown(String)` (or `Other(String)` when `Unknown` is already a spec variant) fallback so future Cloudflare runtime strings never crash decoding.
+- **Forward-compatible enums:** generated literal-union enums implement `to_string()` + `Show` and include an `Unknown(String)` (or `Other(String)` when `Unknown` is already a spec variant) fallback so future Cloudflare runtime strings never crash decoding.
 - **Native JS callbacks:** closures pass directly to V8 APIs such as `headers.for_each(fn(val, name, _parent) { ... })` and `@cf.tracing().start_active_span_async("op", async fn(span) { ... })`.
 - **`JsValue` helpers:** convert between MoonBit and JS values with `js_from_*` / `js_as_*`, `json_to_js` / `js_to_json`, `headers_init_to_js`, `js_null` / `js_undefined` / `js_is_nullish`.
 
