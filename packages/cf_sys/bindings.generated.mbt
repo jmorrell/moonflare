@@ -113,9 +113,10 @@ extern "js" fn ffi_span_set_attribute(self : Span, key : String, value : JsValue
   #| }
 
 ///|
-pub fn Span::set_attribute(self : Span, key : String, value : JsValue) -> Span raise CfError {
+pub fn Span::set_attribute(self : Span, key : String, value : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_set_attribute(self, key, value))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -126,9 +127,10 @@ extern "js" fn ffi_span_set_attributes(self : Span, attributes : JsValue) -> JsV
   #| }
 
 ///|
-pub fn Span::set_attributes(self : Span, attributes : JsValue) -> Span raise CfError {
+pub fn Span::set_attributes(self : Span, attributes : JsValue) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_set_attributes(self, attributes))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -153,9 +155,10 @@ extern "js" fn ffi_span_update_name(self : Span, name : String) -> JsValue =
   #| }
 
 ///|
-pub fn Span::update_name(self : Span, name : String) -> Span raise CfError {
+pub fn Span::update_name(self : Span, name : String) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_update_name(self, name))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -166,9 +169,10 @@ extern "js" fn ffi_span_set_status(self : Span, status : JsValue) -> JsValue =
   #| }
 
 ///|
-pub fn Span::set_status(self : Span, status : TracingSpanStatus) -> Span raise CfError {
+pub fn Span::set_status(self : Span, status : TracingSpanStatus) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_set_status(self, status.to_js_value()))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -193,9 +197,10 @@ extern "js" fn ffi_span_add_link(self : Span, link : JsValue) -> JsValue =
   #| }
 
 ///|
-pub fn Span::add_link(self : Span, link : TracingSpanLink) -> Span raise CfError {
+pub fn Span::add_link(self : Span, link : TracingSpanLink) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_add_link(self, link.to_js_value()))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|
@@ -206,9 +211,10 @@ extern "js" fn ffi_span_add_links(self : Span, links : JsValue) -> JsValue =
   #| }
 
 ///|
-pub fn Span::add_links(self : Span, links : Array[TracingSpanLink]) -> Span raise CfError {
+pub fn Span::add_links(self : Span, links : Array[TracingSpanLink]) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_span_add_links(self, { let __a = js_array_new(); for __v in links { js_array_push(__a, __v.to_js_value()) }; __a }))
-  Span::from_js_value(raw)
+  { let _ = raw
+  () }
 }
 
 ///|

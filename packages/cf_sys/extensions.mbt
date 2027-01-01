@@ -912,7 +912,7 @@ pub fn[V : SpanAttrValue] Span::set_attr(
   self : Span,
   key : String,
   value : V,
-) -> Span raise CfError {
+) -> Unit raise CfError {
   self.set_attribute(key, SpanAttrValue::to_js_attr(value))
 }
 

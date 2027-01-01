@@ -68,6 +68,7 @@ export interface Manifest {
   dataStructs?: string[];
   partialDataStructs?: string[];
   optionStructs?: string[];
+  fluentVoidInterfaces?: string[];
   interfaces: string[];
 }
 

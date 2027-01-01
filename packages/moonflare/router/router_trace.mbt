@@ -11,8 +11,8 @@ fn trace_matched_route(http_method : @http.Method, pattern : String) -> Unit {
   match active_root_span() {
     Some(span) => {
       let method_str = http_method.to_string()
-      let _ = span.set_attr("http.route", pattern) catch { _ => span }
-      let _ = span.update_name("\{method_str} \{pattern}") catch { _ => span }
+      span.set_attr("http.route", pattern) catch { _ => () }
+      span.update_name("\{method_str} \{pattern}") catch { _ => () }
     }
     None => ()
   }
@@ -24,11 +24,11 @@ fn trace_route_error(err : Error) -> Unit {
     Some(span) => {
       let msg = "\{err}"
       span.record_exception(@cf_sys.js_from_string(msg)) catch { _ => () }
-      let _ = span.set_status({
+      span.set_status({
         code: @cf_sys.TracingSpanStatusCode::Error,
         message: Some(msg),
       }) catch {
-        _ => span
+        _ => ()
       }
     }
     None => ()
@@ -42,11 +42,11 @@ fn trace_5xx_status(status : Int) -> Unit {
   }
   match active_root_span() {
     Some(span) => {
-      let _ = span.set_status({
+      span.set_status({
         code: @cf_sys.TracingSpanStatusCode::Error,
         message: None,
       }) catch {
-        _ => span
+        _ => ()
       }
     }
     None => ()

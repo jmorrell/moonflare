@@ -264,6 +264,9 @@
   "partialDataStructs": [
     "IncomingRequestCfProperties"
   ],
+  "fluentVoidInterfaces": [
+    "Span"
+  ],
   "interfaces": [
     "Tracing",
     "Span",

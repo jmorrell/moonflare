@@ -59,19 +59,19 @@ pub async fn fetch(
       let tr = @cf_sys.tracing()
       let has_active = tr.get_active_span() is Some(_)
       let span = tr.start_span("moonflare.cf_sys.demo")
-      let _ = span
-        .set_attr("service.name", "moonflare")
-        .set_attr("http.status_code", 200)
-        .set_attr("cache.hit", true)
-        .set_attr("tags", ["edge", "moonbit"])
-        .set_attributes(
-          @cf_sys.json_to_js({ "demo.count": 42, "demo.ok": true }),
-        )
-        .update_name("moonflare.cf_sys.traced")
-        .set_status({
-          code: Ok,
-          message: Some("completed"),
-        })
+      span
+      ..set_attr("service.name", "moonflare")
+      ..set_attr("http.status_code", 200)
+      ..set_attr("cache.hit", true)
+      ..set_attr("tags", ["edge", "moonbit"])
+      ..set_attributes(
+        @cf_sys.json_to_js({ "demo.count": 42, "demo.ok": true }),
+      )
+      ..update_name("moonflare.cf_sys.traced")
+      .set_status({
+        code: Ok,
+        message: Some("completed"),
+      })
       let is_traced = span.is_traced()
       let span_ctx = span.span_context()
       span.end()
@@ -86,7 +86,7 @@ pub async fn fetch(
       let tr = @cf_sys.tracing()
       let kv = env.demo_kv()
       let sync_val = tr.enter_span("moonflare.enter.sync", (span) => {
-        let _ = span.set_attr("mode", "sync")
+        span.set_attr("mode", "sync")
         let inside_active = tr.get_active_span() is Some(_)
         if inside_active {
           "sync-active"
@@ -105,7 +105,7 @@ pub async fn fetch(
       let async_val = tr.enter_span_async("moonflare.enter.async", async fn(
         span,
       ) {
-        let _ = span.set_attr("mode", "async")
+        span.set_attr("mode", "async")
         kv.put_text("enter-span-key", "enter-span-val")
         kv.get_text("enter-span-key").unwrap_or("")
       })

@@ -861,9 +861,9 @@ pub async fn EnrichArticleWorkflow::run(
   @cf.tracing().start_active_span_async("workflow.enrich_article", async fn(
     span,
   ) {
-    let _ = span
-      .set_attr("magpie.user_id", params.user_id)
-      .set_attr("magpie.article_id", params.article_id)
+    span
+    ..set_attr("magpie.user_id", params.user_id)
+    .set_attr("magpie.article_id", params.article_id)
 
     let extracted : ExtractedArticleStep = step.do_step_as(
       "fetch-and-archive",
@@ -958,7 +958,7 @@ pub async fn EnrichArticleWorkflow::run(
       None
     }
 
-    let _ = span.set_status({
+    span.set_status({
       code: Ok,
       message: None,
     })

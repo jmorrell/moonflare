@@ -2577,19 +2577,19 @@ pub fn Socket::writable(Self) -> WritableStream raise CfError
 
 #external
 pub type Span
-pub fn Span::add_link(Self, TracingSpanLink) -> Self raise CfError
-pub fn Span::add_links(Self, Array[TracingSpanLink]) -> Self raise CfError
+pub fn Span::add_link(Self, TracingSpanLink) -> Unit raise CfError
+pub fn Span::add_links(Self, Array[TracingSpanLink]) -> Unit raise CfError
 pub fn Span::as_js_value(Self) -> JsValue
 pub fn Span::end(Self) -> Unit raise CfError
 pub fn Span::from_js_value(JsValue) -> Self
 pub fn Span::is_traced(Self) -> Bool raise CfError
 pub fn Span::record_exception(Self, JsValue) -> Unit raise CfError
-pub fn[V : SpanAttrValue] Span::set_attr(Self, String, V) -> Self raise CfError
-pub fn Span::set_attribute(Self, String, JsValue) -> Self raise CfError
-pub fn Span::set_attributes(Self, JsValue) -> Self raise CfError
-pub fn Span::set_status(Self, TracingSpanStatus) -> Self raise CfError
+pub fn[V : SpanAttrValue] Span::set_attr(Self, String, V) -> Unit raise CfError
+pub fn Span::set_attribute(Self, String, JsValue) -> Unit raise CfError
+pub fn Span::set_attributes(Self, JsValue) -> Unit raise CfError
+pub fn Span::set_status(Self, TracingSpanStatus) -> Unit raise CfError
 pub fn Span::span_context(Self) -> TracingSpanContext raise CfError
-pub fn Span::update_name(Self, String) -> Self raise CfError
+pub fn Span::update_name(Self, String) -> Unit raise CfError
 
 type SqlQuery
 pub fn SqlQuery::append(Self, Self) -> Unit

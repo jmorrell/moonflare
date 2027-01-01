@@ -62,6 +62,7 @@ interface ExtractContext {
   enumNames: Record<string, string>;
   enumVariants: Record<string, Record<string, string>>;
   optionFieldTraits: Record<string, OptionFieldTraitSpec>;
+  fluentVoidInterfaces: ReadonlySet<string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -814,7 +815,12 @@ function extractMethodGroup(
       const raw = resolveTypeNode(p.type, ifaceName, ctx, undefined, sig.typeParameters);
       return { jsName: pName, mbtName: safeMbtIdent(pName), optional, rest: Boolean(p.dotDotDotToken), type: optional ? asOption(raw) : raw };
     });
-    const returnType = overrideReturnType ?? widenOutputType(resolveTypeNode(sig.type, ifaceName, ctx, undefined, sig.typeParameters));
+    const returnType = overrideReturnType ?? (
+      ctx.fluentVoidInterfaces.has(ifaceName) &&
+      unwrapTypeNode(sig.type)?.kind === ts.SyntaxKind.ThisType
+        ? { kind: "void" }
+        : widenOutputType(resolveTypeNode(sig.type, ifaceName, ctx, undefined, sig.typeParameters))
+    );
     const entry = { params, returnType, doc: extractJsDoc(sig) };
     const key = JSON.stringify({ params: params.map((p) => [p.optional, p.rest, p.type]), returnType: entry.returnType });
     if (!seenKeys.has(key)) {
@@ -990,6 +996,7 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     enumNames: manifest.enumNames || {},
     enumVariants: manifest.enumVariants || {},
     optionFieldTraits: manifest.optionFieldTraits || {},
+    fluentVoidInterfaces: new Set(manifest.fluentVoidInterfaces || []),
   };
 
   const dataStructs = (manifest.dataStructs || []).map((n) => extractDataStruct(n, manifest.sourceDts, ctx));
