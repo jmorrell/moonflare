@@ -20,7 +20,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Post, "/articles") => {
+    (Post, "/articles") => {
       let body : SaveBookmarkRequest = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
@@ -84,7 +84,7 @@ pub async fn handle_import_upload(
   }
   let source_format = form.get_text("format").unwrap_or("html-bookmarks")
   let (filename, content_type, data) = match form.get("archive") {
-    Some(@http.FormField::File(name~, content_type~, data~)) => (name, content_type, data)
+    Some(File(name~, content_type~, data~)) => (name, content_type, data)
     _ => return @http.Response::json({ "error": "Missing 'archive' file part" }, status=400)
   }
   let bucket = @cf.R2Bucket::from_env(env, "R2_BUCKET")

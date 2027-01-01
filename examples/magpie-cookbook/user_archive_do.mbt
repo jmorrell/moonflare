@@ -75,7 +75,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
       None => {
         let count = match
           ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
-          Some([@cf.SqlValue::Int(n)]) => n.to_int()
+          Some([Int(n)]) => n.to_int()
           _ => 0
         }
         ctx.storage.put_value("cached_total", count)
@@ -236,7 +236,7 @@ pub fn UserArchive::storage_summary(
     [status],
   )
   let (count, latest_ts) = match raw.one() {
-    Some([@cf.SqlValue::Int(c), @cf.SqlValue::Int(ts)]) => (c, ts)
+    Some([Int(c), Int(ts)]) => (c, ts)
     _ => (0L, 0L)
   }
   let db_bytes = self.ctx.storage.sql.database_size()
@@ -253,7 +253,7 @@ pub fn UserArchive::storage_summary(
 /// Object, supporting both WebSocket Hibernation upgrades and REST calls.
 pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/ws") => {
+    (Get, "/ws") => {
       let is_upgrade = match req.header("upgrade") {
         Some(v) => v.to_lower() == "websocket"
         None => false
@@ -270,15 +270,15 @@ pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
       self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
-      let attachment = @workers.StructuredValue::Object({
-        "device_id": @workers.StructuredValue::String(device_id),
-        "connected_at": @workers.StructuredValue::Date(@workers.now_ms()),
-        "nonce": @workers.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
+      let attachment : @workers.StructuredValue = Object({
+        "device_id": String(device_id),
+        "connected_at": Date(@workers.now_ms()),
+        "nonce": Bytes(b"\x01\x02\x03\x04"),
       })
       server.serialize_attachment_structured(attachment)
       @http.websocket_upgrade_response(client)
     }
-    (@http.Method::Get, "/articles") => {
+    (Get, "/articles") => {
       let articles = self.search_articles(
         status?=req.query("status"),
         query_text?=req.query("q"),
@@ -315,15 +315,15 @@ pub impl @workers.DurableObject for UserArchive with fn web_socket_message(
 ) {
   let device_id = match
     (ws.deserialize_attachment_structured() catch { _ => None }) {
-    Some(@workers.StructuredValue::Object(m)) =>
+    Some(Object(m)) =>
       match m.get("device_id") {
-        Some(@workers.StructuredValue::String(id)) => id
+        Some(String(id)) => id
         _ => "unknown"
       }
     _ => "unknown"
   }
   match message {
-    @http.WebSocketMessage::Text(text) => {
+    Text(text) => {
       let ack : Json = { "from": device_id, "echo": text }
       for peer in (self.ctx.get_websockets(tag="sync") catch { _ => [] }) {
         peer.send_text(ack.stringify()) catch {
@@ -331,7 +331,7 @@ pub impl @workers.DurableObject for UserArchive with fn web_socket_message(
         }
       }
     }
-    @http.WebSocketMessage::Binary(bytes) =>
+    Binary(bytes) =>
       ws.send_bytes(bytes) catch {
         _ => ()
       }
@@ -362,7 +362,7 @@ pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
   let ids : Array[String] = []
   for row in raw.rows {
     match row.get(0) {
-      Some(@cf.SqlValue::Text(id)) => ids.push(id)
+      Some(Text(id)) => ids.push(id)
       _ => ()
     }
   }

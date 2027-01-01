@@ -128,7 +128,7 @@ pub impl @workers.DurableObject for ChatRoom with fn web_socket_message(
 ) {
   let sender = self.sender_of(ws)
   match message {
-    @http.WebSocketMessage::Text(text) => {
+    Text(text) => {
       let payload = "\{sender}: \{text}"
       for peer in self.ctx.get_websockets() {
         peer.send_text(payload) catch {
@@ -136,7 +136,7 @@ pub impl @workers.DurableObject for ChatRoom with fn web_socket_message(
         }
       }
     }
-    @http.WebSocketMessage::Binary(bytes) =>
+    Binary(bytes) =>
       for peer in self.ctx.get_websockets() {
         peer.send_bytes(bytes) catch {
           _ => ()
@@ -197,7 +197,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, path) =>
+    (Get, path) =>
       if path.has_prefix("/room/") {
         let rest = path[6:].to_owned()
         if rest.has_suffix("/stats") && rest.length() > 6 {

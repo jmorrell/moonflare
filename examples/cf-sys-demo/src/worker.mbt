@@ -69,7 +69,7 @@ pub async fn fetch(
         )
         .update_name("moonflare.cf_sys.traced")
         .set_status({
-          code: @cf_sys.TracingSpanStatusCode::Ok,
+          code: Ok,
           message: Some("completed"),
         })
       let is_traced = span.is_traced()
@@ -400,12 +400,12 @@ pub async fn fetch(
         .bind_typed([
           @cf_sys.SqlValue::from_int(1),
           @cf_sys.SqlValue::from_int(42),
-          @cf_sys.SqlValue::Int(1700000000000L),
-          @cf_sys.SqlValue::Real(3.5),
-          @cf_sys.SqlValue::Text("typed"),
-          @cf_sys.SqlValue::Blob(b"\x00\x01\x7f\x80\xff"),
+          Int(1700000000000L),
+          Real(3.5),
+          Text("typed"),
+          Blob(b"\x00\x01\x7f\x80\xff"),
           @cf_sys.SqlValue::from_bool(true),
-          @cf_sys.SqlValue::Null,
+          Null,
         ])
         .run()
       let _ = db
@@ -714,7 +714,7 @@ pub async fn fetch(
       let sent = q.send_json(
         { "task": "a" },
         options=@cf_sys.QueueSendOptions::new(
-          content_type=@cf_sys.QueueContentType::Json,
+          content_type=Json,
           delay_seconds=3.0,
         ),
       )
@@ -907,8 +907,8 @@ pub async fn fetch(
       let recalled = profile.recall(
         "language",
         options=@cf_sys.AgentMemoryRecallOptions::new(
-          thinking_level=@cf_sys.AgentMemoryThinkingLevel::Low,
-          response_length=@cf_sys.AgentMemoryResponseLength::Short,
+          thinking_level=Low,
+          response_length=Short,
         ),
       )
 
@@ -937,14 +937,14 @@ pub async fn fetch(
         .input(input_stream)
         .transform(
           transform=@cf_sys.MediaTransformationInputOptions::new(
-            fit=@cf_sys.MediaFit::Cover,
+            fit=Cover,
             width=320.0,
           ),
         )
         .output(
           output=@cf_sys.MediaTransformationOutputOptions::new(
-            mode=@cf_sys.MediaOutputMode::Frame,
-            format=@cf_sys.MediaOutputFormat::Jpg,
+            mode=Frame,
+            format=Jpg,
           ),
         )
       let media_ct = media_res.content_type()
@@ -989,7 +989,7 @@ pub async fn fetch(
       let otlp_resp = otlp.ingest(
         @cf_sys.js_from_bytes(b"\x0a\x00"),
         options=@cf_sys.OtlpIngestOptions::new(
-          content_type=@cf_sys.OtlpContentType::Protobuf,
+          content_type=Protobuf,
         ),
       )
       let otlp_status = otlp_resp.status()

@@ -38,8 +38,8 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/") => @http.Response::text("Hello from MoonBit!")
-    (@http.Method::Post, "/echo") => @http.Response::bytes(req.bytes())
+    (Get, "/") => @http.Response::text("Hello from MoonBit!")
+    (Post, "/echo") => @http.Response::bytes(req.bytes())
     _ => @http.Response::not_found()
   }
 }
@@ -62,7 +62,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match req.http_method {
-    @http.Method::Get =>
+    Get =>
       match env.kv().get_text(req.url.pathname) {
         Some(value) => @http.Response::text(value)
         None => @http.Response::not_found()

@@ -62,7 +62,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
   }
   errdefer {
     let _ = span.set_status({
-      code: @cf.TracingSpanStatusCode::Error,
+      code: Error,
       message: Some("upstream request failed"),
     }) catch {
       _ => span
@@ -74,7 +74,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
   let resp = @http.fetch(url)
   if !resp.ok() {
     let _ = span.set_status({
-      code: @cf.TracingSpanStatusCode::Error,
+      code: Error,
       message: Some("upstream returned non-OK status"),
     }) catch {
       _ => span
@@ -85,7 +85,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
 }
 ```
 
-On failure, call `span.set_status({ code: @cf.TracingSpanStatusCode::Error, message: Some(...) })` and `span.record_exception(@cf.js_from_string(message))`.
+On failure, call `span.set_status({ code: Error, message: Some(...) })` and `span.record_exception(@cf.js_from_string(message))`.
 
 ### Router automatic tracing
 
@@ -157,7 +157,7 @@ pub fn version_headers(env : AppEnv) -> @http.Response raise @cf.CfError {
 
 ## OTLP and Logfwdr
 
-- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload : @cf.JsValue, options? : @cf.OtlpIngestOptions) -> @cf.Response`. Pass `@cf.js_from_bytes(protobuf_bytes)` or `@cf.js_from_string(json_body)` with `content_type=@cf.OtlpContentType::Protobuf` or `@cf.OtlpContentType::Json`.
+- **OTLP trace ingestion (`bindings.otlp()`)** maps to `@cf.OtlpIngester`, with `ingest(payload : @cf.JsValue, options? : @cf.OtlpIngestOptions) -> @cf.Response`. Pass `@cf.js_from_bytes(protobuf_bytes)` or `@cf.js_from_string(json_body)` with `content_type=Protobuf` or `Json`.
 - **Logfwdr (`bindings.logfwdr({ destination })`)** maps to `@cf.JsValue` for forwarding logs to a configured logfwdr destination.
 
 See [Workers Observability](https://developers.cloudflare.com/workers/observability/).

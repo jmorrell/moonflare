@@ -143,7 +143,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Post, "/orders") => {
+    (Post, "/orders") => {
       let payload = req.json() catch {
         err => return json_error("invalid JSON body: \{err}")
       }
@@ -166,7 +166,7 @@ pub async fn fetch(
       }
       @http.Response::json({ "id": id })
     }
-    (@http.Method::Get, "/orders/attempts") => {
+    (Get, "/orders/attempts") => {
       let id = match req.query("id") {
         Some(v) => v
         None => return json_error("missing id query parameter")
@@ -174,7 +174,7 @@ pub async fn fetch(
       let count = validate_attempts.get(id).unwrap_or(0)
       @http.Response::json({ "id": id, "attempts": count })
     }
-    (@http.Method::Get, "/orders/status") => {
+    (Get, "/orders/status") => {
       let id = match req.query("id") {
         Some(v) => v
         None => return json_error("missing id query parameter")
@@ -193,7 +193,7 @@ pub async fn fetch(
       }
       @http.Response::json(status_json)
     }
-    (@http.Method::Post, "/orders/approve") => {
+    (Post, "/orders/approve") => {
       let id = match req.query("id") {
         Some(v) => v
         None => return json_error("missing id query parameter")

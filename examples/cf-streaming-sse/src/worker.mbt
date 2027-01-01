@@ -40,7 +40,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/sse") => {
+    (Get, "/sse") => {
       let count = match query_int_strict(req, "count", 3) {
         Some(n) if n >= 1 && n <= MAX_SSE_COUNT => n
         _ =>
@@ -82,21 +82,21 @@ pub async fn fetch(
         }
       })
     }
-    (@http.Method::Get, "/sse-status") => {
+    (Get, "/sse-status") => {
       let (sent, aborted) = match latest_sse_run.val {
         Some(s) => (s.sent, s.aborted)
         None => (0, false)
       }
       @http.Response::json({ "sent": sent, "aborted": aborted })
     }
-    (@http.Method::Post, "/echo-stream") =>
+    (Post, "/echo-stream") =>
       // Stream the request body straight back out (native ReadableStream).
       match req.body_stream() {
         Some(stream) =>
           @http.Response::stream(stream, content_type="application/octet-stream")
         None => @http.Response::text("", status=200)
       }
-    (@http.Method::Get, "/chunks") => {
+    (Get, "/chunks") => {
       // `create_stream_pair` + `StreamWriter`: a manually chunked response.
       let (stream, writer) = @http.create_stream_pair()
       @workers.spawn_background(async fn() {
@@ -113,7 +113,7 @@ pub async fn fetch(
       })
       @http.Response::stream(stream, content_type="text/plain")
     }
-    (@http.Method::Post, "/form") => {
+    (Post, "/form") => {
       // Explicitly reject unsupported media types with HTTP 400 (comparing exact
       // media type before any `; charset=...` / `; boundary=...` parameters).
       let media_type = match req.header("content-type") {
@@ -142,9 +142,9 @@ pub async fn fetch(
       for pair in form.entries {
         let (field_name, field) = pair
         match field {
-          @http.FormField::Text(text) =>
+          Text(text) =>
             fields.push({ "name": field_name, "value": text })
-          @http.FormField::File(name~, content_type~, data~) =>
+          File(name~, content_type~, data~) =>
             files.push({
               "name": field_name,
               "filename": name,
@@ -158,7 +158,7 @@ pub async fn fetch(
         "files": Json::array(files),
       })
     }
-    (@http.Method::Get, "/cookies") => {
+    (Get, "/cookies") => {
       let cookies = req.cookies()
       let has_demo_session = cookies.contains("demo_session")
       let demo_pref = cookies.get("demo_pref").unwrap_or("none")
@@ -186,7 +186,7 @@ pub async fn fetch(
           ),
         )
     }
-    (@http.Method::Get, "/cf") => {
+    (Get, "/cf") => {
       // Cloudflare request metadata (colo, country, city, tlsVersion, ...).
       let cf = req.cf()
       @http.Response::json({

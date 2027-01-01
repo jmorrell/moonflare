@@ -166,7 +166,7 @@ pub async fn serve_r2_asset_conditional(
         only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
       )
       match bucket.get_conditional(r2_key, opts) {
-        @cf.R2GetResult::Found(body) =>
+        Found(body) =>
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
@@ -175,12 +175,12 @@ pub async fn serve_r2_asset_conditional(
               "cache-control": "private, max-age=86400",
             },
           )
-        @cf.R2GetResult::PreconditionFailed(meta) =>
+        PreconditionFailed(meta) =>
           @http.Response::new(b"", status=304, headers={
             "etag": meta.http_etag(),
             "cache-control": "private, max-age=86400",
           })
-        @cf.R2GetResult::Missing => @http.Response::not_found()
+        Missing => @http.Response::not_found()
       }
     }
     None =>

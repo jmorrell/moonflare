@@ -176,7 +176,7 @@ pub async fn EnrichArticleWorkflow::run(
     }
 
     let _ = span.set_status({
-      code: @cf.TracingSpanStatusCode::Ok,
+      code: Ok,
       message: None,
     })
     {
@@ -201,11 +201,11 @@ pub async fn start_and_check_enrichment(
     .create_value(params, id="enrich-" + params.article_id)
   let status = instance.status()
   let label = match status.status {
-    @cf.InstanceStatusStatus::Queued => "queued"
-    @cf.InstanceStatusStatus::Running => "running"
-    @cf.InstanceStatusStatus::Complete => "complete"
-    @cf.InstanceStatusStatus::Errored => "errored"
-    @cf.InstanceStatusStatus::Other(unknown) => unknown
+    Queued => "queued"
+    Running => "running"
+    Complete => "complete"
+    Errored => "errored"
+    Other(unknown) => unknown
     other => other.to_string()
   }
   (instance.id(), label)
@@ -224,7 +224,7 @@ pub async fn enqueue_reindex_jobs(
     let _ = queue.send_value(
       jobs[0],
       options=@cf.QueueSendOptions::new(
-        content_type=@cf.QueueContentType::Json,
+        content_type=Json,
         delay_seconds=5.0,
       ),
     )
@@ -338,12 +338,12 @@ pub async fn ResizeImage::fetch(
         .transform(
           @cf.ImageTransform::new(
             width=props.width.to_double(),
-            fit=@cf.ImageFit::ScaleDown,
+            fit=ScaleDown,
           ),
         )
         .output(
           @cf.ImageOutputOptions::new(
-            format=@cf.ImageOutputFormat::Webp,
+            format=Webp,
             quality=80.0,
           ),
         )
@@ -466,11 +466,11 @@ pub fn inspect_raw_cf_headers(
   let names : Array[String] = []
   headers.for_each(fn(_value, name, _parent) { names.push(name) })
   let ct_label = match content_type {
-    @cf.QueueContentType::Json => "json"
-    @cf.QueueContentType::Text => "text"
-    @cf.QueueContentType::Bytes => "bytes"
-    @cf.QueueContentType::V8 => "v8"
-    @cf.QueueContentType::Unknown(raw) => "unknown:" + raw
+    Json => "json"
+    Text => "text"
+    Bytes => "bytes"
+    V8 => "v8"
+    Unknown(raw) => "unknown:" + raw
   }
   (names, ct_label)
 }
@@ -513,11 +513,11 @@ pub async fn fetch_article_with_retry(
     user_id,
   )
   stub.rpc_structured("get_article", args=[
-    @workers.StructuredValue::String(article_id),
+    String(article_id),
   ]) catch {
     err if err.is_retryable() && !err.is_overloaded() =>
       stub.rpc_structured("get_article", args=[
-        @workers.StructuredValue::String(article_id),
+        String(article_id),
       ])
     err => raise err
   }
@@ -536,8 +536,8 @@ pub async fn call_external_ts_do(
     tenant_id,
   )
   let structured = stub.rpc_structured("ingestBinary", args=[
-    @workers.StructuredValue::Bytes(payload),
-    @workers.StructuredValue::Date(@workers.now_ms()),
+    Bytes(payload),
+    Date(@workers.now_ms()),
   ])
   let js_result = stub.rpc_js("getRawHandle", args=[
     @cf.js_from_string(tenant_id),

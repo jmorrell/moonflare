@@ -90,7 +90,6 @@ pub async fn fetch_link_preview(
   let api_key = env.preview_api_key()
   let resp = @http.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
-    http_method="GET",
     headers={
       "authorization": "Bearer " + api_key,
       "accept": "application/json",
@@ -98,7 +97,7 @@ pub async fn fetch_link_preview(
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
       cache_ttl=300.0,
-      polish=@cf.RequestInitCfPropertiesPolish::Lossy,
+      polish=Lossy,
     ),
     timeout_ms=5000,
     redirect="error",
@@ -158,7 +157,7 @@ pub async fn handle_import_upload(
   }
   let source_format = form.get_text("format").unwrap_or("html-bookmarks")
   let (filename, content_type, archive_bytes) = match form.get("archive") {
-    Some(@http.FormField::File(name~, content_type~, data~)) =>
+    Some(File(name~, content_type~, data~)) =>
       (name, content_type, data)
     _ =>
       return @http.Response::json(

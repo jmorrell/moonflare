@@ -95,11 +95,11 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response raise Error {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/") => {
+    (Get, "/") => {
       let greeting = env.greeting()
       @http.Response::text(greeting)
     }
-    (@http.Method::Post, "/echo") => @http.Response::bytes(req.bytes())
+    (Post, "/echo") => @http.Response::bytes(req.bytes())
     _ => @http.Response::not_found()
   }
 }
@@ -142,12 +142,12 @@ The next build regenerates `src/moonflare.generated.mbt`, and `AppEnv` gains `en
 Add these arms to the `match` in `fetch`, before the `_` fallback:
 
 ```moonbit
-(@http.Method::Put, "/kv") => {
+(Put, "/kv") => {
   let kv = env.kv()
   kv.put_text("last", req.text())
   @http.Response::text("stored")
 }
-(@http.Method::Get, "/kv") => {
+(Get, "/kv") => {
   let kv = env.kv()
   match kv.get_text("last") {
     Some(value) => @http.Response::text(value)

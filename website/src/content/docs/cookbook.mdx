@@ -267,7 +267,7 @@ pub async fn handle_import_upload(
   }
   let source_format = form.get_text("format").unwrap_or("html-bookmarks")
   let (filename, content_type, archive_bytes) = match form.get("archive") {
-    Some(@http.FormField::File(name~, content_type~, data~)) =>
+    Some(File(name~, content_type~, data~)) =>
       (name, content_type, data)
     _ =>
       return @http.Response::json(
@@ -316,7 +316,6 @@ pub async fn fetch_link_preview(
   let api_key = env.preview_api_key()
   let resp = @http.fetch(
     "https://preview.magpie.internal/v1/extract?url=" + target_url,
-    http_method="GET",
     headers={
       "authorization": "Bearer " + api_key,
       "accept": "application/json",
@@ -324,7 +323,7 @@ pub async fn fetch_link_preview(
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
       cache_ttl=300.0,
-      polish=@cf.RequestInitCfPropertiesPolish::Lossy,
+      polish=Lossy,
     ),
     timeout_ms=5000,
     redirect="error",
@@ -511,7 +510,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
       None => {
         let count = match
           ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
-          Some([@cf.SqlValue::Int(n)]) => n.to_int()
+          Some([Int(n)]) => n.to_int()
           _ => 0
         }
         ctx.storage.put_value("cached_total", count)
@@ -601,7 +600,7 @@ pub fn UserArchive::search_articles(
 ```moonbit
 pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/ws") => {
+    (Get, "/ws") => {
       let is_upgrade = match req.header("upgrade") {
         Some(v) => v.to_lower() == "websocket"
         None => false
@@ -618,15 +617,15 @@ pub impl @workers.DurableObject for UserArchive with fn fetch(self, req) {
       self.ctx.accept_websocket(server, tags=["sync", "device:" + device_id])
       self.ctx.set_websocket_auto_response("ping", "pong")
       // Store lossless structured metadata (Date + Bytes + Strings) across hibernation
-      let attachment = @workers.StructuredValue::Object({
-        "device_id": @workers.StructuredValue::String(device_id),
-        "connected_at": @workers.StructuredValue::Date(@workers.now_ms()),
-        "nonce": @workers.StructuredValue::Bytes(b"\x01\x02\x03\x04"),
+      let attachment : @workers.StructuredValue = Object({
+        "device_id": String(device_id),
+        "connected_at": Date(@workers.now_ms()),
+        "nonce": Bytes(b"\x01\x02\x03\x04"),
       })
       server.serialize_attachment_structured(attachment)
       @http.websocket_upgrade_response(client)
     }
-    (@http.Method::Get, "/articles") => {
+    (Get, "/articles") => {
       let articles = self.search_articles(
         status?=req.query("status"),
         query_text?=req.query("q"),
@@ -645,7 +644,7 @@ pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
   let ids : Array[String] = []
   for row in raw.rows {
     match row.get(0) {
-      Some(@cf.SqlValue::Text(id)) => ids.push(id)
+      Some(Text(id)) => ids.push(id)
       _ => ()
     }
   }
@@ -783,7 +782,7 @@ pub async fn serve_r2_asset_conditional(
         only_if=@cf.R2Conditional::new(etag_does_not_match=if_none_match),
       )
       match bucket.get_conditional(r2_key, opts) {
-        @cf.R2GetResult::Found(body) =>
+        Found(body) =>
           @http.Response::stream(
             body.body(),
             content_type="application/octet-stream",
@@ -792,12 +791,12 @@ pub async fn serve_r2_asset_conditional(
               "cache-control": "private, max-age=86400",
             },
           )
-        @cf.R2GetResult::PreconditionFailed(meta) =>
+        PreconditionFailed(meta) =>
           @http.Response::new(b"", status=304, headers={
             "etag": meta.http_etag(),
             "cache-control": "private, max-age=86400",
           })
-        @cf.R2GetResult::Missing => @http.Response::not_found()
+        Missing => @http.Response::not_found()
       }
     }
     None =>
@@ -987,7 +986,7 @@ pub async fn EnrichArticleWorkflow::run(
     }
 
     let _ = span.set_status({
-      code: @cf.TracingSpanStatusCode::Ok,
+      code: Ok,
       message: None,
     })
     {
@@ -1074,12 +1073,12 @@ pub async fn ResizeImage::fetch(
         .transform(
           @cf.ImageTransform::new(
             width=props.width.to_double(),
-            fit=@cf.ImageFit::ScaleDown,
+            fit=ScaleDown,
           ),
         )
         .output(
           @cf.ImageOutputOptions::new(
-            format=@cf.ImageOutputFormat::Webp,
+            format=Webp,
             quality=80.0,
           ),
         )
@@ -1152,11 +1151,11 @@ pub fn inspect_raw_cf_headers(
   let names : Array[String] = []
   headers.for_each(fn(_value, name, _parent) { names.push(name) })
   let ct_label = match content_type {
-    @cf.QueueContentType::Json => "json"
-    @cf.QueueContentType::Text => "text"
-    @cf.QueueContentType::Bytes => "bytes"
-    @cf.QueueContentType::V8 => "v8"
-    @cf.QueueContentType::Unknown(raw) => "unknown:" + raw
+    Json => "json"
+    Text => "text"
+    Bytes => "bytes"
+    V8 => "v8"
+    Unknown(raw) => "unknown:" + raw
   }
   (names, ct_label)
 }
@@ -1190,11 +1189,11 @@ pub async fn fetch_article_with_retry(
     user_id,
   )
   stub.rpc_structured("get_article", args=[
-    @workers.StructuredValue::String(article_id),
+    String(article_id),
   ]) catch {
     err if err.is_retryable() && !err.is_overloaded() =>
       stub.rpc_structured("get_article", args=[
-        @workers.StructuredValue::String(article_id),
+        String(article_id),
       ])
     err => raise err
   }
@@ -1215,8 +1214,8 @@ pub async fn call_external_ts_do(
     tenant_id,
   )
   let structured = stub.rpc_structured("ingestBinary", args=[
-    @workers.StructuredValue::Bytes(payload),
-    @workers.StructuredValue::Date(@workers.now_ms()),
+    Bytes(payload),
+    Date(@workers.now_ms()),
   ])
   let js_result = stub.rpc_js("getRawHandle", args=[
     @cf.js_from_string(tenant_id),

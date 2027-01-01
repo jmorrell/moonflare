@@ -23,7 +23,7 @@ pub async fn enqueue_reindex(
   let _ = env.jobs().send_value(
     job,
     options=@cf.QueueSendOptions::new(
-      content_type=@cf.QueueContentType::Json,
+      content_type=Json,
       delay_seconds=5.0,
     ),
   )
@@ -87,7 +87,7 @@ pub async fn fetch_preview(
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
       cache_ttl=300.0,
-      polish=@cf.RequestInitCfPropertiesPolish::Lossy,
+      polish=Lossy,
     ),
     timeout_ms=5000,
     redirect="error",
@@ -235,8 +235,8 @@ pub async fn resize_r2_image(
       let out = env
         .images()
         .input(obj.body())
-        .transform(@cf.ImageTransform::new(width~, fit=@cf.ImageFit::ScaleDown))
-        .output(@cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0))
+        .transform(@cf.ImageTransform::new(width~, fit=ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
       @http.Response::stream(out.image(), content_type=out.content_type())
     }
   }

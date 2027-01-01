@@ -81,7 +81,7 @@ test "inspect_raw_cf_headers uses native Headers::for_each and Unknown enum fall
   })
   let (names, label) = inspect_raw_cf_headers(
     h,
-    @cf.QueueContentType::Unknown("cbor"),
+    Unknown("cbor"),
   )
   assert_true(names.contains("x-magpie-version"))
   assert_true(names.contains("accept"))

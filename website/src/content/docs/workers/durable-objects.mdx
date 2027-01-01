@@ -244,7 +244,7 @@ pub impl @workers.DurableObject for UserArchive with alarm(self) {
   let ids : Array[String] = []
   for row in raw.rows {
     match row.get(0) {
-      Some(@cf.SqlValue::Text(id)) => ids.push(id)
+      Some(Text(id)) => ids.push(id)
       _ => ()
     }
   }
@@ -279,9 +279,9 @@ pub impl @workers.DurableObject for UserArchive with fetch(self, req) {
   self.ctx.set_websocket_auto_response("ping", "pong")
   // Lossless StructuredValue attachment preserves Date, Bytes, Map, Set across hibernation
   server.serialize_attachment_structured(
-    @workers.StructuredValue::Object({
-      "device_id": @workers.StructuredValue::String(device_id),
-      "connected_at": @workers.StructuredValue::Date(@workers.now_ms()),
+    Object({
+      "device_id": String(device_id),
+      "connected_at": Date(@workers.now_ms()),
     }),
   )
   @http.websocket_upgrade_response(client)
@@ -289,19 +289,19 @@ pub impl @workers.DurableObject for UserArchive with fetch(self, req) {
 
 pub impl @workers.DurableObject for UserArchive with web_socket_message(self, ws, message) {
   let device_id = match (ws.deserialize_attachment_structured() catch { _ => None }) {
-    Some(@workers.StructuredValue::Object(m)) =>
+    Some(Object(m)) =>
       match m.get("device_id") {
-        Some(@workers.StructuredValue::String(id)) => id
+        Some(String(id)) => id
         _ => "unknown"
       }
     _ => "unknown"
   }
   match message {
-    @http.WebSocketMessage::Text(text) =>
+    Text(text) =>
       for peer in self.ctx.get_websockets(tag="sync") {
         peer.send_text("\{device_id}: \{text}") catch { _ => () }
       }
-    @http.WebSocketMessage::Binary(bytes) =>
+    Binary(bytes) =>
       for peer in self.ctx.get_websockets(tag="sync") {
         peer.send_bytes(bytes) catch { _ => () }
       }

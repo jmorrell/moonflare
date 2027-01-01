@@ -151,7 +151,7 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
     http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
     custom_metadata={ "author": "ada" },
   )
-  let output = @cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0)
+  let output = @cf.ImageOutputOptions::new(format=Webp, quality=80.0)
   let req_init = @cf.RequestInit::new(
     headers={ "content-type": "application/json" },
   )

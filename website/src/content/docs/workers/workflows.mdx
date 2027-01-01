@@ -177,14 +177,14 @@ pub async fn fetch(
 ) -> @http.Response raise Error {
   let workflow = env.enrich_workflow()
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Post, "/enrich") => {
+    (Post, "/enrich") => {
       let input : EnrichArticleParams = req.json_as() catch {
         _ => return @http.Response::error("invalid request body", status=400)
       }
       let instance = workflow.create_value(input, id?=req.query("id"))
       @http.Response::json({ "id": instance.id() })
     }
-    (@http.Method::Post, "/enrich/approve") => {
+    (Post, "/enrich/approve") => {
       let id = match req.query("id") {
         Some(id) => id
         None => return @http.Response::text("missing id", status=400)
@@ -195,7 +195,7 @@ pub async fn fetch(
       workflow.get(id).send_event_value(type_="article-approved", approval)
       @http.Response::json({ "ok": true, "id": id })
     }
-    (@http.Method::Get, "/enrich/status") => {
+    (Get, "/enrich/status") => {
       let id = match req.query("id") {
         Some(id) => id
         None => return @http.Response::text("missing id", status=400)

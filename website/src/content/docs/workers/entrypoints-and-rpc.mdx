@@ -201,8 +201,8 @@ pub async fn ResizeImage::fetch(
       let images = @cf.ImagesBinding::from_env(self.env, "IMAGES")
       let out = images
         .input(obj.body())
-        .transform(@cf.ImageTransform::new(width=props.width.to_double(), fit=@cf.ImageFit::ScaleDown))
-        .output(@cf.ImageOutputOptions::new(format=@cf.ImageOutputFormat::Webp, quality=80.0))
+        .transform(@cf.ImageTransform::new(width=props.width.to_double(), fit=ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
       @http.Response::stream(
         out.image(),
         content_type=out.content_type(),

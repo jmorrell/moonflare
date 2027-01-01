@@ -83,7 +83,7 @@ pub async fn fetch(
   _ctx : @workers.ExecutionContext,
 ) -> @http.Response {
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/add") => {
+    (Get, "/add") => {
       let a = match query_int_strict(req, "a", 0) {
         Some(v) => v
         None => return json_error("invalid integer query parameter: a")
@@ -97,7 +97,7 @@ pub async fn fetch(
       }
       @http.Response::json({ "a": a, "b": b, "sum": sum })
     }
-    (@http.Method::Post, "/compute") => {
+    (Post, "/compute") => {
       let input : CalcInput = req.json_as() catch {
         err => return json_error("invalid CalcInput payload: \{err}")
       }
@@ -111,7 +111,7 @@ pub async fn fetch(
       }
       @http.Response::json_value(res)
     }
-    (@http.Method::Get, "/") =>
+    (Get, "/") =>
       @http.Response::text(
         "MoonFlare WorkerEntrypoint RPC demo",
         status=200,

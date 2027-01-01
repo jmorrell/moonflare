@@ -107,13 +107,13 @@ pub async fn fetch(
 ) -> @http.Response {
   let app_exports = AppExports::from(ctx)
   match (req.http_method, req.url.pathname) {
-    (@http.Method::Get, "/flags") => {
+    (Get, "/flags") => {
       let flags = env.feature_flags() catch {
         err => return json_error(err.message(), status=500)
       }
       @http.Response::json(flags.unwrap_or(Json::null()))
     }
-    (@http.Method::Get, "/counter/inc") => {
+    (Get, "/counter/inc") => {
       let name = req.query("name").unwrap_or("default")
       let delta = match
         @workers.parse_int(req.query("delta").unwrap_or("1")) {
@@ -126,7 +126,7 @@ pub async fn fetch(
       }
       @http.Response::json({ "name": name, "value": value })
     }
-    (@http.Method::Get, "/counter/get") => {
+    (Get, "/counter/get") => {
       let name = req.query("name").unwrap_or("default")
       let stub = app_exports.counter().get_by_name(name)
       let value = stub.get() catch {
@@ -134,20 +134,20 @@ pub async fn fetch(
       }
       @http.Response::json({ "name": name, "value": value })
     }
-    (@http.Method::Get, "/greeter/fetch") => {
+    (Get, "/greeter/fetch") => {
       let prefix = req.query("prefix").unwrap_or("Hello")
       let client = app_exports.greeter(props={ "prefix": prefix })
       client.fetch("http://internal/greeting") catch {
         err => json_error("greeter fetch failed: \{err}", status=502)
       }
     }
-    (@http.Method::Get, "/greeter/fetch-no-props") => {
+    (Get, "/greeter/fetch-no-props") => {
       let client = app_exports.greeter()
       client.fetch("http://internal/greeting") catch {
         err => json_error("greeter fetch failed: \{err}", status=502)
       }
     }
-    (@http.Method::Get, "/greeter/greet") => {
+    (Get, "/greeter/greet") => {
       let name = req.query("name").unwrap_or("MoonBit")
       let prefix = req.query("prefix").unwrap_or("Hello")
       let client = app_exports.greeter(props={ "prefix": prefix })
@@ -156,7 +156,7 @@ pub async fn fetch(
       }
       @http.Response::json({ "greeting": greeting })
     }
-    (@http.Method::Get, "/greeter/greet-no-props") => {
+    (Get, "/greeter/greet-no-props") => {
       let name = req.query("name").unwrap_or("MoonBit")
       let client = app_exports.greeter()
       let greeting = client.greet(name) catch {
