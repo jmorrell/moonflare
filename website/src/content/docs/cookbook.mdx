@@ -554,30 +554,15 @@ pub fn UserArchive::search_articles(
     $|FROM articles
     $|WHERE 1 = 1
 
-  match status {
-    Some(st) => {
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND status = \{st}"
-      q.append(clause)
-    }
-    None => ()
+  if status is Some(st) {
+    q <+ " AND status = \{st}"
   }
-  match starred_only {
-    Some(true) => {
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND starred = \{true}"
-      q.append(clause)
-    }
-    _ => ()
+  if starred_only is Some(true) {
+    q <+ " AND starred = \{true}"
   }
-  match query_text {
-    Some(term) if term.length() > 0 => {
-      let pattern = "%\{term}%"
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
-      q.append(clause)
-    }
-    _ => ()
+  if query_text is Some(term) && term.length() > 0 {
+    let pattern = "%\{term}%"
+    q <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
   }
   let capped = match limit {
     Some(n) if n > 0 && n <= 100 => n
@@ -686,19 +671,14 @@ pub async fn catalog_d1_operations(
   slugs : Array[String],
   min_words : Int32?,
 ) -> Array[PublicCatalogRow] raise Error {
-  // 1. Dynamic query with write_in + optional SqlQuery::append clause
+  // 1. Dynamic query with write_in + optional filter appended with `<+`
   let q = @cf.SqlQuery::new()
   q <+
     $|SELECT slug, snowflake_id, title, site_name, source_url, byline, excerpt, word_count
     $|FROM public_articles
     $|WHERE slug IN (\{q => q.write_in(slugs)})
-  match min_words {
-    Some(min_w) => {
-      let extra = @cf.SqlQuery::new()
-      extra <+ " AND word_count >= \{min_w}"
-      q.append(extra)
-    }
-    None => ()
+  if min_words is Some(min_w) {
+    q <+ " AND word_count >= \{min_w}"
   }
   q <+ " ORDER BY word_count DESC"
   let rows : Array[PublicCatalogRow] = db.query_as(q)

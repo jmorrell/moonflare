@@ -177,7 +177,7 @@ pub fn UserArchive::find_articles_by_ids(
 }
 
 ///|
-/// Compose dynamic optional filters safely with `SqlQuery::append` — zero
+/// Append dynamic optional filters directly onto `q` with `<+` — zero
 /// string concatenation of user input and safe `LIKE` parameter binding.
 pub fn UserArchive::search_articles(
   self : UserArchive,
@@ -192,30 +192,15 @@ pub fn UserArchive::search_articles(
     $|FROM articles
     $|WHERE 1 = 1
 
-  match status {
-    Some(st) => {
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND status = \{st}"
-      q.append(clause)
-    }
-    None => ()
+  if status is Some(st) {
+    q <+ " AND status = \{st}"
   }
-  match starred_only {
-    Some(true) => {
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND starred = \{true}"
-      q.append(clause)
-    }
-    _ => ()
+  if starred_only is Some(true) {
+    q <+ " AND starred = \{true}"
   }
-  match query_text {
-    Some(term) if term.length() > 0 => {
-      let pattern = "%\{term}%"
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
-      q.append(clause)
-    }
-    _ => ()
+  if query_text is Some(term) && term.length() > 0 {
+    let pattern = "%\{term}%"
+    q <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
   }
   let capped = match limit {
     Some(n) if n > 0 && n <= 100 => n

@@ -142,23 +142,13 @@ pub fn UserArchive::search_articles(
 ) -> Array[ArchivedArticle] raise Error {
   let q = @workers.SqlQuery::new()
   q <+ "SELECT id, url, title, status, excerpt, starred, updated_at FROM articles WHERE 1 = 1"
-  match status {
-    Some(st) => {
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND status = \{st}"
-      q.append(clause)
-    }
-    None => ()
+  if status is Some(st) {
+    q <+ " AND status = \{st}"
   }
-  match query_text {
-    Some(term) if term.length() > 0 => {
-      // Bind "%term%" as a parameter — never put \{term} inside SQL string quotes
-      let pattern = "%\{term}%"
-      let clause = @workers.SqlQuery::new()
-      clause <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
-      q.append(clause)
-    }
-    _ => ()
+  if query_text is Some(term) && term.length() > 0 {
+    // Bind "%term%" as a parameter — never put \{term} inside SQL string quotes
+    let pattern = "%\{term}%"
+    q <+ " AND (title LIKE \{pattern} OR excerpt LIKE \{pattern})"
   }
   q <+ " ORDER BY updated_at DESC LIMIT \{25}"
   self.ctx.storage.sql.exec_query(q).rows_as()

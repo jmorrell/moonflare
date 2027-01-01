@@ -67,26 +67,21 @@ pub async fn find_public_article(
 }
 
 ///|
-/// Query D1 with `SqlQuery::write_in`, `SqlQuery::append`, `db.query_as`,
+/// Query D1 with `SqlQuery::write_in`, `q <+`, `db.query_as`,
 /// `db.run_query`, `stmt.bind_params`, and `db.batch`.
 pub async fn catalog_d1_operations(
   db : @cf.D1Database,
   slugs : Array[String],
   min_words : Int32?,
 ) -> Array[PublicCatalogRow] raise Error {
-  // 1. Dynamic query with write_in + optional SqlQuery::append clause
+  // 1. Dynamic query with write_in + optional filter appended with `<+`
   let q = @cf.SqlQuery::new()
   q <+
     $|SELECT slug, snowflake_id, title, site_name, source_url, byline, excerpt, word_count
     $|FROM public_articles
     $|WHERE slug IN (\{q => q.write_in(slugs)})
-  match min_words {
-    Some(min_w) => {
-      let extra = @cf.SqlQuery::new()
-      extra <+ " AND word_count >= \{min_w}"
-      q.append(extra)
-    }
-    None => ()
+  if min_words is Some(min_w) {
+    q <+ " AND word_count >= \{min_w}"
   }
   q <+ " ORDER BY word_count DESC"
   let rows : Array[PublicCatalogRow] = db.query_as(q)

@@ -128,13 +128,8 @@ pub async fn find_articles(
     $|SELECT slug, snowflake_id, title, byline, word_count
     $|FROM public_articles
     $|WHERE slug IN (\{q => q.write_in(slugs)})
-  match min_words {
-    Some(min_w) => {
-      let extra = @cf.SqlQuery::new()
-      extra <+ " AND word_count >= \{min_w}"
-      q.append(extra)
-    }
-    None => ()
+  if min_words is Some(min_w) {
+    q <+ " AND word_count >= \{min_w}"
   }
   q <+ " ORDER BY word_count DESC"
   db.query_as(q)
