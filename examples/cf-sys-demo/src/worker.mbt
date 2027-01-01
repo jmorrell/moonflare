@@ -14,7 +14,9 @@ fn d1_meta_json(m : @cf_sys.D1Meta) -> Json {
 ///|
 fn d1_result_json(r : @cf_sys.D1Result) -> Json {
   {
-    "results": Json::array(r.results.map(fn(row) { @cf_sys.js_to_json_lossy(row) })),
+    "results": Json::array(
+      r.results.map(fn(row) { @cf_sys.js_to_json_lossy(row) }),
+    ),
     "success": r.success,
     "meta": d1_meta_json(r.meta),
   }
@@ -26,7 +28,7 @@ fn kv_list_json(l : @cf_sys.KVNamespaceListResult) -> Json {
     let obj : Map[String, Json] = Map([])
     obj.set("name", Json::string(k.name))
     match k.expiration {
-      Some(exp) => obj.set("expiration", Json::number(exp))
+      Some(exp) => obj.set("expiration", Json::number(exp.to_double()))
       None => ()
     }
     match k.metadata {
@@ -64,14 +66,9 @@ pub async fn fetch(
       ..set_attr("http.status_code", 200)
       ..set_attr("cache.hit", true)
       ..set_attr("tags", ["edge", "moonbit"])
-      ..set_attributes(
-        @cf_sys.json_to_js({ "demo.count": 42, "demo.ok": true }),
-      )
+      ..set_attributes(({ "demo.count": 42, "demo.ok": true } : Json))
       ..update_name("moonflare.cf_sys.traced")
-      .set_status({
-        code: Ok,
-        message: Some("completed"),
-      })
+      .set_status({ code: Ok, message: Some("completed"), })
       let is_traced = span.is_traced()
       let span_ctx = span.span_context()
       span.end()
@@ -85,7 +82,7 @@ pub async fn fetch(
     "/tracing-enter" => {
       let tr = @cf_sys.tracing()
       let kv = env.demo_kv()
-      let sync_val = tr.enter_span("moonflare.enter.sync", (span) => {
+      let sync_val = tr.enter_span("moonflare.enter.sync", span => {
         span.set_attr("mode", "sync")
         let inside_active = tr.get_active_span() is Some(_)
         if inside_active {
@@ -95,7 +92,7 @@ pub async fn fetch(
         }
       })
       let sync_err_caught = try {
-        let _ : Int = tr.enter_span("moonflare.enter.sync_err", (_span) => {
+        let _ : Int32 = tr.enter_span("moonflare.enter.sync_err", _span => {
           fail("sync boom")
         })
         false
@@ -110,7 +107,7 @@ pub async fn fetch(
         kv.get_text("enter-span-key").unwrap_or("")
       })
       let async_err_caught = try {
-        let _ : Int = tr.enter_span_async("moonflare.enter.async_err", async fn(
+        let _ : Int32 = tr.enter_span_async("moonflare.enter.async_err", async fn(
           _span,
         ) {
           let _ = kv.get_text("enter-span-key")
@@ -142,10 +139,9 @@ pub async fn fetch(
       kv.put_text(
         "cfg",
         "{\"mode\":\"auto\",\"n\":7}",
-        options=@cf_sys.KVNamespacePutOptions::new(
-          expiration_ttl=3600.0,
-          metadata={ "version": 1 },
-        ),
+        options=@cf_sys.KVNamespacePutOptions::new(expiration_ttl=3600, metadata={
+          "version": 1,
+        }),
       )
       let json_val = kv.get_json("cfg")
       let with_meta = kv.get_with_metadata(
@@ -153,7 +149,7 @@ pub async fn fetch(
         options=@cf_sys.js_from_string("json"),
       )
       let listed = kv.list(
-        options=@cf_sys.KVNamespaceListOptions::new(prefix="g", limit=10.0),
+        options=@cf_sys.KVNamespaceListOptions::new(prefix="g", limit=10),
       )
       kv.delete("greeting")
       let after_del = kv.get_text("greeting")
@@ -186,7 +182,7 @@ pub async fn fetch(
         None => false
       }
       let listed = kv.list(
-        options=@cf_sys.KVNamespaceListOptions::new(prefix="ergo-", limit=10.0),
+        options=@cf_sys.KVNamespaceListOptions::new(prefix="ergo-", limit=10),
       )
       let names = listed.keys.map(fn(k) { k.name })
       let listed_ok = listed.list_complete &&
@@ -226,9 +222,9 @@ pub async fn fetch(
       let transformed = images
         .input(@cf_sys.ReadableStream::from_js_value(dummy_stream))
         .transform(
-          @cf_sys.ImageTransform::new(width=320.0, fit=ScaleDown, rotate=Deg90),
+          @cf_sys.ImageTransform::new(width=320, fit=ScaleDown, rotate=Deg90),
         )
-        .output(@cf_sys.ImageOutputOptions::new(format=Webp, quality=80.0))
+        .output(@cf_sys.ImageOutputOptions::new(format=Webp, quality=80))
       let ct = transformed.content_type()
       @http.Response::json({
         "info": @cf_sys.js_to_json_lossy(info),
@@ -253,10 +249,9 @@ pub async fn fetch(
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let wf = @cf_sys.Workflow::from_env(raw_env, "DEMO_WORKFLOW")
       let created = wf.create(
-        options=@cf_sys.WorkflowInstanceCreateOptions::new(
-          id="wf-1",
-          params={ "n": 1 },
-        ),
+        options=@cf_sys.WorkflowInstanceCreateOptions::new(id="wf-1", params={
+          "n": 1,
+        }),
       )
       let created_id = created.id()
       let existing = wf.get("wf-1")
@@ -292,7 +287,7 @@ pub async fn fetch(
     "/pipeline" => {
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let pipeline = @cf_sys.Pipeline::from_env(raw_env, "DEMO_PIPELINE")
-      pipeline.send(@cf_sys.json_to_js([{ "event": "demo", "n": 1 }]))
+      pipeline.send(([{ "event": "demo", "n": 1 }] : Json))
       @http.Response::json({ "sent": true })
     }
     "/r2" => {
@@ -382,7 +377,7 @@ pub async fn fetch(
       let h_cookies = h.get_set_cookie()
       let resp = @cf_sys.Response::new(
         body=@cf_sys.js_from_string("ok"),
-        init=@cf_sys.ResponseInit::new(status=200.0, headers=dup_headers),
+        init=@cf_sys.ResponseInit::new(status=200, headers=dup_headers),
       )
       let resp_cookies = resp.headers().get_set_cookie()
       let req = @cf_sys.Request::new(
@@ -514,10 +509,9 @@ pub async fn fetch(
 
       let resp = @cf_sys.Response::static_json(
         @cf_sys.json_to_js({ "hello": "world" }),
-        maybe_init=@cf_sys.ResponseInit::new(
-          status=201.0,
-          headers={ "x-resp": "ok" },
-        ).to_js_value(),
+        maybe_init=@cf_sys.ResponseInit::new(status=201, headers={
+          "x-resp": "ok",
+        }).to_js_value(),
       )
       let resp_clone = resp.clone()
       let resp_status = resp.status()
@@ -528,17 +522,15 @@ pub async fn fetch(
 
       let rnew = @cf_sys.Response::new(
         body=@cf_sys.js_from_string("plain-text"),
-        init=@cf_sys.ResponseInit::new(
-          status=200.0,
-          status_text="OK",
-          headers={ "content-type": "text/plain" },
-        ),
+        init=@cf_sys.ResponseInit::new(status=200, status_text="OK", headers={
+          "content-type": "text/plain",
+        }),
       )
       let rnew_text = rnew.text()
 
       let redir = @cf_sys.Response::redirect(
         "https://demo.test/elsewhere",
-        status=302.0,
+        status=302,
       )
       let redir_status = redir.status()
       let redir_location = redir.headers().get("location").unwrap_or("")
@@ -586,14 +578,8 @@ pub async fn fetch(
         body=@cf_sys.js_from_string("hello crypto"),
       )
       let buf = data_resp.array_buffer()
-      let d1 = subtle.digest(
-        @cf_sys.js_from_string("SHA-256"),
-        @cf_sys.js_from_bytes(buf),
-      )
-      let d2 = subtle.digest(
-        @cf_sys.js_from_string("SHA-256"),
-        @cf_sys.js_from_bytes(buf),
-      )
+      let d1 = subtle.digest("SHA-256", @cf_sys.js_from_bytes(buf))
+      let d2 = subtle.digest({ "name": "SHA-256" }, @cf_sys.js_from_bytes(buf))
       let same = subtle.timing_safe_equal(
         @cf_sys.js_from_bytes(d1),
         @cf_sys.js_from_bytes(d2),
@@ -616,9 +602,9 @@ pub async fn fetch(
       )
       let resp = @cf_sys.Response::static_json(
         @cf_sys.json_to_js({ "cached": true }),
-        maybe_init=@cf_sys.ResponseInit::new(
-          headers={ "cache-control": "public, max-age=60" },
-        ).to_js_value(),
+        maybe_init=@cf_sys.ResponseInit::new(headers={
+          "cache-control": "public, max-age=60",
+        }).to_js_value(),
       )
       cache.put(req.as_js_value(), resp)
       let matched = match cache.match_(req.as_js_value()) {
@@ -639,9 +625,9 @@ pub async fn fetch(
       let url = "https://demo.test/cache-url"
       let response = @cf_sys.Response::static_json(
         @cf_sys.json_to_js({ "cached": "via-url" }),
-        maybe_init=@cf_sys.ResponseInit::new(
-          headers={ "cache-control": "public, max-age=60" },
-        ).to_js_value(),
+        maybe_init=@cf_sys.ResponseInit::new(headers={
+          "cache-control": "public, max-age=60",
+        }).to_js_value(),
       )
       cache.put_url(url, response)
       let matched = match cache.match_url(url) {
@@ -688,16 +674,16 @@ pub async fn fetch(
       let v = @cf_sys.Vectorize::from_env(raw_env, "DEMO_VECTORIZE")
       let desc = v.describe()
       let opts = @cf_sys.VectorizeQueryOptions::new(
-        top_k=5.0,
+        top_k=5,
         namespace_="demo",
         return_values=true,
-        return_metadata="all",
+        return_metadata=All,
         filter={ "kind": "doc" },
       )
       let query_res = v.query([0.1, 0.2], options=opts)
       let qby = v.query_by_id("vec-1", options=opts)
       let vectors : Array[@cf_sys.VectorizeVector] = [
-        { id: "vec-1", values: [0.1], namespace_: None, metadata: None },
+        { id: "vec-1", values: [0.1], namespace_: None, metadata: None, },
       ]
       let ins = v.insert(vectors)
       let ups = v.upsert(vectors)
@@ -723,12 +709,12 @@ pub async fn fetch(
         { "task": "a" },
         options=@cf_sys.QueueSendOptions::new(
           content_type=Json,
-          delay_seconds=3.0,
+          delay_seconds=3,
         ),
       )
       let batch = q.send_batch_values(
         ["b"],
-        options=@cf_sys.QueueSendBatchOptions::new(delay_seconds=1.0),
+        options=@cf_sys.QueueSendBatchOptions::new(delay_seconds=1),
       )
       @http.Response::json({
         "sent": { "metadata": @cf_sys.js_to_json_lossy(sent.metadata) },
@@ -752,9 +738,11 @@ pub async fn fetch(
     }
     "/analytics" => {
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
-      let ds = @cf_sys.AnalyticsEngineDataset::from_env(raw_env, "DEMO_ANALYTICS")
+      let ds = @cf_sys.AnalyticsEngineDataset::from_env(
+        raw_env, "DEMO_ANALYTICS",
+      )
       ds.write_data_point(
-        event=@cf_sys.AnalyticsEngineDataPoint::new(
+        @cf_sys.AnalyticsEngineDataPoint::new(
           indexes=["idx-1"],
           doubles=[1.5, 2.5],
           blobs=["blob-1"],
@@ -765,7 +753,7 @@ pub async fn fetch(
     "/ratelimit" => {
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let rl = @cf_sys.RateLimit::from_env(raw_env, "DEMO_RATELIMIT")
-      let res = rl.limit(@cf_sys.RateLimitOptions::new(key="user-1", delta=1.0))
+      let res = rl.limit(@cf_sys.RateLimitOptions::new(key="user-1", delta=1))
       @http.Response::json({ "success": res.success })
     }
     "/dispatch" => {
@@ -787,12 +775,13 @@ pub async fn fetch(
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mailer = @cf_sys.SendEmail::from_env(raw_env, "DEMO_EMAIL")
       let res = mailer.send_email(
-        ({
-          "from": "a@example.com",
-          "to": "b@example.com",
-          "subject": "Hi",
-          "text": "hello",
-        } : Json),
+        (
+          {
+            "from": "a@example.com",
+            "to": "b@example.com",
+            "subject": "Hi",
+            "text": "hello",
+          } : Json),
       )
       @http.Response::json({ "messageId": res.message_id })
     }
@@ -803,8 +792,8 @@ pub async fn fetch(
         options=@cf_sys.json_to_js({ "image": "img:1", "enableInternet": false }),
       )
       c.monitor()
-      c.signal(15.0)
-      let tcp = c.get_tcp_port(8080.0)
+      c.signal(15)
+      let tcp = c.get_tcp_port(8080)
       let tcp_resp = tcp.fetch(
         @cf_sys.js_from_string("https://container.test/"),
       )
@@ -859,9 +848,7 @@ pub async fn fetch(
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mailer = @cf_sys.SendEmail::from_env(raw_env, "DEMO_EMAIL")
       let msg = @cf_sys.EmailMessage::new(
-        "from@example.com",
-        "to@example.com",
-        "From: from@example.com\r\nTo: to@example.com\r\nSubject: Hello\r\n\r\nBody text",
+        "from@example.com", "to@example.com", "From: from@example.com\r\nTo: to@example.com\r\nSubject: Hello\r\n\r\nBody text",
       )
       let from_val = msg.from()
       let to_val = msg.to()
@@ -880,13 +867,12 @@ pub async fn fetch(
         @cf_sys.js_from_string("https://example.com/"),
       )
       let fetched_text = fetched.text()
-      let shot = browser.quick_action(
-        "screenshot",
-        @cf_sys.json_to_js({ "url": "https://example.com" }),
-      )
+      let shot = browser.quick_action("screenshot", {
+        "url": "https://example.com",
+      })
       let shot_ct = shot.headers().get("content-type").unwrap_or("")
       let acq = browser.acquire(
-        options=@cf_sys.BrowserRunAcquireOptions::new(keep_alive=60000.0),
+        options=@cf_sys.BrowserRunAcquireOptions::new(keep_alive=60000),
       )
       let limits = browser.limits()
       let closed = browser.close_session(acq.session_id)
@@ -902,22 +888,22 @@ pub async fn fetch(
       // 1. AiSearchNamespace + AiSearchInstance + Items + Jobs
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let ai_ns = @cf_sys.AiSearchNamespace::from_env(
-        raw_env,
-        "DEMO_AI_SEARCH_NS",
+        raw_env, "DEMO_AI_SEARCH_NS",
       )
       let ai_inst = ai_ns.get("docs")
       let ai_search_res = ai_inst.search_query("moonbit workers")
       let ai_item = ai_inst.items().get("item-1")
       let ai_item_info = ai_item.info()
-      let ai_job = ai_inst.jobs().create(
-        params=@cf_sys.AiSearchCreateJobParams::new(description="reindex"),
-      )
+      let ai_job = ai_inst
+        .jobs()
+        .create(
+          params=@cf_sys.AiSearchCreateJobParams::new(description="reindex"),
+        )
 
       // 2. AgentMemoryNamespace + AgentMemoryProfile
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let mem_ns = @cf_sys.AgentMemoryNamespace::from_env(
-        raw_env,
-        "DEMO_AGENT_MEMORY",
+        raw_env, "DEMO_AGENT_MEMORY",
       )
       let profile = mem_ns.get_profile("user-42")
       let remembered = profile.remember(
@@ -934,8 +920,7 @@ pub async fn fetch(
       // 3. AnalyticsSQLBinding
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let sql = @cf_sys.AnalyticsSQLBinding::from_env(
-        raw_env,
-        "DEMO_ANALYTICS_SQL",
+        raw_env, "DEMO_ANALYTICS_SQL",
       )
       let sql_res = sql.query_sql("SELECT count() AS c FROM events")
 
@@ -944,7 +929,7 @@ pub async fn fetch(
       let artifacts = @cf_sys.Artifacts::from_env(raw_env, "DEMO_ARTIFACTS")
       let repo = artifacts.get("my-repo")
       let repo_info = repo.info()
-      let token = repo.create_token(scope="read", ttl=300.0)
+      let token = repo.create_token(scope="read", ttl=300)
 
       // 5. Flagship
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
@@ -959,16 +944,10 @@ pub async fn fetch(
       let media_res = media
         .input(input_stream)
         .transform(
-          transform=@cf_sys.MediaTransformationInputOptions::new(
-            fit=Cover,
-            width=320.0,
-          ),
+          @cf_sys.MediaTransformationInputOptions::new(fit=Cover, width=320),
         )
         .output(
-          output=@cf_sys.MediaTransformationOutputOptions::new(
-            mode=Frame,
-            format=Jpg,
-          ),
+          @cf_sys.MediaTransformationOutputOptions::new(mode=Frame, format=Jpg),
         )
       let media_ct = media_res.content_type()
 
@@ -1004,10 +983,9 @@ pub async fn fetch(
       let k2 = @cf_sys.K2Producer::from_env(raw_env, "DEMO_K2")
       let k2_res = k2.send(
         @cf_sys.js_array_from_values([
-          @cf_sys.K2Record::new(
-            content=@cf_sys.js_from_bytes(b"hello-k2"),
-            headers={ "x-key": "v1" },
-          ).to_js_value(),
+          @cf_sys.K2Record::new(content=@cf_sys.js_from_bytes(b"hello-k2"), headers={
+            "x-key": "v1",
+          }).to_js_value(),
         ]),
       )
 
@@ -1016,17 +994,14 @@ pub async fn fetch(
       let otlp = @cf_sys.OtlpIngester::from_env(raw_env, "DEMO_OTLP")
       let otlp_resp = otlp.ingest(
         @cf_sys.js_from_bytes(b"\x0a\x00"),
-        options=@cf_sys.OtlpIngestOptions::new(
-          content_type=Protobuf,
-        ),
+        options=@cf_sys.OtlpIngestOptions::new(content_type=Protobuf),
       )
       let otlp_status = otlp_resp.status()
 
       // 12. FederatedCredentialBinding & AwsCredentialBinding
       // moonflare-lint-ignore unknown-binding -- injected in worker.test.ts
       let fed = @cf_sys.FederatedCredentialBinding::from_env(
-        raw_env,
-        "DEMO_FED",
+        raw_env, "DEMO_FED",
       )
       let fed_resp = fed.fetch(
         @cf_sys.js_from_string("https://api.anthropic.com/v1/messages"),
@@ -1134,24 +1109,19 @@ pub async fn fetch(
       let exports_val = @cf_sys.with_exports(custom_exports, () => {
         @cf_sys.js_as_string(@cf_sys.js_object_get(@cf_sys.exports(), "TAG"))
       })
-      let both_val = @cf_sys.with_env_and_exports(
-        custom_env,
-        custom_exports,
-        () => {
-          let e = @cf_sys.js_as_string(
-            @cf_sys.js_object_get(@cf_sys.env(), "GREETING"),
-          )
-          let x = @cf_sys.js_as_string(
-            @cf_sys.js_object_get(@cf_sys.exports(), "TAG"),
-          )
-          "\{e}|\{x}"
-        },
-      )
+      let both_val = @cf_sys.with_env_and_exports(custom_env, custom_exports, () => {
+        let e = @cf_sys.js_as_string(
+          @cf_sys.js_object_get(@cf_sys.env(), "GREETING"),
+        )
+        let x = @cf_sys.js_as_string(
+          @cf_sys.js_object_get(@cf_sys.exports(), "TAG"),
+        )
+        "\{e}|\{x}"
+      })
 
       // 4. RpcStub interop (new, dup, call, dispose)
       let raw_target = @cf_sys.EnvLike::get_binding_js(
-        raw_env,
-        "DEMO_RPC_TARGET",
+        raw_env, "DEMO_RPC_TARGET",
       )
       let is_target = @cf_sys.RpcTarget::is_instance(raw_target)
       let stub = @cf_sys.RpcStub::new(raw_target)

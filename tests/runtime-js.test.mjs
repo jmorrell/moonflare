@@ -11,38 +11,32 @@ import {
 } from "../runtime-js/native-js-worker.mjs";
 
 describe("native-js-worker.mjs", () => {
-  it("preserves webSocket on 101 responses with addServerTiming", async () => {
+  it("returns fetch responses untouched (including 101 WebSocket upgrades)", async () => {
     const ws = { accept() {}, send() {} };
-    const original = { status: 101, headers: new Headers(), webSocket: ws };
-    const mfInit = () => {
-      globalThis.__mf_js_sink.fetch = async () => original;
-    };
-    const worker = createNativeJsWorker(mfInit, { addServerTiming: true });
-    const response = await worker.fetch(
+    const upgrade = { status: 101, headers: new Headers(), webSocket: ws };
+    const upgradeWorker = createNativeJsWorker(() => {
+      globalThis.__mf_js_sink.fetch = async () => upgrade;
+    });
+    const upgradeResp = await upgradeWorker.fetch(
       new Request("https://example.com/"),
       {},
       {},
     );
-    expect(response).toBe(original);
-    expect(response.webSocket).toBe(ws);
-    expect(response.headers.get("server-timing")).toBeNull();
-  });
+    expect(upgradeResp).toBe(upgrade);
+    expect(upgradeResp.webSocket).toBe(ws);
 
-  it("still adds server-timing to normal responses and preserves statusText", async () => {
-    const mfInit = () => {
+    const normalWorker = createNativeJsWorker(() => {
       globalThis.__mf_js_sink.fetch = async () =>
         new Response("ok", { status: 201, statusText: "Custom Created" });
-    };
-    const worker = createNativeJsWorker(mfInit, { addServerTiming: true });
-    const response = await worker.fetch(
+    });
+    const normalResp = await normalWorker.fetch(
       new Request("https://example.com/"),
       {},
       {},
     );
-    expect(response.status).toBe(201);
-    expect(response.statusText).toBe("Custom Created");
-    expect(response.headers.get("server-timing")).toMatch(/^handler;dur=/);
-    expect(await response.text()).toBe("ok");
+    expect(normalResp.status).toBe(201);
+    expect(normalResp.statusText).toBe("Custom Created");
+    expect(await normalResp.text()).toBe("ok");
   });
 
   it("passes the JS Durable Object instance (`this`) to DO handlers so MoonBit state stays instance-scoped", async () => {

@@ -72,7 +72,7 @@ export function initNativeJsHandlers(mfInit) {
   return getHandlers;
 }
 
-export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
+export function createNativeJsWorker(mfInit) {
   const getHandlers =
     mfInit && mfInit.__isMfHandlersGetter
       ? mfInit
@@ -84,31 +84,7 @@ export function createNativeJsWorker(mfInit, { addServerTiming = false } = {}) {
       if (!h.fetch) {
         return new Response("No fetch handler registered", { status: 500 });
       }
-      if (!addServerTiming) {
-        return h.fetch(request, env, ctx);
-      }
-      const start = performance.now();
-      const response = await h.fetch(request, env, ctx);
-      // Rebuilding a 101 WebSocket response drops its `webSocket` and throws in
-      // workerd. Return it untouched so upgrade handshakes survive timing.
-      if (!response || response.status === 101 || response.webSocket) {
-        return response;
-      }
-      const dur = (performance.now() - start).toFixed(3);
-      const headers = new Headers(response.headers);
-      headers.set("server-timing", `handler;dur=${dur}`);
-      return new Response(
-        response.status === 204 ||
-          response.status === 205 ||
-          response.status === 304
-          ? null
-          : response.body,
-        {
-          status: response.status,
-          statusText: response.statusText,
-          headers,
-        },
-      );
+      return h.fetch(request, env, ctx);
     },
 
     async scheduled(controller, env, ctx) {

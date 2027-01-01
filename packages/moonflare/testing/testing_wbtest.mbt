@@ -42,7 +42,7 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
     }
     let upstream = @http.fetch(
       "https://example.com/upstream",
-      http_method="POST",
+      http_method=Post,
       body=@workers.encode_utf8(payload_name),
     ) catch {
       _ => @http.Response::new(b"", status=0)
@@ -100,7 +100,7 @@ test "TestEnv run with fetch mock and router" {
     let route_text = env.var_opt("ROUTE").unwrap_or("")
     let upstream = @http.fetch(
       "https://example.com/upstream",
-      http_method="POST",
+      http_method=Post,
       body=@workers.encode_utf8("echo"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
@@ -146,7 +146,7 @@ test "TestEnv outbound fetch mock (body echo)" {
     let _ = (env, ctx)
     let resp = @http.fetch(
       "https://x/echo",
-      http_method="POST",
+      http_method=Post,
       body=@workers.encode_utf8("hello"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
@@ -499,21 +499,21 @@ test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
   env.run(async fn(_env, _ctx) {
     let _ = @http.fetch(
       "https://example.com/a",
-      http_method="get",
+      http_method=Get,
       body=@workers.encode_utf8("ignored"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
     let _ = @http.fetch(
       "https://example.com/b",
-      http_method="head",
+      http_method=Head,
       body=@workers.encode_utf8("ignored"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
     let _ = @http.fetch(
       "https://example.com/c",
-      http_method="post",
+      http_method=Post,
       body=@workers.encode_utf8("kept"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
@@ -632,7 +632,7 @@ test "TestEnv fetch mock supports unified &FetchInput (String, Url, Request with
     let _ = @http.fetch(post_req)
     let _ = @http.fetch(
       post_req,
-      http_method="PUT",
+      http_method=Put,
       headers=[("x-override", "1")],
       body=@workers.encode_utf8("put-body"),
     )

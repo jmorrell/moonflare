@@ -1,6 +1,6 @@
 ///|
 /// Conversion trait accepted anywhere HTTP headers can be supplied
-/// (`Headers`, `Array[(String, String)]`, or `Map[String, String]`).
+/// (`Headers`, `@cf.Headers`, `Array[(String, String)]`, or `Map[String, String]`).
 pub(open) trait ToHeaders {
   fn to_header_pairs(Self) -> Array[(String, String)]
 }
@@ -38,6 +38,24 @@ fn headers_from_opt(headers : &ToHeaders?) -> Headers? {
 ///|
 pub impl ToHeaders for Headers with fn to_header_pairs(self) {
   self.items.copy()
+}
+
+///|
+pub impl ToHeaders for @cf_sys.Headers with fn to_header_pairs(self) {
+  let out : Array[(String, String)] = []
+  let set_cookies = self.get_set_cookie() catch { _ => [] }
+  let has_set_cookies = set_cookies.length() > 0
+  let _ = self.for_each(fn(value, name, _parent) {
+    if !(has_set_cookies && name.equal_ignore_ascii_case("set-cookie")) {
+      out.push((name, value))
+    }
+  }) catch {
+    _ => ()
+  }
+  for cookie in set_cookies {
+    out.push(("set-cookie", cookie))
+  }
+  out
 }
 
 ///|

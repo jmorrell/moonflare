@@ -1012,15 +1012,14 @@ export const MOONBIT_PRIMITIVES = new Set([
 ]);
 
 /**
- * Merge auto-discovered Durable Objects / WorkerEntrypoints with any explicit
- * class names and produce the JS-export spec maps used by the plugins.
+ * Produce the JS-export spec maps for auto-discovered Durable Objects,
+ * WorkerEntrypoints, WorkflowEntrypoints, and PipelineTransformationEntrypoints.
  */
 export function buildClassSpecs({
   durableObjects = [],
   serviceEntrypoints = [],
   workflows = [],
   pipelineEntrypoints = [],
-  explicitDurableObjects = [],
 } = {}) {
   const doSpecs = new Map();
   for (const spec of durableObjects) {
@@ -1031,15 +1030,6 @@ export function buildClassSpecs({
         ? [...spec.retryableMethods]
         : [],
     });
-  }
-  for (const name of explicitDurableObjects) {
-    if (!doSpecs.has(name)) {
-      doSpecs.set(name, {
-        rpcMethods: [],
-        hasWebSocket: false,
-        retryableMethods: [],
-      });
-    }
   }
   const svcSpecs = new Map();
   for (const spec of serviceEntrypoints) {

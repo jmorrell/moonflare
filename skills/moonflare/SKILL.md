@@ -82,10 +82,12 @@ doc <+
 
 ### HTTP, Traits, Shorthands, and JSON Decoding
 
-- **`&ToHeaders`**: pass map literals directly — `headers={ "content-type": "text/plain" }` — or `Headers` / `Array[(String, String)]`.
-- **`&FetchInput`**: `@http.fetch(url_or_req, http_method?, headers?, body?)` and `stub.fetch(url_or_req, http_method?, headers?, body?)` accept `String`, `@http.Url`, or `@http.Request`.
+- **`&ToHeaders`**: pass map literals directly — `headers={ "content-type": "text/plain" }` — or `@http.Headers`, `@cf.Headers`, or `Array[(String, String)]` (supported on every `Response::*` constructor including `Response::error` and `Response::not_found`).
+- **`&FetchInput`**: `@http.fetch(url_or_req, http_method?, headers?, body?, cf?, timeout_ms?, redirect?)` and `stub.fetch(url_or_req, http_method?, headers?, body?)` accept `String`, `@http.Url`, or `@http.Request`. `http_method` uses `@http.Method` (`Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)`); `redirect` uses `@http.FetchRedirect` (`Follow`, `Error`, `Manual`).
+- **Typed enums & bare enum shorthand**: omit the enum type prefix in labelled option args — `polish=Lossy`, `fit=ScaleDown`, `format=Webp`, `same_site=Lax` (`@http.SameSite`), `redirect=Error` (`@http.FetchRedirect`), `http_method=Post` (`@http.Method`), `retries_backoff=Exponential` (`@workers.RetryBackoff`), `secure_transport=On` (`@workers.SecureTransport`), `return_metadata=All` (`@cf.VectorizeReturnMetadata`).
+- **Ergonomic `@cf` inputs & integer fields**: `SubtleCrypto` algorithm params accept `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, `JsValue`); `Span::{set_attributes,record_exception}`, `BrowserRun::quick_action`, `ArtifactsRepo::read_file`, and `Pipeline::send` accept `&@cf.JsInput`; integral counts/TTLs/dimensions (`limit`, `top_k`, `delay_seconds`, `cache_ttl`, `expiration_ttl`, `width`, `height`, `quality`, `Hyperdrive::port()`) use `Int` (`KVNamespacePutOptions.expiration` uses `Int64`); single-arg `write_data_point(...)`, `MediaTransformer::{transform,output}(...)` are positional.
+- **Request & Context helpers**: use `req.query_int("page", 1)` for integer query parameters and `self.ctx.props_as()` inside `WorkerEntrypoint` for typed `ctx.props()` decoding.
 - **`TypedKey`**: define middleware locals at module scope with `let user_key : @http.TypedKey[SessionUser] = @http.TypedKey::new("session_user")`.
-- **Bare enum shorthand**: omit the enum type prefix in labelled option args (`polish=Lossy`, `fit=ScaleDown`, `format=Webp`).
 - **Validated JSON decoding**: use `req.json_as()` and match `@json.JsonDecodeError((path, msg))` when returning `400` errors. Implement `FromJson` on validated newtypes to enforce invariants at decode time:
 
 ```moonbit
@@ -124,18 +126,20 @@ pub async fn fetch(
 - Omit `async` on synchronous route handlers (`E0067`).
 - Omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`E0024`).
 
-### Durable Objects
+### Entrypoints & Durable Objects (`FromEnv` + `::init`)
 
-- `DurableObject::init(ctx, env)` already executes inside `block_concurrency_while` — do not wrap `init` in another `block_concurrency_while`.
+- All four entrypoint classes (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`) define an inherent constructor `pub [async] fn MyType::init(ctx, env)` accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv` type directly — no manual `AppEnv::from(env)` conversion needed. If a struct implements no optional trait hooks, mark it with `pub impl @workers.DurableObject for MyDo` (or `WorkerEntrypoint` / `WorkflowEntrypoint`).
+- `DurableObject` `init(ctx, env)` already executes inside `block_concurrency_while` — do not wrap `init` in another `block_concurrency_while`.
 - Use synchronous `ctx.storage.kv` + `ctx.storage.sql` inside `ctx.storage.transaction_sync(fn() { ... })` for atomic init and schema migrations.
 - Declare idempotent read RPC methods in `configure(cfg)`:
   - Direct method reference: `cfg.retryable(MyDo::get_item)` (or tuple `cfg.retryable((MyDo::a, MyDo::b))`)
   - Methods with optional labelled args: `cfg.retryable((s : MyDo) => s.search_items())`
-- Re-export subpackage DO structs in `src/worker.mbt` with `pub using @my_do { type MyDo }`.
+- Re-export subpackage DO/entrypoint structs in `src/worker.mbt` with `pub using @my_do { type MyDo }`.
 
 ### Error Handling
 
 - `async fn` implicitly raises `Error`. `let _ = expr` discards only the success value — raised errors still propagate.
+- To catch `CfError` inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`) — MoonBit `pub using` re-exports types, not suberror constructors directly without `::`.
 - Avoid `.unwrap()` and `panic()` in handlers; they bypass MoonBit `catch` and `@router.on_error` into an unhandled `500`. Use `match`, `.unwrap_or(...)`, or `raise`.
 - `ctx.wait_until` closures must be `noraise`; catch errors inside them.
 

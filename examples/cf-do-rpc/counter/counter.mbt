@@ -8,9 +8,12 @@ pub struct Counter {
 }
 
 ///|
-/// Explicit opt-in: marks `Counter` as a Cloudflare Durable Object and
-/// initializes per-instance state.
-pub impl @workers.DurableObject for Counter with init(ctx, env) {
+/// Initializes per-instance Durable Object state (`Counter` opts into
+/// `@workers.DurableObject` via its `alarm` and `configure` trait impls below).
+pub fn Counter::init(
+  ctx : @workers.DurableObjectContext,
+  env : @workers.Env,
+) -> Counter {
   { ctx, env, in_memory_calls: 0 }
 }
 

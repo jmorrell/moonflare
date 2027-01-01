@@ -2,10 +2,13 @@
 pub struct PlatformTraitProbeEntrypoint {}
 
 ///|
-pub impl WorkerEntrypoint for PlatformTraitProbeEntrypoint with fn init(
-  _ctx,
-  _env,
-) {
+pub impl WorkerEntrypoint for PlatformTraitProbeEntrypoint
+
+///|
+pub fn PlatformTraitProbeEntrypoint::init(
+  _ctx : ExecutionContext,
+  _env : Env,
+) -> PlatformTraitProbeEntrypoint {
   PlatformTraitProbeEntrypoint::{ }
 }
 
@@ -108,10 +111,7 @@ async test "on_email rejects on headers without touching message.raw" {
     }
   })
   let holder = js_make_mock_email(
-    "spammer@bad.example",
-    "inbox@example.com",
-    "Buy now",
-    "huge email body that should never be read",
+    "spammer@bad.example", "inbox@example.com", "Buy now", "huge email body that should never be read",
   )
   let _ = @cf_sys.await_promise(
     js_invoke_registered_email(sink, @cf_sys.js_object_get(holder, "msg")),
@@ -126,10 +126,10 @@ async test "on_email rejects on headers without touching message.raw" {
 ///|
 async test "on_email supports multiple forward calls, lazy raw_bytes, raw_stream, and reply" {
   let sink = js_install_email_sink()
-  let read_body1 : Ref[String] = { val: "" }
-  let read_body2 : Ref[String] = { val: "" }
-  let stream_body : Ref[String] = { val: "" }
-  let raw_size_seen : Ref[Int32] = { val: 0 }
+  let read_body1 : Ref[String] = { val: "", }
+  let read_body2 : Ref[String] = { val: "", }
+  let stream_body : Ref[String] = { val: "", }
+  let raw_size_seen : Ref[Int32] = { val: 0, }
   on_email(async fn(msg, _env, _ctx) {
     raw_size_seen.val = msg.raw_size
     msg.forward("alice@example.com")
@@ -140,10 +140,7 @@ async test "on_email supports multiple forward calls, lazy raw_bytes, raw_stream
     msg.reply(js_make_mock_reply_email("inbox@example.com", msg.from))
   })
   let holder = js_make_mock_email(
-    "sender@example.com",
-    "inbox@example.com",
-    "Hello",
-    "Subject: Hello\r\n\r\nBody text",
+    "sender@example.com", "inbox@example.com", "Hello", "Subject: Hello\r\n\r\nBody text",
   )
   let _ = @cf_sys.await_promise(
     js_invoke_registered_email(sink, @cf_sys.js_object_get(holder, "msg")),

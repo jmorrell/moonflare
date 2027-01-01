@@ -24,7 +24,7 @@ pub async fn enqueue_reindex(
     job,
     options=@cf.QueueSendOptions::new(
       content_type=Json,
-      delay_seconds=5.0,
+      delay_seconds=5,
     ),
   )
   @http.Response::text("queued", status=202)
@@ -36,7 +36,7 @@ pub async fn enqueue_reindex_batch(
 ) -> Unit raise Error {
   let _ = env.jobs().send_batch_values(
     jobs,
-    options=@cf.QueueSendBatchOptions::new(delay_seconds=2.0),
+    options=@cf.QueueSendBatchOptions::new(delay_seconds=2),
   )
 }
 ```
@@ -62,7 +62,7 @@ Or forward an incoming `@http.Request` directly with `@workers.assets(env).fetch
 
 ## Outbound fetch
 
-`@http.fetch` accepts any **`&@http.FetchInput`** (`String`, `@http.Url`, or `@http.Request`) and returns the unified **`@http.Response`** type — no separate buffered vs. streaming response wrappers! It accepts optional `http_method? : String`, `headers? : &@http.ToHeaders`, `body? : Bytes`, `cf? : @cf.RequestInitCfProperties`, `timeout_ms? : Int`, and `redirect? : String` (`"follow"`, `"manual"`, `"error"`). When passing a `String` or `@http.Url`, omitting `http_method` defaults to `"GET"`; when passing an `@http.Request`, omitting `http_method`, `headers`, or `body` preserves the request's method, headers, and streaming body untouched, while supplying them overrides cleanly.
+`@http.fetch` accepts any **`&@http.FetchInput`** (`String`, `@http.Url`, or `@http.Request`) and returns the unified **`@http.Response`** type — no separate buffered vs. streaming response wrappers! It accepts optional `http_method? : @http.Method` (`Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)`), `headers? : &@http.ToHeaders`, `body? : Bytes`, `cf? : @cf.RequestInitCfProperties`, `timeout_ms? : Int`, and `redirect? : @http.FetchRedirect` (`Follow`, `Manual`, `Error`). When passing a `String` or `@http.Url`, omitting `http_method` defaults to `Get`; when passing an `@http.Request`, omitting `http_method`, `headers`, or `body` preserves the request's method, headers, and streaming body untouched, while supplying them overrides cleanly.
 
 ### Fetch typed JSON with Cloudflare cache properties
 
@@ -86,11 +86,11 @@ pub async fn fetch_preview(
     },
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
-      cache_ttl=300.0,
+      cache_ttl=300,
       polish=Lossy,
     ),
     timeout_ms=5000,
-    redirect="error",
+    redirect=Error,
   )
   if !resp.ok() {
     let err = resp.read_text()
@@ -108,7 +108,7 @@ Because `@http.fetch(req, ...)` forwards an `@http.Request` directly (preserving
 pub async fn proxy_feed(req : @http.Request) -> @http.Response raise Error {
   let upstream = @http.fetch(
     req,
-    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
+    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60),
     timeout_ms=10_000,
   )
   if !upstream.ok() {
@@ -123,7 +123,7 @@ Consume response bodies asynchronously with `read_text()`, `read_bytes()`, `read
 
 ## TCP Sockets
 
-Use `@http.fetch` for HTTP and `@workers.connect_tcp` for raw TCP protocols (see [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)). Always close the socket on both success and error paths:
+Use `@http.fetch` for HTTP and `@workers.connect_tcp(hostname, port, secure_transport?=On|Off|StartTls, allow_half_open?=...)` for raw TCP protocols (see [TCP Sockets](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/)). Always close the socket on both success and error paths:
 
 ```moonbit
 pub async fn read_first_chunk() -> String raise Error {
@@ -207,9 +207,9 @@ pub async fn search_user_articles(
   let res = env.vec().query_vector(
     query_vec,
     options=@cf.VectorizeQueryOptions::new(
-      top_k=10.0,
+      top_k=10,
       namespace_=user_id,
-      return_metadata="all",
+      return_metadata=All,
       filter={ "kind": "article" },
     ),
   )
@@ -227,7 +227,7 @@ Configure `IMAGES: bindings.images()`. `ImagesBinding::input` takes a `@cf.Reada
 pub async fn resize_r2_image(
   env : AppEnv,
   r2_path : String,
-  width : Double,
+  width : Int,
 ) -> @http.Response raise Error {
   match env.r2_bucket().get_object(r2_path) {
     None => @http.Response::not_found()
@@ -236,7 +236,7 @@ pub async fn resize_r2_image(
         .images()
         .input(obj.body())
         .transform(@cf.ImageTransform::new(width~, fit=ScaleDown))
-        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80))
       @http.Response::stream(out.image(), content_type=out.content_type())
     }
   }
@@ -275,7 +275,7 @@ pub fn record_request(
   elapsed_ms : Double,
 ) -> Unit raise @cf.CfError {
   env.analytics().write_data_point(
-    event=@cf.AnalyticsEngineDataPoint::new(
+    @cf.AnalyticsEngineDataPoint::new(
       indexes=[route],
       doubles=[elapsed_ms],
       blobs=[http_method],
@@ -288,7 +288,7 @@ Index values are limited to 96 bytes, so use a bounded route pattern such as `"G
 
 ## Web Crypto
 
-Use `@cf.crypto()` (`random_uuid()`) and `@cf.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. `SubtleCrypto` methods take `@cf.JsValue` algorithm descriptors (`@cf.js_from_string("HMAC")` or `@cf.json_to_js(...)`) and return `Bytes` directly for `digest` / `sign` / `encrypt` / `decrypt`:
+Use `@cf.crypto()` (`random_uuid()`) and `@cf.crypto().subtle()` for SHA-256 digests, HMAC signing, and encryption. `SubtleCrypto` algorithm parameters accept any **`&@cf.CryptoAlgorithm`** (`String`, `Json`, `Map[String, V]`, or `JsValue`) directly and return `Bytes` for `digest` / `sign` / `encrypt` / `decrypt`:
 
 ```moonbit
 pub async fn sign_and_verify_hmac(
@@ -296,7 +296,7 @@ pub async fn sign_and_verify_hmac(
   payload : Bytes,
 ) -> Bool raise Error {
   let subtle = @cf.crypto().subtle()
-  let import_alg = @cf.json_to_js({ "name": "HMAC", "hash": "SHA-256" })
+  let import_alg : Json = { "name": "HMAC", "hash": "SHA-256" }
   let key = subtle.import_key(
     "raw",
     @cf.js_from_bytes(@workers.encode_utf8(secret)),
@@ -304,10 +304,9 @@ pub async fn sign_and_verify_hmac(
     false,
     ["sign", "verify"],
   )
-  let hmac_alg = @cf.js_from_string("HMAC")
   let data = @cf.js_from_bytes(payload)
-  let signature = subtle.sign(hmac_alg, key, data)
-  subtle.verify(hmac_alg, key, @cf.js_from_bytes(signature), data)
+  let signature = subtle.sign("HMAC", key, data)
+  subtle.verify("HMAC", key, @cf.js_from_bytes(signature), data)
 }
 ```
 
@@ -315,13 +314,11 @@ pub async fn sign_and_verify_hmac(
 
 ## Browser Run
 
-Configure `BROWSER: bindings.browser()` and use `env.browser()` (`@cf.BrowserRun`), which exposes `quick_action(action, params)`, `fetch`, `launch`, `acquire`, `connect_session`, `close_session`, `devtools`, and `limits`:
+Configure `BROWSER: bindings.browser()` and use `env.browser()` (`@cf.BrowserRun`), which exposes `quick_action(action, params : &@cf.JsInput)`, `fetch`, `launch`, `acquire`, `connect_session`, `close_session`, `devtools`, and `limits`:
 
 ```moonbit
 pub async fn page_markdown(env : AppEnv, url : String) -> String raise Error {
-  let resp = env
-    .browser()
-    .quick_action("markdown", @cf.json_to_js({ "url": url }))
+  let resp = env.browser().quick_action("markdown", { "url": url })
   resp.text()
 }
 ```
@@ -351,7 +348,7 @@ pub async fn send_welcome(env : AppEnv, to : String) -> String raise Error {
 | Binding | MoonBit type | Key methods | Cloudflare docs |
 | --- | --- | --- | --- |
 | AI Search | `@cf.AiSearchInstance`, `AiSearchNamespace` | `search`, `search_query`, `chat_completions`, `items`, `jobs`, `get` | [AI Search](https://developers.cloudflare.com/ai-search/api/search/workers-binding/) |
-| Pipelines | `@cf.Pipeline` | `async send(JsValue) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
+| Pipelines | `@cf.Pipeline` | `async send(&@cf.JsInput) -> Unit` | [Basin Pipelines](https://developers.cloudflare.com/basin-pipelines/) |
 | K2 Streams | `@cf.K2Producer` | `async send(JsValue) -> K2ProduceResult` | [K2 produce](https://developers.cloudflare.com/k2/features/produce/#produce-from-a-worker) |
 | Secrets Store | `@cf.SecretsStoreSecret` | `async get() -> String` | [Secrets Store](https://developers.cloudflare.com/secrets-store/) |
 | Stream | `@cf.StreamBinding`, `StreamVideoHandle` | `upload`, `clip`, `create_direct_upload`, `video` | [Stream](https://developers.cloudflare.com/stream/) |

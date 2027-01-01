@@ -244,7 +244,21 @@ export async function buildWorkers({
       `import { createNativeJsWorker } from ${JSON.stringify(
         path.join(RUNTIME_JS, "native-js-worker.mjs"),
       )};`,
-      "export default createNativeJsWorker(mf_init, { addServerTiming: true });",
+      "const worker = createNativeJsWorker(mf_init);",
+      "export default {",
+      "  async fetch(request, env, ctx) {",
+      "    const start = performance.now();",
+      "    const response = await worker.fetch(request, env, ctx);",
+      "    const dur = (performance.now() - start).toFixed(3);",
+      "    const headers = new Headers(response.headers);",
+      '    headers.set("server-timing", `handler;dur=${dur}`);',
+      "    return new Response(response.body, {",
+      "      status: response.status,",
+      "      statusText: response.statusText,",
+      "      headers,",
+      "    });",
+      "  },",
+      "};",
     ].join("\n");
     const script = await bundleSource(source, dir);
     const scriptPath = path.join(dir, "worker.mjs");

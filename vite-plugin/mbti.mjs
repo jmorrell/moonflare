@@ -896,6 +896,25 @@ function discoverStructsInDir(pkgDir, owner, target) {
     const trait = detectTrait({ cleanCombined, name });
     if (!trait) continue;
 
+    const allStructMethods = extractMethodsForStruct(cleanCombined, name);
+    const initMethod = allStructMethods.find(
+      (m) =>
+        m.name === "init" &&
+        m.params.length === 2 &&
+        !isReceiverParam(m.params[0], name),
+    );
+    if (!initMethod) {
+      const ctxType =
+        trait === "DurableObject"
+          ? "@workers.DurableObjectContext"
+          : "@workers.ExecutionContext";
+      throw new Error(
+        `[moonflare/vite] ${trait} "${name}" must define ` +
+          `\`pub [async] fn ${name}::init(ctx : ${ctxType}, env : AppEnv) -> ${name}\` ` +
+          `(accepting \`AppEnv\`, \`@workers.Env\`, or any \`@workers.FromEnv\`).`,
+      );
+    }
+
     const spec = {
       name,
       trait,

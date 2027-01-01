@@ -13,7 +13,7 @@ pub fn assets(Env, binding? : String) -> ServiceFetcher
 
 pub fn cache() -> @cf_sys.CacheContext raise @cf_sys.CfError
 
-pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_open? : Bool) -> TcpSocket raise @cf_sys.CfError
+pub async fn connect_tcp(String, Int32, secure_transport? : SecureTransport, allow_half_open? : Bool) -> TcpSocket raise @cf_sys.CfError
 
 pub fn decode_utf8_lossy(Bytes) -> String
 
@@ -170,7 +170,7 @@ pub struct DurableObjectStub {
   location_hint : String?
   // private fields
 }
-pub async fn DurableObjectStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn DurableObjectStub::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
 pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[@cf_sys.StructuredValue]) -> @cf_sys.StructuredValue raise @cf_sys.CfError
@@ -199,12 +199,14 @@ pub fn Env::var_json(Self, String) -> @json.Json? raise @cf_sys.CfError
 pub fn Env::var_opt(Self, String) -> String?
 pub fn Env::var_required(Self, String) -> String raise @cf_sys.CfError
 pub impl @cf_sys.EnvLike for Env
+pub impl FromEnv for Env
 
 type ExecutionContext
 pub fn ExecutionContext::from_js(@cf_sys.JsValue) -> Self
 pub fn ExecutionContext::new(Int32, props? : @json.Json) -> Self
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 pub fn ExecutionContext::props(Self) -> @json.Json
+pub fn[T : @json.FromJson] ExecutionContext::props_as(Self) -> T raise @json.JsonDecodeError
 pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
@@ -235,16 +237,34 @@ pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDeco
 pub fn QueueMessage::body_js(Self) -> @cf_sys.JsValue
 pub fn QueueMessage::body_structured(Self) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
+#derive(Eq, @debug.Debug)
+pub(all) enum RetryBackoff {
+  Constant
+  Linear
+  Exponential
+}
+pub fn RetryBackoff::to_string(Self) -> String
+pub impl Show for RetryBackoff
+
 pub(all) struct ScheduledEvent {
   cron : String
   scheduled_time_ms : Int64
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SecureTransport {
+  Off
+  On
+  StartTls
+}
+pub fn SecureTransport::to_string(Self) -> String
+pub impl Show for SecureTransport
+
 pub struct ServiceFetcher {
   binding : String
   // private fields
 }
-pub async fn ServiceFetcher::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn ServiceFetcher::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub fn ServiceFetcher::from_exports(ExecutionContext, String, props? : @json.Json) -> Self
 pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @cf_sys.CfError
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
@@ -336,10 +356,10 @@ pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : Strin
 pub(all) struct WorkflowStepConfig {
   retries_limit : Int32?
   retries_delay : String?
-  retries_backoff : String?
+  retries_backoff : RetryBackoff?
   timeout : String?
 }
-pub fn WorkflowStepConfig::new(retries_limit? : Int32, retries_delay? : String, retries_backoff? : String, timeout? : String) -> Self
+pub fn WorkflowStepConfig::new(retries_limit? : Int32, retries_delay? : String, retries_backoff? : RetryBackoff, timeout? : String) -> Self
 
 pub(all) struct WorkflowStepContext {
   step_name : String
@@ -378,7 +398,6 @@ pub using @cf_sys {trait ToSqlValue}
 
 // Traits
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, Env) -> Self
   async fn fetch(Self, @http.Request) -> @http.Response = _
   async fn alarm(Self) -> Unit = _
   async fn web_socket_message(Self, @http.WebSocket, @http.WebSocketMessage) -> Unit = _
@@ -387,15 +406,16 @@ pub(open) trait DurableObject {
   fn configure(DurableObjectConfig) -> Unit = _
 }
 
+pub(open) trait FromEnv {
+  fn from_env(Env) -> Self
+}
+
 pub(open) trait PipelineTransformationEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
   async fn run(Self, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]
 }
 
 pub(open) trait WorkerEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
 }
 
 pub(open) trait WorkflowEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
 }

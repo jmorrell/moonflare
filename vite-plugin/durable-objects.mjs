@@ -299,7 +299,9 @@ async fn ${getterName}(
   ctx : @workers.DurableObjectContext,
   env : @workers.Env,
 ) -> @${userAlias}.${cls} raise Error {
-  ctx.get_or_init(async fn() { @workers.DurableObject::init(ctx, env) })
+  ctx.get_or_init(async fn() {
+    @${userAlias}.${cls}::init(ctx, @workers.FromEnv::from_env(env))
+  })
 }`);
 
     if (spec.hasFetch) {
@@ -389,7 +391,7 @@ export function renderServiceEntrypointMoonbitCode({
 
     if (hasFetch) {
       initLines.push(`  @workers.on_service_fetch(${JSON.stringify(cls)}, async fn(ctx, env, req) {
-    let inst : @${userAlias}.${cls} = @workers.WorkerEntrypoint::init(ctx, env)
+    let inst : @${userAlias}.${cls} = @${userAlias}.${cls}::init(ctx, @workers.FromEnv::from_env(env))
     @${userAlias}.${cls}::fetch(inst, req)
   })`);
     }
@@ -398,7 +400,7 @@ export function renderServiceEntrypointMoonbitCode({
       const arms = renderRpcArms(rpcMethods, userAlias, typeOpts);
       initLines.push(`  @workers.on_service_rpc(${JSON.stringify(cls)}, async fn(ctx, env, method_name, args) {
     let _ = args
-    let inst : @${userAlias}.${cls} = @workers.WorkerEntrypoint::init(ctx, env)
+    let inst : @${userAlias}.${cls} = @${userAlias}.${cls}::init(ctx, @workers.FromEnv::from_env(env))
     match method_name {
 ${arms.join("\n")}
       _ => fail("Unknown WorkerEntrypoint RPC method: ${cls}.\\{method_name}")
@@ -446,7 +448,7 @@ export function renderWorkflowEntrypointMoonbitCode({
       typeOpts,
     );
     initLines.push(`  @workers.on_workflow_run(${JSON.stringify(cls)}, async fn(ctx, env, event, step) {
-    let inst : @${userAlias}.${cls} = @workers.WorkflowEntrypoint::init(ctx, env)
+    let inst : @${userAlias}.${cls} = @${userAlias}.${cls}::init(ctx, @workers.FromEnv::from_env(env))
     let res = @${userAlias}.${cls}::run(inst, event, step)
     ${encoded}
   })`);
@@ -468,7 +470,7 @@ export function renderPipelineTransformationEntrypointMoonbitCode({
   for (const spec of pipelineEntrypoints || []) {
     const cls = spec.name;
     initLines.push(`  @workers.on_pipeline_transform(${JSON.stringify(cls)}, async fn(ctx, env, records, metadata) {
-    let inst : @${userAlias}.${cls} = @workers.PipelineTransformationEntrypoint::init(ctx, env)
+    let inst : @${userAlias}.${cls} = @${userAlias}.${cls}::init(ctx, @workers.FromEnv::from_env(env))
     @workers.PipelineTransformationEntrypoint::run(inst, records, metadata)
   })`);
   }
@@ -527,7 +529,7 @@ export async function validateCloudflareConfigExports({
         throw new Error(
           `[moonflare/vite] ${cfgName} declares Durable Object export "${entry.key}", ` +
             `but no struct implementing @workers.DurableObject was found in "${pkgDir}". ` +
-            `Add \`pub impl @workers.DurableObject for ${entry.key} with init(ctx, env)\` and export it from your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
+            `Add \`pub impl @workers.DurableObject for ${entry.key}\` and \`pub fn ${entry.key}::init(ctx, env)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
       }
     } else if (entry.kind === "worker" || entry.kind === "entrypoint") {
@@ -535,7 +537,7 @@ export async function validateCloudflareConfigExports({
         throw new Error(
           `[moonflare/vite] ${cfgName} declares WorkerEntrypoint export "${entry.key}", ` +
             `but no struct implementing @workers.WorkerEntrypoint was found in "${pkgDir}". ` +
-            `Add \`pub impl @workers.WorkerEntrypoint for ${entry.key} with init(ctx, env)\` and export it from your worker package.`,
+            `Add \`pub impl @workers.WorkerEntrypoint for ${entry.key}\` and \`pub fn ${entry.key}::init(ctx, env)\` in your worker package.`,
         );
       }
     } else if (entry.kind === "workflow") {
@@ -543,7 +545,7 @@ export async function validateCloudflareConfigExports({
         throw new Error(
           `[moonflare/vite] ${cfgName} declares Workflow export "${entry.key}", ` +
             `but no struct implementing @workers.WorkflowEntrypoint was found in "${pkgDir}". ` +
-            `Add \`pub impl @workers.WorkflowEntrypoint for ${entry.key} with init(ctx, env)\` and define \`pub async fn ${entry.key}::run(self, event, step)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
+            `Add \`pub impl @workers.WorkflowEntrypoint for ${entry.key}\`, \`pub fn ${entry.key}::init(ctx, env)\`, and \`pub async fn ${entry.key}::run(self, event, step)\` in your worker package (or re-export via \`pub using @pkg { type ${entry.key} }\`).`,
         );
       }
     }

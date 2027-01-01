@@ -10,7 +10,7 @@ import {
 // Values
 pub async fn create_stream_pair() -> (@cf_sys.ReadableStream, StreamWriter) raise @cf_sys.CfError
 
-pub async fn fetch(&FetchInput, http_method? : String, headers? : &ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> Response raise @cf_sys.CfError
+pub async fn fetch(&FetchInput, http_method? : Method, headers? : &ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : FetchRedirect) -> Response raise @cf_sys.CfError
 
 pub fn parse_cookies(String) -> Map[String, String]
 
@@ -33,6 +33,15 @@ pub fn Cors::apply(Self, Request, Response) -> Response
 pub fn Cors::new(origins? : Array[String], methods? : Array[String], allowed_headers? : Array[String], exposed_headers? : Array[String], credentials? : Bool, max_age? : Int32) -> Self
 pub fn Cors::permissive() -> Self
 pub fn Cors::preflight(Self, Request) -> Response?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FetchRedirect {
+  Follow
+  Error
+  Manual
+}
+pub fn FetchRedirect::to_string(Self) -> String
+pub impl Show for FetchRedirect
 
 pub(all) struct FormData {
   entries : Array[(String, FormField)]
@@ -117,6 +126,7 @@ pub fn Request::new(Method, Url, headers? : &ToHeaders, body? : Bytes) -> Self
 pub fn Request::param(Self, String) -> String?
 pub fn Request::query(Self, String) -> String?
 pub fn Request::query_all(Self, String) -> Array[String]
+pub fn Request::query_int(Self, String, Int32) -> Int32
 pub fn[T] Request::remove_local(Self, TypedKey[T]) -> Unit
 pub fn[T] Request::set_local(Self, TypedKey[T], T) -> Unit
 pub fn Request::set_params(Self, Map[String, String]) -> Unit
@@ -134,7 +144,7 @@ pub fn Response::body_bytes(Self) -> Bytes
 pub fn Response::body_text(Self) -> String
 pub fn Response::bytes(Bytes, status? : Int32, content_type? : String, headers? : &ToHeaders) -> Self
 pub async fn Response::cancel(Self) -> Unit raise @cf_sys.CfError
-pub fn Response::error(String, status? : Int32) -> Self
+pub fn Response::error(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::from_cf(@cf_sys.Response) -> Self
 pub fn Response::from_js(@cf_sys.JsValue) -> Self
 pub fn Response::from_stream_js(@cf_sys.JsValue, status? : Int32, headers? : &ToHeaders) -> Self
@@ -149,7 +159,7 @@ pub fn Response::json(@json.Json, status? : Int32, headers? : &ToHeaders) -> Sel
 pub fn Response::json_str(String, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn[T : @json.ToJson] Response::json_value(T, status? : Int32, headers? : &ToHeaders) -> Self
 pub fn Response::new(Bytes, status? : Int32, headers? : &ToHeaders) -> Self
-pub fn Response::not_found(msg? : String) -> Self
+pub fn Response::not_found(msg? : String, headers? : &ToHeaders) -> Self
 pub fn Response::ok(Self) -> Bool
 pub async fn Response::read_bytes(Self) -> Bytes raise @cf_sys.CfError
 pub async fn Response::read_json(Self) -> @json.Json raise @cf_sys.CfError
@@ -171,6 +181,15 @@ pub fn Response::with_cookie(Self, SetCookie) -> Self
 pub fn Response::with_cors(Self, Request, Cors) -> Self
 pub fn Response::with_header(Self, String, String) -> Self
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SameSite {
+  Strict
+  Lax
+  None
+}
+pub fn SameSite::to_string(Self) -> String
+pub impl Show for SameSite
+
 pub(all) struct SetCookie {
   name : String
   value : String
@@ -180,9 +199,9 @@ pub(all) struct SetCookie {
   expires : String?
   http_only : Bool
   secure : Bool
-  same_site : String?
+  same_site : SameSite?
 }
-pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age? : Int32, expires? : String, http_only? : Bool, secure? : Bool, same_site? : String) -> Self
+pub fn SetCookie::new(String, String, path? : String, domain? : String, max_age? : Int32, expires? : String, http_only? : Bool, secure? : Bool, same_site? : SameSite) -> Self
 pub fn SetCookie::to_header_value(Self) -> String
 pub fn SetCookie::to_header_value_checked(Self) -> String raise @cf_sys.CfError
 
@@ -255,6 +274,7 @@ pub impl FetchInput for String
 pub(open) trait ToHeaders {
   fn to_header_pairs(Self) -> Array[(String, String)]
 }
+pub impl ToHeaders for @cf_sys.Headers
 pub impl ToHeaders for Array[(String, String)]
 pub impl ToHeaders for Map[String, String]
 

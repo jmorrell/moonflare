@@ -8,7 +8,10 @@ pub struct ChatRoom {
 }
 
 ///|
-pub impl @workers.DurableObject for ChatRoom with fn init(ctx, _env) {
+pub fn ChatRoom::init(
+  ctx : @workers.DurableObjectContext,
+  _env : AppEnv,
+) -> ChatRoom {
   { ctx, }
 }
 

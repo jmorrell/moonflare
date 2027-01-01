@@ -591,7 +591,7 @@ fn DurableObjectStub::resolve_stub_js(
 pub async fn DurableObjectStub::fetch(
   self : DurableObjectStub,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @cf_sys.CfError {

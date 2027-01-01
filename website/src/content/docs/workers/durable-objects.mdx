@@ -17,7 +17,6 @@ MoonFlare models each Durable Object as a MoonBit struct implementing `@workers.
 
 ```moonbit
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, Env) -> Self
   async fn fetch(Self, @http.Request) -> @http.Response = _
   async fn alarm(Self) -> Unit = _
   async fn web_socket_message(Self, @http.WebSocket, @http.WebSocketMessage) -> Unit = _
@@ -26,6 +25,8 @@ pub(open) trait DurableObject {
   fn configure(DurableObjectConfig) -> Unit = _
 }
 ```
+
+Define an inherent constructor `pub [async] fn <Name>::init(ctx : @workers.DurableObjectContext, env : E) -> <Name>` on your struct (where `E` implements `@workers.FromEnv` — both generated `AppEnv` and raw `@workers.Env` work with zero manual `AppEnv::from(env)` conversion, and `async` / `raise Error` are only needed when `init` actually awaits or raises). If your Durable Object only exposes RPC methods and needs no optional hooks, mark it with `pub impl @workers.DurableObject for MyDo`.
 
 `init(ctx, env)` runs once per instance wake-up under `block_concurrency_while`. Only implement the hooks you need. `fetch` uses the exact same `@http.Request` and `@http.Response` types as a Worker's top-level `fetch` handler. Public instance methods (`pub [async] fn Name::method`) become typed Workers RPC methods.
 
@@ -69,7 +70,7 @@ Call `@workers.DurableObjectNamespace::from_exports(ctx, "UserVault") -> @worker
 
 | Method | Signature |
 | :--- | :--- |
-| `DurableObjectStub::fetch` | `async (Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf.CfError` |
+| `DurableObjectStub::fetch` | `async (Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf.CfError` |
 | `DurableObjectStub::rpc` | `async (Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf.CfError` |
 | `DurableObjectStub::rpc_structured` | `async (Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf.CfError` |
 | `DurableObjectStub::rpc_js` | `async (Self, String, args? : Array[@cf.JsValue]) -> @cf.JsValue raise @cf.CfError` |
@@ -92,7 +93,7 @@ pub impl @workers.DurableObject for UserVault with configure(cfg) {
 
 Pass a single method reference (`cfg.retryable(Counter::get_count)`), a tuple (`cfg.retryable((Counter::get_count, Counter::get_stats))`), or cascade calls with `..` (`cfg..retryable(Counter::get_count)..retryable_fetch()..retryable_alarm()`). For methods with optional labelled arguments (which MoonBit requires applying directly), wrap the call in a typed arrow function such as `(s : UserVault) => s.search_bookmarks()`.
 
-`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually, check `err.is_retryable() && !err.is_overloaded()` on `@cf.CfError` — MoonFlare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
+`moonflare()` parses `configure(cfg)` statically, validates that every referenced method is exported on the struct (and that `retryable_fetch()` / `retryable_alarm()` correspond to implemented hooks), and emits `import { retryable } from "cloudflare:durable-objects"` only when at least one retryable method is configured. Only mark idempotent read or retry-safe methods as retryable. When catching Durable Object RPC errors manually inside a `raise Error` function, match `@cf.CfError::_ as err if err.is_retryable() && !err.is_overloaded()` — MoonFlare preserves Cloudflare's `.retryable` and `.overloaded` JS error flags directly. See [Durable Objects error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/).
 
 ## Storage
 
@@ -170,7 +171,10 @@ pub fn UserVault::search_bookmarks(
 `DurableObjectStorage::transaction_sync` runs a synchronous callback atomically over `storage.sql` and `storage.kv`. If the callback raises, both SQLite and `storage.kv` writes roll back:
 
 ```moonbit
-pub impl @workers.DurableObject for UserVault with init(ctx, env) {
+pub fn UserVault::init(
+  ctx : @workers.DurableObjectContext,
+  env : AppEnv,
+) -> UserVault raise Error {
   ctx.storage.transaction_sync(() => {
     let version : Int = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -240,7 +244,7 @@ pub impl @workers.DurableObject for UserVault with alarm(self) {
     self.ctx.storage.delete_alarm()
     return
   }
-  let queue = @cf.Queue::from_env(self.env, "INDEX_QUEUE")
+  let queue = self.env.index_queue()
   let _ = queue.send_batch_values(ids)
   let clear_q = @cf.SqlQuery::new()
   clear_q <+ "DELETE FROM pending_index_sync WHERE bookmark_id IN (\{q => q.write_in(ids)})"

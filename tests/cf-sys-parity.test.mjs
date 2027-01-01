@@ -42,7 +42,7 @@ pub async fn fetch(
         let h = @cf.Headers::new(init=pairs_js)
         let r = @cf.Response::new(
           body=@cf.js_from_string("body"),
-          init=@cf.ResponseInit::new(status=201.0, headers=pairs_js),
+          init=@cf.ResponseInit::new(status=201, headers=pairs_js),
         )
         let rj = @cf.Response::static_json(
           @cf.json_to_js({ "ok": true }),
@@ -97,7 +97,7 @@ pub async fn fetch(
         let cf = req.cf()
         let upstream = @http.fetch(
           "https://upstream.example/cached",
-          cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=120.0),
+          cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=120),
         )
         @http.Response::json({
           "colo": cf.colo.unwrap_or(""),
@@ -135,7 +135,7 @@ pub async fn fetch(
         let r1 = q.send_bytes(b"\\x00\\x01\\xff")
         let r2 = q.send_bytes(
           b"\\xaa\\xbb",
-          options=@cf.QueueSendOptions::new(delay_seconds=10.0),
+          options=@cf.QueueSendOptions::new(delay_seconds=10),
         )
         let r3 = q.send(
           @cf.js_from_bytes(b"\\x10\\x20"),
@@ -218,7 +218,7 @@ pub async fn fetch(
         let ins = vec.insert_vectors([v_rec])
         let qm = vec.query_vector(
           [0.25, 0.75],
-          options=@cf.VectorizeQueryOptions::new(top_k=3.0),
+          options=@cf.VectorizeQueryOptions::new(top_k=3),
         )
         let ai = @cf.Ai::from_env(env, "AI")
         let ai_json = ai.run_json("@cf/test/json", inputs={ "q": "hello" })

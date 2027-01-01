@@ -27,10 +27,6 @@ import { normalizeLintMode, runBuildLints } from "./lint.mjs";
 
 export function moonflare(options = {}) {
   const target = "js"; // moonflare compiles exclusively to `--target js`
-  const explicitDurableObjects = Array.isArray(options.durableObjects)
-    ? options.durableObjects.map((s) => String(s).trim()).filter(Boolean)
-    : [];
-  const addServerTiming = Boolean(options.addServerTiming);
   const minify = options.minify !== false;
   const release = options.release !== false;
   const sourcemap = options.sourcemap !== false;
@@ -190,7 +186,6 @@ export function moonflare(options = {}) {
         serviceEntrypoints: result.serviceEntrypoints,
         workflows: result.workflows,
         pipelineEntrypoints: result.pipelineEntrypoints,
-        explicitDurableObjects,
       });
       validateJsIdentifiers(doSpecs, "Durable Object");
       validateJsIdentifiers(svcSpecs, "WorkerEntrypoint");
@@ -276,11 +271,7 @@ export function moonflare(options = {}) {
         )};`,
       );
       lines.push(`const __mf_getHandlers = __mf_initNativeJsHandlers(__mf_init);`);
-      lines.push(
-        `export default __mf_createNativeJsWorker(__mf_getHandlers, { addServerTiming: ${
-          addServerTiming ? "true" : "false"
-        } });`,
-      );
+      lines.push(`export default __mf_createNativeJsWorker(__mf_getHandlers);`);
       for (const [name, spec] of doSpecs.entries()) {
         const retryablePart =
           spec.retryableMethods && spec.retryableMethods.length > 0

@@ -114,7 +114,7 @@ All `@cf`, `@http`, and `@workers` host operations raise the single unified **`@
 | `cause` | `(Self) -> String?` | Stringified `error.cause`, if present |
 | `raw` | `(Self) -> JsValue?` | Original caught JS error value (preserved when re-rejected to `workerd`) |
 
-Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@json.JsonDecodeError`. Log diagnostic details internally and return a generic message to HTTP clients:
+Typed JSON readers (`get_as`, `first_as`, `rows_as`, `run_as`) can also raise `@json.JsonDecodeError`. Inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`) to inspect `CfError` metadata; inside a `raise @cf.CfError` function, `err => ...` binds `CfError` directly. Log diagnostic details internally and return a generic message to HTTP clients:
 
 ```moonbit
 pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
@@ -141,17 +141,17 @@ pub async fn read_key(env : AppEnv, key : String) -> @http.Response noraise {
 
 ## Types, options, enums, & callbacks
 
-- **Option structs** provide labelled `::new(...)` constructors with ergonomic input traits (`HeadersInput`, `JsInput`, `R2HttpMetadataInput`, `R2ConditionalInput`, `VectorizeReturnMetadataInput`, `AnalyticsDataInput`) and `.to_js_value()` conversion:
+- **Option structs & ergonomic input traits:** option structs provide labelled `::new(...)` constructors with ergonomic input traits (`HeadersInput`, `JsInput`, `R2HttpMetadataInput`, `R2ConditionalInput`, `AnalyticsDataInput`), integer fields (`Int` / `Int64`) for integral counts/TTLs/dimensions, typed enums (`VectorizeReturnMetadata`: `None | Indexed | All`), and `.to_js_value()` conversion. `SubtleCrypto` algorithm parameters accept `&@cf.CryptoAlgorithm` (`String`, `Json`, `Map[String, V]`, `JsValue`), and raw JS input slots (`Span::{set_attributes,record_exception}`, `BrowserRun::quick_action`, `ArtifactsRepo::read_file`, `Pipeline::send`) accept `&@cf.JsInput`:
   ```moonbit
   let put = @cf.KVNamespacePutOptions::new(
-    expiration_ttl=3600.0,
+    expiration_ttl=3600,
     metadata={ "source": "web" },
   )
   let r2_opts = @cf.R2PutOptions::new(
     http_metadata=@cf.R2HTTPMetadata::new(content_type="text/plain"),
     custom_metadata={ "author": "ada" },
   )
-  let output = @cf.ImageOutputOptions::new(format=Webp, quality=80.0)
+  let output = @cf.ImageOutputOptions::new(format=Webp, quality=80)
   let req_init = @cf.RequestInit::new(
     headers={ "content-type": "application/json" },
   )

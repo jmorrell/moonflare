@@ -656,6 +656,8 @@ pub using @cf_sys {type VectorizeMatches}
 
 pub using @cf_sys {type VectorizeQueryOptions}
 
+pub using @cf_sys {type VectorizeReturnMetadata}
+
 pub using @cf_sys {type VectorizeVector}
 
 pub using @cf_sys {type WebSocket}
@@ -711,7 +713,5 @@ pub using @cf_sys {trait SendEmailInput}
 pub using @cf_sys {trait SpanAttrValue}
 
 pub using @cf_sys {trait ToSqlValue}
-
-pub using @cf_sys {trait VectorizeReturnMetadataInput}
 
 // Traits

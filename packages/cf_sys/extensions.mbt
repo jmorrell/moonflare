@@ -240,13 +240,13 @@ pub async fn KVNamespace::get_with_metadata_text(
   )
   let raw_val = js_object_get(raw, "value")
   let raw_meta = js_object_get(raw, "metadata")
-  let val = if js_is_nullish(raw_val) {
-    None
+  let val : String? = if js_is_nullish(raw_val) {
+    Option::None
   } else {
     Some(js_as_string(raw_val))
   }
-  let meta = if js_is_nullish(raw_meta) {
-    None
+  let meta : Json? = if js_is_nullish(raw_meta) {
+    Option::None
   } else {
     Some(js_to_json(raw_meta))
   }
@@ -265,9 +265,13 @@ pub async fn KVNamespace::get_with_metadata_json(
   )
   let raw_val = js_object_get(raw, "value")
   let raw_meta = js_object_get(raw, "metadata")
-  let val = if js_is_nullish(raw_val) { None } else { Some(js_to_json(raw_val)) }
-  let meta = if js_is_nullish(raw_meta) {
-    None
+  let val : Json? = if js_is_nullish(raw_val) {
+    Option::None
+  } else {
+    Some(js_to_json(raw_val))
+  }
+  let meta : Json? = if js_is_nullish(raw_meta) {
+    Option::None
   } else {
     Some(js_to_json(raw_meta))
   }

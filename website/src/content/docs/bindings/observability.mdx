@@ -24,7 +24,7 @@ Scoped span helpers accept native MoonBit callbacks directly (sync and async) an
 
 - `start_active_span` / `start_active_span_async` (and aliases `enter_span` / `enter_span_async`) create, activate, and end a span around a callback.
 - `with_active_span` / `with_active_span_async` activate an existing manual span; the caller remains responsible for calling `span.end()`.
-- `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`), while `Span::set_attribute(key, js_val)` and `Span::set_attributes(js_obj)` take raw `@cf.JsValue`.
+- `Span::set_attr(key, value)` accepts any `@cf.SpanAttrValue` (`String`, `Bool`, `Int`, `Int64`, `Double`, `Json`, or `Array[T : ToJson]`), `Span::set_attributes(attrs)` and `Span::record_exception(exc)` accept any `&@cf.JsInput` (`Json`, `String`, `Map[String, V]`, or `JsValue`), and `Span::set_attribute(key, js_val)` takes raw `@cf.JsValue`.
 - **Idiomatic `..` cascades:** all mutating `Span` methods (`set_attr`, `set_attribute`, `set_attributes`, `update_name`, `set_status`, `add_link`, `add_links`, `record_exception`) return `Unit`. Chain them with MoonBit's `..` cascade operator — `..` on intermediate calls and `.` on the final call — with zero `let _ =` boilerplate.
 
 Trace a bookmark lookup with typed attributes using `..` cascades:
@@ -86,7 +86,7 @@ pub async fn tracked_fetch(url : String) -> @http.Response raise Error {
 }
 ```
 
-On failure, call `span.set_status({ code: Error, message: Some(...) })` and `span.record_exception(@cf.js_from_string(message))`.
+On failure, call `span.set_status({ code: Error, message: Some(...) })` and `span.record_exception(message)` (accepts `String`, `Json`, or raw `JsValue` via `&@cf.JsInput`).
 
 ### Router automatic tracing
 

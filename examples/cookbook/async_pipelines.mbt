@@ -112,11 +112,14 @@ pub struct EnrichBookmarkWorkflow {
 }
 
 ///|
-pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow with fn init(
-  ctx,
-  env,
-) {
-  { ctx, env: AppEnv::from(env), }
+pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow
+
+///|
+pub fn EnrichBookmarkWorkflow::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> EnrichBookmarkWorkflow {
+  { ctx, env }
 }
 
 ///|
@@ -139,7 +142,7 @@ pub async fn EnrichBookmarkWorkflow::run(
       config=@workers.WorkflowStepConfig::new(
         retries_limit=3,
         retries_delay="5 seconds",
-        retries_backoff="exponential",
+        retries_backoff=Exponential,
         timeout="30 seconds",
       ),
       async fn(step_ctx) {
@@ -267,12 +270,12 @@ pub async fn enqueue_index_jobs(
   if jobs.length() == 1 {
     let _ = queue.send_value(
       jobs[0],
-      options=@cf.QueueSendOptions::new(content_type=Json, delay_seconds=5.0),
+      options=@cf.QueueSendOptions::new(content_type=Json, delay_seconds=5),
     )
   } else if jobs.length() > 1 {
     let _ = queue.send_batch_values(
       jobs,
-      options=@cf.QueueSendBatchOptions::new(delay_seconds=2.0),
+      options=@cf.QueueSendBatchOptions::new(delay_seconds=2),
     )
   }
 }
@@ -331,9 +334,9 @@ pub async fn semantic_search_bookmarks(
     .query_vector(
       query_vec,
       options=@cf.VectorizeQueryOptions::new(
-        top_k=10.0,
+        top_k=10,
         namespace_=user_id,
-        return_metadata="all",
+        return_metadata=All,
       ),
     )
   matches.matches
@@ -360,8 +363,14 @@ pub struct ImageResizer {
 }
 
 ///|
-pub impl @workers.WorkerEntrypoint for ImageResizer with fn init(ctx, env) {
-  { ctx, env: AppEnv::from(env), }
+pub impl @workers.WorkerEntrypoint for ImageResizer
+
+///|
+pub fn ImageResizer::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> ImageResizer {
+  { ctx, env }
 }
 
 ///|
@@ -369,7 +378,7 @@ pub async fn ImageResizer::fetch(
   self : ImageResizer,
   _req : @http.Request,
 ) -> @http.Response raise Error {
-  let props : ImageResizerProps = @json.from_json(self.ctx.props()) catch {
+  let props : ImageResizerProps = self.ctx.props_as() catch {
     _ => return @http.Response::error("Invalid resize props", status=400)
   }
   match self.env.storage().get_object(props.path) {
@@ -378,10 +387,8 @@ pub async fn ImageResizer::fetch(
       let out = self.env
         .images()
         .input(obj.body())
-        .transform(
-          @cf.ImageTransform::new(width=props.width.to_double(), fit=ScaleDown),
-        )
-        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
+        .transform(@cf.ImageTransform::new(width=props.width, fit=ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80))
       let ct = out.content_type()
       @http.Response::stream(out.image(), content_type=ct, headers={
         "cache-control": "public, max-age=86400",
@@ -398,8 +405,14 @@ pub struct SessionCache {
 }
 
 ///|
-pub impl @workers.WorkerEntrypoint for SessionCache with fn init(ctx, env) {
-  { ctx, env: AppEnv::from(env), }
+pub impl @workers.WorkerEntrypoint for SessionCache
+
+///|
+pub fn SessionCache::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> SessionCache {
+  { ctx, env }
 }
 
 ///|

@@ -18,11 +18,13 @@ type AppEnv
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::order_workflow(Self) -> @cf_sys.Workflow raise @cf_sys.CfError
+pub impl @workers.FromEnv for AppEnv
 
 pub struct OrderWorkflow {
   ctx : @workers.ExecutionContext
-  env : @workers.Env
+  env : AppEnv
 }
+pub fn OrderWorkflow::init(@workers.ExecutionContext, AppEnv) -> Self
 pub async fn OrderWorkflow::run(Self, @workers.WorkflowEvent, @workers.WorkflowStep) -> @json.Json
 pub impl @workers.WorkflowEntrypoint for OrderWorkflow
 

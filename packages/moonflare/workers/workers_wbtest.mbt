@@ -621,7 +621,7 @@ async test "M11 & unified FetchInput: DurableObjectStub::fetch and ServiceFetche
   assert_eq(do_resp.read_text(), "forwarded-ok")
   assert_eq(js_call_int_fn(holder, "getCount"), 1)
 
-  // 2. DurableObjectStub::fetch(req, http_method="PATCH", headers=..., body=...) overrides cleanly
+  // 2. DurableObjectStub::fetch(req, http_method=Patch, headers=..., body=...) overrides cleanly
   let req2 = @http.Request::new(
     @http.Method::Post,
     @http.Url::parse("https://example.com/proxy/override"),
@@ -630,7 +630,7 @@ async test "M11 & unified FetchInput: DurableObjectStub::fetch and ServiceFetche
   )
   let _ = stub.fetch(
     req2,
-    http_method="PATCH",
+    http_method=Patch,
     headers=[("x-new", "patched")],
     body=encode_utf8("new-body"),
   )
@@ -657,7 +657,7 @@ async test "M11 & unified FetchInput: DurableObjectStub::fetch and ServiceFetche
   assert_eq(svc_get.read_text(), "svc:GET:/ping::")
   let svc_override = service(env, "SVC").fetch(
     req,
-    http_method="PUT",
+    http_method=Put,
     headers=[("x-new", "svc-put")],
     body=encode_utf8("svc-body"),
   )

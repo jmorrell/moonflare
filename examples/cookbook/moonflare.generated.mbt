@@ -15,6 +15,11 @@ pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
 }
 
 ///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
+
+///|
 pub fn AppEnv::environment(self : AppEnv) -> String raise @workers.CfError {
   self.env.var_required("ENVIRONMENT")
 }
@@ -129,7 +134,7 @@ struct UserVaultStub {
 pub async fn UserVaultStub::fetch(
   self : UserVaultStub,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @workers.CfError {
@@ -197,7 +202,7 @@ struct ImageResizerClient {
 pub async fn ImageResizerClient::fetch(
   self : ImageResizerClient,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @workers.CfError {
@@ -213,7 +218,7 @@ struct SessionCacheClient {
 pub async fn SessionCacheClient::fetch(
   self : SessionCacheClient,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @workers.CfError {

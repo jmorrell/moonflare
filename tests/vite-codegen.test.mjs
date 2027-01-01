@@ -169,7 +169,7 @@ describe("renderDurableObjectMoonbitCode single-flight init", () => {
     });
     const source = helperBlocks.join("\n\n");
     expect(source).toContain("ctx.get_or_init(");
-    expect(source).toContain("@workers.DurableObject::init(ctx, env)");
+    expect(source).toContain("@cf-do-sqlite.Notes::init(ctx, @workers.FromEnv::from_env(env))");
     expect(source).not.toContain("mf_do_Notes_instances");
     expect(source).not.toContain("ctx.incarnation");
   });
@@ -237,7 +237,8 @@ describe("generateMoonflareTypes", () => {
         "  ctx : @workers.DurableObjectContext",
         "}",
         "",
-        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes {",
         "  { ctx, }",
         "}",
         "",
@@ -444,7 +445,7 @@ describe(".mbti parser parses all public functions in packages/moonflare/workers
     expect(serviceFetch.params).toEqual([
       "Self",
       "&@http.FetchInput",
-      "http_method? : String",
+      "http_method? : @http.Method",
       "headers? : &@http.ToHeaders",
       "body? : Bytes",
     ]);
@@ -456,7 +457,7 @@ describe(".mbti parser parses all public functions in packages/moonflare/workers
     expect(stubFetch.params).toEqual([
       "Self",
       "&@http.FetchInput",
-      "http_method? : String",
+      "http_method? : @http.Method",
       "headers? : &@http.ToHeaders",
       "body? : Bytes",
     ]);
@@ -858,7 +859,8 @@ describe("source is authoritative over stale .mbti + static methods are excluded
         "pub struct Counter {",
         "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter {",
         "  { ctx, }",
         "}",
         "pub async fn Counter::increment(self : Counter, amount : Int32) -> Int32 raise Error {",
@@ -971,7 +973,8 @@ describe("REAL moon check --deny-warn on generated code (all 3 targets)", () => 
         "pub struct Notes {",
         "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes {",
         "  { ctx, }",
         "}",
         'pub async fn Notes::create_note(self : Notes, title : String, body : String) -> Json raise Error {',
@@ -1067,7 +1070,8 @@ describe("moonfmt `with fn` trait impl syntax", () => {
         "pub struct Alarm {",
         "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @workers.DurableObject for Alarm with fn init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Alarm",
+          "pub fn Alarm::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Alarm {",
         "  { ctx, }",
         "}",
         "pub impl @workers.DurableObject for Alarm with fn alarm(self) {",
@@ -1143,7 +1147,8 @@ describe("source is authoritative over stale .mbti (structural)", () => {
           "pub struct Counter {",
           "  ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter {",
           "  { ctx, }",
           "}",
           "pub async fn Counter::items(self : Counter) -> Array[Int] raise Error {",
@@ -1199,7 +1204,8 @@ describe("source is authoritative over stale .mbti (structural)", () => {
           "pub struct Counter {",
           "  ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter {",
           "  { ctx, }",
           "}",
           "pub async fn Counter::get(self : Counter) -> Json raise Error {",
@@ -1279,7 +1285,8 @@ describe("string literals & target gating do not leak into discovery", () => {
           "  ctx : @workers.DurableObjectContext",
           "}",
           '#cfg(target="js")',
-          "pub impl @workers.DurableObject for JsOnly with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for JsOnly",
+          "pub fn JsOnly::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> JsOnly {",
           "  { ctx, }",
           "}",
           '#cfg(any(target="wasm", target="wasm-gc"))',
@@ -1287,7 +1294,8 @@ describe("string literals & target gating do not leak into discovery", () => {
           "  ctx : @workers.DurableObjectContext",
           "}",
           '#cfg(any(target="wasm", target="wasm-gc"))',
-          "pub impl @workers.DurableObject for WasmOnly with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for WasmOnly",
+          "pub fn WasmOnly::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> WasmOnly {",
           "  { ctx, }",
           "}",
         ].join("\n"),
@@ -1355,7 +1363,8 @@ describe("cross-package imports, aliases & @mf_user collision avoidance", () => 
         "pub struct Notes {",
         "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes {",
         "  { ctx, }",
         "}",
         "pub async fn Notes::get_item(self : Notes) -> @models.Item raise Error {",
@@ -1556,7 +1565,8 @@ describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
         "pub struct Greeter {",
         "  ctx : @workers.ExecutionContext",
         "}",
-        "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) {",
+        "pub impl @workers.WorkerEntrypoint for Greeter",
+          "pub fn Greeter::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Greeter {",
         "  { ctx, }",
         "}",
         "pub async fn Greeter::hello(self : Greeter, name : String, limit? : Int32) -> Json raise Error {",
@@ -1576,7 +1586,8 @@ describe("REAL moon check --deny-warn (rich cross-package probe, js)", () => {
         "pub struct Notes {",
         "  ctx : @workers.DurableObjectContext",
         "}",
-        "pub impl @workers.DurableObject for Notes with init(ctx, _env) {",
+        "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes {",
         "  { ctx, }",
         "}",
         "pub async fn Notes::create_note(self : Notes, title : String, body : String, limit? : Int32) -> Json raise Error {",
@@ -1684,7 +1695,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "counter.mbt"),
         [
           "pub struct Counter { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Counter\npub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { ctx, } }",
           "pub async fn Counter::get_items(self : Counter, one : @current.Item) -> Array[@current.Item?] raise Error {",
           "  let _ = (self, one)",
           "  []",
@@ -1717,7 +1728,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "counter.mbt"),
         [
           "pub struct Counter { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { ctx, } }",
           "pub fn Counter::from_other(other : @old.Counter) -> Int32 { let _ = other; 1 }",
           "pub fn Counter::labelled(self~ : Counter) -> Int32 { let _ = self; 1 }",
           "pub fn Counter::optional(self? : Counter) -> Int32 { let _ = self; 1 }",
@@ -1750,14 +1762,16 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "js_only.mbt"),
         [
           "pub struct JsOnly { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for JsOnly with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for JsOnly",
+          "pub fn JsOnly::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> JsOnly { { ctx, } }",
         ].join("\n"),
       );
       fs.writeFileSync(
         path.join(dir, "non_js.mbt"),
         [
           "pub struct NonJs { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for NonJs with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for NonJs",
+          "pub fn NonJs::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> NonJs { { ctx, } }",
         ].join("\n"),
       );
       // Brace-less #cfg items in a_braceless.mbt MUST NOT swallow following items or next file b_live.mbt!
@@ -1854,7 +1868,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         [
           "pub struct LocalRow { id : Int32 }",
           "pub struct Notes { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Notes with init(ctx, _env : @workers.Env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes { { ctx, } }",
           "pub async fn Notes::get_item(self : Notes, item : @models.Item, row : LocalRow) -> LocalRow raise Error {",
           "  let _ = (self, item); row",
           "}",
@@ -1872,8 +1887,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         const entry = fs.readFileSync(path.join(wrapper.wrapperDir, "entry.mbt"), "utf8");
         const pkg = fs.readFileSync(path.join(wrapper.wrapperDir, "moon.pkg"), "utf8");
         expect(entry).toContain("@models.Item");
-        // DurableObject::init trait always takes @workers.Env directly.
-        expect(entry).toContain("@workers.DurableObject::init(ctx, env)");
+        // Entrypoints use @workers.FromEnv::from_env(env) so both AppEnv and @workers.Env work.
+        expect(entry).toContain("@mf_user.Notes::init(ctx, @workers.FromEnv::from_env(env))");
         expect(entry).not.toContain("AppEnv::from(env)");
         expect(pkg).toContain('"probe/models",');
         expect(pkg).toContain('"probe/notes",');
@@ -1947,7 +1962,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir3, "sub_a", "a.mbt"),
         [
           "pub struct DoA { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for DoA with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for DoA",
+          "pub fn DoA::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> DoA { { ctx, } }",
           "pub async fn DoA::get(self : DoA, item : @models.Item) -> @models.Item { let _ = self; item }",
         ].join("\n"),
       );
@@ -1960,7 +1976,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir3, "sub_b", "b.mbt"),
         [
           "pub struct DoB { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for DoB with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for DoB",
+          "pub fn DoB::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> DoB { { ctx, } }",
           "pub async fn DoB::get(self : DoB, item : @models.Item) -> @models.Item { let _ = self; item }",
         ].join("\n"),
       );
@@ -2024,7 +2041,8 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir5, "worker.mbt"),
         [
           "pub struct Counter { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { ctx, } }",
           "pub async fn Counter::boom(self : Counter, x : @ghost.Thing) -> @ghost.Thing { let _ = self; x }",
         ].join("\n"),
       );
@@ -2057,9 +2075,11 @@ describe("Wave 2 Round 4 hardening regressions", () => {
         path.join(dir, "worker.mbt"),
         [
           "pub struct Notes { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes { { ctx, } }",
           "pub struct Greeter { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Greeter",
+          "pub fn Greeter::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Greeter { { ctx, } }",
           'pub async fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
         ].join("\n"),
       );
@@ -2278,7 +2298,7 @@ describe("Wave 2 Round 4 hardening regressions", () => {
       fs.writeFileSync(path.join(workerDir, "worker.mbt"), "pub using @counter { type Counter }\n");
       fs.writeFileSync(
         path.join(subDir, "counter.mbt"),
-        "pub struct Counter { ctx : @workers.DurableObjectContext }\npub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }\n",
+        "pub struct Counter { ctx : @workers.DurableObjectContext }\npub impl @workers.DurableObject for Counter\npub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { ctx, } }\n",
       );
 
       const { watchFiles } = discoverPackage({
@@ -2377,10 +2397,12 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         path.join(dir, "worker.mbt"),
         [
           "pub struct Greeter { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Greeter",
+          "pub fn Greeter::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Greeter { { ctx, } }",
           'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
           "pub struct Notes { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes { { ctx, } }",
           'pub fn Notes::ping(self : Notes) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
@@ -2478,7 +2500,8 @@ describe("Wave 2 Round 5 hardening regressions", () => {
         path.join(dir, "notes", "notes.mbt"),
         [
           "pub struct Notes { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Notes with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Notes",
+          "pub fn Notes::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Notes { { ctx, } }",
           "pub fn Notes::ping(self : Notes) -> String { let _ = self; \"pong\" }",
         ].join("\n") + "\n",
       );
@@ -2695,7 +2718,8 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(dir, "worker.mbt"),
         [
           "pub struct Fetcher { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Fetcher with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Fetcher",
+          "pub fn Fetcher::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Fetcher { { ctx, } }",
           "pub async fn Fetcher::fetch_http(self : Fetcher, url : String) -> Int32 raise Error {",
           "  let _ = (self, url); 200",
           "}",
@@ -2756,7 +2780,8 @@ describe("Wave 2 Round 6 hardening regressions", () => {
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Svc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
           'pub fn Svc::echo(self : Svc, payload : @j.Json) -> String { let _ = (self, payload); @helper.greeting() }',
         ].join("\n") + "\n",
       );
@@ -2847,7 +2872,8 @@ describe("Wave 2 Round 7 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct RemoteSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for RemoteSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for RemoteSvc",
+          "pub fn RemoteSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> RemoteSvc { { ctx, } }",
           'pub fn RemoteSvc::greet(self : RemoteSvc, who : String) -> String { let _ = self; who }',
         ].join("\n") + "\n",
       );
@@ -2917,7 +2943,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> String { let _ = (self, body); "ok" }',
         ].join("\n") + "\n",
       );
@@ -2987,7 +3014,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, body : @codec.Json) -> Unit { let _ = (self, body); () }",
         ].join("\n") + "\n",
       );
@@ -3045,7 +3073,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, body : @json.Json) -> String { let _ = (self, body); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3130,7 +3159,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           'pub fn EchoSvc::echo(self : EchoSvc, s : String) -> @j.Json { let _ = (self, s); Json::null() }',
         ].join("\n") + "\n",
       );
@@ -3191,10 +3221,12 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "rpc.mbt"),
         [
           "pub struct CounterDo { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for CounterDo with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for CounterDo",
+          "pub fn CounterDo::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> CounterDo { { ctx, } }",
           "pub fn CounterDo::add(self : CounterDo, n : Int) -> Int { let _ = self; n }",
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3342,7 +3374,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct Payload { v : String } derive(ToJson, FromJson)",
           "pub struct EchoSvc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { ctx, } }",
           "pub fn EchoSvc::echo(self : EchoSvc, body : Payload, meta : @j.Json) -> Payload { let _ = (self, meta); body }",
         ].join("\n") + "\n",
       );
@@ -3414,7 +3447,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(sub1, "do1.mbt"),
         [
           "pub struct Do1 { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Do1 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Do1",
+          "pub fn Do1::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Do1 { { ctx, } }",
           "pub fn Do1::echo(self : Do1, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3426,7 +3460,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(sub2, "do2.mbt"),
         [
           "pub struct Do2 { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Do2 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Do2",
+          "pub fn Do2::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Do2 { { ctx, } }",
           "pub fn Do2::ping(self : Do2, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3472,7 +3507,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(dirOptSpread, "worker.mbt"),
         [
           "pub struct Svc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
           'pub fn Svc::ping(self : Svc) -> String { let _ = self; "pong" }',
         ].join("\n") + "\n",
       );
@@ -3542,7 +3578,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub struct Item { id : String } derive(ToJson, FromJson)",
           "pub struct Svc1 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc1",
+          "pub fn Svc1::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc1 { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, s : String) -> @j.Json { let _ = (self, s); Json::null() }",
         ].join("\n") + "\n",
       );
@@ -3554,7 +3591,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(s2, "s2.mbt"),
         [
           "pub struct Svc2 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc2",
+          "pub fn Svc2::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc2 { { ctx, } }",
           "pub fn Svc2::echo(self : Svc2, item : @j.Item) -> @codec.Json { let _ = (self, item); Json::null() }",
         ].join("\n") + "\n",
       );
@@ -3604,7 +3642,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(sub, "svc.mbt"),
         [
           "pub struct Svc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
           "pub fn Svc::echo(self : Svc, s : String) -> String { let _ = self; s }",
         ].join("\n") + "\n",
       );
@@ -3674,7 +3713,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(s1, "s1.mbt"),
         [
           "pub struct Svc1 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc1",
+          "pub fn Svc1::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc1 { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, v : @http.Json) -> @http.Json { let _ = self; v }",
         ].join("\n") + "\n",
       );
@@ -3686,7 +3726,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(s2, "s2.mbt"),
         [
           "pub struct Svc2 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc2",
+          "pub fn Svc2::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc2 { { ctx, } }",
           'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3733,7 +3774,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
           path.join(subDir, "svc.mbt"),
           [
             "pub struct Svc { ctx : @workers.ExecutionContext }",
-            "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+            "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
             'pub fn Svc::echo(self : Svc, item : @j.Item) -> String { let _ = (self, item); "ok" }',
           ].join("\n") + "\n",
         );
@@ -3787,7 +3829,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(s1, "s1.mbt"),
         [
           "pub struct Svc1 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc1 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc1",
+          "pub fn Svc1::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc1 { { ctx, } }",
           "pub fn Svc1::echo(self : Svc1, v : @http .Json, s : String) -> @http .Json { let _ = (self, s); v }",
         ].join("\n") + "\n",
       );
@@ -3799,7 +3842,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(s2, "s2.mbt"),
         [
           "pub struct Svc2 { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc2 with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc2",
+          "pub fn Svc2::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc2 { { ctx, } }",
           'pub fn Svc2::get(self : Svc2, item : @models .Item) -> String { let _ = (self, item); "ok" }',
         ].join("\n") + "\n",
       );
@@ -3887,7 +3931,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct Svc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
           "pub fn Svc::echo(self : Svc, v : @http . Json, box : @m\n  .Box[Json]) -> @http . Json { let _ = (self, box); v }",
         ].join("\n") + "\n",
       );
@@ -3896,7 +3941,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         [
           "pub using @sub { type Svc }",
           "pub struct RootDo { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for RootDo with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for RootDo",
+          "pub fn RootDo::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> RootDo { { ctx, } }",
           "pub fn RootDo::get(self : RootDo, b : @models.Box[Json]) -> @models.Box[Json] { let _ = self; b }",
         ].join("\n") + "\n",
       );
@@ -3934,7 +3980,8 @@ describe("Wave 2 Round 8 hardening regressions", () => {
         path.join(subDir, "svc.mbt"),
         [
           "pub struct Svc { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Svc with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Svc",
+          "pub fn Svc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Svc { { ctx, } }",
           "pub fn Svc::echo(self : Svc, v : @http . Json) -> @http . Json { let _ = self; v }",
         ].join("\n") + "\n",
       );
@@ -3969,13 +4016,15 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "worker.mbt"),
         [
           "pub struct Counter { ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { ctx, } }",
           "pub async fn Counter::increment(self : Counter, delta : Int32) -> Int32 raise Error {",
           "  let _ = (self, delta)",
           "  0",
           "}",
           "pub struct Greeter { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Greeter",
+          "pub fn Greeter::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Greeter { { ctx, } }",
           "pub async fn Greeter::fetch(self : Greeter, _req : @http.Request) -> @http.Response {",
           "  let _ = self",
           "  @http.Response::not_found()",
@@ -4090,7 +4139,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
           "pub struct OrderWorkflow {",
           "  ctx : @workers.ExecutionContext",
           "}",
-          "pub impl @workers.WorkflowEntrypoint for OrderWorkflow with init(ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for OrderWorkflow",
+          "pub fn OrderWorkflow::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> OrderWorkflow {",
           "  { ctx, }",
           "}",
           "pub async fn OrderWorkflow::run(",
@@ -4146,7 +4196,7 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       const init = rendered.initLines.join("\n");
       expect(init).toContain('@workers.on_workflow_run("OrderWorkflow"');
       expect(init).toContain(
-        "let inst : @mf_user.OrderWorkflow = @workers.WorkflowEntrypoint::init(ctx, env)",
+        "let inst : @mf_user.OrderWorkflow = @mf_user.OrderWorkflow::init(ctx, @workers.FromEnv::from_env(env))",
       );
       expect(init).toContain(
         "let res = @mf_user.OrderWorkflow::run(inst, event, step)",
@@ -4175,7 +4225,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "worker.mbt"),
         [
           "pub struct BrokenWorkflow {}",
-          "pub impl @workers.WorkflowEntrypoint for BrokenWorkflow with init(_ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for BrokenWorkflow",
+          "pub fn BrokenWorkflow::init(_ctx : @workers.ExecutionContext, _env : @workers.Env) -> BrokenWorkflow {",
           "  BrokenWorkflow::{ }",
           "}",
         ].join("\n") + "\n",
@@ -4220,7 +4271,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "workflows", "workflow.mbt"),
         [
           "pub struct RemoteWorkflow {}",
-          "pub impl @workers.WorkflowEntrypoint for RemoteWorkflow with init(_ctx, _env) {",
+          "pub impl @workers.WorkflowEntrypoint for RemoteWorkflow",
+          "pub fn RemoteWorkflow::init(_ctx : @workers.ExecutionContext, _env : @workers.Env) -> RemoteWorkflow {",
           "  RemoteWorkflow::{ }",
           "}",
           "pub async fn RemoteWorkflow::run(self : RemoteWorkflow, _event : @workers.WorkflowEvent, _step : @workers.WorkflowStep) -> Json raise Error {",
@@ -4264,7 +4316,8 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
         path.join(dir, "worker.mbt"),
         [
           "pub struct Greeter { ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) { { ctx, } }",
+          "pub impl @workers.WorkerEntrypoint for Greeter",
+          "pub fn Greeter::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> Greeter { { ctx, } }",
           'pub fn Greeter::hi(self : Greeter) -> String { let _ = self; "hi" }',
         ].join("\n") + "\n",
       );
@@ -4658,7 +4711,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub struct MyDo {",
           "  _ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @workers.DurableObject for MyDo with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for MyDo",
+          "pub fn MyDo::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> MyDo {",
           "  { _ctx: ctx }",
           "}",
           "pub fn MyDo::ping(self : MyDo) -> String {",
@@ -4669,7 +4723,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub struct MyWf {",
           "  _env : @workers.Env",
           "}",
-          "pub impl @workers.WorkflowEntrypoint for MyWf with init(_ctx, env) {",
+          "pub impl @workers.WorkflowEntrypoint for MyWf",
+          "pub fn MyWf::init(_ctx : @workers.ExecutionContext, env : @workers.Env) -> MyWf {",
           "  { _env: env }",
           "}",
           "pub async fn MyWf::run(self : MyWf, _event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error {",
@@ -4890,7 +4945,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub struct EnrichEvents {",
           "  _env : @workers.Env",
           "}",
-          "pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {",
+          "pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents",
+          "pub fn EnrichEvents::init(_ctx : @workers.ExecutionContext, env : @workers.Env) -> EnrichEvents {",
           "  { _env: env }",
           "}",
           "pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents with run(self, records, metadata) {",
@@ -5032,7 +5088,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
           "pub struct Counter {",
           "  _ctx : @workers.DurableObjectContext",
           "}",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) {",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter {",
           "  { _ctx: ctx }",
           "}",
           "pub impl @workers.DurableObject for Counter with configure(cfg) {",
@@ -5072,7 +5129,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for Counter with fetch(_self, _req) {",
           '  @http.Response::text("counter")',
           "}",
@@ -5109,7 +5167,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::does_not_exist) }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
@@ -5128,7 +5187,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           'pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable("get_count") }',
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
@@ -5147,7 +5207,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable_fetch() }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
@@ -5166,7 +5227,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable_alarm() }",
           "pub fn Counter::get_count(self : Counter) -> Int { ignore(self); 1 }",
           "",
@@ -5185,7 +5247,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct Counter { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for Counter with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for Counter",
+          "pub fn Counter::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> Counter { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for Counter with configure(cfg) { cfg.retryable(Counter::helper) }",
           "fn Counter::helper(self : Counter) -> Int { ignore(self); 1 }",
           "",
@@ -5247,7 +5310,8 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(appDir, "worker.mbt"),
         [
           "pub struct DemoWf { _env : @workers.Env }",
-          "pub impl @workers.WorkflowEntrypoint for DemoWf with init(_ctx, env) { { _env: env } }",
+          "pub impl @workers.WorkflowEntrypoint for DemoWf",
+          "pub fn DemoWf::init(_ctx : @workers.ExecutionContext, env : @workers.Env) -> DemoWf { { _env: env } }",
           "pub async fn DemoWf::run(self : DemoWf, _event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error {",
           "  ignore(self)",
           '  let _ = step.do_step("fail-fast", (_step_ctx) => {',
@@ -5356,8 +5420,9 @@ describe("cf@1.2.0 bindings, unknown-binding warning, and cloudflare:* built-ins
         path.join(dir, "worker.mbt"),
         [
           "pub struct Dual { _env : @workers.Env }",
-          "pub impl @workers.WorkerEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
-          "pub impl @workers.PipelineTransformationEntrypoint for Dual with init(_ctx, env) { { _env: env } }",
+          "pub impl @workers.WorkerEntrypoint for Dual",
+          "pub impl @workers.PipelineTransformationEntrypoint for Dual",
+          "pub fn Dual::init(_ctx : @workers.ExecutionContext, env : @workers.Env) -> Dual { { _env: env } }",
           "",
         ].join("\n"),
       );
@@ -5738,11 +5803,13 @@ describe("@cloudflare/config resolution under local file: symlinks", () => {
         path.join(appDir, "worker.mbt"),
         [
           "pub struct EchoDo { _ctx : @workers.DurableObjectContext }",
-          "pub impl @workers.DurableObject for EchoDo with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.DurableObject for EchoDo",
+          "pub fn EchoDo::init(ctx : @workers.DurableObjectContext, _env : @workers.Env) -> EchoDo { { _ctx: ctx } }",
           "pub impl @workers.DurableObject for EchoDo with fetch(_self, req) { @http.Response::text(req.http_method.to_string()) }",
           "",
           "pub struct EchoSvc { _ctx : @workers.ExecutionContext }",
-          "pub impl @workers.WorkerEntrypoint for EchoSvc with init(ctx, _env) { { _ctx: ctx } }",
+          "pub impl @workers.WorkerEntrypoint for EchoSvc",
+          "pub fn EchoSvc::init(ctx : @workers.ExecutionContext, _env : @workers.Env) -> EchoSvc { { _ctx: ctx } }",
           "pub fn EchoSvc::fetch(_self : EchoSvc, req : @http.Request) -> @http.Response { @http.Response::text(req.http_method.to_string()) }",
           "",
           "pub async fn fetch(req : @http.Request, env : AppEnv, _ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
@@ -5751,10 +5818,10 @@ describe("@cloudflare/config resolution under local file: symlinks", () => {
           "  match req.url.pathname {",
           '    "/do/req" => stub.fetch(req)',
           '    "/do/url" => stub.fetch(@http.Url::parse("https://do/ping"))',
-          '    "/do/override" => stub.fetch(req, http_method="PUT", headers=[("x-ovr", "1")])',
+          '    "/do/override" => stub.fetch(req, http_method=Put, headers=[("x-ovr", "1")])',
           '    "/svc/req" => svc.fetch(req)',
           '    "/svc/str" => svc.fetch("https://svc/ping")',
-          '    "/svc/override" => svc.fetch(req, http_method="PATCH", headers=[("x-ovr", "2")])',
+          '    "/svc/override" => svc.fetch(req, http_method=Patch, headers=[("x-ovr", "2")])',
           "    _ => @http.Response::not_found()",
           "  }",
           "}",
@@ -5783,4 +5850,124 @@ describe("@cloudflare/config resolution under local file: symlinks", () => {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
   });
+
+  it("compiles DurableObject, WorkerEntrypoint, WorkflowEntrypoint, and PipelineTransformationEntrypoint receiving AppEnv directly via @workers.FromEnv", async () => {
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "moonflare-appenv-everywhere-"));
+    try {
+      linkRootNodeModules(workDir);
+      const appDir = path.join(workDir, "app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(workDir, "moon.work"),
+        [
+          "members = [",
+          `  ${JSON.stringify(path.join(ROOT, "packages", "cf_sys"))},`,
+          `  ${JSON.stringify(path.join(ROOT, "packages", "moonflare"))},`,
+          '  "./app",',
+          "]",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.mod"),
+        [
+          'name = "appenv_all"',
+          'version = "0.1.0"',
+          'supported_targets = "js"',
+          "import {",
+          '  "jmorrell/moonflare@0.1.0",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "moon.pkg"),
+        [
+          "import {",
+          '  "jmorrell/moonflare/http",',
+          '  "jmorrell/moonflare/workers",',
+          '  "moonbitlang/core/json",',
+          "}",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "cloudflare.config.ts"),
+        [
+          'import { bindings, defineConfig, exports } from "cf/config";',
+          "export default defineConfig({",
+          "  worker: {",
+          '    name: "appenv_all",',
+          '    entrypoint: "./worker.mbt",',
+          '    compatibilityDate: "2026-03-01",',
+          "    env: {",
+          '      LABEL: bindings.text("from-app-env"),',
+          "    },",
+          "    exports: {",
+          '      VaultDo: exports.durableObject({ storage: "sqlite" }),',
+          "      GreeterSvc: exports.worker(),",
+          '      JobWf: exports.workflow({ name: "job-wf" }),',
+          "      EnrichPipe: exports.worker(),",
+          "    },",
+          "  },",
+          "});",
+          "",
+        ].join("\n"),
+      );
+      fs.writeFileSync(
+        path.join(appDir, "worker.mbt"),
+        [
+          "pub struct VaultDo { ctx : @workers.DurableObjectContext; env : AppEnv }",
+          "pub impl @workers.DurableObject for VaultDo",
+          "pub fn VaultDo::init(ctx : @workers.DurableObjectContext, env : AppEnv) -> VaultDo { { ctx, env } }",
+          "pub fn VaultDo::label(self : VaultDo) -> String raise Error { ignore(self.ctx); self.env.label() }",
+          "",
+          "pub struct GreeterSvc { ctx : @workers.ExecutionContext; env : AppEnv }",
+          "pub impl @workers.WorkerEntrypoint for GreeterSvc",
+          "pub fn GreeterSvc::init(ctx : @workers.ExecutionContext, env : AppEnv) -> GreeterSvc { { ctx, env } }",
+          "pub fn GreeterSvc::label(self : GreeterSvc) -> String raise Error { ignore(self.ctx); self.env.label() }",
+          "",
+          "pub struct JobWf { ctx : @workers.ExecutionContext; env : AppEnv }",
+          "pub impl @workers.WorkflowEntrypoint for JobWf",
+          "pub fn JobWf::init(ctx : @workers.ExecutionContext, env : AppEnv) -> JobWf { { ctx, env } }",
+          "pub async fn JobWf::run(self : JobWf, _ev : @workers.WorkflowEvent, _step : @workers.WorkflowStep) -> Json raise Error {",
+          "  ignore(self.ctx)",
+          '  { "label": self.env.label() }',
+          "}",
+          "",
+          "pub struct EnrichPipe { ctx : @workers.ExecutionContext; env : AppEnv }",
+          "pub fn EnrichPipe::init(ctx : @workers.ExecutionContext, env : AppEnv) -> EnrichPipe { { ctx, env } }",
+          "pub impl @workers.PipelineTransformationEntrypoint for EnrichPipe with run(self, records, _meta) {",
+          "  ignore(self.ctx)",
+          "  let _ = self.env.label()",
+          "  records",
+          "}",
+          "",
+          "pub fn fetch(_req : @http.Request, env : AppEnv, _ctx : @workers.ExecutionContext) -> @http.Response raise Error {",
+          "  @http.Response::text(env.label())",
+          "}",
+          "",
+        ].join("\n"),
+      );
+
+      const gen = await generateMoonflareTypes({
+        pkgDir: appDir,
+        moduleRoot: appDir,
+        moduleName: "appenv_all",
+      });
+      expect(gen.content).toContain("pub impl @workers.FromEnv for AppEnv with from_env(raw_env)");
+
+      const ctx = { addWatchFile() {} };
+      const jsOut = await moonflare({ release: false }).load.call(
+        ctx,
+        path.join(appDir, "worker.mbt"),
+      );
+      expect(jsOut).toContain('export const VaultDo = __mf_createNativeDurableObjectClass("VaultDo"');
+      expect(jsOut).toContain('export const GreeterSvc = __mf_createNativeWorkerEntrypointClass("GreeterSvc"');
+      expect(jsOut).toContain('export const JobWf = __mf_createNativeWorkflowEntrypointClass("JobWf"');
+      expect(jsOut).toContain('export const EnrichPipe = __mf_createNativePipelineTransformationEntrypointClass("EnrichPipe"');
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

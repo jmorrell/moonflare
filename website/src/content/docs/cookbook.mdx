@@ -193,7 +193,7 @@ pub fn build_app_router() -> @router.Router[AppEnv] {
           return @http.Response::json({ "error": "Unauthorized" }, status=401)
       }
       let image_id = req.param("image_id").unwrap_or("")
-      let width = req.url.query_int("width", 800)
+      let width = req.query_int("width", 800)
       let r2_path = "users/\{user.id}/images/\{image_id}"
       let resizer = AppExports::from(ctx).image_resizer(props={
         "path": r2_path,
@@ -656,11 +656,11 @@ pub async fn fetch_link_preview(
     },
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
-      cache_ttl=300.0,
+      cache_ttl=300,
       polish=Lossy,
     ),
     timeout_ms=5000,
-    redirect="error",
+    redirect=Error,
   )
   if !resp.ok() {
     let err_text = resp.read_text()
@@ -683,7 +683,7 @@ pub async fn proxy_with_edge_metadata(
 
   let upstream = @http.fetch(
     req,
-    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
+    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60),
     timeout_ms=10_000,
   )
   if !upstream.ok() {
@@ -707,15 +707,20 @@ pub struct ImageResizer {
   env : AppEnv
 }
 
-pub impl @workers.WorkerEntrypoint for ImageResizer with fn init(ctx, env) {
-  { ctx, env: AppEnv::from(env), }
+pub impl @workers.WorkerEntrypoint for ImageResizer
+
+pub fn ImageResizer::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> ImageResizer {
+  { ctx, env }
 }
 
 pub async fn ImageResizer::fetch(
   self : ImageResizer,
   _req : @http.Request,
 ) -> @http.Response raise Error {
-  let props : ImageResizerProps = @json.from_json(self.ctx.props()) catch {
+  let props : ImageResizerProps = self.ctx.props_as() catch {
     _ => return @http.Response::error("Invalid resize props", status=400)
   }
   match self.env.storage().get_object(props.path) {
@@ -724,10 +729,8 @@ pub async fn ImageResizer::fetch(
       let out = self.env
         .images()
         .input(obj.body())
-        .transform(
-          @cf.ImageTransform::new(width=props.width.to_double(), fit=ScaleDown),
-        )
-        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
+        .transform(@cf.ImageTransform::new(width=props.width, fit=ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80))
       let ct = out.content_type()
       @http.Response::stream(out.image(), content_type=ct, headers={
         "cache-control": "public, max-age=86400",
@@ -757,7 +760,10 @@ pub struct UserVault {
   mut cached_total : Int32
 }
 
-pub impl @workers.DurableObject for UserVault with fn init(ctx, env) {
+pub fn UserVault::init(
+  ctx : @workers.DurableObjectContext,
+  env : AppEnv,
+) -> UserVault raise Error {
   let total = ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -798,7 +804,7 @@ pub impl @workers.DurableObject for UserVault with fn init(ctx, env) {
       }
     }
   })
-  { ctx, env: AppEnv::from(env), cached_total: total, }
+  { ctx, env, cached_total: total, }
 }
 
 pub impl @workers.DurableObject for UserVault with fn configure(cfg) {
@@ -910,12 +916,12 @@ pub async fn enqueue_index_jobs(
   if jobs.length() == 1 {
     let _ = queue.send_value(
       jobs[0],
-      options=@cf.QueueSendOptions::new(content_type=Json, delay_seconds=5.0),
+      options=@cf.QueueSendOptions::new(content_type=Json, delay_seconds=5),
     )
   } else if jobs.length() > 1 {
     let _ = queue.send_batch_values(
       jobs,
-      options=@cf.QueueSendBatchOptions::new(delay_seconds=2.0),
+      options=@cf.QueueSendBatchOptions::new(delay_seconds=2),
     )
   }
 }
@@ -1079,7 +1085,7 @@ pub async fn kv_session_roundtrip(
     key,
     user,
     options=@cf.KVNamespacePutOptions::new(
-      expiration_ttl=3600.0,
+      expiration_ttl=3600,
       metadata=ToJson::to_json(meta),
     ),
   )
@@ -1097,9 +1103,9 @@ pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
 
 pub fn inspect_hyperdrive_target(
   env : AppEnv,
-) -> (String, Int32, String) raise @cf.CfError {
+) -> (String, Int, String) raise @cf.CfError {
   let hd = env.hyperdrive()
-  (hd.host(), hd.port().to_int(), hd.database())
+  (hd.host(), hd.port(), hd.database())
 }
 ```
 
@@ -1205,11 +1211,13 @@ pub struct EnrichBookmarkWorkflow {
   env : AppEnv
 }
 
-pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow with fn init(
-  ctx,
-  env,
-) {
-  { ctx, env: AppEnv::from(env), }
+pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow
+
+pub fn EnrichBookmarkWorkflow::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> EnrichBookmarkWorkflow {
+  { ctx, env }
 }
 
 pub async fn EnrichBookmarkWorkflow::run(
@@ -1231,7 +1239,7 @@ pub async fn EnrichBookmarkWorkflow::run(
       config=@workers.WorkflowStepConfig::new(
         retries_limit=3,
         retries_delay="5 seconds",
-        retries_backoff="exponential",
+        retries_backoff=Exponential,
         timeout="30 seconds",
       ),
       async fn(step_ctx) {
@@ -1347,9 +1355,9 @@ pub async fn semantic_search_bookmarks(
     .query_vector(
       query_vec,
       options=@cf.VectorizeQueryOptions::new(
-        top_k=10.0,
+        top_k=10,
         namespace_=user_id,
-        return_metadata="all",
+        return_metadata=All,
       ),
     )
   matches.matches

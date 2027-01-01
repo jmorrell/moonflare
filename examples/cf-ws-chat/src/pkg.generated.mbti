@@ -17,6 +17,7 @@ type AppEnv
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::rooms(Self) -> ChatRoomNamespace
+pub impl @workers.FromEnv for AppEnv
 
 type AppExports
 pub fn AppExports::chat_room(Self) -> ChatRoomNamespace
@@ -27,6 +28,7 @@ pub struct ChatRoom {
 }
 pub fn ChatRoom::get_connection_count(Self) -> Int32 raise
 pub fn ChatRoom::get_users(Self) -> Array[String] raise
+pub fn ChatRoom::init(@workers.DurableObjectContext, AppEnv) -> Self
 pub impl @workers.DurableObject for ChatRoom
 
 type ChatRoomNamespace
@@ -35,7 +37,7 @@ pub fn ChatRoomNamespace::get_by_name(Self, String, location_hint? : String) -> 
 pub fn ChatRoomNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
 
 type ChatRoomStub
-pub async fn ChatRoomStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn ChatRoomStub::fetch(Self, &@http.FetchInput, http_method? : @http.Method, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn ChatRoomStub::get_connection_count(Self) -> Int32
 pub async fn ChatRoomStub::get_users(Self) -> Array[String]
 

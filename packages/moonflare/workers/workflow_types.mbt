@@ -27,19 +27,24 @@ pub impl Show for NonRetryableError with output(self, logger) {
 }
 
 ///|
-/// Implement this trait on a `pub struct` to export it as a Cloudflare
-/// `WorkflowEntrypoint` via `moonflare/vite`, then define:
+/// Implement this marker trait on a `pub struct` (`pub impl @workers.WorkflowEntrypoint for MyWorkflow`)
+/// to export it as a Cloudflare `WorkflowEntrypoint` via `moonflare/vite`, then define:
 ///
 /// ```moonbit nocheck
+/// pub fn MyWorkflow::init(
+///   ctx : @workers.ExecutionContext,
+///   env : AppEnv,
+/// ) -> MyWorkflow {
+///   { ctx, env }
+/// }
+///
 /// pub async fn MyWorkflow::run(
 ///   self : MyWorkflow,
 ///   event : @workers.WorkflowEvent,
 ///   step : @workers.WorkflowStep,
 /// ) -> Json raise Error { ... }
 /// ```
-pub(open) trait WorkflowEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
-}
+pub(open) trait WorkflowEntrypoint {}
 
 ///|
 /// The event delivered to a WorkflowEntrypoint `run` handler.
@@ -82,11 +87,35 @@ pub(all) struct WorkflowStepContext {
 }
 
 ///|
+/// Retry backoff strategy for `WorkflowStepConfig` (`"constant"`, `"linear"`,
+/// or `"exponential"`).
+#derive(Eq, Debug)
+pub(all) enum RetryBackoff {
+  Constant
+  Linear
+  Exponential
+}
+
+///|
+pub fn RetryBackoff::to_string(self : RetryBackoff) -> String {
+  match self {
+    Constant => "constant"
+    Linear => "linear"
+    Exponential => "exponential"
+  }
+}
+
+///|
+pub impl Show for RetryBackoff with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
 /// Retry and timeout configuration for `step.do`.
 pub(all) struct WorkflowStepConfig {
   retries_limit : Int?
   retries_delay : String?
-  retries_backoff : String?
+  retries_backoff : RetryBackoff?
   timeout : String?
 }
 
@@ -95,7 +124,7 @@ pub(all) struct WorkflowStepConfig {
 pub fn WorkflowStepConfig::new(
   retries_limit? : Int,
   retries_delay? : String,
-  retries_backoff? : String,
+  retries_backoff? : RetryBackoff,
   timeout? : String,
 ) -> WorkflowStepConfig {
   { retries_limit, retries_delay, retries_backoff, timeout }

@@ -276,7 +276,7 @@ test "SetCookie serializes attributes and Response appends multiple cookies" {
     expires="Wed, 21 Oct 2015 07:28:00 GMT",
     http_only=true,
     secure=true,
-    same_site="Lax",
+    same_site=Lax,
   )
   assert_eq(
     cookie.to_header_value(),
@@ -396,13 +396,15 @@ test "parse_cookies first-wins and unquotes values" {
 }
 
 ///|
-test "SetCookie sanitizes injection and validates SameSite" {
+test "SetCookie sanitizes injection and formats typed SameSite variants" {
   let injected = SetCookie::new("session", "abc; Path=/evil; HttpOnly")
   assert_eq(injected.to_header_value(), "session=abcPath=/evilHttpOnly")
   let bad_name = SetCookie::new("na;me", "v")
   assert_eq(bad_name.to_header_value(), "name=v")
-  let bad_same_site = SetCookie::new("a", "b", same_site="Invalid")
-  assert_eq(bad_same_site.to_header_value(), "a=b")
+  let strict_c = SetCookie::new("a", "b", same_site=Strict)
+  assert_eq(strict_c.to_header_value(), "a=b; SameSite=Strict")
+  let none_c = SetCookie::new("a", "b", secure=true, same_site=None)
+  assert_eq(none_c.to_header_value(), "a=b; Secure; SameSite=None")
   let crlf = SetCookie::new("a", "b\r\nSet-Cookie: hacked=1")
   assert_false(crlf.to_header_value().contains("\r"))
   assert_false(crlf.to_header_value().contains("\n"))
@@ -424,13 +426,6 @@ test "SetCookie::to_header_value_checked rejects invalid input" {
     _ => true
   }
   assert_true(bad_value)
-  let bad_ss = try {
-    let _ = SetCookie::new("a", "b", same_site="nope").to_header_value_checked()
-    false
-  } catch {
-    _ => true
-  }
-  assert_true(bad_ss)
 }
 
 ///|
@@ -714,7 +709,7 @@ async test "Response::to_cf, Response::from_cf, and @cf_sys.HeadersInput for Hea
   doc <+ "<p>Hello</p>"
   let orig = doc.to_response(headers={ "cache-control": "public, max-age=60" })
   let cf_resp = orig.to_cf()
-  assert_eq(cf_resp.status(), 200.0)
+  assert_eq(cf_resp.status(), 200)
   assert_eq(cf_resp.headers().get("cache-control"), Some("public, max-age=60"))
 
   let wrapped = Response::from_cf(cf_resp).with_header("x-cache", "HIT")
@@ -722,4 +717,35 @@ async test "Response::to_cf, Response::from_cf, and @cf_sys.HeadersInput for Hea
   assert_eq(wrapped.header("x-cache"), Some("HIT"))
   assert_eq(wrapped.header("content-type"), Some("text/html; charset=utf-8"))
   assert_eq(wrapped.read_text(), "<p>Hello</p>")
+
+  // ToHeaders for @cf_sys.Headers preserves multiple Set-Cookie headers
+  let cf_multi = @cf_sys.Headers::from([
+    ("x-source", "cf"),
+    ("set-cookie", "a=1; Path=/"),
+    ("set-cookie", "b=2; HttpOnly"),
+  ])
+  let resp_from_cf = Response::error(
+    "teapot",
+    status=418,
+    headers=cf_multi,
+  )
+  assert_eq(resp_from_cf.status(), 418)
+  assert_eq(resp_from_cf.header("x-source"), Some("cf"))
+  assert_eq(resp_from_cf.headers_all("set-cookie"), [
+    "a=1; Path=/", "b=2; HttpOnly",
+  ])
+  let nf = Response::not_found(headers=cf_multi)
+  assert_eq(nf.status(), 404)
+  assert_eq(nf.header("x-source"), Some("cf"))
+}
+
+///|
+test "Request::query_int delegates to Url::query_int" {
+  let req = Request::new(
+    Method::Get,
+    Url::parse("https://example.com/items?page=3&bad=abc"),
+  )
+  assert_eq(req.query_int("page", 1), 3)
+  assert_eq(req.query_int("bad", 10), 10)
+  assert_eq(req.query_int("missing", 25), 25)
 }

@@ -15,6 +15,11 @@ pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
 }
 
 ///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
+
+///|
 pub fn AppEnv::order_workflow(self : AppEnv) -> @cf.Workflow raise @cf.CfError {
   @cf.Workflow::from_env(self.env, "ORDER_WORKFLOW")
 }

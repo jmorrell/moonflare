@@ -17,6 +17,7 @@ type AppEnv
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
 pub fn AppEnv::greeting(Self) -> String raise @cf_sys.CfError
+pub impl @workers.FromEnv for AppEnv
 
 // Type aliases
 

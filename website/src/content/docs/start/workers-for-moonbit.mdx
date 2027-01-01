@@ -91,7 +91,7 @@ pub fn fetch(
     env.kv().put_text(
       "path:" + @cf.crypto().random_uuid(),
       path,
-      options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600.0),
+      options=@cf.KVNamespacePutOptions::new(expiration_ttl=3600),
     ) catch { _ => @workers.log_warn("kv.write_failed") }
   })
   @http.Response::text("ok")

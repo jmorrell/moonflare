@@ -64,6 +64,19 @@ pub fn on_fetch(
 }
 
 ///|
+/// Trait implemented by environment types that can be constructed from a raw
+/// Cloudflare Workers `Env` (`Env` itself as identity, generated `AppEnv` in
+/// `moonflare.generated.mbt`, or any custom environment wrapper).
+pub(open) trait FromEnv {
+  from_env(Env) -> Self
+}
+
+///|
+pub impl FromEnv for Env with from_env(env) {
+  env
+}
+
+///|
 /// Native Cloudflare Workers `env` handle.
 struct Env {
   raw : @cf_sys.JsValue
@@ -173,6 +186,14 @@ pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
   } else {
     @cf_sys.js_to_json_lossy(v)
   }
+}
+
+///|
+/// Read and decode `ctx.props` into a typed MoonBit value implementing `@json.FromJson`.
+pub fn[T : @json.FromJson] ExecutionContext::props_as(
+  self : ExecutionContext,
+) -> T raise @json.JsonDecodeError {
+  @json.from_json(self.props())
 }
 
 ///|

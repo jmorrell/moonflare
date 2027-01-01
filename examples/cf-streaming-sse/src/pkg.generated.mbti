@@ -15,6 +15,7 @@ pub async fn fetch(@http.Request, @workers.Env, @workers.ExecutionContext) -> @h
 type AppEnv
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
+pub impl @workers.FromEnv for AppEnv
 
 // Type aliases
 

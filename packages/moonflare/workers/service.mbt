@@ -91,7 +91,7 @@ pub fn ServiceFetcher::raw_fetcher(
 pub async fn ServiceFetcher::fetch(
   self : ServiceFetcher,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @cf_sys.CfError {

@@ -37,7 +37,10 @@ pub struct ErgoDo {
 }
 
 ///|
-pub impl @workers.DurableObject for ErgoDo with init(ctx, env) {
+pub fn ErgoDo::init(
+  ctx : @workers.DurableObjectContext,
+  env : @workers.Env,
+) -> ErgoDo {
   let _ = ctx.storage.sql.exec(
     "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT, raw BLOB)",
   ) catch {
@@ -547,7 +550,7 @@ pub async fn fetch(
       let stub = @workers.durable_object(env, "ERGO_DO").get_by_name("main")
       stub.fetch(
         req,
-        http_method="PUT",
+        http_method=Put,
         headers=[("x-forward-test", "overridden")],
         body=@workers.encode_utf8("replaced-body"),
       )

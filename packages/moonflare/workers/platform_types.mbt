@@ -1,10 +1,10 @@
 ///|
-/// Implement this trait on a `pub struct` to export it as a Cloudflare
-/// `WorkerEntrypoint` via `moonflare/vite`. Define the RPC methods as normal
-/// `pub [async] fn MyService::<method>(...)` methods.
-pub(open) trait WorkerEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
-}
+/// Implement this marker trait on a `pub struct` (`pub impl @workers.WorkerEntrypoint for MyService`)
+/// to export it as a Cloudflare `WorkerEntrypoint` via `moonflare/vite`.
+/// Define an inherent constructor `pub [async] fn MyService::init(ctx : @workers.ExecutionContext, env : AppEnv) -> MyService`
+/// (accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv`), plus any
+/// `fetch` and Workers RPC methods as normal `pub [async] fn MyService::<method>(...)`.
+pub(open) trait WorkerEntrypoint {}
 
 ///|
 pub struct ServiceFetcher {

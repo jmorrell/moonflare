@@ -204,7 +204,7 @@ pub async fn read_and_prune_r2_prefix(
   let mut cursor : String? = None
   while true {
     let page = bucket.list(
-      options=@cf.R2ListOptions::new(prefix~, limit=100.0, cursor?),
+      options=@cf.R2ListOptions::new(prefix~, limit=100, cursor?),
     )
     for obj in page.objects {
       let key = obj.key()
@@ -239,7 +239,7 @@ pub async fn kv_session_roundtrip(
     key,
     user,
     options=@cf.KVNamespacePutOptions::new(
-      expiration_ttl=3600.0,
+      expiration_ttl=3600,
       metadata=ToJson::to_json(meta),
     ),
   )
@@ -293,7 +293,7 @@ pub async fn invalidate_session_cache(session_id : String) -> Unit raise Error {
 /// Read Hyperdrive connection parameters safely (never log or return secrets).
 pub fn inspect_hyperdrive_target(
   env : AppEnv,
-) -> (String, Int32, String) raise @cf.CfError {
+) -> (String, Int, String) raise @cf.CfError {
   let hd = env.hyperdrive()
-  (hd.host(), hd.port().to_int(), hd.database())
+  (hd.host(), hd.port(), hd.database())
 }

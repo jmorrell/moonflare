@@ -243,11 +243,11 @@ pub async fn fetch_link_preview(
     },
     cf=@cf.RequestInitCfProperties::new(
       cache_everything=true,
-      cache_ttl=300.0,
+      cache_ttl=300,
       polish=Lossy,
     ),
     timeout_ms=5000,
-    redirect="error",
+    redirect=Error,
   )
   if !resp.ok() {
     let err_text = resp.read_text()
@@ -270,7 +270,7 @@ pub async fn proxy_with_edge_metadata(
 
   let upstream = @http.fetch(
     req,
-    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60.0),
+    cf=@cf.RequestInitCfProperties::new(cache_everything=true, cache_ttl=60),
     timeout_ms=10_000,
   )
   if !upstream.ok() {
@@ -407,7 +407,7 @@ pub fn build_app_router() -> @router.Router[AppEnv] {
           return @http.Response::json({ "error": "Unauthorized" }, status=401)
       }
       let image_id = req.param("image_id").unwrap_or("")
-      let width = req.url.query_int("width", 800)
+      let width = req.query_int("width", 800)
       let r2_path = "users/\{user.id}/images/\{image_id}"
       let resizer = AppExports::from(ctx).image_resizer(props={
         "path": r2_path,

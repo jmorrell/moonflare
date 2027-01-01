@@ -2,11 +2,17 @@
 /// A Cloudflare WorkflowEntrypoint orchestrated completely in MoonBit.
 pub struct OrderWorkflow {
   ctx : @workers.ExecutionContext
-  env : @workers.Env
+  env : AppEnv
 }
 
 ///|
-pub impl @workers.WorkflowEntrypoint for OrderWorkflow with init(ctx, env) {
+pub impl @workers.WorkflowEntrypoint for OrderWorkflow
+
+///|
+pub fn OrderWorkflow::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> OrderWorkflow {
   { ctx, env }
 }
 

@@ -54,6 +54,29 @@ pub fn Request::cookie(self : Request, name : String) -> String? {
 }
 
 ///|
+/// `SameSite` cookie attribute (`Strict`, `Lax`, or `None`).
+#derive(Eq, Debug)
+pub(all) enum SameSite {
+  Strict
+  Lax
+  None
+}
+
+///|
+pub fn SameSite::to_string(self : SameSite) -> String {
+  match self {
+    Strict => "Strict"
+    Lax => "Lax"
+    None => "None"
+  }
+}
+
+///|
+pub impl Show for SameSite with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
 /// A `Set-Cookie` response header builder.
 pub(all) struct SetCookie {
   name : String
@@ -64,7 +87,7 @@ pub(all) struct SetCookie {
   expires : String?
   http_only : Bool
   secure : Bool
-  same_site : String?
+  same_site : SameSite?
 }
 
 ///|
@@ -78,7 +101,7 @@ pub fn SetCookie::new(
   expires? : String,
   http_only~ : Bool = false,
   secure~ : Bool = false,
-  same_site? : String,
+  same_site? : SameSite,
 ) -> SetCookie {
   {
     name,
@@ -165,15 +188,8 @@ fn sanitize_cookie_attr(s : String) -> String {
 }
 
 ///|
-fn valid_same_site(s : String) -> Bool {
-  let lower = s.to_lower()
-  lower == "strict" || lower == "lax" || lower == "none"
-}
-
-///|
 /// Serialize this cookie into a `Set-Cookie` header value, sanitizing CR/LF,
 /// control chars, and `;` from each field so header injection is impossible.
-/// An invalid `SameSite` value is omitted.
 pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   let buf = StringBuilder()
   buf.write_string(sanitize_cookie_name(self.name))
@@ -215,10 +231,8 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
   }
   match self.same_site {
     Some(same_site) => {
-      if valid_same_site(same_site) {
-        buf.write_string("; SameSite=")
-        buf.write_string(same_site)
-      }
+      buf.write_string("; SameSite=")
+      buf.write_string(same_site.to_string())
     }
     None => ()
   }
@@ -227,7 +241,7 @@ pub fn SetCookie::to_header_value(self : SetCookie) -> String {
 
 ///|
 /// Serialize this cookie strictly, raising `CfError` on an invalid name,
-/// value, domain, path, `expires`, or `SameSite` value instead of sanitizing.
+/// value, domain, path, or `expires` value instead of sanitizing.
 pub fn SetCookie::to_header_value_checked(
   self : SetCookie,
 ) -> String raise @cf_sys.CfError {
@@ -255,13 +269,6 @@ pub fn SetCookie::to_header_value_checked(
     Some(e) =>
       if e != sanitize_cookie_attr(e) {
         raise @cf_sys.CfError::from_message("Invalid cookie expires")
-      }
-    None => ()
-  }
-  match self.same_site {
-    Some(ss) =>
-      if !(valid_same_site(ss)) {
-        raise @cf_sys.CfError::from_message("Invalid SameSite value")
       }
     None => ()
   }

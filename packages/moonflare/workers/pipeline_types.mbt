@@ -9,14 +9,19 @@ pub(all) struct PipelineBatchMetadata {
 ///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare
 /// `PipelineTransformationEntrypoint` (`"cloudflare:pipelines"`) via `moonflare/vite`.
+/// Define an inherent constructor `pub [async] fn MyTransform::init(ctx, env)`
+/// accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv`.
 ///
 /// ```moonbit nocheck
 /// pub struct MyTransform {
 ///   ctx : @workers.ExecutionContext
-///   env : @workers.Env
+///   env : AppEnv
 /// }
 ///
-/// pub impl @workers.PipelineTransformationEntrypoint for MyTransform with init(ctx, env) {
+/// pub fn MyTransform::init(
+///   ctx : @workers.ExecutionContext,
+///   env : AppEnv,
+/// ) -> MyTransform {
 ///   { ctx, env }
 /// }
 ///
@@ -29,6 +34,5 @@ pub(all) struct PipelineBatchMetadata {
 /// }
 /// ```
 pub(open) trait PipelineTransformationEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
   async run(Self, Array[Json], PipelineBatchMetadata) -> Array[Json] raise Error
 }

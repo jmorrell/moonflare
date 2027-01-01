@@ -160,18 +160,16 @@ Without Vite, wire handlers with `@workers.on_fetch`, `@workers.on_scheduled`, `
 
 ## `WorkerEntrypoint` & Workers RPC
 
-A `WorkerEntrypoint` is a struct implementing the compiler-checked trait in `@workers`:
+A `WorkerEntrypoint` is a struct implementing the marker trait in `@workers` and defining an inherent `init(ctx, env)` constructor:
 
 ```moonbit
-pub(open) trait WorkerEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
-}
+pub(open) trait WorkerEntrypoint {}
 ```
 
-`moonflare()` discovers every `pub struct` implementing `@workers.WorkerEntrypoint` (including structs re-exported from a subpackage with `pub using @sub { type MyService }`) and exports it as a Cloudflare [`WorkerEntrypoint`](https://developers.cloudflare.com/workers/runtime-apis/rpc/). Public instance methods become typed [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) methods. An optional `fetch(self, req : @http.Request) -> @http.Response` method exposes an HTTP handler as well.
+`moonflare()` discovers every `pub struct` implementing `@workers.WorkerEntrypoint` (including structs re-exported from a subpackage with `pub using @sub { type MyService }`), verifies that it defines `pub [async] fn <Name>::init(ctx : @workers.ExecutionContext, env : E) -> <Name>` (where `E` implements `@workers.FromEnv` — both generated `AppEnv` and raw `@workers.Env` implement it automatically), and exports it as a Cloudflare [`WorkerEntrypoint`](https://developers.cloudflare.com/workers/runtime-apis/rpc/). Public instance methods become typed [Workers RPC](https://developers.cloudflare.com/workers/runtime-apis/rpc/) methods. An optional `fetch(self, req : @http.Request) -> @http.Response` method exposes an HTTP handler as well.
 
 ```moonbit
-// WorkerEntrypoint that resizes an R2 image stream using props from ctx.props()
+// WorkerEntrypoint that resizes an R2 image stream using props from ctx.props_as()
 #derive(ToJson, FromJson)
 pub(all) struct ImageResizerProps {
   path : String
@@ -180,10 +178,15 @@ pub(all) struct ImageResizerProps {
 
 pub struct ImageResizer {
   ctx : @workers.ExecutionContext
-  env : @workers.Env
+  env : AppEnv
 }
 
-pub impl @workers.WorkerEntrypoint for ImageResizer with init(ctx, env) {
+pub impl @workers.WorkerEntrypoint for ImageResizer
+
+pub fn ImageResizer::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> ImageResizer {
   { ctx, env }
 }
 
@@ -191,18 +194,17 @@ pub async fn ImageResizer::fetch(
   self : ImageResizer,
   _req : @http.Request,
 ) -> @http.Response raise Error {
-  let props : ImageResizerProps = @json.from_json(self.ctx.props()) catch {
+  let props : ImageResizerProps = self.ctx.props_as() catch {
     _ => return @http.Response::error("invalid resize props", status=400)
   }
-  let bucket = @cf.R2Bucket::from_env(self.env, "STORAGE")
-  match bucket.get_object(props.path) {
+  match self.env.storage().get_object(props.path) {
     None => @http.Response::not_found()
     Some(obj) => {
-      let images = @cf.ImagesBinding::from_env(self.env, "IMAGES")
-      let out = images
+      let out = self.env
+        .images()
         .input(obj.body())
-        .transform(@cf.ImageTransform::new(width=props.width.to_double(), fit=ScaleDown))
-        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80.0))
+        .transform(@cf.ImageTransform::new(width=props.width, fit=ScaleDown))
+        .output(@cf.ImageOutputOptions::new(format=Webp, quality=80))
       @http.Response::stream(
         out.image(),
         content_type=out.content_type(),
@@ -255,9 +257,9 @@ export default defineConfig({
 });
 ```
 
-- **Local / same-worker binding:** the generated `MathServiceClient` exposes typed RPC methods (`env.math().add(20, 22)`, `env.math().compute(input)`) and unified `fetch(input : &@http.FetchInput, http_method?=, headers?=, body?=) -> @http.Response`.
+- **Local / same-worker binding:** the generated `MathServiceClient` exposes typed RPC methods (`env.math().add(20, 22)`, `env.math().compute(input)`) and unified `fetch(input : &@http.FetchInput, http_method? : @http.Method, headers?=, body?=) -> @http.Response`.
 - **Remote service binding:** the accessor returns `@workers.ServiceFetcher`, which exposes:
-  - `fetch(input : &@http.FetchInput, http_method?=, headers?=, body?=) -> @http.Response` (accepts `String`, `@http.Url`, or `@http.Request`; omitting `http_method`/`headers`/`body` preserves the `Request` untouched, passing them overrides cleanly)
+  - `fetch(input : &@http.FetchInput, http_method? : @http.Method, headers?=, body?=) -> @http.Response` (accepts `String`, `@http.Url`, or `@http.Request`; omitting `http_method`/`headers`/`body` preserves the `Request` untouched, passing them overrides cleanly)
   - `rpc(method_name, args? : Array[Json]) -> Json`
   - `rpc_structured(method_name, args? : Array[StructuredValue]) -> StructuredValue`
   - `rpc_js(method_name, args? : Array[@cf.JsValue]) -> @cf.JsValue`
@@ -283,7 +285,7 @@ pub async fn fetch(
 }
 ```
 
-Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically (see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs)). `ExecutionContext::props(Self) -> @json.Json` returns the per-call `props` payload inside both RPC methods and `fetch`.
+Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports statically (see [When you need `entry.mjs`](/moonflare/start/vite/#when-you-need-entrymjs)). `ExecutionContext::props(Self) -> @json.Json` returns the raw JSON props payload, and `ExecutionContext::props_as[T : @json.FromJson](Self) -> T raise @json.JsonDecodeError` decodes it directly into a typed `#derive(FromJson)` struct inside both RPC methods and `fetch`.
 
 ## Env vars, secrets, JSON, and `ExecutionContext`
 
@@ -302,20 +304,24 @@ Use `entry.mjs` when Cloudflare or Vitest needs to discover named exports static
 
 ```moonbit
 pub fn ExecutionContext::props(Self) -> @json.Json
+pub fn[T : @json.FromJson] ExecutionContext::props_as(Self) -> T raise @json.JsonDecodeError
 pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
 ```
 
 ## Pipeline transformations
 
-Implement `@workers.PipelineTransformationEntrypoint` to export a [Cloudflare Pipelines](https://developers.cloudflare.com/basin-pipelines/) transformation class backed by `PipelineTransformationEntrypoint` from `"cloudflare:pipelines"`:
+Implement `@workers.PipelineTransformationEntrypoint` and define an inherent `init(ctx, env)` constructor (accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv`) to export a [Cloudflare Pipelines](https://developers.cloudflare.com/basin-pipelines/) transformation class backed by `PipelineTransformationEntrypoint` from `"cloudflare:pipelines"`:
 
 ```moonbit
 pub struct EnrichEvents {
-  env : @workers.Env
+  env : AppEnv
 }
 
-pub impl @workers.PipelineTransformationEntrypoint for EnrichEvents with init(_ctx, env) {
+pub fn EnrichEvents::init(
+  _ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> EnrichEvents {
   { env, }
 }
 

@@ -38,7 +38,10 @@ pub struct UserVault {
 }
 
 ///|
-pub impl @workers.DurableObject for UserVault with fn init(ctx, env) {
+pub fn UserVault::init(
+  ctx : @workers.DurableObjectContext,
+  env : AppEnv,
+) -> UserVault raise Error {
   let total = ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
@@ -79,7 +82,7 @@ pub impl @workers.DurableObject for UserVault with fn init(ctx, env) {
       }
     }
   })
-  { ctx, env: AppEnv::from(env), cached_total: total, }
+  { ctx, env, cached_total: total, }
 }
 
 ///|

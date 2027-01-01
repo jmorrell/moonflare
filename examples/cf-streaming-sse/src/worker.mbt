@@ -173,7 +173,7 @@ pub async fn fetch(
             path="/",
             http_only=true,
             secure=true,
-            same_site="Lax",
+            same_site=Lax,
           ),
         )
         .with_cookie(
@@ -182,7 +182,7 @@ pub async fn fetch(
             "dark",
             path="/",
             secure=true,
-            same_site="Lax",
+            same_site=Lax,
           ),
         )
     }

@@ -47,7 +47,7 @@ pub async fn save_and_read_session(
     key,
     user,
     options=@cf.KVNamespacePutOptions::new(
-      expiration_ttl=3600.0,
+      expiration_ttl=3600,
       metadata=ToJson::to_json(meta),
     ),
   )
@@ -71,7 +71,7 @@ pub async fn list_user_keys(
     let page = kv.list(
       options=@cf.KVNamespaceListOptions::new(
         prefix=prefix,
-        limit=50.0,
+        limit=50,
         cursor?=cursor,
       ),
     )
@@ -309,7 +309,7 @@ pub async fn purge_session_tag(session_id : String) -> Bool raise @cf.CfError {
 
 Official docs: [Connect Hyperdrive to Postgres](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/)
 
-Hyperdrive getters (`connection_string()`, `host()`, `port()`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect with `@workers.connect_tcp(hd.host(), hd.port().to_int())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
+Hyperdrive getters (`connection_string()`, `host()`, `port() -> Int`, `user()`, `password()`, `database()`, `ip()`, `connect()`) are synchronous. Pass `connection_string()` to a JS Postgres driver via `extern "js"` FFI, or connect directly with `@workers.connect_tcp(hd.host(), hd.port())`. Never log or return `connection_string()` or `password()` in an HTTP response. `@cf.HyperdriveDynamicApi` is also available for dynamic Hyperdrive configurations.
 
 ## Artifacts
 
@@ -320,7 +320,7 @@ Configure `ARTIFACTS: bindings.artifacts({ namespace: "repos" })` and use `env.a
 ```moonbit
 pub async fn read_readme(env : AppEnv, repo_name : String) -> @http.Response raise Error {
   let repo = env.artifacts().get(repo_name)
-  match repo.read_file(@cf.json_to_js({ "ref": "main", "path": "README.md" })) {
+  match repo.read_file({ "ref": "main", "path": "README.md" }) {
     Some(blob) => @http.Response::text(blob.text())
     None => @http.Response::not_found()
   }

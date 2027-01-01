@@ -13,7 +13,7 @@ const SCALAR_MBT: Record<string, string> = {
   string: "String",
   bool: "Bool",
   double: "Double",
-  int: "Int32",
+  int: "Int",
   int64: "Int64",
   bytes: "Bytes",
   date: "JsDate",
@@ -36,6 +36,10 @@ function mbtType(t: IrType): string {
 }
 
 function mbtParamDecl(p: ParamIr): string {
+  if (p.inputTrait) {
+    const traitType = p.inputTrait.isArray ? `Array[&${p.inputTrait.trait}]` : `&${p.inputTrait.trait}`;
+    return p.optional ? `${p.mbtName}? : ${traitType}` : `${p.mbtName} : ${traitType}`;
+  }
   return p.optional && p.type.kind === "option"
     ? `${p.mbtName}? : ${mbtType(p.type.inner)}`
     : `${p.mbtName} : ${mbtType(p.type)}`;
@@ -380,7 +384,17 @@ function emitJsCallable(
 /** Emit direct JS-only `packages/cf_sys/bindings.generated.mbt`. */
 export function emitJsBindings(ir: Ir): string {
   const out = [GENERATED_HEADER, '// Direct V8 JS bindings (`--target js`).', ""];
-  const argExpr = (p: ParamIr) => toJsValueExpr(p.mbtName, p.type, false, !p.optional && p.type.kind === "option");
+  const argExpr = (p: ParamIr) => {
+    if (p.inputTrait) {
+      const conv = p.inputTrait.isArray
+        ? (v: string) => `{ let __a = js_array_new(); for __e in ${v} { js_array_push(__a, __e.${p.inputTrait!.method}()) }; __a }`
+        : (v: string) => `${v}.${p.inputTrait!.method}()`;
+      return p.optional
+        ? `match ${p.mbtName} { Some(__v) => ${conv("__v")}; None => js_undefined() }`
+        : conv(p.mbtName);
+    }
+    return toJsValueExpr(p.mbtName, p.type, false, !p.optional && p.type.kind === "option");
+  };
 
   for (const iface of ir.interfaces) {
     const t = iface.name;
@@ -462,8 +476,8 @@ export function emitJsBindings(ir: Ir): string {
 
 /** Emit `packages/moonflare/cf/cf.generated.mbt`. */
 export function emitMoonflareCfReexport(ir: Ir): string {
-  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "StructuredValue", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
-  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "VectorizeReturnMetadataInput", "AnalyticsDataInput", "ToSqlValue"];
+  const types = [...new Set(["JsValue", "JsPromise", "JsDate", "CfError", "R2GetResult", "SqlValue", "SqlQuery", "StructuredValue", "VectorizeReturnMetadata", "RpcTarget", "RpcStub", ...ir.interfaces.map((i) => i.name), ...ir.enums.map((e) => e.name), ...ir.dataStructs.map((s) => s.name), ...ir.optionStructs.map((s) => s.name)])].sort();
+  const traits = ["EnvLike", "SpanAttrValue", "CryptoAlgorithm", "EmailMessageBody", "SendEmailInput", "R2HttpMetadataInput", "R2ConditionalInput", "HeadersInput", "JsInput", "AnalyticsDataInput", "ToSqlValue"];
   const values = [...new Set([
     ...ir.singletons.map((s) => s.moonbitName), ...ir.globalSingletons.map((s) => s.moonbitName), ...ir.globalFunctions.map((g) => g.mbtName),
     "env", "exports", "wait_until", "wait_until_promise", "with_env", "with_env_async", "with_exports", "with_exports_async",

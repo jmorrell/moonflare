@@ -19,6 +19,7 @@ pub fn AppEnv::demo_kv(Self) -> @cf_sys.KVNamespace raise @cf_sys.CfError
 pub fn AppEnv::demo_r2(Self) -> @cf_sys.R2Bucket raise @cf_sys.CfError
 pub fn AppEnv::env(Self) -> @workers.Env
 pub fn AppEnv::from(@workers.Env) -> Self
+pub impl @workers.FromEnv for AppEnv
 
 // Type aliases
 

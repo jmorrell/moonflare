@@ -59,9 +59,16 @@ interface ExtractContext {
   partialDataStructSet: ReadonlySet<string>;
   optionStructSet: ReadonlySet<string>;
   enumMap: Map<string, EnumIr>;
+  customEnumSet: ReadonlySet<string>;
   enumNames: Record<string, string>;
   enumVariants: Record<string, Record<string, string>>;
   optionFieldTraits: Record<string, OptionFieldTraitSpec>;
+  methodParamTraits: Record<string, OptionFieldTraitSpec>;
+  typeOverrides: Record<string, string>;
+  requiredParams: ReadonlySet<string>;
+  matchedOverrides: Set<string>;
+  matchedParamTraits: Set<string>;
+  matchedRequiredParams: Set<string>;
   fluentVoidInterfaces: ReadonlySet<string>;
 }
 
@@ -332,11 +339,24 @@ function parseSimpleType(spec: string, ctx: ExtractContext): IrType {
   if (spec.endsWith("?")) return { kind: "option", inner: parseSimpleType(spec.slice(0, -1), ctx) };
   if (spec.endsWith("[]")) return { kind: "array", inner: parseSimpleType(spec.slice(0, -2), ctx) };
   if (SCALAR_KINDS.has(spec)) return { kind: spec as Extract<IrType, { inner?: never; name?: never }>["kind"] };
-  if (ctx.enumMap.has(spec)) return { kind: "enum", name: spec };
+  if (ctx.enumMap.has(spec) || ctx.customEnumSet.has(spec)) return { kind: "enum", name: spec };
   if (ctx.handleSet.has(spec)) return { kind: "handle", name: spec };
   if (ctx.dataStructSet.has(spec)) return { kind: "data", name: spec };
   if (ctx.optionStructSet.has(spec)) return { kind: "option_struct", name: spec };
   return { kind: "js_value" };
+}
+
+function applyTypeOverride(key: string, current: IrType, ctx: ExtractContext): IrType {
+  const spec = ctx.typeOverrides[key];
+  if (!spec) return current;
+  ctx.matchedOverrides.add(key);
+  const parsed = parseSimpleType(spec, ctx);
+  if (parsed.kind === "js_value" && spec !== "js_value") {
+    throw new Error(`[cf-sys-gen] Unknown typeOverride "${spec}" for "${key}"`);
+  }
+  return current.kind === "option" && parsed.kind !== "option"
+    ? { kind: "option", inner: parsed }
+    : parsed;
 }
 
 function containsJsValue(t: IrType): boolean {
@@ -762,7 +782,11 @@ function extractDataStruct(name: string, sourceDts: string, ctx: ExtractContext)
       if (occ.forceOptional !== undefined) optional = forceAllOptional || occ.forceOptional;
       merged = mergeDataFieldTypes(merged, normalizeStructFieldType(resolveTypeNode(occ.member.type, name, ctx, jsName), true));
     }
-    const base = normalizeStructFieldType(merged ?? { kind: "js_value" }, true);
+    const base = applyTypeOverride(
+      `${name}.${jsName}`,
+      normalizeStructFieldType(merged ?? { kind: "js_value" }, true),
+      ctx,
+    );
     return { jsName, mbtName: safeMbtIdent(jsName), optional, type: optional ? asOption(base) : base };
   });
   return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
@@ -785,7 +809,11 @@ function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContex
     const jsName = getPropertyNameText(member.name);
     if (!jsName || seen.has(jsName)) continue;
     seen.add(jsName);
-    let type = normalizeStructFieldType(resolveTypeNode(member.type, name, ctx, jsName), true);
+    let type = applyTypeOverride(
+      `${name}.${jsName}`,
+      normalizeStructFieldType(resolveTypeNode(member.type, name, ctx, jsName), true),
+      ctx,
+    );
     if (member.questionToken) type = asOption(type);
     const inputTrait = ctx.optionFieldTraits[`${name}.${jsName}`];
     fields.push({
@@ -797,6 +825,21 @@ function extractOptionStruct(name: string, sourceDts: string, ctx: ExtractContex
     });
   }
   return { name, doc: extractJsDoc(decls[0] || aliasDecl!), fields };
+}
+
+function attachParamTraits(
+  ifaceName: string,
+  jsName: string,
+  params: ParamIr[],
+  ctx: ExtractContext,
+): ParamIr[] {
+  return params.map((p) => {
+    const key = `${ifaceName}.${jsName}.${p.jsName}`;
+    const inputTrait = ctx.methodParamTraits[key];
+    if (!inputTrait) return p;
+    ctx.matchedParamTraits.add(key);
+    return { ...p, inputTrait };
+  });
 }
 
 function extractMethodGroup(
@@ -811,8 +854,15 @@ function extractMethodGroup(
   for (const sig of sigs) {
     const params: ParamIr[] = sig.parameters.map((p, idx) => {
       const pName = getPropertyNameText(p.name) || `arg${idx}`;
-      const optional = Boolean(p.questionToken);
-      const raw = resolveTypeNode(p.type, ifaceName, ctx, undefined, sig.typeParameters);
+      const paramKey = `${ifaceName}.${jsName}.${pName}`;
+      const forceRequired = ctx.requiredParams.has(paramKey);
+      if (forceRequired) ctx.matchedRequiredParams.add(paramKey);
+      const optional = forceRequired ? false : Boolean(p.questionToken);
+      const raw = applyTypeOverride(
+        paramKey,
+        resolveTypeNode(p.type, ifaceName, ctx, undefined, sig.typeParameters),
+        ctx,
+      );
       return { jsName: pName, mbtName: safeMbtIdent(pName), optional, rest: Boolean(p.dotDotDotToken), type: optional ? asOption(raw) : raw };
     });
     const returnType = overrideReturnType ?? (
@@ -831,7 +881,12 @@ function extractMethodGroup(
 
   // Single overload with zero degraded `js_value` types -> emit directly.
   if (mapped.length === 1 && !mapped[0].params.some((p) => containsJsValue(p.type)) && !containsJsValue(mapped[0].returnType)) {
-    return { jsName, mbtName: safeMbtIdent(jsName), ...mapped[0] };
+    return {
+      jsName,
+      mbtName: safeMbtIdent(jsName),
+      ...mapped[0],
+      params: attachParamTraits(ifaceName, jsName, mapped[0].params, ctx),
+    };
   }
 
   // Multiple overloads or any `js_value` degradation -> collapse to one method keeping its canonical name.
@@ -840,11 +895,15 @@ function extractMethodGroup(
   const params: ParamIr[] = Array.from({ length: maxArity }, (_, i) => {
     const present = mapped.filter((s) => i < s.params.length).map((s) => s.params[i]);
     const allHave = present.length === mapped.length;
-    const optional = !allHave || present.some((p) => p.optional);
+    const paramKey = `${ifaceName}.${jsName}.${present[0].jsName}`;
+    const forceRequired = ctx.requiredParams.has(paramKey);
+    if (forceRequired) ctx.matchedRequiredParams.add(paramKey);
+    const optional = forceRequired ? false : (!allHave || present.some((p) => p.optional));
     const rest = allHave && i === maxArity - 1 && present.every((p) => p.rest);
     const bases = present.map((p) => (p.optional && p.type.kind === "option" ? p.type.inner : p.type));
     const agree = allHave && !containsJsValue(bases[0]) && bases.every((t) => irTypesEqual(t, bases[0]));
     let type: IrType = agree ? bases[0] : rest && bases.every((t) => t.kind === "array") ? { kind: "array", inner: { kind: "js_value" } } : { kind: "js_value" };
+    type = applyTypeOverride(paramKey, type, ctx);
     if (optional) type = asOption(type);
     let mbtName = safeMbtIdent(present[0].jsName);
     if (usedNames.has(mbtName)) mbtName = `${mbtName}_${i}`;
@@ -862,7 +921,13 @@ function extractMethodGroup(
       ? mapped[0].returnType
       : { kind: "js_value" };
 
-  return { jsName, mbtName: safeMbtIdent(jsName), doc: mapped.find((s) => s.doc)?.doc || "", params, returnType };
+  return {
+    jsName,
+    mbtName: safeMbtIdent(jsName),
+    doc: mapped.find((s) => s.doc)?.doc || "",
+    params: attachParamTraits(ifaceName, jsName, params, ctx),
+    returnType,
+  };
 }
 
 function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractContext): InterfaceIr {
@@ -896,7 +961,11 @@ function extractInterface(ifaceName: string, sourceDts: string, ctx: ExtractCont
       const jsName = getPropertyNameText(member.name);
       if (!jsName || seenProps.has(jsName)) continue;
       seenProps.add(jsName);
-      let propType = widenOutputType(resolveTypeNode(member.type, ifaceName, ctx));
+      let propType = applyTypeOverride(
+        `${ifaceName}.${jsName}`,
+        widenOutputType(resolveTypeNode(member.type, ifaceName, ctx)),
+        ctx,
+      );
       if (
         (ts.isPropertySignature(member) || ts.isPropertyDeclaration(member)) &&
         member.questionToken &&
@@ -993,15 +1062,37 @@ export function extractIr(manifest: Manifest, rootDir: string): Ir {
     partialDataStructSet: new Set(manifest.partialDataStructs || []),
     optionStructSet: new Set(manifest.optionStructs || []),
     enumMap: new Map(),
+    customEnumSet: new Set(manifest.customEnums || []),
     enumNames: manifest.enumNames || {},
     enumVariants: manifest.enumVariants || {},
     optionFieldTraits: manifest.optionFieldTraits || {},
+    methodParamTraits: manifest.methodParamTraits || {},
+    typeOverrides: manifest.typeOverrides || {},
+    requiredParams: new Set(manifest.requiredParams || []),
+    matchedOverrides: new Set(),
+    matchedParamTraits: new Set(),
+    matchedRequiredParams: new Set(),
     fluentVoidInterfaces: new Set(manifest.fluentVoidInterfaces || []),
   };
 
   const dataStructs = (manifest.dataStructs || []).map((n) => extractDataStruct(n, manifest.sourceDts, ctx));
   const optionStructs = (manifest.optionStructs || []).map((n) => extractOptionStruct(n, manifest.sourceDts, ctx));
   const interfaces = manifest.interfaces.map((n) => extractInterface(n, manifest.sourceDts, ctx));
+  for (const key of Object.keys(ctx.typeOverrides)) {
+    if (!ctx.matchedOverrides.has(key)) {
+      throw new Error(`[cf-sys-gen] Unused typeOverrides entry in manifest.json: "${key}"`);
+    }
+  }
+  for (const key of Object.keys(ctx.methodParamTraits)) {
+    if (!ctx.matchedParamTraits.has(key)) {
+      throw new Error(`[cf-sys-gen] Unused methodParamTraits entry in manifest.json: "${key}"`);
+    }
+  }
+  for (const key of ctx.requiredParams) {
+    if (!ctx.matchedRequiredParams.has(key)) {
+      throw new Error(`[cf-sys-gen] Unused requiredParams entry in manifest.json: "${key}"`);
+    }
+  }
   const globalFunctions: CallableIr[] = (manifest.globalFunctions || []).map((g) => ({
     jsName: g.global,
     mbtName: safeMbtIdent(g.moonbitName),

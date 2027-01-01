@@ -529,6 +529,16 @@ pub fn Request::query_all(self : Request, name : String) -> Array[String] {
 }
 
 ///|
+/// Look up an integer query parameter from the request URL, falling back to `default`.
+pub fn Request::query_int(
+  self : Request,
+  name : String,
+  default : Int,
+) -> Int {
+  self.url.query_int(name, default)
+}
+
+///|
 /// Store a typed value in this request's per-request locals map.
 pub fn[T] Request::set_local(
   self : Request,

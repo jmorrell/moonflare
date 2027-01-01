@@ -218,9 +218,37 @@ test "http Html ToHtml for Option, Array, StringView and Html::safe_url" {
   for
     bad in [
       "", "   ", "javascript:alert(1)", "  JaVaScRiPt:alert(1)", "java\tscript:alert(1)",
-      "java\nscript:alert(1)", "vbscript:msgbox(1)", "data:text/html,<script>",
-      "//evil.example/phish", "\\\\evil.example\\share",
+      "java\nscript:alert(1)", "vbscript:msgbox(1)", "data:text/html,<script>", "//evil.example/phish",
+      "\\\\evil.example\\share",
     ] {
     assert_eq(@http.Html::safe_url(bad), "#")
   }
+}
+
+///|
+test "http SameSite bare-enum shorthand, Request::query_int, and Response error/not_found headers" {
+  let opt : String? = None
+  assert_true(opt is None)
+  let c1 = @http.SetCookie::new("s1", "v1", same_site=Strict)
+  let c2 = @http.SetCookie::new("s2", "v2", same_site=Lax)
+  let c3 = @http.SetCookie::new("s3", "v3", secure=true, same_site=None)
+  assert_eq(c1.to_header_value(), "s1=v1; SameSite=Strict")
+  assert_eq(c2.to_header_value(), "s2=v2; SameSite=Lax")
+  assert_eq(c3.to_header_value(), "s3=v3; Secure; SameSite=None")
+
+  let req = @http.Request::new(
+    @http.Method::Get,
+    @http.Url::parse("https://example.com/?limit=42"),
+  )
+  assert_eq(req.query_int("limit", 10), 42)
+  assert_eq(req.query_int("missing", 10), 10)
+
+  let err = @http.Response::error("boom", status=503, headers={
+    "retry-after": "30",
+  })
+  assert_eq(err.status(), 503)
+  assert_eq(err.header("retry-after"), Some("30"))
+  let nf = @http.Response::not_found(msg="gone", headers=[("x-nf", "1")])
+  assert_eq(nf.status(), 404)
+  assert_eq(nf.header("x-nf"), Some("1"))
 }

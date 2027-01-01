@@ -9,12 +9,10 @@ MoonFlare exposes `@workers.WorkflowEntrypoint` for defining workflows and `@cf.
 
 ## Defining a Workflow
 
-Implement the trait and define a `pub async fn <Name>::run(self, event, step)` method:
+Implement the marker trait, define an inherent `pub [async] fn <Name>::init(ctx, env)` constructor (accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv`), and define `pub async fn <Name>::run(self, event, step)`:
 
 ```moonbit
-pub(open) trait WorkflowEntrypoint {
-  fn init(ExecutionContext, Env) -> Self
-}
+pub(open) trait WorkflowEntrypoint {}
 ```
 
 `moonflare()` (`moonflare/vite`) discovers every `pub struct` implementing `@workers.WorkflowEntrypoint` and exports it as a Cloudflare `WorkflowEntrypoint` subclass.
@@ -45,10 +43,15 @@ pub(all) struct ReviewApproval {
 
 pub struct EnrichBookmarkWorkflow {
   ctx : @workers.ExecutionContext
-  env : @workers.Env
+  env : AppEnv
 }
 
-pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow with init(ctx, env) {
+pub impl @workers.WorkflowEntrypoint for EnrichBookmarkWorkflow
+
+pub fn EnrichBookmarkWorkflow::init(
+  ctx : @workers.ExecutionContext,
+  env : AppEnv,
+) -> EnrichBookmarkWorkflow {
   { ctx, env }
 }
 
@@ -64,7 +67,7 @@ pub async fn EnrichBookmarkWorkflow::run(
     config=@workers.WorkflowStepConfig::new(
       retries_limit=3,
       retries_delay="5 seconds",
-      retries_backoff="exponential",
+      retries_backoff=Exponential,
       timeout="30 seconds",
     ),
     async fn(step_ctx) {
@@ -77,8 +80,7 @@ pub async fn EnrichBookmarkWorkflow::run(
       }
       let html = resp.read_text()
       let r2_key = "users/\{params.user_id}/bookmarks/\{params.bookmark_id}/original.html"
-      let bucket = @cf.R2Bucket::from_env(self.env, "STORAGE")
-      let _ = bucket.put_text(r2_key, html)
+      let _ = self.env.storage().put_text(r2_key, html)
       let excerpt = if html.length() > 160 {
         html[:160].to_owned()
       } else {
@@ -122,7 +124,7 @@ pub async fn EnrichBookmarkWorkflow::run(
 | `step.sleepUntil(name, date)` | `step.sleep_until(name, iso_timestamp)` | Durable sleep until an ISO-8601 timestamp string |
 | `step.waitForEvent(name, opts)` | `step.wait_for_event(name, event_type, timeout?=)` | Waits for a named event and returns `WorkflowStepEvent` |
 
-`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts with `config=@workers.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)`. `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
+`WorkflowStepContext` carries `step_name : String`, `step_count : Int`, and `attempt : Int`. Configure retries and timeouts with `config=@workers.WorkflowStepConfig::new(retries_limit?=, retries_delay?=, retries_backoff?=, timeout?=)` (`retries_backoff` takes `@workers.RetryBackoff`: `Constant | Linear | Exponential`). `WorkflowStepEvent` exposes `payload`, `raw_payload`, `timestamp`, `event_type`, plus `payload_as()`, `payload_structured()`, and `payload_js()`.
 
 ### Stopping retries with `NonRetryableError`
 

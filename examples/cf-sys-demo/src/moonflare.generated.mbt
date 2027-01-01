@@ -15,6 +15,11 @@ pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
 }
 
 ///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
+
+///|
 pub fn AppEnv::demo_kv(self : AppEnv) -> @cf_sys.KVNamespace raise @cf_sys.CfError {
   @cf_sys.KVNamespace::from_env(self.env, "DEMO_KV")
 }

@@ -15,6 +15,11 @@ pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
 }
 
 ///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
+
+///|
 pub fn AppEnv::math(self : AppEnv) -> MathServiceClient {
   { svc: @workers.service(self.env, "MATH"), }
 }
@@ -28,7 +33,7 @@ struct MathServiceClient {
 pub async fn MathServiceClient::fetch(
   self : MathServiceClient,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @workers.CfError {

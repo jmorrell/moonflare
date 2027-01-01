@@ -107,7 +107,11 @@ fn workflow_step_config_to_js(config : WorkflowStepConfig) -> @cf_sys.JsValue {
   }
   match config.retries_backoff {
     Some(backoff) => {
-      @cf_sys.js_object_set(retries, "backoff", @cf_sys.js_from_string(backoff))
+      @cf_sys.js_object_set(
+        retries,
+        "backoff",
+        @cf_sys.js_from_string(backoff.to_string()),
+      )
       has_retries = true
     }
     None => ()

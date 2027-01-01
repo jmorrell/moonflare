@@ -54,13 +54,15 @@ pub fn DurableObjectConfig::retryable_alarm(
 ///|
 /// Implement this trait on a `pub struct` to export it as a Cloudflare Durable
 /// Object via `moonflare/vite` (either directly in `worker.mbt` or re-exported
-/// with `pub using @pkg { type MyDo }`).
+/// with `pub using @pkg { type MyDo }`), and define an inherent constructor
+/// `pub [async] fn MyDo::init(ctx : @workers.DurableObjectContext, env : AppEnv) -> MyDo [raise Error]`
+/// (accepting `AppEnv`, `@workers.Env`, or any type implementing `@workers.FromEnv`).
 ///
-/// `fetch`, `alarm`, `configure`, and the WebSocket Hibernation hooks have
-/// default implementations; override only what you need, and define any Workers
-/// RPC methods as normal `pub [async] fn MyDo::...`.
+/// `fetch`, `alarm`, `configure`, and the WebSocket Hibernation hooks all have
+/// default implementations; override only what you need (or write
+/// `pub impl @workers.DurableObject for MyDo` for an RPC-only Durable Object),
+/// and define any Workers RPC methods as normal `pub [async] fn MyDo::...`.
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, Env) -> Self raise Error
   async fn fetch(Self, @http.Request) -> @http.Response raise Error = _
   async fn alarm(Self) -> Unit raise Error = _
   async fn web_socket_message(

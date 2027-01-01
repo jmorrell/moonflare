@@ -1,7 +1,7 @@
 # MoonFlare — Architecture & MoonBit v1.0-rc2 Agent Guide
 
 MoonFlare lets developers write Cloudflare Workers in idiomatic **MoonBit** compiled exclusively to **JavaScript on V8 (`supported_targets = "js"`)**, with a single Vite plugin for Cloudflare's **`cf` CLI + `@cloudflare/vite-plugin` v2**:
-- **`moonflare()` (`moonflare/vite`)**: compiles `.mbt` packages with `--target js`, generates typed `AppEnv` / `AppExports` / RPC stubs (`moonflare.generated.mbt`), and emits a thin ESM entrypoint backed by the 341-line `runtime-js/native-js-worker.mjs` adapter.
+- **`moonflare()` (`moonflare/vite`)**: compiles `.mbt` packages with `--target js`, generates typed `AppEnv` / `AppExports` / RPC stubs (`moonflare.generated.mbt`), and emits a thin ESM entrypoint backed by the 317-line `runtime-js/native-js-worker.mjs` adapter.
 - **Zero-config `cf_sys` v2 (`packages/cf_sys/`, re-exported via `jmorrell/moonflare/cf`)**: direct V8 JS interop auto-generated from `@cloudflare/workers-types` + `@cloudflare/config` (**98 interfaces / 532 methods & getters, 43 enums with `Unknown(String)`/`Other(String)` fallbacks, 81 data structs, 63 option structs, 2 module singletons**), plus pure-MoonBit `SqlQuery <+` (`sql.mbt`) and ergonomic helpers (`extensions.mbt`). Depends only on `moonbitlang/core/{json,string}` — zero MoonFlare dependency.
 - **No Wasm Worker targets:** Both `wasm-gc` and linear `wasm` Worker targets were removed. For CPU-heavy Wasm kernels (e.g., `moon-js`, `moonsurf`, codecs), compile a standalone Wasm module imported into a JS Worker or isolate it behind a separate Worker via a Service Binding.
 
@@ -91,7 +91,7 @@ moonflare/                        # moon.work workspace root
 │       ├── router/               # Optional async HTTP Router (:params, *wildcards, mount, middleware, 404/405, error hooks, OTel tracing)
 │       └── testing/              # Pure-MoonBit in-memory TestEnv doubles for `moon test`
 ├── runtime-js/
-│   └── native-js-worker.mjs      # Single 341-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink
+│   └── native-js-worker.mjs      # Single 317-line JS adapter registering & invoking handlers via globalThis.__mf_js_sink
 ├── vite-plugin/
 │   ├── index.mjs                 # Single `moonflare()` Vite plugin (`moonflare/vite`)
 │   ├── lint.mjs                  # Build-time static lint checks (`lint?: "default" | "warn" | "error" | "off"`)
@@ -140,7 +140,7 @@ All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`,
   let j : Json = ToJson::to_json(val)
   let out : T = @json.from_json(j)
   ```
-- **Error types:** Unified `@cf_sys.CfError` (re-exported as `@cf.CfError` and `@workers.CfError`) across the entire workspace — `HostError` has been removed. Construct with `CfError::from_message("...")`, `CfError::new(...)`, or `CfError::from_js(js_err)`; inspect metadata with `err.message()`, `err.name()`, `err.stack()`, `err.is_retryable()`, `err.is_overloaded()`, `err.cause()`, and `err.raw()`. Match with `CfError(msg, ..)` (or `@cf.CfError::CfError(msg, ..)` through a re-export).
+- **Error types:** Unified `@cf_sys.CfError` (re-exported as `@cf.CfError` and `@workers.CfError`) across the entire workspace — `HostError` has been removed. Construct with `CfError::from_message("...")`, `CfError::new(...)`, or `CfError::from_js(js_err)`; inspect metadata with `err.message()`, `err.name()`, `err.stack()`, `err.is_retryable()`, `err.is_overloaded()`, `err.cause()`, and `err.raw()`. Inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@cf.CfError::CfError(msg, ..)` / `@workers.CfError::_ as err`); MoonBit v1.0-rc2 `pub using` re-exports types, not suberror constructors without `::`. Inside a `raise CfError` function, `CfError(msg, ..)` or `err => ...` works directly.
 - **Error handling (`try?` was REMOVED in v1.0-rc2!):**
   Never write `try? expr`. Write `Some(expr) catch { _ => None }` or `expr catch { err => ... }`.
 - **Maps, Options & StringBuilders:**
@@ -152,7 +152,9 @@ All HTTP boundaries (`fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`,
   - Never put `\{expr}` inside SQL string quotes (`'%\{x}%'`); bind `LIKE \{"%\{x}%"}` instead.
   - Wrap untrusted HTML `href`/`src` URLs with `@http.Html::safe_url(url)`; opt in to trusted markup explicitly with `@http.Html::raw(...)`. Return auto-escaped responses via `@http.Response::html(doc)` (or `doc.to_response()`); use `@http.Response::html_raw(str)` only for trusted, pre-rendered HTML strings.
 - **Headers (`&@http.ToHeaders`):**
-  - Pass `@http.Headers`, `Array[(String, String)]` (`[("x-a", "1")]`), or `Map[String, String]` (`{ "x-a": "1" }`) anywhere `headers? : &@http.ToHeaders` is accepted.
+  - Pass `@http.Headers`, `@cf.Headers`, `Array[(String, String)]` (`[("x-a", "1")]`), or `Map[String, String]` (`{ "x-a": "1" }`) anywhere `headers? : &@http.ToHeaders` is accepted (including `Response::error` and `Response::not_found`).
+- **Entrypoint `::init` & `FromEnv`:**
+  - `DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, and `PipelineTransformationEntrypoint` structs define an inherent `pub [async] fn MyType::init(ctx, env)` accepting `AppEnv`, `@workers.Env`, or any `@workers.FromEnv` type directly (codegen calls `@workers.FromEnv::from_env(env)`). Use `pub impl @workers.<Trait> for MyType` when no optional trait hooks are needed.
 - **Strings & StringViews:**
   - `s.trim().to_owned()` (NOT `trim_space()`).
   - `s.split(",")` yields `StringView`; convert with `seg.to_owned()`.

@@ -24,7 +24,13 @@ pub struct MathService {
 }
 
 ///|
-pub impl @workers.WorkerEntrypoint for MathService with init(ctx, _env) {
+pub impl @workers.WorkerEntrypoint for MathService
+
+///|
+pub fn MathService::init(
+  ctx : @workers.ExecutionContext,
+  _env : AppEnv,
+) -> MathService {
   { ctx, }
 }
 

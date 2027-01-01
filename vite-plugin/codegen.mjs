@@ -329,7 +329,7 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
       `pub async fn ${stubName}::fetch(
   self : ${stubName},
   input : &@${httpAlias}.FetchInput,
-  http_method? : String,
+  http_method? : @${httpAlias}.Method,
   headers? : &@${httpAlias}.ToHeaders,
   body? : Bytes,
 ) -> @${httpAlias}.Response raise @workers.CfError {
@@ -374,7 +374,7 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
       `pub async fn ${clientName}::fetch(
   self : ${clientName},
   input : &@${httpAlias}.FetchInput,
-  http_method? : String,
+  http_method? : @${httpAlias}.Method,
   headers? : &@${httpAlias}.ToHeaders,
   body? : Bytes,
 ) -> @${httpAlias}.Response raise @workers.CfError {
@@ -479,6 +479,9 @@ function assembleContent({
 }`);
   items.push(`pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
   self.env
+}`);
+  items.push(`pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
 }`);
 
   // Guard against AppEnv accessor name collisions (e.g. `FOO_BAR` and `FooBar`

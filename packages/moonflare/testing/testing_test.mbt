@@ -26,7 +26,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       assert_eq(sql_raw.one(), Some([@workers.SqlValue::Int(3L)]))
       let upstream = @http.fetch(
         "https://api.example.com/echo",
-        http_method="POST",
+        http_method=Post,
         body=req.bytes(),
       )
       @http.Response::json(

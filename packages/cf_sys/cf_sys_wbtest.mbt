@@ -107,7 +107,7 @@ test "Int64 JS conversion handles safe numbers, bigint, and rejects invalid" {
 test "dataStruct from_js_value decodes D1Result, VectorizeVector, and R2Objects directly" {
   let d1 = D1Result::from_js_value(test_make_d1_result())
   assert_eq(d1.success, true)
-  assert_eq(d1.meta.rows_read, 2.0)
+  assert_eq(d1.meta.rows_read, 2)
   assert_eq(d1.meta.served_by_region, Some("WNAM"))
   assert_eq(d1.results.length(), 2)
   assert_eq(js_as_string(js_object_get(d1.results[0], "note")), "alpha")
@@ -142,9 +142,9 @@ test "generated constructors and static methods work on global Web APIs" {
   assert_true(!js_is_nullish(fd.as_js_value()))
 
   let resp = Response::static_json(js_from_string("ok"))
-  assert_eq(resp.status(), 200.0)
-  let redir = Response::redirect("https://example.com/", status=302.0)
-  assert_eq(redir.status(), 302.0)
+  assert_eq(resp.status(), 200)
+  let redir = Response::redirect("https://example.com/", status=302)
+  assert_eq(redir.status(), 302)
   let err_resp = Response::error()
   assert_eq(err_resp.type_(), "error")
 
@@ -156,7 +156,7 @@ test "generated constructors and static methods work on global Web APIs" {
   let sp = url.search_params()
   assert_eq(sp.get("a"), Some("1"))
   assert_eq(sp.get_all("a"), ["1", "3"])
-  assert_eq(sp.size(), 3.0)
+  assert_eq(sp.size(), 3)
 }
 
 ///|
@@ -221,7 +221,7 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
   assert_eq(item.exceptions[0].message, "boom")
   let fetch_info = TraceItemFetchEventInfo::from_js_value(item.event)
   assert_eq(fetch_info.request.method_, "GET")
-  assert_eq(fetch_info.response.map(fn(r) { r.status }), Some(200.0))
+  assert_eq(fetch_info.response.map(fn(r) { r.status }), Some(200))
 
   let cf = IncomingRequestCfProperties::from_js_value(test_make_incoming_cf())
   assert_eq(cf.colo, Some("YVR"))
@@ -231,7 +231,7 @@ test "TraceItem, IncomingRequestCfProperties, RequestInitCfProperties, and Email
 
   let cf_init = RequestInitCfProperties::new(
     cache_everything=true,
-    cache_ttl=60.0,
+    cache_ttl=60,
     polish=RequestInitCfPropertiesPolish::Lossless,
   ).to_js_value()
   assert_eq(js_as_bool(js_object_get(cf_init, "cacheEverything")), true)
@@ -512,7 +512,7 @@ async test "D1 SqlQuery helpers and bind_params bind native types and decode row
   q_insert <+ "INSERT INTO users (name, note, data) VALUES (\{"'; DROP"}, \{none_str}, \{b"\x01\xff"})"
   let run_res = db.run_query(q_insert)
   assert_eq(run_res.success, true)
-  assert_eq(run_res.meta.changes, 1.0)
+  assert_eq(run_res.meta.changes, 1)
 
   let _ = db
     .prepare("INSERT INTO mix VALUES (?, ?, ?, ?, ?)")
@@ -669,12 +669,12 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   let _ = q.send_text("plain-msg")
   let _ = q.send_text(
     "delayed-msg",
-    options=QueueSendOptions::new(delay_seconds=5.0),
+    options=QueueSendOptions::new(delay_seconds=5),
   )
   let _ = q.send_json({ "event": "signup" })
   let _ = q.send_batch_values(
     [({ id: 1, name: "a" } : TestRecord), { id: 2, name: "b" }],
-    options=QueueSendBatchOptions::new(delay_seconds=15.0),
+    options=QueueSendBatchOptions::new(delay_seconds=15),
   )
 
   // Vectorize helpers
@@ -686,9 +686,9 @@ async test "cf_sys ergonomic helpers (KV metadata, R2 JSON, Queue text/json/batc
   assert_eq(ins.mutation_id, "mut-insert-1")
   let matches = vec.query_vector(
     [0.1, 0.2, 0.3],
-    options=VectorizeQueryOptions::new(top_k=5.0),
+    options=VectorizeQueryOptions::new(top_k=5),
   )
-  assert_eq(matches.count, 1.0)
+  assert_eq(matches.count, 1)
   assert_eq(matches.matches[0].id, "doc-1")
 
   // Ai run_json / run_as helpers
@@ -1217,7 +1217,7 @@ test "InstanceStatus output_json, output_as, error_json, and to_json" {
 }
 
 ///|
-test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInput option traits" {
+test "HeadersInput, JsInput, VectorizeReturnMetadata, and AnalyticsDataInput option traits" {
   // HeadersInput via Map, Array pairs, Headers, and JsValue
   let h_map = Headers::from({ "x-one": "1", "x-two": "2" })
   assert_eq(h_map.get("x-one"), Some("1"))
@@ -1227,7 +1227,7 @@ test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInpu
     ("set-cookie", "a=1; Path=/"),
     ("set-cookie", "b=2; HttpOnly"),
   ]
-  let resp_init = ResponseInit::new(status=200.0, headers=dup_pairs)
+  let resp_init = ResponseInit::new(status=200, headers=dup_pairs)
   let resp = Response::new(body=js_from_string("ok"), init=resp_init)
   assert_eq(resp.headers().get_set_cookie(), [
     "a=1; Path=/", "b=2; HttpOnly",
@@ -1237,9 +1237,9 @@ test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInpu
   let req = Request::new(js_from_string("https://example.com/"), init=req_init)
   assert_eq(req.headers().get("x-req"), Some("yes"))
 
-  // JsInput + VectorizeReturnMetadataInput
+  // JsInput + VectorizeReturnMetadata
   let kv_opts = KVNamespacePutOptions::new(
-    expiration_ttl=60.0,
+    expiration_ttl=60,
     metadata={ "version": 2 },
   ).to_js_value()
   assert_eq(
@@ -1257,8 +1257,8 @@ test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInpu
   )
 
   let vec_opts = VectorizeQueryOptions::new(
-    top_k=4.0,
-    return_metadata="all",
+    top_k=4,
+    return_metadata=All,
     filter={ "kind": "doc" },
   ).to_js_value()
   assert_eq(js_as_string(js_object_get(vec_opts, "returnMetadata")), "all")
@@ -1267,8 +1267,14 @@ test "HeadersInput, JsInput, VectorizeReturnMetadataInput, and AnalyticsDataInpu
     ({ "kind": "doc" } : Json),
   )
 
-  let vec_bool = VectorizeQueryOptions::new(return_metadata=true).to_js_value()
-  assert_eq(js_as_bool(js_object_get(vec_bool, "returnMetadata")), true)
+  let vec_indexed = VectorizeQueryOptions::new(return_metadata=Indexed).to_js_value()
+  assert_eq(
+    js_as_string(js_object_get(vec_indexed, "returnMetadata")),
+    "indexed",
+  )
+
+  let vec_none = VectorizeQueryOptions::new(return_metadata=None).to_js_value()
+  assert_eq(js_as_bool(js_object_get(vec_none, "returnMetadata")), false)
 
   let vec_item = VectorizeVector::new(
     id="v-1",
@@ -1492,4 +1498,121 @@ async test "SqlQuery::validate catches interpolations in single quotes and comme
     CfError(msg, ..) => append_into_quote.val = Some(msg)
   }
   assert_true(append_into_quote.val.unwrap_or("").contains("single quotes"))
+}
+
+///|
+extern "js" fn test_make_method_trait_mocks() -> JsValue =
+  #| () => {
+  #|   const calls = [];
+  #|   return {
+  #|     calls,
+  #|     span: {
+  #|       setAttributes(attrs) { calls.push(["setAttributes", attrs]); return this; },
+  #|       recordException(ex) { calls.push(["recordException", ex]); },
+  #|     },
+  #|     browser: {
+  #|       async quickAction(action, opts) {
+  #|         calls.push(["quickAction", action, opts]);
+  #|         return new Response("ok", { status: 200 });
+  #|       },
+  #|     },
+  #|     repo: {
+  #|       async readFile(args) {
+  #|         calls.push(["readFile", args]);
+  #|         return new Blob(["hello"], { type: "text/plain" });
+  #|       },
+  #|     },
+  #|     pipeline: {
+  #|       async send(records) { calls.push(["send", records]); },
+  #|     },
+  #|     analytics: {
+  #|       writeDataPoint(ev) { calls.push(["writeDataPoint", ev]); },
+  #|     },
+  #|     media: {
+  #|       transform(t) {
+  #|         calls.push(["media.transform", t]);
+  #|         return {
+  #|           output(o) {
+  #|             calls.push(["media.output", o]);
+  #|             return { contentType() { return "image/jpeg"; } };
+  #|           },
+  #|         };
+  #|       },
+  #|     },
+  #|     hyperdrive: {
+  #|       host: "pg.internal",
+  #|       port: 5432,
+  #|       database: "app",
+  #|     },
+  #|   };
+  #| }
+
+///|
+async test "CryptoAlgorithm on SubtleCrypto + JsInput methods + positional Media/Analytics + Hyperdrive::port Int" {
+  // Real Web Crypto subtle digest + HMAC sign/verify using String and Map/Json CryptoAlgorithm
+  let subtle = crypto().subtle()
+  let payload = js_from_bytes(b"moonflare-crypto")
+  let digest = subtle.digest("SHA-256", payload)
+  assert_eq(digest.length(), 32)
+  let digest_obj = subtle.digest({ "name": "SHA-256" }, payload)
+  assert_eq(digest, digest_obj)
+
+  let key = subtle.import_key(
+    "raw",
+    js_from_bytes(b"super-secret-hmac-key"),
+    ({ "name": "HMAC", "hash": "SHA-256" } : Json),
+    false,
+    ["sign", "verify"],
+  )
+  let sig = subtle.sign("HMAC", key, payload)
+  let ok = subtle.verify("HMAC", key, js_from_bytes(sig), payload)
+  assert_eq(ok, true)
+
+  // JsInput methods + positional Media/Analytics + Hyperdrive::port() -> Int
+  let m = test_make_method_trait_mocks()
+  let span = Span::from_js_value(js_object_get(m, "span"))
+  span
+  ..set_attributes({ "http.method": "GET", "env": "prod" })
+  .record_exception("timeout")
+
+  let browser = BrowserRun::from_js_value(js_object_get(m, "browser"))
+  let shot = browser.quick_action("screenshot", { "url": "https://example.com" })
+  assert_eq(shot.status(), 200)
+
+  let repo = ArtifactsRepo::from_js_value(js_object_get(m, "repo"))
+  let blob = repo.read_file({ "ref": "main", "path": "README.md" })
+  assert_true(blob is Some(_))
+
+  let pipeline = Pipeline::from_js_value(js_object_get(m, "pipeline"))
+  pipeline.send([{ "event": "click", "page": "home" }])
+
+  let ae = AnalyticsEngineDataset::from_js_value(js_object_get(m, "analytics"))
+  ae.write_data_point(
+    AnalyticsEngineDataPoint::new(blobs=["evt"], doubles=[1.0]),
+  )
+
+  let media = MediaTransformer::from_js_value(js_object_get(m, "media"))
+  let out = media
+    .transform(MediaTransformationInputOptions::new(width=320, fit=Cover))
+    .output(MediaTransformationOutputOptions::new(mode=Frame, format=Jpg))
+  assert_eq(out.content_type(), "image/jpeg")
+
+  let hd = Hyperdrive::from_js_value(js_object_get(m, "hyperdrive"))
+  let port : Int = hd.port()
+  assert_eq(port, 5432)
+
+  let recorded = js_to_json_lossy(js_object_get(m, "calls"))
+  assert_eq(
+    recorded,
+    ([
+      ["setAttributes", { "http.method": "GET", "env": "prod" }],
+      ["recordException", "timeout"],
+      ["quickAction", "screenshot", { "url": "https://example.com" }],
+      ["readFile", { "ref": "main", "path": "README.md" }],
+      ["send", [{ "event": "click", "page": "home" }]],
+      ["writeDataPoint", { "blobs": ["evt"], "doubles": [1] }],
+      ["media.transform", { "width": 320, "fit": "cover" }],
+      ["media.output", { "mode": "frame", "format": "jpg" }],
+    ] : Json),
+  )
 }

@@ -99,26 +99,50 @@ extern "js" fn js_global_fetch_unified(
   #| }
 
 ///|
+/// Redirect handling policy for `@http.fetch` (`RequestRedirect`: `"follow"`,
+/// `"error"`, or `"manual"`).
+#derive(Eq, Debug)
+pub(all) enum FetchRedirect {
+  Follow
+  Error
+  Manual
+}
+
+///|
+pub fn FetchRedirect::to_string(self : FetchRedirect) -> String {
+  match self {
+    Follow => "follow"
+    Error => "error"
+    Manual => "manual"
+  }
+}
+
+///|
+pub impl Show for FetchRedirect with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
 /// Send an outbound HTTP request and return the native streaming `Response`.
 ///
 /// Accepts any `&FetchInput` (`String`, `Url`, or `Request`):
-/// - For `String` or `Url`: `http_method=None` defaults to `"GET"`.
+/// - For `String` or `Url`: omitting `http_method` defaults to `Get`.
 /// - For `Request`: omitting `http_method`, `headers`, or `body` preserves the
 ///   incoming `Request`'s method, headers, streaming body, and WebSocket
 ///   upgrade headers untouched; passing `http_method`, `headers`, or `body`
 ///   overrides them cleanly (matching Web `fetch(request, init)` 1-to-1).
 pub async fn fetch(
   input : &FetchInput,
-  http_method? : String,
+  http_method? : Method,
   headers? : &ToHeaders,
   body? : Bytes,
   cf? : @cf_sys.RequestInitCfProperties,
   timeout_ms? : Int,
-  redirect? : String,
+  redirect? : FetchRedirect,
 ) -> Response raise @cf_sys.CfError {
   let js_input = input.to_fetch_js()
   let method_arg = match http_method {
-    Some(m) => @cf_sys.js_from_string(m)
+    Some(m) => @cf_sys.js_from_string(m.to_string())
     None => @cf_sys.js_undefined()
   }
   let headers_arg = match headers {
@@ -138,7 +162,7 @@ pub async fn fetch(
     None => @cf_sys.js_undefined()
   }
   let redirect_arg = match redirect {
-    Some(r) => @cf_sys.js_from_string(r)
+    Some(r) => @cf_sys.js_from_string(r.to_string())
     None => @cf_sys.js_undefined()
   }
   let resp = @cf_sys.await_promise(

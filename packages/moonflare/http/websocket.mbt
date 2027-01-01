@@ -71,7 +71,7 @@ pub fn WebSocket::close(
   code~ : Int32 = 1000,
   reason~ : String = "",
 ) -> Unit raise @cf_sys.CfError {
-  self.raw.close(code=code.to_double(), reason~)
+  self.raw.close(code~, reason~)
 }
 
 ///|

@@ -56,13 +56,13 @@ extern "js" fn js_fetcher_fetch_unified(
 async fn fetcher_fetch_unified(
   fetcher : @cf_sys.JsValue,
   input : &@http.FetchInput,
-  http_method : String?,
+  http_method : @http.Method?,
   headers : &@http.ToHeaders?,
   body : Bytes?,
 ) -> @http.Response raise @cf_sys.CfError {
   let js_input = input.to_fetch_js()
   let method_arg = match http_method {
-    Some(m) => @cf_sys.js_from_string(m)
+    Some(m) => @cf_sys.js_from_string(m.to_string())
     None => @cf_sys.js_undefined()
   }
   let headers_arg = match headers {

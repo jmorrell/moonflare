@@ -58,14 +58,42 @@ extern "js" fn js_tcp_close(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
   #| })();
 
 ///|
+/// TLS transport mode for Cloudflare TCP sockets (`connect()`).
+#derive(Eq, Debug)
+pub(all) enum SecureTransport {
+  Off
+  On
+  StartTls
+}
+
+///|
+pub fn SecureTransport::to_string(self : SecureTransport) -> String {
+  match self {
+    Off => "off"
+    On => "on"
+    StartTls => "starttls"
+  }
+}
+
+///|
+pub impl Show for SecureTransport with output(self, logger) {
+  logger.write_string(self.to_string())
+}
+
+///|
 pub async fn connect_tcp(
   hostname : String,
   port : Int32,
-  secure_transport~ : String = "off",
+  secure_transport~ : SecureTransport = Off,
   allow_half_open~ : Bool = false,
 ) -> TcpSocket raise @cf_sys.CfError {
   let raw = @cf_sys.await_promise(
-    js_tcp_connect(hostname, port, secure_transport, allow_half_open),
+    js_tcp_connect(
+      hostname,
+      port,
+      secure_transport.to_string(),
+      allow_half_open,
+    ),
   )
   { state: raw, }
 }

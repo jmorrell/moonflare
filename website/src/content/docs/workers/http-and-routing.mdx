@@ -42,7 +42,7 @@ pub async fn fetch(
 | `http_method` | `Method` | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Head`, `Options`, `Other(String)` |
 | `url` | `Url` | Native V8 `URL`-backed; fields `raw`, `scheme`, `host`, `pathname`, `search`, plus `raw_url() -> @cf.URL` |
 | `header` / `headers` / `headers_all` | `(Self, String) -> String?` / `(Self) -> Headers` / `(Self, String) -> Array[String]` | Case-insensitive lookup into request [`Headers`](https://developers.cloudflare.com/workers/runtime-apis/headers/) |
-| `query` / `query_all` | `(Self, String) -> String?` / `(Self, String) -> Array[String]` | Decoded query parameters from `req.url` |
+| `query` / `query_all` / `query_int` | `(Self, String) -> String?` / `(Self, String) -> Array[String]` / `(Self, String, Int) -> Int` | Decoded query parameters from `req.url` (`query_int` parses an `Int` with a fallback default) |
 | `param` | `(Self, String) -> String?` | Route parameter set by `@router.Router` |
 | `set_local` / `get_local` / `remove_local` | `(Self, TypedKey[T], T) -> Unit` / `(Self, TypedKey[T]) -> T?` / `(Self, TypedKey[T]) -> Unit` | Type-safe per-request locals shared across middleware and mounted sub-routers |
 | `with_pathname` | `(Self, String) -> Self` | Request view with replaced `url.pathname` and shared locals |
@@ -61,7 +61,7 @@ Access headers, query parameters, and typed Cloudflare metadata directly via `re
 
 ```moonbit
 let auth = req.header("authorization")
-let page = req.url.query_int("page", 1)
+let page = req.query_int("page", 1)
 let cf = req.cf()
 let colo = cf.colo.unwrap_or("unknown")
 let country = cf.country.unwrap_or("XX")
@@ -113,18 +113,19 @@ let cookie = @http.SetCookie::new(
   path="/",
   http_only=true,
   secure=true,
-  same_site="Lax",
+  same_site=Lax,
 )
 @http.Response::text("ok").with_cookie(cookie)
 ```
 
-`@http.parse_cookies(raw)` is also available for raw `Cookie` header strings, and `SetCookie::to_header_value_checked()` validates cookie syntax before serialization.
+`same_site` accepts `@http.SameSite` (`Strict | Lax | None`, supporting bare-enum shorthand). `@http.parse_cookies(raw)` is also available for raw `Cookie` header strings, and `SetCookie::to_header_value_checked()` validates cookie syntax before serialization.
 
 ## Response & `&@http.ToHeaders`
 
-Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `headers? : &@http.ToHeaders`. Three types implement `ToHeaders` out of the box:
+Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `headers? : &@http.ToHeaders`. Four types implement `ToHeaders` out of the box:
 
 - `@http.Headers` — full mutable header collection (including duplicate `Set-Cookie` headers via `append`)
+- `@cf.Headers` — raw Cloudflare/V8 `Headers` handle (preserving duplicate `Set-Cookie` headers)
 - `Array[(String, String)]` — e.g. `headers=[("cache-control", "private, max-age=60"), ("vary", "Cookie")]`
 - `Map[String, String]` — e.g. `headers={ "x-tenant": user.id, "x-cache": "MISS" }`
 
@@ -139,8 +140,8 @@ Every response constructor, `Request::new`, and outbound/RPC `fetch` accepts `he
 | `Response::bytes` | `(Bytes, status? : Int, content_type? : String, headers? : &ToHeaders) -> Response` | `status=200`, `application/octet-stream` |
 | `Response::new` | `(Bytes, status? : Int, headers? : &ToHeaders) -> Response` | `status=200` |
 | `Response::redirect` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=302`, sets `location` |
-| `Response::not_found` | `(msg? : String) -> Response` | `status=404`, default message `"Not Found"` |
-| `Response::error` | `(String, status? : Int) -> Response` | `status=500` |
+| `Response::not_found` | `(msg? : String, headers? : &ToHeaders) -> Response` | `status=404`, default message `"Not Found"` |
+| `Response::error` | `(String, status? : Int, headers? : &ToHeaders) -> Response` | `status=500` |
 | `Response::stream` | `(ReadableStream, status? : Int, headers? : &ToHeaders, content_type? : String) -> Response` | Streaming body |
 | `Response::sse` | `async (async (SseWriter) -> Unit, status? : Int, headers? : &ToHeaders) -> Response raise @cf.CfError` | `text/event-stream; charset=utf-8` |
 | `Response::with_header` / `with_appended_header` | `(Self, String, String) -> Self` | Sets/replaces or appends a header |

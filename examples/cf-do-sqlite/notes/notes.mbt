@@ -18,10 +18,16 @@ pub struct Notes {
 }
 
 ///|
-/// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object and runs
-/// once per instance wake-up to initialize the SQLite schema atomically inside
-/// `ctx.storage.transaction_sync`, tracking `schema_version` in sync `storage.kv`.
-pub impl @workers.DurableObject for Notes with fn init(ctx, _env) {
+/// Explicit opt-in: marks `Notes` as a Cloudflare Durable Object.
+pub impl @workers.DurableObject for Notes
+
+///|
+/// Runs once per instance wake-up to initialize the SQLite schema atomically
+/// inside `ctx.storage.transaction_sync`, tracking `schema_version` in sync `storage.kv`.
+pub fn Notes::init(
+  ctx : @workers.DurableObjectContext,
+  _env : @workers.Env,
+) -> Notes raise Error {
   ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {

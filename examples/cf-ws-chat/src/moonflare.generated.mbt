@@ -15,6 +15,11 @@ pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
 }
 
 ///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
+
+///|
 pub fn AppEnv::rooms(self : AppEnv) -> ChatRoomNamespace {
   { ns: @workers.durable_object(self.env, "ROOMS"), }
 }
@@ -59,7 +64,7 @@ struct ChatRoomStub {
 pub async fn ChatRoomStub::fetch(
   self : ChatRoomStub,
   input : &@http.FetchInput,
-  http_method? : String,
+  http_method? : @http.Method,
   headers? : &@http.ToHeaders,
   body? : Bytes,
 ) -> @http.Response raise @workers.CfError {

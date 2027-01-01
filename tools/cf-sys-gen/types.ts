@@ -60,7 +60,11 @@ export interface Manifest {
   extraSourceDts?: ExtraSourceDtsSpec[];
   enumNames?: Record<string, string>;
   enumVariants?: Record<string, Record<string, string>>;
+  customEnums?: string[];
   optionFieldTraits?: Record<string, OptionFieldTraitSpec>;
+  methodParamTraits?: Record<string, OptionFieldTraitSpec>;
+  typeOverrides?: Record<string, string>;
+  requiredParams?: string[];
   singletons?: SingletonIr[];
   globalSingletons?: GlobalSingletonSpec[];
   globalFunctions?: GlobalFunctionSpec[];
@@ -85,6 +89,7 @@ export interface ParamIr {
   optional: boolean;
   rest: boolean;
   type: IrType;
+  inputTrait?: OptionFieldTraitSpec;
 }
 
 export interface CallableIr {

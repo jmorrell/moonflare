@@ -127,8 +127,8 @@ extern "js" fn ffi_span_set_attributes(self : Span, attributes : JsValue) -> JsV
   #| }
 
 ///|
-pub fn Span::set_attributes(self : Span, attributes : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_span_set_attributes(self, attributes))
+pub fn Span::set_attributes(self : Span, attributes : &JsInput) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_span_set_attributes(self, attributes.to_js_input()))
   { let _ = raw
   () }
 }
@@ -141,8 +141,8 @@ extern "js" fn ffi_span_record_exception(self : Span, exception : JsValue) -> Js
   #| }
 
 ///|
-pub fn Span::record_exception(self : Span, exception : JsValue) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_span_record_exception(self, exception))
+pub fn Span::record_exception(self : Span, exception : &JsInput) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_span_record_exception(self, exception.to_js_input()))
   { let _ = raw
   () }
 }
@@ -905,8 +905,8 @@ extern "js" fn ffi_pipeline_send(self : Pipeline, records : JsValue) -> JsPromis
 
 ///|
 /// The Pipeline interface represents the type of a binding to a Pipeline
-pub async fn Pipeline::send(self : Pipeline, records : JsValue) -> Unit raise CfError {
-  let raw = await_promise(ffi_pipeline_send(self, records))
+pub async fn Pipeline::send(self : Pipeline, records : &JsInput) -> Unit raise CfError {
+  let raw = await_promise(ffi_pipeline_send(self, records.to_js_input()))
   { let _ = raw
   () }
 }
@@ -2204,14 +2204,14 @@ pub fn R2MultipartUpload::upload_id(self : R2MultipartUpload) -> String raise Cf
 }
 
 ///|
-extern "js" fn ffi_r2_multipart_upload_upload_part(self : R2MultipartUpload, part_number : Double, value : JsValue, options : JsValue) -> JsPromise =
+extern "js" fn ffi_r2_multipart_upload_upload_part(self : R2MultipartUpload, part_number : Int, value : JsValue, options : JsValue) -> JsPromise =
   #| (self, part_number, value, options) => {
   #|   try { return Promise.resolve((() => { const __a = [part_number, value, options]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["uploadPart"](...__a); })()); }
   #|   catch (e) { return Promise.reject(e); }
   #| }
 
 ///|
-pub async fn R2MultipartUpload::upload_part(self : R2MultipartUpload, part_number : Double, value : JsValue, options? : JsValue) -> R2UploadedPart raise CfError {
+pub async fn R2MultipartUpload::upload_part(self : R2MultipartUpload, part_number : Int, value : JsValue, options? : JsValue) -> R2UploadedPart raise CfError {
   let raw = await_promise(ffi_r2_multipart_upload_upload_part(self, part_number, value, js_opt_to_js(options)))
   R2UploadedPart::from_js_value(raw)
 }
@@ -3185,9 +3185,9 @@ extern "js" fn ffi_response_get_status(self : Response) -> JsValue =
 
 ///|
 /// The **`status`** read-only property of the Response interface contains the HTTP status codes of the response. [MDN Reference](https://developer.mozilla.org/docs/Web/API/Response/status)
-pub fn Response::status(self : Response) -> Double raise CfError {
+pub fn Response::status(self : Response) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_response_get_status(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|
@@ -3341,8 +3341,8 @@ extern "js" fn ffi_response_static_redirect(url : String, status : JsValue) -> J
   #| }
 
 ///|
-pub fn Response::redirect(url : String, status? : Double) -> Response raise CfError {
-  let raw = unwrap_ffi_result(ffi_response_static_redirect(url, match status { Some(v) => js_from_double(v); None => js_undefined() }))
+pub fn Response::redirect(url : String, status? : Int) -> Response raise CfError {
+  let raw = unwrap_ffi_result(ffi_response_static_redirect(url, match status { Some(v) => js_from_int(v); None => js_undefined() }))
   Response::from_js_value(raw)
 }
 
@@ -3891,9 +3891,9 @@ extern "js" fn ffi_url_search_params_get_size(self : URLSearchParams) -> JsValue
 
 ///|
 /// The **`size`** read-only property of the URLSearchParams interface indicates the total number of search parameter entries. [MDN Reference](https://developer.mozilla.org/docs/Web/API/URLSearchParams/size)
-pub fn URLSearchParams::size(self : URLSearchParams) -> Double raise CfError {
+pub fn URLSearchParams::size(self : URLSearchParams) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_url_search_params_get_size(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|
@@ -4255,7 +4255,7 @@ pub fn AbortSignal::abort(reason? : JsValue) -> AbortSignal raise CfError {
 }
 
 ///|
-extern "js" fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue =
+extern "js" fn ffi_abort_signal_static_timeout(delay : Int) -> JsValue =
   #| (delay) => {
   #|   try { return { ok: true, value: globalThis["AbortSignal"]["timeout"](delay) }; }
   #|   catch (e) { return { ok: false, error: e }; }
@@ -4263,7 +4263,7 @@ extern "js" fn ffi_abort_signal_static_timeout(delay : Double) -> JsValue =
 
 ///|
 /// The **`AbortSignal.timeout()`** static method returns an AbortSignal that will automatically abort after a specified time. [MDN Reference](https://developer.mozilla.org/docs/Web/API/AbortSignal/timeout_static)
-pub fn AbortSignal::timeout(delay : Double) -> AbortSignal raise CfError {
+pub fn AbortSignal::timeout(delay : Int) -> AbortSignal raise CfError {
   let raw = unwrap_ffi_result(ffi_abort_signal_static_timeout(delay))
   AbortSignal::from_js_value(raw)
 }
@@ -4366,9 +4366,9 @@ extern "js" fn ffi_web_socket_get_ready_state(self : WebSocket) -> JsValue =
 
 ///|
 /// The **`WebSocket.readyState`** read-only property returns the current state of the WebSocket connection. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/readyState)
-pub fn WebSocket::ready_state(self : WebSocket) -> Double raise CfError {
+pub fn WebSocket::ready_state(self : WebSocket) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_web_socket_get_ready_state(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|
@@ -4609,8 +4609,8 @@ extern "js" fn ffi_web_socket_close(self : WebSocket, code : JsValue, reason : J
 
 ///|
 /// The **`WebSocket.close()`** method closes the WebSocket connection or connection attempt, if any. If the connection is already CLOSED, this method does nothing. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebSocket/close)
-pub fn WebSocket::close(self : WebSocket, code? : Double, reason? : String) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_web_socket_close(self, match code { Some(v) => js_from_double(v); None => js_undefined() }, string_opt_to_js(reason)))
+pub fn WebSocket::close(self : WebSocket, code? : Int, reason? : String) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_web_socket_close(self, match code { Some(v) => js_from_int(v); None => js_undefined() }, string_opt_to_js(reason)))
   { let _ = raw
   () }
 }
@@ -5043,14 +5043,14 @@ pub async fn WritableStreamDefaultWriter::close(self : WritableStreamDefaultWrit
 ///|
 extern "js" fn ffi_writable_stream_default_writer_write(self : WritableStreamDefaultWriter, chunk : JsValue) -> JsPromise =
   #| (self, chunk) => {
-  #|   try { return Promise.resolve((() => { const __a = [chunk]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["write"](...__a); })()); }
+  #|   try { return Promise.resolve(self["write"](chunk)); }
   #|   catch (e) { return Promise.reject(e); }
   #| }
 
 ///|
 /// The **`write()`** method of the WritableStreamDefaultWriter interface writes a passed chunk of data to a WritableStream and its underlying sink, then returns a Promise that resolves to indicate the success or failure of the write operation. [MDN Reference](https://developer.mozilla.org/docs/Web/API/WritableStreamDefaultWriter/write)
-pub async fn WritableStreamDefaultWriter::write(self : WritableStreamDefaultWriter, chunk? : JsValue) -> Unit raise CfError {
-  let raw = await_promise(ffi_writable_stream_default_writer_write(self, js_opt_to_js(chunk)))
+pub async fn WritableStreamDefaultWriter::write(self : WritableStreamDefaultWriter, chunk : JsValue) -> Unit raise CfError {
+  let raw = await_promise(ffi_writable_stream_default_writer_write(self, chunk))
   { let _ = raw
   () }
 }
@@ -5166,8 +5166,8 @@ extern "js" fn ffi_subtle_crypto_encrypt(self : SubtleCrypto, algorithm : JsValu
 
 ///|
 /// The **`encrypt()`** method of the SubtleCrypto interface encrypts data. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/encrypt)
-pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, plain_text : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_encrypt(self, algorithm, key, plain_text))
+pub async fn SubtleCrypto::encrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, plain_text : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_encrypt(self, algorithm.to_js_algorithm(), key, plain_text))
   js_as_bytes(raw)
 }
 
@@ -5180,8 +5180,8 @@ extern "js" fn ffi_subtle_crypto_decrypt(self : SubtleCrypto, algorithm : JsValu
 
 ///|
 /// The **`decrypt()`** method of the SubtleCrypto interface decrypts some encrypted data. It takes as arguments a key to decrypt with, some optional extra parameters, and the data to decrypt (also known as "ciphertext"). It returns a Promise which will be fulfilled with the decrypted data (also known as "plaintext"). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/decrypt)
-pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, cipher_text : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_decrypt(self, algorithm, key, cipher_text))
+pub async fn SubtleCrypto::decrypt(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, cipher_text : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_decrypt(self, algorithm.to_js_algorithm(), key, cipher_text))
   js_as_bytes(raw)
 }
 
@@ -5194,8 +5194,8 @@ extern "js" fn ffi_subtle_crypto_sign(self : SubtleCrypto, algorithm : JsValue, 
 
 ///|
 /// The **`sign()`** method of the SubtleCrypto interface generates a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/sign)
-pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, data : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_sign(self, algorithm, key, data))
+pub async fn SubtleCrypto::sign(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, data : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_sign(self, algorithm.to_js_algorithm(), key, data))
   js_as_bytes(raw)
 }
 
@@ -5208,8 +5208,8 @@ extern "js" fn ffi_subtle_crypto_verify(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`verify()`** method of the SubtleCrypto interface verifies a digital signature. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/verify)
-pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : JsValue, key : CryptoKey, signature : JsValue, data : JsValue) -> Bool raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_verify(self, algorithm, key, signature, data))
+pub async fn SubtleCrypto::verify(self : SubtleCrypto, algorithm : &CryptoAlgorithm, key : CryptoKey, signature : JsValue, data : JsValue) -> Bool raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_verify(self, algorithm.to_js_algorithm(), key, signature, data))
   js_as_bool(raw)
 }
 
@@ -5222,8 +5222,8 @@ extern "js" fn ffi_subtle_crypto_digest(self : SubtleCrypto, algorithm : JsValue
 
 ///|
 /// The **`digest()`** method of the SubtleCrypto interface generates a digest of the given data, using the specified hash function. A digest is a short fixed-length value derived from some variable-length input. Cryptographic digests should exhibit collision-resistance, meaning that it's hard to come up with two different inputs that have the same digest value. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest)
-pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : JsValue, data : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_digest(self, algorithm, data))
+pub async fn SubtleCrypto::digest(self : SubtleCrypto, algorithm : &CryptoAlgorithm, data : JsValue) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_digest(self, algorithm.to_js_algorithm(), data))
   js_as_bytes(raw)
 }
 
@@ -5236,8 +5236,8 @@ extern "js" fn ffi_subtle_crypto_generate_key(self : SubtleCrypto, algorithm : J
 
 ///|
 /// The **`generateKey()`** method of the SubtleCrypto interface is used to generate a new key (for symmetric algorithms) or key pair (for public-key algorithms). [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/generateKey)
-pub async fn SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_generate_key(self, algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::generate_key(self : SubtleCrypto, algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> JsValue raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_generate_key(self, algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   raw
 }
 
@@ -5250,8 +5250,8 @@ extern "js" fn ffi_subtle_crypto_derive_key(self : SubtleCrypto, algorithm : JsV
 
 ///|
 /// The **`deriveKey()`** method of the SubtleCrypto interface can be used to derive a secret key from a master key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveKey)
-pub async fn SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, derived_key_algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_derive_key(self, algorithm, base_key, derived_key_algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::derive_key(self : SubtleCrypto, algorithm : &CryptoAlgorithm, base_key : CryptoKey, derived_key_algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_derive_key(self, algorithm.to_js_algorithm(), base_key, derived_key_algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   CryptoKey::from_js_value(raw)
 }
 
@@ -5264,8 +5264,8 @@ extern "js" fn ffi_subtle_crypto_derive_bits(self : SubtleCrypto, algorithm : Js
 
 ///|
 /// The **`deriveBits()`** method of the SubtleCrypto interface can be used to derive an array of bits from a base key. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/deriveBits)
-pub async fn SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : JsValue, base_key : CryptoKey, length? : Double) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_derive_bits(self, algorithm, base_key, match length { Some(v) => js_from_double(v); None => js_undefined() }))
+pub async fn SubtleCrypto::derive_bits(self : SubtleCrypto, algorithm : &CryptoAlgorithm, base_key : CryptoKey, length? : Int) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_derive_bits(self, algorithm.to_js_algorithm(), base_key, match length { Some(v) => js_from_int(v); None => js_undefined() }))
   js_as_bytes(raw)
 }
 
@@ -5278,8 +5278,8 @@ extern "js" fn ffi_subtle_crypto_import_key(self : SubtleCrypto, format : String
 
 ///|
 /// The **`importKey()`** method of the SubtleCrypto interface imports a key: that is, it takes as input a key in an external, portable format and gives you a CryptoKey object that you can use in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/importKey)
-pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_import_key(self, format, key_data, algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::import_key(self : SubtleCrypto, format : String, key_data : JsValue, algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_import_key(self, format, key_data, algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   CryptoKey::from_js_value(raw)
 }
 
@@ -5306,8 +5306,8 @@ extern "js" fn ffi_subtle_crypto_wrap_key(self : SubtleCrypto, format : String, 
 
 ///|
 /// The **`wrapKey()`** method of the SubtleCrypto interface "wraps" a key. This means that it exports the key in an external, portable format, then encrypts the exported key. Wrapping a key helps protect it in untrusted environments, such as inside an otherwise unprotected data store or in transmission over an unprotected network. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/wrapKey)
-pub async fn SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : CryptoKey, wrapping_key : CryptoKey, wrap_algorithm : JsValue) -> Bytes raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_wrap_key(self, format, key, wrapping_key, wrap_algorithm))
+pub async fn SubtleCrypto::wrap_key(self : SubtleCrypto, format : String, key : CryptoKey, wrapping_key : CryptoKey, wrap_algorithm : &CryptoAlgorithm) -> Bytes raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_wrap_key(self, format, key, wrapping_key, wrap_algorithm.to_js_algorithm()))
   js_as_bytes(raw)
 }
 
@@ -5320,8 +5320,8 @@ extern "js" fn ffi_subtle_crypto_unwrap_key(self : SubtleCrypto, format : String
 
 ///|
 /// The **`unwrapKey()`** method of the SubtleCrypto interface "unwraps" a key. This means that it takes as its input a key that has been exported and then encrypted (also called "wrapped"). It decrypts the key and then imports it, returning a CryptoKey object that can be used in the Web Crypto API. [MDN Reference](https://developer.mozilla.org/docs/Web/API/SubtleCrypto/unwrapKey)
-pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : CryptoKey, unwrap_algorithm : JsValue, unwrapped_key_algorithm : JsValue, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
-  let raw = await_promise(ffi_subtle_crypto_unwrap_key(self, format, wrapped_key, unwrapping_key, unwrap_algorithm, unwrapped_key_algorithm, extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
+pub async fn SubtleCrypto::unwrap_key(self : SubtleCrypto, format : String, wrapped_key : JsValue, unwrapping_key : CryptoKey, unwrap_algorithm : &CryptoAlgorithm, unwrapped_key_algorithm : &CryptoAlgorithm, extractable : Bool, key_usages : Array[String]) -> CryptoKey raise CfError {
+  let raw = await_promise(ffi_subtle_crypto_unwrap_key(self, format, wrapped_key, unwrapping_key, unwrap_algorithm.to_js_algorithm(), unwrapped_key_algorithm.to_js_algorithm(), extractable, js_array_from_values(key_usages.map(fn(__v) { js_from_string(__v) }))))
   CryptoKey::from_js_value(raw)
 }
 
@@ -6066,9 +6066,9 @@ extern "js" fn ffi_hyperdrive_get_port(self : Hyperdrive) -> JsValue =
   #| }
 
 ///|
-pub fn Hyperdrive::port(self : Hyperdrive) -> Double raise CfError {
+pub fn Hyperdrive::port(self : Hyperdrive) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_hyperdrive_get_port(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|
@@ -6448,13 +6448,13 @@ pub fn AnalyticsEngineDataset::as_js_value(self : AnalyticsEngineDataset) -> JsV
 ///|
 extern "js" fn ffi_analytics_engine_dataset_write_data_point(self : AnalyticsEngineDataset, event : JsValue) -> JsValue =
   #| (self, event) => {
-  #|   try { return { ok: true, value: (() => { const __a = [event]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["writeDataPoint"](...__a); })() }; }
+  #|   try { return { ok: true, value: self["writeDataPoint"](event) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
-pub fn AnalyticsEngineDataset::write_data_point(self : AnalyticsEngineDataset, event? : AnalyticsEngineDataPoint) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_analytics_engine_dataset_write_data_point(self, match event { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub fn AnalyticsEngineDataset::write_data_point(self : AnalyticsEngineDataset, event : AnalyticsEngineDataPoint) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_analytics_engine_dataset_write_data_point(self, event.to_js_value()))
   { let _ = raw
   () }
 }
@@ -6833,28 +6833,28 @@ pub async fn Container::destroy(self : Container, error? : JsValue) -> Unit rais
 }
 
 ///|
-extern "js" fn ffi_container_signal(self : Container, signo : Double) -> JsValue =
+extern "js" fn ffi_container_signal(self : Container, signo : Int) -> JsValue =
   #| (self, signo) => {
   #|   try { return { ok: true, value: self["signal"](signo) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
-pub fn Container::signal(self : Container, signo : Double) -> Unit raise CfError {
+pub fn Container::signal(self : Container, signo : Int) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_container_signal(self, signo))
   { let _ = raw
   () }
 }
 
 ///|
-extern "js" fn ffi_container_get_tcp_port(self : Container, port : Double) -> JsValue =
+extern "js" fn ffi_container_get_tcp_port(self : Container, port : Int) -> JsValue =
   #| (self, port) => {
   #|   try { return { ok: true, value: self["getTcpPort"](port) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
-pub fn Container::get_tcp_port(self : Container, port : Double) -> Fetcher raise CfError {
+pub fn Container::get_tcp_port(self : Container, port : Int) -> Fetcher raise CfError {
   let raw = unwrap_ffi_result(ffi_container_get_tcp_port(self, port))
   Fetcher::from_js_value(raw)
 }
@@ -7045,9 +7045,9 @@ extern "js" fn ffi_exec_process_get_pid(self : ExecProcess) -> JsValue =
   #| }
 
 ///|
-pub fn ExecProcess::pid(self : ExecProcess) -> Double raise CfError {
+pub fn ExecProcess::pid(self : ExecProcess) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_get_pid(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|
@@ -7097,21 +7097,21 @@ extern "js" fn ffi_exec_process_kill(self : ExecProcess, signal : JsValue) -> Js
   #| }
 
 ///|
-pub fn ExecProcess::kill(self : ExecProcess, signal? : Double) -> Unit raise CfError {
-  let raw = unwrap_ffi_result(ffi_exec_process_kill(self, match signal { Some(v) => js_from_double(v); None => js_undefined() }))
+pub fn ExecProcess::kill(self : ExecProcess, signal? : Int) -> Unit raise CfError {
+  let raw = unwrap_ffi_result(ffi_exec_process_kill(self, match signal { Some(v) => js_from_int(v); None => js_undefined() }))
   { let _ = raw
   () }
 }
 
 ///|
-extern "js" fn ffi_exec_process_resize(self : ExecProcess, cols : Double, rows : Double) -> JsValue =
+extern "js" fn ffi_exec_process_resize(self : ExecProcess, cols : Int, rows : Int) -> JsValue =
   #| (self, cols, rows) => {
   #|   try { return { ok: true, value: self["resize"](cols, rows) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
-pub fn ExecProcess::resize(self : ExecProcess, cols : Double, rows : Double) -> Unit raise CfError {
+pub fn ExecProcess::resize(self : ExecProcess, cols : Int, rows : Int) -> Unit raise CfError {
   let raw = unwrap_ffi_result(ffi_exec_process_resize(self, cols, rows))
   { let _ = raw
   () }
@@ -7254,8 +7254,8 @@ extern "js" fn ffi_browser_run_quick_action(self : BrowserRun, action : String, 
 
 ///|
 /// Take a screenshot of a web page.
-pub async fn BrowserRun::quick_action(self : BrowserRun, action : String, options : JsValue) -> Response raise CfError {
-  let raw = await_promise(ffi_browser_run_quick_action(self, action, options))
+pub async fn BrowserRun::quick_action(self : BrowserRun, action : String, options : &JsInput) -> Response raise CfError {
+  let raw = await_promise(ffi_browser_run_quick_action(self, action, options.to_js_input()))
   Response::from_js_value(raw)
 }
 
@@ -8495,8 +8495,8 @@ extern "js" fn ffi_artifacts_repo_create_token(self : ArtifactsRepo, scope : JsV
 
 ///|
 /// Create an access token for this repo.
-pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : String, ttl? : Double) -> ArtifactsCreateTokenResult raise CfError {
-  let raw = await_promise(ffi_artifacts_repo_create_token(self, string_opt_to_js(scope), match ttl { Some(v) => js_from_double(v); None => js_undefined() }))
+pub async fn ArtifactsRepo::create_token(self : ArtifactsRepo, scope? : String, ttl? : Int) -> ArtifactsCreateTokenResult raise CfError {
+  let raw = await_promise(ffi_artifacts_repo_create_token(self, string_opt_to_js(scope), match ttl { Some(v) => js_from_int(v); None => js_undefined() }))
   ArtifactsCreateTokenResult::from_js_value(raw)
 }
 
@@ -8607,8 +8607,8 @@ extern "js" fn ffi_artifacts_repo_read_file(self : ArtifactsRepo, args : JsValue
 
 ///|
 /// Resolve a file from a branch, tag, or commit ID and return its bytes with a browser-safe content type in .
-pub async fn ArtifactsRepo::read_file(self : ArtifactsRepo, args : JsValue) -> Blob? raise CfError {
-  let raw = await_promise(ffi_artifacts_repo_read_file(self, args))
+pub async fn ArtifactsRepo::read_file(self : ArtifactsRepo, args : &JsInput) -> Blob? raise CfError {
+  let raw = await_promise(ffi_artifacts_repo_read_file(self, args.to_js_input()))
   {
   let __opt = raw
   if js_is_nullish(__opt) {
@@ -8888,28 +8888,28 @@ pub fn MediaTransformer::as_js_value(self : MediaTransformer) -> JsValue {
 ///|
 extern "js" fn ffi_media_transformer_transform(self : MediaTransformer, transform : JsValue) -> JsValue =
   #| (self, transform) => {
-  #|   try { return { ok: true, value: (() => { const __a = [transform]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["transform"](...__a); })() }; }
+  #|   try { return { ok: true, value: self["transform"](transform) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
 /// Applies transformation options to the media content.
-pub fn MediaTransformer::transform(self : MediaTransformer, transform? : MediaTransformationInputOptions) -> MediaTransformationGenerator raise CfError {
-  let raw = unwrap_ffi_result(ffi_media_transformer_transform(self, match transform { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub fn MediaTransformer::transform(self : MediaTransformer, transform : MediaTransformationInputOptions) -> MediaTransformationGenerator raise CfError {
+  let raw = unwrap_ffi_result(ffi_media_transformer_transform(self, transform.to_js_value()))
   MediaTransformationGenerator::from_js_value(raw)
 }
 
 ///|
 extern "js" fn ffi_media_transformer_output(self : MediaTransformer, output : JsValue) -> JsValue =
   #| (self, output) => {
-  #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
+  #|   try { return { ok: true, value: self["output"](output) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
 /// Generates the final media output with specified options.
-pub fn MediaTransformer::output(self : MediaTransformer, output? : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
-  let raw = unwrap_ffi_result(ffi_media_transformer_output(self, match output { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub fn MediaTransformer::output(self : MediaTransformer, output : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
+  let raw = unwrap_ffi_result(ffi_media_transformer_output(self, output.to_js_value()))
   MediaTransformationResult::from_js_value(raw)
 }
 
@@ -8932,14 +8932,14 @@ pub fn MediaTransformationGenerator::as_js_value(self : MediaTransformationGener
 ///|
 extern "js" fn ffi_media_transformation_generator_output(self : MediaTransformationGenerator, output : JsValue) -> JsValue =
   #| (self, output) => {
-  #|   try { return { ok: true, value: (() => { const __a = [output]; while (__a.length > 0 && __a[__a.length - 1] === undefined) __a.pop(); return self["output"](...__a); })() }; }
+  #|   try { return { ok: true, value: self["output"](output) }; }
   #|   catch (e) { return { ok: false, error: e }; }
   #| }
 
 ///|
 /// Generates the final media output with specified options.
-pub fn MediaTransformationGenerator::output(self : MediaTransformationGenerator, output? : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
-  let raw = unwrap_ffi_result(ffi_media_transformation_generator_output(self, match output { Some(v) => v.to_js_value(); None => js_undefined() }))
+pub fn MediaTransformationGenerator::output(self : MediaTransformationGenerator, output : MediaTransformationOutputOptions) -> MediaTransformationResult raise CfError {
+  let raw = unwrap_ffi_result(ffi_media_transformation_generator_output(self, output.to_js_value()))
   MediaTransformationResult::from_js_value(raw)
 }
 
@@ -9303,14 +9303,14 @@ extern "js" fn ffi_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self
 
 ///|
 /// Session keep-alive duration, 60 to 600 seconds.
-pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Double? raise CfError {
+pub fn RealtimeKitMeeting::session_keep_alive_time_in_secs(self : RealtimeKitMeeting) -> Int? raise CfError {
   let raw = unwrap_ffi_result(ffi_realtime_kit_meeting_get_session_keep_alive_time_in_secs(self))
   {
   let __opt = raw
   if js_is_nullish(__opt) {
     None
   } else {
-    Some(js_as_double(__opt))
+    Some(js_as_int(__opt))
   }
 }
 }
@@ -9545,9 +9545,9 @@ extern "js" fn ffi_aws_credential_binding_response_get_status_code(self : AwsCre
   #| }
 
 ///|
-pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResponse) -> Double raise CfError {
+pub fn AwsCredentialBindingResponse::status_code(self : AwsCredentialBindingResponse) -> Int raise CfError {
   let raw = unwrap_ffi_result(ffi_aws_credential_binding_response_get_status_code(self))
-  js_as_double(raw)
+  js_as_int(raw)
 }
 
 ///|

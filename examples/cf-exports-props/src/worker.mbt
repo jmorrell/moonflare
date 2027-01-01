@@ -17,7 +17,13 @@ pub struct Counter {
 }
 
 ///|
-pub impl @workers.DurableObject for Counter with init(ctx, _env) {
+pub impl @workers.DurableObject for Counter
+
+///|
+pub fn Counter::init(
+  ctx : @workers.DurableObjectContext,
+  _env : AppEnv,
+) -> Counter raise Error {
   let init_sql =
     #| CREATE TABLE IF NOT EXISTS counter_state (
     #|   id INTEGER PRIMARY KEY,
@@ -63,13 +69,19 @@ pub struct Greeter {
 }
 
 ///|
-pub impl @workers.WorkerEntrypoint for Greeter with init(ctx, _env) {
+pub impl @workers.WorkerEntrypoint for Greeter
+
+///|
+pub fn Greeter::init(
+  ctx : @workers.ExecutionContext,
+  _env : AppEnv,
+) -> Greeter {
   { ctx, }
 }
 
 ///|
-fn props_prefix(props : Json) -> String {
-  let parsed : GreeterProps? = Some(@json.from_json(props)) catch { _ => None }
+fn props_prefix(ctx : @workers.ExecutionContext) -> String {
+  let parsed : GreeterProps? = Some(ctx.props_as()) catch { _ => None }
   match parsed {
     Some({ prefix: Some(s) }) => s
     _ => "Hello"
@@ -83,15 +95,14 @@ pub fn Greeter::fetch(
 ) -> @http.Response {
   let props = self.ctx.props()
   @http.Response::json({
-    "message": "\{props_prefix(props)} from Greeter fetch",
+    "message": "\{props_prefix(self.ctx)} from Greeter fetch",
     "props": props,
   })
 }
 
 ///|
 pub fn Greeter::greet(self : Greeter, name : String) -> String {
-  let props = self.ctx.props()
-  "\{props_prefix(props)}, \{name}!"
+  "\{props_prefix(self.ctx)}, \{name}!"
 }
 
 ///|

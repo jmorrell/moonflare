@@ -12,13 +12,13 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
 | `const text = await (await fetch(url)).text()` | `let text = @http.fetch(url).read_text()` (also accepts `@http.Url` or `@http.Request`) |
 | `await env.KV.get(key)` / `put(key, value)` | `env.kv().get_text(key)` / `env.kv().put_text(key, value)` |
 | `await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first()` | `let q = @cf.SqlQuery::new(); q <+ "SELECT * FROM users WHERE id = \{id}"; env.db().first_as(q)` |
-| `export class Counter extends DurableObject` | `pub impl @workers.DurableObject for Counter with init(ctx, env) { ... }` |
+| `export class Counter extends DurableObject` | `pub impl @workers.DurableObject for Counter` + `pub fn Counter::init(ctx, env : AppEnv) -> Counter` |
 | `await env.COUNTER.getByName("room-1").increment()` | `AppExports::from(ctx).counter().get_by_name("room-1").increment()` (or `env.counter()` for cross-worker / `env` bindings) |
 | `ctx.waitUntil(promise)` | `ctx.wait_until(async fn() noraise { ... })` |
 | `try { ... } catch (err) { ... }` | `expr catch { err => ... }` |
-| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @workers.WorkflowEntrypoint for MyWorkflow with init(ctx, env) { ... }` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error` |
+| `export class MyWorkflow extends WorkflowEntrypoint` | `pub impl @workers.WorkflowEntrypoint for MyWorkflow` + `pub fn MyWorkflow::init(ctx, env : AppEnv) -> MyWorkflow` and `pub async fn MyWorkflow::run(self : MyWorkflow, event : @workers.WorkflowEvent, step : @workers.WorkflowStep) -> Json raise Error` |
 
-- `env` is the generated `AppEnv` struct, so binding names and types are checked at compile time. The accessor is snake_cased from the `cloudflare.config.ts` key: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
+- `env` is the generated `AppEnv` struct — directly accepted in top-level handlers (`fetch`, `scheduled`, `queue`, `tail`, `email`) as well as entrypoint `::init(ctx, env)` constructors (`DurableObject`, `WorkerEntrypoint`, `WorkflowEntrypoint`, `PipelineTransformationEntrypoint`) via `@workers.FromEnv`, or use raw `@workers.Env` without codegen. Accessors are snake_cased from `cloudflare.config.ts` keys: `COUNTER` becomes `env.counter()`, `KV` becomes `env.kv()`.
 - **`SqlQuery <+`** works identically on both D1 (`db.query_as(q)`, `db.first_as(q)`, `db.run_query(q)`) and Durable Object SQLite (`ctx.storage.sql.exec_query(q)`), binding every `\{expr}` as a `?` parameter and decoding SQL `NULL` cleanly into `Option[T]`.
 - **`@http.Html <+`** builds XSS-safe HTML responses (`@http.Response::html(doc)` or `doc.to_response()`) with automatic escaping and explicit `@http.Html::safe_url(...)` / `@http.Html::raw(...)`.
 - **`@http.Request`, `@http.Response`, and `&@http.FetchInput`** are used uniformly across Worker `fetch`, `DurableObject::fetch`, `WorkerEntrypoint::fetch`, `DurableObjectStub::fetch`, `ServiceFetcher::fetch`, and outbound `@http.fetch`. Pass a `String`, `@http.Url`, or `@http.Request` (preserving method, headers, and streaming body when `http_method`/`headers`/`body` are omitted, or overriding them cleanly). Consume outbound/forwarded response bodies asynchronously with `read_text()`, `read_bytes()`, `read_json()`, and `read_json_as()`.
@@ -40,7 +40,7 @@ MoonFlare reads `cloudflare.config.ts` and turns binding names into typed access
     _ => return @http.Response::error("storage unavailable", status=500)
   }
   ```
-  To catch any error, write `expr catch { _ => fallback }`.
+  To catch any error, write `expr catch { _ => fallback }`. To catch a Cloudflare/JS error specifically inside a `raise Error` function, match `@cf.CfError::_ as err => ...` (or `@workers.CfError::_ as err => ...`).
 - **JSON derives.** Derive `ToJson` and `FromJson` for JSON payloads. Call `ToJson::to_json(order)` and import `moonbitlang/core/json` for `@json.from_json`:
   ```moonbit
   let order_json = ToJson::to_json(order)

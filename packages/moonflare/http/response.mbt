@@ -300,13 +300,20 @@ pub fn Response::redirect(
 }
 
 ///|
-pub fn Response::not_found(msg~ : String = "Not Found") -> Response {
-  Response::text(msg, status=404)
+pub fn Response::not_found(
+  msg~ : String = "Not Found",
+  headers? : &ToHeaders,
+) -> Response {
+  Response::text(msg, status=404, headers?)
 }
 
 ///|
-pub fn Response::error(msg : String, status~ : Int32 = 500) -> Response {
-  Response::text(msg, status~)
+pub fn Response::error(
+  msg : String,
+  status~ : Int32 = 500,
+  headers? : &ToHeaders,
+) -> Response {
+  Response::text(msg, status~, headers?)
 }
 
 ///|

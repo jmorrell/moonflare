@@ -70,8 +70,12 @@ pub async fn fetch(
         Some(value) => @http.Response::text(value)
         None => @http.Response::not_found()
       }
-    _ => @http.Response::error("method not allowed", status=405)
-      .with_header("allow", "GET")
+    _ =>
+      @http.Response::error(
+        "method not allowed",
+        status=405,
+        headers={ "allow": "GET" },
+      )
   }
 }
 ```
@@ -92,7 +96,12 @@ pub struct Counter {
   ctx : @workers.DurableObjectContext
 }
 
-pub impl @workers.DurableObject for Counter with init(ctx, _env) {
+pub impl @workers.DurableObject for Counter
+
+pub fn Counter::init(
+  ctx : @workers.DurableObjectContext,
+  _env : @workers.Env,
+) -> Counter {
   { ctx, }
 }
 

@@ -45,15 +45,7 @@ pub fn CfError::from_message(message : String) -> CfError {
 ///|
 extern "js" fn js_extract_cf_error(
   e : JsValue,
-  mk : (
-    String,
-    String?,
-    String?,
-    Bool,
-    Bool,
-    String?,
-    JsValue?,
-  ) -> CfError,
+  mk : (String, String?, String?, Bool, Bool, String?, JsValue?) -> CfError,
   some_str : (String) -> String?,
   none_str : () -> String?,
   some_js : (JsValue) -> JsValue?,
@@ -226,12 +218,12 @@ pub fn CfError::to_string(self : CfError) -> String {
 }
 
 ///|
-pub impl Show for CfError with output(self, logger) {
+pub impl Show for CfError with fn output(self, logger) {
   logger.write_string(self.message())
 }
 
 ///|
-pub impl Debug for CfError with to_repr(self) {
+pub impl Debug for CfError with fn to_repr(self) {
   match self {
     CfError(msg, name~, stack~, retryable~, overloaded~, cause~, ..) =>
       Repr::ctor("CfError", [
@@ -295,10 +287,12 @@ pub(open) trait EnvLike {
 }
 
 ///|
-pub extern "js" fn js_undefined() -> JsValue = #| () => undefined
+pub extern "js" fn js_undefined() -> JsValue =
+  #| () => undefined
 
 ///|
-pub extern "js" fn js_null() -> JsValue = #| () => null
+pub extern "js" fn js_null() -> JsValue =
+  #| () => null
 
 ///|
 pub extern "js" fn js_is_nullish(v : JsValue) -> Bool =
@@ -313,25 +307,32 @@ pub extern "js" fn js_as_string(v : JsValue) -> String =
   #| (v) => v === null || v === undefined ? "" : String(v)
 
 ///|
-pub extern "js" fn js_as_bool(v : JsValue) -> Bool = #| (v) => Boolean(v)
+pub extern "js" fn js_as_bool(v : JsValue) -> Bool =
+  #| (v) => Boolean(v)
 
 ///|
-pub extern "js" fn js_as_double(v : JsValue) -> Double = #| (v) => Number(v)
+pub extern "js" fn js_as_double(v : JsValue) -> Double =
+  #| (v) => Number(v)
 
 ///|
-pub extern "js" fn js_as_int(v : JsValue) -> Int = #| (v) => Number(v) | 0
+pub extern "js" fn js_as_int(v : JsValue) -> Int32 =
+  #| (v) => Number(v) | 0
 
 ///|
-pub extern "js" fn js_from_string(s : String) -> JsValue = #| (s) => s
+pub extern "js" fn js_from_string(s : String) -> JsValue =
+  #| (s) => s
 
 ///|
-pub extern "js" fn js_from_bool(b : Bool) -> JsValue = #| (b) => b
+pub extern "js" fn js_from_bool(b : Bool) -> JsValue =
+  #| (b) => b
 
 ///|
-pub extern "js" fn js_from_int(i : Int) -> JsValue = #| (i) => i
+pub extern "js" fn js_from_int(i : Int32) -> JsValue =
+  #| (i) => i
 
 ///|
-pub extern "js" fn js_from_double(d : Double) -> JsValue = #| (d) => d
+pub extern "js" fn js_from_double(d : Double) -> JsValue =
+  #| (d) => d
 
 ///|
 extern "js" fn js_bigint_from_string(s : String) -> JsValue =
@@ -368,7 +369,7 @@ extern "js" fn js_int64_to_string_try(
 
 ///|
 fn js_int64_to_string(v : JsValue) -> String raise CfError {
-  let err_msg : Ref[String?] = { val: None }
+  let err_msg : Ref[String?] = { val: None, }
   let res = js_int64_to_string_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
     Some(msg) => raise CfError::from_message(msg)
@@ -410,14 +411,16 @@ extern "js" fn js_date_from_js_try(
   #| }
 
 ///|
-extern "js" fn js_date_as_value(d : JsDate) -> JsValue = #| (d) => d
+extern "js" fn js_date_as_value(d : JsDate) -> JsValue =
+  #| (d) => d
 
 ///|
 extern "js" fn js_date_from_epoch_ms(ms : Double) -> JsDate =
   #| (ms) => new Date(ms)
 
 ///|
-extern "js" fn js_date_epoch_ms(d : JsDate) -> Double = #| (d) => d.getTime()
+extern "js" fn js_date_epoch_ms(d : JsDate) -> Double =
+  #| (d) => d.getTime()
 
 ///|
 extern "js" fn js_date_to_iso_string(d : JsDate) -> String =
@@ -425,7 +428,7 @@ extern "js" fn js_date_to_iso_string(d : JsDate) -> String =
 
 ///|
 pub fn JsDate::from_js_value(v : JsValue) -> JsDate raise CfError {
-  let err_msg : Ref[String?] = { val: None }
+  let err_msg : Ref[String?] = { val: None, }
   let res = js_date_from_js_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
     Some(msg) => raise CfError::from_message(msg)
@@ -482,7 +485,7 @@ extern "js" fn js_bytes_try(v : JsValue, set_err : (String) -> Unit) -> Bytes =
 /// Convert a native binary JS value (`Uint8Array`, `ArrayBuffer`, or any
 /// `ArrayBufferView`) into MoonBit `Bytes`.
 pub fn js_as_bytes(v : JsValue) -> Bytes raise CfError {
-  let err_msg : Ref[String?] = { val: None }
+  let err_msg : Ref[String?] = { val: None, }
   let res = js_bytes_try(v, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
     Some(msg) => raise CfError::from_message(msg)
@@ -516,7 +519,8 @@ pub fn ReadableStream::from_bytes(b : Bytes) -> ReadableStream {
 }
 
 ///|
-pub extern "js" fn js_array_new() -> JsValue = #| () => []
+pub extern "js" fn js_array_new() -> JsValue =
+  #| () => []
 
 ///|
 pub extern "js" fn js_array_push(arr : JsValue, v : JsValue) -> Unit =
@@ -533,7 +537,8 @@ pub extern "js" fn js_array_get(arr : JsValue, index : Int32) -> JsValue =
   #| (arr, index) => arr[index]
 
 ///|
-pub extern "js" fn js_object_new() -> JsValue = #| () => ({})
+pub extern "js" fn js_object_new() -> JsValue =
+  #| () => ({})
 
 ///|
 pub extern "js" fn js_object_set(
@@ -641,10 +646,12 @@ pub fn headers_init_to_js(headers : Array[(String, String)]) -> JsValue {
 }
 
 ///|
-extern "js" fn js_env_ok(env : JsValue) -> Bool = #| (e) => Boolean(e && e.ok)
+extern "js" fn js_env_ok(env : JsValue) -> Bool =
+  #| (e) => Boolean(e && e.ok)
 
 ///|
-extern "js" fn js_env_value(env : JsValue) -> JsValue = #| (e) => e.value
+extern "js" fn js_env_value(env : JsValue) -> JsValue =
+  #| (e) => e.value
 
 ///|
 extern "js" fn js_env_error_raw(env : JsValue) -> JsValue =
@@ -856,7 +863,7 @@ pub fn json_to_js(j : Json) -> JsValue raise CfError {
 
 ///|
 fn js_to_json_with_mode(v : JsValue, mode : Int32) -> (Json, String?) {
-  let err_msg : Ref[String?] = { val: None }
+  let err_msg : Ref[String?] = { val: None, }
   let out = js_conv_to_json_walker(
     v,
     mode,
@@ -911,7 +918,8 @@ async fn[T, E : Error] cf_sys_suspend(
 ) -> T raise E = "%async.suspend"
 
 ///|
-extern "js" fn js_make_reject_slot() -> JsValue = #| () => ({ reject: null })
+extern "js" fn js_make_reject_slot() -> JsValue =
+  #| () => ({ reject: null })
 
 ///|
 let async_reject_slot : JsValue = js_make_reject_slot()
@@ -980,7 +988,8 @@ extern "js" fn js_error_message(e : JsValue) -> String =
   #| (e) => e && e.message ? String(e.message) : String(e)
 
 ///|
-extern "js" fn js_promise_as_value(p : JsPromise) -> JsValue = #| (p) => p
+extern "js" fn js_promise_as_value(p : JsPromise) -> JsValue =
+  #| (p) => p
 
 ///|
 pub fn JsPromise::from_js_value(v : JsValue) -> JsPromise {
@@ -1015,11 +1024,9 @@ pub async fn await_promise(p : JsPromise) -> JsValue raise CfError {
 }
 
 ///|
-pub impl EnvLike for JsValue with get_binding_js(self, name) {
-  let err_msg : Ref[String?] = { val: None }
-  let res = js_env_binding_try(self, name, fn(msg) {
-    err_msg.val = Some(msg)
-  })
+pub impl EnvLike for JsValue with fn get_binding_js(self, name) {
+  let err_msg : Ref[String?] = { val: None, }
+  let res = js_env_binding_try(self, name, fn(msg) { err_msg.val = Some(msg) })
   match err_msg.val {
     Some(msg) => raise CfError::from_message(msg)
     None => res
@@ -1064,7 +1071,8 @@ fn cf_global_get(name : String) -> JsValue raise CfError {
 fn cf_sys_run_async(f : async () -> Unit noraise) -> Unit = "%async.run"
 
 ///|
-extern "js" fn js_cast_promise(v : JsValue) -> JsPromise = #| (v) => v
+extern "js" fn js_cast_promise(v : JsValue) -> JsPromise =
+  #| (v) => v
 
 ///|
 extern "js" fn js_wait_until_promise(p : JsPromise) -> JsValue =
@@ -1260,8 +1268,8 @@ fn[T] run_scoped_sync(
   invoke : ((JsValue) -> JsValue) -> JsValue,
   f : (JsValue) -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None }
-  let err_ref : Ref[Error?] = { val: None }
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
   let env = invoke(fn(arg) {
     let val = f(arg) catch {
       e => {
@@ -1279,7 +1287,8 @@ fn[T] run_scoped_sync(
   let _ = unwrap_sync_envelope(env)
   match result_ref.val {
     Some(v) => v
-    None => raise CfError::from_message("\{label} callback did not produce a value")
+    None =>
+      raise CfError::from_message("\{label} callback did not produce a value")
   }
 }
 
@@ -1289,8 +1298,8 @@ async fn[T] run_scoped_async(
   invoke : ((JsValue, () -> Unit, (String) -> Unit) -> Unit) -> JsValue,
   f : async (JsValue) -> T raise Error,
 ) -> T raise Error {
-  let result_ref : Ref[T?] = { val: None }
-  let err_ref : Ref[Error?] = { val: None }
+  let result_ref : Ref[T?] = { val: None, }
+  let err_ref : Ref[Error?] = { val: None, }
   let env = invoke(fn(arg, on_ok, on_err) {
     run_with_reject_scope(fn(e) { on_err(js_error_message(e)) }, fn() {
       cf_sys_run_async(async fn() noraise {
@@ -1320,7 +1329,8 @@ async fn[T] run_scoped_async(
   }
   match result_ref.val {
     Some(v) => v
-    None => raise CfError::from_message("\{label} callback did not produce a value")
+    None =>
+      raise CfError::from_message("\{label} callback did not produce a value")
   }
 }
 
@@ -1335,7 +1345,7 @@ pub fn[T] Tracing::enter_span(
   run_scoped_sync(
     "Tracing::enter_span",
     fn(cb) { js_tracing_named_span_sync(self, "enterSpan", name, cb) },
-    (raw) => f(Span::from_js_value(raw)),
+    raw => f(Span::from_js_value(raw)),
   )
 }
 
@@ -1367,7 +1377,7 @@ pub fn[T] Tracing::start_active_span(
   run_scoped_sync(
     "Tracing::start_active_span",
     fn(cb) { js_tracing_named_span_sync(self, "startActiveSpan", name, cb) },
-    (raw) => f(Span::from_js_value(raw)),
+    raw => f(Span::from_js_value(raw)),
   )
 }
 
@@ -1398,7 +1408,7 @@ pub fn[T] Tracing::with_active_span(
   run_scoped_sync(
     "Tracing::with_active_span",
     fn(cb) { js_tracing_with_active_span_sync(self, span, cb) },
-    (_unused) => f(),
+    _unused => f(),
   )
 }
 
@@ -1418,16 +1428,13 @@ pub async fn[T] Tracing::with_active_span_async(
 
 ///|
 /// Run a synchronous function with ambient `cloudflare:workers` `env` replaced by `new_env`.
-pub fn[T] with_env(
-  new_env : JsValue,
-  f : () -> T raise Error,
-) -> T raise Error {
+pub fn[T] with_env(new_env : JsValue, f : () -> T raise Error) -> T raise Error {
   run_scoped_sync(
     "with_env",
     fn(cb) {
       js_with_workers_scope_sync("withEnv", new_env, js_undefined(), 1, cb)
     },
-    (_unused) => f(),
+    _unused => f(),
   )
 }
 
@@ -1469,7 +1476,7 @@ pub fn[T] with_exports(
         cb,
       )
     },
-    (_unused) => f(),
+    _unused => f(),
   )
 }
 
@@ -1504,9 +1511,11 @@ pub fn[T] with_env_and_exports(
   run_scoped_sync(
     "with_env_and_exports",
     fn(cb) {
-      js_with_workers_scope_sync("withEnvAndExports", new_env, new_exports, 2, cb)
+      js_with_workers_scope_sync(
+        "withEnvAndExports", new_env, new_exports, 2, cb,
+      )
     },
-    (_unused) => f(),
+    _unused => f(),
   )
 }
 
@@ -1521,11 +1530,7 @@ pub async fn[T] with_env_and_exports_async(
     "with_env_and_exports_async",
     fn(starter) {
       js_with_workers_scope_async(
-        "withEnvAndExports",
-        new_env,
-        new_exports,
-        2,
-        starter,
+        "withEnvAndExports", new_env, new_exports, 2, starter,
       )
     },
     async fn(_unused) { f() },
@@ -1533,16 +1538,20 @@ pub async fn[T] with_env_and_exports_async(
 }
 
 ///|
-extern "js" fn js_cast_rpc_target(v : JsValue) -> RpcTarget = #| (v) => v
+extern "js" fn js_cast_rpc_target(v : JsValue) -> RpcTarget =
+  #| (v) => v
 
 ///|
-extern "js" fn js_as_val_rpc_target(v : RpcTarget) -> JsValue = #| (v) => v
+extern "js" fn js_as_val_rpc_target(v : RpcTarget) -> JsValue =
+  #| (v) => v
 
 ///|
-extern "js" fn js_cast_rpc_stub(v : JsValue) -> RpcStub = #| (v) => v
+extern "js" fn js_cast_rpc_stub(v : JsValue) -> RpcStub =
+  #| (v) => v
 
 ///|
-extern "js" fn js_as_val_rpc_stub(v : RpcStub) -> JsValue = #| (v) => v
+extern "js" fn js_as_val_rpc_stub(v : RpcStub) -> JsValue =
+  #| (v) => v
 
 ///|
 extern "js" fn js_rpc_dispose(v : JsValue) -> JsValue =
@@ -1674,54 +1683,72 @@ pub(open) trait SpanAttrValue {
 }
 
 ///|
-pub impl SpanAttrValue for String with to_js_attr(self) {
+pub impl SpanAttrValue for String with fn to_js_attr(self) {
   js_from_string(self)
 }
 
 ///|
-pub impl SpanAttrValue for Bool with to_js_attr(self) {
+pub impl SpanAttrValue for Bool with fn to_js_attr(self) {
   js_from_bool(self)
 }
 
 ///|
-pub impl SpanAttrValue for Int with to_js_attr(self) {
+pub impl SpanAttrValue for Int32 with fn to_js_attr(self) {
   js_from_int(self)
 }
 
 ///|
-pub impl SpanAttrValue for Int64 with to_js_attr(self) {
+pub impl SpanAttrValue for Int64 with fn to_js_attr(self) {
   js_from_double(self.to_double())
 }
 
 ///|
-pub impl SpanAttrValue for Double with to_js_attr(self) {
+pub impl SpanAttrValue for Double with fn to_js_attr(self) {
   js_from_double(self)
 }
 
 ///|
-pub impl SpanAttrValue for Json with to_js_attr(self) {
+pub impl SpanAttrValue for Json with fn to_js_attr(self) {
   json_to_js(self)
 }
 
 ///|
-pub impl[T : ToJson] SpanAttrValue for Array[T] with to_js_attr(self) {
+pub impl[T : ToJson] SpanAttrValue for Array[T] with fn to_js_attr(self) {
   json_to_js(ToJson::to_json(self))
 }
 
 ///|
-/// Conversion trait for algorithm descriptors accepted by `SubtleCrypto` methods.
+/// Conversion trait for algorithm descriptors accepted by `SubtleCrypto` methods
+/// (`String` algorithm name, `Json` descriptor, `Map[String, V]`, or raw
+/// `JsValue` when binary parameters such as `iv` / `salt` are required).
 pub(open) trait CryptoAlgorithm {
   fn to_js_algorithm(Self) -> JsValue raise CfError
 }
 
 ///|
-pub impl CryptoAlgorithm for String with to_js_algorithm(self) {
+pub impl CryptoAlgorithm for String with fn to_js_algorithm(self) {
   js_from_string(self)
 }
 
 ///|
-pub impl CryptoAlgorithm for Json with to_js_algorithm(self) {
+pub impl CryptoAlgorithm for Json with fn to_js_algorithm(self) {
   json_to_js(self)
+}
+
+///|
+pub impl CryptoAlgorithm for JsValue with fn to_js_algorithm(self) {
+  self
+}
+
+///|
+pub impl[V : @json.ToJson] CryptoAlgorithm for Map[String, V] with fn to_js_algorithm(
+  self,
+) {
+  let obj = js_object_new()
+  for k, v in self {
+    js_object_set(obj, k, json_to_js_value(ToJson::to_json(v)))
+  }
+  obj
 }
 
 ///|
@@ -1731,17 +1758,17 @@ pub(open) trait EmailMessageBody {
 }
 
 ///|
-pub impl EmailMessageBody for String with to_js_email_body(self) {
+pub impl EmailMessageBody for String with fn to_js_email_body(self) {
   js_from_string(self)
 }
 
 ///|
-pub impl EmailMessageBody for Bytes with to_js_email_body(self) {
+pub impl EmailMessageBody for Bytes with fn to_js_email_body(self) {
   ReadableStream::from_bytes(self).as_js_value()
 }
 
 ///|
-pub impl EmailMessageBody for ReadableStream with to_js_email_body(self) {
+pub impl EmailMessageBody for ReadableStream with fn to_js_email_body(self) {
   self.as_js_value()
 }
 
@@ -1752,12 +1779,12 @@ pub(open) trait SendEmailInput {
 }
 
 ///|
-pub impl SendEmailInput for EmailMessage with to_js_email_input(self) {
+pub impl SendEmailInput for EmailMessage with fn to_js_email_input(self) {
   self.as_js_value()
 }
 
 ///|
-pub impl SendEmailInput for Json with to_js_email_input(self) {
+pub impl SendEmailInput for Json with fn to_js_email_input(self) {
   json_to_js(self)
 }
 
@@ -1769,19 +1796,19 @@ pub(open) trait R2HttpMetadataInput {
 }
 
 ///|
-pub impl R2HttpMetadataInput for R2HTTPMetadata with to_js_r2_http_metadata(
+pub impl R2HttpMetadataInput for R2HTTPMetadata with fn to_js_r2_http_metadata(
   self,
 ) {
   self.to_js_value()
 }
 
 ///|
-pub impl R2HttpMetadataInput for Headers with to_js_r2_http_metadata(self) {
+pub impl R2HttpMetadataInput for Headers with fn to_js_r2_http_metadata(self) {
   self.as_js_value()
 }
 
 ///|
-pub impl R2HttpMetadataInput for JsValue with to_js_r2_http_metadata(self) {
+pub impl R2HttpMetadataInput for JsValue with fn to_js_r2_http_metadata(self) {
   self
 }
 
@@ -1793,17 +1820,17 @@ pub(open) trait R2ConditionalInput {
 }
 
 ///|
-pub impl R2ConditionalInput for R2Conditional with to_js_r2_conditional(self) {
+pub impl R2ConditionalInput for R2Conditional with fn to_js_r2_conditional(self) {
   self.to_js_value()
 }
 
 ///|
-pub impl R2ConditionalInput for Headers with to_js_r2_conditional(self) {
+pub impl R2ConditionalInput for Headers with fn to_js_r2_conditional(self) {
   self.as_js_value()
 }
 
 ///|
-pub impl R2ConditionalInput for JsValue with to_js_r2_conditional(self) {
+pub impl R2ConditionalInput for JsValue with fn to_js_r2_conditional(self) {
   self
 }
 
@@ -1816,22 +1843,22 @@ pub(open) trait HeadersInput {
 }
 
 ///|
-pub impl HeadersInput for Headers with to_js_headers(self) {
+pub impl HeadersInput for Headers with fn to_js_headers(self) {
   self.as_js_value()
 }
 
 ///|
-pub impl HeadersInput for Array[(String, String)] with to_js_headers(self) {
+pub impl HeadersInput for Array[(String, String)] with fn to_js_headers(self) {
   headers_init_to_js(self)
 }
 
 ///|
-pub impl HeadersInput for Map[String, String] with to_js_headers(self) {
+pub impl HeadersInput for Map[String, String] with fn to_js_headers(self) {
   string_map_to_js(self)
 }
 
 ///|
-pub impl HeadersInput for JsValue with to_js_headers(self) {
+pub impl HeadersInput for JsValue with fn to_js_headers(self) {
   self
 }
 
@@ -1845,42 +1872,42 @@ pub(open) trait JsInput {
 }
 
 ///|
-pub impl JsInput for Json with to_js_input(self) {
+pub impl JsInput for Json with fn to_js_input(self) {
   json_to_js_value(self)
 }
 
 ///|
-pub impl JsInput for JsValue with to_js_input(self) {
+pub impl JsInput for JsValue with fn to_js_input(self) {
   self
 }
 
 ///|
-pub impl JsInput for String with to_js_input(self) {
+pub impl JsInput for String with fn to_js_input(self) {
   js_from_string(self)
 }
 
 ///|
-pub impl JsInput for Bool with to_js_input(self) {
+pub impl JsInput for Bool with fn to_js_input(self) {
   js_from_bool(self)
 }
 
 ///|
-pub impl JsInput for Int with to_js_input(self) {
+pub impl JsInput for Int32 with fn to_js_input(self) {
   js_from_int(self)
 }
 
 ///|
-pub impl JsInput for Int64 with to_js_input(self) {
+pub impl JsInput for Int64 with fn to_js_input(self) {
   js_from_int64(self)
 }
 
 ///|
-pub impl JsInput for Double with to_js_input(self) {
+pub impl JsInput for Double with fn to_js_input(self) {
   js_from_double(self)
 }
 
 ///|
-pub impl[V : @json.ToJson] JsInput for Map[String, V] with to_js_input(self) {
+pub impl[V : @json.ToJson] JsInput for Map[String, V] with fn to_js_input(self) {
   let obj = js_object_new()
   for k, v in self {
     js_object_set(obj, k, json_to_js_value(ToJson::to_json(v)))
@@ -1889,7 +1916,7 @@ pub impl[V : @json.ToJson] JsInput for Map[String, V] with to_js_input(self) {
 }
 
 ///|
-pub impl[V : @json.ToJson] JsInput for Array[V] with to_js_input(self) {
+pub impl[V : @json.ToJson] JsInput for Array[V] with fn to_js_input(self) {
   let arr = js_array_new()
   for v in self {
     js_array_push(arr, json_to_js_value(ToJson::to_json(v)))
@@ -1898,29 +1925,61 @@ pub impl[V : @json.ToJson] JsInput for Array[V] with to_js_input(self) {
 }
 
 ///|
-/// Conversion trait for `VectorizeQueryOptions.return_metadata`
-/// (`"none"` / `"indexed"` / `"all"`, `Bool`, or raw `JsValue`).
-pub(open) trait VectorizeReturnMetadataInput {
-  fn to_js_return_metadata(Self) -> JsValue
+/// Metadata retrieval level for `VectorizeQueryOptions.return_metadata`.
+/// Lowers to `false` (`None`), `"indexed"` (`Indexed`), or `"all"` (`All`) in JS.
+#derive(Eq, Debug)
+pub(all) enum VectorizeReturnMetadata {
+  None
+  Indexed
+  All
 }
 
 ///|
-pub impl VectorizeReturnMetadataInput for String with to_js_return_metadata(
-  self,
-) {
-  js_from_string(self)
+pub fn VectorizeReturnMetadata::to_string(
+  self : VectorizeReturnMetadata,
+) -> String {
+  match self {
+    None => "none"
+    Indexed => "indexed"
+    All => "all"
+  }
 }
 
 ///|
-pub impl VectorizeReturnMetadataInput for Bool with to_js_return_metadata(self) {
-  js_from_bool(self)
+pub impl Show for VectorizeReturnMetadata with fn output(self, logger) {
+  logger.write_string(self.to_string())
 }
 
 ///|
-pub impl VectorizeReturnMetadataInput for JsValue with to_js_return_metadata(
-  self,
-) {
-  self
+pub fn VectorizeReturnMetadata::to_js_value(
+  self : VectorizeReturnMetadata,
+) -> JsValue {
+  match self {
+    None => js_from_bool(false)
+    Indexed => js_from_string("indexed")
+    All => js_from_string("all")
+  }
+}
+
+///|
+pub fn VectorizeReturnMetadata::from_js_value(
+  v : JsValue,
+) -> VectorizeReturnMetadata raise CfError {
+  if js_is_nullish(v) {
+    raise CfError::from_message(
+      "Expected boolean or string for VectorizeReturnMetadata",
+    )
+  }
+  let s = js_as_string(v)
+  if s == "none" || s == "false" {
+    VectorizeReturnMetadata::None
+  } else if s == "indexed" {
+    VectorizeReturnMetadata::Indexed
+  } else if s == "all" || s == "true" {
+    VectorizeReturnMetadata::All
+  } else {
+    raise CfError::from_message("Unknown VectorizeReturnMetadata value: \{s}")
+  }
 }
 
 ///|
@@ -1931,17 +1990,17 @@ pub(open) trait AnalyticsDataInput {
 }
 
 ///|
-pub impl AnalyticsDataInput for String with to_js_analytics_data(self) {
+pub impl AnalyticsDataInput for String with fn to_js_analytics_data(self) {
   js_from_string(self)
 }
 
 ///|
-pub impl AnalyticsDataInput for Bytes with to_js_analytics_data(self) {
+pub impl AnalyticsDataInput for Bytes with fn to_js_analytics_data(self) {
   js_from_bytes(self)
 }
 
 ///|
-pub impl[T : AnalyticsDataInput] AnalyticsDataInput for T? with to_js_analytics_data(
+pub impl[T : AnalyticsDataInput] AnalyticsDataInput for T? with fn to_js_analytics_data(
   self,
 ) {
   match self {
@@ -1951,7 +2010,7 @@ pub impl[T : AnalyticsDataInput] AnalyticsDataInput for T? with to_js_analytics_
 }
 
 ///|
-pub impl AnalyticsDataInput for JsValue with to_js_analytics_data(self) {
+pub impl AnalyticsDataInput for JsValue with fn to_js_analytics_data(self) {
   self
 }
 

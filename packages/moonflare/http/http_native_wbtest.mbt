@@ -71,9 +71,7 @@ async test "buffered Response::stream preserves bytes on js" {
   let resp = Response::stream(ReadableStream::from_bytes(bytes))
   match resp.stream_js() {
     Some(raw) => {
-      let all = ReadableStream::from_js_value(raw).read_all() catch {
-        _ => b""
-      }
+      let all = ReadableStream::from_js_value(raw).read_all() catch { _ => b"" }
       assert_eq(all, bytes)
     }
     None => assert_true(false)
@@ -280,7 +278,7 @@ test "Request::cf returns IncomingRequestCfProperties directly with zero JSON.st
   assert_eq(cf.colo, Some("YVR"))
   assert_eq(cf.country, Some("CA"))
   assert_eq(cf.continent, Some(@cf_sys.ContinentCode::NA))
-  assert_eq(cf.asn, Some(852.0))
+  assert_eq(cf.asn, Some(852))
   assert_eq(cf.as_organization, Some("TELUS"))
   assert_eq(cf.http_protocol, Some("HTTP/2"))
   assert_eq(cf.tls_version, Some("TLSv1.3"))
@@ -387,7 +385,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
   let chunked_req = Request::from_js(
     js_make_chunked_oversized_multipart_request(flag),
   )
-  let chunked_err : Ref[String?] = { val: None }
+  let chunked_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = chunked_req.form_data()
     ()
@@ -411,7 +409,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     headers=[("content-type", "multipart/form-data; boundary=b")],
     body=@cf_sys.encode_utf8(buf.to_string()),
   )
-  let parts_err : Ref[String?] = { val: None }
+  let parts_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = many_parts_req.form_data()
     ()
@@ -425,12 +423,10 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
   let bad_b_req = Request::new(
     Method::Post,
     Url::parse("https://example.com/upload"),
-    headers=[
-      ("content-type", "multipart/form-data; boundary=\{long_boundary}"),
-    ],
+    headers=[("content-type", "multipart/form-data; boundary=\{long_boundary}")],
     body=@cf_sys.encode_utf8("--\{long_boundary}--\r\n"),
   )
-  let boundary_err : Ref[String?] = { val: None }
+  let boundary_err : Ref[String?] = { val: None, }
   let _ = try {
     let _ = bad_b_req.form_data()
     ()
@@ -448,7 +444,7 @@ extern "js" fn js_make_native_response_with_status_text() -> @cf_sys.JsValue =
 async test "H1/M5: Response::to_js_response guards invalid headers and consumed native bodies, preserves statusText" {
   // Invalid CRLF header raises CfError cleanly instead of raw JS throw
   let bad_redir = Response::redirect("https://a.com/\r\nbad")
-  let bad_err : Ref[Bool] = { val: false }
+  let bad_err : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = bad_redir.to_js_response()
     ()
@@ -458,7 +454,9 @@ async test "H1/M5: Response::to_js_response guards invalid headers and consumed 
   assert_eq(bad_err.val, true)
 
   // Native response with_header preserves statusText and headers
-  let native_resp = Response::from_js(js_make_native_response_with_status_text())
+  let native_resp = Response::from_js(
+    js_make_native_response_with_status_text(),
+  )
   assert_eq(native_resp.is_buffered(), false)
   let modified = native_resp.with_header("x-added", "yes")
   let js_out = modified.to_js_response()
@@ -474,7 +472,7 @@ async test "H1/M5: Response::to_js_response guards invalid headers and consumed 
   let txt = consumed_resp.read_text()
   assert_eq(txt, "streamed-body")
   let wrapped = consumed_resp.with_header("x-after", "1")
-  let consumed_err : Ref[Bool] = { val: false }
+  let consumed_err : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = wrapped.to_js_response()
     ()
@@ -502,7 +500,7 @@ async test "M7: Request::with_pathname shares body_state and caches with parent"
   let sub2 = req2.with_pathname("/items")
   let stream_opt = sub2.body_stream()
   assert_true(stream_opt is Some(_))
-  let reused_err : Ref[Bool] = { val: false }
+  let reused_err : Ref[Bool] = { val: false, }
   let _ = try {
     let _ = req2.text()
     ()
@@ -519,7 +517,7 @@ async test "H1: JS throw after await inside run_js_promise rejects cleanly inste
     js_throw_raw("post-await-boom")
     @cf_sys.js_undefined()
   })
-  let err_msg : Ref[String?] = { val: None }
+  let err_msg : Ref[String?] = { val: None, }
   let _ = try {
     let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(p))
     ()
@@ -647,7 +645,7 @@ async test "native JS fetch returns streaming Response with metadata, body consu
   let stream_resp = fetch(
     "https://example.com/stream",
     timeout_ms=250,
-    redirect="manual",
+    redirect=Manual,
     headers=[("x-req", "1")],
   )
   assert_eq(stream_resp.status(), 200)
@@ -692,13 +690,13 @@ async test "native JS fetch returns streaming Response with metadata, body consu
 
   let cf_opts = @cf_sys.RequestInitCfProperties::new(
     cache_everything=true,
-    cache_ttl=120.0,
+    cache_ttl=120,
     polish=@cf_sys.RequestInitCfPropertiesPolish::Lossless,
   )
   let buffered = fetch(
     "https://example.com/buffered",
     timeout_ms=50,
-    redirect="error",
+    redirect=Error,
     cf=cf_opts,
   )
   assert_eq(buffered.status(), 200)
@@ -752,7 +750,7 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
   )
   let r_override = fetch(
     post_req2,
-    http_method="PUT",
+    http_method=Put,
     headers=[("x-new", "override")],
     body=@cf_sys.encode_utf8("new-payload"),
   )
@@ -765,7 +763,7 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
     headers=[("x-keep", "1")],
     body=@cf_sys.encode_utf8("dropped"),
   )
-  let r_to_get = fetch(post_req3, http_method="GET")
+  let r_to_get = fetch(post_req3, http_method=Get)
   assert_eq(r_to_get.status(), 200)
 
   let log = @cf_sys.parse_json(js_test_fetch_log())
@@ -775,7 +773,10 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
       // Call 0: String -> GET
       match calls[0] {
         Object(c) => {
-          assert_eq(c.get("url"), Some(Json::string("https://example.com/str-url")))
+          assert_eq(
+            c.get("url"),
+            Some(Json::string("https://example.com/str-url")),
+          )
           assert_eq(c.get("method"), Some(Json::string("GET")))
         }
         _ => fail("expected call 0 object")
@@ -783,11 +784,18 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
       // Call 1: Url -> GET with query
       match calls[1] {
         Object(c) => {
-          assert_eq(c.get("url"), Some(Json::string("https://example.com/from-url?k=v")))
+          assert_eq(
+            c.get("url"),
+            Some(Json::string("https://example.com/from-url?k=v")),
+          )
           assert_eq(c.get("method"), Some(Json::string("GET")))
           assert_eq(
             c.get("headers"),
-            Some(Json::array([Json::array([Json::string("x-url"), Json::string("yes")])])),
+            Some(
+              Json::array([
+                Json::array([Json::string("x-url"), Json::string("yes")]),
+              ]),
+            ),
           )
         }
         _ => fail("expected call 1 object")
@@ -795,14 +803,21 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
       // Call 2: Request -> POST preserved, no init passed, headers + body preserved
       match calls[2] {
         Object(c) => {
-          assert_eq(c.get("url"), Some(Json::string("https://example.com/forward")))
+          assert_eq(
+            c.get("url"),
+            Some(Json::string("https://example.com/forward")),
+          )
           assert_eq(c.get("passedInit"), Some(Json::boolean(false)))
           assert_eq(c.get("isReq"), Some(Json::boolean(true)))
           assert_eq(c.get("method"), Some(Json::string("POST")))
           assert_eq(c.get("body"), Some(Json::string("post-payload")))
           assert_eq(
             c.get("headers"),
-            Some(Json::array([Json::array([Json::string("x-orig"), Json::string("kept")])])),
+            Some(
+              Json::array([
+                Json::array([Json::string("x-orig"), Json::string("kept")]),
+              ]),
+            ),
           )
         }
         _ => fail("expected call 2 object")
@@ -810,12 +825,19 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
       // Call 3: Request with overrides -> PUT, new headers, new body
       match calls[3] {
         Object(c) => {
-          assert_eq(c.get("url"), Some(Json::string("https://example.com/override")))
+          assert_eq(
+            c.get("url"),
+            Some(Json::string("https://example.com/override")),
+          )
           assert_eq(c.get("method"), Some(Json::string("PUT")))
           assert_eq(c.get("body"), Some(Json::string("new-payload")))
           assert_eq(
             c.get("headers"),
-            Some(Json::array([Json::array([Json::string("x-new"), Json::string("override")])])),
+            Some(
+              Json::array([
+                Json::array([Json::string("x-new"), Json::string("override")]),
+              ]),
+            ),
           )
         }
         _ => fail("expected call 3 object")
@@ -823,12 +845,19 @@ async test "unified fetch(&FetchInput) supports String, Url, and Request with pr
       // Call 4: POST Request overridden to GET -> GET, headers preserved, body empty
       match calls[4] {
         Object(c) => {
-          assert_eq(c.get("url"), Some(Json::string("https://example.com/to-get")))
+          assert_eq(
+            c.get("url"),
+            Some(Json::string("https://example.com/to-get")),
+          )
           assert_eq(c.get("method"), Some(Json::string("GET")))
           assert_eq(c.get("body"), Some(Json::string("")))
           assert_eq(
             c.get("headers"),
-            Some(Json::array([Json::array([Json::string("x-keep"), Json::string("1")])])),
+            Some(
+              Json::array([
+                Json::array([Json::string("x-keep"), Json::string("1")]),
+              ]),
+            ),
           )
         }
         _ => fail("expected call 4 object")

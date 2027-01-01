@@ -23,7 +23,7 @@ fn trace_route_error(err : Error) -> Unit {
   match active_root_span() {
     Some(span) => {
       let msg = "\{err}"
-      span.record_exception(@cf_sys.js_from_string(msg)) catch { _ => () }
+      span.record_exception(msg) catch { _ => () }
       span.set_status({
         code: @cf_sys.TracingSpanStatusCode::Error,
         message: Some(msg),

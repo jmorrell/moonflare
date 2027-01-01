@@ -2570,10 +2570,10 @@ pub fn StreamDownloadType::from_js_value(v : JsValue) -> StreamDownloadType rais
 ///|
 /// Request metadata provided by Cloudflare's edge.
 pub(all) struct IncomingRequestCfProperties {
-  asn : Double?
+  asn : Int?
   as_organization : String?
   client_accept_encoding : String?
-  client_tcp_rtt : Double?
+  client_tcp_rtt : Int?
   colo : String?
   edge_request_keep_alive_status : IncomingRequestCfPropertiesEdgeRequestKeepAliveStatus?
   http_protocol : String?
@@ -2582,7 +2582,7 @@ pub(all) struct IncomingRequestCfProperties {
   tls_cipher : String?
   tls_exported_authenticator : JsValue?
   bot_management : JsValue?
-  client_trust_score : Double?
+  client_trust_score : Int?
   host_metadata : JsValue?
   country : String?
   is_eu_country : String?
@@ -2603,9 +2603,9 @@ pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingReques
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for IncomingRequestCfProperties")
   }
-  let asn : Double? = {
+  let asn : Int? = {
     let __f = js_object_get(v, "asn")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let as_organization : String? = {
     let __f = js_object_get(v, "asOrganization")
@@ -2615,9 +2615,9 @@ pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingReques
     let __f = js_object_get(v, "clientAcceptEncoding")
     if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let client_tcp_rtt : Double? = {
+  let client_tcp_rtt : Int? = {
     let __f = js_object_get(v, "clientTcpRtt")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let colo : String? = {
     let __f = js_object_get(v, "colo")
@@ -2651,9 +2651,9 @@ pub fn IncomingRequestCfProperties::from_js_value(v : JsValue) -> IncomingReques
     let __f = js_object_get(v, "botManagement")
     if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  let client_trust_score : Double? = {
+  let client_trust_score : Int? = {
     let __f = js_object_get(v, "clientTrustScore")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let host_metadata : JsValue? = {
     let __f = js_object_get(v, "hostMetadata")
@@ -3112,7 +3112,7 @@ pub fn TraceItemFetchEventInfoRequest::from_js_value(v : JsValue) -> TraceItemFe
 ///|
 /// Cloudflare `TraceItemFetchEventInfoResponse` data structure.
 pub(all) struct TraceItemFetchEventInfoResponse {
-  status : Double
+  status : Int
 }
 
 ///|
@@ -3120,10 +3120,10 @@ pub fn TraceItemFetchEventInfoResponse::from_js_value(v : JsValue) -> TraceItemF
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for TraceItemFetchEventInfoResponse")
   }
-  let status : Double = {
+  let status : Int = {
     let __f = js_object_get(v, "status")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'status' on TraceItemFetchEventInfoResponse") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   { status, }
 }
@@ -3157,7 +3157,7 @@ pub fn TraceItemScheduledEventInfo::from_js_value(v : JsValue) -> TraceItemSched
 /// Cloudflare `TraceItemQueueEventInfo` data structure.
 pub(all) struct TraceItemQueueEventInfo {
   queue : String
-  batch_size : Double
+  batch_size : Int
 }
 
 ///|
@@ -3170,10 +3170,10 @@ pub fn TraceItemQueueEventInfo::from_js_value(v : JsValue) -> TraceItemQueueEven
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'queue' on TraceItemQueueEventInfo") }
     js_as_string(__f)
   }
-  let batch_size : Double = {
+  let batch_size : Int = {
     let __f = js_object_get(v, "batchSize")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'batchSize' on TraceItemQueueEventInfo") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   { queue, batch_size, }
 }
@@ -3297,7 +3297,7 @@ pub fn TraceItemTailEventInfoTailItem::from_js_value(v : JsValue) -> TraceItemTa
 pub(all) struct TracingSpanContext {
   trace_id : String
   span_id : String
-  trace_flags : Double
+  trace_flags : Int
 }
 
 ///|
@@ -3315,10 +3315,10 @@ pub fn TracingSpanContext::from_js_value(v : JsValue) -> TracingSpanContext rais
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'spanId' on TracingSpanContext") }
     js_as_string(__f)
   }
-  let trace_flags : Double = {
+  let trace_flags : Int = {
     let __f = js_object_get(v, "traceFlags")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'traceFlags' on TracingSpanContext") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   { trace_id, span_id, trace_flags, }
 }
@@ -3328,7 +3328,7 @@ pub fn TracingSpanContext::to_js_value(self : TracingSpanContext) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "traceId", js_from_string(self.trace_id))
   js_object_set(obj, "spanId", js_from_string(self.span_id))
-  js_object_set(obj, "traceFlags", js_from_double(self.trace_flags))
+  js_object_set(obj, "traceFlags", js_from_int(self.trace_flags))
   obj
 }
 
@@ -3391,16 +3391,16 @@ pub fn RateLimitOutcome::from_js_value(v : JsValue) -> RateLimitOutcome raise Cf
 pub(all) struct D1Meta {
   duration : Double
   size_after : Double
-  rows_read : Double
-  rows_written : Double
+  rows_read : Int
+  rows_written : Int
   last_row_id : Double
   changed_db : Bool
-  changes : Double
+  changes : Int
   served_by_region : String?
   served_by_colo : String?
   served_by_primary : Bool?
   timings : JsValue?
-  total_attempts : Double?
+  total_attempts : Int?
 }
 
 ///|
@@ -3418,15 +3418,15 @@ pub fn D1Meta::from_js_value(v : JsValue) -> D1Meta raise CfError {
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'size_after' on D1Meta") }
     js_as_double(__f)
   }
-  let rows_read : Double = {
+  let rows_read : Int = {
     let __f = js_object_get(v, "rows_read")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows_read' on D1Meta") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
-  let rows_written : Double = {
+  let rows_written : Int = {
     let __f = js_object_get(v, "rows_written")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'rows_written' on D1Meta") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let last_row_id : Double = {
     let __f = js_object_get(v, "last_row_id")
@@ -3438,10 +3438,10 @@ pub fn D1Meta::from_js_value(v : JsValue) -> D1Meta raise CfError {
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'changed_db' on D1Meta") }
     js_as_bool(__f)
   }
-  let changes : Double = {
+  let changes : Int = {
     let __f = js_object_get(v, "changes")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'changes' on D1Meta") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let served_by_region : String? = {
     let __f = js_object_get(v, "served_by_region")
@@ -3459,9 +3459,9 @@ pub fn D1Meta::from_js_value(v : JsValue) -> D1Meta raise CfError {
     let __f = js_object_get(v, "timings")
     if js_is_nullish(__f) { None } else { Some(__f) }
   }
-  let total_attempts : Double? = {
+  let total_attempts : Int? = {
     let __f = js_object_get(v, "total_attempts")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   { duration, size_after, rows_read, rows_written, last_row_id, changed_db, changes, served_by_region, served_by_colo, served_by_primary, timings, total_attempts, }
 }
@@ -3513,7 +3513,7 @@ pub fn D1Result::from_js_value(v : JsValue) -> D1Result raise CfError {
 ///|
 /// Cloudflare `D1ExecResult` data structure.
 pub(all) struct D1ExecResult {
-  count : Double
+  count : Int
   duration : Double
 }
 
@@ -3522,10 +3522,10 @@ pub fn D1ExecResult::from_js_value(v : JsValue) -> D1ExecResult raise CfError {
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for D1ExecResult")
   }
-  let count : Double = {
+  let count : Int = {
     let __f = js_object_get(v, "count")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on D1ExecResult") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let duration : Double = {
     let __f = js_object_get(v, "duration")
@@ -3539,7 +3539,7 @@ pub fn D1ExecResult::from_js_value(v : JsValue) -> D1ExecResult raise CfError {
 /// Cloudflare `KVNamespaceListKey` data structure.
 pub(all) struct KVNamespaceListKey {
   name : String
-  expiration : Double?
+  expiration : Int64?
   metadata : JsValue?
 }
 
@@ -3553,9 +3553,9 @@ pub fn KVNamespaceListKey::from_js_value(v : JsValue) -> KVNamespaceListKey rais
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'name' on KVNamespaceListKey") }
     js_as_string(__f)
   }
-  let expiration : Double? = {
+  let expiration : Int64? = {
     let __f = js_object_get(v, "expiration")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_to_int64(__f)) }
   }
   let metadata : JsValue? = {
     let __f = js_object_get(v, "metadata")
@@ -3695,7 +3695,7 @@ pub fn R2Objects::from_js_value(v : JsValue) -> R2Objects raise CfError {
 ///|
 /// Cloudflare `R2UploadedPart` data structure.
 pub(all) struct R2UploadedPart {
-  part_number : Double
+  part_number : Int
   etag : String
 }
 
@@ -3704,10 +3704,10 @@ pub fn R2UploadedPart::from_js_value(v : JsValue) -> R2UploadedPart raise CfErro
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for R2UploadedPart")
   }
-  let part_number : Double = {
+  let part_number : Int = {
     let __f = js_object_get(v, "partNumber")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'partNumber' on R2UploadedPart") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let etag : String = {
     let __f = js_object_get(v, "etag")
@@ -3720,7 +3720,7 @@ pub fn R2UploadedPart::from_js_value(v : JsValue) -> R2UploadedPart raise CfErro
 ///|
 pub fn R2UploadedPart::to_js_value(self : R2UploadedPart) -> JsValue {
   let obj = js_object_new()
-  js_object_set(obj, "partNumber", js_from_double(self.part_number))
+  js_object_set(obj, "partNumber", js_from_int(self.part_number))
   js_object_set(obj, "etag", js_from_string(self.etag))
   obj
 }
@@ -3729,7 +3729,7 @@ pub fn R2UploadedPart::to_js_value(self : R2UploadedPart) -> JsValue {
 /// Metadata about an existing index.
 pub(all) struct VectorizeIndexInfo {
   vector_count : Double
-  dimensions : Double
+  dimensions : Int
   processed_up_to_datetime : Double
   processed_up_to_mutation : Double
 }
@@ -3744,10 +3744,10 @@ pub fn VectorizeIndexInfo::from_js_value(v : JsValue) -> VectorizeIndexInfo rais
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'vectorCount' on VectorizeIndexInfo") }
     js_as_double(__f)
   }
-  let dimensions : Double = {
+  let dimensions : Int = {
     let __f = js_object_get(v, "dimensions")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'dimensions' on VectorizeIndexInfo") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let processed_up_to_datetime : Double = {
     let __f = js_object_get(v, "processedUpToDatetime")
@@ -3876,7 +3876,7 @@ pub fn VectorizeMatch::from_js_value(v : JsValue) -> VectorizeMatch raise CfErro
 /// A set of matching for a particular query.
 pub(all) struct VectorizeMatches {
   matches : Array[VectorizeMatch]
-  count : Double
+  count : Int
 }
 
 ///|
@@ -3897,10 +3897,10 @@ pub fn VectorizeMatches::from_js_value(v : JsValue) -> VectorizeMatches raise Cf
   __out
 }
   }
-  let count : Double = {
+  let count : Int = {
     let __f = js_object_get(v, "count")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on VectorizeMatches") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   { matches, count, }
 }
@@ -4351,8 +4351,8 @@ pub fn BrowserRunSession::from_js_value(v : JsValue) -> BrowserRunSession raise 
 /// Account browser-session and browser-time limits.
 pub(all) struct BrowserRunLimits {
   active_sessions : Array[JsValue]
-  max_concurrent_sessions : Double
-  allowed_browser_acquisitions : Double
+  max_concurrent_sessions : Int
+  allowed_browser_acquisitions : Int
   time_until_next_allowed_browser_acquisition : Double
   used_browser_time_seconds : Double?
 }
@@ -4375,15 +4375,15 @@ pub fn BrowserRunLimits::from_js_value(v : JsValue) -> BrowserRunLimits raise Cf
   __out
 }
   }
-  let max_concurrent_sessions : Double = {
+  let max_concurrent_sessions : Int = {
     let __f = js_object_get(v, "maxConcurrentSessions")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'maxConcurrentSessions' on BrowserRunLimits") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
-  let allowed_browser_acquisitions : Double = {
+  let allowed_browser_acquisitions : Int = {
     let __f = js_object_get(v, "allowedBrowserAcquisitions")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'allowedBrowserAcquisitions' on BrowserRunLimits") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let time_until_next_allowed_browser_acquisition : Double = {
     let __f = js_object_get(v, "timeUntilNextAllowedBrowserAcquisition")
@@ -4559,7 +4559,7 @@ pub(all) struct AiSearchItemInfo {
   error : String?
   checksum : String?
   namespace_ : String?
-  chunks_count : Double?
+  chunks_count : Int?
   file_size : Double?
   source_id : String?
   last_seen_at : String?
@@ -4603,9 +4603,9 @@ pub fn AiSearchItemInfo::from_js_value(v : JsValue) -> AiSearchItemInfo raise Cf
     let __f = js_object_get(v, "namespace")
     if js_is_nullish(__f) { None } else { Some(js_as_string(__f)) }
   }
-  let chunks_count : Double? = {
+  let chunks_count : Int? = {
     let __f = js_object_get(v, "chunks_count")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let file_size : Double? = {
     let __f = js_object_get(v, "file_size")
@@ -4656,10 +4656,10 @@ pub(all) struct AiSearchInstanceInfo {
   indexing_options : JsValue?
   retrieval_options : JsValue?
   chunk : Bool?
-  chunk_size : Double?
-  chunk_overlap : Double?
+  chunk_size : Int?
+  chunk_overlap : Int?
   score_threshold : Double?
-  max_num_results : Double?
+  max_num_results : Int?
   cache : Bool?
   cache_threshold : AiSearchInstanceInfoCacheThreshold?
   custom_metadata : Array[JsValue]?
@@ -4765,21 +4765,21 @@ pub fn AiSearchInstanceInfo::from_js_value(v : JsValue) -> AiSearchInstanceInfo 
     let __f = js_object_get(v, "chunk")
     if js_is_nullish(__f) { None } else { Some(js_as_bool(__f)) }
   }
-  let chunk_size : Double? = {
+  let chunk_size : Int? = {
     let __f = js_object_get(v, "chunk_size")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let chunk_overlap : Double? = {
+  let chunk_overlap : Int? = {
     let __f = js_object_get(v, "chunk_overlap")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let score_threshold : Double? = {
     let __f = js_object_get(v, "score_threshold")
     if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
   }
-  let max_num_results : Double? = {
+  let max_num_results : Int? = {
     let __f = js_object_get(v, "max_num_results")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let cache : Bool? = {
     let __f = js_object_get(v, "cache")
@@ -4815,12 +4815,12 @@ pub fn AiSearchInstanceInfo::from_js_value(v : JsValue) -> AiSearchInstanceInfo 
 ///|
 /// Cloudflare `AiSearchStatsResponse` data structure.
 pub(all) struct AiSearchStatsResponse {
-  queued : Double?
-  running : Double?
-  completed : Double?
-  error : Double?
-  skipped : Double?
-  outdated : Double?
+  queued : Int?
+  running : Int?
+  completed : Int?
+  error : Int?
+  skipped : Int?
+  outdated : Int?
   last_activity : String?
   engine : JsValue?
 }
@@ -4830,29 +4830,29 @@ pub fn AiSearchStatsResponse::from_js_value(v : JsValue) -> AiSearchStatsRespons
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for AiSearchStatsResponse")
   }
-  let queued : Double? = {
+  let queued : Int? = {
     let __f = js_object_get(v, "queued")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let running : Double? = {
+  let running : Int? = {
     let __f = js_object_get(v, "running")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let completed : Double? = {
+  let completed : Int? = {
     let __f = js_object_get(v, "completed")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let error : Double? = {
+  let error : Int? = {
     let __f = js_object_get(v, "error")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let skipped : Double? = {
+  let skipped : Int? = {
     let __f = js_object_get(v, "skipped")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
-  let outdated : Double? = {
+  let outdated : Int? = {
     let __f = js_object_get(v, "outdated")
-    if js_is_nullish(__f) { None } else { Some(js_as_double(__f)) }
+    if js_is_nullish(__f) { None } else { Some(js_as_int(__f)) }
   }
   let last_activity : String? = {
     let __f = js_object_get(v, "last_activity")
@@ -5075,7 +5075,7 @@ pub fn AgentMemoryGetSummaryResponse::from_js_value(v : JsValue) -> AgentMemoryG
 ///|
 /// Response from the recall() method.
 pub(all) struct AgentMemoryRecallResult {
-  count : Double
+  count : Int
   answer : String
   candidates : Array[AgentMemoryScoredCandidate]
 }
@@ -5085,10 +5085,10 @@ pub fn AgentMemoryRecallResult::from_js_value(v : JsValue) -> AgentMemoryRecallR
   if js_is_nullish(v) {
     raise CfError::from_message("Expected object for AgentMemoryRecallResult")
   }
-  let count : Double = {
+  let count : Int = {
     let __f = js_object_get(v, "count")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'count' on AgentMemoryRecallResult") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let answer : String = {
     let __f = js_object_get(v, "answer")
@@ -5335,7 +5335,7 @@ pub fn ArtifactsCreateRepoResult::from_js_value(v : JsValue) -> ArtifactsCreateR
 /// Paginated list of repositories.
 pub(all) struct ArtifactsRepoListResult {
   repos : Array[JsValue]
-  total : Double
+  total : Int
   cursor : String?
 }
 
@@ -5357,10 +5357,10 @@ pub fn ArtifactsRepoListResult::from_js_value(v : JsValue) -> ArtifactsRepoListR
   __out
 }
   }
-  let total : Double = {
+  let total : Int = {
     let __f = js_object_get(v, "total")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'total' on ArtifactsRepoListResult") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   let cursor : String? = {
     let __f = js_object_get(v, "cursor")
@@ -5453,7 +5453,7 @@ pub fn ArtifactsTokenInfo::from_js_value(v : JsValue) -> ArtifactsTokenInfo rais
 /// Paginated list of tokens for a repository.
 pub(all) struct ArtifactsTokenListResult {
   tokens : Array[ArtifactsTokenInfo]
-  total : Double
+  total : Int
 }
 
 ///|
@@ -5474,10 +5474,10 @@ pub fn ArtifactsTokenListResult::from_js_value(v : JsValue) -> ArtifactsTokenLis
   __out
 }
   }
-  let total : Double = {
+  let total : Int = {
     let __f = js_object_get(v, "total")
     if js_is_nullish(__f) { raise CfError::from_message("Missing field 'total' on ArtifactsTokenListResult") }
-    js_as_double(__f)
+    js_as_int(__f)
   }
   { tokens, total, }
 }
@@ -6262,10 +6262,10 @@ pub fn[E : EnvLike] AwsCredentialBinding::from_env(
 ///|
 /// Cloudflare `ImageTransform` options struct.
 pub(all) struct ImageTransform {
-  width : Double?
-  height : Double?
+  width : Int?
+  height : Int?
   background : String?
-  blur : Double?
+  blur : Int?
   border : JsValue?
   brightness : Double?
   contrast : Double?
@@ -6282,10 +6282,10 @@ pub(all) struct ImageTransform {
 
 ///|
 pub fn ImageTransform::new(
-  width? : Double,
-  height? : Double,
+  width? : Int,
+  height? : Int,
   background? : String,
-  blur? : Double,
+  blur? : Int,
   border? : JsValue,
   brightness? : Double,
   contrast? : Double,
@@ -6323,11 +6323,11 @@ pub fn ImageTransform::new(
 pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue {
   let obj = js_object_new()
   match self.width {
-    Some(v) => js_object_set(obj, "width", js_from_double(v))
+    Some(v) => js_object_set(obj, "width", js_from_int(v))
     None => ()
   }
   match self.height {
-    Some(v) => js_object_set(obj, "height", js_from_double(v))
+    Some(v) => js_object_set(obj, "height", js_from_int(v))
     None => ()
   }
   match self.background {
@@ -6335,7 +6335,7 @@ pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue {
     None => ()
   }
   match self.blur {
-    Some(v) => js_object_set(obj, "blur", js_from_double(v))
+    Some(v) => js_object_set(obj, "blur", js_from_int(v))
     None => ()
   }
   match self.border {
@@ -6393,7 +6393,7 @@ pub fn ImageTransform::to_js_value(self : ImageTransform) -> JsValue {
 /// Cloudflare `ImageOutputOptions` options struct.
 pub(all) struct ImageOutputOptions {
   format : ImageOutputFormat
-  quality : Double?
+  quality : Int?
   background : String?
   anim : Bool?
 }
@@ -6401,7 +6401,7 @@ pub(all) struct ImageOutputOptions {
 ///|
 pub fn ImageOutputOptions::new(
   format~ : ImageOutputFormat,
-  quality? : Double,
+  quality? : Int,
   background? : String,
   anim? : Bool,
 ) -> ImageOutputOptions {
@@ -6418,7 +6418,7 @@ pub fn ImageOutputOptions::to_js_value(self : ImageOutputOptions) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "format", self.format.to_js_value())
   match self.quality {
-    Some(v) => js_object_set(obj, "quality", js_from_double(v))
+    Some(v) => js_object_set(obj, "quality", js_from_int(v))
     None => ()
   }
   match self.background {
@@ -6485,15 +6485,15 @@ pub fn ImageTransformationResponseOptions::to_js_value(self : ImageTransformatio
 ///|
 /// Cloudflare `KVNamespacePutOptions` options struct.
 pub(all) struct KVNamespacePutOptions {
-  expiration : Double?
-  expiration_ttl : Double?
+  expiration : Int64?
+  expiration_ttl : Int?
   metadata : JsValue?
 }
 
 ///|
 pub fn KVNamespacePutOptions::new(
-  expiration? : Double,
-  expiration_ttl? : Double,
+  expiration? : Int64,
+  expiration_ttl? : Int,
   metadata? : &JsInput,
 ) -> KVNamespacePutOptions {
   {
@@ -6507,11 +6507,11 @@ pub fn KVNamespacePutOptions::new(
 pub fn KVNamespacePutOptions::to_js_value(self : KVNamespacePutOptions) -> JsValue {
   let obj = js_object_new()
   match self.expiration {
-    Some(v) => js_object_set(obj, "expiration", js_from_double(v))
+    Some(v) => js_object_set(obj, "expiration", js_from_int64(v))
     None => ()
   }
   match self.expiration_ttl {
-    Some(v) => js_object_set(obj, "expirationTtl", js_from_double(v))
+    Some(v) => js_object_set(obj, "expirationTtl", js_from_int(v))
     None => ()
   }
   match self.metadata {
@@ -6524,14 +6524,14 @@ pub fn KVNamespacePutOptions::to_js_value(self : KVNamespacePutOptions) -> JsVal
 ///|
 /// Cloudflare `KVNamespaceListOptions` options struct.
 pub(all) struct KVNamespaceListOptions {
-  limit : Double?
+  limit : Int?
   prefix : String?
   cursor : String?
 }
 
 ///|
 pub fn KVNamespaceListOptions::new(
-  limit? : Double,
+  limit? : Int,
   prefix? : String,
   cursor? : String,
 ) -> KVNamespaceListOptions {
@@ -6546,7 +6546,7 @@ pub fn KVNamespaceListOptions::new(
 pub fn KVNamespaceListOptions::to_js_value(self : KVNamespaceListOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.prefix {
@@ -6821,7 +6821,7 @@ pub(all) struct RequestInitCfProperties {
   cache_everything : Bool?
   cache_key : String?
   cache_tags : Array[String]?
-  cache_ttl : Double?
+  cache_ttl : Int?
   cache_ttl_by_status : JsValue?
   origin_range_requests : RequestInitCfPropertiesOriginRangeRequests?
   vary : JsValue?
@@ -6831,7 +6831,7 @@ pub(all) struct RequestInitCfProperties {
   strip_etags : Bool?
   strip_last_modified : Bool?
   cache_deception_armor : Bool?
-  cache_reserve_minimum_file_size : Double?
+  cache_reserve_minimum_file_size : Int?
   scrape_shield : Bool?
   apps : Bool?
   grpc_web : RequestInitCfPropertiesGrpcWeb?
@@ -6848,7 +6848,7 @@ pub fn RequestInitCfProperties::new(
   cache_everything? : Bool,
   cache_key? : String,
   cache_tags? : Array[String],
-  cache_ttl? : Double,
+  cache_ttl? : Int,
   cache_ttl_by_status? : JsValue,
   origin_range_requests? : RequestInitCfPropertiesOriginRangeRequests,
   vary? : JsValue,
@@ -6858,7 +6858,7 @@ pub fn RequestInitCfProperties::new(
   strip_etags? : Bool,
   strip_last_modified? : Bool,
   cache_deception_armor? : Bool,
-  cache_reserve_minimum_file_size? : Double,
+  cache_reserve_minimum_file_size? : Int,
   scrape_shield? : Bool,
   apps? : Bool,
   grpc_web? : RequestInitCfPropertiesGrpcWeb,
@@ -6912,7 +6912,7 @@ pub fn RequestInitCfProperties::to_js_value(self : RequestInitCfProperties) -> J
     None => ()
   }
   match self.cache_ttl {
-    Some(v) => js_object_set(obj, "cacheTtl", js_from_double(v))
+    Some(v) => js_object_set(obj, "cacheTtl", js_from_int(v))
     None => ()
   }
   match self.cache_ttl_by_status {
@@ -6952,7 +6952,7 @@ pub fn RequestInitCfProperties::to_js_value(self : RequestInitCfProperties) -> J
     None => ()
   }
   match self.cache_reserve_minimum_file_size {
-    Some(v) => js_object_set(obj, "cacheReserveMinimumFileSize", js_from_double(v))
+    Some(v) => js_object_set(obj, "cacheReserveMinimumFileSize", js_from_int(v))
     None => ()
   }
   match self.scrape_shield {
@@ -6997,7 +6997,7 @@ pub fn RequestInitCfProperties::to_js_value(self : RequestInitCfProperties) -> J
 ///|
 /// Cloudflare `ResponseInit` options struct.
 pub(all) struct ResponseInit {
-  status : Double?
+  status : Int?
   status_text : String?
   headers : JsValue?
   cf : JsValue?
@@ -7007,7 +7007,7 @@ pub(all) struct ResponseInit {
 
 ///|
 pub fn ResponseInit::new(
-  status? : Double,
+  status? : Int,
   status_text? : String,
   headers? : &HeadersInput,
   cf? : JsValue,
@@ -7028,7 +7028,7 @@ pub fn ResponseInit::new(
 pub fn ResponseInit::to_js_value(self : ResponseInit) -> JsValue {
   let obj = js_object_new()
   match self.status {
-    Some(v) => js_object_set(obj, "status", js_from_double(v))
+    Some(v) => js_object_set(obj, "status", js_from_int(v))
     None => ()
   }
   match self.status_text {
@@ -7082,26 +7082,26 @@ pub fn CacheQueryOptions::to_js_value(self : CacheQueryOptions) -> JsValue {
 ///|
 /// Cloudflare `VectorizeQueryOptions` options struct.
 pub(all) struct VectorizeQueryOptions {
-  top_k : Double?
+  top_k : Int?
   namespace_ : String?
   return_values : Bool?
-  return_metadata : JsValue?
+  return_metadata : VectorizeReturnMetadata?
   filter : JsValue?
 }
 
 ///|
 pub fn VectorizeQueryOptions::new(
-  top_k? : Double,
+  top_k? : Int,
   namespace_? : String,
   return_values? : Bool,
-  return_metadata? : &VectorizeReturnMetadataInput,
+  return_metadata? : VectorizeReturnMetadata,
   filter? : &JsInput,
 ) -> VectorizeQueryOptions {
   {
     top_k,
     namespace_,
     return_values,
-    return_metadata: match return_metadata { Some(__v) => Some(__v.to_js_return_metadata()); None => None },
+    return_metadata,
     filter: match filter { Some(__v) => Some(__v.to_js_input()); None => None },
   }
 }
@@ -7110,7 +7110,7 @@ pub fn VectorizeQueryOptions::new(
 pub fn VectorizeQueryOptions::to_js_value(self : VectorizeQueryOptions) -> JsValue {
   let obj = js_object_new()
   match self.top_k {
-    Some(v) => js_object_set(obj, "topK", js_from_double(v))
+    Some(v) => js_object_set(obj, "topK", js_from_int(v))
     None => ()
   }
   match self.namespace_ {
@@ -7122,7 +7122,7 @@ pub fn VectorizeQueryOptions::to_js_value(self : VectorizeQueryOptions) -> JsVal
     None => ()
   }
   match self.return_metadata {
-    Some(v) => js_object_set(obj, "returnMetadata", v)
+    Some(v) => js_object_set(obj, "returnMetadata", v.to_js_value())
     None => ()
   }
   match self.filter {
@@ -7136,13 +7136,13 @@ pub fn VectorizeQueryOptions::to_js_value(self : VectorizeQueryOptions) -> JsVal
 /// Cloudflare `QueueSendOptions` options struct.
 pub(all) struct QueueSendOptions {
   content_type : QueueContentType?
-  delay_seconds : Double?
+  delay_seconds : Int?
 }
 
 ///|
 pub fn QueueSendOptions::new(
   content_type? : QueueContentType,
-  delay_seconds? : Double,
+  delay_seconds? : Int,
 ) -> QueueSendOptions {
   {
     content_type,
@@ -7158,7 +7158,7 @@ pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue {
     None => ()
   }
   match self.delay_seconds {
-    Some(v) => js_object_set(obj, "delaySeconds", js_from_double(v))
+    Some(v) => js_object_set(obj, "delaySeconds", js_from_int(v))
     None => ()
   }
   obj
@@ -7167,12 +7167,12 @@ pub fn QueueSendOptions::to_js_value(self : QueueSendOptions) -> JsValue {
 ///|
 /// Cloudflare `QueueSendBatchOptions` options struct.
 pub(all) struct QueueSendBatchOptions {
-  delay_seconds : Double?
+  delay_seconds : Int?
 }
 
 ///|
 pub fn QueueSendBatchOptions::new(
-  delay_seconds? : Double,
+  delay_seconds? : Int,
 ) -> QueueSendBatchOptions {
   {
     delay_seconds,
@@ -7183,7 +7183,7 @@ pub fn QueueSendBatchOptions::new(
 pub fn QueueSendBatchOptions::to_js_value(self : QueueSendBatchOptions) -> JsValue {
   let obj = js_object_new()
   match self.delay_seconds {
-    Some(v) => js_object_set(obj, "delaySeconds", js_from_double(v))
+    Some(v) => js_object_set(obj, "delaySeconds", js_from_int(v))
     None => ()
   }
   obj
@@ -7232,13 +7232,13 @@ pub fn AnalyticsEngineDataPoint::to_js_value(self : AnalyticsEngineDataPoint) ->
 /// Cloudflare `RateLimitOptions` options struct.
 pub(all) struct RateLimitOptions {
   key : String
-  delta : Double?
+  delta : Int?
 }
 
 ///|
 pub fn RateLimitOptions::new(
   key~ : String,
-  delta? : Double,
+  delta? : Int,
 ) -> RateLimitOptions {
   {
     key,
@@ -7251,7 +7251,7 @@ pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue {
   let obj = js_object_new()
   js_object_set(obj, "key", js_from_string(self.key))
   match self.delta {
-    Some(v) => js_object_set(obj, "delta", js_from_double(v))
+    Some(v) => js_object_set(obj, "delta", js_from_int(v))
     None => ()
   }
   obj
@@ -7260,7 +7260,7 @@ pub fn RateLimitOptions::to_js_value(self : RateLimitOptions) -> JsValue {
 ///|
 /// Cloudflare `R2ListOptions` options struct.
 pub(all) struct R2ListOptions {
-  limit : Double?
+  limit : Int?
   prefix : String?
   cursor : String?
   delimiter : String?
@@ -7270,7 +7270,7 @@ pub(all) struct R2ListOptions {
 
 ///|
 pub fn R2ListOptions::new(
-  limit? : Double,
+  limit? : Int,
   prefix? : String,
   cursor? : String,
   delimiter? : String,
@@ -7291,7 +7291,7 @@ pub fn R2ListOptions::new(
 pub fn R2ListOptions::to_js_value(self : R2ListOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.prefix {
@@ -7608,14 +7608,14 @@ pub fn R2PutOptions::to_js_value(self : R2PutOptions) -> JsValue {
 pub(all) struct TracingSpanLink {
   context : TracingSpanContext
   attributes : JsValue?
-  dropped_attributes_count : Double?
+  dropped_attributes_count : Int?
 }
 
 ///|
 pub fn TracingSpanLink::new(
   context~ : TracingSpanContext,
   attributes? : JsValue,
-  dropped_attributes_count? : Double,
+  dropped_attributes_count? : Int,
 ) -> TracingSpanLink {
   {
     context,
@@ -7633,7 +7633,7 @@ pub fn TracingSpanLink::to_js_value(self : TracingSpanLink) -> JsValue {
     None => ()
   }
   match self.dropped_attributes_count {
-    Some(v) => js_object_set(obj, "droppedAttributesCount", js_from_double(v))
+    Some(v) => js_object_set(obj, "droppedAttributesCount", js_from_int(v))
     None => ()
   }
   obj
@@ -7669,10 +7669,10 @@ pub fn WebSocketAcceptOptions::to_js_value(self : WebSocketAcceptOptions) -> JsV
 pub(all) struct AiModelsSearchParams {
   author : String?
   hide_experimental : Bool?
-  page : Double?
-  per_page : Double?
+  page : Int?
+  per_page : Int?
   search : String?
-  source : Double?
+  source : Int?
   task : String?
 }
 
@@ -7680,10 +7680,10 @@ pub(all) struct AiModelsSearchParams {
 pub fn AiModelsSearchParams::new(
   author? : String,
   hide_experimental? : Bool,
-  page? : Double,
-  per_page? : Double,
+  page? : Int,
+  per_page? : Int,
   search? : String,
-  source? : Double,
+  source? : Int,
   task? : String,
 ) -> AiModelsSearchParams {
   {
@@ -7709,11 +7709,11 @@ pub fn AiModelsSearchParams::to_js_value(self : AiModelsSearchParams) -> JsValue
     None => ()
   }
   match self.page {
-    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    Some(v) => js_object_set(obj, "page", js_from_int(v))
     None => ()
   }
   match self.per_page {
-    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    Some(v) => js_object_set(obj, "per_page", js_from_int(v))
     None => ()
   }
   match self.search {
@@ -7721,7 +7721,7 @@ pub fn AiModelsSearchParams::to_js_value(self : AiModelsSearchParams) -> JsValue
     None => ()
   }
   match self.source {
-    Some(v) => js_object_set(obj, "source", js_from_double(v))
+    Some(v) => js_object_set(obj, "source", js_from_int(v))
     None => ()
   }
   match self.task {
@@ -7759,24 +7759,24 @@ pub fn ContainerSnapshotOptions::to_js_value(self : ContainerSnapshotOptions) ->
 ///|
 /// Options for acquiring a new browser session.
 pub(all) struct BrowserRunAcquireOptions {
-  keep_alive : Double?
+  keep_alive : Int?
   recording : Bool?
   location : String?
   outbound_by_host : JsValue?
   guardrails : JsValue?
   targets : Bool?
-  live_view_url_expires_in_ms : Double?
+  live_view_url_expires_in_ms : Int?
 }
 
 ///|
 pub fn BrowserRunAcquireOptions::new(
-  keep_alive? : Double,
+  keep_alive? : Int,
   recording? : Bool,
   location? : String,
   outbound_by_host? : JsValue,
   guardrails? : JsValue,
   targets? : Bool,
-  live_view_url_expires_in_ms? : Double,
+  live_view_url_expires_in_ms? : Int,
 ) -> BrowserRunAcquireOptions {
   {
     keep_alive,
@@ -7793,7 +7793,7 @@ pub fn BrowserRunAcquireOptions::new(
 pub fn BrowserRunAcquireOptions::to_js_value(self : BrowserRunAcquireOptions) -> JsValue {
   let obj = js_object_new()
   match self.keep_alive {
-    Some(v) => js_object_set(obj, "keepAlive", js_from_double(v))
+    Some(v) => js_object_set(obj, "keepAlive", js_from_int(v))
     None => ()
   }
   match self.recording {
@@ -7817,7 +7817,7 @@ pub fn BrowserRunAcquireOptions::to_js_value(self : BrowserRunAcquireOptions) ->
     None => ()
   }
   match self.live_view_url_expires_in_ms {
-    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_double(v))
+    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_int(v))
     None => ()
   }
   obj
@@ -7853,7 +7853,7 @@ pub fn BrowserRunConnectOptions::to_js_value(self : BrowserRunConnectOptions) ->
 pub(all) struct BrowserRunLiveViewOptions {
   mode : BrowserRunLiveViewMode?
   target_id : String?
-  expires_in_ms : Double?
+  expires_in_ms : Int?
   guardrails : JsValue?
 }
 
@@ -7861,7 +7861,7 @@ pub(all) struct BrowserRunLiveViewOptions {
 pub fn BrowserRunLiveViewOptions::new(
   mode? : BrowserRunLiveViewMode,
   target_id? : String,
-  expires_in_ms? : Double,
+  expires_in_ms? : Int,
   guardrails? : JsValue,
 ) -> BrowserRunLiveViewOptions {
   {
@@ -7884,7 +7884,7 @@ pub fn BrowserRunLiveViewOptions::to_js_value(self : BrowserRunLiveViewOptions) 
     None => ()
   }
   match self.expires_in_ms {
-    Some(v) => js_object_set(obj, "expiresInMs", js_from_double(v))
+    Some(v) => js_object_set(obj, "expiresInMs", js_from_int(v))
     None => ()
   }
   match self.guardrails {
@@ -7897,12 +7897,12 @@ pub fn BrowserRunLiveViewOptions::to_js_value(self : BrowserRunLiveViewOptions) 
 ///|
 /// Options shared by DevTools target-listing and target-creation methods.
 pub(all) struct BrowserRunTargetOptions {
-  live_view_url_expires_in_ms : Double?
+  live_view_url_expires_in_ms : Int?
 }
 
 ///|
 pub fn BrowserRunTargetOptions::new(
-  live_view_url_expires_in_ms? : Double,
+  live_view_url_expires_in_ms? : Int,
 ) -> BrowserRunTargetOptions {
   {
     live_view_url_expires_in_ms,
@@ -7913,7 +7913,7 @@ pub fn BrowserRunTargetOptions::new(
 pub fn BrowserRunTargetOptions::to_js_value(self : BrowserRunTargetOptions) -> JsValue {
   let obj = js_object_new()
   match self.live_view_url_expires_in_ms {
-    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_double(v))
+    Some(v) => js_object_set(obj, "liveViewUrlExpiresInMs", js_from_int(v))
     None => ()
   }
   obj
@@ -7922,14 +7922,14 @@ pub fn BrowserRunTargetOptions::to_js_value(self : BrowserRunTargetOptions) -> J
 ///|
 /// Options for listing active browser sessions.
 pub(all) struct BrowserRunListSessionsOptions {
-  limit : Double?
-  offset : Double?
+  limit : Int?
+  offset : Int?
 }
 
 ///|
 pub fn BrowserRunListSessionsOptions::new(
-  limit? : Double,
-  offset? : Double,
+  limit? : Int,
+  offset? : Int,
 ) -> BrowserRunListSessionsOptions {
   {
     limit,
@@ -7941,11 +7941,11 @@ pub fn BrowserRunListSessionsOptions::new(
 pub fn BrowserRunListSessionsOptions::to_js_value(self : BrowserRunListSessionsOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.offset {
-    Some(v) => js_object_set(obj, "offset", js_from_double(v))
+    Some(v) => js_object_set(obj, "offset", js_from_int(v))
     None => ()
   }
   obj
@@ -7954,14 +7954,14 @@ pub fn BrowserRunListSessionsOptions::to_js_value(self : BrowserRunListSessionsO
 ///|
 /// Options for listing session history.
 pub(all) struct BrowserRunHistoryOptions {
-  limit : Double?
-  offset : Double?
+  limit : Int?
+  offset : Int?
 }
 
 ///|
 pub fn BrowserRunHistoryOptions::new(
-  limit? : Double,
-  offset? : Double,
+  limit? : Int,
+  offset? : Int,
 ) -> BrowserRunHistoryOptions {
   {
     limit,
@@ -7973,11 +7973,11 @@ pub fn BrowserRunHistoryOptions::new(
 pub fn BrowserRunHistoryOptions::to_js_value(self : BrowserRunHistoryOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.offset {
-    Some(v) => js_object_set(obj, "offset", js_from_double(v))
+    Some(v) => js_object_set(obj, "offset", js_from_int(v))
     None => ()
   }
   obj
@@ -7986,8 +7986,8 @@ pub fn BrowserRunHistoryOptions::to_js_value(self : BrowserRunHistoryOptions) ->
 ///|
 /// Pagination, search, and ordering parameters for listing instances within a namespace.
 pub(all) struct AiSearchListInstancesParams {
-  page : Double?
-  per_page : Double?
+  page : Int?
+  per_page : Int?
   search : String?
   order_by : AiSearchInstancesOrderBy?
   order_by_direction : AiSearchOrderDirection?
@@ -7995,8 +7995,8 @@ pub(all) struct AiSearchListInstancesParams {
 
 ///|
 pub fn AiSearchListInstancesParams::new(
-  page? : Double,
-  per_page? : Double,
+  page? : Int,
+  per_page? : Int,
   search? : String,
   order_by? : AiSearchInstancesOrderBy,
   order_by_direction? : AiSearchOrderDirection,
@@ -8014,11 +8014,11 @@ pub fn AiSearchListInstancesParams::new(
 pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
-    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    Some(v) => js_object_set(obj, "page", js_from_int(v))
     None => ()
   }
   match self.per_page {
-    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    Some(v) => js_object_set(obj, "per_page", js_from_int(v))
     None => ()
   }
   match self.search {
@@ -8039,8 +8039,8 @@ pub fn AiSearchListInstancesParams::to_js_value(self : AiSearchListInstancesPara
 ///|
 /// Cloudflare `AiSearchListItemsParams` options struct.
 pub(all) struct AiSearchListItemsParams {
-  page : Double?
-  per_page : Double?
+  page : Int?
+  per_page : Int?
   search : String?
   sort_by : AiSearchItemsSortBy?
   status : AiSearchItemStatus?
@@ -8052,8 +8052,8 @@ pub(all) struct AiSearchListItemsParams {
 
 ///|
 pub fn AiSearchListItemsParams::new(
-  page? : Double,
-  per_page? : Double,
+  page? : Int,
+  per_page? : Int,
   search? : String,
   sort_by? : AiSearchItemsSortBy,
   status? : AiSearchItemStatus,
@@ -8079,11 +8079,11 @@ pub fn AiSearchListItemsParams::new(
 pub fn AiSearchListItemsParams::to_js_value(self : AiSearchListItemsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
-    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    Some(v) => js_object_set(obj, "page", js_from_int(v))
     None => ()
   }
   match self.per_page {
-    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    Some(v) => js_object_set(obj, "per_page", js_from_int(v))
     None => ()
   }
   match self.search {
@@ -8145,13 +8145,13 @@ pub fn AiSearchUploadItemOptions::to_js_value(self : AiSearchUploadItemOptions) 
 ///|
 /// Cloudflare `AiSearchItemLogsParams` options struct.
 pub(all) struct AiSearchItemLogsParams {
-  limit : Double?
+  limit : Int?
   cursor : String?
 }
 
 ///|
 pub fn AiSearchItemLogsParams::new(
-  limit? : Double,
+  limit? : Int,
   cursor? : String,
 ) -> AiSearchItemLogsParams {
   {
@@ -8164,7 +8164,7 @@ pub fn AiSearchItemLogsParams::new(
 pub fn AiSearchItemLogsParams::to_js_value(self : AiSearchItemLogsParams) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.cursor {
@@ -8177,14 +8177,14 @@ pub fn AiSearchItemLogsParams::to_js_value(self : AiSearchItemLogsParams) -> JsV
 ///|
 /// Cloudflare `AiSearchItemChunksParams` options struct.
 pub(all) struct AiSearchItemChunksParams {
-  limit : Double?
-  offset : Double?
+  limit : Int?
+  offset : Int?
 }
 
 ///|
 pub fn AiSearchItemChunksParams::new(
-  limit? : Double,
-  offset? : Double,
+  limit? : Int,
+  offset? : Int,
 ) -> AiSearchItemChunksParams {
   {
     limit,
@@ -8196,11 +8196,11 @@ pub fn AiSearchItemChunksParams::new(
 pub fn AiSearchItemChunksParams::to_js_value(self : AiSearchItemChunksParams) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.offset {
-    Some(v) => js_object_set(obj, "offset", js_from_double(v))
+    Some(v) => js_object_set(obj, "offset", js_from_int(v))
     None => ()
   }
   obj
@@ -8209,14 +8209,14 @@ pub fn AiSearchItemChunksParams::to_js_value(self : AiSearchItemChunksParams) ->
 ///|
 /// Cloudflare `AiSearchListJobsParams` options struct.
 pub(all) struct AiSearchListJobsParams {
-  page : Double?
-  per_page : Double?
+  page : Int?
+  per_page : Int?
 }
 
 ///|
 pub fn AiSearchListJobsParams::new(
-  page? : Double,
-  per_page? : Double,
+  page? : Int,
+  per_page? : Int,
 ) -> AiSearchListJobsParams {
   {
     page,
@@ -8228,11 +8228,11 @@ pub fn AiSearchListJobsParams::new(
 pub fn AiSearchListJobsParams::to_js_value(self : AiSearchListJobsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
-    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    Some(v) => js_object_set(obj, "page", js_from_int(v))
     None => ()
   }
   match self.per_page {
-    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    Some(v) => js_object_set(obj, "per_page", js_from_int(v))
     None => ()
   }
   obj
@@ -8266,14 +8266,14 @@ pub fn AiSearchCreateJobParams::to_js_value(self : AiSearchCreateJobParams) -> J
 ///|
 /// Cloudflare `AiSearchJobLogsParams` options struct.
 pub(all) struct AiSearchJobLogsParams {
-  page : Double?
-  per_page : Double?
+  page : Int?
+  per_page : Int?
 }
 
 ///|
 pub fn AiSearchJobLogsParams::new(
-  page? : Double,
-  per_page? : Double,
+  page? : Int,
+  per_page? : Int,
 ) -> AiSearchJobLogsParams {
   {
     page,
@@ -8285,11 +8285,11 @@ pub fn AiSearchJobLogsParams::new(
 pub fn AiSearchJobLogsParams::to_js_value(self : AiSearchJobLogsParams) -> JsValue {
   let obj = js_object_new()
   match self.page {
-    Some(v) => js_object_set(obj, "page", js_from_double(v))
+    Some(v) => js_object_set(obj, "page", js_from_int(v))
     None => ()
   }
   match self.per_page {
-    Some(v) => js_object_set(obj, "per_page", js_from_double(v))
+    Some(v) => js_object_set(obj, "per_page", js_from_int(v))
     None => ()
   }
   obj
@@ -8449,7 +8449,7 @@ pub fn AgentMemoryRecallOptions::to_js_value(self : AgentMemoryRecallOptions) ->
 ///|
 /// Options for the list() method. `cursor` is the opaque continuation token returned by the previous page; pass it back unchanged to fetch the next page. `sessionId` and `type` are exact-match filters; combining them is allowed.
 pub(all) struct AgentMemoryListMemoriesOptions {
-  limit : Double?
+  limit : Int?
   cursor : String?
   session_id : String?
   type_ : AgentMemoryMemoryType?
@@ -8457,7 +8457,7 @@ pub(all) struct AgentMemoryListMemoriesOptions {
 
 ///|
 pub fn AgentMemoryListMemoriesOptions::new(
-  limit? : Double,
+  limit? : Int,
   cursor? : String,
   session_id? : String,
   type_? : AgentMemoryMemoryType,
@@ -8474,7 +8474,7 @@ pub fn AgentMemoryListMemoriesOptions::new(
 pub fn AgentMemoryListMemoriesOptions::to_js_value(self : AgentMemoryListMemoriesOptions) -> JsValue {
   let obj = js_object_new()
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.cursor {
@@ -8527,8 +8527,8 @@ pub(all) struct ArtifactsTreeLookup {
   ref_ : String?
   path : String?
   recursive : Bool?
-  limit : Double?
-  max_depth : Double?
+  limit : Int?
+  max_depth : Int?
   cursor : String?
 }
 
@@ -8537,8 +8537,8 @@ pub fn ArtifactsTreeLookup::new(
   ref_? : String,
   path? : String,
   recursive? : Bool,
-  limit? : Double,
-  max_depth? : Double,
+  limit? : Int,
+  max_depth? : Int,
   cursor? : String,
 ) -> ArtifactsTreeLookup {
   {
@@ -8567,11 +8567,11 @@ pub fn ArtifactsTreeLookup::to_js_value(self : ArtifactsTreeLookup) -> JsValue {
     None => ()
   }
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.max_depth {
-    Some(v) => js_object_set(obj, "maxDepth", js_from_double(v))
+    Some(v) => js_object_set(obj, "maxDepth", js_from_int(v))
     None => ()
   }
   match self.cursor {
@@ -8585,14 +8585,14 @@ pub fn ArtifactsTreeLookup::to_js_value(self : ArtifactsTreeLookup) -> JsValue {
 /// Options for paginated repository ref listing.
 pub(all) struct ArtifactsListRefsOptions {
   prefix : String?
-  limit : Double?
+  limit : Int?
   cursor : String?
 }
 
 ///|
 pub fn ArtifactsListRefsOptions::new(
   prefix? : String,
-  limit? : Double,
+  limit? : Int,
   cursor? : String,
 ) -> ArtifactsListRefsOptions {
   {
@@ -8610,7 +8610,7 @@ pub fn ArtifactsListRefsOptions::to_js_value(self : ArtifactsListRefsOptions) ->
     None => ()
   }
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   match self.cursor {
@@ -8624,15 +8624,15 @@ pub fn ArtifactsListRefsOptions::to_js_value(self : ArtifactsListRefsOptions) ->
 /// Configuration options for transforming media input. Controls how the media should be resized and fitted.
 pub(all) struct MediaTransformationInputOptions {
   fit : MediaFit?
-  width : Double?
-  height : Double?
+  width : Int?
+  height : Int?
 }
 
 ///|
 pub fn MediaTransformationInputOptions::new(
   fit? : MediaFit,
-  width? : Double,
-  height? : Double,
+  width? : Int,
+  height? : Int,
 ) -> MediaTransformationInputOptions {
   {
     fit,
@@ -8649,11 +8649,11 @@ pub fn MediaTransformationInputOptions::to_js_value(self : MediaTransformationIn
     None => ()
   }
   match self.width {
-    Some(v) => js_object_set(obj, "width", js_from_double(v))
+    Some(v) => js_object_set(obj, "width", js_from_int(v))
     None => ()
   }
   match self.height {
-    Some(v) => js_object_set(obj, "height", js_from_double(v))
+    Some(v) => js_object_set(obj, "height", js_from_int(v))
     None => ()
   }
   obj
@@ -8666,7 +8666,7 @@ pub(all) struct MediaTransformationOutputOptions {
   audio : Bool?
   time : String?
   duration : String?
-  image_count : Double?
+  image_count : Int?
   format : MediaOutputFormat?
 }
 
@@ -8676,7 +8676,7 @@ pub fn MediaTransformationOutputOptions::new(
   audio? : Bool,
   time? : String,
   duration? : String,
-  image_count? : Double,
+  image_count? : Int,
   format? : MediaOutputFormat,
 ) -> MediaTransformationOutputOptions {
   {
@@ -8709,7 +8709,7 @@ pub fn MediaTransformationOutputOptions::to_js_value(self : MediaTransformationO
     None => ()
   }
   match self.image_count {
-    Some(v) => js_object_set(obj, "imageCount", js_from_double(v))
+    Some(v) => js_object_set(obj, "imageCount", js_from_int(v))
     None => ()
   }
   match self.format {
@@ -8762,7 +8762,7 @@ pub(all) struct RealtimeKitCreateMeetingOptions {
   persist_chat : Bool?
   summarize_on_end : Bool?
   transcribe_on_end : Bool?
-  session_keep_alive_time_in_secs : Double?
+  session_keep_alive_time_in_secs : Int?
 }
 
 ///|
@@ -8775,7 +8775,7 @@ pub fn RealtimeKitCreateMeetingOptions::new(
   persist_chat? : Bool,
   summarize_on_end? : Bool,
   transcribe_on_end? : Bool,
-  session_keep_alive_time_in_secs? : Double,
+  session_keep_alive_time_in_secs? : Int,
 ) -> RealtimeKitCreateMeetingOptions {
   {
     title,
@@ -8826,7 +8826,7 @@ pub fn RealtimeKitCreateMeetingOptions::to_js_value(self : RealtimeKitCreateMeet
     None => ()
   }
   match self.session_keep_alive_time_in_secs {
-    Some(v) => js_object_set(obj, "session_keep_alive_time_in_secs", js_from_double(v))
+    Some(v) => js_object_set(obj, "session_keep_alive_time_in_secs", js_from_int(v))
     None => ()
   }
   obj
@@ -8939,7 +8939,7 @@ pub(all) struct AwsCredentialBindingRequest {
   method_ : String
   protocol : String
   hostname : String
-  port : Double?
+  port : Int?
   path : String
   query : JsValue?
   headers : Map[String, String]
@@ -8951,7 +8951,7 @@ pub fn AwsCredentialBindingRequest::new(
   method_~ : String,
   protocol~ : String,
   hostname~ : String,
-  port? : Double,
+  port? : Int,
   path~ : String,
   query? : JsValue,
   headers~ : Map[String, String],
@@ -8976,7 +8976,7 @@ pub fn AwsCredentialBindingRequest::to_js_value(self : AwsCredentialBindingReque
   js_object_set(obj, "protocol", js_from_string(self.protocol))
   js_object_set(obj, "hostname", js_from_string(self.hostname))
   match self.port {
-    Some(v) => js_object_set(obj, "port", js_from_double(v))
+    Some(v) => js_object_set(obj, "port", js_from_int(v))
     None => ()
   }
   js_object_set(obj, "path", js_from_string(self.path))
@@ -9000,7 +9000,7 @@ pub(all) struct SyncKvListOptions {
   end : String?
   prefix : String?
   reverse : Bool?
-  limit : Double?
+  limit : Int?
 }
 
 ///|
@@ -9010,7 +9010,7 @@ pub fn SyncKvListOptions::new(
   end? : String,
   prefix? : String,
   reverse? : Bool,
-  limit? : Double,
+  limit? : Int,
 ) -> SyncKvListOptions {
   {
     start,
@@ -9046,7 +9046,7 @@ pub fn SyncKvListOptions::to_js_value(self : SyncKvListOptions) -> JsValue {
     None => ()
   }
   match self.limit {
-    Some(v) => js_object_set(obj, "limit", js_from_double(v))
+    Some(v) => js_object_set(obj, "limit", js_from_int(v))
     None => ()
   }
   obj
@@ -9059,7 +9059,7 @@ pub(all) struct HyperdriveDynamicConfig {
   connection_string : String
   target_region : String
   caching_enabled : Bool?
-  max_connections : Double?
+  max_connections : Int?
 }
 
 ///|
@@ -9068,7 +9068,7 @@ pub fn HyperdriveDynamicConfig::new(
   connection_string~ : String,
   target_region~ : String,
   caching_enabled? : Bool,
-  max_connections? : Double,
+  max_connections? : Int,
 ) -> HyperdriveDynamicConfig {
   {
     dynamic_hyperdrive_connection_string,
@@ -9090,7 +9090,7 @@ pub fn HyperdriveDynamicConfig::to_js_value(self : HyperdriveDynamicConfig) -> J
     None => ()
   }
   match self.max_connections {
-    Some(v) => js_object_set(obj, "maxConnections", js_from_double(v))
+    Some(v) => js_object_set(obj, "maxConnections", js_from_int(v))
     None => ()
   }
   obj

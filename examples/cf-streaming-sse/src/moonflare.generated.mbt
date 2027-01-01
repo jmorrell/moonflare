@@ -13,3 +13,8 @@ pub fn AppEnv::from(raw_env : @workers.Env) -> AppEnv {
 pub fn AppEnv::env(self : AppEnv) -> @workers.Env {
   self.env
 }
+
+///|
+pub impl @workers.FromEnv for AppEnv with from_env(raw_env) {
+  AppEnv::from(raw_env)
+}
