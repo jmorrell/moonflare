@@ -34,6 +34,9 @@ export const RULE_DEFAULT_SEVERITY = {
 
 const KNOWN_RULES = new Set(Object.keys(RULE_DEFAULT_SEVERITY));
 
+export const AGENT_GUIDE_POINTER =
+  "Agent guide: node_modules/moonflare/skills/moonflare/SKILL.md";
+
 const SQL_KEYWORD_RE =
   /\b(?:SELECT|INSERT|UPDATE|DELETE|WHERE|AND|OR|SET|VALUES|HAVING|ORDER\s+BY|GROUP\s+BY)\b/i;
 
@@ -543,7 +546,7 @@ function checkSqlQuoteInterpolation({
               message:
                 `${relFile}:${line}: SQL interpolation inside single quotes breaks SqlQuery parameterization ` +
                 `(emits a literal SQL string instead of a bound parameter). ` +
-                `Move the wildcards/quotes into the interpolated value, e.g. \`let pattern = "%\\{term}%"\` and \`LIKE \\{pattern}\`.`,
+                `Fix: move the wildcards/quotes into the interpolated value, e.g. \`let pattern = "%\\{term}%"\` and \`LIKE \\{pattern}\`.`,
             });
           }
         }
@@ -630,7 +633,8 @@ function checkNoUnwrapPanic({ relFile, masked, lineStarts, isIgnored }) {
       line,
       message:
         `${relFile}:${line}: \`${hit.call}\` aborts past MoonBit \`catch\` and \`@router.on_error\` ` +
-        `into an unhandled 500 response. Handle the Option/Result explicitly (e.g. \`.unwrap_or(...)\`, \`match\`, or \`raise\`).`,
+        `into an unhandled 500 response. ` +
+        `Fix: handle the Option/Result explicitly (e.g. \`.unwrap_or(...)\`, \`match\`, or \`raise\`).`,
     });
   }
 
@@ -839,7 +843,7 @@ function checkUnknownBinding({
       line,
       message:
         `${relFile}:${line}: Undeclared ${hit.kind} "${hit.name}" is not defined in \`cloudflare.config.ts\`. ` +
-        `Add it to \`worker.env\` in \`cloudflare.config.ts\`, use the generated \`AppEnv\` accessor, ` +
+        `Fix: add it to \`worker.env\` in \`cloudflare.config.ts\` and use the generated \`AppEnv\` accessor, ` +
         `or suppress intentionally dynamic/test-injected lookups with \`// moonflare-lint-ignore unknown-binding\`.`,
     });
   }
@@ -871,7 +875,7 @@ function checkRouterInFetch({ relFile, fns, lineStarts, isIgnored }) {
         line,
         message:
           `${relFile}:${line}: Constructing a router inside \`fetch()\` re-parses every route pattern on every request. ` +
-          `Hoist it to module scope (\`let app = @router.Router::new()...\`).`,
+          `Fix: hoist it to module scope (\`let app = @router.Router::new()...\`).`,
       });
     }
   }
@@ -997,7 +1001,7 @@ function checkUnsafeHtmlHref({
             message:
               `${relFile}:${line}: Unsanitized interpolation in HTML \`${attr}\` attribute. ` +
               `HTML escaping does not block \`javascript:\` or \`data:\` URLs. ` +
-              `Wrap the URL with \`@http.Html::safe_url(...)\`.`,
+              `Fix: wrap the URL with \`@http.Html::safe_url(...)\`.`,
           });
         }
       }
@@ -1162,7 +1166,7 @@ export function runBuildLints({
 
   if (typeof warn === "function") {
     for (const w of warnings) {
-      warn(`[moonflare/lint] (${w.rule}) ${w.message}`);
+      warn(`[moonflare/lint] (${w.rule}) ${w.message} ${AGENT_GUIDE_POINTER}`);
     }
   }
 
@@ -1171,7 +1175,7 @@ export function runBuildLints({
       .map((e) => `  - [${e.rule}] ${e.message}`)
       .join("\n");
     throw new Error(
-      `[moonflare/vite] Build lint failed with ${errors.length} error(s):\n${formatted}`,
+      `[moonflare/vite] Build lint failed with ${errors.length} error(s):\n${formatted}\n${AGENT_GUIDE_POINTER}`,
     );
   }
 

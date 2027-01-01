@@ -60,6 +60,16 @@ cf deploy   # build & deploy directly to Cloudflare Workers
 
 See the [runnable examples](#examples), the compile-checked [Magpie Cookbook](examples/magpie-cookbook), and the [Vite & Configuration guide](https://jmorrell.github.io/moonflare/start/vite/) for plugin options (including built-in static `lint` checks) and `AppEnv` codegen.
 
+### Agent Skill
+
+Install the MoonFlare coding-agent skill with:
+
+```bash
+npx skills add jmorrell/moonflare
+```
+
+MoonFlare also ships the skill in the npm package at `node_modules/moonflare/skills/moonflare/SKILL.md` (exported as `moonflare/skill`) and automatically points agents to it from `moonflare.generated.mbt` headers and build-time lint diagnostics.
+
 ---
 
 ## Highlights: `SqlQuery <+` and Auto-Escaping `Html <+`

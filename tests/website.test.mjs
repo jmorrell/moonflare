@@ -179,4 +179,37 @@ describe("MoonFlare Astro Starlight docs site", () => {
     }
     expect(hits).toEqual([]);
   });
+
+  it("ships a valid MoonFlare Agent Skill, package.json wiring, and starter AGENTS.md without stale references", () => {
+    const skillPath = path.join(ROOT, "skills/moonflare/SKILL.md");
+    expect(fs.existsSync(skillPath), "missing skills/moonflare/SKILL.md").toBe(true);
+    const skill = fs.readFileSync(skillPath, "utf8");
+
+    const fm = skill.match(/^---\n([\s\S]*?)\n---\n/);
+    expect(fm, "SKILL.md must start with valid YAML frontmatter").toBeTruthy();
+    expect(fm[1]).toMatch(/^name:\s*moonflare$/m);
+    expect(fm[1]).toMatch(/^description:\s*\S+/m);
+
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
+    );
+    expect(pkg.files).toContain("skills/");
+    expect(pkg.exports?.["./skill"]).toBe("./skills/moonflare/SKILL.md");
+
+    const staleSkillPattern =
+      /@(?:bindings|runtime)\b|\b(?:moonflareJs|moonflareWasm|DurableObjectRequest|FetchResponse|TypedBox|retryable_methods)\b/;
+    const staleMatch = skill.match(staleSkillPattern);
+    expect(staleMatch, `stale reference in SKILL.md: ${staleMatch?.[0]}`).toBeNull();
+
+    // Allow `fetch_request` only when explicitly documenting low-level `cf_sys`.
+    const badFetchReqLines = skill
+      .split("\n")
+      .filter((line) => /\bfetch_request\b/.test(line) && !/\bcf_sys\b/.test(line));
+    expect(badFetchReqLines).toEqual([]);
+
+    const agentsPath = path.join(ROOT, "examples/cf-vite-starter/AGENTS.md");
+    expect(fs.existsSync(agentsPath), "missing examples/cf-vite-starter/AGENTS.md").toBe(true);
+    const agents = fs.readFileSync(agentsPath, "utf8");
+    expect(agents).toContain("node_modules/moonflare/skills/moonflare/SKILL.md");
+  });
 });

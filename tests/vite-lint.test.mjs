@@ -73,6 +73,7 @@ describe("vite-plugin/lint.mjs", () => {
         line: 3,
       });
       expect(diags[0].message).toContain("src/worker.mbt:3");
+      expect(diags[0].message).toContain("Fix:");
       expect(diags[0].message).toContain('let pattern = "%\\{term}%"');
       expect(diags[1]).toMatchObject({
         rule: "sql-quote-interpolation",
@@ -166,6 +167,7 @@ describe("vite-plugin/lint.mjs", () => {
       ]);
       expect(diags[0].message).toContain("@router.on_error");
       expect(diags[0].message).toContain("500");
+      expect(diags[0].message).toContain("Fix:");
     });
 
     it("ignores .unwrap_or, .unwrap_or_else, comments, string literals, and unrelated names", () => {
@@ -219,6 +221,7 @@ describe("vite-plugin/lint.mjs", () => {
       expect(diags[0].message).toContain('"NO_KV"');
       expect(diags[0].message).toContain("cloudflare.config.ts");
       expect(diags[0].message).toContain("AppEnv");
+      expect(diags[0].message).toContain("Fix:");
     });
 
     it("allows declared bindings, non-literal lookups, and skips when no config is loaded", () => {
@@ -276,6 +279,7 @@ describe("vite-plugin/lint.mjs", () => {
         line: 2,
       });
       expect(diags1[0].message).toContain("re-parses every route pattern");
+      expect(diags1[0].message).toContain("Fix:");
 
       const src2 = [
         "pub fn fetch(req : @http.Request, env : AppEnv, ctx : @workers.ExecutionContext) -> @http.Response {",
@@ -330,6 +334,7 @@ describe("vite-plugin/lint.mjs", () => {
       ]);
       expect(diags[0].message).toContain("javascript:");
       expect(diags[0].message).toContain("@http.Html::safe_url");
+      expect(diags[0].message).toContain("Fix:");
     });
 
     it("allows direct safe_url(...), local vars initialized from safe_url(...), and fixed-scheme prefixes", () => {
@@ -456,6 +461,12 @@ describe("vite-plugin/lint.mjs", () => {
         expect(warnRes.errors).toHaveLength(0);
         expect(warnRes.warnings).toHaveLength(2);
         expect(warnSpy).toHaveBeenCalledTimes(2);
+        for (const [msg] of warnSpy.mock.calls) {
+          expect(msg).toContain("Fix:");
+          expect(msg).toContain(
+            "Agent guide: node_modules/moonflare/skills/moonflare/SKILL.md",
+          );
+        }
 
         // default: throws on unknown-binding, warns on no-unwrap-panic
         const defaultWarnSpy = vi.fn();
@@ -485,6 +496,10 @@ describe("vite-plugin/lint.mjs", () => {
         expect(errMsg).toContain("2 error(s)");
         expect(errMsg).toContain("unknown-binding");
         expect(errMsg).toContain("no-unwrap-panic");
+        expect(errMsg).toContain("Fix:");
+        expect(errMsg).toContain(
+          "Agent guide: node_modules/moonflare/skills/moonflare/SKILL.md",
+        );
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }

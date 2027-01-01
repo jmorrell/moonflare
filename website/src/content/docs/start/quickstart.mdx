@@ -115,6 +115,10 @@ The Vite plugin reads `cloudflare.config.ts` and writes `src/moonflare.generated
 
 Commit `src/moonflare.generated.mbt` so `moon check --target js` and `moon test --target js` work from a fresh checkout. See [Handlers, exports, and codegen](/moonflare/start/vite/#handlers-exports-and-codegen) for regeneration details.
 
+:::tip[Using a coding agent?]
+Install the MoonFlare Agent Skill with `npx skills add jmorrell/moonflare`. The generated `src/moonflare.generated.mbt` header and build-time lint messages also point agents directly to `node_modules/moonflare/skills/moonflare/SKILL.md`.
+:::
+
 ## 3. Run locally on `workerd`
 
 Start the local dev server:
