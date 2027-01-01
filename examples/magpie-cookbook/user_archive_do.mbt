@@ -38,7 +38,7 @@ pub struct UserArchive {
 
 ///|
 pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
-  ctx.storage.transaction_sync(() => {
+  let total = ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
       let schema =
@@ -65,12 +65,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
       let _ = ctx.storage.sql.exec(schema)
       ctx.storage.kv.put_value("schema_version", 1)
     }
-  })
-  // Hydrate async storage state under `block_concurrency_while` before serving
-  // any incoming requests or RPC calls.
-  let total = ctx.block_concurrency_while(async fn() {
-    let seeded : Int32? = ctx.storage.get_as("cached_total")
-    match seeded {
+    match (ctx.storage.kv.get_as("cached_total") : Int32?) {
       Some(n) => n
       None => {
         let count = match
@@ -78,7 +73,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
           Some([Int(n)]) => n.to_int()
           _ => 0
         }
-        ctx.storage.put_value("cached_total", count)
+        ctx.storage.kv.put_value("cached_total", count)
         count
       }
     }
@@ -112,7 +107,7 @@ pub async fn UserArchive::save_article(
   starred : Bool,
 ) -> ArchivedArticle raise Error {
   let now = @workers.now_ms()
-  let article = self.ctx.storage.transaction_sync(() => {
+  let (article, total) = self.ctx.storage.transaction_sync(() => {
     let q = @workers.SqlQuery::new()
     q <+
       $|INSERT INTO articles (id, url, title, status, excerpt, starred, updated_at)
@@ -134,9 +129,15 @@ pub async fn UserArchive::save_article(
       $|VALUES (\{row.id}, \{now})
     let _ = self.ctx.storage.sql.exec_query(sync_q)
     self.ctx.storage.kv.put_value("last_saved_id", row.id)
-    row
+    let count = match
+      self.ctx.storage.sql.exec_raw("SELECT COUNT(*) FROM articles").one() {
+      Some([Int(n)]) => n.to_int()
+      _ => 0
+    }
+    self.ctx.storage.kv.put_value("cached_total", count)
+    (row, count)
   })
-  self.cached_total = self.cached_total + 1
+  self.cached_total = total
   if self.ctx.storage.get_alarm() is None {
     self.ctx.storage.set_alarm(now + 2_000L)
   }
@@ -382,13 +383,13 @@ pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
 }
 
 ///|
-/// Outer-Worker helper showing typed `UserArchiveStub::fetch` (e.g.
-/// WebSocket upgrades or REST passthrough).
+/// Outer-Worker helper showing typed `UserArchiveStub::fetch` via `ctx.exports`
+/// (e.g. WebSocket upgrades or REST passthrough).
 pub async fn forward_user_sync_socket(
   req : @http.Request,
-  env : AppEnv,
+  ctx : @workers.ExecutionContext,
   user_id : String,
 ) -> @http.Response raise Error {
-  let archive = env.user_archive().get_by_name(user_id)
+  let archive = AppExports::from(ctx).user_archive().get_by_name(user_id)
   archive.fetch(req.with_pathname("/ws"))
 }

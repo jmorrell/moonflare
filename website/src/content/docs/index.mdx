@@ -93,17 +93,17 @@ pub impl @workers.DurableObject for Counter with init(ctx, _env) {
   { ctx, }
 }
 
-pub async fn Counter::increment(self : Counter) -> Int raise Error {
-  let count : Int = self.ctx.storage.get_as("count").unwrap_or(0)
+pub fn Counter::increment(self : Counter) -> Int raise Error {
+  let count : Int = self.ctx.storage.kv.get_as("count").unwrap_or(0)
   let next = count + 1
-  self.ctx.storage.put_value("count", next)
+  self.ctx.storage.kv.put_value("count", next)
   next
 }
 ```
 
 ```moonbit
-// Inside fetch, with COUNTER bound to Counter
-let count = env.counter().get_by_name("room-1").increment()
+// Inside fetch, using ctx.exports for a local Counter export
+let count = AppExports::from(ctx).counter().get_by_name("room-1").increment()
 ```
 
 <div class="mf-tab-footer">
@@ -128,7 +128,7 @@ let count = env.counter().get_by_name("room-1").increment()
   <Card title="Bindings (@cf)" icon="puzzle">
     Zero-config direct V8 bindings for KV, D1 (`SqlQuery <+`), R2, Queues, Workers AI, Vectorize, and 90+ Cloudflare types. [Browse bindings →](/moonflare/bindings/overview/)
   </Card>
-  <Card title="Why JS-Only & Benchmarks" icon="bars">
+  <Card title="Why JS Only & Benchmarks" icon="bars">
     Why MoonFlare compiles Workers exclusively to JS, when to call standalone Wasm modules, and local + live `workerd` benchmarks. [See benchmarks →](/moonflare/benchmarks/)
   </Card>
 </CardGrid>

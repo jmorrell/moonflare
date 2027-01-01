@@ -1,11 +1,11 @@
 ---
-title: Why JS-Only (and When to Use Wasm)
+title: Why JS Only
 description: Why MoonFlare compiles Cloudflare Workers exclusively to JavaScript on V8, and how to pair JS Workers with standalone WebAssembly kernels when CPU dominates.
 ---
 
 MoonFlare compiles Workers exclusively to **JavaScript on V8 (`supported_targets = "js"`)** via the single `moonflare()` Vite plugin (`moonflare/vite`). Earlier prototypes supported compiling the entire Worker to WasmGC or linear Wasm, and both Worker targets were dropped after benchmarking and real-world API work made the trade-offs clear.
 
-## Why JS-Only Won for Workers
+## Why JS Only Won for Workers
 
 Cloudflare Workers are overwhelmingly I/O and platform-API glue: HTTP parsing, routing, auth, SQL queries, R2 streams, Durable Objects, Workflows, and calling `workerd`'s C++/V8 host bindings. Compiling your Worker straight to JS eliminates the entire Wasm boundary:
 

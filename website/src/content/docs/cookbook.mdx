@@ -13,7 +13,7 @@ The domain is modeled on **Magpie** (a read-it-later archive and reader built on
 
 Source: [`examples/magpie-cookbook/cloudflare.config.ts`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/cloudflare.config.ts) · [`examples/magpie-cookbook/moonflare.generated.mbt`](https://github.com/jmorrell/moonflare/blob/main/examples/magpie-cookbook/moonflare.generated.mbt)
 
-MoonFlare reads `cloudflare.config.ts` and discovers your package's `DurableObject` and `WorkerEntrypoint` structs to generate `moonflare.generated.mbt`. That gives every binding accessor (`env.sessions()`, `env.r2_bucket()`, `env.db()`, `env.user_archive()`), `ctx.exports` helper (`AppExports::from(ctx).resize_image(props=...)`), and Durable Object RPC call (`archive.save_article(...)`, `archive.get_article(...)`) compile-time type checking — no raw binding strings or untyped `stub.rpc("...", args=[...])` calls.
+MoonFlare reads `cloudflare.config.ts` and discovers your package's `DurableObject` and `WorkerEntrypoint` structs to generate `moonflare.generated.mbt`. That gives every binding accessor (`env.sessions()`, `env.r2_bucket()`, `env.db()`), `ctx.exports` helper (`AppExports::from(ctx).user_archive()`, `.resize_image(props=...)`), and Durable Object RPC call (`archive.save_article(...)`, `archive.get_article(...)`) compile-time type checking — no raw binding strings, self-binding `env.USER_ARCHIVE`, or untyped `stub.rpc("...", args=[...])` calls.
 
 ```ts
 import { bindings, defineConfig, exports } from "cf/config";
@@ -29,10 +29,6 @@ export default defineConfig({
       SESSIONS: bindings.kv(),
       R2_BUCKET: bindings.r2(),
       DB: bindings.d1(),
-      USER_ARCHIVE: bindings.durableObject({
-        worker: "magpie-cookbook",
-        exportName: "UserArchive",
-      }),
       ENRICH_QUEUE: bindings.queue({ name: "magpie-enrich" }),
       ENRICH_WORKFLOW: bindings.workflow({
         name: "enrich-article",
@@ -70,7 +66,7 @@ export default defineConfig({
 ```
 
 From that config, `moonflare()` (via `vite.config.ts`) generates:
-- **`AppEnv`** — `env.sessions()`, `env.r2_bucket()`, `env.db()`, `env.user_archive()`, `env.enrich_queue()`, `env.enrich_workflow()`, `env.ai()`, `env.vectors()`, `env.hyperdrive()`, `env.images()`, `env.digest_limiter()`, `env.mailer()`, `env.environment()`, `env.preview_api_key()`, `env.resize_image()`, `env.cached_session()`, plus `AppEnv::env()` for escape hatches.
+- **`AppEnv`** — `env.sessions()`, `env.r2_bucket()`, `env.db()`, `env.enrich_queue()`, `env.enrich_workflow()`, `env.ai()`, `env.vectors()`, `env.hyperdrive()`, `env.images()`, `env.digest_limiter()`, `env.mailer()`, `env.environment()`, `env.preview_api_key()`, `env.resize_image()`, `env.cached_session()`, plus `AppEnv::env()` for escape hatches.
 - **`UserArchiveNamespace` / `UserArchiveStub`** — typed `save_article(...)`, `get_article(...)`, `find_articles_by_ids(...)`, `search_articles(...)`, `storage_summary(...)`, and unified `fetch(&@http.FetchInput, ...)`.
 - **`ResizeImageClient` / `CachedSessionClient`** — unified `fetch(&@http.FetchInput, ...)` and `invalidate(...)`.
 - **`AppExports`** — `AppExports::from(ctx).user_archive()`, `.resize_image(props=...)`, and `.cached_session(props=...)`.
@@ -145,18 +141,18 @@ pub async fn require_auth(
       }
     })
     // Proxy authenticated library requests straight into the user's UserArchive DO
-    .get("/library/*rest", async fn(req, env, _ctx) {
+    .get("/library/*rest", async fn(req, _env, ctx) {
       let user = match req.get_local(auth_user_key) {
         Some(u) => u
         None =>
           return @http.Response::json({ "error": "Unauthorized" }, status=401)
       }
       let rest = req.param("rest").unwrap_or("")
-      let archive = env.user_archive().get_by_name(user.id)
+      let archive = AppExports::from(ctx).user_archive().get_by_name(user.id)
       archive.fetch(req.with_pathname("/" + rest))
     })
     // Save a bookmark via typed DO RPC and return 201 with &ToHeaders map literal
-    .post("/articles", async fn(req, env, _ctx) {
+    .post("/articles", async fn(req, _env, ctx) {
       let user = match req.get_local(auth_user_key) {
         Some(u) => u
         None =>
@@ -169,7 +165,7 @@ pub async fn require_auth(
             status=400,
           )
       }
-      let archive = env.user_archive().get_by_name(user.id)
+      let archive = AppExports::from(ctx).user_archive().get_by_name(user.id)
       let article_id = @cf.crypto().random_uuid()
       let saved = archive.save_article(
         article_id,
@@ -463,7 +459,9 @@ Source: [`examples/magpie-cookbook/user_archive_do.mbt`](https://github.com/jmor
 - `ctx.storage.transaction_sync` commits SQLite and synchronous `ctx.storage.kv` writes atomically.
 - Hibernatable WebSockets support lossless `StructuredValue` attachments (`Date`, `Bytes`, `BigInt`, `Map`, `Set`) across evictions.
 
-### Migrations, `SyncKvStorage`, `block_concurrency_while`, & `configure`
+### Migrations, `SyncKvStorage`, `transaction_sync`, & `configure`
+
+On SQLite-backed Durable Objects, both `ctx.storage.sql` and `ctx.storage.kv` (`SyncKvStorage`) are synchronous — there are no `await` points inside `init`, so seed `cached_total` directly inside `transaction_sync`. The generated wrapper already runs `init` under `block_concurrency_while`; reserve explicit `self.ctx.block_concurrency_while` calls for critical sections outside `init` that perform real async I/O such as `fetch()` or R2 reads.
 
 ```moonbit
 pub struct UserArchive {
@@ -473,7 +471,7 @@ pub struct UserArchive {
 }
 
 pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
-  ctx.storage.transaction_sync(() => {
+  let total = ctx.storage.transaction_sync(() => {
     let version : Int32 = ctx.storage.kv.get_as("schema_version").unwrap_or(0)
     if version < 1 {
       let schema =
@@ -500,12 +498,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
       let _ = ctx.storage.sql.exec(schema)
       ctx.storage.kv.put_value("schema_version", 1)
     }
-  })
-  // Hydrate async storage state under `block_concurrency_while` before serving
-  // any incoming requests or RPC calls.
-  let total = ctx.block_concurrency_while(async fn() {
-    let seeded : Int32? = ctx.storage.get_as("cached_total")
-    match seeded {
+    match (ctx.storage.kv.get_as("cached_total") : Int32?) {
       Some(n) => n
       None => {
         let count = match
@@ -513,7 +506,7 @@ pub impl @workers.DurableObject for UserArchive with fn init(ctx, env) {
           Some([Int(n)]) => n.to_int()
           _ => 0
         }
-        ctx.storage.put_value("cached_total", count)
+        ctx.storage.kv.put_value("cached_total", count)
         count
       }
     }
@@ -665,10 +658,10 @@ pub impl @workers.DurableObject for UserArchive with fn alarm(self) {
 
 pub async fn forward_user_sync_socket(
   req : @http.Request,
-  env : AppEnv,
+  ctx : @workers.ExecutionContext,
   user_id : String,
 ) -> @http.Response raise Error {
-  let archive = env.user_archive().get_by_name(user_id)
+  let archive = AppExports::from(ctx).user_archive().get_by_name(user_id)
   archive.fetch(req.with_pathname("/ws"))
 }
 ```
@@ -1004,8 +997,8 @@ pub async fn EnrichArticleWorkflow::run(
 ```moonbit
 pub async fn handle_reindex_batch(
   batch : @workers.MessageBatch,
-  env : AppEnv,
-  _ctx : @workers.ExecutionContext,
+  _env : AppEnv,
+  ctx : @workers.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
@@ -1016,7 +1009,9 @@ pub async fn handle_reindex_batch(
         batch.ack(msg.id)
       Some(job) =>
         try {
-          let archive = env.user_archive().get_by_name(job.user_id)
+          let archive = AppExports::from(ctx)
+            .user_archive()
+            .get_by_name(job.user_id)
           let _ = archive.get_article(job.article_id)
         } catch {
           _ => {
@@ -1181,11 +1176,11 @@ pub async fn handle_inbound_newsletter_email(
 }
 
 pub async fn fetch_article_with_retry(
-  env : AppEnv,
+  ctx : @workers.ExecutionContext,
   user_id : String,
   article_id : String,
 ) -> @workers.StructuredValue raise @cf.CfError {
-  let stub = @workers.durable_object(env.env(), "USER_ARCHIVE").get_by_name(
+  let stub = @workers.DurableObjectNamespace::from_exports(ctx, "UserArchive").get_by_name(
     user_id,
   )
   stub.rpc_structured("get_article", args=[

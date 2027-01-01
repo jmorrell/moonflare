@@ -17,7 +17,7 @@ const EXPECTED_ROUTES = [
   "start/from-typescript/index.html",
   "start/workers-for-moonbit/index.html",
   "start/vite/index.html",
-  "start/targets/index.html",
+  "start/why-js-only/index.html",
   "workers/http-and-routing/index.html",
   "workers/entrypoints-and-rpc/index.html",
   "workers/durable-objects/index.html",
@@ -62,6 +62,12 @@ describe("MoonFlare Astro Starlight docs site", () => {
     }
     expect(fs.existsSync(path.join(DIST, "pagefind/pagefind.js"))).toBe(true);
     expect(fs.existsSync(path.join(DIST, "sitemap-index.xml"))).toBe(true);
+
+    const redirectHtml = fs.readFileSync(
+      path.join(DIST, "start/targets/index.html"),
+      "utf8",
+    );
+    expect(redirectHtml).toContain("url=/moonflare/start/why-js-only/");
   });
 
   it("has zero broken internal /moonflare/ links or #fragment anchors", () => {

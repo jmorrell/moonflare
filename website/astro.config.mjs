@@ -5,6 +5,9 @@ export default defineConfig({
   site: "https://jmorrell.github.io",
   base: "/moonflare",
   outDir: "./dist",
+  redirects: {
+    "/start/targets": "/moonflare/start/why-js-only/",
+  },
   integrations: [
     starlight({
       title: "MoonFlare",
@@ -46,7 +49,7 @@ export default defineConfig({
               slug: "start/workers-for-moonbit",
             },
             { label: "Vite & Configuration", slug: "start/vite" },
-            { label: "Why JS-Only & Wasm", slug: "start/targets" },
+            { label: "Why JS Only", slug: "start/why-js-only" },
           ],
         },
         {

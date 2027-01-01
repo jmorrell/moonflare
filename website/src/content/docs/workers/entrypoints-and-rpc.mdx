@@ -47,8 +47,8 @@ pub(all) struct ReindexJob {
 
 pub async fn queue(
   batch : @workers.MessageBatch,
-  env : AppEnv,
-  _ctx : @workers.ExecutionContext,
+  _env : AppEnv,
+  ctx : @workers.ExecutionContext,
 ) -> Unit {
   let mut all_ok = true
   for msg in batch.messages {
@@ -57,7 +57,7 @@ pub async fn queue(
       None => batch.ack(msg.id) // Malformed JSON: retrying will not fix it.
       Some(job) =>
         try {
-          let _ = env.user_archive().get_by_name(job.user_id).get_article(job.article_id)
+          let _ = AppExports::from(ctx).user_archive().get_by_name(job.user_id).get_article(job.article_id)
         } catch {
           _ => {
             all_ok = false
