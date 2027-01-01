@@ -11,6 +11,45 @@
   --sl-color-accent-high: #662d03;
 }
 
+/* Navbar brand mark + wordmark alignment */
+.site-title {
+  gap: 0.55rem;
+  align-items: center;
+  line-height: 1;
+}
+
+.site-title img {
+  height: 1.75rem; /* 28px */
+  width: 1.75rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 50rem) {
+  .site-title img {
+    height: 1.625rem; /* 26px */
+    width: 1.625rem;
+  }
+}
+
+/* Custom HeroEclipse replaces Starlight's default hero on the splash homepage */
+[data-has-hero] .hero {
+  display: none;
+}
+
+[data-has-hero] .content-panel {
+  padding-top: 1.5rem;
+}
+
+@media (max-width: 50rem) {
+  [data-has-hero] .content-panel {
+    padding-top: 1rem;
+  }
+}
+
+[data-has-hero] .sl-markdown-content {
+  margin-top: 0;
+}
+
 /* Desktop left-sidebar collapse toggle */
 .mf-title-bar {
   display: flex;

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <!-- Dominant Cloudflare orange (~65%) transitioning into MoonBit magenta-violet on the lower-right shadow limb -->
+    <linearGradient id="b-ring" x1="22" y1="22" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE28A"/>
+      <stop offset="20%" stop-color="#FFA22E"/>
+      <stop offset="52%" stop-color="#F38020"/>
+      <stop offset="78%" stop-color="#DF3888"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <radialGradient id="b-moon" cx="32%" cy="30%" r="76%">
+      <stop offset="0%" stop-color="#201838"/>
+      <stop offset="100%" stop-color="#0B0915"/>
+    </radialGradient>
+    <filter id="b-glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="b-flare-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3.2" result="b1"/>
+      <feGaussianBlur stdDeviation="1.0" result="b2"/>
+      <feMerge><feMergeNode in="b1"/><feMergeNode in="b2"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="b-streak" x1="2" y1="36" x2="126" y2="36" gradientUnits="userSpaceOnUse">
+      
+          <stop offset="0%" stop-color="#F38020" stop-opacity="0"/>
+          <stop offset="16%" stop-color="#FF9F2E" stop-opacity="0.88"/>
+          <stop offset="28%" stop-color="#FFFDF5" stop-opacity="1"/>
+          <stop offset="46%" stop-color="#FF9F2E" stop-opacity="0.78"/>
+          <stop offset="76%" stop-color="#E03E8C" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+        
+    </linearGradient>
+    <radialGradient id="b-star-dark" cx="35" cy="36" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="30%" stop-color="#FFF4CC"/>
+      <stop offset="68%" stop-color="#FFB347"/>
+      <stop offset="100%" stop-color="#F38020"/>
+    </radialGradient>
+    <radialGradient id="b-star-light" cx="35" cy="36" r="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="26%" stop-color="#FFE08A"/>
+      <stop offset="56%" stop-color="#F38020"/>
+      <stop offset="100%" stop-color="#D95B08"/>
+    </radialGradient>
+    <radialGradient id="b-core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="30%" stop-color="#FFE08A" stop-opacity="0.92"/>
+      <stop offset="68%" stop-color="#F38020" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#F38020" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b-bokeh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFD08A" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#F38020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Controlled dual-brand halo -->
+  <circle cx="68" cy="66" r="50" fill="url(#b-ring)" opacity="0.36" filter="url(#b-glow)"/>
+
+  <!-- Bold orange-dominant -> magenta -> violet ring -->
+  <circle cx="68" cy="66" r="50" fill="url(#b-ring)"/>
+
+  <!-- Offset midnight-violet moon disc -->
+  <circle cx="70.6" cy="68.0" r="41.4" fill="url(#b-moon)"/>
+
+  <!-- Subtle optical lens-flare bokeh along flare axis -->
+  <circle cx="67" cy="36" r="6.0" fill="url(#b-bokeh)" opacity="0.65"/>
+  <circle cx="84" cy="36" r="3.4" fill="url(#b-bokeh)" opacity="0.48"/>
+
+  <!-- Radiant diamond-ring contact bloom -->
+  <circle cx="35" cy="36" r="20" fill="url(#b-core)"/>
+
+  <!-- Anamorphic horizontal streak -->
+  <path d="M 1 36 Q 22 34.8 35 33.9 Q 66 35.1 126 36 Q 66 36.9 35 38.1 Q 22 37.2 1 36 Z" fill="url(#b-streak)"/>
+
+  <!-- Tight, razor-sharp 4-point diamond flare -->
+  <path d="M 35 5 C 35.4 26.5 37.2 33.6 74 36 C 37.2 38.4 35.4 45.5 35 67 C 34.6 45.5 32.8 38.4 5 36 C 32.8 33.6 34.6 26.5 35 5 Z" fill="url(#b-star-dark)" filter="url(#b-flare-glow)"/>
+
+  <!-- Crisp pure white heart -->
+  <circle cx="35" cy="36" r="4.0" fill="#FFFFFF"/>
+</svg>

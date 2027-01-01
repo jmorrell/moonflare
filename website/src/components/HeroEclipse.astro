@@ -1,0 +1,702 @@
+---
+---
+
+<section class="mf-hero-eclipse not-content" aria-labelledby="mf-hero-heading">
+  <canvas class="mf-hero-canvas" data-hero-eclipse aria-hidden="true"></canvas>
+  <div class="mf-hero-scrim" aria-hidden="true"></div>
+
+  <div class="mf-hero-content">
+    <h1 id="mf-hero-heading" class="mf-hero-title">
+      Cloudflare Workers in MoonBit
+    </h1>
+    <p class="mf-hero-subtitle">
+      Compile MoonBit straight to native V8 JavaScript. Build and deploy with a
+      single Vite plugin and Cloudflare&rsquo;s&nbsp;<code>cf</code>&nbsp;CLI.
+    </p>
+
+    <div class="mf-hero-actions">
+      <a class="mf-hero-btn mf-hero-btn-primary" href="/moonflare/start/quickstart/">
+        Quickstart <span aria-hidden="true">&rarr;</span>
+      </a>
+      <a class="mf-hero-btn mf-hero-btn-secondary" href="/moonflare/cookbook/">
+        Cookbook
+      </a>
+    </div>
+
+    <p class="mf-hero-links">
+      <a href="/moonflare/start/from-typescript/">From TypeScript?</a>
+      <span class="mf-hero-sep" aria-hidden="true">&middot;</span>
+      <a href="/moonflare/start/workers-for-moonbit/">New to Workers?</a>
+    </p>
+  </div>
+</section>
+
+<script>
+  (() => {
+    const canvas = document.querySelector<HTMLCanvasElement>("[data-hero-eclipse]");
+    if (!canvas) return;
+    const host = canvas.closest<HTMLElement>(".mf-hero-eclipse");
+    if (!host) return;
+    const ctx = canvas.getContext("2d", { alpha: true });
+    if (!ctx) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    // Concept B diagonal gradient stops: gold -> amber -> Cloudflare orange -> magenta -> violet
+    const RING_STOPS: Array<[number, [number, number, number]]> = [
+      [0.0, [255, 226, 138]], // #FFE28A
+      [0.24, [255, 162, 46]], // #FFA22E
+      [0.56, [243, 128, 32]], // #F38020 (~65% dominant orange/amber)
+      [0.79, [223, 56, 136]], // #DF3888
+      [1.0, [139, 92, 246]], // #8B5CF6
+    ];
+
+    const WHITE_GOLD: [number, number, number] = [255, 253, 245];
+    const MOON_TINT: [number, number, number] = [148, 134, 198];
+    const FIELD_TINT: [number, number, number] = [180, 184, 214];
+    const FLARE_ANGLE = Math.atan2(-30, -33); // ~10 o'clock, matches Concept B SVG
+
+    const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    function sampleRingColor(u: number): [number, number, number] {
+      const x = clamp(u, 0, 1);
+      for (let i = 0; i < RING_STOPS.length - 1; i++) {
+        const [t0, c0] = RING_STOPS[i];
+        const [t1, c1] = RING_STOPS[i + 1];
+        if (x <= t1) {
+          const f = (x - t0) / (t1 - t0);
+          return [
+            lerp(c0[0], c1[0], f),
+            lerp(c0[1], c1[1], f),
+            lerp(c0[2], c1[2], f),
+          ];
+        }
+      }
+      return RING_STOPS[RING_STOPS.length - 1][1];
+    }
+
+    function mixColor(
+      a: [number, number, number],
+      b: [number, number, number],
+      t: number,
+    ): [number, number, number] {
+      return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+    }
+
+    function cellHash(col: number, row: number): number {
+      const s = Math.sin(col * 127.1 + row * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function drawFourPointStar(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      outer: number,
+      inner: number,
+    ) {
+      c.beginPath();
+      c.moveTo(x, y - outer);
+      c.quadraticCurveTo(x + inner * 0.32, y - inner * 0.32, x + outer, y);
+      c.quadraticCurveTo(x + inner * 0.32, y + inner * 0.32, x, y + outer);
+      c.quadraticCurveTo(x - inner * 0.32, y + inner * 0.32, x - outer, y);
+      c.quadraticCurveTo(x - inner * 0.32, y - inner * 0.32, x, y - outer);
+      c.closePath();
+      c.fill();
+    }
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let rafId = 0;
+    let isVisible = true;
+    let startTime = performance.now();
+
+    // Heavily damped pointer parallax (subtle 6–9px drift)
+    let targetPx = 0;
+    let targetPy = 0;
+    let curPx = 0;
+    let curPy = 0;
+
+    function resize() {
+      const rect = host.getBoundingClientRect();
+      width = Math.max(1, Math.round(rect.width));
+      height = Math.max(1, Math.round(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (prefersReduced.matches) {
+        render(0.4);
+      }
+    }
+
+    function render(t: number) {
+      const w = width;
+      const h = height;
+      if (w <= 0 || h <= 0) return;
+
+      const isMobile = w < 768;
+      const pitch = isMobile ? 11.5 : 12;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Base Concept B eclipse geometry
+      const cxBase = isMobile ? w * 0.5 : w * 0.73;
+      const cyBase = isMobile ? h * 0.255 : h * 0.5;
+      const R = isMobile
+        ? Math.min(w * 0.24, h * 0.195)
+        : Math.min(h * 0.355, w * 0.18);
+
+      const cx = cxBase + curPx;
+      const cy = cyBase + curPy;
+
+      // Offset dark lunar disc (matches Concept B: cx 68->70.6, cy 66->68.0, r 50->41.4)
+      const mx = cx + R * 0.052;
+      const my = cy + R * 0.04;
+      const mr = R * 0.828;
+
+      // Diamond-ring flare position (~10 o'clock)
+      const flareDist = R * 0.96;
+      const fx = cx + Math.cos(FLARE_ANGLE) * flareDist;
+      const fy = cy + Math.sin(FLARE_ANGLE) * flareDist;
+      const flarePulse = 0.9 + 0.1 * Math.sin(t * 0.27);
+
+      // Quiet atmospheric radial halo behind the glyph grid
+      const haloGrad = ctx.createRadialGradient(cx, cy, mr * 0.78, cx, cy, R * 2.25);
+      haloGrad.addColorStop(0, "rgba(243, 128, 32, 0.20)");
+      haloGrad.addColorStop(0.32, "rgba(223, 56, 136, 0.10)");
+      haloGrad.addColorStop(0.62, "rgba(124, 58, 237, 0.07)");
+      haloGrad.addColorStop(1, "rgba(12, 13, 21, 0)");
+      ctx.fillStyle = haloGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle diamond-ring warm contact bloom
+      const flareBloom = ctx.createRadialGradient(fx, fy, 0, fx, fy, R * 0.52);
+      flareBloom.addColorStop(0, `rgba(255, 244, 212, ${(0.22 * flarePulse).toFixed(3)})`);
+      flareBloom.addColorStop(0.34, `rgba(255, 162, 46, ${(0.12 * flarePulse).toFixed(3)})`);
+      flareBloom.addColorStop(1, "rgba(243, 128, 32, 0)");
+      ctx.fillStyle = flareBloom;
+      ctx.beginPath();
+      ctx.arc(fx, fy, R * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Razor-delicate anamorphic horizontal streak line behind glyphs
+      const streakLeft = Math.max(fx - R * 1.15, w * 0.18);
+      const streakRight = Math.min(fx + R * 2.05, w - 8);
+      const streakGrad = ctx.createLinearGradient(streakLeft, fy, streakRight, fy);
+      const fxStop = clamp((fx - streakLeft) / Math.max(1, streakRight - streakLeft), 0.1, 0.9);
+      streakGrad.addColorStop(0, "rgba(243, 128, 32, 0)");
+      streakGrad.addColorStop(fxStop * 0.72, `rgba(255, 179, 71, ${(0.22 * flarePulse).toFixed(3)})`);
+      streakGrad.addColorStop(fxStop, `rgba(255, 253, 245, ${(0.52 * flarePulse).toFixed(3)})`);
+      streakGrad.addColorStop(Math.min(1, fxStop + (1 - fxStop) * 0.28), `rgba(243, 128, 32, ${(0.24 * flarePulse).toFixed(3)})`);
+      streakGrad.addColorStop(Math.min(1, fxStop + (1 - fxStop) * 0.68), `rgba(223, 56, 136, ${(0.1 * flarePulse).toFixed(3)})`);
+      streakGrad.addColorStop(1, "rgba(124, 58, 237, 0)");
+      ctx.fillStyle = streakGrad;
+      ctx.fillRect(streakLeft, Math.round(fy) - 0.5, streakRight - streakLeft, 1.25);
+
+      // Deep obsidian-violet lunar disc silhouette so eclipse cutout reads crisply
+      const moonGrad = ctx.createRadialGradient(
+        mx - mr * 0.25,
+        my - mr * 0.25,
+        mr * 0.08,
+        mx,
+        my,
+        mr * 1.01,
+      );
+      moonGrad.addColorStop(0, "rgba(24, 18, 44, 0.88)");
+      moonGrad.addColorStop(0.75, "rgba(11, 9, 21, 0.96)");
+      moonGrad.addColorStop(1, "rgba(11, 9, 21, 0.98)");
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Micro-glyph grid centered cleanly across the card
+      const cols = Math.floor(w / pitch);
+      const rows = Math.floor(h / pitch);
+      const ox = (w - (cols - 1) * pitch) * 0.5;
+      const oy = (h - (rows - 1) * pitch) * 0.5;
+
+      for (let row = 0; row < rows; row++) {
+        const gy = oy + row * pitch;
+        const dy = gy - cy;
+        const mdy = gy - my;
+        const dyFlare = Math.abs(gy - fy);
+
+        for (let col = 0; col < cols; col++) {
+          const gx = ox + col * pitch;
+          const dx = gx - cx;
+          const mdx = gx - mx;
+          const d = Math.hypot(dx, dy);
+          const dMoon = Math.hypot(mdx, mdy);
+
+          // Left-side fade keeps headline copy crisp and calm
+          const textClearFade = isMobile
+            ? 0.28 + 0.72 * smoothstep(h * 0.62, h * 0.42, gy)
+            : smoothstep(w * 0.14, w * 0.49, gx);
+
+          const h01 = cellHash(col, row);
+          const ang = Math.atan2(dy, dx);
+
+          // Slow multi-harmonic corona breathing (~0.18–0.35 rad/s)
+          const breath =
+            Math.sin(t * 0.21 + ang * 2.0) * 0.036 +
+            Math.sin(t * 0.31 - ang * 3.0 + 1.2) * 0.024 +
+            Math.sin(t * 0.17 + ang * 1.0 - 0.7) * 0.02;
+
+          const rOuter = R * (1.0 + breath * 0.42);
+          const moonEdge = smoothstep(mr - 3.2, mr + 2.8, dMoon);
+
+          // Distance from diamond-ring glint
+          const dFlare = Math.hypot(gx - fx, gy - fy);
+          const flareSpot = Math.exp(-(dFlare * dFlare) / (2 * (R * 0.16) * (R * 0.16))) * flarePulse;
+
+          // Anamorphic horizontal glyph line fading left/right
+          let streakGlow = 0;
+          if (dyFlare < pitch * 1.35) {
+            const dxF = gx - fx;
+            const sigmaX = dxF < 0 ? R * 0.52 : R * 0.92;
+            const horiz = Math.exp(-Math.pow(Math.abs(dxF) / sigmaX, 1.35));
+            const vert = Math.exp(-(dyFlare * dyFlare) / (2 * 4.2 * 4.2));
+            streakGlow = horiz * vert * 0.72 * flarePulse;
+          }
+
+          // Ring & outer corona profile
+          let ringIntensity = 0;
+          if (dMoon >= mr - 3.2) {
+            const outBeyondRing = Math.max(0, d - rOuter);
+            const coronaSpan = R * (0.31 + breath * 0.55);
+            const rimCore =
+              d <= rOuter + R * 0.04
+                ? 0.92 - 0.12 * smoothstep(mr, rOuter, dMoon)
+                : 0.78 * Math.exp(-Math.pow(outBeyondRing / coronaSpan, 1.38));
+
+            // Boost softly along the bright upper-left crescent
+            const dAngFlare = Math.abs(Math.atan2(Math.sin(ang - FLARE_ANGLE), Math.cos(ang - FLARE_ANGLE)));
+            const arcBias = 0.76 + 0.24 * Math.exp(-(dAngFlare * dAngFlare) / 2.2);
+
+            // Subtle breathing shimmer per cell
+            const shimmer = 0.9 + 0.1 * Math.sin(t * (0.24 + h01 * 0.11) + h01 * Math.PI * 2);
+
+            ringIntensity = moonEdge * rimCore * arcBias * shimmer;
+          }
+
+          // Inside the lunar disc: whisper-faint dots so the silhouette stays unmistakable
+          if (dMoon < mr - 2.5) {
+            const moonAlpha = 0.036 + 0.014 * Math.sin(t * 0.18 + h01 * 6.283);
+            const glintOverride = Math.max(flareSpot * 0.42, streakGlow * 0.34);
+            if (glintOverride > 0.09) {
+              const c = mixColor(sampleRingColor(0.18), WHITE_GOLD, clamp(glintOverride * 1.1, 0, 0.85));
+              ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${clamp(glintOverride * textClearFade, 0, 0.62).toFixed(3)})`;
+              drawGlyph(ctx, gx, gy, clamp(glintOverride * 0.95, 0, 0.95), h01);
+            } else {
+              ctx.fillStyle = `rgba(${MOON_TINT[0]},${MOON_TINT[1]},${MOON_TINT[2]},${(moonAlpha * textClearFade).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(gx, gy, 0.72, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            continue;
+          }
+
+          const fieldNoise = 0.055 + 0.042 * Math.sin(t * 0.19 + h01 * Math.PI * 2);
+          const distFade = Math.exp(-Math.pow(Math.max(0, d - R * 1.25) / (R * 1.85), 1.6));
+          const fieldIntensity = fieldNoise * (0.35 + 0.65 * distFade);
+
+          const intensity = clamp(
+            Math.max(fieldIntensity, ringIntensity, flareSpot * 1.12, streakGlow),
+            0,
+            1.15,
+          );
+
+          const alphaBase =
+            intensity > 0.24
+              ? 0.22 + clamp(intensity, 0, 1) * 0.74
+              : 0.05 + intensity * 0.95;
+          const alpha = clamp(alphaBase * textClearFade, 0, 0.96);
+          if (alpha < 0.025) continue;
+
+          // Color along Concept B diagonal: gold -> orange (~65%) -> magenta -> violet
+          const u = ((dx + dy) / (R * 1.48) + 1) * 0.5;
+          let color = sampleRingColor(u);
+          if (ringIntensity < 0.18 && streakGlow < 0.16 && flareSpot < 0.18) {
+            color = mixColor(FIELD_TINT, color, 0.36 * distFade);
+          } else {
+            const hot = clamp(flareSpot * 0.95 + streakGlow * 0.55 + Math.max(0, intensity - 0.85) * 0.7, 0, 0.92);
+            color = mixColor(color, WHITE_GOLD, hot);
+          }
+
+          ctx.fillStyle = `rgba(${color[0] | 0},${color[1] | 0},${color[2] | 0},${alpha.toFixed(3)})`;
+          ctx.strokeStyle = ctx.fillStyle;
+          drawGlyph(ctx, gx, gy, intensity, h01);
+        }
+      }
+    }
+
+    function drawGlyph(
+      c: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      intensity: number,
+      h01: number,
+    ) {
+      const px = Math.round(x) + 0.5;
+      const py = Math.round(y) + 0.5;
+
+      if (intensity < 0.17) {
+        // Crisp minimal dot .
+        c.beginPath();
+        c.arc(x, y, 0.78, 0, Math.PI * 2);
+        c.fill();
+      } else if (intensity < 0.32) {
+        // Medium dot ·
+        c.beginPath();
+        c.arc(x, y, 1.18, 0, Math.PI * 2);
+        c.fill();
+      } else if (intensity < 0.56) {
+        // Razor-crisp 1px +
+        const arm = 2.4 + (intensity - 0.32) * 3.0;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(px - arm, py);
+        c.lineTo(px + arm, py);
+        c.moveTo(px, py - arm);
+        c.lineTo(px, py + arm);
+        c.stroke();
+      } else if (intensity < 0.78) {
+        // Subtle alternation between bold + and crisp ×
+        const arm = 2.8 + (intensity - 0.56) * 2.5;
+        c.lineWidth = 1.1;
+        c.beginPath();
+        if (h01 > 0.55) {
+          const d = arm * 0.76;
+          c.moveTo(x - d, y - d);
+          c.lineTo(x + d, y + d);
+          c.moveTo(x + d, y - d);
+          c.lineTo(x - d, y + d);
+        } else {
+          c.moveTo(px - arm, py);
+          c.lineTo(px + arm, py);
+          c.moveTo(px, py - arm);
+          c.lineTo(px, py + arm);
+        }
+        c.stroke();
+      } else {
+        // Peak corona / diamond ring: crisp 4-point star ✦
+        const outer = clamp(3.4 + (intensity - 0.78) * 5.2, 3.4, 5.2);
+        drawFourPointStar(c, x, y, outer, outer * 0.38);
+      }
+    }
+
+    function tick(now: number) {
+      if (!isVisible || document.hidden || prefersReduced.matches) {
+        rafId = 0;
+        return;
+      }
+      curPx = lerp(curPx, targetPx, 0.045);
+      curPy = lerp(curPy, targetPy, 0.045);
+      render((now - startTime) * 0.001);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function ensureRunning() {
+      if (prefersReduced.matches) {
+        curPx = 0;
+        curPy = 0;
+        render(0.4);
+        return;
+      }
+      if (!rafId && isVisible && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    host.addEventListener("pointermove", (e) => {
+      if (prefersReduced.matches || e.pointerType === "touch") return;
+      const rect = host.getBoundingClientRect();
+      const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+      const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+      targetPx = nx * 16; // max ±8px
+      targetPy = ny * 12; // max ±6px
+    });
+
+    host.addEventListener("pointerleave", () => {
+      targetPx = 0;
+      targetPy = 0;
+    });
+
+    const ro = new ResizeObserver(() => {
+      resize();
+      if (!prefersReduced.matches && isVisible && !document.hidden) {
+        render((performance.now() - startTime) * 0.001);
+      }
+    });
+    ro.observe(host);
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        isVisible = entries.some((entry) => entry.isIntersecting);
+        ensureRunning();
+      },
+      { threshold: 0.01 },
+    );
+    io.observe(host);
+
+    document.addEventListener("visibilitychange", () => {
+      ensureRunning();
+    });
+
+    prefersReduced.addEventListener("change", () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      ensureRunning();
+    });
+
+    resize();
+    startTime = performance.now();
+    render(0.4);
+    ensureRunning();
+  })();
+</script>
+
+<style>
+  .mf-hero-eclipse {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1.25rem;
+    padding: clamp(2.25rem, 5vw, 4rem) clamp(1.5rem, 4.5vw, 3.75rem);
+    min-height: clamp(22.5rem, 31vw, 26.5rem);
+    display: flex;
+    align-items: center;
+    margin-bottom: 1.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: #0c0d15;
+    background-image:
+      radial-gradient(
+        circle at 74% 50%,
+        rgba(243, 128, 32, 0.20) 0%,
+        rgba(243, 128, 32, 0.07) 26%,
+        transparent 54%
+      ),
+      radial-gradient(
+        circle at 84% 72%,
+        rgba(223, 56, 136, 0.16) 0%,
+        rgba(124, 58, 237, 0.14) 30%,
+        transparent 58%
+      ),
+      radial-gradient(
+        circle at 63% 26%,
+        rgba(255, 198, 102, 0.08) 0%,
+        transparent 38%
+      ),
+      linear-gradient(135deg, #0c0d15 0%, #0d0e18 55%, #120d1d 100%);
+    box-shadow:
+      0 24px 60px -28px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    color: #f8fafc;
+  }
+
+  :global(:root[data-theme="light"]) .mf-hero-eclipse {
+    border-color: rgba(15, 23, 42, 0.12);
+    box-shadow:
+      0 22px 48px -22px rgba(12, 13, 21, 0.34),
+      0 6px 18px -8px rgba(12, 13, 21, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .mf-hero-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: block;
+  }
+
+  /* Subtle readability protection on left (desktop) and bottom text region (mobile) */
+  .mf-hero-scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      rgba(12, 13, 21, 0.72) 0%,
+      rgba(12, 13, 21, 0.42) 38%,
+      rgba(12, 13, 21, 0) 60%
+    );
+  }
+
+  .mf-hero-content {
+    position: relative;
+    z-index: 1;
+    max-width: 33rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .mf-hero-title {
+    margin: 0;
+    font-size: clamp(2.05rem, 4.2vw, 3.25rem);
+    font-weight: 750;
+    line-height: 1.07;
+    letter-spacing: -0.032em;
+    color: #f8fafc;
+    text-wrap: balance;
+  }
+
+  .mf-hero-subtitle {
+    margin: 0;
+    font-size: clamp(0.98rem, 1.35vw, 1.1rem);
+    line-height: 1.56;
+    color: rgba(226, 232, 240, 0.82);
+    max-width: 31.5rem;
+    text-wrap: pretty;
+  }
+
+  .mf-hero-subtitle code {
+    font-size: 0.92em;
+    padding: 0.1em 0.36em;
+    border-radius: 0.3rem;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #fde6c8;
+  }
+
+  .mf-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.35rem;
+  }
+
+  .mf-hero-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.7rem 1.3rem;
+    border-radius: 999px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      transform 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .mf-hero-btn:focus-visible {
+    outline: 2px solid #ffbe85;
+    outline-offset: 2px;
+  }
+
+  .mf-hero-btn-primary {
+    background: #f38020;
+    color: #0c0d15;
+    box-shadow: 0 8px 24px -10px rgba(243, 128, 32, 0.75);
+  }
+
+  .mf-hero-btn-primary:hover {
+    background: #e06d10;
+    color: #0c0d15;
+    box-shadow: 0 10px 26px -10px rgba(243, 128, 32, 0.85);
+  }
+
+  .mf-hero-btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f1f5f9;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .mf-hero-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+  }
+
+  .mf-hero-links {
+    margin: 0.1rem 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: rgba(203, 213, 225, 0.7);
+  }
+
+  .mf-hero-links a {
+    color: rgba(226, 232, 240, 0.78);
+    text-decoration: none;
+    transition: color 140ms ease;
+  }
+
+  .mf-hero-links a:hover {
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .mf-hero-links a:focus-visible {
+    outline: 2px solid #ffbe85;
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  .mf-hero-sep {
+    opacity: 0.5;
+  }
+
+  @media (max-width: 767px) {
+    .mf-hero-eclipse {
+      min-height: 27.5rem;
+      padding: 12.75rem 1.4rem 1.9rem;
+      align-items: flex-end;
+      background-image:
+        radial-gradient(
+          circle at 50% 26%,
+          rgba(243, 128, 32, 0.22) 0%,
+          rgba(243, 128, 32, 0.08) 28%,
+          transparent 56%
+        ),
+        radial-gradient(
+          circle at 64% 34%,
+          rgba(223, 56, 136, 0.17) 0%,
+          rgba(124, 58, 237, 0.14) 34%,
+          transparent 62%
+        ),
+        linear-gradient(180deg, #0c0d15 0%, #0d0e18 58%, #120d1d 100%);
+    }
+
+    .mf-hero-scrim {
+      background: linear-gradient(
+        180deg,
+        rgba(12, 13, 21, 0) 0%,
+        rgba(12, 13, 21, 0) 36%,
+        rgba(12, 13, 21, 0.62) 54%,
+        rgba(12, 13, 21, 0.9) 76%,
+        rgba(12, 13, 21, 0.95) 100%
+      );
+    }
+
+    .mf-hero-content {
+      max-width: 100%;
+      gap: 0.9rem;
+    }
+
+    .mf-hero-title {
+      font-size: clamp(1.85rem, 8.2vw, 2.3rem);
+    }
+  }
+</style>

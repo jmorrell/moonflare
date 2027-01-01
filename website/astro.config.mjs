@@ -11,6 +11,12 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "MoonFlare",
+      logo: {
+        dark: "./src/assets/logo-dark.svg",
+        light: "./src/assets/logo-light.svg",
+        alt: "MoonFlare",
+      },
+      favicon: "/favicon.svg",
       description:
         "Write Cloudflare Workers in MoonBit targeting JavaScript on V8 with Vite and Cloudflare's cf CLI.",
       social: [
@@ -25,6 +31,14 @@ export default defineConfig({
         SiteTitle: "./src/components/SiteTitle.astro",
       },
       head: [
+        {
+          tag: "link",
+          attrs: {
+            rel: "icon",
+            href: "/moonflare/favicon.svg",
+            type: "image/svg+xml",
+          },
+        },
         {
           tag: "script",
           content:
