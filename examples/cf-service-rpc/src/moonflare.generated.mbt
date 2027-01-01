@@ -36,6 +36,14 @@ pub async fn MathServiceClient::fetch(
 }
 
 ///|
+pub async fn MathServiceClient::fetch_request(
+  self : MathServiceClient,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.svc.fetch_request(req)
+}
+
+///|
 pub async fn MathServiceClient::add(
   self : MathServiceClient,
   a : Int,

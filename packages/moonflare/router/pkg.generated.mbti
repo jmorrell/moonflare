@@ -7,6 +7,7 @@ import {
 }
 
 // Values
+pub fn new() -> Router[@runtime.Env]
 
 // Errors
 

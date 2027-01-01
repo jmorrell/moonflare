@@ -224,8 +224,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
     max_age=600,
   )
 
-  let api : @router.Router[@runtime.Env] = (
-      @router.Router::new() : @router.Router[@runtime.Env])
+  let api = @router.new()
     .use_middleware(require_auth)
     .get("/me", fn(req, _env, _ctx) {
       let user = req.get_local(auth_user_key)
@@ -296,7 +295,7 @@ pub fn build_magpie_router() -> @router.Router[@runtime.Env] {
     })
     .post("/imports/upload", handle_import_upload)
 
-  (@router.Router::new() : @router.Router[@runtime.Env])
+  @router.new()
   .use_cors(cors)
   .get("/health", fn(req, _env, _ctx) {
     let colo = req.cf().colo.unwrap_or("local")

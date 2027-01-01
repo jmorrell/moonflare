@@ -67,6 +67,14 @@ pub async fn CounterStub::fetch(
 }
 
 ///|
+pub async fn CounterStub::fetch_request(
+  self : CounterStub,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.stub.fetch_request(req)
+}
+
+///|
 pub async fn CounterStub::increment(
   self : CounterStub,
   delta : Int,
@@ -95,6 +103,14 @@ pub async fn GreeterClient::fetch(
   body~ : Bytes = b"",
 ) -> @http.Response raise @runtime.CfError {
   self.svc.fetch(url, http_method~, headers?, body~)
+}
+
+///|
+pub async fn GreeterClient::fetch_request(
+  self : GreeterClient,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.svc.fetch_request(req)
 }
 
 ///|

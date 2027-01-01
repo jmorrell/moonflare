@@ -483,3 +483,21 @@ test "router mount precedence and nested error propagation" {
   assert_eq(unwrap_resp(r_catchall_vs_mount, "v10").status, 404)
   assert_eq(unwrap_resp(r_root_mount, "root_mount").body_text(), "docs:/docs")
 }
+
+///|
+test "router.new() infers @runtime.Env without type annotations" {
+  let out : Ref[@http.Response?] = Ref(None)
+  @runtime.run_async(async fn() noraise {
+    let api = @router.new().get("/health", fn(_req, _env, _ctx) {
+      @http.Response::text("ok")
+    })
+    let env = @runtime.Env::new()
+    let ctx = @runtime.ExecutionContext::new(1)
+    out.val = Some(
+      api.handle(req_with(@http.Method::Get, "https://example.com/health"), env, ctx),
+    )
+  })
+  let resp = unwrap_resp(out, "health")
+  assert_eq(resp.status, 200)
+  assert_eq(resp.body_text(), "ok")
+}

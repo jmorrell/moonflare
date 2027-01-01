@@ -72,6 +72,14 @@ pub async fn CounterStub::fetch(
 }
 
 ///|
+pub async fn CounterStub::fetch_request(
+  self : CounterStub,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.stub.fetch_request(req)
+}
+
+///|
 pub async fn CounterStub::increment(
   self : CounterStub,
   amount : Int,

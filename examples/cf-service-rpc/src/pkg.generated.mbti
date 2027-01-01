@@ -49,6 +49,7 @@ type MathServiceClient
 pub async fn MathServiceClient::add(Self, Int32, Int32) -> Int32
 pub async fn MathServiceClient::compute(Self, CalcInput) -> CalcResult
 pub async fn MathServiceClient::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn MathServiceClient::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
 
 // Type aliases
 

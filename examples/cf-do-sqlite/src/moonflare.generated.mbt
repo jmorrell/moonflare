@@ -67,6 +67,14 @@ pub async fn NotesStub::fetch(
 }
 
 ///|
+pub async fn NotesStub::fetch_request(
+  self : NotesStub,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.stub.fetch_request(req)
+}
+
+///|
 pub async fn NotesStub::schema_version(self : NotesStub) -> Int32 raise Error {
   let raw = self.stub.rpc("schema_version")
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })

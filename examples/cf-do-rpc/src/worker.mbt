@@ -7,8 +7,8 @@
 pub using @counter { type Counter }
 
 ///|
-let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .post("/rooms/:name/inc", async fn(req, env, _ctx) {
+let app : @router.Router[AppEnv] = @router.Router::new()
+  .post("/rooms/:name/inc", async fn(req, env : AppEnv, _ctx) {
     let name = req.param("name").unwrap_or("default")
     let delta = match req.query("by") {
       None => 1

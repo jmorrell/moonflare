@@ -35,6 +35,7 @@ pub async fn NotesStub::create_note(Self, String, String) -> @json.Json
 pub async fn NotesStub::create_pair_atomic(Self, String, String, Bool) -> Int32
 pub async fn NotesStub::delete_note(Self, Int32) -> Bool
 pub async fn NotesStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn NotesStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
 pub async fn NotesStub::find_note(Self, Int32) -> @notes.Note?
 pub async fn NotesStub::list_notes(Self, limit? : Int32, offset? : Int32) -> Array[@json.Json]
 pub async fn NotesStub::schema_version(Self) -> Int32

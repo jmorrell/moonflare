@@ -80,7 +80,7 @@ pub async fn require_auth(
 ### Mounted Sub-Router, DO Proxying, & Service Entrypoint Dispatch
 
 ```moonbit
-let api : @router.Router[@runtime.Env] = (@router.Router::new() : @router.Router[@runtime.Env])
+let api = @router.new()
   .use_middleware(require_auth)
   .get("/me", fn(req, _env, _ctx) {
     match req.get_local(auth_user_key) {

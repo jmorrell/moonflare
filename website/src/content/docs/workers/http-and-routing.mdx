@@ -279,11 +279,11 @@ Inside a router, `Router::use_cors(cors)` runs preflight and response-header log
 
 Cloudflare Workers has no built-in router. For a few routes, match on `req.http_method` and `req.url.pathname`. Use `@router.Router` when you need path parameters, middleware, sub-router mounting, or custom error handling.
 
-Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, instantiate `@router.Router[AppEnv]` so route handlers receive typed `env : AppEnv` directly (or `@router.Router[@runtime.Env]` for raw env). Omit `async` on synchronous route handlers to avoid warning `E0067`, and omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`Router::handle` is `noraise`).
+Router is generic over your environment type (`@router.Router[E]`). When your Worker uses generated `AppEnv`, call `@router.Router::new()` and annotate `env : AppEnv` on the first handler in the chain (no cast needed); for raw `@runtime.Env`, call `@router.new()`. Omit `async` on synchronous route handlers to avoid warning `E0067`, and omit `raise Error` on `fetch` when delegating directly to `app.handle(...)` (`Router::handle` is `noraise`).
 
 ```moonbit
-let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .use_middleware(async fn(req, env, ctx, next) {
+let app : @router.Router[AppEnv] = @router.Router::new()
+  .use_middleware(async fn(req, env : AppEnv, ctx, next) {
     let resp = next(req, env, ctx)
     resp.with_header("x-powered-by", "moonflare")
   })

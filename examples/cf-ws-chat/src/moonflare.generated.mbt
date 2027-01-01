@@ -67,6 +67,14 @@ pub async fn ChatRoomStub::fetch(
 }
 
 ///|
+pub async fn ChatRoomStub::fetch_request(
+  self : ChatRoomStub,
+  req : @http.Request,
+) -> @http.Response raise @runtime.CfError {
+  self.stub.fetch_request(req)
+}
+
+///|
 pub async fn ChatRoomStub::get_connection_count(self : ChatRoomStub) -> Int32 raise Error {
   let raw = self.stub.rpc("get_connection_count")
   (match raw { Number(n, ..) => if n.to_int().to_double() == n { n.to_int() } else { fail("RPC argument must be an integer") }; _ => fail("RPC argument must be an integer") })

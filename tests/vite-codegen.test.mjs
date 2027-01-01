@@ -300,6 +300,9 @@ describe("generateMoonflareTypes", () => {
         "pub fn AppEnv::greeting(self : AppEnv) -> String raise @runtime.CfError",
       );
       expect(content).toContain('self.env.var_required("GREETING")');
+      // `@http` IS imported, so NotesStub::fetch_request is emitted alongside fetch.
+      expect(content).toContain("pub async fn NotesStub::fetch_request(");
+      expect(content).toContain("self.stub.fetch_request(req)");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -2406,6 +2409,7 @@ describe("Wave 2 Round 5 hardening regressions", () => {
       // Local DO still gets typed namespace + fetch on stub returning @http.Response.
       expect(gen.content).toContain("pub fn AppEnv::local_do(self : AppEnv) -> NotesNamespace");
       expect(gen.content).toContain("pub async fn NotesStub::fetch(");
+      expect(gen.content).toContain("pub async fn NotesStub::fetch_request(");
       expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -4063,6 +4067,9 @@ describe("AppExports codegen, WorkerEntrypoint fetch() discovery, and bindings.j
       expect(gen.content).not.toContain("AppExports::gone");
       expect(gen.content).toContain(
         "pub async fn GreeterClient::fetch(",
+      );
+      expect(gen.content).toContain(
+        "pub async fn GreeterClient::fetch_request(",
       );
       expect(gen.content).toContain(") -> @http.Response raise @runtime.CfError {");
       expect(gen.content).toContain(

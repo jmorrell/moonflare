@@ -47,8 +47,8 @@ fn parse_pagination(
 }
 
 ///|
-let app : @router.Router[AppEnv] = (@router.Router::new() : @router.Router[AppEnv])
-  .post("/boards/:board/notes", async fn(req, env, _ctx) {
+let app : @router.Router[AppEnv] = @router.Router::new()
+  .post("/boards/:board/notes", async fn(req, env : AppEnv, _ctx) {
     let board = board_of(req)
     let payload = req.json() catch {
       err => return json_error("invalid JSON body: \{err}")

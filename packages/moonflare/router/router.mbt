@@ -82,6 +82,13 @@ pub fn[E] Router::new() -> Router[E] {
 }
 
 ///|
+/// Create a router bound to `@runtime.Env` without requiring a type cast or
+/// annotation.
+pub fn new() -> Router[@runtime.Env] {
+  Router::new()
+}
+
+///|
 fn[E] Router::add_route(
   self : Router[E],
   http_method : @http.Method?,

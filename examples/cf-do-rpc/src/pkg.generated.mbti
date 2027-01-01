@@ -32,6 +32,7 @@ pub fn CounterNamespace::new_unique_id(Self, jurisdiction? : String) -> String r
 
 type CounterStub
 pub async fn CounterStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub async fn CounterStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
 pub async fn CounterStub::get_count(Self) -> Int32
 pub async fn CounterStub::get_stats(Self, String) -> @json.Json
 pub async fn CounterStub::increment(Self, Int32) -> Int32

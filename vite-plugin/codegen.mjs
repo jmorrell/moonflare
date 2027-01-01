@@ -334,9 +334,19 @@ function renderStub(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   self.stub.fetch(url, http_method~, headers?, body~)
 }`,
     );
+    items.push(
+      `pub async fn ${stubName}::fetch_request(
+  self : ${stubName},
+  req : @${httpAlias}.Request,
+) -> @${httpAlias}.Response raise @runtime.CfError {
+  self.stub.fetch_request(req)
+}`,
+    );
   }
   for (const method of spec.rpcMethods) {
-    if (method.name === "fetch") continue;
+    if (method.name === "fetch" || (httpAlias && method.name === "fetch_request")) {
+      continue;
+    }
     items.push(
       renderTypedRpcMethod({
         typeName: stubName,
@@ -377,9 +387,19 @@ function renderClient(spec, importedAliases, nonJsonAliases, sharedJsonAlias) {
   self.svc.fetch(url, http_method~, headers?, body~)
 }`,
     );
+    items.push(
+      `pub async fn ${clientName}::fetch_request(
+  self : ${clientName},
+  req : @${httpAlias}.Request,
+) -> @${httpAlias}.Response raise @runtime.CfError {
+  self.svc.fetch_request(req)
+}`,
+    );
   }
   for (const method of spec.rpcMethods) {
-    if (method.name === "fetch") continue; // avoid duplicate `fetch` on `<Svc>Client`
+    if (method.name === "fetch" || (httpAlias && method.name === "fetch_request")) {
+      continue; // avoid duplicate `fetch` on `<Svc>Client`
+    }
     items.push(
       renderTypedRpcMethod({
         typeName: clientName,
