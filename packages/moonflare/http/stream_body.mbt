@@ -96,7 +96,7 @@ pub async fn StreamWriter::write_text(
   self : StreamWriter,
   text : String,
 ) -> Unit raise @cf_sys.CfError {
-  self.write_bytes(@runtime.encode_utf8(text))
+  self.write_bytes(@cf_sys.encode_utf8(text))
 }
 
 ///|
@@ -147,7 +147,7 @@ pub fn Request::body_stream(
           match self.body_cell.cached_text {
             Some(s) =>
               if s.length() > 0 {
-                Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+                Some(ReadableStream::from_bytes(@cf_sys.encode_utf8(s)))
               } else {
                 None
               }

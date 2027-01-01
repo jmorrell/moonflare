@@ -12,7 +12,7 @@ struct TestEnv {
 test "router generic Router[E], sync handlers, and on_error(Error)" {
   let r1_ref : Ref[@http.Response?] = Ref(None)
   let r2_ref : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let app : @router.Router[TestEnv] = @router.Router::new()
     let _ = app
       .get("/hi/:name", fn(req, env, _ctx) {
@@ -27,7 +27,7 @@ test "router generic Router[E], sync handlers, and on_error(Error)" {
         }
       })
     let env : TestEnv = { greeting: "hello" }
-    let ctx = @runtime.ExecutionContext::new(1)
+    let ctx = @workers.ExecutionContext::new(1)
     r1_ref.val = Some(
       app.handle(
         @http.Request::new(
@@ -97,8 +97,8 @@ test "router pre-parsed segments, precedence, slashes, and 405 allow" {
   let r_wild : Ref[@http.Response?] = Ref(None)
   let r_bare : Ref[@http.Response?] = Ref(None)
   let r_405 : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async(async fn() noraise {
-    let app : @router.Router[@runtime.Env] = @router.Router::new()
+  @workers.run_async(async fn() noraise {
+    let app : @router.Router[@workers.Env] = @router.Router::new()
     let _ = app
       .get("/users/*rest", fn(req, _env, _ctx) {
         @http.Response::text("wild:" + req.param("rest").unwrap_or(""))
@@ -121,8 +121,8 @@ test "router pre-parsed segments, precedence, slashes, and 405 allow" {
       .delete("/items", fn(_req, _env, _ctx) {
         @http.Response::text("deleted")
       })
-    let env = @runtime.Env::new()
-    let ctx = @runtime.ExecutionContext::new(1)
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
     r_static.val = Some(
       app.handle(
         req_with(@http.Method::Get, "https://example.com//users//me/"),
@@ -182,8 +182,8 @@ test "router mount prefix matching, boundary safety, query, and locals" {
   let r_boundary : Ref[@http.Response?] = Ref(None)
   let r_405 : Ref[@http.Response?] = Ref(None)
   let r_sub_nf : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async(async fn() noraise {
-    let api : @router.Router[@runtime.Env] = @router.Router::new()
+  @workers.run_async(async fn() noraise {
+    let api : @router.Router[@workers.Env] = @router.Router::new()
     let _ = api
       .use_middleware(async fn(req, env, ctx, next) {
         log.push("sub-before")
@@ -213,7 +213,7 @@ test "router mount prefix matching, boundary safety, query, and locals" {
         @http.Response::text("sub-404:" + req.url.pathname, status=404)
       })
 
-    let root : @router.Router[@runtime.Env] = @router.Router::new()
+    let root : @router.Router[@workers.Env] = @router.Router::new()
     let _ = root
       .use_middleware(async fn(req, env, ctx, next) {
         log.push("root-before")
@@ -230,8 +230,8 @@ test "router mount prefix matching, boundary safety, query, and locals" {
       .get("/apiv2", fn(_req, _env, _ctx) { @http.Response::text("apiv2") })
       .mount("/api/", api)
 
-    let env = @runtime.Env::new()
-    let ctx = @runtime.ExecutionContext::new(1)
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
     let headers = @http.Headers::new()
     headers.set("x-trace", "t-99")
 
@@ -333,8 +333,8 @@ test "router mount precedence and nested error propagation" {
   let r_api_fallback : Ref[@http.Response?] = Ref(None)
   let r_root_mount : Ref[@http.Response?] = Ref(None)
   let r_catchall_vs_mount : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async(async fn() noraise {
-    let v1 : @router.Router[@runtime.Env] = @router.Router::new()
+  @workers.run_async(async fn() noraise {
+    let v1 : @router.Router[@workers.Env] = @router.Router::new()
     let _ = v1
       .get("/ping", fn(req, _env, _ctx) {
         @http.Response::text("v1:" + req.url.pathname)
@@ -343,7 +343,7 @@ test "router mount precedence and nested error propagation" {
         raise CustomBoom("from-v1")
       })
 
-    let v2 : @router.Router[@runtime.Env] = @router.Router::new()
+    let v2 : @router.Router[@workers.Env] = @router.Router::new()
     let _ = v2
       .get("/fail", fn(_req, _env, _ctx) raise {
         raise CustomBoom("from-v2")
@@ -359,18 +359,18 @@ test "router mount precedence and nested error propagation" {
         }
       })
 
-    let api : @router.Router[@runtime.Env] = @router.Router::new()
+    let api : @router.Router[@workers.Env] = @router.Router::new()
     let _ = api
       .get("/info", fn(_req, _env, _ctx) { @http.Response::text("api-info") })
       .mount("/v1", v1)
       .mount("/v2", v2)
 
-    let root_sub : @router.Router[@runtime.Env] = @router.Router::new()
+    let root_sub : @router.Router[@workers.Env] = @router.Router::new()
     let _ = root_sub.get("/docs", fn(req, _env, _ctx) {
       @http.Response::text("docs:" + req.url.pathname)
     })
 
-    let root : @router.Router[@runtime.Env] = @router.Router::new()
+    let root : @router.Router[@workers.Env] = @router.Router::new()
     let _ = root
       .get("/api/health", fn(_req, _env, _ctx) {
         @http.Response::text("parent-health")
@@ -391,8 +391,8 @@ test "router mount precedence and nested error propagation" {
         }
       })
 
-    let env = @runtime.Env::new()
-    let ctx = @runtime.ExecutionContext::new(1)
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
     r_health.val = Some(
       root.handle(
         req_with(@http.Method::Get, "https://example.com/api/health"),
@@ -435,7 +435,7 @@ test "router mount precedence and nested error propagation" {
         ctx,
       ),
     )
-    let fallback_only : @router.Router[@runtime.Env] = @router.Router::new()
+    let fallback_only : @router.Router[@workers.Env] = @router.Router::new()
     let _ = fallback_only.mount("", root_sub)
     r_root_mount.val = Some(
       fallback_only.handle(
@@ -461,14 +461,14 @@ test "router mount precedence and nested error propagation" {
 }
 
 ///|
-test "router.new() infers @runtime.Env without type annotations" {
+test "router.new() infers @workers.Env without type annotations" {
   let out : Ref[@http.Response?] = Ref(None)
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let api = @router.new().get("/health", fn(_req, _env, _ctx) {
       @http.Response::text("ok")
     })
-    let env = @runtime.Env::new()
-    let ctx = @runtime.ExecutionContext::new(1)
+    let env = @workers.Env::new()
+    let ctx = @workers.ExecutionContext::new(1)
     out.val = Some(
       api.handle(req_with(@http.Method::Get, "https://example.com/health"), env, ctx),
     )

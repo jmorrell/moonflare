@@ -386,51 +386,85 @@ extern "js" fn js_create_test_helpers_with(
   #|   });
   #|   H.makeFetchMock = (fetchCb, scopeToken, alsToken) => {
   #|     const decoder = new TextDecoder();
-  #|     const fn = (url, init) => {
+  #|     const fn = (input, init) => {
   #|       const scopeRej = H.checkScope(scopeToken, alsToken);
   #|       if (scopeRej) return scopeRej;
   #|       try {
+  #|         const isReq =
+  #|           (typeof Request === "function" && input instanceof Request) ||
+  #|           (input !== null &&
+  #|             input !== undefined &&
+  #|             typeof input === "object" &&
+  #|             !(typeof URL === "function" && input instanceof URL) &&
+  #|             typeof input.url === "string");
   #|         const options = init || {};
-  #|         const method = String(options.method || "GET").toUpperCase();
+  #|         const reqUrl = isReq ? String(input.url) : String(input);
+  #|         const method = String(
+  #|           options.method != null
+  #|             ? options.method
+  #|             : isReq && input.method
+  #|               ? input.method
+  #|               : "GET",
+  #|         ).toUpperCase();
+  #|         const hdrSource =
+  #|           options.headers !== undefined
+  #|             ? options.headers
+  #|             : isReq
+  #|               ? input.headers
+  #|               : undefined;
   #|         let headersArr = [];
-  #|         if (options.headers) {
-  #|           if (Array.isArray(options.headers)) {
-  #|             headersArr = options.headers.map((pair) => [String(pair[0]), String(pair[1])]);
-  #|           } else if (typeof options.headers.forEach === "function") {
-  #|             options.headers.forEach((v, k) => headersArr.push([String(k), String(v)]));
-  #|           } else if (typeof options.headers === "object") {
-  #|             for (const [k, v] of Object.entries(options.headers)) {
+  #|         if (hdrSource) {
+  #|           if (Array.isArray(hdrSource)) {
+  #|             headersArr = hdrSource.map((pair) => [String(pair[0]), String(pair[1])]);
+  #|           } else if (typeof hdrSource.forEach === "function") {
+  #|             hdrSource.forEach((v, k) => headersArr.push([String(k), String(v)]));
+  #|           } else if (typeof hdrSource === "object") {
+  #|             for (const [k, v] of Object.entries(hdrSource)) {
   #|               headersArr.push([String(k), String(v)]);
   #|             }
   #|           }
   #|         }
-  #|         const body = method === "GET" || method === "HEAD"
-  #|           ? new Uint8Array(0)
-  #|           : H.toBytes(options.body);
-  #|         const res = fetchCb(String(url), method, JSON.stringify(headersArr), body);
-  #|         const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
-  #|         const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
-  #|         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  #|         const headersObj = H.makeHeadersObj(responseHeaders);
-  #|         const status = res ? res.status | 0 : 404;
-  #|         return Promise.resolve({
-  #|           status,
-  #|           ok: status >= 200 && status < 300,
-  #|           url: String(url),
-  #|           redirected: false,
-  #|           headers: headersObj,
-  #|           body: null,
-  #|           arrayBuffer() {
-  #|             const c = H.checkScope(scopeToken, alsToken);
-  #|             if (c) return c;
-  #|             return Promise.resolve(ab.slice(0));
-  #|           },
-  #|           text() {
-  #|             const c = H.checkScope(scopeToken, alsToken);
-  #|             if (c) return c;
-  #|             return Promise.resolve(decoder.decode(bytes));
-  #|           },
-  #|         });
+  #|         const finalize = (body) => {
+  #|           const res = fetchCb(reqUrl, method, JSON.stringify(headersArr), body);
+  #|           const responseHeaders = Array.isArray(res && res.headers) ? res.headers : [];
+  #|           const bytes = res && res.body instanceof Uint8Array ? res.body : new Uint8Array(0);
+  #|           const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  #|           const headersObj = H.makeHeadersObj(responseHeaders);
+  #|           const status = res ? res.status | 0 : 404;
+  #|           return {
+  #|             status,
+  #|             ok: status >= 200 && status < 300,
+  #|             url: reqUrl,
+  #|             redirected: false,
+  #|             headers: headersObj,
+  #|             body: null,
+  #|             arrayBuffer() {
+  #|               const c = H.checkScope(scopeToken, alsToken);
+  #|               if (c) return c;
+  #|               return Promise.resolve(ab.slice(0));
+  #|             },
+  #|             text() {
+  #|               const c = H.checkScope(scopeToken, alsToken);
+  #|               if (c) return c;
+  #|               return Promise.resolve(decoder.decode(bytes));
+  #|             },
+  #|           };
+  #|         };
+  #|         if (method === "GET" || method === "HEAD") {
+  #|           return Promise.resolve(finalize(new Uint8Array(0)));
+  #|         }
+  #|         if (options.body !== undefined) {
+  #|           return Promise.resolve(finalize(H.toBytes(options.body)));
+  #|         }
+  #|         if (isReq) {
+  #|           if (input.__mf_body_bytes instanceof Uint8Array) {
+  #|             return Promise.resolve(finalize(input.__mf_body_bytes.slice()));
+  #|           }
+  #|           if (input.body != null && typeof input.arrayBuffer === "function") {
+  #|             return input.arrayBuffer().then((buf) => finalize(new Uint8Array(buf)));
+  #|           }
+  #|         }
+  #|         return Promise.resolve(finalize(new Uint8Array(0)));
   #|       } catch (e) {
   #|         return Promise.reject(e);
   #|       }
@@ -1433,7 +1467,7 @@ extern "js" fn js_pending_first_error(ctx : @cf_sys.JsValue) -> String =
 ///|
 /// Build a mock Durable Object `state` object backed by this TestEnv's storage
 /// and wired into the active scope's `ctx.waitUntil` queue so
-/// `@bindings.DurableObjectContext::from_js_state` can construct a real DO
+/// `@workers.DurableObjectContext::from_js_state` can construct a real DO
 /// context on the JS target.
 extern "js" fn js_make_do_state(
   env : @cf_sys.JsValue,
@@ -1492,7 +1526,7 @@ fn TestEnv::to_js_spec_json(self : TestEnv) -> String {
     do_alarms_obj.set(do_id, Json::number(ms.to_double()))
   })
   root.set("doAlarms", Json::object(do_alarms_obj))
-  @runtime.stringify_json(Json::object(root))
+  @workers.stringify_json(Json::object(root))
 }
 
 ///|
@@ -1503,7 +1537,7 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
       do_storage_obj.each(fn(do_id, val) {
         match val {
           Object(store_obj) => {
-            let store : Map[String, @bindings.StructuredValue] = Map([])
+            let store : Map[String, @workers.StructuredValue] = Map([])
             store_obj.each(fn(k, v) {
               match mock_structured_from_wire_json(v) {
                 Ok(sv) => store.set(k, sv)
@@ -1533,7 +1567,7 @@ fn TestEnv::load_js_state_json(self : TestEnv, raw : String) -> Unit {
 
 ///|
 fn js_pairs_json_string(pairs : Array[(String, String)]) -> String {
-  @runtime.stringify_json(env_pairs_json(pairs))
+  @workers.stringify_json(env_pairs_json(pairs))
 }
 
 ///|
@@ -1546,7 +1580,7 @@ fn TestEnv::build_js_env_with(
   als_token : @cf_sys.JsValue,
 ) -> @cf_sys.JsValue {
   let sql_cb = fn(query : String, params_json : String) {
-    let parsed = @runtime.parse_json(params_json) catch { _ => Json::null() }
+    let parsed = @workers.parse_json(params_json) catch { _ => Json::null() }
     let params = env_json_array(parsed)
     match self.call_sql_mock(query, params) {
       Some(rows) => @cf_sys.json_to_js_value(Json::array(rows))
@@ -1559,7 +1593,7 @@ fn TestEnv::build_js_env_with(
     headers_json : String,
     body : Bytes,
   ) {
-    let parsed_headers = @runtime.parse_json(headers_json) catch {
+    let parsed_headers = @workers.parse_json(headers_json) catch {
       _ => Json::null()
     }
     let headers = env_json_pairs(parsed_headers)
@@ -1595,7 +1629,7 @@ fn TestEnv::build_js_env(
 /// inside a JS-side `try/finally`, and abandoned continuations are gated.
 pub fn TestEnv::run(
   self : TestEnv,
-  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+  work : async (@workers.Env, @workers.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
   let h = js_helpers()
   let start_err = js_check_can_start_sync(h)
@@ -1620,9 +1654,9 @@ pub fn TestEnv::run(
     h,
     build_scope,
     fn(js_env, ctx_js) {
-      let env = @runtime.Env::from_js(js_env)
-      let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-      @runtime.run_async(async fn() noraise {
+      let env = @workers.Env::from_js(js_env)
+      let ctx = @workers.ExecutionContext::from_js(ctx_js)
+      @workers.run_async(async fn() noraise {
         try {
           work(env, ctx)
           completed.val = true
@@ -1689,11 +1723,11 @@ pub fn TestEnv::run(
 ///   and `globalThis.caches` are restored: any captured mock binding handle
 ///   (`kv`, `d1`, `r2`, `queues`, `do_context`, `do_storage`, or captured
 ///   `caches` mock) they invoke still rejects/throws `"abandoned continuation"`,
-///   whereas global-resolving adapters (`@bindings.fetch`, `@cf_sys.caches()`)
+///   whereas global-resolving adapters (`@http.fetch`, `@cf_sys.caches()`)
 ///   resolve the restored process globals once teardown finishes.
 pub async fn TestEnv::run_async(
   self : TestEnv,
-  work : async (@runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+  work : async (@workers.Env, @workers.ExecutionContext) -> Unit raise Error,
 ) -> Unit raise Error {
   let h = js_helpers()
   let start_err = js_check_can_start_async(h)
@@ -1715,9 +1749,9 @@ pub async fn TestEnv::run_async(
     ctx_js : @cf_sys.JsValue,
     on_done : (Bool) -> Unit,
   ) {
-    let env = @runtime.Env::from_js(js_env)
-    let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-    @runtime.run_async(async fn() noraise {
+    let env = @workers.Env::from_js(js_env)
+    let ctx = @workers.ExecutionContext::from_js(ctx_js)
+    @workers.run_async(async fn() noraise {
       let mut has_err = false
       work(env, ctx) catch {
         e => {
@@ -1742,31 +1776,31 @@ pub async fn TestEnv::run_async(
 }
 
 ///|
-/// Construct a real `@bindings.DurableObjectContext` for this TestEnv on the
+/// Construct a real `@workers.DurableObjectContext` for this TestEnv on the
 /// JS target, backed by the mock DO storage created from `env`. The returned
 /// context must be used inside a surrounding `run` / `run_async` scope so its
 /// storage ops hit the installed mock host.
 pub fn TestEnv::do_context(
   self : TestEnv,
-  env : @runtime.Env,
+  env : @workers.Env,
   do_id : String,
   class_name~ : String = "TestDO",
   do_name~ : String? = None,
-) -> @bindings.DurableObjectContext {
+) -> @workers.DurableObjectContext {
   let _ = self
   let do_name_js = match do_name {
     Some(n) => @cf_sys.js_from_string(n)
     None => @cf_sys.js_undefined()
   }
   let state = js_make_do_state(env.raw_js(), do_id, do_name_js)
-  @bindings.DurableObjectContext::from_js_state(class_name, state)
+  @workers.DurableObjectContext::from_js_state(class_name, state)
 }
 
 ///|
 /// Dispatch a single HTTP request through a Worker handler using this TestEnv.
 pub fn TestEnv::dispatch_request(
   self : TestEnv,
-  handler : async (@http.Request, @runtime.Env, @runtime.ExecutionContext) -> @http.Response raise Error,
+  handler : async (@http.Request, @workers.Env, @workers.ExecutionContext) -> @http.Response raise Error,
   req : @http.Request,
 ) -> @http.Response raise Error {
   let response : Ref[@http.Response?] = { val: None, }

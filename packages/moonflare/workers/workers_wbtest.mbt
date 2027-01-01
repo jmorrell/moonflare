@@ -1,10 +1,176 @@
 ///|
+extern "js" fn js_make_test_env() -> @cf_sys.JsValue =
+  #| () => ({
+  #|   API_KEY: "secret-123",
+  #|   PORT: 8080,
+  #|   DEBUG: true,
+  #|   FALSE_FLAG: false,
+  #|   ZERO: 0,
+  #|   KV_BINDING: { get() {} },
+  #|   FN_BINDING: () => "hi",
+  #|   NULL_VAL: null,
+  #| })
+
+///|
+extern "js" fn js_make_resolved_promise(val : String) -> @cf_sys.JsPromise =
+  #| (v) => Promise.resolve(v)
+
+///|
+extern "js" fn js_make_rejected_promise(msg : String) -> @cf_sys.JsPromise =
+  #| (m) => Promise.reject(new Error(m))
+
+///|
+test "native JS Env::var_opt reads direct JS properties synchronously" {
+  let env = Env::from_js(js_make_test_env())
+  assert_eq(env.var_opt("API_KEY"), Some("secret-123"))
+  assert_eq(env.var_opt("MISSING"), None)
+  assert_eq(env.var_opt("PORT"), Some("8080"))
+  assert_eq(env.var_opt("DEBUG"), Some("true"))
+  assert_eq(env.var_opt("FALSE_FLAG"), Some("false"))
+  assert_eq(env.var_opt("ZERO"), Some("0"))
+  assert_eq(env.var_opt("KV_BINDING"), None)
+  assert_eq(env.var_opt("FN_BINDING"), None)
+  assert_eq(env.var_opt("NULL_VAL"), None)
+  assert_eq(env.var_required("API_KEY"), "secret-123")
+  let missing_err : Ref[String?] = { val: None }
+  let _ = try {
+    let _ = env.var_required("MISSING")
+    ()
+  } catch {
+    err => missing_err.val = Some(err.message())
+  }
+  assert_eq(missing_err.val, Some("Missing required env var: MISSING"))
+}
+
+///|
+extern "js" fn js_make_rich_rejected_promise(
+  msg : String,
+  name : String,
+  retryable : Bool,
+  overloaded : Bool,
+) -> @cf_sys.JsPromise =
+  #| (msg, name, retryable, overloaded) => {
+  #|   const err = new Error(msg);
+  #|   err.name = name;
+  #|   if (retryable) err.retryable = true;
+  #|   if (overloaded) err.overloaded = true;
+  #|   return Promise.reject(err);
+  #| }
+
+///|
+test "native JS await_promise bridges resolved and rejected promises" {
+  let p = run_js_promise(async fn() {
+    let v = @cf_sys.await_promise(js_make_resolved_promise("ok"))
+    let _ = try {
+      let _ = @cf_sys.await_promise(js_make_rejected_promise("boom"))
+      ""
+    } catch {
+      err => err.message()
+    }
+    v
+  })
+  assert_eq(@cf_sys.js_is_nullish(p), false)
+}
+
+///|
+async test "native JS await_promise and run_js_promise preserve CfError metadata roundtrip" {
+  let p = run_js_promise(async fn() {
+    let _ = @cf_sys.await_promise(
+      js_make_rich_rejected_promise(
+        "do overloaded",
+        "OverloadedError",
+        true,
+        true,
+      ),
+    )
+    @cf_sys.js_undefined()
+  })
+  let caught : Ref[CfError?] = { val: None }
+  let _ = try {
+    let _ = @cf_sys.await_promise(@cf_sys.JsPromise::from_js_value(p))
+    ()
+  } catch {
+    err => caught.val = Some(err)
+  }
+  match caught.val {
+    Some(err) => {
+      assert_eq(err.message(), "do overloaded")
+      assert_eq(err.name(), Some("OverloadedError"))
+      assert_true(err.stack() is Some(_))
+      assert_eq(err.is_retryable(), true)
+      assert_eq(err.is_overloaded(), true)
+      assert_true(err.raw() is Some(_))
+    }
+    None => fail("expected CfError from rejected run_js_promise")
+  }
+}
+
+///|
+test "now_ms returns positive Unix timestamp and sleep_ms resolves" {
+  let t0 = now_ms()
+  assert_true(t0 > 1_000_000_000_000L)
+  let done : Ref[Bool] = { val: false, }
+  let _ = run_js_promise(async fn() {
+    sleep_ms(1)
+    done.val = true
+    @cf_sys.js_undefined()
+  })
+  assert_true(now_ms() >= t0)
+}
+
+///|
+extern "js" fn js_install_mock_cf_workers() -> @cf_sys.JsValue =
+  #| () => {
+  #|   const prev = globalThis.__mf_cf_workers;
+  #|   const log = { spans: [], waited: [] };
+  #|   globalThis.__mf_cf_workers = {
+  #|     tracing: {
+  #|       enterSpan(name, cb) {
+  #|         log.spans.push(name);
+  #|         return cb({ setAttribute() { return this; } });
+  #|       },
+  #|     },
+  #|     waitUntil(p) {
+  #|       log.waited.push(p);
+  #|     },
+  #|   };
+  #|   return { prev, log };
+  #| }
+
+///|
+extern "js" fn js_restore_mock_cf_workers(state : @cf_sys.JsValue) -> Unit =
+  #| (state) => {
+  #|   if (state.prev === undefined) delete globalThis.__mf_cf_workers;
+  #|   else globalThis.__mf_cf_workers = state.prev;
+  #| }
+
+///|
+extern "js" fn js_await_mock_waited(state : @cf_sys.JsValue) -> @cf_sys.JsPromise =
+  #| (state) => Promise.all(state.log.waited).then(() => JSON.stringify({ spans: state.log.spans, waitedCount: state.log.waited.length }))
+
+///|
+async test "workers re-exports tracing() and wait_until() directly from cloudflare:workers" {
+  let state = js_install_mock_cf_workers()
+  defer js_restore_mock_cf_workers(state)
+  let ran : Ref[Bool] = { val: false }
+  let res = tracing().enter_span("workers.direct", fn(_span) { "traced-ok" })
+  assert_eq(res, "traced-ok")
+  wait_until(fn() noraise { ran.val = true })
+  let summary = @cf_sys.js_as_string(
+    @cf_sys.await_promise(js_await_mock_waited(state)),
+  )
+  assert_eq(ran.val, true)
+  assert_true(summary.contains("\"workers.direct\""))
+  assert_true(summary.contains("\"waitedCount\":1"))
+}
+
+///|
 extern "js" fn js_make_mock_env() -> @cf_sys.JsValue =
   #| () => ({})
 
 ///|
 test "native JS binding handles construct cleanly" {
-  let env = @runtime.Env::from_js(js_make_mock_env())
+  let env = Env::from_js(js_make_mock_env())
   let stub = durable_object(env, "MY_DO").get_by_name("room-1")
   assert_eq(stub.name, Some("room-1"))
 }
@@ -29,168 +195,10 @@ extern "js" fn js_has_mf_tcp_sockets() -> Bool =
 
 ///|
 test "native JS TcpSocket stores socket state locally (no global map)" {
-  // The JS target must never use the legacy globalThis.__mf_tcp_sockets map.
   assert_eq(js_has_mf_tcp_sockets(), false)
   let state = js_make_mock_tcp_socket()
   let sock : TcpSocket = { state, }
   assert_eq(@cf_sys.js_is_nullish(sock.state), false)
-}
-
-///|
-extern "js" fn js_install_test_fetch() -> @cf_sys.JsValue =
-  #| () => {
-  #|   const previous = globalThis.fetch;
-  #|   const calls = [];
-  #|   globalThis.__mf_test_fetch_calls = calls;
-  #|   globalThis.fetch = async (url, init = {}) => {
-  #|     const u = String(url);
-  #|     calls.push({
-  #|       url: u,
-  #|       redirect: init.redirect !== undefined ? init.redirect : null,
-  #|       cf: init.cf !== undefined ? init.cf : null,
-  #|       hasSignal: !!init.signal,
-  #|       method: init.method || "GET",
-  #|       headers: init.headers
-  #|         ? Array.from(new Headers(init.headers).entries())
-  #|         : [],
-  #|     });
-  #|     if (u.includes("/hang")) {
-  #|       return await new Promise((_, reject) => {
-  #|         const signal = init.signal;
-  #|         if (!signal) return;
-  #|         if (signal.aborted) {
-  #|           reject(signal.reason || new Error("aborted"));
-  #|           return;
-  #|         }
-  #|         const keepalive = setTimeout(() => {}, 1000);
-  #|         signal.addEventListener(
-  #|           "abort",
-  #|           () => {
-  #|             clearTimeout(keepalive);
-  #|             reject(signal.reason || new Error("aborted"));
-  #|           },
-  #|           { once: true },
-  #|         );
-  #|       });
-  #|     }
-  #|     const textEncoder = new TextEncoder();
-  #|     const chunks = u.includes("/stream")
-  #|       ? ["hello ", "streamed"]
-  #|       : u.includes("/bytes")
-  #|         ? ["abc", "def"]
-  #|         : u.includes("/json")
-  #|           ? ["{\"ok\":true}"]
-  #|           : ["buffered-body"];
-  #|     const body = new ReadableStream({
-  #|       start(controller) {
-  #|         for (const chunk of chunks) {
-  #|           controller.enqueue(textEncoder.encode(chunk));
-  #|         }
-  #|         controller.close();
-  #|       },
-  #|     });
-  #|     const response = new Response(body, {
-  #|       status: u.includes("/manual") ? 302 : 200,
-  #|       headers: {
-  #|         "content-type": "text/plain",
-  #|         "x-test": "yes",
-  #|         ...(u.includes("/manual") ? { location: "/next" } : {}),
-  #|       },
-  #|     });
-  #|     Object.defineProperty(response, "url", { value: u });
-  #|     Object.defineProperty(response, "redirected", { value: u.includes("/redir") });
-  #|     return response;
-  #|   };
-  #|   return { previous, calls };
-  #| }
-
-///|
-extern "js" fn js_restore_test_fetch(state : @cf_sys.JsValue) -> Unit =
-  #| (state) => {
-  #|   globalThis.fetch = state.previous;
-  #|   delete globalThis.__mf_test_fetch_calls;
-  #| }
-
-///|
-extern "js" fn js_test_fetch_log() -> String =
-  #| () => JSON.stringify(globalThis.__mf_test_fetch_calls || [])
-
-///|
-async test "native JS fetch returns streaming @http.Response with metadata, body consumers, cancel, cf options, and timeout/redirect" {
-  let fetch_state = js_install_test_fetch()
-  defer js_restore_test_fetch(fetch_state)
-  let stream_resp = fetch(
-    "https://example.com/stream",
-    timeout_ms=250,
-    redirect="manual",
-    headers=[("x-req", "1")],
-  )
-  assert_eq(stream_resp.status(), 200)
-  assert_eq(stream_resp.url(), "https://example.com/stream")
-  assert_eq(stream_resp.redirected(), false)
-  assert_eq(stream_resp.ok(), true)
-  assert_eq(stream_resp.header("x-test"), Some("yes"))
-  assert_eq(stream_resp.header("missing"), None)
-  assert_eq(stream_resp.headers().get("x-test"), Some("yes"))
-  let stream_text = stream_resp.read_text()
-  assert_eq(stream_text, "hello streamed")
-  let log1 = js_test_fetch_log()
-  assert_eq(log1.contains("\"redirect\":\"manual\""), true)
-  assert_eq(log1.contains("\"hasSignal\":true"), true)
-  assert_eq(log1.contains("[\"x-req\",\"1\"]"), true)
-
-  let bytes_resp = fetch("https://example.com/redir/bytes", headers={
-    "x-map": "2",
-  })
-  assert_eq(bytes_resp.redirected(), true)
-  let bytes = bytes_resp.read_bytes()
-  assert_eq(@runtime.decode_utf8_lossy(bytes), "abcdef")
-  let log_map = js_test_fetch_log()
-  assert_eq(log_map.contains("[\"x-map\",\"2\"]"), true)
-
-  let json_resp = fetch("https://example.com/json")
-  let parsed = json_resp.read_json()
-  let json_ok : Ref[Bool] = { val: false, }
-  match parsed {
-    Object(obj) =>
-      match obj.get("ok") {
-        Some(True) => json_ok.val = true
-        _ => ()
-      }
-    _ => ()
-  }
-  assert_eq(json_ok.val, true)
-
-  let cancel_resp = fetch("https://example.com/stream")
-  assert_true(cancel_resp.body() is Some(_))
-  cancel_resp.cancel()
-
-  let cf_opts = @cf_sys.RequestInitCfProperties::new(
-    cache_everything=true,
-    cache_ttl=120.0,
-    polish=@cf_sys.RequestInitCfPropertiesPolish::Lossless,
-  )
-  let buffered = fetch(
-    "https://example.com/buffered",
-    timeout_ms=50,
-    redirect="error",
-    cf=cf_opts,
-  )
-  assert_eq(buffered.status(), 200)
-  assert_eq(buffered.read_text(), "buffered-body")
-  let log2 = js_test_fetch_log()
-  assert_eq(log2.contains("\"redirect\":\"error\""), true)
-  assert_true(log2.contains("\"cacheEverything\":true"))
-  assert_true(log2.contains("\"cacheTtl\":120"))
-  assert_true(log2.contains("\"polish\":\"lossless\""))
-
-  let timed_out = try {
-    let _ = fetch("https://example.com/hang", timeout_ms=10)
-    false
-  } catch {
-    _ => true
-  }
-  assert_eq(timed_out, true)
 }
 
 ///|
@@ -219,12 +227,12 @@ extern "js" fn js_capture_console_json(state : @cf_sys.JsValue) -> String =
 ///|
 test "native JS structured logging forwards to console with and without data" {
   let state = js_capture_console_install()
-  @runtime.log_info("hello")
-  @runtime.log_info("with-data", data={ "n": 3 })
-  @runtime.log_warn("warned")
-  @runtime.log_warn("warn-data", data=Json::string("w"))
-  @runtime.log_error("failed")
-  @runtime.log_error("failed-data", data=Json::array([Json::string("boom")]))
+  log_info("hello")
+  log_info("with-data", data={ "n": 3 })
+  log_warn("warned")
+  log_warn("warn-data", data=Json::string("w"))
+  log_error("failed")
+  log_error("failed-data", data=Json::array([Json::string("boom")]))
   let captured = js_capture_console_json(state)
   js_capture_console_restore(state)
   assert_eq(
@@ -236,10 +244,10 @@ test "native JS structured logging forwards to console with and without data" {
 extern "js" fn js_make_mock_tcp_reader_socket() -> @cf_sys.JsValue =
   #| () => {
   #|   const backing = new Uint8Array([99, 10, 20, 30, 40, 88]).buffer;
-  #|   const u8Slice = new Uint8Array(backing, 1, 3); // [10, 20, 30]
-  #|   const dataView = new DataView(backing, 2, 3); // [20, 30, 40]
+  #|   const u8Slice = new Uint8Array(backing, 1, 3);
+  #|   const dataView = new DataView(backing, 2, 3);
   #|   const i16Backing = new Uint8Array([0, 0, 0x01, 0x02, 0x03, 0x04, 0, 0]).buffer;
-  #|   const i16View = new Int16Array(i16Backing, 2, 2); // bytes [1, 2, 3, 4]
+  #|   const i16View = new Int16Array(i16Backing, 2, 2);
   #|   const ab = new Uint8Array([0xfe, 0xff]).buffer;
   #|   const chunks = [u8Slice, dataView, i16View, ab];
   #|   let idx = 0;
@@ -346,7 +354,6 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
     for m in batch.messages {
       seen_bodies.val.push((m.id, m.body.stringify(), m.body_bytes))
     }
-    // Call retry BEFORE ack_all so native call order is preserved (H3).
     batch.retry("m-json", delay_seconds=30)
     batch.ack("m-u8")
     batch.ack_all()
@@ -375,7 +382,6 @@ async test "native JS on_queue handles binary bodies and executes ack/retry/ack_
     "[[\"retry\",\"m-json\",{\"delaySeconds\":30}],[\"ack\",\"m-u8\"],[\"ackAll\"],[\"retryAll\"]]",
   )
 
-  // Immediate execution also means earlier acks survive if the handler raises later.
   let sink_state2 = js_install_queue_sink()
   on_queue((batch, _env, _ctx) => {
     batch.ack("m-u8")
@@ -463,16 +469,6 @@ async test "on_tail delivers typed TraceLog, TraceException, and raw JsValue" {
 }
 
 ///|
-extern "js" fn js_make_mock_ws() -> @cf_sys.JsValue =
-  #| () => {
-  #|   let att = null;
-  #|   return {
-  #|     serializeAttachment(v) { att = v; },
-  #|     deserializeAttachment() { return att; },
-  #|   };
-  #| }
-
-///|
 extern "js" fn js_make_mock_rpc_env() -> @cf_sys.JsValue =
   #| () => ({
   #|   SVC: {
@@ -497,20 +493,15 @@ extern "js" fn js_make_mock_wf_step() -> @cf_sys.JsValue =
   #| })
 
 ///|
-async test "lossless StructuredValue across WebSocket attachments, Workflows, and Workers RPC" {
+async test "lossless StructuredValue across Workflows and Workers RPC" {
   let payload = StructuredValue::Object({
     "big": StructuredValue::BigInt(9223372036854775807N),
     "bin": StructuredValue::Bytes(b"\x00\xde\xad\xff"),
     "when": StructuredValue::Date(1735689600000L),
   })
 
-  // WebSocket attachments
-  let ws = WebSocket::from_js(js_make_mock_ws())
-  ws.serialize_attachment_structured(payload)
-  assert_eq(ws.deserialize_attachment_structured(), Some(payload))
-
   // Workers RPC (Service + Durable Object)
-  let env = @runtime.Env::from_js(js_make_mock_rpc_env())
+  let env = Env::from_js(js_make_mock_rpc_env())
   let svc_res = service(env, "SVC").rpc_structured("echo", args=[payload])
   assert_eq(svc_res, payload)
   let do_res = durable_object(env, "MY_DO")
@@ -556,7 +547,18 @@ test "M3: SqlStorageResult::rows_as and one_as decode SQL NULL into Option field
 extern "js" fn js_make_counting_do_env() -> @cf_sys.JsValue =
   #| () => {
   #|   let getCount = 0;
-  #|   let lastReq = null;
+  #|   const doReqs = [];
+  #|   const svcReqs = [];
+  #|   const inspect = async (input, init) => {
+  #|     const req = init !== undefined ? new Request(input, init) : (input instanceof Request ? input : new Request(input));
+  #|     return {
+  #|       url: req.url,
+  #|       method: req.method,
+  #|       hdr: req.headers.get("x-fwd"),
+  #|       hdrNew: req.headers.get("x-new"),
+  #|       body: await req.text(),
+  #|     };
+  #|   };
   #|   const env = {
   #|     MY_DO: {
   #|       idFromName(n) { return { name: n }; },
@@ -565,25 +567,28 @@ extern "js" fn js_make_counting_do_env() -> @cf_sys.JsValue =
   #|         const idNum = getCount;
   #|         return {
   #|           async echo(x) { return `${idNum}:${x}`; },
-  #|           async fetch(req) {
-  #|             lastReq = {
-  #|               url: req.url,
-  #|               method: req.method,
-  #|               hdr: req.headers.get("x-fwd"),
-  #|               body: await req.text(),
-  #|             };
+  #|           async fetch(input, init) {
+  #|             const info = await inspect(input, init);
+  #|             doReqs.push(info);
   #|             return new Response("forwarded-ok", { status: 201 });
   #|           },
   #|         };
   #|       },
   #|     },
   #|     SVC: {
-  #|       async fetch(req) {
-  #|         return new Response(`svc:${req.method}:${new URL(req.url).pathname}:${req.headers.get("x-fwd")}:${await req.text()}`);
+  #|       async fetch(input, init) {
+  #|         const info = await inspect(input, init);
+  #|         svcReqs.push(info);
+  #|         return new Response(`svc:${info.method}:${new URL(info.url).pathname}:${info.hdr ?? info.hdrNew ?? ""}:${info.body}`);
   #|       },
   #|     },
   #|   };
-  #|   return { env, getCount: () => getCount, getLastReq: () => JSON.stringify(lastReq) };
+  #|   return {
+  #|     env,
+  #|     getCount: () => getCount,
+  #|     getDoReqs: () => JSON.stringify(doReqs),
+  #|     getSvcReqs: () => JSON.stringify(svcReqs),
+  #|   };
   #| }
 
 ///|
@@ -595,34 +600,71 @@ extern "js" fn js_call_str_fn(obj : @cf_sys.JsValue, name : String) -> String =
   #| (obj, name) => String(obj[name]())
 
 ///|
-async test "M11 & Request forwarding: DurableObjectStub caches JS stub handle and forwards @http.Request" {
+async test "M11 & unified FetchInput: DurableObjectStub::fetch and ServiceFetcher::fetch accept String, Url, and Request with preservation and overrides" {
   let holder = js_make_counting_do_env()
-  let env = @runtime.Env::from_js(@cf_sys.js_object_get(holder, "env"))
+  let env = Env::from_js(@cf_sys.js_object_get(holder, "env"))
   let stub = durable_object(env, "MY_DO").get_by_name("room-1")
   assert_eq(stub.rpc("echo", args=[Json::string("a")]), Json::string("1:a"))
   assert_eq(stub.rpc("echo", args=[Json::string("b")]), Json::string("1:b"))
   // ns.get() must have been called exactly once for this stub!
   assert_eq(js_call_int_fn(holder, "getCount"), 1)
 
+  // 1. DurableObjectStub::fetch(req) preserves POST, headers, body
   let req = @http.Request::new(
     @http.Method::Post,
     @http.Url::parse("https://example.com/proxy/item"),
     headers=[("x-fwd", "yes")],
-    body=@runtime.encode_utf8("payload-body"),
+    body=encode_utf8("payload-body"),
   )
-  let do_resp = stub.fetch_request(req)
+  let do_resp = stub.fetch(req)
   assert_eq(do_resp.status(), 201)
   assert_eq(do_resp.read_text(), "forwarded-ok")
   assert_eq(js_call_int_fn(holder, "getCount"), 1)
-  let req_json = js_call_str_fn(holder, "getLastReq")
-  assert_true(req_json.contains("\"method\":\"POST\""))
-  assert_true(req_json.contains("\"hdr\":\"yes\""))
-  assert_true(req_json.contains("\"body\":\"payload-body\""))
 
-  // ServiceFetcher::fetch_request with rewritten pathname
+  // 2. DurableObjectStub::fetch(req, http_method="PATCH", headers=..., body=...) overrides cleanly
+  let req2 = @http.Request::new(
+    @http.Method::Post,
+    @http.Url::parse("https://example.com/proxy/override"),
+    headers=[("x-fwd", "old")],
+    body=encode_utf8("old-body"),
+  )
+  let _ = stub.fetch(
+    req2,
+    http_method="PATCH",
+    headers=[("x-new", "patched")],
+    body=encode_utf8("new-body"),
+  )
+
+  // 3. DurableObjectStub::fetch(@http.Url) defaults to GET
+  let _ = stub.fetch(@http.Url::parse("https://example.com/from-url?a=1"))
+
+  let do_json = js_call_str_fn(holder, "getDoReqs")
+  assert_true(do_json.contains("\"method\":\"POST\""))
+  assert_true(do_json.contains("\"hdr\":\"yes\""))
+  assert_true(do_json.contains("\"body\":\"payload-body\""))
+  assert_true(do_json.contains("\"method\":\"PATCH\""))
+  assert_true(do_json.contains("\"hdrNew\":\"patched\""))
+  assert_true(do_json.contains("\"body\":\"new-body\""))
+  assert_true(do_json.contains("\"url\":\"https://example.com/from-url?a=1\""))
+
+  // 4. ServiceFetcher::fetch(req) with rewritten pathname preserves POST/headers/body
   let sub_req = req.with_pathname("/rewritten")
-  let svc_resp = service(env, "SVC").fetch_request(sub_req)
+  let svc_resp = service(env, "SVC").fetch(sub_req)
   assert_eq(svc_resp.read_text(), "svc:POST:/rewritten:yes:payload-body")
+
+  // 5. ServiceFetcher::fetch(String) defaults to GET, and overriding Request preserves url
+  let svc_get = service(env, "SVC").fetch("https://example.com/ping")
+  assert_eq(svc_get.read_text(), "svc:GET:/ping::")
+  let svc_override = service(env, "SVC").fetch(
+    req,
+    http_method="PUT",
+    headers=[("x-new", "svc-put")],
+    body=encode_utf8("svc-body"),
+  )
+  assert_eq(
+    svc_override.read_text(),
+    "svc:PUT:/proxy/item:svc-put:svc-body",
+  )
 }
 
 ///|
@@ -665,7 +707,6 @@ async test "M2 & H5: block_concurrency_while rejects JS promise on failure and g
   let owner1 = @cf_sys.js_object_new()
   let ctx1 = DurableObjectContext::from_js_state_owner("TestDo", state, owner1)
 
-  // Failure inside block_concurrency_while must reject the JS promise AND re-raise original error
   let caught_custom : Ref[String?] = { val: None }
   let _ = try {
     let _ : Int = ctx1.block_concurrency_while(() => {
@@ -684,7 +725,6 @@ async test "M2 & H5: block_concurrency_while rejects JS promise on failure and g
     ),
   )
 
-  // get_or_init caches per JS owner instance, and a new owner runs init fresh
   let init_calls : Ref[Int] = { val: 0 }
   let a = ctx1.get_or_init(fn() {
     init_calls.val = init_calls.val + 1
@@ -726,11 +766,9 @@ test "H4: DO SqlStorage rejects Int64 > 2^53-1 across exec_raw, exec_query, exec
     "Int64Do",
     js_make_sql_stub_state(),
   )
-  // Boundary succeeds
   let _ = ctx.storage.sql.exec_raw("SELECT ?", params=[
     SqlValue::Int(9007199254740991L),
   ])
-  // > 2^53-1 raises CfError mentioning Text
   let q = SqlQuery::new()
   q <+ "SELECT \{9007199254740992L}"
   let err1 : Ref[String?] = { val: None }
@@ -760,7 +798,7 @@ extern "js" fn js_throw_in_wf(msg : String) -> Unit =
 
 ///|
 async test "H1: guarded export resolution and Workflow post-await JS throw reject cleanly" {
-  let empty_ctx = @runtime.ExecutionContext::from_js(@cf_sys.js_object_new())
+  let empty_ctx = ExecutionContext::from_js(@cf_sys.js_object_new())
   let do_err : Ref[Bool] = { val: false }
   let _ = try {
     let _ = DurableObjectNamespace::from_exports(empty_ctx, "MissingDo").new_unique_id()
@@ -779,7 +817,6 @@ async test "H1: guarded export resolution and Workflow post-await JS throw rejec
   }
   assert_eq(svc_err.val, true)
 
-  // Workflow post-await raw JS throw settles as rejection instead of hanging
   let wf_p = run_workflow_promise(async fn() {
     let _ = await_workflow_promise(@cf_sys.js_from_int(1))
     js_throw_in_wf("wf-post-await-boom")

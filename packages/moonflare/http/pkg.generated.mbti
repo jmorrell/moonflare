@@ -3,7 +3,6 @@ package "jmorrell/moonflare/http"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/runtime",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -11,11 +10,13 @@ import {
 // Values
 pub async fn create_stream_pair() -> (@cf_sys.ReadableStream, StreamWriter) raise @cf_sys.CfError
 
-pub fn on_fetch(async (Request, @runtime.Env, @runtime.ExecutionContext) -> Response) -> Unit
+pub async fn fetch(&FetchInput, http_method? : String, headers? : &ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> Response raise @cf_sys.CfError
 
 pub fn parse_cookies(String) -> Map[String, String]
 
 pub fn percent_decode(String) -> String
+
+pub fn websocket_upgrade_response(WebSocket, headers? : &ToHeaders) -> Response
 
 // Errors
 
@@ -122,6 +123,7 @@ pub fn Request::set_params(Self, Map[String, String]) -> Unit
 pub async fn Request::text(Self) -> String raise @cf_sys.CfError
 pub fn Request::to_js_request(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
 pub fn Request::with_pathname(Self, String) -> Self
+pub impl FetchInput for Request
 
 pub struct Response {
   status : Int32
@@ -214,11 +216,42 @@ pub fn Url::query_get_all(Self, String) -> Array[String]
 pub fn Url::query_int(Self, String, Int32) -> Int32
 pub fn Url::raw_url(Self) -> @cf_sys.URL
 pub fn Url::try_parse(String) -> Self?
+pub impl FetchInput for Url
+
+type WebSocket
+pub fn WebSocket::accept(Self) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @cf_sys.CfError
+pub fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T? raise
+pub fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @cf_sys.CfError
+pub fn WebSocket::deserialize_attachment_structured(Self) -> @cf_sys.StructuredValue? raise @cf_sys.CfError
+pub fn WebSocket::from_js(@cf_sys.JsValue) -> Self
+pub fn WebSocket::raw(Self) -> @cf_sys.WebSocket
+pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::send_text(Self, String) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @cf_sys.CfError
+pub fn WebSocket::serialize_attachment_structured(Self, @cf_sys.StructuredValue) -> Unit raise @cf_sys.CfError
+pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @cf_sys.CfError
+
+pub(all) enum WebSocketMessage {
+  Text(String)
+  Binary(Bytes)
+}
+
+pub struct WebSocketPair {
+}
+pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @cf_sys.CfError
 
 // Type aliases
 pub using @cf_sys {type ReadableStream}
 
 // Traits
+pub(open) trait FetchInput {
+  fn to_fetch_js(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
+}
+pub impl FetchInput for String
+
 pub(open) trait ToHeaders {
   fn to_header_pairs(Self) -> Array[(String, String)]
 }

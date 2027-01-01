@@ -30,15 +30,15 @@ pub impl Show for NonRetryableError with output(self, logger) {
 /// Implement this trait on a `pub struct` to export it as a Cloudflare
 /// `WorkflowEntrypoint` via `moonflare/vite`, then define:
 ///
-/// ```moonbit
+/// ```moonbit nocheck
 /// pub async fn MyWorkflow::run(
 ///   self : MyWorkflow,
-///   event : @bindings.WorkflowEvent,
-///   step : @bindings.WorkflowStep,
+///   event : @workers.WorkflowEvent,
+///   step : @workers.WorkflowStep,
 /// ) -> Json raise Error { ... }
 /// ```
 pub(open) trait WorkflowEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
 }
 
 ///|

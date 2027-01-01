@@ -139,7 +139,7 @@ test "Url::try_parse validates valid and malformed URLs" {
 
 ///|
 test "Request::new parses headers, query, params, and body" {
-  let body = @runtime.encode_utf8("{\"hello\":\"world\"}")
+  let body = @cf_sys.encode_utf8("{\"hello\":\"world\"}")
   let req = Request::new(
     Method::Post,
     Url::parse("https://api.example.com/users/42?verbose=true&limit=10"),
@@ -156,7 +156,7 @@ test "Request::new parses headers, query, params, and body" {
   let text_out : Ref[String] = { val: "", }
   let bytes_len : Ref[Int32] = { val: 0, }
   let json_ok : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     text_out.val = req.text() catch { _ => "" }
     let b = req.bytes() catch { _ => b"" }
     bytes_len.val = b.length()
@@ -311,7 +311,7 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
     resp.header("content-type"),
     Some("application/json; charset=utf-8"),
   )
-  let parsed = @runtime.parse_json(resp.body_text())
+  let parsed = @cf_sys.parse_json(resp.body_text())
   match parsed {
     @json.Json::Object(obj) => {
       assert_eq(obj.get("name"), Some(@json.Json::string("widget")))
@@ -319,7 +319,7 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
     }
     _ => assert_true(false)
   }
-  let body = @runtime.encode_utf8("{\"name\":\"widget\",\"count\":3}")
+  let body = @cf_sys.encode_utf8("{\"name\":\"widget\",\"count\":3}")
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/"),
@@ -327,7 +327,7 @@ test "Response::json_value and Request::json_as roundtrip typed JSON" {
     body~,
   )
   let decoded : Ref[HttpTestPayload] = { val: { name: "", count: -1, }, }
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     decoded.val = req.json_as() catch { _ => { name: "", count: -1, } }
   })
   assert_eq(decoded.val, value)
@@ -339,7 +339,7 @@ async test "Request::form_data parses urlencoded bodies" {
     Method::Post,
     Url::parse("https://example.com/form"),
     headers=[("content-type", "application/x-www-form-urlencoded")],
-    body=@runtime.encode_utf8(
+    body=@cf_sys.encode_utf8(
       "name=Alice+Smith&city=New%20York&tags=a&tags=b&empty=",
     ),
   )
@@ -365,7 +365,7 @@ async test "Request::form_data parses multipart text and file fields" {
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let form = req.form_data()
   assert_eq(form.get_text("title"), Some("Hello World"))
@@ -374,7 +374,7 @@ async test "Request::form_data parses multipart text and file fields" {
     Some(FormField::File(name~, content_type~, data~)) => {
       assert_eq(name, "hello.txt")
       assert_eq(content_type, "text/plain")
-      assert_eq(@runtime.decode_utf8_lossy(data), "file contents")
+      assert_eq(@cf_sys.decode_utf8_lossy(data), "file contents")
     }
     _ => assert_true(false)
   }
@@ -382,7 +382,7 @@ async test "Request::form_data parses multipart text and file fields" {
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=\"boundary123\"")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let quoted_form = quoted_req.form_data()
   assert_eq(quoted_form.get_text("title"), Some("Hello World"))
@@ -451,7 +451,7 @@ async test "Request::form_data handles quoted filename and dashes in field value
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let form = req.form_data()
   assert_eq(form.get_text("field"), Some("value with --other-marker inside"))
@@ -461,14 +461,14 @@ async test "Request::form_data handles quoted filename and dashes in field value
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw2),
+    body=@cf_sys.encode_utf8(raw2),
   )
   let form2 = req2.form_data()
   match form2.get("file") {
     Some(FormField::File(name~, content_type~, data~)) => {
       assert_eq(name, "a;b.txt")
       assert_eq(content_type, "text/plain")
-      assert_eq(@runtime.decode_utf8_lossy(data), "filedata")
+      assert_eq(@cf_sys.decode_utf8_lossy(data), "filedata")
     }
     _ => assert_true(false)
   }
@@ -481,7 +481,7 @@ async test "Request::form_data rejects multipart missing closing boundary" {
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let failed = try {
     let _ = req.form_data()
@@ -496,11 +496,11 @@ async test "Request::form_data rejects multipart missing closing boundary" {
 test "Request body_stream then bytes raises Body already used" {
   let streamed : Ref[Bool] = { val: false, }
   let failed : Ref[Bool] = { val: false, }
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     let req = Request::new(
       Method::Post,
       Url::parse("https://example.com/"),
-      body=@runtime.encode_utf8("payload"),
+      body=@cf_sys.encode_utf8("payload"),
     )
     let stream_opt = req.body_stream() catch { _ => None }
     match stream_opt {
@@ -528,7 +528,7 @@ test "Request text() then bytes() preserves original bytes with malformed UTF-8"
   )
   let text_ref : Ref[String] = { val: "", }
   let bytes_ref : Ref[Bytes] = { val: b"", }
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     text_ref.val = req.text() catch { _ => "" }
     bytes_ref.val = req.bytes() catch { _ => b"" }
   })
@@ -553,7 +553,7 @@ async test "Request::form_data accepts an optional multipart preamble" {
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let form = req.form_data()
   assert_eq(form.get_text("field"), Some("value"))
@@ -566,7 +566,7 @@ async test "Request::form_data rejects a body with no opening boundary" {
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=boundary123")],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let failed = try {
     let _ = req.form_data()
@@ -587,7 +587,7 @@ async test "Request::form_data rejects an oversized Content-Length before readin
       ("content-type", "multipart/form-data; boundary=boundary123"),
       ("content-length", "20000000"),
     ],
-    body=@runtime.encode_utf8(raw),
+    body=@cf_sys.encode_utf8(raw),
   )
   let failed = try {
     let _ = req.form_data()

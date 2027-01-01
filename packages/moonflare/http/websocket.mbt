@@ -17,17 +17,14 @@ extern "js" fn js_ws_pair() -> @cf_sys.JsValue =
   #| }
 
 ///|
-extern "js" fn js_ws_msg_is_string(msg : @cf_sys.JsValue) -> Bool =
-  #| (msg) => typeof msg === "string"
-
-///|
 /// A Cloudflare Workers WebSocket backed directly by `@cf_sys.WebSocket`.
 struct WebSocket {
   raw : @cf_sys.WebSocket
 }
 
 ///|
-fn WebSocket::from_js(raw : @cf_sys.JsValue) -> WebSocket {
+/// Wrap a native V8/Cloudflare `WebSocket` handle.
+pub fn WebSocket::from_js(raw : @cf_sys.JsValue) -> WebSocket {
   { raw: @cf_sys.WebSocket::from_js_value(raw), }
 }
 
@@ -38,14 +35,9 @@ pub fn WebSocket::raw(self : WebSocket) -> @cf_sys.WebSocket {
 }
 
 ///|
-fn WebSocket::raw_js(self : WebSocket) -> @cf_sys.JsValue {
-  self.raw.as_js_value()
-}
-
-///|
 pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @cf_sys.CfError {
   let _marker = WebSocketPair::{ }
-  let pair = unwrap_sync_envelope(js_ws_pair())
+  let pair = unwrap_http_envelope(js_ws_pair())
   (
     WebSocket::from_js(@cf_sys.js_array_get(pair, 0)),
     WebSocket::from_js(@cf_sys.js_array_get(pair, 1)),
@@ -107,22 +99,23 @@ pub fn WebSocket::deserialize_attachment_js(
 }
 
 ///|
-/// Attach a lossless `StructuredValue` (`BigInt`, `Bytes`, `Date`, `Map`,
-/// `Set`, etc.) to this hibernatable WebSocket.
+/// Attach a lossless `@cf_sys.StructuredValue` (`BigInt`, `Bytes`, `Date`,
+/// `Map`, `Set`, etc.) to this hibernatable WebSocket.
 pub fn WebSocket::serialize_attachment_structured(
   self : WebSocket,
-  value : StructuredValue,
+  value : @cf_sys.StructuredValue,
 ) -> Unit raise @cf_sys.CfError {
   self.serialize_attachment_js(value.to_js_value())
 }
 
 ///|
-/// Read a lossless `StructuredValue` attachment from this hibernatable WebSocket.
+/// Read a lossless `@cf_sys.StructuredValue` attachment from this hibernatable
+/// WebSocket.
 pub fn WebSocket::deserialize_attachment_structured(
   self : WebSocket,
-) -> StructuredValue? raise @cf_sys.CfError {
+) -> @cf_sys.StructuredValue? raise @cf_sys.CfError {
   match self.deserialize_attachment_js() {
-    Some(v) => Some(StructuredValue::from_js_value(v))
+    Some(v) => Some(@cf_sys.StructuredValue::from_js_value(v))
     None => None
   }
 }
@@ -170,7 +163,7 @@ pub fn[T : FromJson] WebSocket::deserialize_attachment_as(
 /// to the given client-side WebSocket.
 pub fn websocket_upgrade_response(
   client : WebSocket,
-  headers? : &@http.ToHeaders,
-) -> @http.Response {
-  @http.Response::from_websocket_js(client.raw_js(), headers?)
+  headers? : &ToHeaders,
+) -> Response {
+  Response::from_websocket_js(client.raw().as_js_value(), headers?)
 }

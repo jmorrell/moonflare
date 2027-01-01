@@ -8,9 +8,12 @@ test "cf re-export exposes CfError and helpers" {
 }
 
 ///|
-test "cf re-export exposes TypedKey" {
-  let key : @cf.TypedKey[String] = @cf.TypedKey::new("tag")
-  assert_eq(key.name(), "tag")
+test "cf re-export exposes StructuredValue" {
+  let sv : @cf.StructuredValue = @cf.StructuredValue::from_json({ "tag": "ok" })
+  assert_eq(
+    sv,
+    @cf.StructuredValue::Object({ "tag": @cf.StructuredValue::String("ok") }),
+  )
 }
 
 ///|

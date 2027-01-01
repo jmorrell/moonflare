@@ -2,6 +2,7 @@
 package "jmorrell/cf_sys"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -16,6 +17,10 @@ pub fn caches() -> CacheStorage raise CfError
 pub fn crypto() -> Crypto raise CfError
 
 pub fn[T : @json.FromJson] decode_sql_row(@json.Json) -> T raise @json.JsonDecodeError
+
+pub fn decode_utf8_lossy(Bytes) -> String
+
+pub fn encode_utf8(String) -> Bytes
 
 pub fn env() -> JsValue raise CfError
 
@@ -89,13 +94,25 @@ pub fn json_to_js(@json.Json) -> JsValue raise CfError
 
 pub fn json_to_js_value(@json.Json) -> JsValue
 
+pub fn parse_int(String) -> Int32?
+
+pub fn parse_json(String) -> @json.Json raise CfError
+
 pub fn promise_then_raw(JsValue, (JsValue) -> Unit, (JsValue) -> Unit) -> Unit
 
+pub fn run_async(async () -> Unit noraise) -> Unit
+
+pub fn run_js_promise(async () -> JsValue) -> JsValue
+
 pub fn run_with_reject_scope((JsValue) -> Unit, () -> Unit) -> Unit
+
+pub fn spawn_background(async () -> Unit) -> Unit
 
 pub fn sql_value_to_js(SqlValue) -> JsValue raise CfError
 
 pub fn string_map_to_js(Map[String, String]) -> JsValue
+
+pub fn stringify_json(@json.Json) -> String
 
 pub fn tracing() -> Tracing raise CfError
 
@@ -2691,6 +2708,24 @@ pub fn StreamWatermarks::from_js_value(JsValue) -> Self
 pub async fn StreamWatermarks::generate(Self, JsValue, JsValue) -> JsValue raise CfError
 pub async fn StreamWatermarks::get(Self, String) -> JsValue raise CfError
 pub async fn StreamWatermarks::list(Self) -> JsValue raise CfError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StructuredValue {
+  Null
+  Bool(Bool)
+  BigInt(@bigint.BigInt)
+  Number(Double)
+  String(String)
+  Bytes(Bytes)
+  Date(Int64)
+  Array(Array[StructuredValue])
+  Object(Map[String, StructuredValue])
+  Map(Array[(StructuredValue, StructuredValue)])
+  Set(Array[StructuredValue])
+}
+pub fn StructuredValue::from_js_value(JsValue) -> Self raise CfError
+pub fn StructuredValue::from_json(@json.Json) -> Self
+pub fn StructuredValue::to_js_value(Self) -> JsValue raise CfError
 
 #external
 pub type SubtleCrypto

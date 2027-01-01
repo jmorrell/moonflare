@@ -1,30 +1,82 @@
 ///|
-fn headers_opt_to_js(headers : &@http.ToHeaders?) -> @cf_sys.JsValue {
-  match headers {
-    Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
-    None => @cf_sys.js_array_new()
-  }
-}
+extern "js" fn js_fetcher_fetch_unified(
+  fetcher : @cf_sys.JsValue,
+  input : @cf_sys.JsValue,
+  http_method : @cf_sys.JsValue,
+  headers : @cf_sys.JsValue,
+  body : @cf_sys.JsValue,
+) -> @cf_sys.JsPromise =
+  #| (fetcher, input, method, headers, body) => {
+  #|   try {
+  #|     const isReq =
+  #|       (typeof Request === "function" && input instanceof Request) ||
+  #|       (input !== null &&
+  #|         input !== undefined &&
+  #|         typeof input === "object" &&
+  #|         !(typeof URL === "function" && input instanceof URL) &&
+  #|         typeof input.url === "string");
+  #|     const hasMethod = method !== undefined;
+  #|     const hasHeaders = headers !== undefined;
+  #|     const hasBody = body !== undefined;
+  #|     if (isReq) {
+  #|       if (!hasMethod && !hasHeaders && !hasBody) {
+  #|         return Promise.resolve(fetcher.fetch(input));
+  #|       }
+  #|       const init = {};
+  #|       const m = hasMethod ? String(method).toUpperCase() : undefined;
+  #|       if (hasMethod) init.method = m;
+  #|       if (hasHeaders) init.headers = headers;
+  #|       if (hasBody) {
+  #|         const effectiveMethod = m || String(input.method || "GET").toUpperCase();
+  #|         if (effectiveMethod !== "GET" && effectiveMethod !== "HEAD") {
+  #|           init.body = body;
+  #|         } else if (body.byteLength > 0) {
+  #|           init.body = body;
+  #|         }
+  #|       }
+  #|       if (hasMethod && (m === "GET" || m === "HEAD") && !hasBody && input.body != null) {
+  #|         if (!hasHeaders && input.headers) init.headers = input.headers;
+  #|         return Promise.resolve(fetcher.fetch(input.url, init));
+  #|       }
+  #|       return Promise.resolve(fetcher.fetch(input, init));
+  #|     }
+  #|     const m = (hasMethod ? String(method) : "GET").toUpperCase();
+  #|     const init = { method: m };
+  #|     if (hasHeaders) init.headers = headers;
+  #|     if (hasBody && m !== "GET" && m !== "HEAD" && body.byteLength > 0) {
+  #|       init.body = body;
+  #|     }
+  #|     return Promise.resolve(fetcher.fetch(input, init));
+  #|   } catch (err) {
+  #|     return Promise.reject(err);
+  #|   }
+  #| }
 
 ///|
-fn build_request_init(
-  http_method : String,
+async fn fetcher_fetch_unified(
+  fetcher : @cf_sys.JsValue,
+  input : &@http.FetchInput,
+  http_method : String?,
   headers : &@http.ToHeaders?,
-  body : Bytes,
-) -> @cf_sys.RequestInit {
-  let m = http_method.to_upper()
-  let body_opt : @cf_sys.JsValue? = if m != "GET" &&
-    m != "HEAD" &&
-    body.length() > 0 {
-    Some(@cf_sys.js_from_bytes(body))
-  } else {
-    None
+  body : Bytes?,
+) -> @http.Response raise @cf_sys.CfError {
+  let js_input = input.to_fetch_js()
+  let method_arg = match http_method {
+    Some(m) => @cf_sys.js_from_string(m)
+    None => @cf_sys.js_undefined()
   }
-  @cf_sys.RequestInit::new(
-    method_=m,
-    headers=headers_opt_to_js(headers),
-    body?=body_opt,
+  let headers_arg = match headers {
+    Some(h) => @cf_sys.headers_init_to_js(h.to_header_pairs())
+    None => @cf_sys.js_undefined()
+  }
+  let body_arg = match body {
+    Some(b) => @cf_sys.js_from_bytes(b)
+    None => @cf_sys.js_undefined()
+  }
+  let resp = @cf_sys.await_promise(
+    js_fetcher_fetch_unified(fetcher, js_input, method_arg, headers_arg, body_arg),
   )
+  @http.Response::from_js(resp)
 }
 
 ///|
@@ -183,19 +235,15 @@ fn[F] js_set_class_sink(kind : String, class_name : String, handler : F) -> Unit
 ///|
 fn register_js_event(
   kind : String,
-  handler : async (@cf_sys.JsValue, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+  handler : async (@cf_sys.JsValue, Env, ExecutionContext) -> Unit raise Error,
 ) -> Unit {
   js_set_sink(kind, fn(
     raw : @cf_sys.JsValue,
     env : @cf_sys.JsValue,
     ctx : @cf_sys.JsValue,
   ) {
-    @runtime.run_js_promise(async fn() {
-      handler(
-        raw,
-        @runtime.Env::from_js(env),
-        @runtime.ExecutionContext::from_js(ctx),
-      )
+    run_js_promise(async fn() {
+      handler(raw, Env::from_js(env), ExecutionContext::from_js(ctx))
       @cf_sys.js_undefined()
     })
   })

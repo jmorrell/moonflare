@@ -1,0 +1,35 @@
+///|
+/// Re-export `"cloudflare:workers"` built-ins, core types, and runtime
+/// primitives from `@cf_sys` so Workers can import `@workers` as a single
+/// cohesive package.
+pub using @cf_sys {
+  type CfError,
+  type JsValue,
+  type SqlQuery,
+  type SqlValue,
+  trait ToSqlValue,
+  type StructuredValue,
+  type Tracing,
+  type Span,
+  type CacheContext,
+  tracing,
+  cache,
+  wait_until,
+  wait_until_promise,
+  env,
+  exports,
+  with_env,
+  with_env_async,
+  with_exports,
+  with_exports_async,
+  with_env_and_exports,
+  with_env_and_exports_async,
+  encode_utf8,
+  decode_utf8_lossy,
+  parse_json,
+  stringify_json,
+  parse_int,
+  run_async,
+  run_js_promise,
+  spawn_background,
+}

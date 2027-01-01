@@ -20,11 +20,11 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
       do_ctx.storage.put("seen", Json::string(greeting))
       let sql_res = do_ctx.storage.sql.exec("SELECT count")
       let sql_raw = do_ctx.storage.sql.exec_raw("SELECT count", params=[
-        @bindings.SqlValue::Int(1L),
-        @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
+        @workers.SqlValue::Int(1L),
+        @workers.SqlValue::Blob(b"\xde\xbe\xef\xff"),
       ])
-      assert_eq(sql_raw.one(), Some([@bindings.SqlValue::Int(3L)]))
-      let upstream = @bindings.fetch(
+      assert_eq(sql_raw.one(), Some([@workers.SqlValue::Int(3L)]))
+      let upstream = @http.fetch(
         "https://api.example.com/echo",
         http_method="POST",
         body=req.bytes(),
@@ -44,7 +44,7 @@ test "testing black-box: TestEnv vars, fetch mock, DO storage, SQL, and dispatch
   )
   assert_eq(resp.status, 201)
   assert_eq(env.do_storage_get("room-1", "seen"), Some(Json::string("hi")))
-  let parsed = @runtime.parse_json(resp.body_text())
+  let parsed = @workers.parse_json(resp.body_text())
   match parsed {
     Object(obj) => {
       assert_eq(obj.get("greeting"), Some(Json::string("hi")))
@@ -63,7 +63,7 @@ test "testing black-box: test_request, DO storage helpers, and alarms" {
     "https://example.com/items?limit=5",
     http_method="PUT",
     headers=[("x-token", "abc")],
-    body=@runtime.encode_utf8("payload"),
+    body=@workers.encode_utf8("payload"),
   )
   assert_eq(req.http_method, @http.Method::Put)
   assert_eq(req.header("X-Token"), Some("abc"))
@@ -105,11 +105,11 @@ test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes r
     let res = do_ctx.storage.sql.exec_raw(
       "SELECT people.name, studios.name, people.note, people.id, people.score FROM people",
       params=[
-        @bindings.SqlValue::Null,
-        @bindings.SqlValue::Int(42L),
-        @bindings.SqlValue::Real(3.14),
-        @bindings.SqlValue::Text("Ann"),
-        @bindings.SqlValue::Blob(b"\xde\xbe\xef\xff"),
+        @workers.SqlValue::Null,
+        @workers.SqlValue::Int(42L),
+        @workers.SqlValue::Real(3.14),
+        @workers.SqlValue::Text("Ann"),
+        @workers.SqlValue::Blob(b"\xde\xbe\xef\xff"),
       ],
     )
     assert_eq(res.rows_read, 1L)
@@ -117,11 +117,11 @@ test "testing black-box: TestEnv exec_raw forwards SqlValue params and decodes r
     assert_eq(
       res.one(),
       Some([
-        @bindings.SqlValue::Text("Ann"),
-        @bindings.SqlValue::Text("Waltz House"),
-        @bindings.SqlValue::Null,
-        @bindings.SqlValue::Int(42L),
-        @bindings.SqlValue::Real(3.14),
+        @workers.SqlValue::Text("Ann"),
+        @workers.SqlValue::Text("Waltz House"),
+        @workers.SqlValue::Null,
+        @workers.SqlValue::Int(42L),
+        @workers.SqlValue::Real(3.14),
       ]),
     )
     assert_eq(res.rows_json(), [
@@ -158,43 +158,43 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
   let all_bytes = Bytes::from_array(all_bytes_arr[:])
   let huge_pos = 1234567890123456789012345678901234567890N
   let huge_neg = -999999999999999999999999999999999999N
-  let structured = @bindings.StructuredValue::Object({
-    "null": @bindings.StructuredValue::Null,
-    "bool": @bindings.StructuredValue::Bool(true),
-    "big": @bindings.StructuredValue::BigInt(9007199254740993N),
-    "max": @bindings.StructuredValue::BigInt(9223372036854775807N),
-    "min": @bindings.StructuredValue::BigInt(-9223372036854775808N),
-    "huge_pos": @bindings.StructuredValue::BigInt(huge_pos),
-    "huge_neg": @bindings.StructuredValue::BigInt(huge_neg),
-    "num": @bindings.StructuredValue::Number(3.14),
-    "inf": @bindings.StructuredValue::Number(1.0 / 0.0),
-    "ninf": @bindings.StructuredValue::Number(-1.0 / 0.0),
-    "str": @bindings.StructuredValue::String("hello"),
-    "bytes": @bindings.StructuredValue::Bytes(all_bytes),
-    "date": @bindings.StructuredValue::Date(1735689600123L),
-    "pre1970": @bindings.StructuredValue::Date(-86400000L),
-    "map": @bindings.StructuredValue::Map([
+  let structured = @workers.StructuredValue::Object({
+    "null": @workers.StructuredValue::Null,
+    "bool": @workers.StructuredValue::Bool(true),
+    "big": @workers.StructuredValue::BigInt(9007199254740993N),
+    "max": @workers.StructuredValue::BigInt(9223372036854775807N),
+    "min": @workers.StructuredValue::BigInt(-9223372036854775808N),
+    "huge_pos": @workers.StructuredValue::BigInt(huge_pos),
+    "huge_neg": @workers.StructuredValue::BigInt(huge_neg),
+    "num": @workers.StructuredValue::Number(3.14),
+    "inf": @workers.StructuredValue::Number(1.0 / 0.0),
+    "ninf": @workers.StructuredValue::Number(-1.0 / 0.0),
+    "str": @workers.StructuredValue::String("hello"),
+    "bytes": @workers.StructuredValue::Bytes(all_bytes),
+    "date": @workers.StructuredValue::Date(1735689600123L),
+    "pre1970": @workers.StructuredValue::Date(-86400000L),
+    "map": @workers.StructuredValue::Map([
       (
-        @bindings.StructuredValue::BigInt(7N),
-        @bindings.StructuredValue::String("seven"),
+        @workers.StructuredValue::BigInt(7N),
+        @workers.StructuredValue::String("seven"),
       ),
       (
-        @bindings.StructuredValue::BigInt(huge_pos),
-        @bindings.StructuredValue::BigInt(huge_neg),
+        @workers.StructuredValue::BigInt(huge_pos),
+        @workers.StructuredValue::BigInt(huge_neg),
       ),
       (
-        @bindings.StructuredValue::Date(0L),
-        @bindings.StructuredValue::Bytes(b"\xca\xfe"),
+        @workers.StructuredValue::Date(0L),
+        @workers.StructuredValue::Bytes(b"\xca\xfe"),
       ),
     ]),
-    "set": @bindings.StructuredValue::Set([
-      @bindings.StructuredValue::String("x"),
-      @bindings.StructuredValue::BigInt(9007199254740993N),
-      @bindings.StructuredValue::BigInt(huge_neg),
+    "set": @workers.StructuredValue::Set([
+      @workers.StructuredValue::String("x"),
+      @workers.StructuredValue::BigInt(9007199254740993N),
+      @workers.StructuredValue::BigInt(huge_neg),
     ]),
-    "literal_mf": @bindings.StructuredValue::Object({
-      "$mf": @bindings.StructuredValue::String("date"),
-      "v": @bindings.StructuredValue::Number(0.0),
+    "literal_mf": @workers.StructuredValue::Object({
+      "$mf": @workers.StructuredValue::String("date"),
+      "v": @workers.StructuredValue::Number(0.0),
     }),
   })
 
@@ -228,16 +228,16 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     assert_eq(kv.get_structured("sv:sync"), Some(structured))
     kv.put_structured(
       "sv:date",
-      @bindings.StructuredValue::Date(1735689600123L),
+      @workers.StructuredValue::Date(1735689600123L),
     )
-    kv.put_structured("sv:nan", @bindings.StructuredValue::Number(0.0 / 0.0))
-    kv.put_structured("sv:inf", @bindings.StructuredValue::Number(1.0 / 0.0))
+    kv.put_structured("sv:nan", @workers.StructuredValue::Number(0.0 / 0.0))
+    kv.put_structured("sv:inf", @workers.StructuredValue::Number(1.0 / 0.0))
     kv.put_structured(
       "sv:big",
-      @bindings.StructuredValue::BigInt(9007199254740993N),
+      @workers.StructuredValue::BigInt(9007199254740993N),
     )
-    kv.put_structured("sv:map", @bindings.StructuredValue::Map([]))
-    kv.put_structured("sv:set", @bindings.StructuredValue::Set([]))
+    kv.put_structured("sv:map", @workers.StructuredValue::Map([]))
+    kv.put_structured("sv:set", @workers.StructuredValue::Set([]))
     kv.put("k_str", Json::string("plain"))
 
     // Date -> ISO-8601 & NaN/Infinity -> null on JSON get
@@ -335,7 +335,7 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     let mut rolled_back = false
     let _ = storage.transaction_sync(() => {
       kv.put_bytes("tx:bin", b"\x01\x02")
-      kv.put_structured("tx:sv", @bindings.StructuredValue::BigInt(42N))
+      kv.put_structured("tx:sv", @workers.StructuredValue::BigInt(42N))
       fail("rollback")
     }) catch {
       _ => rolled_back = true
@@ -352,30 +352,30 @@ test "testing black-box: TestEnv DO storage null parity, bytes, structured value
     assert_eq(do_ctx.storage.get_bytes("bin:async"), Some(all_bytes))
     assert_eq(do_ctx.storage.get_structured("sv:async"), Some(structured))
     match do_ctx.storage.get_structured("sv:nan") {
-      Some(@bindings.StructuredValue::Number(d)) => assert_true(d.is_nan())
+      Some(@workers.StructuredValue::Number(d)) => assert_true(d.is_nan())
       _ => fail("expected NaN preserved across TestEnv scopes")
     }
   })
 }
 
 ///|
-test "testing black-box: unified SqlValue is shared identically across @cf and @bindings" {
-  let vals : Array[@bindings.SqlValue] = [
+test "testing black-box: unified SqlValue is shared identically across @cf and @workers" {
+  let vals : Array[@workers.SqlValue] = [
     @cf.SqlValue::Null,
     @cf.SqlValue::from_int(7),
     @cf.SqlValue::from_bool(true),
-    @bindings.SqlValue::Real(2.5),
+    @workers.SqlValue::Real(2.5),
     @cf.SqlValue::Text("unified"),
-    @bindings.SqlValue::Blob(b"\xde\xad"),
+    @workers.SqlValue::Blob(b"\xde\xad"),
   ]
   let cf_vals : Array[@cf.SqlValue] = vals
-  assert_eq(cf_vals[0], @bindings.SqlValue::Null)
-  assert_eq(cf_vals[1], @bindings.SqlValue::Int(7L))
-  assert_eq(cf_vals[2], @bindings.SqlValue::Int(1L))
-  assert_eq(cf_vals[4], @bindings.SqlValue::Text("unified"))
+  assert_eq(cf_vals[0], @workers.SqlValue::Null)
+  assert_eq(cf_vals[1], @workers.SqlValue::Int(7L))
+  assert_eq(cf_vals[2], @workers.SqlValue::Int(1L))
+  assert_eq(cf_vals[4], @workers.SqlValue::Text("unified"))
   assert_eq(cf_vals[5], @cf.SqlValue::Blob(b"\xde\xad"))
   match cf_vals[4] {
-    @bindings.SqlValue::Text(s) => assert_eq(s, "unified")
+    @workers.SqlValue::Text(s) => assert_eq(s, "unified")
     _ => fail("expected unified SqlValue::Text match")
   }
 }

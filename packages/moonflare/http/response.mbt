@@ -259,7 +259,7 @@ pub fn Response::json(
   status~ : Int32 = 200,
   headers? : &ToHeaders,
 ) -> Response {
-  Response::json_str(@runtime.stringify_json(value), status~, headers?)
+  Response::json_str(@cf_sys.stringify_json(value), status~, headers?)
 }
 
 ///|
@@ -506,7 +506,7 @@ pub fn Response::body(self : Response) -> ReadableStream? {
       }
     Bytes(b) if b.length() > 0 => Some(ReadableStream::from_bytes(b))
     Text(s) if s.length() > 0 =>
-      Some(ReadableStream::from_bytes(@runtime.encode_utf8(s)))
+      Some(ReadableStream::from_bytes(@cf_sys.encode_utf8(s)))
     _ => None
   }
 }
@@ -523,7 +523,7 @@ pub fn Response::body(self : Response) -> ReadableStream? {
 pub fn Response::body_bytes(self : Response) -> Bytes {
   match self.body {
     Bytes(b) => b
-    Text(s) => @runtime.encode_utf8(s)
+    Text(s) => @cf_sys.encode_utf8(s)
     Empty | Stream(_) | WebSocket(_) | Native(_) => b""
   }
 }
@@ -541,7 +541,7 @@ pub fn Response::body_bytes(self : Response) -> Bytes {
 pub fn Response::body_text(self : Response) -> String {
   match self.body {
     Text(s) => s
-    Bytes(b) => @runtime.decode_utf8_lossy(b)
+    Bytes(b) => @cf_sys.decode_utf8_lossy(b)
     Empty | Stream(_) | WebSocket(_) | Native(_) => ""
   }
 }
@@ -554,7 +554,7 @@ pub async fn Response::read_bytes(
   match self.body {
     Empty | WebSocket(_) => b""
     Bytes(b) => b
-    Text(s) => @runtime.encode_utf8(s)
+    Text(s) => @cf_sys.encode_utf8(s)
     Stream(s) => s.read_all()
     Native(raw) =>
       if js_resp_has_fn(raw, "arrayBuffer") {
@@ -579,13 +579,13 @@ pub async fn Response::read_text(
   match self.body {
     Empty | WebSocket(_) => ""
     Text(s) => s
-    Bytes(b) => @runtime.decode_utf8_lossy(b)
-    Stream(s) => @runtime.decode_utf8_lossy(s.read_all())
+    Bytes(b) => @cf_sys.decode_utf8_lossy(b)
+    Stream(s) => @cf_sys.decode_utf8_lossy(s.read_all())
     Native(raw) =>
       if js_resp_has_fn(raw, "text") {
         @cf_sys.js_as_string(@cf_sys.await_promise(js_resp_text_promise(raw)))
       } else {
-        @runtime.decode_utf8_lossy(self.read_bytes())
+        @cf_sys.decode_utf8_lossy(self.read_bytes())
       }
   }
 }
@@ -595,7 +595,7 @@ pub async fn Response::read_text(
 pub async fn Response::read_json(
   self : Response,
 ) -> @json.Json raise @cf_sys.CfError {
-  @runtime.parse_json(self.read_text())
+  @cf_sys.parse_json(self.read_text())
 }
 
 ///|

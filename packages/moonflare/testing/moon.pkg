@@ -1,8 +1,7 @@
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/workers",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/string",
 }
@@ -13,8 +12,7 @@ import {
 } for "wbtest"
 
 import {
-  "jmorrell/moonflare/runtime",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/bindings",
+  "jmorrell/moonflare/workers",
   "jmorrell/moonflare/cf",
 } for "test"

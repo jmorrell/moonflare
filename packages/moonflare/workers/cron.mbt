@@ -1,6 +1,6 @@
 ///|
 pub fn on_scheduled(
-  handler : async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+  handler : async (ScheduledEvent, Env, ExecutionContext) -> Unit raise Error,
 ) -> Unit {
   register_js_event("scheduled", async fn(controller, env, ctx) {
     let event : ScheduledEvent = {

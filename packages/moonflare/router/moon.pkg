@@ -1,7 +1,7 @@
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
+  "jmorrell/moonflare/workers",
 }
 
 import {

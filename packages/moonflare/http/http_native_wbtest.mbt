@@ -1,19 +1,19 @@
 ///|
 async test "ReadableStream from_bytes read_bytes, read_all, and cancel on js" {
-  let s1 = ReadableStream::from_bytes(@runtime.encode_utf8("chunk"))
+  let s1 = ReadableStream::from_bytes(@cf_sys.encode_utf8("chunk"))
   let reader = s1.default_reader()
   let first = reader.read_bytes() catch { _ => None }
   match first {
-    Some(bytes) => assert_eq(@runtime.decode_utf8_lossy(bytes), "chunk")
+    Some(bytes) => assert_eq(@cf_sys.decode_utf8_lossy(bytes), "chunk")
     None => assert_true(false)
   }
   let eof = reader.read_bytes() catch { _ => None }
   assert_true(eof is None)
   reader.release_lock()
-  let s2 = ReadableStream::from_bytes(@runtime.encode_utf8("streamed"))
+  let s2 = ReadableStream::from_bytes(@cf_sys.encode_utf8("streamed"))
   let all = s2.read_all() catch { _ => b"" }
-  assert_eq(@runtime.decode_utf8_lossy(all), "streamed")
-  let s3 = ReadableStream::from_bytes(@runtime.encode_utf8("cancelled"))
+  assert_eq(@cf_sys.decode_utf8_lossy(all), "streamed")
+  let s3 = ReadableStream::from_bytes(@cf_sys.encode_utf8("cancelled"))
   s3.cancel() catch {
     _ => ()
   }
@@ -24,7 +24,7 @@ async test "ReadableStream from_bytes read_bytes, read_all, and cancel on js" {
 ///|
 async test "stream pair and SseWriter stream SSE on js" {
   let (stream, writer) = create_stream_pair()
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     let sse = SseWriter::new(writer)
     let _ = sse.send("hello", event="greeting", id="7", retry=5000) catch {
       _ => ()
@@ -35,7 +35,7 @@ async test "stream pair and SseWriter stream SSE on js" {
   })
   let all = stream.read_all() catch { _ => b"" }
   assert_eq(
-    @runtime.decode_utf8_lossy(all),
+    @cf_sys.decode_utf8_lossy(all),
     "event: greeting\nid: 7\nretry: 5000\ndata: hello\n\ndata: line1\ndata: line2\n\n: ping\n\n",
   )
 }
@@ -57,7 +57,7 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
       let stream = ReadableStream::from_js_value(raw)
       let all = stream.read_all() catch { _ => b"" }
       assert_eq(
-        @runtime.decode_utf8_lossy(all),
+        @cf_sys.decode_utf8_lossy(all),
         "event: greeting\ndata: hello\n\ndata: world\n\n",
       )
     }
@@ -67,7 +67,7 @@ async test "Response::sse sets SSE headers and streams producer output on js" {
 
 ///|
 async test "buffered Response::stream preserves bytes on js" {
-  let bytes = @runtime.encode_utf8("hello buffered")
+  let bytes = @cf_sys.encode_utf8("hello buffered")
   let resp = Response::stream(ReadableStream::from_bytes(bytes))
   match resp.stream_js() {
     Some(raw) => {
@@ -83,7 +83,7 @@ async test "buffered Response::stream preserves bytes on js" {
 ///|
 async test "SseWriter normalizes CR/LF and rejects injection on js" {
   let (stream, writer) = create_stream_pair()
-  @runtime.run_async(async fn() noraise {
+  @cf_sys.run_async(async fn() noraise {
     let sse = SseWriter::new(writer)
     let _ = sse.send("a\r\nb\rc", event="ev\rt", id="id\rx", retry=5) catch {
       _ => ()
@@ -93,7 +93,7 @@ async test "SseWriter normalizes CR/LF and rejects injection on js" {
   })
   let all = stream.read_all() catch { _ => b"" }
   assert_eq(
-    @runtime.decode_utf8_lossy(all),
+    @cf_sys.decode_utf8_lossy(all),
     "event: evt\nid: idx\nretry: 5\ndata: a\ndata: b\ndata: c\n\n: c1\n: c2\n: c3\n\n",
   )
 
@@ -123,14 +123,14 @@ async test "Request bytes then body_stream replays buffered body on js" {
   let req = Request::new(
     Method::Post,
     Url::parse("https://example.com/"),
-    body=@runtime.encode_utf8("replay me"),
+    body=@cf_sys.encode_utf8("replay me"),
   )
   let _ = req.bytes() catch { _ => b"" }
   let stream_opt = req.body_stream() catch { _ => None }
   match stream_opt {
     Some(s) =>
       assert_eq(
-        @runtime.decode_utf8_lossy(s.read_all() catch { _ => b"" }),
+        @cf_sys.decode_utf8_lossy(s.read_all() catch { _ => b"" }),
         "replay me",
       )
     None => assert_true(false)
@@ -409,7 +409,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     Method::Post,
     Url::parse("https://example.com/upload"),
     headers=[("content-type", "multipart/form-data; boundary=b")],
-    body=@runtime.encode_utf8(buf.to_string()),
+    body=@cf_sys.encode_utf8(buf.to_string()),
   )
   let parts_err : Ref[String?] = { val: None }
   let _ = try {
@@ -428,7 +428,7 @@ async test "M1: Request::form_data enforces 16 MiB cap on chunked multipart with
     headers=[
       ("content-type", "multipart/form-data; boundary=\{long_boundary}"),
     ],
-    body=@runtime.encode_utf8("--\{long_boundary}--\r\n"),
+    body=@cf_sys.encode_utf8("--\{long_boundary}--\r\n"),
   )
   let boundary_err : Ref[String?] = { val: None }
   let _ = try {
@@ -495,7 +495,7 @@ async test "M7: Request::with_pathname shares body_state and caches with parent"
   // Sub-router reads body -> parent sees cached body without re-reading consumed stream
   assert_eq(sub.text(), "hello-mount")
   assert_eq(req.text(), "hello-mount")
-  assert_eq(@runtime.decode_utf8_lossy(req.bytes()), "hello-mount")
+  assert_eq(@cf_sys.decode_utf8_lossy(req.bytes()), "hello-mount")
 
   // Sub-router consumes stream -> parent sees Streaming and rejects double-read
   let req2 = Request::from_js(js_make_single_read_request())
@@ -514,7 +514,7 @@ async test "M7: Request::with_pathname shares body_state and caches with parent"
 
 ///|
 async test "H1: JS throw after await inside run_js_promise rejects cleanly instead of hanging" {
-  let p = @runtime.run_js_promise(async fn() {
+  let p = @cf_sys.run_js_promise(async fn() {
     let _ = @cf_sys.await_promise(js_resolved_promise())
     js_throw_raw("post-await-boom")
     @cf_sys.js_undefined()
@@ -536,3 +536,336 @@ extern "js" fn js_resolved_promise() -> @cf_sys.JsPromise =
 ///|
 extern "js" fn js_throw_raw(msg : String) -> Unit =
   #| (msg) => { throw new Error(msg); }
+
+///|
+extern "js" fn js_acquire_test_fetch_lock() -> @cf_sys.JsPromise =
+  #| () => {
+  #|   const prev = globalThis.__mf_test_fetch_lock || Promise.resolve();
+  #|   let release;
+  #|   const next = new Promise((r) => { release = r; });
+  #|   globalThis.__mf_test_fetch_lock = prev.then(() => next);
+  #|   return prev.then(() => ({ release }));
+  #| }
+
+///|
+extern "js" fn js_install_test_fetch(lock : @cf_sys.JsValue) -> @cf_sys.JsValue =
+  #| (lock) => {
+  #|   const previous = globalThis.fetch;
+  #|   const calls = [];
+  #|   globalThis.__mf_test_fetch_calls = calls;
+  #|   globalThis.fetch = async (input, init) => {
+  #|     const isReq = input !== null && input !== undefined && typeof input === "object" && typeof input.url === "string";
+  #|     const opts = init || {};
+  #|     const u = isReq ? String(input.url) : String(input);
+  #|     const method = String(opts.method || (isReq && input.method) || "GET").toUpperCase();
+  #|     const hdrSrc = opts.headers !== undefined ? opts.headers : (isReq ? input.headers : undefined);
+  #|     const headers = hdrSrc ? Array.from(new Headers(hdrSrc).entries()) : [];
+  #|     let bodyText = "";
+  #|     if (opts.body !== undefined && opts.body !== null) {
+  #|       bodyText = new TextDecoder().decode(opts.body instanceof Uint8Array ? opts.body : new Uint8Array(opts.body));
+  #|     } else if (isReq && input.body != null && method !== "GET" && method !== "HEAD") {
+  #|       bodyText = await input.clone().text();
+  #|     }
+  #|     calls.push({
+  #|       url: u,
+  #|       passedInit: init !== undefined,
+  #|       isReq,
+  #|       redirect: opts.redirect !== undefined ? opts.redirect : null,
+  #|       cf: opts.cf !== undefined ? opts.cf : null,
+  #|       hasSignal: !!opts.signal,
+  #|       method,
+  #|       headers,
+  #|       body: bodyText,
+  #|     });
+  #|     if (u.includes("/hang")) {
+  #|       return await new Promise((_, reject) => {
+  #|         const signal = opts.signal;
+  #|         if (!signal) return;
+  #|         if (signal.aborted) {
+  #|           reject(signal.reason || new Error("aborted"));
+  #|           return;
+  #|         }
+  #|         const keepalive = setTimeout(() => {}, 1000);
+  #|         signal.addEventListener(
+  #|           "abort",
+  #|           () => {
+  #|             clearTimeout(keepalive);
+  #|             reject(signal.reason || new Error("aborted"));
+  #|           },
+  #|           { once: true },
+  #|         );
+  #|       });
+  #|     }
+  #|     const textEncoder = new TextEncoder();
+  #|     const chunks = u.includes("/stream")
+  #|       ? ["hello ", "streamed"]
+  #|       : u.includes("/bytes")
+  #|         ? ["abc", "def"]
+  #|         : u.includes("/json")
+  #|           ? ["{\"ok\":true}"]
+  #|           : ["buffered-body"];
+  #|     const body = new ReadableStream({
+  #|       start(controller) {
+  #|         for (const chunk of chunks) {
+  #|           controller.enqueue(textEncoder.encode(chunk));
+  #|         }
+  #|         controller.close();
+  #|       },
+  #|     });
+  #|     const response = new Response(body, {
+  #|       status: u.includes("/manual") ? 302 : 200,
+  #|       headers: {
+  #|         "content-type": "text/plain",
+  #|         "x-test": "yes",
+  #|         ...(u.includes("/manual") ? { location: "/next" } : {}),
+  #|       },
+  #|     });
+  #|     Object.defineProperty(response, "url", { value: u });
+  #|     Object.defineProperty(response, "redirected", { value: u.includes("/redir") });
+  #|     return response;
+  #|   };
+  #|   return { previous, calls, release: lock.release };
+  #| }
+
+///|
+extern "js" fn js_restore_test_fetch(state : @cf_sys.JsValue) -> Unit =
+  #| (state) => {
+  #|   globalThis.fetch = state.previous;
+  #|   delete globalThis.__mf_test_fetch_calls;
+  #|   if (state && typeof state.release === "function") state.release();
+  #| }
+
+///|
+extern "js" fn js_test_fetch_log() -> String =
+  #| () => JSON.stringify(globalThis.__mf_test_fetch_calls || [])
+
+///|
+async test "native JS fetch returns streaming Response with metadata, body consumers, cancel, cf options, and timeout/redirect" {
+  let lock = @cf_sys.await_promise(js_acquire_test_fetch_lock())
+  let fetch_state = js_install_test_fetch(lock)
+  defer js_restore_test_fetch(fetch_state)
+  let stream_resp = fetch(
+    "https://example.com/stream",
+    timeout_ms=250,
+    redirect="manual",
+    headers=[("x-req", "1")],
+  )
+  assert_eq(stream_resp.status(), 200)
+  assert_eq(stream_resp.url(), "https://example.com/stream")
+  assert_eq(stream_resp.redirected(), false)
+  assert_eq(stream_resp.ok(), true)
+  assert_eq(stream_resp.header("x-test"), Some("yes"))
+  assert_eq(stream_resp.header("missing"), None)
+  assert_eq(stream_resp.headers().get("x-test"), Some("yes"))
+  let stream_text = stream_resp.read_text()
+  assert_eq(stream_text, "hello streamed")
+  let log1 = js_test_fetch_log()
+  assert_eq(log1.contains("\"redirect\":\"manual\""), true)
+  assert_eq(log1.contains("\"hasSignal\":true"), true)
+  assert_eq(log1.contains("[\"x-req\",\"1\"]"), true)
+
+  let bytes_resp = fetch("https://example.com/redir/bytes", headers={
+    "x-map": "2",
+  })
+  assert_eq(bytes_resp.redirected(), true)
+  let bytes = bytes_resp.read_bytes()
+  assert_eq(@cf_sys.decode_utf8_lossy(bytes), "abcdef")
+  let log_map = js_test_fetch_log()
+  assert_eq(log_map.contains("[\"x-map\",\"2\"]"), true)
+
+  let json_resp = fetch("https://example.com/json")
+  let parsed = json_resp.read_json()
+  let json_ok : Ref[Bool] = { val: false, }
+  match parsed {
+    Object(obj) =>
+      match obj.get("ok") {
+        Some(True) => json_ok.val = true
+        _ => ()
+      }
+    _ => ()
+  }
+  assert_eq(json_ok.val, true)
+
+  let cancel_resp = fetch("https://example.com/stream")
+  assert_true(cancel_resp.body() is Some(_))
+  cancel_resp.cancel()
+
+  let cf_opts = @cf_sys.RequestInitCfProperties::new(
+    cache_everything=true,
+    cache_ttl=120.0,
+    polish=@cf_sys.RequestInitCfPropertiesPolish::Lossless,
+  )
+  let buffered = fetch(
+    "https://example.com/buffered",
+    timeout_ms=50,
+    redirect="error",
+    cf=cf_opts,
+  )
+  assert_eq(buffered.status(), 200)
+  assert_eq(buffered.read_text(), "buffered-body")
+  let log2 = js_test_fetch_log()
+  assert_eq(log2.contains("\"redirect\":\"error\""), true)
+  assert_true(log2.contains("\"cacheEverything\":true"))
+  assert_true(log2.contains("\"cacheTtl\":120"))
+  assert_true(log2.contains("\"polish\":\"lossless\""))
+
+  let timed_out = try {
+    let _ = fetch("https://example.com/hang", timeout_ms=10)
+    false
+  } catch {
+    _ => true
+  }
+  assert_eq(timed_out, true)
+}
+
+///|
+async test "unified fetch(&FetchInput) supports String, Url, and Request with preservation and overrides" {
+  let lock = @cf_sys.await_promise(js_acquire_test_fetch_lock())
+  let fetch_state = js_install_test_fetch(lock)
+  defer js_restore_test_fetch(fetch_state)
+
+  // 1. String defaults http_method=None -> GET
+  let r_str = fetch("https://example.com/str-url")
+  assert_eq(r_str.status(), 200)
+
+  // 2. Url defaults http_method=None -> GET and preserves query
+  let parsed_url = Url::parse("https://example.com/from-url?k=v")
+  let r_url = fetch(parsed_url, headers=[("x-url", "yes")])
+  assert_eq(r_url.status(), 200)
+
+  // 3. Request with omitted http_method/headers/body preserves POST, headers, body with zero init
+  let post_req = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/forward"),
+    headers=[("x-orig", "kept")],
+    body=@cf_sys.encode_utf8("post-payload"),
+  )
+  let r_req = fetch(post_req)
+  assert_eq(r_req.status(), 200)
+
+  // 4. Request with explicit overrides replaces method/headers/body cleanly
+  let post_req2 = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/override"),
+    headers=[("x-orig", "replaced")],
+    body=@cf_sys.encode_utf8("old-payload"),
+  )
+  let r_override = fetch(
+    post_req2,
+    http_method="PUT",
+    headers=[("x-new", "override")],
+    body=@cf_sys.encode_utf8("new-payload"),
+  )
+  assert_eq(r_override.status(), 200)
+
+  // 5. Request with POST body overridden to GET strips body without throwing
+  let post_req3 = Request::new(
+    Method::Post,
+    Url::parse("https://example.com/to-get"),
+    headers=[("x-keep", "1")],
+    body=@cf_sys.encode_utf8("dropped"),
+  )
+  let r_to_get = fetch(post_req3, http_method="GET")
+  assert_eq(r_to_get.status(), 200)
+
+  let log = @cf_sys.parse_json(js_test_fetch_log())
+  match log {
+    Array(calls) => {
+      assert_eq(calls.length(), 5)
+      // Call 0: String -> GET
+      match calls[0] {
+        Object(c) => {
+          assert_eq(c.get("url"), Some(Json::string("https://example.com/str-url")))
+          assert_eq(c.get("method"), Some(Json::string("GET")))
+        }
+        _ => fail("expected call 0 object")
+      }
+      // Call 1: Url -> GET with query
+      match calls[1] {
+        Object(c) => {
+          assert_eq(c.get("url"), Some(Json::string("https://example.com/from-url?k=v")))
+          assert_eq(c.get("method"), Some(Json::string("GET")))
+          assert_eq(
+            c.get("headers"),
+            Some(Json::array([Json::array([Json::string("x-url"), Json::string("yes")])])),
+          )
+        }
+        _ => fail("expected call 1 object")
+      }
+      // Call 2: Request -> POST preserved, no init passed, headers + body preserved
+      match calls[2] {
+        Object(c) => {
+          assert_eq(c.get("url"), Some(Json::string("https://example.com/forward")))
+          assert_eq(c.get("passedInit"), Some(Json::boolean(false)))
+          assert_eq(c.get("isReq"), Some(Json::boolean(true)))
+          assert_eq(c.get("method"), Some(Json::string("POST")))
+          assert_eq(c.get("body"), Some(Json::string("post-payload")))
+          assert_eq(
+            c.get("headers"),
+            Some(Json::array([Json::array([Json::string("x-orig"), Json::string("kept")])])),
+          )
+        }
+        _ => fail("expected call 2 object")
+      }
+      // Call 3: Request with overrides -> PUT, new headers, new body
+      match calls[3] {
+        Object(c) => {
+          assert_eq(c.get("url"), Some(Json::string("https://example.com/override")))
+          assert_eq(c.get("method"), Some(Json::string("PUT")))
+          assert_eq(c.get("body"), Some(Json::string("new-payload")))
+          assert_eq(
+            c.get("headers"),
+            Some(Json::array([Json::array([Json::string("x-new"), Json::string("override")])])),
+          )
+        }
+        _ => fail("expected call 3 object")
+      }
+      // Call 4: POST Request overridden to GET -> GET, headers preserved, body empty
+      match calls[4] {
+        Object(c) => {
+          assert_eq(c.get("url"), Some(Json::string("https://example.com/to-get")))
+          assert_eq(c.get("method"), Some(Json::string("GET")))
+          assert_eq(c.get("body"), Some(Json::string("")))
+          assert_eq(
+            c.get("headers"),
+            Some(Json::array([Json::array([Json::string("x-keep"), Json::string("1")])])),
+          )
+        }
+        _ => fail("expected call 4 object")
+      }
+    }
+    _ => fail("expected calls array")
+  }
+}
+
+///|
+extern "js" fn js_make_mock_ws() -> @cf_sys.JsValue =
+  #| () => {
+  #|   let att = null;
+  #|   return {
+  #|     serializeAttachment(v) { att = v; },
+  #|     deserializeAttachment() { return att; },
+  #|   };
+  #| }
+
+///|
+test "WebSocket attachments and WebSocketMessage variants live in @http" {
+  let text = WebSocketMessage::Text("hello")
+  match text {
+    WebSocketMessage::Text(value) => assert_eq(value, "hello")
+    _ => fail("expected text message")
+  }
+  let binary = WebSocketMessage::Binary(b"\x01\x02")
+  match binary {
+    WebSocketMessage::Binary(value) => assert_eq(value.length(), 2)
+    _ => fail("expected binary message")
+  }
+  let payload = @cf_sys.StructuredValue::Object({
+    "big": @cf_sys.StructuredValue::BigInt(9223372036854775807N),
+    "bin": @cf_sys.StructuredValue::Bytes(b"\x00\xde\xad\xff"),
+    "when": @cf_sys.StructuredValue::Date(1735689600000L),
+  })
+  let ws = WebSocket::from_js(js_make_mock_ws())
+  ws.serialize_attachment_structured(payload)
+  assert_eq(ws.deserialize_attachment_structured(), Some(payload))
+}

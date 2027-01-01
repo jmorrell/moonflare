@@ -339,7 +339,7 @@ pub fn Url::query_entries(self : Url) -> Array[(String, String)] {
 /// Look up an integer query parameter, falling back to `default_val`.
 pub fn Url::query_int(self : Url, key : String, default_val : Int32) -> Int32 {
   match self.query_get(key) {
-    Some(raw) => @runtime.parse_int(raw).unwrap_or(default_val)
+    Some(raw) => @cf_sys.parse_int(raw).unwrap_or(default_val)
     None => default_val
   }
 }

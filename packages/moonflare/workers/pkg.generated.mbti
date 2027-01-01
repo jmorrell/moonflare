@@ -1,61 +1,105 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "jmorrell/moonflare/bindings"
+package "jmorrell/moonflare/workers"
 
 import {
   "jmorrell/cf_sys",
   "jmorrell/moonflare/http",
-  "jmorrell/moonflare/runtime",
-  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn assets(@runtime.Env, binding? : String) -> ServiceFetcher
+pub fn assets(Env, binding? : String) -> ServiceFetcher
+
+pub fn cache() -> @cf_sys.CacheContext raise @cf_sys.CfError
 
 pub async fn connect_tcp(String, Int32, secure_transport? : String, allow_half_open? : Bool) -> TcpSocket raise @cf_sys.CfError
 
-pub fn durable_object(@runtime.Env, String) -> DurableObjectNamespace
+pub fn decode_utf8_lossy(Bytes) -> String
 
-pub async fn fetch(String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @cf_sys.CfError
+pub fn durable_object(Env, String) -> DurableObjectNamespace
 
-pub async fn fetch_request(@http.Request, cf? : @cf_sys.RequestInitCfProperties, timeout_ms? : Int32, redirect? : String) -> @http.Response raise @cf_sys.CfError
+pub fn encode_utf8(String) -> Bytes
+
+pub fn env() -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn exports() -> @cf_sys.JsValue raise @cf_sys.CfError
+
+pub fn log_error(String, data? : @json.Json) -> Unit
+
+pub fn log_info(String, data? : @json.Json) -> Unit
+
+pub fn log_warn(String, data? : @json.Json) -> Unit
+
+pub fn now_ms() -> Int64
 
 pub fn on_durable_object_alarm(String, async (DurableObjectContext) -> Unit) -> Unit
 
-pub fn on_durable_object_alarm_with_env(String, async (DurableObjectContext, @runtime.Env) -> Unit) -> Unit
+pub fn on_durable_object_alarm_with_env(String, async (DurableObjectContext, Env) -> Unit) -> Unit
 
 pub fn on_durable_object_fetch(String, async (DurableObjectContext, @http.Request) -> @http.Response) -> Unit
 
-pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, @runtime.Env, @http.Request) -> @http.Response) -> Unit
+pub fn on_durable_object_fetch_with_env(String, async (DurableObjectContext, Env, @http.Request) -> @http.Response) -> Unit
 
-pub fn on_durable_object_rpc(String, async (DurableObjectContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
+pub fn on_durable_object_rpc(String, async (DurableObjectContext, Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
-pub fn on_durable_object_ws_close(String, async (DurableObjectContext, @runtime.Env, WebSocket, Int32, String, Bool) -> Unit) -> Unit
+pub fn on_durable_object_ws_close(String, async (DurableObjectContext, Env, @http.WebSocket, Int32, String, Bool) -> Unit) -> Unit
 
-pub fn on_durable_object_ws_error(String, async (DurableObjectContext, @runtime.Env, WebSocket, String) -> Unit) -> Unit
+pub fn on_durable_object_ws_error(String, async (DurableObjectContext, Env, @http.WebSocket, String) -> Unit) -> Unit
 
-pub fn on_durable_object_ws_message(String, async (DurableObjectContext, @runtime.Env, WebSocket, WebSocketMessage) -> Unit) -> Unit
+pub fn on_durable_object_ws_message(String, async (DurableObjectContext, Env, @http.WebSocket, @http.WebSocketMessage) -> Unit) -> Unit
 
-pub fn on_email(async (EmailMessage, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn on_email(async (EmailMessage, Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn on_pipeline_transform(String, async (@runtime.ExecutionContext, @runtime.Env, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]) -> Unit
+pub fn on_fetch(async (@http.Request, Env, ExecutionContext) -> @http.Response) -> Unit
 
-pub fn on_queue(async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn on_pipeline_transform(String, async (ExecutionContext, Env, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]) -> Unit
 
-pub fn on_scheduled(async (ScheduledEvent, @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn on_queue(async (MessageBatch, Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn on_service_fetch(String, async (@runtime.ExecutionContext, @runtime.Env, @http.Request) -> @http.Response) -> Unit
+pub fn on_scheduled(async (ScheduledEvent, Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn on_service_rpc(String, async (@runtime.ExecutionContext, @runtime.Env, String, Array[@json.Json]) -> @json.Json) -> Unit
+pub fn on_service_fetch(String, async (ExecutionContext, Env, @http.Request) -> @http.Response) -> Unit
 
-pub fn on_tail(async (Array[TailEvent], @runtime.Env, @runtime.ExecutionContext) -> Unit) -> Unit
+pub fn on_service_rpc(String, async (ExecutionContext, Env, String, Array[@json.Json]) -> @json.Json) -> Unit
 
-pub fn on_workflow_run(String, async (@runtime.ExecutionContext, @runtime.Env, WorkflowEvent, WorkflowStep) -> @json.Json) -> Unit
+pub fn on_tail(async (Array[TailEvent], Env, ExecutionContext) -> Unit) -> Unit
 
-pub fn service(@runtime.Env, String) -> ServiceFetcher
+pub fn on_workflow_run(String, async (ExecutionContext, Env, WorkflowEvent, WorkflowStep) -> @json.Json) -> Unit
 
-pub fn websocket_upgrade_response(WebSocket, headers? : &@http.ToHeaders) -> @http.Response
+pub fn parse_int(String) -> Int32?
+
+pub fn parse_json(String) -> @json.Json raise @cf_sys.CfError
+
+pub fn run_async(async () -> Unit noraise) -> Unit
+
+pub fn run_js_promise(async () -> @cf_sys.JsValue) -> @cf_sys.JsValue
+
+pub fn service(Env, String) -> ServiceFetcher
+
+pub async fn sleep_ms(Int32) -> Unit raise @cf_sys.CfError
+
+pub fn spawn_background(async () -> Unit) -> Unit
+
+pub fn stringify_json(@json.Json) -> String
+
+pub fn tracing() -> @cf_sys.Tracing raise @cf_sys.CfError
+
+pub fn wait_until(async () -> Unit noraise) -> Unit raise @cf_sys.CfError
+
+pub fn wait_until_promise(@cf_sys.JsPromise) -> Unit raise @cf_sys.CfError
+
+pub fn[T] with_env(@cf_sys.JsValue, () -> T raise) -> T raise
+
+pub fn[T] with_env_and_exports(@cf_sys.JsValue, @cf_sys.JsValue, () -> T raise) -> T raise
+
+pub async fn[T] with_env_and_exports_async(@cf_sys.JsValue, @cf_sys.JsValue, async () -> T) -> T
+
+pub async fn[T] with_env_async(@cf_sys.JsValue, async () -> T) -> T
+
+pub fn[T] with_exports(@cf_sys.JsValue, () -> T raise) -> T raise
+
+pub async fn[T] with_exports_async(@cf_sys.JsValue, async () -> T) -> T
 
 // Errors
 #derive(@debug.Debug)
@@ -80,12 +124,12 @@ pub struct DurableObjectContext {
   storage : DurableObjectStorage
   // private fields
 }
-pub fn DurableObjectContext::accept_websocket(Self, WebSocket, tags? : Array[String]) -> Unit raise @cf_sys.CfError
+pub fn DurableObjectContext::accept_websocket(Self, @http.WebSocket, tags? : Array[String]) -> Unit raise @cf_sys.CfError
 pub async fn[T] DurableObjectContext::block_concurrency_while(Self, async () -> T) -> T
 pub fn DurableObjectContext::from_js_state(String, @cf_sys.JsValue) -> Self
 pub async fn[T] DurableObjectContext::get_or_init(Self, async () -> T) -> T
-pub fn DurableObjectContext::get_tags(Self, WebSocket) -> Array[String] raise @cf_sys.CfError
-pub fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[WebSocket] raise @cf_sys.CfError
+pub fn DurableObjectContext::get_tags(Self, @http.WebSocket) -> Array[String] raise @cf_sys.CfError
+pub fn DurableObjectContext::get_websockets(Self, tag? : String) -> Array[@http.WebSocket] raise @cf_sys.CfError
 pub fn DurableObjectContext::set_websocket_auto_response(Self, String, String) -> Unit raise @cf_sys.CfError
 pub fn DurableObjectContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
@@ -93,7 +137,7 @@ pub struct DurableObjectNamespace {
   binding : String
   // private fields
 }
-pub fn DurableObjectNamespace::from_exports(@runtime.ExecutionContext, String) -> Self
+pub fn DurableObjectNamespace::from_exports(ExecutionContext, String) -> Self
 pub fn DurableObjectNamespace::get_by_id(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::get_by_name(Self, String, location_hint? : String) -> DurableObjectStub
 pub fn DurableObjectNamespace::new_unique_id(Self, jurisdiction? : String) -> String raise @cf_sys.CfError
@@ -110,11 +154,11 @@ pub async fn DurableObjectStorage::get(Self, String) -> @json.Json? raise @cf_sy
 pub async fn DurableObjectStorage::get_alarm(Self) -> Int64? raise @cf_sys.CfError
 pub async fn[T : @json.FromJson] DurableObjectStorage::get_as(Self, String) -> T?
 pub async fn DurableObjectStorage::get_bytes(Self, String) -> Bytes? raise @cf_sys.CfError
-pub async fn DurableObjectStorage::get_structured(Self, String) -> StructuredValue? raise @cf_sys.CfError
+pub async fn DurableObjectStorage::get_structured(Self, String) -> @cf_sys.StructuredValue? raise @cf_sys.CfError
 pub async fn DurableObjectStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32, allow_concurrency? : Bool, no_cache? : Bool) -> Array[(String, @json.Json)] raise @cf_sys.CfError
 pub async fn DurableObjectStorage::put(Self, String, @json.Json) -> Unit raise @cf_sys.CfError
 pub async fn DurableObjectStorage::put_bytes(Self, String, Bytes) -> Unit raise @cf_sys.CfError
-pub async fn DurableObjectStorage::put_structured(Self, String, StructuredValue) -> Unit raise @cf_sys.CfError
+pub async fn DurableObjectStorage::put_structured(Self, String, @cf_sys.StructuredValue) -> Unit raise @cf_sys.CfError
 pub async fn[T : @json.ToJson] DurableObjectStorage::put_value(Self, String, T) -> Unit raise @cf_sys.CfError
 pub async fn DurableObjectStorage::set_alarm(Self, Int64) -> Unit raise @cf_sys.CfError
 pub fn[T] DurableObjectStorage::transaction_sync(Self, () -> T raise) -> T raise
@@ -126,11 +170,10 @@ pub struct DurableObjectStub {
   location_hint : String?
   // private fields
 }
-pub async fn DurableObjectStub::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn DurableObjectStub::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
+pub async fn DurableObjectStub::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
 pub async fn DurableObjectStub::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
 pub async fn DurableObjectStub::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
-pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf_sys.CfError
+pub async fn DurableObjectStub::rpc_structured(Self, String, args? : Array[@cf_sys.StructuredValue]) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 pub struct EmailMessage {
   from : String
@@ -146,6 +189,24 @@ pub async fn EmailMessage::raw_bytes(Self) -> Bytes raise @cf_sys.CfError
 pub fn EmailMessage::raw_stream(Self) -> @cf_sys.ReadableStream
 pub async fn EmailMessage::reply(Self, @cf_sys.EmailMessage) -> Unit raise @cf_sys.CfError
 pub fn EmailMessage::set_reject(Self, String) -> Unit
+
+type Env
+pub fn Env::from_js(@cf_sys.JsValue) -> Self
+pub fn Env::js_binding(Self, String) -> @cf_sys.JsValue raise @cf_sys.CfError
+pub fn Env::new() -> Self
+pub fn Env::raw_js(Self) -> @cf_sys.JsValue
+pub fn Env::var_json(Self, String) -> @json.Json? raise @cf_sys.CfError
+pub fn Env::var_opt(Self, String) -> String?
+pub fn Env::var_required(Self, String) -> String raise @cf_sys.CfError
+pub impl @cf_sys.EnvLike for Env
+
+type ExecutionContext
+pub fn ExecutionContext::from_js(@cf_sys.JsValue) -> Self
+pub fn ExecutionContext::new(Int32, props? : @json.Json) -> Self
+pub fn ExecutionContext::pass_through_on_exception(Self) -> Unit
+pub fn ExecutionContext::props(Self) -> @json.Json
+pub fn ExecutionContext::raw_js(Self) -> @cf_sys.JsValue
+pub fn ExecutionContext::wait_until(Self, async () -> Unit noraise) -> Unit
 
 pub(all) struct MessageBatch {
   queue_name : String
@@ -172,7 +233,7 @@ pub(all) struct QueueMessage {
 }
 pub fn[T : @json.FromJson] QueueMessage::body_as(Self) -> T raise @json.JsonDecodeError
 pub fn QueueMessage::body_js(Self) -> @cf_sys.JsValue
-pub fn QueueMessage::body_structured(Self) -> StructuredValue raise @cf_sys.CfError
+pub fn QueueMessage::body_structured(Self) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 pub(all) struct ScheduledEvent {
   cron : String
@@ -183,13 +244,12 @@ pub struct ServiceFetcher {
   binding : String
   // private fields
 }
-pub async fn ServiceFetcher::fetch(Self, String, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
-pub async fn ServiceFetcher::fetch_request(Self, @http.Request) -> @http.Response raise @cf_sys.CfError
-pub fn ServiceFetcher::from_exports(@runtime.ExecutionContext, String, props? : @json.Json) -> Self
+pub async fn ServiceFetcher::fetch(Self, &@http.FetchInput, http_method? : String, headers? : &@http.ToHeaders, body? : Bytes) -> @http.Response raise @cf_sys.CfError
+pub fn ServiceFetcher::from_exports(ExecutionContext, String, props? : @json.Json) -> Self
 pub fn ServiceFetcher::raw_fetcher(Self) -> @cf_sys.Fetcher raise @cf_sys.CfError
 pub async fn ServiceFetcher::rpc(Self, String, args? : Array[@json.Json]) -> @json.Json raise @cf_sys.CfError
 pub async fn ServiceFetcher::rpc_js(Self, String, args? : Array[@cf_sys.JsValue]) -> @cf_sys.JsValue raise @cf_sys.CfError
-pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[StructuredValue]) -> StructuredValue raise @cf_sys.CfError
+pub async fn ServiceFetcher::rpc_structured(Self, String, args? : Array[@cf_sys.StructuredValue]) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 pub struct SqlStorage {
   do_id : String
@@ -223,24 +283,6 @@ pub fn[T : @json.FromJson] SqlStorageResult::one_as(Self) -> T? raise @json.Json
 pub fn[T : @json.FromJson] SqlStorageResult::rows_as(Self) -> Array[T] raise @json.JsonDecodeError
 pub fn SqlStorageResult::to_array(Self) -> Array[@json.Json]
 
-#derive(Eq, @debug.Debug)
-pub(all) enum StructuredValue {
-  Null
-  Bool(Bool)
-  BigInt(@bigint.BigInt)
-  Number(Double)
-  String(String)
-  Bytes(Bytes)
-  Date(Int64)
-  Array(Array[StructuredValue])
-  Object(Map[String, StructuredValue])
-  Map(Array[(StructuredValue, StructuredValue)])
-  Set(Array[StructuredValue])
-}
-pub fn StructuredValue::from_js_value(@cf_sys.JsValue) -> Self raise @cf_sys.CfError
-pub fn StructuredValue::from_json(@json.Json) -> Self
-pub fn StructuredValue::to_js_value(Self) -> @cf_sys.JsValue raise @cf_sys.CfError
-
 pub struct SyncKvStorage {
   do_id : String
   // private fields
@@ -249,11 +291,11 @@ pub fn SyncKvStorage::delete(Self, String) -> Bool raise @cf_sys.CfError
 pub fn SyncKvStorage::get(Self, String) -> @json.Json? raise @cf_sys.CfError
 pub fn[T : @json.FromJson] SyncKvStorage::get_as(Self, String) -> T? raise
 pub fn SyncKvStorage::get_bytes(Self, String) -> Bytes? raise @cf_sys.CfError
-pub fn SyncKvStorage::get_structured(Self, String) -> StructuredValue? raise @cf_sys.CfError
+pub fn SyncKvStorage::get_structured(Self, String) -> @cf_sys.StructuredValue? raise @cf_sys.CfError
 pub fn SyncKvStorage::list(Self, prefix? : String, start? : String, start_after? : String, end? : String, reverse? : Bool, limit? : Int32) -> Array[(String, @json.Json)] raise @cf_sys.CfError
 pub fn SyncKvStorage::put(Self, String, @json.Json) -> Unit raise @cf_sys.CfError
 pub fn SyncKvStorage::put_bytes(Self, String, Bytes) -> Unit raise @cf_sys.CfError
-pub fn SyncKvStorage::put_structured(Self, String, StructuredValue) -> Unit raise @cf_sys.CfError
+pub fn SyncKvStorage::put_structured(Self, String, @cf_sys.StructuredValue) -> Unit raise @cf_sys.CfError
 pub fn[T : @json.ToJson] SyncKvStorage::put_value(Self, String, T) -> Unit raise @cf_sys.CfError
 
 pub(all) struct TailEvent {
@@ -271,30 +313,6 @@ pub async fn TcpSocket::close(Self) -> Unit raise @cf_sys.CfError
 pub async fn TcpSocket::read(Self) -> Bytes? raise @cf_sys.CfError
 pub async fn TcpSocket::write(Self, Bytes) -> Unit raise @cf_sys.CfError
 
-type WebSocket
-pub fn WebSocket::accept(Self) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::close(Self, code? : Int32, reason? : String) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::deserialize_attachment(Self) -> @json.Json? raise @cf_sys.CfError
-pub fn[T : @json.FromJson] WebSocket::deserialize_attachment_as(Self) -> T? raise
-pub fn WebSocket::deserialize_attachment_js(Self) -> @cf_sys.JsValue? raise @cf_sys.CfError
-pub fn WebSocket::deserialize_attachment_structured(Self) -> StructuredValue? raise @cf_sys.CfError
-pub fn WebSocket::raw(Self) -> @cf_sys.WebSocket
-pub fn WebSocket::send_bytes(Self, Bytes) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::send_text(Self, String) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::serialize_attachment(Self, @json.Json) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::serialize_attachment_js(Self, @cf_sys.JsValue) -> Unit raise @cf_sys.CfError
-pub fn WebSocket::serialize_attachment_structured(Self, StructuredValue) -> Unit raise @cf_sys.CfError
-pub fn[T : @json.ToJson] WebSocket::serialize_attachment_value(Self, T) -> Unit raise @cf_sys.CfError
-
-pub(all) enum WebSocketMessage {
-  Text(String)
-  Binary(Bytes)
-}
-
-pub struct WebSocketPair {
-}
-pub fn WebSocketPair::new() -> (WebSocket, WebSocket) raise @cf_sys.CfError
-
 pub(all) struct WorkflowEvent {
   payload : @json.Json
   raw_payload : @cf_sys.JsValue
@@ -304,13 +322,13 @@ pub(all) struct WorkflowEvent {
 }
 pub fn[T : @json.FromJson] WorkflowEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 pub fn WorkflowEvent::payload_js(Self) -> @cf_sys.JsValue
-pub fn WorkflowEvent::payload_structured(Self) -> StructuredValue raise @cf_sys.CfError
+pub fn WorkflowEvent::payload_structured(Self) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 type WorkflowStep
 pub async fn WorkflowStep::do_step(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @json.Json) -> @json.Json
 pub async fn[T : @json.ToJson + @json.FromJson] WorkflowStep::do_step_as(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> T) -> T
 pub async fn WorkflowStep::do_step_js(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @cf_sys.JsValue) -> @cf_sys.JsValue
-pub async fn WorkflowStep::do_step_structured(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> StructuredValue) -> StructuredValue
+pub async fn WorkflowStep::do_step_structured(Self, String, config? : WorkflowStepConfig, async (WorkflowStepContext) -> @cf_sys.StructuredValue) -> @cf_sys.StructuredValue
 pub async fn WorkflowStep::sleep(Self, String, String) -> Unit raise @cf_sys.CfError
 pub async fn WorkflowStep::sleep_until(Self, String, String) -> Unit raise @cf_sys.CfError
 pub async fn WorkflowStep::wait_for_event(Self, String, String, timeout? : String) -> WorkflowStepEvent raise @cf_sys.CfError
@@ -337,35 +355,47 @@ pub(all) struct WorkflowStepEvent {
 }
 pub fn[T : @json.FromJson] WorkflowStepEvent::payload_as(Self) -> T raise @json.JsonDecodeError
 pub fn WorkflowStepEvent::payload_js(Self) -> @cf_sys.JsValue
-pub fn WorkflowStepEvent::payload_structured(Self) -> StructuredValue raise @cf_sys.CfError
+pub fn WorkflowStepEvent::payload_structured(Self) -> @cf_sys.StructuredValue raise @cf_sys.CfError
 
 // Type aliases
+pub using @cf_sys {type CacheContext}
+
+pub using @cf_sys {type CfError}
+
+pub using @cf_sys {type JsValue}
+
+pub using @cf_sys {type Span}
+
 pub using @cf_sys {type SqlQuery}
 
 pub using @cf_sys {type SqlValue}
+
+pub using @cf_sys {type StructuredValue}
+
+pub using @cf_sys {type Tracing}
 
 pub using @cf_sys {trait ToSqlValue}
 
 // Traits
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, @runtime.Env) -> Self
+  async fn init(DurableObjectContext, Env) -> Self
   async fn fetch(Self, @http.Request) -> @http.Response = _
   async fn alarm(Self) -> Unit = _
-  async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit = _
-  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit = _
-  async fn web_socket_error(Self, WebSocket, String) -> Unit = _
+  async fn web_socket_message(Self, @http.WebSocket, @http.WebSocketMessage) -> Unit = _
+  async fn web_socket_close(Self, @http.WebSocket, Int32, String, Bool) -> Unit = _
+  async fn web_socket_error(Self, @http.WebSocket, String) -> Unit = _
   fn configure(DurableObjectConfig) -> Unit = _
 }
 
 pub(open) trait PipelineTransformationEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
   async fn run(Self, Array[@json.Json], PipelineBatchMetadata) -> Array[@json.Json]
 }
 
 pub(open) trait WorkerEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
 }
 
 pub(open) trait WorkflowEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
 }

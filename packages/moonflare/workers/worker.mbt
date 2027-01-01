@@ -14,15 +14,6 @@ extern "js" fn js_env_var_raw(
   #| }
 
 ///|
-extern "js" fn js_new_promise(
-  executor : ((@cf_sys.JsValue) -> Unit, (@cf_sys.JsValue) -> Unit) -> Unit,
-) -> @cf_sys.JsValue =
-  #| (exec) => new Promise((resolve, reject) => exec(
-  #|   resolve,
-  #|   (e) => reject(e instanceof Error ? e : new Error(String(e))),
-  #| ))
-
-///|
 extern "js" fn js_ctx_wait_until(
   ctx : @cf_sys.JsValue,
   promise : @cf_sys.JsValue,
@@ -46,40 +37,30 @@ extern "js" fn js_ctx_is_stale(ctx : @cf_sys.JsValue) -> Bool =
   #| (ctx) => Boolean(ctx && typeof ctx.__mf_is_stale === "function" && ctx.__mf_is_stale())
 
 ///|
-fn run_async_raw(f : async () -> Unit noraise) -> Unit = "%async.run"
+extern "js" fn js_set_sink_fetch(
+  handler : (@cf_sys.JsValue, @cf_sys.JsValue, @cf_sys.JsValue) -> @cf_sys.JsValue,
+) -> Unit =
+  #| (h) => {
+  #|   const sink = globalThis.__mf_js_sink;
+  #|   if (sink) sink.fetch = h;
+  #| }
 
 ///|
-/// Run a MoonBit async function on the JS microtask loop.
-/// Wrapped in a regular function so `%async.run` is never inlined directly
-/// into an outer `async` state machine.
-pub fn run_async(f : async () -> Unit noraise) -> Unit {
-  run_async_raw(f)
-}
-
-///|
-/// Run a MoonBit async function and expose its completion as a native JS Promise.
-pub fn run_js_promise(
-  work : async () -> @cf_sys.JsValue raise Error,
-) -> @cf_sys.JsValue {
-  js_new_promise(fn(resolve, reject) {
-    @cf_sys.run_with_reject_scope(reject, fn() {
-      run_async(async fn() noraise {
-        try {
-          let v = work()
-          resolve(v)
-        } catch {
-          @cf_sys.CfError(_, ..) as err => reject(err.to_js_error())
-          err => reject(@cf_sys.js_from_string("\{err}"))
-        }
-      })
+/// Register a high-level async HTTP fetch handler directly on the native JS entrypoint.
+pub fn on_fetch(
+  handler : async (@http.Request, Env, ExecutionContext) -> @http.Response raise Error,
+) -> Unit {
+  js_set_sink_fetch(fn(raw_req, env, ctx) {
+    run_js_promise(async fn() {
+      let req = @http.Request::from_js(raw_req)
+      let resp = handler(
+        req,
+        Env::from_js(env),
+        ExecutionContext::from_js(ctx),
+      )
+      resp.to_js_response()
     })
   })
-}
-
-///|
-/// Run `f` as a detached background task on the native JS target.
-pub fn spawn_background(f : async () -> Unit raise Error) -> Unit {
-  run_async(async fn() noraise { let _ = f() catch { _ => () } })
 }
 
 ///|
@@ -191,15 +172,6 @@ pub fn ExecutionContext::props(self : ExecutionContext) -> Json {
     self.fallback_props
   } else {
     @cf_sys.js_to_json_lossy(v)
-  }
-}
-
-///|
-/// Schedule background work via top-level `waitUntil` from `"cloudflare:workers"`
-/// without needing an `ExecutionContext`.
-pub fn wait_until(work : async () -> Unit noraise) -> Unit {
-  @cf_sys.wait_until(work) catch {
-    _ => ()
   }
 }
 

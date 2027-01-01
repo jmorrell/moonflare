@@ -22,18 +22,18 @@ test "Router static route and default not found" {
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
   let missing_status : Ref[Int32] = { val: 0, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/plaintext"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
     body.val = response_text(resp)
     let missing = router.handle(
       make_request(@http.Method::Get, "/missing"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     missing_status.val = missing.status
   })
@@ -63,29 +63,29 @@ test "Router named params and wildcard tail" {
   let post_body : Ref[String] = { val: "", }
   let wildcard_body : Ref[String] = { val: "", }
   let root_wildcard : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let r1 = router.handle(
       make_request(@http.Method::Get, "/users/alice"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     user_body.val = response_text(r1)
     let r2 = router.handle(
       make_request(@http.Method::Get, "/api/v1/users/7/posts/99"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     post_body.val = response_text(r2)
     let r3 = router.handle(
       make_request(@http.Method::Get, "/files/a/b/c.txt"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     wildcard_body.val = response_text(r3)
     let r4 = router.handle(
       make_request(@http.Method::Get, "/files"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     root_wildcard.val = response_text(r4)
   })
@@ -121,24 +121,24 @@ test "Router method registration and 405 handling" {
   let get_status : Ref[Int32] = { val: 0, }
   let allow : Ref[String?] = { val: None, }
   let any_body : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let p = router.handle(
       make_request(@http.Method::Post, "/items"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     post_status.val = p.status
     let g = router.handle(
       make_request(@http.Method::Get, "/items"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     get_status.val = g.status
     allow.val = g.header("allow")
     let a = router.handle(
       make_request(@http.Method::Other("CUSTOM"), "/any"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     any_body.val = response_text(a)
   })
@@ -177,11 +177,11 @@ test "Router middleware execution order and response mutation" {
   let status : Ref[Int32] = { val: 0, }
   let h1 : Ref[String?] = { val: None, }
   let h2 : Ref[String?] = { val: None, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/chain"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
     h1.val = resp.header("x-mw1")
@@ -208,11 +208,11 @@ test "Router middleware can short-circuit" {
     })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/secret"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
     body.val = response_text(resp)
@@ -226,7 +226,7 @@ test "Router custom not_found and on_error fallbacks" {
   install_test_host()
   let router = Router::new()
     .get("/boom", (_req, _env, _ctx) => {
-      raise @runtime.CfError::from_message("boom")
+      raise @workers.CfError::from_message("boom")
     })
     .not_found(fn(_req, _env, _ctx) {
       @http.Response::text("custom not found", status=418)
@@ -238,18 +238,18 @@ test "Router custom not_found and on_error fallbacks" {
   let nf_body : Ref[String] = { val: "", }
   let err_status : Ref[Int32] = { val: 0, }
   let err_body : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let nf = router.handle(
       make_request(@http.Method::Get, "/nope"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     nf_status.val = nf.status
     nf_body.val = response_text(nf)
     let err = router.handle(
       make_request(@http.Method::Get, "/boom"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     err_status.val = err.status
     err_body.val = response_text(err)
@@ -264,15 +264,15 @@ test "Router custom not_found and on_error fallbacks" {
 test "Router default error fallback returns 500" {
   install_test_host()
   let router = Router::new().get("/boom", (_req, _env, _ctx) => {
-    raise @runtime.CfError::from_message("kaboom")
+    raise @workers.CfError::from_message("kaboom")
   })
   let status : Ref[Int32] = { val: 0, }
   let body : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/boom"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
     body.val = response_text(resp)
@@ -298,23 +298,23 @@ test "Router prefers static route over param and param over wildcard" {
   let static_body : Ref[String] = { val: "", }
   let param_body : Ref[String] = { val: "", }
   let wild_body : Ref[String] = { val: "", }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let a = router.handle(
       make_request(@http.Method::Get, "/users/me"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     static_body.val = response_text(a)
     let b = router.handle(
       make_request(@http.Method::Get, "/users/42"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     param_body.val = response_text(b)
     let c = router.handle(
       make_request(@http.Method::Get, "/users/42/extra"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     wild_body.val = response_text(c)
   })
@@ -359,19 +359,19 @@ test "Router use_cors handles preflight OPTIONS and adds CORS headers to respons
   let preflight_origin : Ref[String?] = { val: None, }
   let get_status : Ref[Int32] = { val: 0, }
   let get_origin : Ref[String?] = { val: None, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let p = router.handle(
       preflight_req,
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     preflight_status.val = p.status
     preflight_origin.val = p.header("access-control-allow-origin")
 
     let g = router.handle(
       get_req,
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     get_status.val = g.status
     get_origin.val = g.header("access-control-allow-origin")
@@ -396,7 +396,7 @@ test "Router[E] supports custom typed env and Context[E]" {
       @http.Response::text("\{env.greeting}, \{who}!")
     })
     .get("/fail", (_req, _env, _ctx) => {
-      raise @runtime.CfError::from_message("custom failure")
+      raise @workers.CfError::from_message("custom failure")
     })
     .on_error(fn(_req, env, _ctx, err) {
       @http.Response::text("\{env.greeting} error: \{err}", status=502)
@@ -405,19 +405,19 @@ test "Router[E] supports custom typed env and Context[E]" {
   let ok_body : Ref[String] = { val: "" }
   let err_status : Ref[Int] = { val: 0 }
   let err_body : Ref[String] = { val: "" }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let ok = router.handle_context(
       Context::new(
         make_request(@http.Method::Get, "/greet/moon"),
         env,
-        @runtime.ExecutionContext::new(0),
+        @workers.ExecutionContext::new(0),
       ),
     )
     ok_body.val = response_text(ok)
     let bad = router.handle(
       make_request(@http.Method::Get, "/fail"),
       env,
-      @runtime.ExecutionContext::new(0),
+      @workers.ExecutionContext::new(0),
     )
     err_status.val = bad.status
     err_body.val = response_text(bad)

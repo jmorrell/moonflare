@@ -6,7 +6,7 @@ priv struct WsDoTestRow {
 }
 
 ///|
-test "bindings: SqlStorageResult typed row helpers" {
+test "workers: SqlStorageResult typed row helpers" {
   let rows : Array[Json] = [
     { "id": 1, "name": "alpha" },
     { "id": 2, "name": "beta" },
@@ -42,7 +42,7 @@ test "bindings: SqlStorageResult typed row helpers" {
 }
 
 ///|
-test "bindings: SqlValue helpers, to_json, and from_json" {
+test "workers: SqlValue helpers, to_json, and from_json" {
   let v_null = SqlValue::Null
   let v_int = SqlValue::Int(42L)
   let v_real = SqlValue::Real(3.14)
@@ -62,7 +62,6 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
   assert_eq(v_real.as_int(), None)
   assert_eq(v_null.as_int(), None)
 
-  // as_real keeps strict SQLite storage-class separation (Real only)
   assert_eq(v_real.as_real(), Some(3.14))
   assert_eq(v_int.as_real(), None)
   assert_eq(v_null.as_real(), None)
@@ -73,7 +72,6 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
   assert_eq(v_blob.as_blob(), Some(b"\xde\xbe\xef\xff"))
   assert_eq(v_text.as_blob(), None)
 
-  // to_json
   assert_eq(v_null.to_json(), Json::null())
   assert_eq(v_int.to_json(), Json::number(42.0))
   assert_eq(v_real.to_json(), Json::number(3.14))
@@ -89,7 +87,6 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
   )
   assert_eq(SqlValue::Blob(b"").to_json(), Json::array([]))
 
-  // from_json
   assert_eq(SqlValue::from_json(Json::null()), SqlValue::Null)
   assert_eq(SqlValue::from_json(Json::boolean(true)), SqlValue::Int(1L))
   assert_eq(SqlValue::from_json(Json::boolean(false)), SqlValue::Int(0L))
@@ -114,7 +111,7 @@ test "bindings: SqlValue helpers, to_json, and from_json" {
 }
 
 ///|
-test "bindings: SqlStorageRawResult one, to_array, rows_json, and duplicate columns" {
+test "workers: SqlStorageRawResult one, to_array, rows_json, and duplicate columns" {
   let rows : Array[Array[SqlValue]] = [
     [SqlValue::Text("Ann"), SqlValue::Text("Waltz House")],
     [SqlValue::Text("Bob"), SqlValue::Null],
@@ -153,7 +150,7 @@ test "bindings: SqlStorageRawResult one, to_array, rows_json, and duplicate colu
 }
 
 ///|
-test "bindings: SqlStorageResult holds Int64 row counts" {
+test "workers: SqlStorageResult holds Int64 row counts" {
   let big : SqlStorageResult = {
     rows: [],
     column_names: ["id"],
@@ -165,7 +162,7 @@ test "bindings: SqlStorageResult holds Int64 row counts" {
 }
 
 ///|
-test "bindings: StructuredValue variants and from_json" {
+test "workers: StructuredValue variants and from_json" {
   let j : Json = {
     "n": null,
     "b": true,
@@ -204,18 +201,4 @@ test "bindings: StructuredValue variants and from_json" {
     ),
   ])
   assert_eq(rich, rich)
-}
-
-///|
-test "bindings: WebSocketMessage variants carry payloads" {
-  let text = WebSocketMessage::Text("hello")
-  match text {
-    WebSocketMessage::Text(value) => assert_eq(value, "hello")
-    _ => fail("expected text message")
-  }
-  let binary = WebSocketMessage::Binary(b"\x01\x02")
-  match binary {
-    WebSocketMessage::Binary(value) => assert_eq(value.length(), 2)
-    _ => fail("expected binary message")
-  }
 }

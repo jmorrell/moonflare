@@ -249,6 +249,7 @@ pub using @cf_sys {
   type StreamVideoHandle,
   type StreamVideos,
   type StreamWatermarks,
+  type StructuredValue,
   type SubtleCrypto,
   type SyncKvListOptions,
   type SyncKvStorage,

@@ -14,8 +14,8 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
   test_env.do_storage_put("DO", "seed", Json::string("initial"))
   let handler = async fn(
     req : @http.Request,
-    env : @runtime.Env,
-    ctx : @runtime.ExecutionContext,
+    env : @workers.Env,
+    ctx : @workers.ExecutionContext,
   ) {
     let _ = ctx
     let greeting_text = env.var_opt("GREETING").unwrap_or("missing")
@@ -40,10 +40,10 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
         }
       _ => ""
     }
-    let upstream = @bindings.fetch(
+    let upstream = @http.fetch(
       "https://example.com/upstream",
       http_method="POST",
-      body=@runtime.encode_utf8(payload_name),
+      body=@workers.encode_utf8(payload_name),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
@@ -65,7 +65,7 @@ test "TestEnv env vars, fetch mock, and DO storage end-to-end" {
     resp.header("content-type"),
     Some("application/json; charset=utf-8"),
   )
-  let body = @runtime.parse_json(resp.body_text()) catch { _ => Json::null() }
+  let body = @workers.parse_json(resp.body_text()) catch { _ => Json::null() }
   match body {
     Object(obj) => {
       assert_eq(obj.get("greeting"), Some(Json::string("hello")))
@@ -95,13 +95,13 @@ test "TestEnv run with fetch mock and router" {
         (404, [], b"")
       }
     })
-  let router : @router.Router[@runtime.Env] = @router.Router::new()
+  let router : @router.Router[@workers.Env] = @router.Router::new()
   let _ = router.get("/ping", async fn(_req, env, _ctx) {
     let route_text = env.var_opt("ROUTE").unwrap_or("")
-    let upstream = @bindings.fetch(
+    let upstream = @http.fetch(
       "https://example.com/upstream",
       http_method="POST",
-      body=@runtime.encode_utf8("echo"),
+      body=@workers.encode_utf8("echo"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
@@ -113,15 +113,15 @@ test "TestEnv run with fetch mock and router" {
   })
   let handler = async fn(
     req : @http.Request,
-    env : @runtime.Env,
-    ctx : @runtime.ExecutionContext,
+    env : @workers.Env,
+    ctx : @workers.ExecutionContext,
   ) {
     router.handle(req, env, ctx)
   }
   let req = test_request("https://example.com/ping?x=1")
   let resp = test_env.dispatch_request(handler, req)
   assert_eq(resp.status, 200)
-  let body = @runtime.parse_json(resp.body_text()) catch { _ => Json::null() }
+  let body = @workers.parse_json(resp.body_text()) catch { _ => Json::null() }
   match body {
     Object(obj) => {
       assert_eq(obj.get("route"), Some(Json::string("ok")))
@@ -144,10 +144,10 @@ test "TestEnv outbound fetch mock (body echo)" {
   let upstream : Ref[String] = { val: "", }
   env.run(async fn(env, ctx) {
     let _ = (env, ctx)
-    let resp = @bindings.fetch(
+    let resp = @http.fetch(
       "https://x/echo",
       http_method="POST",
-      body=@runtime.encode_utf8("hello"),
+      body=@workers.encode_utf8("hello"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
@@ -497,24 +497,24 @@ test "TestEnv fetch normalizes method and strips GET/HEAD body (all targets)" {
     (200, [], b"ok")
   })
   env.run(async fn(_env, _ctx) {
-    let _ = @bindings.fetch(
+    let _ = @http.fetch(
       "https://example.com/a",
       http_method="get",
-      body=@runtime.encode_utf8("ignored"),
+      body=@workers.encode_utf8("ignored"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
-    let _ = @bindings.fetch(
+    let _ = @http.fetch(
       "https://example.com/b",
       http_method="head",
-      body=@runtime.encode_utf8("ignored"),
+      body=@workers.encode_utf8("ignored"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
-    let _ = @bindings.fetch(
+    let _ = @http.fetch(
       "https://example.com/c",
       http_method="post",
-      body=@runtime.encode_utf8("kept"),
+      body=@workers.encode_utf8("kept"),
     ) catch {
       _ => @http.Response::new(b"", status=0)
     }
@@ -596,11 +596,10 @@ async test "TestEnv nested run_async inside ctx.wait_until rejected without dead
 
 ///|
 test "test_request and test_json_request accept Map headers via &ToHeaders" {
-  let req = test_request(
-    "https://example.com/check",
-    http_method="OPTIONS",
-    headers={ "origin": "https://magpie.app", "x-req": "1" },
-  )
+  let req = test_request("https://example.com/check", http_method="OPTIONS", headers={
+    "origin": "https://magpie.app",
+    "x-req": "1",
+  })
   assert_eq(req.header("origin"), Some("https://magpie.app"))
   assert_eq(req.header("x-req"), Some("1"))
 
@@ -611,4 +610,42 @@ test "test_request and test_json_request accept Map headers via &ToHeaders" {
   )
   assert_eq(json_req.header("content-type"), Some("application/json"))
   assert_eq(json_req.header("x-auth"), Some("tok"))
+}
+
+///|
+test "TestEnv fetch mock supports unified &FetchInput (String, Url, Request with preservation and overrides)" {
+  let seen : Array[(String, String, String, String)] = []
+  let env = TestEnv::new().with_fetch_mock(fn(url, http_method, headers, body) {
+    let hdr_str = headers.map(fn(p) { "\{p.0}=\{p.1}" }).join(",")
+    seen.push((url, http_method, hdr_str, @workers.decode_utf8_lossy(body)))
+    (200, [], @workers.encode_utf8("\{http_method}:\{url}"))
+  })
+  env.run(async fn(_e, _ctx) {
+    let _ = @http.fetch("https://example.com/str")
+    let _ = @http.fetch(@http.Url::parse("https://example.com/url?k=1"))
+    let post_req = test_request(
+      "https://example.com/req",
+      http_method="POST",
+      headers=[("x-tok", "secret")],
+      body=@workers.encode_utf8("req-body"),
+    )
+    let _ = @http.fetch(post_req)
+    let _ = @http.fetch(
+      post_req,
+      http_method="PUT",
+      headers=[("x-override", "1")],
+      body=@workers.encode_utf8("put-body"),
+    )
+  })
+  assert_eq(seen.length(), 4)
+  assert_eq(seen[0], ("https://example.com/str", "GET", "", ""))
+  assert_eq(seen[1], ("https://example.com/url?k=1", "GET", "", ""))
+  assert_eq(
+    seen[2],
+    ("https://example.com/req", "POST", "x-tok=secret", "req-body"),
+  )
+  assert_eq(
+    seen[3],
+    ("https://example.com/req", "PUT", "x-override=1", "put-body"),
+  )
 }

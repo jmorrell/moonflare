@@ -3,7 +3,6 @@ package "jmorrell/moonflare/cf"
 
 import {
   "jmorrell/cf_sys",
-  "jmorrell/moonflare/http",
   "moonbitlang/core/json",
 }
 
@@ -589,6 +588,8 @@ pub using @cf_sys {type StreamVideos}
 
 pub using @cf_sys {type StreamWatermarks}
 
+pub using @cf_sys {type StructuredValue}
+
 pub using @cf_sys {type SubtleCrypto}
 
 pub using @cf_sys {type SyncKvListOptions}
@@ -638,8 +639,6 @@ pub using @cf_sys {type TracingSpanLink}
 pub using @cf_sys {type TracingSpanStatus}
 
 pub using @cf_sys {type TracingSpanStatusCode}
-
-pub using @http {type TypedKey}
 
 pub using @cf_sys {type URL}
 

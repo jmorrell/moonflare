@@ -3,28 +3,25 @@
 /// `WorkerEntrypoint` via `moonflare/vite`. Define the RPC methods as normal
 /// `pub [async] fn MyService::<method>(...)` methods.
 pub(open) trait WorkerEntrypoint {
-  fn init(@runtime.ExecutionContext, @runtime.Env) -> Self
+  fn init(ExecutionContext, Env) -> Self
 }
 
 ///|
 pub struct ServiceFetcher {
   binding : String
-  priv env : @runtime.Env
-  priv export_ctx : @runtime.ExecutionContext?
+  priv env : Env
+  priv export_ctx : ExecutionContext?
   priv export_name : String?
   priv props : Json?
 }
 
 ///|
-pub fn service(env : @runtime.Env, binding : String) -> ServiceFetcher {
+pub fn service(env : Env, binding : String) -> ServiceFetcher {
   { binding, env, export_ctx: None, export_name: None, props: None, }
 }
 
 ///|
-pub fn assets(
-  env : @runtime.Env,
-  binding~ : String = "ASSETS",
-) -> ServiceFetcher {
+pub fn assets(env : Env, binding~ : String = "ASSETS") -> ServiceFetcher {
   { binding, env, export_ctx: None, export_name: None, props: None, }
 }
 

@@ -44,7 +44,7 @@ extern "js" fn js_queue_retry_id(
 
 ///|
 pub fn on_queue(
-  handler : async (MessageBatch, @runtime.Env, @runtime.ExecutionContext) -> Unit raise Error,
+  handler : async (MessageBatch, Env, ExecutionContext) -> Unit raise Error,
 ) -> Unit {
   register_js_event("queue", async fn(raw_batch, env, ctx) {
     let queue_name = js_prop_str_or(raw_batch, "queue", "")

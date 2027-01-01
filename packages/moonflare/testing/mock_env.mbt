@@ -2,7 +2,7 @@
 /// In-memory, target-agnostic test environment for MoonFlare Workers.
 struct TestEnv {
   vars : Map[String, String]
-  do_storage : Map[String, Map[String, @bindings.StructuredValue]]
+  do_storage : Map[String, Map[String, @workers.StructuredValue]]
   do_alarms : Map[String, Int64]
   mut fetch_mock : (
     (String, String, Array[(String, String)], Bytes) -> (Int, Array[(String, String)], Bytes)
@@ -66,7 +66,7 @@ pub fn TestEnv::do_storage_put(
 ) -> Unit {
   let _ = self.with_do_storage(do_id)
   match self.do_storage.get(do_id) {
-    Some(store) => store.set(key, @bindings.StructuredValue::from_json(value))
+    Some(store) => store.set(key, @workers.StructuredValue::from_json(value))
     None => ()
   }
 }
@@ -99,7 +99,7 @@ fn TestEnv::do_storage_list_structured(
   end? : String,
   reverse? : Bool,
   limit? : Int,
-) -> Result[Array[(String, @bindings.StructuredValue)], String] {
+) -> Result[Array[(String, @workers.StructuredValue)], String] {
   match (start, start_after) {
     (Some(_), Some(_)) =>
       return Err("Cannot specify both start and startAfter")
@@ -109,7 +109,7 @@ fn TestEnv::do_storage_list_structured(
     Some(n) if n < 0 => return Err("Invalid DO storage list limit: \{n}")
     _ => ()
   }
-  let out : Array[(String, @bindings.StructuredValue)] = []
+  let out : Array[(String, @workers.StructuredValue)] = []
   match self.do_storage.get(do_id) {
     Some(store) => {
       let matched : Array[String] = []
@@ -334,14 +334,14 @@ pub fn test_json_request(
     url,
     http_method~,
     headers=out_headers,
-    body=@runtime.encode_utf8(@runtime.stringify_json(body)),
+    body=@workers.encode_utf8(@workers.stringify_json(body)),
   )
 }
 
 ///|
 /// Small JSON helper: parse a JSON object string into a map.
 fn env_parse_object(raw : String) -> Map[String, Json] {
-  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(raw) catch { _ => Json::null() }
   match parsed {
     Object(obj) => obj
     _ => Map([])
@@ -438,33 +438,33 @@ fn mock_epoch_ms_to_iso8601(ms : Int64) -> String {
 
 ///|
 fn mock_structured_to_strict_json(
-  v : @bindings.StructuredValue,
+  v : @workers.StructuredValue,
 ) -> Result[Json, String] {
   match v {
-    @bindings.StructuredValue::Null => Ok(Json::null())
-    @bindings.StructuredValue::Bool(b) => Ok(Json::boolean(b))
-    @bindings.StructuredValue::Number(d) =>
+    @workers.StructuredValue::Null => Ok(Json::null())
+    @workers.StructuredValue::Bool(b) => Ok(Json::boolean(b))
+    @workers.StructuredValue::Number(d) =>
       if d.is_nan() || d.is_inf() {
         Ok(Json::null())
       } else {
         Ok(Json::number(d))
       }
-    @bindings.StructuredValue::String(s) => Ok(Json::string(s))
-    @bindings.StructuredValue::Date(ms) =>
+    @workers.StructuredValue::String(s) => Ok(Json::string(s))
+    @workers.StructuredValue::Date(ms) =>
       Ok(Json::string(mock_epoch_ms_to_iso8601(ms)))
-    @bindings.StructuredValue::BigInt(_) =>
+    @workers.StructuredValue::BigInt(_) =>
       Err(
         "Cannot convert BigInt value to Json; use get_structured() or SqlStorage::exec_raw() instead",
       )
-    @bindings.StructuredValue::Bytes(_) =>
+    @workers.StructuredValue::Bytes(_) =>
       Err(
         "Cannot convert binary value (Uint8Array) to Json; use get_bytes(), get_structured(), or SqlStorage::exec_raw() instead",
       )
-    @bindings.StructuredValue::Map(_) =>
+    @workers.StructuredValue::Map(_) =>
       Err("Cannot convert Map value to Json; use get_structured() instead")
-    @bindings.StructuredValue::Set(_) =>
+    @workers.StructuredValue::Set(_) =>
       Err("Cannot convert Set value to Json; use get_structured() instead")
-    @bindings.StructuredValue::Array(items) => {
+    @workers.StructuredValue::Array(items) => {
       let out : Array[Json] = Array(capacity=items.length())
       for item in items {
         match mock_structured_to_strict_json(item) {
@@ -474,7 +474,7 @@ fn mock_structured_to_strict_json(
       }
       Ok(Json::array(out))
     }
-    @bindings.StructuredValue::Object(map) => {
+    @workers.StructuredValue::Object(map) => {
       let out : Map[String, Json] = Map([])
       for k, val in map {
         match mock_structured_to_strict_json(val) {
@@ -488,13 +488,13 @@ fn mock_structured_to_strict_json(
 }
 
 ///|
-fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
+fn mock_structured_to_wire_json(v : @workers.StructuredValue) -> Json {
   match v {
-    @bindings.StructuredValue::Null => Json::null()
-    @bindings.StructuredValue::Bool(b) => Json::boolean(b)
-    @bindings.StructuredValue::BigInt(n) =>
+    @workers.StructuredValue::Null => Json::null()
+    @workers.StructuredValue::Bool(b) => Json::boolean(b)
+    @workers.StructuredValue::BigInt(n) =>
       { "$mf": Json::string("bigint"), "v": Json::string(n.to_string()) }
-    @bindings.StructuredValue::Number(d) =>
+    @workers.StructuredValue::Number(d) =>
       if d.is_nan() {
         { "$mf": Json::string("num"), "v": Json::string("NaN") }
       } else if d.is_inf() {
@@ -505,19 +505,19 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
       } else {
         Json::number(d)
       }
-    @bindings.StructuredValue::String(s) => Json::string(s)
-    @bindings.StructuredValue::Bytes(b) =>
+    @workers.StructuredValue::String(s) => Json::string(s)
+    @workers.StructuredValue::Bytes(b) =>
       { "$mf": Json::string("bytes"), "v": Json::string(@base64.encode(b)) }
-    @bindings.StructuredValue::Date(ms) =>
+    @workers.StructuredValue::Date(ms) =>
       { "$mf": Json::string("date"), "v": Json::number(ms.to_double()) }
-    @bindings.StructuredValue::Array(items) => {
+    @workers.StructuredValue::Array(items) => {
       let out : Array[Json] = Array(capacity=items.length())
       for item in items {
         out.push(mock_structured_to_wire_json(item))
       }
       Json::array(out)
     }
-    @bindings.StructuredValue::Object(map) => {
+    @workers.StructuredValue::Object(map) => {
       let out : Map[String, Json] = Map([])
       let mut has_sentinel = false
       for k, val in map {
@@ -532,7 +532,7 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
         Json::object(out)
       }
     }
-    @bindings.StructuredValue::Map(entries) => {
+    @workers.StructuredValue::Map(entries) => {
       let out : Array[Json] = Array(capacity=entries.length())
       for pair in entries {
         out.push(
@@ -544,7 +544,7 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
       }
       { "$mf": Json::string("map"), "v": Json::array(out) }
     }
-    @bindings.StructuredValue::Set(items) => {
+    @workers.StructuredValue::Set(items) => {
       let out : Array[Json] = Array(capacity=items.length())
       for item in items {
         out.push(mock_structured_to_wire_json(item))
@@ -557,15 +557,15 @@ fn mock_structured_to_wire_json(v : @bindings.StructuredValue) -> Json {
 ///|
 fn mock_structured_from_wire_json(
   j : Json,
-) -> Result[@bindings.StructuredValue, String] {
+) -> Result[@workers.StructuredValue, String] {
   match j {
-    Null => Ok(@bindings.StructuredValue::Null)
-    True => Ok(@bindings.StructuredValue::Bool(true))
-    False => Ok(@bindings.StructuredValue::Bool(false))
-    Number(n, ..) => Ok(@bindings.StructuredValue::Number(n))
-    String(s) => Ok(@bindings.StructuredValue::String(s))
+    Null => Ok(@workers.StructuredValue::Null)
+    True => Ok(@workers.StructuredValue::Bool(true))
+    False => Ok(@workers.StructuredValue::Bool(false))
+    Number(n, ..) => Ok(@workers.StructuredValue::Number(n))
+    String(s) => Ok(@workers.StructuredValue::String(s))
     Array(items) => {
-      let out : Array[@bindings.StructuredValue] = Array(
+      let out : Array[@workers.StructuredValue] = Array(
         capacity=items.length(),
       )
       for item in items {
@@ -574,7 +574,7 @@ fn mock_structured_from_wire_json(
           Err(e) => return Err(e)
         }
       }
-      Ok(@bindings.StructuredValue::Array(out))
+      Ok(@workers.StructuredValue::Array(out))
     }
     Object(m) =>
       match m.get("$mf") {
@@ -585,7 +585,7 @@ fn mock_structured_from_wire_json(
                 _ => Err("Invalid BigInt in structured value: \{s}")
               }
               match parsed {
-                Ok(bi) => Ok(@bindings.StructuredValue::BigInt(bi))
+                Ok(bi) => Ok(@workers.StructuredValue::BigInt(bi))
                 Err(e) => Err(e)
               }
             }
@@ -598,10 +598,10 @@ fn mock_structured_from_wire_json(
                 None => None
               }
               match parsed {
-                Some(bi) => Ok(@bindings.StructuredValue::BigInt(bi))
+                Some(bi) => Ok(@workers.StructuredValue::BigInt(bi))
                 None =>
                   Ok(
-                    @bindings.StructuredValue::BigInt(
+                    @workers.StructuredValue::BigInt(
                       BigInt::from_int64(n.to_int64()),
                     ),
                   )
@@ -616,7 +616,7 @@ fn mock_structured_from_wire_json(
                 _ => Err("Invalid base64 bytes payload in structured value")
               }
               match decoded {
-                Ok(bytes) => Ok(@bindings.StructuredValue::Bytes(bytes))
+                Ok(bytes) => Ok(@workers.StructuredValue::Bytes(bytes))
                 Err(e) => Err(e)
               }
             }
@@ -625,7 +625,7 @@ fn mock_structured_from_wire_json(
         Some(String("date")) =>
           match m.get("v") {
             Some(Number(n, ..)) =>
-              Ok(@bindings.StructuredValue::Date(n.to_int64()))
+              Ok(@workers.StructuredValue::Date(n.to_int64()))
             Some(String(s)) => {
               let parsed : Result[Int64, String] = Ok(
                 @string.parse_int64(s, radix=10),
@@ -633,7 +633,7 @@ fn mock_structured_from_wire_json(
                 _ => Err("Invalid date timestamp in structured value: \{s}")
               }
               match parsed {
-                Ok(ms) => Ok(@bindings.StructuredValue::Date(ms))
+                Ok(ms) => Ok(@workers.StructuredValue::Date(ms))
                 Err(e) => Err(e)
               }
             }
@@ -642,18 +642,18 @@ fn mock_structured_from_wire_json(
         Some(String("num")) =>
           match m.get("v") {
             Some(String("NaN")) =>
-              Ok(@bindings.StructuredValue::Number(0.0 / 0.0))
+              Ok(@workers.StructuredValue::Number(0.0 / 0.0))
             Some(String("Infinity")) =>
-              Ok(@bindings.StructuredValue::Number(1.0 / 0.0))
+              Ok(@workers.StructuredValue::Number(1.0 / 0.0))
             Some(String("-Infinity")) =>
-              Ok(@bindings.StructuredValue::Number(-1.0 / 0.0))
-            Some(Number(n, ..)) => Ok(@bindings.StructuredValue::Number(n))
+              Ok(@workers.StructuredValue::Number(-1.0 / 0.0))
+            Some(Number(n, ..)) => Ok(@workers.StructuredValue::Number(n))
             _ => Err("Invalid num payload in structured value")
           }
         Some(String("map")) =>
           match m.get("v") {
             Some(Array(entries)) => {
-              let out : Array[(@bindings.StructuredValue, @bindings.StructuredValue)] = Array(
+              let out : Array[(@workers.StructuredValue, @workers.StructuredValue)] = Array(
                 capacity=entries.length(),
               )
               for entry in entries {
@@ -673,14 +673,14 @@ fn mock_structured_from_wire_json(
                   _ => ()
                 }
               }
-              Ok(@bindings.StructuredValue::Map(out))
+              Ok(@workers.StructuredValue::Map(out))
             }
             _ => Err("Invalid map payload in structured value")
           }
         Some(String("set")) =>
           match m.get("v") {
             Some(Array(items)) => {
-              let out : Array[@bindings.StructuredValue] = Array(
+              let out : Array[@workers.StructuredValue] = Array(
                 capacity=items.length(),
               )
               for item in items {
@@ -689,35 +689,35 @@ fn mock_structured_from_wire_json(
                   Err(e) => return Err(e)
                 }
               }
-              Ok(@bindings.StructuredValue::Set(out))
+              Ok(@workers.StructuredValue::Set(out))
             }
             _ => Err("Invalid set payload in structured value")
           }
         Some(String("obj")) =>
           match m.get("v") {
             Some(Object(inner)) => {
-              let out : Map[String, @bindings.StructuredValue] = Map([])
+              let out : Map[String, @workers.StructuredValue] = Map([])
               for k, val in inner {
                 match mock_structured_from_wire_json(val) {
                   Ok(sv) => out.set(k, sv)
                   Err(e) => return Err(e)
                 }
               }
-              Ok(@bindings.StructuredValue::Object(out))
+              Ok(@workers.StructuredValue::Object(out))
             }
             _ => Err("Invalid escaped object payload in structured value")
           }
         Some(other) =>
           Err("Unknown $mf structured value tag: \{other.stringify()}")
         None => {
-          let out : Map[String, @bindings.StructuredValue] = Map([])
+          let out : Map[String, @workers.StructuredValue] = Map([])
           for k, val in m {
             match mock_structured_from_wire_json(val) {
               Ok(sv) => out.set(k, sv)
               Err(e) => return Err(e)
             }
           }
-          Ok(@bindings.StructuredValue::Object(out))
+          Ok(@workers.StructuredValue::Object(out))
         }
       }
   }

@@ -92,11 +92,11 @@ fn js_sync_promise_probe() -> String {
 
 ///|
 priv struct TestKv {
-  storage : @bindings.DurableObjectStorage
+  storage : @workers.DurableObjectStorage
 }
 
 ///|
-fn test_kv(te : TestEnv, env : @runtime.Env, do_id : String) -> TestKv {
+fn test_kv(te : TestEnv, env : @workers.Env, do_id : String) -> TestKv {
   let do_ctx = te.do_context(env, do_id)
   { storage: do_ctx.storage, }
 }
@@ -236,17 +236,17 @@ test "TestEnv accessor-backed fetch, throwing caches setter, and pre-existing __
   let env = TestEnv::new()
     .with_do_storage("KV")
     .with_fetch_mock(fn(_url, _m, _h, _b) {
-      (200, [], @runtime.encode_utf8("mocked"))
+      (200, [], @workers.encode_utf8("mocked"))
     })
   let sync_fetch_body : Ref[String] = { val: "", }
   env.run(async fn(_env, _ctx) {
-    let resp = @bindings.fetch("https://example.com/a") catch {
+    let resp = @http.fetch("https://example.com/a") catch {
       _ => @http.Response::new(b"", status=0)
     }
     sync_fetch_body.val = resp.read_text()
   })
   let summary = wb_js_check_and_restore_probe(probe)
-  let parsed = @runtime.parse_json(summary) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(summary) catch { _ => Json::null() }
   assert_eq(sync_fetch_body.val, "mocked")
   match parsed {
     Object(obj) => {
@@ -427,21 +427,21 @@ async test "TestEnv early wait_until rejection in run_async is caught cleanly (j
 ///|
 async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" {
   let env1 = TestEnv::new().with_fetch_mock(fn(_u, _m, _h, _b) {
-    (200, [], @runtime.encode_utf8("one"))
+    (200, [], @workers.encode_utf8("one"))
   })
   let env2 = TestEnv::new().with_fetch_mock(fn(_u, _m, _h, _b) {
-    (200, [], @runtime.encode_utf8("two"))
+    (200, [], @workers.encode_utf8("two"))
   })
   let got1 : Ref[String] = { val: "", }
   let got2 : Ref[String] = { val: "", }
   let clean1 : Ref[Bool] = { val: false, }
   let clean2 : Ref[Bool] = { val: false, }
-  let p1 = @runtime.run_js_promise(async fn() {
+  let p1 = @workers.run_js_promise(async fn() {
     env1.run_async(async fn(_e, _c) {
       let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
       }
-      let resp = @bindings.fetch("https://example.com/1") catch {
+      let resp = @http.fetch("https://example.com/1") catch {
         _ => @http.Response::new(b"", status=0)
       }
       got1.val = resp.read_text()
@@ -449,12 +449,12 @@ async test "TestEnv concurrent sibling run_async scopes serialize cleanly (js)" 
     clean1.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let p2 = @runtime.run_js_promise(async fn() {
+  let p2 = @workers.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _c) {
       let _ = wb_await(wb_js_delay_ms(5)) catch {
         _ => @cf_sys.js_undefined()
       }
-      let resp = @bindings.fetch("https://example.com/2") catch {
+      let resp = @http.fetch("https://example.com/2") catch {
         _ => @http.Response::new(b"", status=0)
       }
       got2.val = resp.read_text()
@@ -479,7 +479,7 @@ async test "TestEnv fetch mock returns Promise (js)" {
   let fetch_is_promise : Ref[Bool] = { val: false, }
   env.run_async(async fn(_e, _ctx) {
     fetch_is_promise.val = wb_js_fetch_returns_promise_check()
-    let _ = @bindings.fetch("https://example.com") catch {
+    let _ = @http.fetch("https://example.com") catch {
       _ => @http.Response::new(b"", status=0)
     }
   }) catch {
@@ -678,7 +678,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
   let depth1 : Ref[Int32] = { val: -1, }
   let sib1_ok : Ref[Bool] = { val: false, }
   let sib1_clean : Ref[Bool] = { val: false, }
-  let p1 = @runtime.run_js_promise(async fn() {
+  let p1 = @workers.run_js_promise(async fn() {
     env1.run_async(async fn(e, ctx) {
       let ns = test_kv(env1, e, "KV")
       ns.put("before", "saved1") catch {
@@ -701,7 +701,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
     clean1.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let p_sib1 = @runtime.run_js_promise(async fn() {
+  let p_sib1 = @workers.run_js_promise(async fn() {
     env_sib1.run_async(async fn(e, _ctx) {
       let ns = test_kv(env_sib1, e, "KV")
       ns.put("sib", "ok1") catch {
@@ -733,7 +733,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
   let depth2 : Ref[Int32] = { val: -1, }
   let sib2_ok : Ref[Bool] = { val: false, }
   let sib2_clean : Ref[Bool] = { val: false, }
-  let p2 = @runtime.run_js_promise(async fn() {
+  let p2 = @workers.run_js_promise(async fn() {
     env2.run_async(async fn(e, _ctx) {
       let do_ctx = env2.do_context(e, "do-panic")
       do_ctx.storage.put("k", Json::string("saved2")) catch {
@@ -756,7 +756,7 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
     clean2.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let p_sib2 = @runtime.run_js_promise(async fn() {
+  let p_sib2 = @workers.run_js_promise(async fn() {
     env_sib2.run_async(async fn(e, _ctx) {
       let ns = test_kv(env_sib2, e, "KV")
       ns.put("sib", "ok2") catch {
@@ -788,16 +788,16 @@ async test "TestEnv post-await ctx.wait_until and do_ctx.wait_until panics durin
 ///|
 async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch mock (js)" {
   let env1 = TestEnv::new().with_fetch_mock(fn(_u, _m, _h, _b) {
-    (200, [], @runtime.encode_utf8("scope1"))
+    (200, [], @workers.encode_utf8("scope1"))
   })
   let scope2_urls : Array[String] = []
   let env2 = TestEnv::new().with_fetch_mock(fn(url, _m, _h, _b) {
     scope2_urls.push(url)
-    (200, [], @runtime.encode_utf8("scope2"))
+    (200, [], @workers.encode_utf8("scope2"))
   })
   let task2_resumed : Ref[Bool] = { val: false, }
   let stale_kv_err : Ref[String] = { val: "", }
-  let scope1_env : Ref[@runtime.Env?] = { val: None, }
+  let scope1_env : Ref[@workers.Env?] = { val: None, }
   let scope1_kv : Ref[TestKv?] = { val: None, }
   let scope1_err : Ref[String] = { val: "", }
   let scope1_clean : Ref[Bool] = { val: false, }
@@ -806,7 +806,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
 
   // Queue Scope 1 and Scope 2 back-to-back on the FIFO lock so Scope 2 is
   // guaranteed to own globalThis.fetch when Scope 1's abandoned task 2's timer fires.
-  let p1 = @runtime.run_js_promise(async fn() {
+  let p1 = @workers.run_js_promise(async fn() {
     env1.with_do_storage("KV") |> ignore
     env1.run_async(fn(e, ctx) {
       scope1_env.val = Some(e)
@@ -824,7 +824,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
           _ => @cf_sys.js_undefined()
         }
         task2_resumed.val = true
-        let _ = @bindings.fetch("https://example.com/leaked") catch {
+        let _ = @http.fetch("https://example.com/leaked") catch {
           _ => @http.Response::new(b"", status=0)
         }
       })
@@ -835,7 +835,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
     scope1_clean.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let p2 = @runtime.run_js_promise(async fn() {
+  let p2 = @workers.run_js_promise(async fn() {
     env2.run_async(async fn(_e, _ctx) {
       let _ = wb_await(wb_js_delay_ms(50)) catch {
         _ => @cf_sys.js_undefined()
@@ -851,7 +851,7 @@ async test "TestEnv abandoned wait_until continuation cannot hit Scope 2 fetch m
         }
         None => ()
       }
-      let resp = @bindings.fetch("https://example.com/legit") catch {
+      let resp = @http.fetch("https://example.com/legit") catch {
         _ => @http.Response::new(b"", status=0)
       }
       scope2_body.val = resp.read_text()
@@ -879,7 +879,7 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
   let call2_saw_a : Ref[String?] = { val: None, }
   let clean1 : Ref[Bool] = { val: false, }
   let clean2 : Ref[Bool] = { val: false, }
-  let p1 = @runtime.run_js_promise(async fn() {
+  let p1 = @workers.run_js_promise(async fn() {
     shared.run_async(async fn(e, _ctx) {
       let _ = wb_await(wb_js_delay_ms(10)) catch {
         _ => @cf_sys.js_undefined()
@@ -892,7 +892,7 @@ async test "TestEnv concurrent run_async calls sharing the same TestEnv preserve
     clean1.val = js_globals_clean()
     @cf_sys.js_undefined()
   })
-  let p2 = @runtime.run_js_promise(async fn() {
+  let p2 = @workers.run_js_promise(async fn() {
     shared.run_async(async fn(e, _ctx) {
       let ns = test_kv(shared, e, "KV")
       call2_saw_a.val = ns.get("a") catch { _ => None }
@@ -923,7 +923,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
   let clean_after : Ref[Bool] = { val: false, }
   let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
-      @runtime.run_js_promise(async fn() {
+      @workers.run_js_promise(async fn() {
         let h2 = js_create_test_helpers()
         wb_js_set_als_null(h2)
         check_msg.val = wb_js_check_without_als_probe(h2)
@@ -944,7 +944,7 @@ async test "TestEnv missing AsyncLocalStorage fallback rejects nested run_async 
             h2,
             fn(st, at) { build_scope(env1, st, at) },
             fn(_js_env, _ctx_js, on_done) {
-              @runtime.run_async(async fn() noraise {
+              @workers.run_async(async fn() noraise {
                 let _ = wb_await(
                   js_run_async_scope(
                     h2,
@@ -992,7 +992,7 @@ test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor counter
   })
   let after_sync = wb_js_probe_check(probe)
   wb_js_probe_restore(probe)
-  let parsed = @runtime.parse_json(after_sync) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(after_sync) catch { _ => Json::null() }
   match parsed {
     Object(obj) => {
       assert_eq(obj.get("sameMap"), Some(Json::boolean(true)))
@@ -1013,7 +1013,7 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
   let env = TestEnv::new().with_do_storage("do-inc-async")
   let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
-      @runtime.run_js_promise(async fn() {
+      @workers.run_js_promise(async fn() {
         let probe = wb_js_install_do_incarnation_probe()
         let h2 = js_create_test_helpers()
         let _ = wb_await(
@@ -1026,8 +1026,8 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
               js_make_scope_pair(js_env, ctx_js)
             },
             fn(js_env, _ctx_js, on_done) {
-              let e = @runtime.Env::from_js(js_env)
-              @runtime.run_async(async fn() noraise {
+              let e = @workers.Env::from_js(js_env)
+              @workers.run_async(async fn() noraise {
                 let do_ctx = env.do_context(e, "do-inc-async")
                 do_ctx.storage.put("k2", Json::string("async")) catch {
                   _ => ()
@@ -1049,7 +1049,7 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
   ) catch {
     _ => @cf_sys.js_undefined()
   }
-  let parsed = @runtime.parse_json(after_async.val) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(after_async.val) catch { _ => Json::null() }
   match parsed {
     Object(obj) => {
       assert_eq(obj.get("sameMap"), Some(Json::boolean(true)))
@@ -1069,7 +1069,7 @@ async test "TestEnv preserves pre-existing DO incarnation WeakMap and accessor c
 ///|
 test "TestEnv SyncPromise cycle detection and non-iterable all/allSettled reject with TypeError (js)" {
   let raw = wb_js_probe_sync_promise_cycles_and_iterables(js_helpers())
-  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(raw) catch { _ => Json::null() }
   match parsed {
     Object(obj) => {
       assert_eq(obj.get("selfCycleType"), Some(Json::string("TypeError")))
@@ -1128,7 +1128,7 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
   let env = TestEnv::new().with_do_storage("KV")
   let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
-      @runtime.run_js_promise(async fn() {
+      @workers.run_js_promise(async fn() {
         let h2 = js_create_test_helpers()
         let probe = wb_js_install_fail_on_caches_define(h2)
         let build_scope = fn(st : @cf_sys.JsValue, at : @cf_sys.JsValue) {
@@ -1159,8 +1159,8 @@ async test "TestEnv mid-install non-configurable global failure rolls back parti
             h2,
             build_scope,
             fn(js_env, _c, on_done) {
-              let e = @runtime.Env::from_js(js_env)
-              @runtime.run_async(async fn() noraise {
+              let e = @workers.Env::from_js(js_env)
+              @workers.run_async(async fn() noraise {
                 let ns = test_kv(env, e, "KV")
                 ns.put("after", "rollback") catch {
                   _ => ()
@@ -1364,9 +1364,9 @@ async test "TestEnv multiple post-await wait_until panics on same promise under 
         ctx_js : @cf_sys.JsValue,
         on_done : (Bool) -> Unit,
       ) {
-        let e = @runtime.Env::from_js(js_env)
-        let ctx = @runtime.ExecutionContext::from_js(ctx_js)
-        @runtime.run_async(async fn() noraise {
+        let e = @workers.Env::from_js(js_env)
+        let ctx = @workers.ExecutionContext::from_js(ctx_js)
+        @workers.run_async(async fn() noraise {
           let ns = test_kv(env, e, "KV")
           ns.put("k", "saved") catch {
             _ => ()
@@ -1423,13 +1423,13 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
   let clean_after : Ref[Bool] = { val: false, }
   let _ = wb_await(
     wb_js_with_exclusive_lock(js_helpers(), fn() {
-      @runtime.run_js_promise(async fn() {
+      @workers.run_js_promise(async fn() {
         let probe = wb_js_install_counting_fetch_sentinel()
         let h2 = js_create_test_helpers()
         let env = TestEnv::new()
           .with_do_storage("do-esc")
           .with_fetch_mock(fn(_u, _m, _h, _b) { (200, [], b"mock") })
-        let stale_env_ref : Ref[@runtime.Env?] = { val: None, }
+        let stale_env_ref : Ref[@workers.Env?] = { val: None, }
         let _ = wb_await(
           js_run_async_scope(
             h2,
@@ -1440,8 +1440,8 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
               js_make_scope_pair(js_env, ctx_js)
             },
             fn(js_env, ctx_js, on_done) {
-              let e = @runtime.Env::from_js(js_env)
-              let ctx = @runtime.ExecutionContext::from_js(ctx_js)
+              let e = @workers.Env::from_js(js_env)
+              let ctx = @workers.ExecutionContext::from_js(ctx_js)
               stale_env_ref.val = Some(e)
               ctx.wait_until(async fn() noraise {
                 let _ = wb_await(wb_js_delay_ms(5)) catch {
@@ -1454,7 +1454,7 @@ async test "TestEnv abandoned wait_until cannot escape after teardown to call or
                   _ => @cf_sys.js_undefined()
                 }
                 task2_ran.val = true
-                let _ = @bindings.fetch(
+                let _ = @http.fetch(
                   "https://example.com/should-never-hit-real",
                 ) catch {
                   _ => @http.Response::new(b"", status=0)
@@ -1578,8 +1578,8 @@ async test "TestEnv MoonBit foreground error skips wait_until drain without dead
         _ctx_js : @cf_sys.JsValue,
         on_done : (Bool) -> Unit,
       ) {
-        let e = @runtime.Env::from_js(js_env)
-        @runtime.run_async(async fn() noraise {
+        let e = @workers.Env::from_js(js_env)
+        @workers.run_async(async fn() noraise {
           let mut failed = false
           try {
             let ns = test_kv(env3, e, "KV")
@@ -1678,7 +1678,7 @@ extern "js" fn wb_js_probe_sync_promise_iterator_strict(
 ///|
 test "TestEnv SyncPromise one-shot self-resolving thenable and strict iterator protocol parity (js)" {
   let raw = wb_js_probe_sync_promise_oneshot_parity(js_helpers())
-  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(raw) catch { _ => Json::null() }
   match parsed {
     Object(obj) => {
       assert_eq(obj.get("fulfilledSelf"), Some(Json::boolean(true)))
@@ -1699,7 +1699,7 @@ test "TestEnv SyncPromise one-shot self-resolving thenable and strict iterator p
     _ => assert_true(false)
   }
   let strict_raw = wb_js_probe_sync_promise_iterator_strict(js_helpers())
-  let strict_parsed = @runtime.parse_json(strict_raw) catch {
+  let strict_parsed = @workers.parse_json(strict_raw) catch {
     _ => Json::null()
   }
   match strict_parsed {
@@ -1945,8 +1945,8 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
         _ctx_js : @cf_sys.JsValue,
         on_done : (Bool) -> Unit,
       ) {
-        let e = @runtime.Env::from_js(js_env)
-        @runtime.run_async(async fn() noraise {
+        let e = @workers.Env::from_js(js_env)
+        @workers.run_async(async fn() noraise {
           let ns = test_kv(iso_env, e, "KV")
           ns.put("iso", "ok") catch {
             _ => ()
@@ -2024,8 +2024,8 @@ async test "TestEnv continuous exception guard covers nested microtask throws an
 
 ///|
 async test "TestEnv stale JS Worker and DO contexts do not run wait_until or block_concurrency_while in a later scope (js)" {
-  let stale_ctx : Ref[@runtime.ExecutionContext?] = { val: None, }
-  let stale_do : Ref[@bindings.DurableObjectContext?] = { val: None, }
+  let stale_ctx : Ref[@workers.ExecutionContext?] = { val: None, }
+  let stale_do : Ref[@workers.DurableObjectContext?] = { val: None, }
   let env1 = TestEnv::new().with_do_storage("KV").with_do_storage("do-1")
   env1.run_async(fn(e1, ctx1) {
     stale_ctx.val = Some(ctx1)
@@ -2129,7 +2129,7 @@ async test "TestEnv run_async globals clean after throwing run (js)" {
 ///|
 test "TestEnv SyncPromise chaining, throw, and all (js)" {
   let raw = js_sync_promise_probe()
-  let parsed = @runtime.parse_json(raw) catch { _ => Json::null() }
+  let parsed = @workers.parse_json(raw) catch { _ => Json::null() }
   match parsed {
     Object(obj) => {
       match obj.get("chain") {

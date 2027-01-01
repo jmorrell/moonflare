@@ -3,7 +3,7 @@
 ///
 /// Declare retryable RPC and lifecycle hooks using compiler-checked references:
 /// ```moonbit nocheck
-/// pub impl @bindings.DurableObject for Counter with configure(cfg) {
+/// pub impl @workers.DurableObject for Counter with configure(cfg) {
 ///   cfg.retryable(Counter::get_count)
 ///   cfg.retryable((Counter::get_stats, Counter::read_item))
 ///   cfg.retryable_fetch()
@@ -60,12 +60,22 @@ pub fn DurableObjectConfig::retryable_alarm(
 /// default implementations; override only what you need, and define any Workers
 /// RPC methods as normal `pub [async] fn MyDo::...`.
 pub(open) trait DurableObject {
-  async fn init(DurableObjectContext, @runtime.Env) -> Self raise Error
+  async fn init(DurableObjectContext, Env) -> Self raise Error
   async fn fetch(Self, @http.Request) -> @http.Response raise Error = _
   async fn alarm(Self) -> Unit raise Error = _
-  async fn web_socket_message(Self, WebSocket, WebSocketMessage) -> Unit raise Error = _
-  async fn web_socket_close(Self, WebSocket, Int32, String, Bool) -> Unit raise Error = _
-  async fn web_socket_error(Self, WebSocket, String) -> Unit raise Error = _
+  async fn web_socket_message(
+    Self,
+    @http.WebSocket,
+    @http.WebSocketMessage,
+  ) -> Unit raise Error = _
+  async fn web_socket_close(
+    Self,
+    @http.WebSocket,
+    Int32,
+    String,
+    Bool,
+  ) -> Unit raise Error = _
+  async fn web_socket_error(Self, @http.WebSocket, String) -> Unit raise Error = _
   fn configure(DurableObjectConfig) -> Unit = _
 }
 
@@ -137,9 +147,6 @@ pub fn SqlStorageResult::to_array(self : SqlStorageResult) -> Array[Json] {
 }
 
 ///|
-pub using @cf_sys {type SqlValue, type SqlQuery, trait ToSqlValue}
-
-///|
 pub(all) struct SqlStorageRawResult {
   rows : Array[Array[SqlValue]]
   column_names : Array[String]
@@ -205,50 +212,6 @@ pub fn[T : FromJson] SqlStorageResult::one_as(
       Some(item)
     }
     None => None
-  }
-}
-
-///|
-/// Lossless representation of V8 Structured Clone values for Durable Object
-/// storage (`get_structured` / `put_structured`).
-#derive(Eq, Debug)
-pub(all) enum StructuredValue {
-  Null
-  Bool(Bool)
-  BigInt(BigInt)
-  Number(Double)
-  String(String)
-  Bytes(Bytes)
-  Date(Int64)
-  Array(Array[StructuredValue])
-  Object(Map[String, StructuredValue])
-  Map(Array[(StructuredValue, StructuredValue)])
-  Set(Array[StructuredValue])
-}
-
-///|
-/// Convert a `Json` value into a `StructuredValue`.
-pub fn StructuredValue::from_json(value : Json) -> StructuredValue {
-  match value {
-    Null => StructuredValue::Null
-    True => StructuredValue::Bool(true)
-    False => StructuredValue::Bool(false)
-    Number(n, ..) => StructuredValue::Number(n)
-    String(s) => StructuredValue::String(s)
-    Array(arr) => {
-      let out : Array[StructuredValue] = Array(capacity=arr.length())
-      for item in arr {
-        out.push(StructuredValue::from_json(item))
-      }
-      StructuredValue::Array(out)
-    }
-    Object(map) => {
-      let out : Map[String, StructuredValue] = Map([])
-      for k, v in map {
-        out.set(k, StructuredValue::from_json(v))
-      }
-      StructuredValue::Object(out)
-    }
   }
 }
 

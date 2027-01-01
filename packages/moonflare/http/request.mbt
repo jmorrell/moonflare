@@ -146,7 +146,15 @@ extern "js" fn js_clone_native_request(
   #|       if (method !== "GET" && method !== "HEAD" && bufferedBody.byteLength > 0) {
   #|         init.body = bufferedBody;
   #|       }
-  #|       return { ok: true, value: new Request(u.toString(), init) };
+  #|       const req = new Request(u.toString(), init);
+  #|       if (init.body !== undefined) {
+  #|         Object.defineProperty(req, "__mf_body_bytes", {
+  #|           value: bufferedBody instanceof Uint8Array ? bufferedBody.slice() : new Uint8Array(bufferedBody),
+  #|           enumerable: false,
+  #|           configurable: true,
+  #|         });
+  #|       }
+  #|       return { ok: true, value: req };
   #|     }
   #|     return { ok: true, value: new Request(u.toString(), raw) };
   #|   } catch (err) {
@@ -172,7 +180,15 @@ extern "js" fn js_build_request(
   #|     if (m !== "GET" && m !== "HEAD" && body !== undefined && body.byteLength > 0) {
   #|       init.body = body;
   #|     }
-  #|     return { ok: true, value: new Request(url, init) };
+  #|     const req = new Request(url, init);
+  #|     if (init.body !== undefined) {
+  #|       Object.defineProperty(req, "__mf_body_bytes", {
+  #|         value: body instanceof Uint8Array ? body.slice() : new Uint8Array(body),
+  #|         enumerable: false,
+  #|         configurable: true,
+  #|       });
+  #|     }
+  #|     return { ok: true, value: req };
   #|   } catch (err) {
   #|     return { ok: false, error: err };
   #|   }
@@ -275,7 +291,7 @@ pub fn Request::to_js_request(
           Some(b) => b
           None =>
             match self.body_cell.cached_text {
-              Some(s) => @runtime.encode_utf8(s)
+              Some(s) => @cf_sys.encode_utf8(s)
               None => b""
             }
         }
@@ -316,7 +332,7 @@ pub fn Request::to_js_request(
         Some(b) => @cf_sys.js_from_bytes(b)
         None =>
           match self.body_cell.cached_text {
-            Some(s) => @cf_sys.js_from_bytes(@runtime.encode_utf8(s))
+            Some(s) => @cf_sys.js_from_bytes(@cf_sys.encode_utf8(s))
             None => @cf_sys.js_undefined()
           }
       }
@@ -348,7 +364,7 @@ pub async fn Request::text(self : Request) -> String raise @cf_sys.CfError {
     None =>
       match self.body_cell.cached_bytes {
         Some(b) => {
-          let s = @runtime.decode_utf8_lossy(b)
+          let s = @cf_sys.decode_utf8_lossy(b)
           self.body_cell.cached_text = Some(s)
           self.body_cell.state = Buffered
           s
@@ -357,7 +373,7 @@ pub async fn Request::text(self : Request) -> String raise @cf_sys.CfError {
           self.body_cell.state = Reading
           let b = self.read_raw_bytes()
           self.body_cell.cached_bytes = Some(b)
-          let s = @runtime.decode_utf8_lossy(b)
+          let s = @cf_sys.decode_utf8_lossy(b)
           self.body_cell.cached_text = Some(s)
           self.body_cell.state = Buffered
           s
@@ -371,7 +387,7 @@ pub async fn Request::text(self : Request) -> String raise @cf_sys.CfError {
 pub async fn Request::json(
   self : Request,
 ) -> @json.Json raise @cf_sys.CfError {
-  @runtime.parse_json(self.text())
+  @cf_sys.parse_json(self.text())
 }
 
 ///|
@@ -409,7 +425,7 @@ pub async fn Request::bytes(self : Request) -> Bytes raise @cf_sys.CfError {
     None =>
       match self.body_cell.cached_text {
         Some(s) => {
-          let b = @runtime.encode_utf8(s)
+          let b = @cf_sys.encode_utf8(s)
           self.body_cell.cached_bytes = Some(b)
           self.body_cell.state = Buffered
           b

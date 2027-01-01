@@ -69,7 +69,6 @@ extern "js" fn js_make_mock_sql_state() -> @cf_sys.JsValue =
   #|               return [{ name: "Waltz House" }, { name: null }];
   #|             },
   #|             raw() {
-  #|               // Plain iterable without ES2025 Iterator.prototype.toArray
   #|               let idx = 0;
   #|               return {
   #|                 [Symbol.iterator]() { return this; },
@@ -106,7 +105,7 @@ extern "js" fn js_mock_sql_calls_json(state : @cf_sys.JsValue) -> String =
   #| (state) => JSON.stringify(state.calls)
 
 ///|
-test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types, blobs, and Int64 counts on js" {
+test "workers: SqlStorage::exec_raw preserves duplicate columns, SqlValue types, blobs, and Int64 counts on js" {
   let state = js_make_mock_sql_state()
   let ctx = DurableObjectContext::from_js_state("PeopleDo", state)
   let query = "SELECT people.name, studios.name FROM people JOIN studios ON studios.id = people.studio_id WHERE people.id >= ?"
@@ -127,9 +126,6 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
     [Json::string("Bob"), Json::null()],
   ])
 
-  // Bind all 5 SqlValue param types and verify exact JS types + lossless decoding
-  // of Null, Int (safe + BigInt Int64::MAX/MIN), Real (3.14 + 1e20), Text, and
-  // Blob (Uint8Array, ArrayBuffer, and non-zero byteOffset subarray).
   let raw_res = ctx.storage.sql.exec_raw("SELECT TYPES", params=[
     SqlValue::Null,
     SqlValue::Int(42L),
@@ -164,7 +160,6 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
     true,
   )
 
-  // Error from sqlite exec is surfaced as CfError.
   let err_msg : Ref[String?] = { val: None, }
   let _ = Some(ctx.storage.sql.exec_raw("FAIL")) catch {
     err => {
@@ -174,7 +169,6 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
   }
   assert_eq(err_msg.val, Some("boom sql syntax"))
 
-  // Missing SQLite storage raises CfError.
   let no_sql_ctx = DurableObjectContext::from_js_state(
     "PlainDo",
     js_make_no_sql_state(),
@@ -190,13 +184,12 @@ test "bindings: SqlStorage::exec_raw preserves duplicate columns, SqlValue types
 }
 
 ///|
-test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on js" {
+test "workers: SqlStorage::exec widens Int64 counts and rejects binary blobs on js" {
   let state = js_make_mock_sql_state()
   let ctx = DurableObjectContext::from_js_state("PeopleDo", state)
   let ok_res = ctx.storage.sql.exec("SELECT name FROM people")
   assert_eq(ok_res.rows_read, 2L)
   assert_eq(ok_res.rows_written, 0L)
-  // Row containing Uint8Array / ArrayBuffer must fail loudly and point to exec_raw.
   let blob_err : Ref[String?] = { val: None, }
   let _ = Some(ctx.storage.sql.exec("SELECT TYPES")) catch {
     err => {
@@ -211,7 +204,7 @@ test "bindings: SqlStorage::exec widens Int64 counts and rejects binary blobs on
 }
 
 ///|
-test "bindings: SqlStorage::{exec_query, exec_query_raw, exec_params} bind SqlQuery <+ and ToSqlValue on js" {
+test "workers: SqlStorage::{exec_query, exec_query_raw, exec_params} bind SqlQuery <+ and ToSqlValue on js" {
   let state = js_make_mock_sql_state()
   let ctx = DurableObjectContext::from_js_state("QueryDo", state)
 
@@ -331,24 +324,21 @@ extern "js" fn js_rich_state_calls_json(state : @cf_sys.JsValue) -> String =
   #| (state) => JSON.stringify({ list: state.listCalls, kvList: state.kvListCalls })
 
 ///|
-test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON, and list options on js" {
+test "workers: SyncKvStorage null parity, bytes, structured values, strict JSON, and list options on js" {
   let state = js_make_rich_do_storage_state()
   js_rich_state_seed_raw(state)
   let ctx = DurableObjectContext::from_js_state("RichDo", state)
   let kv = ctx.storage.kv
 
-  // 1. null parity vs missing
   assert_eq(kv.get("absent"), None)
   kv.put("is_null", Json::null())
   assert_eq(kv.get("is_null"), Some(Json::null()))
 
-  // 2. Date -> ISO-8601 & NaN/Infinity -> null on JSON path
   assert_eq(kv.get("raw_date"), Some(Json::string("2025-06-07T08:09:10.111Z")))
   assert_eq(kv.get("raw_nan"), Some(Json::null()))
   assert_eq(kv.get("raw_inf"), Some(Json::null()))
   assert_eq(kv.get("raw_ninf"), Some(Json::null()))
 
-  // 3. get_bytes / put_bytes with all 0x00..0xFF bytes, empty, ArrayBuffer, subarray
   let all_bytes_arr = FixedArray::make(256, b'\x00')
   for i = 0; i < 256; i = i + 1 {
     all_bytes_arr[i] = i.to_byte()
@@ -363,7 +353,6 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   assert_eq(kv.get_bytes("raw_ab"), Some(b"\xaa\xbb\xcc"))
   assert_eq(kv.get_bytes("raw_sub"), Some(b"\x01\x02\x03"))
 
-  // Type mismatch: get() on binary fails loudly; get_bytes() on string/null fails loudly
   let json_on_bin_err : Ref[String?] = { val: None, }
   let _ = Some(kv.get("bin:all")) catch {
     err => {
@@ -392,7 +381,6 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   }
   assert_true(bin_on_null_err.val.unwrap_or("").contains("expected binary"))
 
-  // 4. get_structured / put_structured lossless roundtrip (real V8 BigInt incl. >64-bit, Date, Map, Set, Bytes, literal $mf)
   let huge_pos = 1234567890123456789012345678901234567890N
   let huge_neg = -999999999999999999999999999999999999N
   let complex = StructuredValue::Object({
@@ -448,7 +436,6 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
     _ => fail("expected NaN Number")
   }
 
-  // Non-JSON structured values fail loudly when read via JSON get()
   for k in ["s:big", "s:huge", "s:map", "s:set"] {
     let err_val : Ref[String?] = { val: None, }
     let _ = Some(kv.get(k)) catch {
@@ -460,7 +447,6 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
     assert_true(err_val.val.unwrap_or("").contains("get_structured"))
   }
 
-  // Arbitrary-precision (>64-bit) JS BigInts decode losslessly on get_structured
   assert_eq(
     kv.get_structured("raw_big_overflow"),
     Some(StructuredValue::BigInt(9223372036854775808N)),
@@ -483,7 +469,6 @@ test "bindings: SyncKvStorage null parity, bytes, structured values, strict JSON
   }
   assert_eq(bad_date_err.val, true)
 
-  // 5. SyncKvStorage::list pagination options
   kv.put("p:1", Json::number(1.0))
   kv.put("p:2", Json::number(2.0))
   kv.put("p:3", Json::number(3.0))
@@ -554,16 +539,16 @@ extern "js" fn js_make_sync_do_ws_env_and_state() -> @cf_sys.JsValue =
   #| }
 
 ///|
-test "bindings: DO new_unique_id and WebSocket state methods are purely synchronous" {
+test "workers: DO new_unique_id and WebSocket state methods are purely synchronous" {
   let bundle = js_make_sync_do_ws_env_and_state()
-  let env = @runtime.Env::from_js(@cf_sys.js_object_get(bundle, "env"))
+  let env = Env::from_js(@cf_sys.js_object_get(bundle, "env"))
   let ns = durable_object(env, "ROOMS")
   assert_eq(ns.new_unique_id(), "uid-1")
   assert_eq(ns.new_unique_id(jurisdiction="eu"), "uid-eu-2")
 
   let state = @cf_sys.js_object_get(bundle, "state")
   let ctx = DurableObjectContext::from_js_state("SyncRoom", state)
-  let ws = WebSocket::from_js(@cf_sys.js_object_get(bundle, "ws1"))
+  let ws = @http.WebSocket::from_js(@cf_sys.js_object_get(bundle, "ws1"))
   ctx.accept_websocket(ws, tags=["chat", "user:ada"])
   ctx.set_websocket_auto_response("ping", "pong")
   assert_eq(ctx.get_websockets().length(), 1)

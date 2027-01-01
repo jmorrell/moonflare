@@ -33,13 +33,13 @@ extern "js" fn js_service_resolve_export(
 
 ///|
 pub fn ServiceFetcher::from_exports(
-  ctx : @runtime.ExecutionContext,
+  ctx : ExecutionContext,
   export_name : String,
   props? : Json,
 ) -> ServiceFetcher {
   {
     binding: "",
-    env: @runtime.Env::new(),
+    env: Env::new(),
     export_ctx: Some(ctx),
     export_name: Some(export_name),
     props,
@@ -80,32 +80,22 @@ pub fn ServiceFetcher::raw_fetcher(
 }
 
 ///|
-/// Send an HTTP request to this Service binding via `@cf_sys.Fetcher::fetch`
-/// and return the native streaming `@http.Response`.
+/// Send an HTTP request (accepting any `&@http.FetchInput` — `String`,
+/// `@http.Url`, or `@http.Request`, including WebSocket upgrades and streaming
+/// bodies) to this Service binding and return the native streaming
+/// `@http.Response`.
+///
+/// When `input` is an `@http.Request`, omitting `http_method`, `headers`, or
+/// `body` preserves the incoming request's method, headers, streaming body,
+/// and WebSocket upgrade headers untouched; passing them overrides cleanly.
 pub async fn ServiceFetcher::fetch(
   self : ServiceFetcher,
-  url : String,
-  http_method~ : String = "GET",
+  input : &@http.FetchInput,
+  http_method? : String,
   headers? : &@http.ToHeaders,
-  body~ : Bytes = b"",
+  body? : Bytes,
 ) -> @http.Response raise @cf_sys.CfError {
-  let fetcher = self.raw_fetcher()
-  let init = build_request_init(http_method, headers, body)
-  let resp = fetcher.fetch(@cf_sys.js_from_string(url), init~)
-  @http.Response::from_js(resp.as_js_value())
-}
-
-///|
-/// Forward an incoming `@http.Request` (method, headers, streaming body,
-/// WebSocket upgrade) directly to this Service binding.
-pub async fn ServiceFetcher::fetch_request(
-  self : ServiceFetcher,
-  req : @http.Request,
-) -> @http.Response raise @cf_sys.CfError {
-  let fetcher = self.raw_fetcher()
-  let js_req = req.to_js_request()
-  let resp = fetcher.fetch(js_req)
-  @http.Response::from_js(resp.as_js_value())
+  fetcher_fetch_unified(self.resolve_js(), input, http_method, headers, body)
 }
 
 ///|
@@ -157,20 +147,16 @@ pub async fn ServiceFetcher::rpc(
 ///|
 pub fn on_service_fetch(
   class_name : String,
-  handler : async (@runtime.ExecutionContext, @runtime.Env, @http.Request) -> @http.Response raise Error,
+  handler : async (ExecutionContext, Env, @http.Request) -> @http.Response raise Error,
 ) -> Unit {
   js_set_class_sink("serviceFetch", class_name, fn(
     raw_req : @cf_sys.JsValue,
     env : @cf_sys.JsValue,
     ctx : @cf_sys.JsValue,
   ) {
-    @runtime.run_js_promise(async fn() {
+    run_js_promise(async fn() {
       let req = @http.Request::from_js(raw_req)
-      let resp = handler(
-        @runtime.ExecutionContext::from_js(ctx),
-        @runtime.Env::from_js(env),
-        req,
-      )
+      let resp = handler(ExecutionContext::from_js(ctx), Env::from_js(env), req)
       resp.to_js_response()
     })
   })
@@ -179,7 +165,7 @@ pub fn on_service_fetch(
 ///|
 pub fn on_service_rpc(
   class_name : String,
-  handler : async (@runtime.ExecutionContext, @runtime.Env, String, Array[Json]) -> Json raise Error,
+  handler : async (ExecutionContext, Env, String, Array[Json]) -> Json raise Error,
 ) -> Unit {
   js_set_class_sink("serviceRpc", class_name, fn(
     method_name : String,
@@ -187,11 +173,11 @@ pub fn on_service_rpc(
     env : @cf_sys.JsValue,
     ctx : @cf_sys.JsValue,
   ) {
-    @runtime.run_js_promise(async fn() {
+    run_js_promise(async fn() {
       let args = decode_json_array_checked(raw_args)
       let result = handler(
-        @runtime.ExecutionContext::from_js(ctx),
-        @runtime.Env::from_js(env),
+        ExecutionContext::from_js(ctx),
+        Env::from_js(env),
         method_name,
         args,
       )

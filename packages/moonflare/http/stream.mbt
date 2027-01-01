@@ -130,7 +130,7 @@ pub async fn Response::sse(
     headers=response_headers,
     content_type="text/event-stream; charset=utf-8",
   )
-  @runtime.spawn_background(async fn() {
+  @cf_sys.spawn_background(async fn() {
     try {
       producer(sse)
       sse.close()

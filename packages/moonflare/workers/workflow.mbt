@@ -170,7 +170,7 @@ fn run_workflow_promise(
 ) -> @cf_sys.JsValue {
   js_new_workflow_promise(fn(resolve, reject, reject_raw) {
     @cf_sys.run_with_reject_scope(reject_raw, fn() {
-      @runtime.run_async(async fn() noraise {
+      run_async(async fn() noraise {
         try {
           let v = work()
           resolve(v)
@@ -330,12 +330,7 @@ pub async fn WorkflowStep::wait_for_event(
 /// Register a WorkflowEntrypoint `run` handler for a class name.
 pub fn on_workflow_run(
   class_name : String,
-  handler : async (
-    @runtime.ExecutionContext,
-    @runtime.Env,
-    WorkflowEvent,
-    WorkflowStep,
-  ) -> Json raise Error,
+  handler : async (ExecutionContext, Env, WorkflowEvent, WorkflowStep) -> Json raise Error,
 ) -> Unit {
   js_set_class_sink("workflowRun", class_name, fn(
     raw_event : @cf_sys.JsValue,
@@ -347,8 +342,8 @@ pub fn on_workflow_run(
       let event = workflow_event_from_js(raw_event)
       let step : WorkflowStep = { raw: raw_step, }
       let result = handler(
-        @runtime.ExecutionContext::from_js(ctx),
-        @runtime.Env::from_js(env),
+        ExecutionContext::from_js(ctx),
+        Env::from_js(env),
         event,
         step,
       )

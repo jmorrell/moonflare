@@ -11,13 +11,12 @@ pub impl WorkerEntrypoint for PlatformTraitProbeEntrypoint with fn init(
 
 ///|
 test "platform binding constructors" {
-  let env = @runtime.Env::new()
+  let env = Env::new()
   assert_eq(service(env, "SVC").binding, "SVC")
   assert_eq(assets(env).binding, "ASSETS")
   assert_eq(assets(env, binding="STATIC").binding, "STATIC")
 }
 
-///|
 ///|
 extern "js" fn js_install_email_sink() -> @cf_sys.JsValue =
   #| () => {
@@ -133,15 +132,11 @@ async test "on_email supports multiple forward calls, lazy raw_bytes, raw_stream
   let raw_size_seen : Ref[Int32] = { val: 0 }
   on_email(async fn(msg, _env, _ctx) {
     raw_size_seen.val = msg.raw_size
-    // Forward to TWO different recipients (one with extra headers)
     msg.forward("alice@example.com")
     msg.forward("archive@example.com", headers=[("x-copy", "yes")])
-    // Lazily read body bytes (cached on second read)
-    read_body1.val = @runtime.decode_utf8_lossy(msg.raw_bytes())
-    read_body2.val = @runtime.decode_utf8_lossy(msg.raw_bytes())
-    // raw_stream replays cached bytes
-    stream_body.val = @runtime.decode_utf8_lossy(msg.raw_stream().read_all())
-    // Reply to sender
+    read_body1.val = decode_utf8_lossy(msg.raw_bytes())
+    read_body2.val = decode_utf8_lossy(msg.raw_bytes())
+    stream_body.val = decode_utf8_lossy(msg.raw_stream().read_all())
     msg.reply(js_make_mock_reply_email("inbox@example.com", msg.from))
   })
   let holder = js_make_mock_email(
@@ -164,7 +159,11 @@ async test "on_email supports multiple forward calls, lazy raw_bytes, raw_stream
   assert_true(tracked.contains("\"rcptTo\":\"alice@example.com\""))
   assert_true(tracked.contains("\"rcptTo\":\"archive@example.com\""))
   assert_true(tracked.contains("[\"x-copy\",\"yes\"]"))
-  assert_true(tracked.contains("\"replied\":[{\"from\":\"inbox@example.com\",\"to\":\"sender@example.com\"}]"))
+  assert_true(
+    tracked.contains(
+      "\"replied\":[{\"from\":\"inbox@example.com\",\"to\":\"sender@example.com\"}]",
+    ),
+  )
 }
 
 ///|

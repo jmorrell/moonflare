@@ -40,11 +40,11 @@ test "Router sets http.route and updates root span name on matched route" {
     @http.Response::text("\{board}:\{id}")
   })
   let status : Ref[Int32] = { val: 0, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/boards/work/notes/42"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
   })
@@ -81,17 +81,17 @@ test "Router does not set http.route or rename span on 404 or 405" {
   })
   let s404 : Ref[Int32] = { val: 0, }
   let s405 : Ref[Int32] = { val: 0, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let r1 = router.handle(
       make_request(@http.Method::Get, "/does-not-exist/999"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     s404.val = r1.status
     let r2 = router.handle(
       make_request(@http.Method::Post, "/only-get"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     s405.val = r2.status
   })
@@ -117,11 +117,11 @@ test "Router records exception and Error status on raised handler error" {
     fail("db exploded")
   })
   let status : Ref[Int32] = { val: 0, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Post, "/items/7"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
   })
@@ -166,11 +166,11 @@ test "Router sets Error status on direct 5xx response without raising" {
     @http.Response::text("down", status=503)
   })
   let status : Ref[Int32] = { val: 0, }
-  @runtime.run_async(async fn() noraise {
+  @workers.run_async(async fn() noraise {
     let resp = router.handle(
       make_request(@http.Method::Get, "/health"),
-      @runtime.Env::new(),
-      @runtime.ExecutionContext::new(0),
+      @workers.Env::new(),
+      @workers.ExecutionContext::new(0),
     )
     status.val = resp.status
   })
